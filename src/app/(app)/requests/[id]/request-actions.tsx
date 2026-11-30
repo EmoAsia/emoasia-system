@@ -1,0 +1,219 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowRightLeft, CalendarClock, Pencil } from "lucide-react";
+import { addDocument, addFollowUp, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
+import { Field, NativeSelect } from "@/components/form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { addDays } from "@/lib/domain/dates";
+import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { DOCUMENT_KINDS, type Lead, type RequestStatus } from "@/lib/domain/types";
+import { money } from "@/lib/format";
+
+export function StatusDialog({ id, status, nextFollowUpAt }: { id: string; status: RequestStatus; nextFollowUpAt?: string }) {
+  const [s, setS] = useState<RequestStatus>(status);
+  return (
+    <ActionDialog
+      trigger={<Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>}
+      title="Cập nhật trạng thái"
+      action={setRequestStatus.bind(null, id)}
+    >
+      {(e) => (
+        <>
+          <Field label="Trạng thái" htmlFor="status" error={e.status}>
+            <NativeSelect id="status" name="status" value={s} onChange={(ev) => setS(ev.target.value as RequestStatus)}>
+              {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", "LOST"] as const).map((x) => (
+                <option key={x} value={x}>{REQUEST_STATUS_LABEL[x]}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          {s === "LOST" ? (
+            <Field label="Lý do không chốt *" htmlFor="lostReason" error={e.lostReason}>
+              <Textarea id="lostReason" name="lostReason" rows={2} />
+            </Field>
+          ) : (
+            <Field label="Ngày follow-up tiếp theo" htmlFor="nextFollowUpAt">
+              <Input id="nextFollowUpAt" name="nextFollowUpAt" type="date" defaultValue={nextFollowUpAt} />
+            </Field>
+          )}
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function EditRequestDialog({
+  r,
+  canAssign,
+  sales,
+  sources,
+}: {
+  r: Lead;
+  canAssign: boolean;
+  sales: { id: string; name: string }[];
+  sources: string[];
+}) {
+  return (
+    <ActionDialog
+      trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>}
+      title="Sửa request"
+      action={updateRequest.bind(null, r.id)}
+      className="sm:max-w-2xl"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
+            <Input id="customerName" name="customerName" defaultValue={r.customerName} />
+          </Field>
+          <Field label="Code tour" htmlFor="code" className="sm:col-span-2">
+            <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
+          </Field>
+          {canAssign ? (
+            <Field label="Sales" htmlFor="salesId">
+              <NativeSelect id="salesId" name="salesId" defaultValue={r.salesId ?? ""}>
+                <option value="">— Chưa chia —</option>
+                {sales.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+          ) : (
+            <input type="hidden" name="salesId" value={r.salesId ?? ""} />
+          )}
+          <Field label="Nguồn" htmlFor="source">
+            <NativeSelect id="source" name="source" defaultValue={r.source ?? ""}>
+              <option value="">—</option>
+              {sources.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={r.phone} /></Field>
+          <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
+          <Field label="Ngày nhận" htmlFor="receivedAt"><Input id="receivedAt" name="receivedAt" type="date" defaultValue={r.receivedAt} /></Field>
+          <Field label="Ngày đến" htmlFor="travelStart"><Input id="travelStart" name="travelStart" type="date" defaultValue={r.travelStart} /></Field>
+          <Field label="Ngày đi (tự do)" htmlFor="travelDateText"><Input id="travelDateText" name="travelDateText" defaultValue={r.travelDateText} /></Field>
+          <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" inputMode="numeric" defaultValue={r.pax} /></Field>
+          <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="numeric" defaultValue={r.days} /></Field>
+          <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
+          <Field label="Notes khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
+          <Field label="Notes lead" htmlFor="leadNotes" className="sm:col-span-2"><Textarea id="leadNotes" name="leadNotes" rows={2} defaultValue={r.leadNotes} /></Field>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function AddFollowUpForm({ requestId, today }: { requestId: string; today: string }) {
+  return (
+    <InlineActionForm action={addFollowUp.bind(null, requestId)} submitLabel="Ghi follow-up" successMessage="Đã ghi follow-up" className="rounded-lg border bg-muted/30 p-4 sm:grid-cols-2">
+      {(e) => (
+        <>
+          <Field label="Ngày follow-up" htmlFor="date" error={e.date}>
+            <Input id="date" name="date" type="date" defaultValue={today} />
+          </Field>
+          <Field label="Hẹn lần tiếp theo" htmlFor="nextFollowUpAt" hint="Bỏ trống = sau 3 ngày">
+            <Input id="nextFollowUpAt" name="nextFollowUpAt" type="date" defaultValue={addDays(today, 3)} />
+          </Field>
+          <Field label="Feedback của khách" htmlFor="feedback" error={e.feedback} className="sm:col-span-2">
+            <Textarea id="feedback" name="feedback" rows={2} placeholder="Khách đang so sánh giá, hẹn trả lời cuối tuần…" />
+          </Field>
+        </>
+      )}
+    </InlineActionForm>
+  );
+}
+
+export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; bookingId?: string }) {
+  return (
+    <ActionDialog
+      trigger={<Button variant="outline" size="sm" className="w-full">+ Thêm link</Button>}
+      title="Thêm link tài liệu"
+      description="Bảng tính giá, chương trình, invoice… trên Google Drive"
+      action={addDocument.bind(null, { requestId, bookingId })}
+      successMessage="Đã thêm link"
+    >
+      {(e) => (
+        <>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Loại" htmlFor="kind">
+              <NativeSelect id="kind" name="kind" defaultValue="PROGRAM">
+                {DOCUMENT_KINDS.map((k) => (
+                  <option key={k} value={k}>{DOCUMENT_KIND_LABEL[k]}</option>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field label="Revision" htmlFor="label">
+              <Input id="label" name="label" placeholder="RV1" />
+            </Field>
+          </div>
+          <Field label="Link *" htmlFor="url" error={e.url}>
+            <Input id="url" name="url" placeholder="https://docs.google.com/…" />
+          </Field>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function ConvertDialog({ r, sales, today }: { r: Lead; sales: { id: string; name: string }[]; today: string }) {
+  const [vn, setVn] = useState("");
+  const [intl, setIntl] = useState("");
+  const [air, setAir] = useState("");
+  const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
+  return (
+    <ActionDialog
+      trigger={<Button size="sm"><ArrowRightLeft /> Chuyển thành booking</Button>}
+      title="Chốt booking"
+      description="Request sẽ chuyển trạng thái Đã chốt; link tài liệu được chuyển sang booking."
+      action={convertToBooking.bind(null, r.id)}
+      submitLabel="Tạo booking"
+      className="sm:max-w-2xl"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Code tour *" htmlFor="code" error={e.code} className="sm:col-span-2">
+            <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
+          </Field>
+          <Field label="Tên khách *" htmlFor="customerName" error={e.customerName}>
+            <Input id="customerName" name="customerName" defaultValue={r.customerName} />
+          </Field>
+          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
+          <Field label="Ngày đến *" htmlFor="startDate" error={e.startDate}>
+            <Input id="startDate" name="startDate" type="date" defaultValue={r.travelStart} />
+          </Field>
+          <Field label="Ngày đi *" htmlFor="endDate" error={e.endDate}>
+            <Input id="endDate" name="endDate" type="date" defaultValue={r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : undefined} />
+          </Field>
+          <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} hint="Dùng để tính doanh thu KPI">
+            <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
+          </Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={r.pax ?? 2} /></Field>
+            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={0} /></Field>
+          </div>
+          <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
+          <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>
+          <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" value={air} onChange={(ev) => setAir(ev.target.value.replace(/\D/g, ""))} /></Field>
+          <Field label="Sales hỗ trợ" htmlFor="supportSalesId" hint="Có sales hỗ trợ → hoa hồng 5% + 3%">
+            <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
+              <option value="">— Không —</option>
+              {sales.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <div className="rounded-lg bg-muted px-4 py-3 text-sm sm:col-span-2">
+            Tổng giá bán: <b className="tabular-nums">{money(total)}đ</b>
+          </div>
+        </>
+      )}
+    </ActionDialog>
+  );
+}

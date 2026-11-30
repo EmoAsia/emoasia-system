@@ -1,0 +1,70 @@
+import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { db, usersMap } from "@/lib/data/repo";
+import { todayISO } from "@/lib/domain/dates";
+import { can, canSeeRequest, canViewRequests } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+import { NewRequestDialog } from "./new-request-dialog";
+import { RequestsTable, type RequestRow } from "./requests-table";
+
+export const metadata = { title: "Requests" };
+
+export default async function RequestsPage() {
+  const user = await requireUser();
+  if (!canViewRequests(user)) notFound();
+  const today = todayISO();
+  const users = usersMap();
+  const d = db();
+  const fuCount = new Map<string, number>();
+  for (const f of d.followUps) fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
+
+  const rows: RequestRow[] = d.requests
+    .filter((r) => canSeeRequest(user, r))
+    .map((r) => ({
+      id: r.id,
+      code: r.code ?? "",
+      customerName: r.customerName,
+      salesId: r.salesId ?? "",
+      salesName: users.get(r.salesId ?? "")?.name ?? "Chưa chia",
+      receivedAt: r.receivedAt,
+      travel: r.travelStart ?? r.travelDateText ?? "",
+      travelIsDate: !!r.travelStart,
+      pax: r.pax ?? null,
+      days: r.days ?? null,
+      route: r.customerNotes ?? "",
+      source: r.source ?? "",
+      status: r.status,
+      nextFollowUpAt: r.nextFollowUpAt ?? "",
+      followUps: fuCount.get(r.id) ?? 0,
+      phone: r.phone ?? "",
+      email: r.email ?? "",
+    }));
+
+  const salesOptions = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ value: u.id, label: u.name }));
+  const todayCount = rows.filter((r) => r.receivedAt === today).length;
+
+  return (
+    <>
+      <PageHeader
+        title="Requests"
+        actions={
+          can(user, "request.create") ? (
+            <NewRequestDialog
+              canAssign={can(user, "request.assign")}
+              sales={d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
+              me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
+              sources={d.settings.requestSources}
+              today={today}
+            />
+          ) : null
+        }
+      />
+      <PageBody>
+        <p className="text-sm text-muted-foreground">
+          Hôm nay có <b className="text-foreground">{todayCount}</b> request mới.
+        </p>
+        <RequestsTable rows={rows} today={today} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} />
+      </PageBody>
+    </>
+  );
+}
