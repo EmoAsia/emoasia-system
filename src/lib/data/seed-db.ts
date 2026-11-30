@@ -5,16 +5,26 @@ import type { Sql } from "./sql";
 
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
-  "audit_log", "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
+  "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
 ] as const;
 
-/** Nạp dữ liệu GIẢ (chỉ dùng cho demo / local). Id trong seed được đổi sang UUID. */
+/**
+ * Nạp dữ liệu GIẢ (chỉ dùng cho demo / local). Id trong seed được đổi sang UUID.
+ * Không xoá tài khoản người dùng: người dùng trùng email được giữ nguyên (kể cả mật khẩu),
+ * chỉ thêm người dùng mẫu còn thiếu.
+ */
 export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
   const existing = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.app_user");
   if (existing[0].n > 0 && !opts.force) return false;
 
   const seed = createSeed();
   const map = new Map<string, string>();
+  const existingUsers = await s.query<{ id: string; email: string }>("SELECT id, lower(email) AS email FROM app.app_user");
+  const byEmail = new Map(existingUsers.map((u) => [u.email, u.id]));
+  for (const u of seed.users) {
+    const id = byEmail.get(u.email.toLowerCase());
+    if (id) map.set(u.id, id);
+  }
   const uuid = (id?: string) => {
     if (!id) return id;
     if (!map.has(id)) map.set(id, randomUUID());
@@ -33,9 +43,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.request");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
-    await q("DELETE FROM app.app_user");
 
-    await insertMany(q, "app_user", seed.users.map(remap));
+    await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
     await insertMany(q, "booking", seed.bookings.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {

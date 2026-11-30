@@ -8,8 +8,18 @@ Thiết kế & các quyết định: [`docs/DESIGN.md`](docs/DESIGN.md).
 - **Production:** https://emoasia-system.vercel.app (Vercel, vùng Singapore) — tự deploy khi merge vào `main`.
 - **Preview:** mỗi Pull Request có link xem thử riêng (cần đăng nhập Vercel).
 - **Database:** Supabase Postgres (Singapore), schema `app`, migration trong [`db/`](db/README.md).
-- **Đăng nhập:** đang là bản demo (chọn vai trò; mật khẩu demo `demo1234`). Đăng nhập thật (Google Workspace + mật khẩu) ở giai đoạn tiếp theo — **chưa đưa dữ liệu thật lên** trước khi xong phần này.
+- **Đăng nhập:** Google Workspace (cần `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) và email + mật khẩu. Quản trị tạo người dùng và đặt mật khẩu tạm trong **Cài đặt** (người dùng phải đổi ở lần đầu). Sai 5 lần → khoá 15 phút. Chọn nhanh vai trò (demo) chỉ bật khi `DEMO_LOGIN=1` hoặc chạy local.
 - **Dữ liệu:** dữ liệu mẫu (tên giả) tự nạp khi DB trống (`DEMO_SEED=1`); Quản trị có nút "Reset dữ liệu mẫu".
+
+## Biến môi trường (Vercel)
+
+| Biến | Ý nghĩa |
+|---|---|
+| `DATABASE_URL` | Postgres (Supabase pooler, role `emo_app`) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth client (Google Cloud Console). Redirect URI: `https://<domain>/api/auth/google/callback` |
+| `GOOGLE_HOSTED_DOMAIN` | (tuỳ chọn) `emoasiatravel.com` — gợi ý chọn tài khoản Workspace |
+| `DEMO_SEED` | `1` = nạp dữ liệu mẫu khi DB trống, cho phép "Reset dữ liệu mẫu" |
+| `DEMO_LOGIN` | `1` = hiện nút chọn nhanh vai trò (chỉ dùng khi demo) |
 
 ## Quy trình làm việc
 

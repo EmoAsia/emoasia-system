@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BadgePercent, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
+  BadgePercent, KeyRound, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
   Plane, RotateCcw, Settings, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -47,7 +47,7 @@ export function AppSidebar({
   user,
 }: {
   groups: NavGroup[];
-  user: { name: string; email: string; roleLabel: string; canReset?: boolean };
+  user: { name: string; email: string; roleLabel: string; canReset?: boolean; demo?: boolean };
 }) {
   const pathname = usePathname();
   const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
@@ -127,8 +127,10 @@ export function AppSidebar({
                   <div className="text-xs text-muted-foreground">{user.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => signOut()}>
-                  <Users /> Đổi người dùng (demo)
+                <DropdownMenuItem asChild>
+                  <Link href="/change-password">
+                    <KeyRound /> Đổi mật khẩu
+                  </Link>
                 </DropdownMenuItem>
                 {user.canReset && (
                   <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>

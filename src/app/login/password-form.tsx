@@ -18,7 +18,7 @@ export function PasswordForm() {
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label htmlFor="password">Mật khẩu</Label>
-          <span className="text-xs text-muted-foreground">Quên mật khẩu? Liên hệ admin</span>
+          <span className="text-xs text-muted-foreground">Quên mật khẩu? Liên hệ quản trị để đặt lại</span>
         </div>
         <Input id="password" name="password" type="password" autoComplete="current-password" required />
       </div>

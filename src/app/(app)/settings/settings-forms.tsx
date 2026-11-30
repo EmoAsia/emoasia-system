@@ -1,7 +1,12 @@
 "use client";
 
-import { Pencil, Plus } from "lucide-react";
-import { saveSettings, saveUser } from "@/app/actions/settings";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { KeyRound, Pencil, Plus } from "lucide-react";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
+import { saveSettings, saveUser, setTempPassword } from "@/app/actions/settings";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -16,7 +21,7 @@ export function UserDialog({ u }: { u?: User }) {
     <ActionDialog
       trigger={u ? <Button variant="ghost" size="icon" className="size-8" aria-label="Sửa"><Pencil className="size-4" /></Button> : <Button size="sm"><Plus /> Thêm người dùng</Button>}
       title={u ? `Sửa ${u.name}` : "Thêm người dùng"}
-      description="Người dùng đăng nhập bằng mật khẩu sẽ nhận mật khẩu tạm và phải đổi ở lần đầu (giai đoạn backend)."
+      description="Người dùng đăng nhập bằng mật khẩu: sau khi lưu, bấm biểu tượng chìa khoá để tạo mật khẩu tạm."
       action={saveUser.bind(null, u?.id ?? null)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
@@ -71,5 +76,74 @@ export function SettingsForm({ s }: { s: Settings }) {
         </>
       )}
     </InlineActionForm>
+  );
+}
+
+export function TempPasswordButton({ userId, name }: { userId: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [temp, setTemp] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) {
+          setTemp(null);
+          setError(null);
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-8" aria-label="Đặt mật khẩu tạm" title="Đặt mật khẩu tạm">
+          <KeyRound className="size-4" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Đặt mật khẩu tạm cho {name}</DialogTitle>
+          <DialogDescription>
+            Mật khẩu cũ và mọi phiên đăng nhập của người này sẽ bị huỷ. Họ phải đổi mật khẩu ở lần đăng nhập đầu.
+          </DialogDescription>
+        </DialogHeader>
+        {temp ? (
+          <div className="space-y-2">
+            <p className="text-sm">Mật khẩu tạm (chỉ hiện <b>một lần</b> — gửi riêng cho người dùng qua kênh an toàn):</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 rounded-md bg-muted px-3 py-2 font-mono text-base tracking-wider">{temp}</code>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard.writeText(temp);
+                  toast.success("Đã copy");
+                }}
+              >
+                Copy
+              </Button>
+            </div>
+          </div>
+        ) : (
+          error && <p className="text-sm text-destructive">{error}</p>
+        )}
+        <DialogFooter>
+          {!temp && (
+            <Button
+              disabled={pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await setTempPassword(userId);
+                  if (r.error) setError(r.error);
+                  else setTemp(r.tempPassword ?? null);
+                })
+              }
+            >
+              {pending ? "Đang tạo…" : "Tạo mật khẩu tạm"}
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

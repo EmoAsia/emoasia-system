@@ -337,7 +337,7 @@ flowchart TB
 |---|---|---|
 | Framework | Next.js 15 (App Router) + TypeScript | 1 codebase cả giao diện và server |
 | Truy cập DB | Prisma ORM → Supabase Postgres (connection pooler) | Không gắn chặt vào Supabase, đổi nhà cung cấp chỉ cần đổi connection string |
-| Đăng nhập | Auth.js: Google provider + Credentials provider (email/mật khẩu), whitelist từ bảng `app_user`, session lưu DB để thu hồi được | Email đặt lại mật khẩu gửi qua Gmail API / SMTP |
+| Đăng nhập | Tự triển khai (không dùng Auth.js): Google OAuth 2.0/OIDC (code + PKCE) và email/mật khẩu (scrypt); chỉ email có trong `app_user`; phiên lưu bảng `app.session` (cookie chứa token ngẫu nhiên, DB lưu SHA-256) → thu hồi tức thì | Quên mật khẩu: quản trị đặt mật khẩu tạm (bắt buộc đổi). Gửi link qua email: sau |
 | File | Supabase Storage bucket private, truy cập bằng signed URL có hạn | Ảnh passport, bank slip |
 | Logic | `src/lib/domain/*` thuần TypeScript, **unit test đối chiếu số liệu thật** từ sheet | |
 | Giao diện | Tailwind CSS, bảng có lọc/sắp xếp/dòng tổng | |

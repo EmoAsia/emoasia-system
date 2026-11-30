@@ -1,23 +1,20 @@
 import "server-only";
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { sessionUserId } from "./auth/session";
 import { getUser } from "./data/repo";
 import type { User } from "./domain/types";
 
-/**
- * Đăng nhập GIẢ cho giai đoạn frontend-first: cookie chứa id người dùng.
- * Giai đoạn backend thay bằng Auth.js (Google Workspace + email/mật khẩu).
- */
-export const SESSION_COOKIE = "emo_uid";
-
+/** Người dùng của phiên hiện tại (phiên còn hạn + tài khoản đang hoạt động) */
 export async function currentUser(): Promise<User | null> {
-  const id = (await cookies()).get(SESSION_COOKIE)?.value;
-  const u = await getUser(id);
+  const id = await sessionUserId();
+  const u = await getUser(id ?? undefined);
   return u && u.active ? u : null;
 }
 
-export async function requireUser(): Promise<User> {
+/** Bắt buộc đăng nhập; tài khoản dùng mật khẩu tạm bị chuyển sang trang đổi mật khẩu */
+export async function requireUser(opts: { allowMustChange?: boolean } = {}): Promise<User> {
   const u = await currentUser();
   if (!u) redirect("/login");
+  if (u.mustChangePassword && !opts.allowMustChange) redirect("/change-password");
   return u;
 }

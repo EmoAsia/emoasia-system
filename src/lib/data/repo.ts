@@ -24,9 +24,18 @@ export const db = cache(async (): Promise<DB> => {
     await g.__emoSeeded;
   }
   const all = async <T,>(table: Table, order = "") => (await s.query(`SELECT * FROM app.${table} ${order}`)).map((r) => fromRow<T>(r));
+  // Không bao giờ nạp password_hash vào bộ nhớ chung (tránh lọt sang client component)
+  const loadUsers = async () =>
+    (
+      await s.query(
+        `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, login_methods,
+                active, must_change_password, (password_hash IS NOT NULL) AS has_password, last_login_at::text AS last_login_at
+         FROM app.app_user ORDER BY created_at`,
+      )
+    ).map((r) => fromRow<User>(r));
   const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows] =
     await Promise.all([
-      all<User>("app_user", "ORDER BY created_at"),
+      loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
       all<FollowUp>("follow_up", "ORDER BY date, created_at"),
       all<DocumentLink>("document_link", "ORDER BY created_at"),

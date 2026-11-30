@@ -29,6 +29,10 @@ export interface User {
   kpiTarget: number;
   loginMethods: LoginMethod[];
   active: boolean;
+  /** Bắt buộc đổi mật khẩu ở lần đăng nhập tới (mật khẩu tạm) */
+  mustChangePassword?: boolean;
+  hasPassword?: boolean;
+  lastLoginAt?: string;
 }
 
 export const REQUEST_STATUSES = ["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", "WON", "LOST"] as const;
