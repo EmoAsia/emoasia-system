@@ -45,7 +45,7 @@ const USERS: User[] = [
   { id: "u_mgr", name: "Nguyễn Minh Anh", email: "manager@emoasiatravel.com", role: "MANAGER", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
   { id: "u_sm", name: "Trần Thu Hà", email: "salesmanager@emoasiatravel.com", role: "SALES_MANAGER", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
   sales("u_s2", "Phạm Thu Trang", "sales_2"),
-  sales("u_s4", "Đỗ Tuyết Mai", "sales_4"),
+  sales("u_s4", "Đỗ Thanh Mai", "sales_4"),
   sales("u_s5", "Vũ Hoài An", "sales_5"),
   sales("u_s7", "Lý Gia Hân", "sales_7"),
   sales("u_s8", "Mai Phương Linh", "sales_8", { email: "sales8.demo@gmail.com", loginMethods: ["password"] }),
@@ -64,11 +64,11 @@ const SETTINGS: Settings = {
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
-const FIRST = ["Clarissa", "Rowena", "Maricel", "Jessa", "Liezl", "Sheryl", "Antonette", "Marlon", "Rommel", "Glenn",
-  "Priya", "Rohan", "Ananya", "Vikram", "Neha", "Arjun", "Olivia", "Liam", "Chloe", "Ethan", "Grace", "Noah", "Mia",
-  "Hannah", "Joy", "Kristine", "Paolo", "Bea", "Carlo", "Isabel", "Darren", "Fiona", "Aiden", "Lara", "Nikhil", "Sara"];
-const LAST = ["Santos", "Reyes", "Cruz", "Bautista", "Garcia", "Mendoza", "Sharma", "Patel", "Iyer", "Gupta", "Nair",
-  "Walker", "Brown", "Tan", "Lim", "Wong", "Ocampo", "Villanueva", "Castillo", "Rao"];
+const FIRST = ["Alice", "Bella", "Chris", "Daisy", "Ethan", "Fiona", "George", "Hannah", "Ivan", "Julia", "Kevin",
+  "Laura", "Mason", "Nora", "Oscar", "Paula", "Quinn", "Ruby", "Sam", "Tina", "Uma", "Victor", "Wendy", "Xavier", "Yara",
+  "Zack", "Amir", "Bianca", "Carlos", "Diana", "Eli", "Freya", "Gabe", "Hugo", "Iris", "Jonah"];
+const LAST = ["Walker", "Stone", "Rivera", "Brooks", "Hayes", "Morgan", "Patel", "Kapoor", "Lee", "Tran", "Cruz",
+  "Reed", "Sato", "Kim", "Lopez", "Novak", "Price", "Quinn", "Shaw", "Young"];
 const NATION: [string, string][] = [["Philippines", "PH"], ["Philippines", "PH"], ["Philippines", "PH"], ["India", "IN"], ["Australia", "AU"], ["Singapore", "SG"], ["USA", "US"]];
 const ROUTES = [
   { name: "Hanoi - Sapa - Halong", days: 6 },

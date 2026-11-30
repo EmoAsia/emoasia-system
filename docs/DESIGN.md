@@ -33,7 +33,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | **Manager** | `Manage Requests` (All Requests ≈6.000 dòng, Follow up 2026, 1 tab/sales), `[OLD] Manage Requests` | Toàn bộ lead |
 | | `Manage Bookings` (Dashboard, All Bookings ≈1.700, Commission Rate, 1 tab/sales) | Doanh thu, LN, hoa hồng |
 | | `Manage Tour Operation` (lịch tour theo ngày), `Manage Users`, `Manage Notes`, `Manage Tasks` | |
-| **Sales** | `sales_1…9`, `sales_ani`, `sales_3_QAnh`, `sales_4_NamPhuong`, `Marketing_Lam` | Dashboard KPI, KPI & Bonus, List Requests, List Follow up (FL1–FL10), List Bookings, Guideline |
+| **Sales** | `sales_1…9`, `sales_ani`, các file sales riêng theo người, file Marketing | Dashboard KPI, KPI & Bonus, List Requests, List Follow up (FL1–FL10), List Bookings, Guideline |
 | **Tour Operation** | `LIST OF BOOKINGS` + ~90 file tour `DDMMYY-Sx-NAME-xD-yP` | "Phiếu điều tour" copy từ `Tour_code_01_template` (Operation + Name list) |
 
 ### 1.2 Folder bảng tính & chương trình (mỗi sales → năm → tháng → folder code tour)
@@ -45,11 +45,11 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | **Tariff / HIGH SEASON …** | Bảng giá sản phẩm chuẩn theo tuyến |
 
 ### 1.3 Vấn đề nhận thấy
-1. **Dữ liệu lặp ở nhiều nơi, nối với nhau bằng code** (QUERY / tên file) → đổi code là đứt liên kết. Ví dụ Dashboard điều hành `061126-S2-CHELL` ≠ file `041126-S2-CHELL`; code sai định dạng `240127-FELYM-S5`, `111126-S3 ANTONETTE`, `NA02/0427-S4-RICA`, `NA0427-S7-ANGELINE-6/7D-7P`.
+1. **Dữ liệu lặp ở nhiều nơi, nối với nhau bằng code** (QUERY / tên file) → đổi code là đứt liên kết. Ví dụ Dashboard điều hành `061126-S2-CINDY` ≠ file `041126-S2-CINDY`; code sai định dạng `240127-FELIX-S5`, `111126-S3 ANNA`, `NA02/0427-S4-RITA`, `NA0427-S7-ANNIE-6/7D-7P`.
 2. **Không phân quyền thật**: `Manage Users` lưu mật khẩu dạng chữ thường.
 3. **Tiền ghi dạng chữ** ("457 USD/ Jul 31 - tkhoan cty"), ngày thành số serial (`46217`).
 4. **Tỷ lệ cọc không thống nhất**: Guideline 30%, bảng tính giá 20%, invoice mẫu 15%.
-5. **Chương trình copy sửa tay dễ sai**: file ROB 7D ghi "Dec 24–30" ở đầu nhưng chi tiết lại "7th–14th May" và có "Day 8".
+5. **Chương trình copy sửa tay dễ sai**: một file chương trình 7 ngày ghi "Dec 24–30" ở đầu nhưng chi tiết lại "7th–14th May" và có "Day 8".
 6. Follow-up giới hạn 10 cột; công thức ARRAYFORMULA phụ thuộc `TODAY()`; không có lịch sử sửa.
 
 ---
@@ -183,7 +183,7 @@ Móc nối đã chuẩn bị sẵn trong MVP:
 Quy tắc chính khi làm:
 - Giá trong báo giá là **snapshot**: đổi giá danh mục không làm thay đổi báo giá đã gửi.
 - Mức lợi nhuận mặc định: land 17% (B2C) / 15% (≥10 pax) / 12% (>20 pax), vé MB 8%, tour nước ngoài 10% — sửa được từng báo giá, cảnh báo khi thấp hơn chuẩn.
-- Đổi ngày đến → toàn bộ ngày trong lịch trình tự cập nhật (tránh lỗi lệch ngày như file ROB).
+- Đổi ngày đến → toàn bộ ngày trong lịch trình tự cập nhật (tránh lỗi lệch ngày như ví dụ ở mục 1.3).
 - Khách chốt → tạo booking (giá bán lấy từ báo giá) + tự sinh các dòng Phiếu điều tour từ `quote_line`; điều hành xác nhận NCC & giá thực. LN/hoa hồng vẫn theo chi phí Phiếu điều tour (D11); app hiển thị thêm **chênh lệch vốn báo giá ↔ vốn thực**.
 - Chương trình gửi khách theo bố cục mới (mục 6.1) bằng link web hoặc PDF; invoice PDF theo mẫu Invoice.
 - Nội dung mô tả lưu theo ngôn ngữ (`lang`, hiện chỉ `en`) để sau này thêm ngôn ngữ khác không phải đổi cấu trúc.
@@ -196,7 +196,7 @@ Quy tắc chính khi làm:
 ### 5.1 Code tour
 ```
 {DDMMYY ngày đến | NA+MMYY nếu chưa rõ ngày}-{S5|AN}-{TÊN}-{số ngày}D-{số khách}P
-vd: 081226-S5-CLARISSA-6D-7P, NA0227-S2-LEONORA-5D-5P
+vd: 081226-S5-ALICE-6D-7P, NA0227-S2-BELLA-5D-5P
 ```
 - App gợi ý code tự động; kiểm tra đúng định dạng khi lưu.
 - Sửa tự do khi còn là request / booking chưa gửi điều hành. Sau `sent_to_ops_at` chỉ Quản lý/Điều hành đổi được (Guideline: "KHÔNG ĐỔI CODE SAU KHI ĐÃ gửi mail cho điều hành"). Vì liên kết dùng `id` nên đổi code không làm mất dữ liệu.
@@ -288,7 +288,7 @@ Hiện tại: file Word dài, chữ dày, phần quan trọng (giá, khách sạ
 
 **Cấu trúc (thứ tự theo điều khách quan tâm nhất)**
 
-1. **Cover** — ảnh lớn điểm đến chính, tên tour, "Prepared for Ms. Clarissa", ngày đi, số khách, code, logo EmoAsia, tên & WhatsApp sales.
+1. **Cover** — ảnh lớn điểm đến chính, tên tour, "Prepared for Ms. Alice", ngày đi, số khách, code, logo EmoAsia, tên & WhatsApp sales.
 2. **Trip at a glance** — bản đồ tuyến (Hanoi → Sapa → Ha Long → Hanoi), các con số nhanh (7 days · 6 nights · 3 destinations · 3★ hotels · private guide), 3–5 điểm nổi bật có ảnh nhỏ.
 3. **Your price** — giá/người, có/không vé máy bay, trẻ em, phụ thu phòng đơn, **lịch thanh toán** (cọc bao nhiêu, hạn ngày nào; còn lại trả khi nào), hiệu lực báo giá. Đưa lên sớm thay vì cuối tài liệu.
 4. **Day by day** — mỗi ngày 1 thẻ: "Day 3 · Sat 26 Dec", tiêu đề, chip tuyến (Hanoi → Sapa · 5h by limousine), mốc giờ dạng timeline, biểu tượng bữa ăn **B / L / D**, khách sạn đêm đó, chuyến bay (nếu có), ô *Good to know* cho lưu ý, 1 ảnh. Ngày tự sinh từ ngày đến → không lệch ngày.

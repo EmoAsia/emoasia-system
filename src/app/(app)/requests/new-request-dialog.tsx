@@ -63,7 +63,7 @@ export function NewRequestDialog({
         </DialogHeader>
         <form action={action} className="grid gap-4 sm:grid-cols-2">
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
-            <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="Ms. Clarissa Fagutan" />
+            <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="Ms. Alice Walker" />
           </Field>
           {canAssign && (
             <Field label="Chia cho sales" htmlFor="salesId" error={e.salesId}>
