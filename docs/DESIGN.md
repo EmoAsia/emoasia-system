@@ -17,8 +17,8 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D8 | **Không dùng `code` làm khoá quan hệ.** Mọi bảng có `id` (UUID) riêng; khoá ngoại luôn trỏ `id`. `code` chỉ là thuộc tính hiển thị, đổi được, mỗi lần đổi đều ghi lịch sử |
 | D9 | **Giá vốn vé máy bay** do điều hành nhập trong Phiếu điều tour như một dịch vụ (loại *Vé máy bay / tàu*) |
 | D10 | **Không có tỷ lệ cọc chuẩn.** Mỗi booking nhập số tiền khách đã cọc / đã trả thực tế (bảng `payment`) |
-| D12 | Trước khi code: làm **prototype HTML bấm được** để team dùng thử và góp ý (mục 9a) |
 | D11 | **LN & hoa hồng luôn tính theo chi phí đang có trong Phiếu điều tour**, không dùng số dự kiến thay thế. Margin cao bất thường chính là tín hiệu chi phí chưa nhập đủ. Thêm **trạng thái điều hành** để biết ops đã điều xong chưa |
+| D12 | Trước khi code: làm **prototype HTML bấm được** để team dùng thử và góp ý (mục 9a) |
 
 ---
 
