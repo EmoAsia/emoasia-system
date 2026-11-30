@@ -1,4 +1,4 @@
-# EmoAsia System — Thiết kế & Kiến trúc (v0.6)
+# EmoAsia System — Thiết kế & Kiến trúc (v0.7)
 
 Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ, giữ đúng quy trình và công thức
 đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, có phân quyền và có lịch sử thay đổi.
@@ -18,7 +18,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D9 | **Giá vốn vé máy bay** do điều hành nhập trong Phiếu điều tour như một dịch vụ (loại *Vé máy bay / tàu*) |
 | D10 | **Không có tỷ lệ cọc chuẩn.** Mỗi booking nhập số tiền khách đã cọc / đã trả thực tế (bảng `payment`) |
 | D11 | **LN & hoa hồng luôn tính theo chi phí đang có trong Phiếu điều tour**, không dùng số dự kiến thay thế. Margin cao bất thường chính là tín hiệu chi phí chưa nhập đủ. Thêm **trạng thái điều hành** để biết ops đã điều xong chưa |
-| D12 | Trước khi code: làm **prototype HTML bấm được** để team dùng thử và góp ý (mục 9a) |
+| D12 | **Bỏ prototype riêng, làm thẳng frontend thật** bằng **shadcn/ui**, chạy trên **dữ liệu giả** trước (FE-first), team góp ý trên bản deploy thử rồi mới nối Supabase (mục 9a) |
 | D13 | **Báo giá (tính giá) và Chương trình tour** nằm trong phạm vi, làm **sau MVP** (giai đoạn 6–8). Mô hình dữ liệu MVP thiết kế sẵn để nối vào, không phải làm lại |
 | D14 | Thêm vai trò **Sales Manager**: duy nhất được quản lý danh mục sản phẩm, giá, mẫu tour, khối điều khoản |
 | D15 | Chương trình gửi khách: **tiếng Anh** (thiết kế sẵn để thêm ngôn ngữ), **bố cục mới** (mục 6.1), gửi bằng **link web** hoặc **PDF** |
@@ -385,50 +385,48 @@ Lưu ý: booking cũ không có Phiếu điều tour chi tiết → import "Chi 
 
 ---
 
-## 9a. Prototype (trước khi code)
+## 9a. Frontend-first thay cho prototype (D12)
 
-**Mục tiêu:** để Sales, Điều hành, Quản lý dùng thử luồng làm việc thật trên laptop và điện thoại, góp ý bố cục và thông tin cần hiển thị **trước khi** viết backend. Rẻ để sửa ở bước này.
+Thay vì làm prototype rồi bỏ đi, làm **giao diện thật** ngay từ đầu, chạy trên lớp dữ liệu giả:
 
-**Công cụ: prototype HTML bấm được**, đăng thành 1 link riêng tư (Claude Artifact) để chia sẻ cho team.
+```
+UI (shadcn/ui)  →  Server Actions  →  Repository interface  →  MockRepository (giai đoạn FE)
+                                                         └→  PrismaRepository (Supabase, giai đoạn sau)
+```
 
-| | HTML bấm được (chọn) | Claude Design (canvas) | Figma |
-|---|---|---|---|
-| Bấm thử luồng thật (lọc bảng, chuyển request → booking, đổi trạng thái điều hành, hoa hồng tự tính lại) | ✅ | Hạn chế, chủ yếu màn tĩnh | Có nhưng phải nối tay từng màn |
-| Thử trên điện thoại | ✅ mở link là dùng | Xem ảnh | Cần app Figma |
-| Bảng nhiều cột, số liệu | ✅ tự nhiên | Vẽ tay | Vẽ tay |
-| Tái sử dụng khi code thật | ✅ cùng Tailwind, chuyển thành component | ❌ | Một phần (qua Dev Mode) |
-| Ai sửa được | Claude | Claude | Cần người thiết kế dùng Figma |
+- Logic nghiệp vụ (`lib/domain`: code tour, tài chính, hoa hồng, KPI) và phân quyền (`lib/rbac`) viết thật + có test ngay từ đầu — đổi sang DB thật không phải viết lại.
+- Dữ liệu giả (không dùng thông tin khách thật): ~30 request, ~15 booking, vài phiếu điều tour, đủ vai trò.
+- Đăng nhập giả: chọn người dùng / vai trò để xem đúng quyền; thay bằng Auth.js khi nối backend.
+- Deploy bản xem thử lên Vercel (preview) để team bấm thử trên laptop và điện thoại, góp ý 1–2 vòng.
 
-App này nặng về **bảng dữ liệu và quy trình**, nên mockup tĩnh không kiểm chứng được nhiều. Claude Design hợp khi cần chốt **phong cách hình ảnh** (logo, màu, landing page); Figma hợp khi có designer riêng — có thể đẩy prototype sang Figma sau nếu cần.
+**UI stack**
 
-**Nội dung prototype**
-- Dữ liệu giả (không dùng thông tin khách thật), ~30 request, ~15 booking, 3 phiếu điều tour.
-- Nút chuyển vai trò: **Sales / Điều hành / Quản lý / Marketing** để thấy đúng những gì mỗi vai trò được xem.
-- Màn hình MVP: Đăng nhập (Google + mật khẩu) · Dashboard Sales · Requests + chi tiết + follow-up · Follow-up hôm nay · Bookings + chi tiết + thanh toán · Phiếu điều tour · Lịch tour Gantt · Dashboard Quản lý · Hoa hồng & KPI · Cài đặt người dùng.
-- Màn hình mở rộng (thử sớm vì khó dùng nhất): **Báo giá** (chọn mẫu tour → thêm/bớt dịch vụ → ra giá/người) · **Soạn chương trình** (lịch trình từng ngày) · **Trang chương trình khách xem** theo bố cục mục 6.1 (bản điện thoại + bản A4).
-- Luồng chính bấm được end-to-end: lead mới → follow-up → chốt booking → nhập cọc → gửi điều hành → nhập dịch vụ & giá vốn (có vé MB) → *Điều xong* → hoa hồng chuyển *Tạm tính* → *Chốt*; cảnh báo margin cao.
-- Trạng thái lưu trong trình duyệt (tải lại vẫn còn), có nút "Reset dữ liệu mẫu".
+| Thành phần | Dùng |
+|---|---|
+| Component | **shadcn/ui** (Radix + Tailwind v4), icon **lucide-react** |
+| Bảng dữ liệu | **TanStack Table** (lọc, sắp xếp, ẩn/hiện cột, dòng tổng, ghim cột) |
+| Form | **react-hook-form + zod** (chung schema validate với server) |
+| Biểu đồ | shadcn Charts (Recharts) |
+| Ngày | date-fns, `Calendar`/`Popover` của shadcn |
+| Thông báo | `sonner` |
+| Bố cục | shadcn `Sidebar` thu gọn được, `Sheet` cho điện thoại, `Command` (Ctrl+K) tìm nhanh theo code/tên khách |
 
-**Cách làm**
-1. Vòng 1 (khung + luồng chính) → team góp ý bằng comment trên link.
-2. Vòng 2 (chỉnh theo góp ý, thêm màn còn thiếu, giao diện điện thoại).
-3. Chốt prototype = đặc tả giao diện cho giai đoạn code.
+Ưu: không làm 2 lần, team góp ý trên đúng sản phẩm sẽ dùng. Nhược: sửa theo góp ý đụng vào code thật — chấp nhận được vì shadcn/ui sửa giao diện nhanh và logic đã tách riêng.
 
 ## 9. Lộ trình
 
 | Giai đoạn | Nội dung | Ước tính |
 |---|---|---|
-| 0. Prototype | HTML bấm được, 2 vòng góp ý, gồm cả màn Báo giá & Chương trình (mục 9a) | 1–1,5 tuần |
-| 1. Nền tảng | Dự án, Supabase, Auth Google + mật khẩu, phân quyền, người dùng, cài đặt, audit log | 1 tuần |
-| 2. Sales | Request, follow-up, link tài liệu, booking, thanh toán, dashboard sales, KPI | 1–2 tuần |
-| 3. Điều hành | Phiếu điều tour, NCC, chi phí & thanh toán NCC, lịch Gantt, in PDF | 1–2 tuần |
-| 4. Quản lý | Dashboard công ty, hoa hồng, xuất Excel | 1 tuần |
+| 1. FE nền tảng | Next.js + shadcn/ui, layout, đăng nhập giả & phân quyền, `lib/domain` + test, dữ liệu giả | 1 tuần |
+| 2. FE Sales | Request, follow-up, link tài liệu, booking, thanh toán, dashboard sales, KPI | 1–1,5 tuần |
+| 3. FE Điều hành & Quản lý | Phiếu điều tour, NCC, lịch Gantt, dashboard công ty, hoa hồng — **deploy thử, team góp ý** | 1,5–2 tuần |
+| 4. Backend | Supabase + Prisma, Auth.js (Google + mật khẩu), audit log, file, xuất Excel/PDF | 1–1,5 tuần |
 | 5. Chuyển đổi | Script import, báo cáo lỗi, đối chiếu, chạy song song | 1 tuần |
-| **MVP xong — thay được bộ sheet vận hành** | | **6–8,5 tuần** |
+| **MVP xong — thay được bộ sheet vận hành** | | **5,5–7 tuần** |
 | 6. Danh mục & Báo giá | Danh mục sản phẩm, giá theo thời kỳ, import từ bảng tính giá template, màn báo giá, revision | 3–4 tuần |
 | 7. Chương trình & PDF | Mẫu tour, soạn lịch trình, khối điều khoản, PDF chương trình & invoice | 2–3 tuần |
 | 8. Nối liền | Báo giá chốt → booking + Phiếu điều tour; chênh lệch vốn báo giá ↔ thực | 1 tuần |
-| **Tổng** | | **12–16 tuần** |
+| **Tổng** | | **11,5–15 tuần** |
 | 9. Sau đó | Nhắc việc email/Zalo, Gmail, form lead từ website/FB Ads, 2FA | – |
 
 Song song giai đoạn 6: **người phụ trách sản phẩm** làm sạch danh mục & giá (≈1–2 tuần công).
@@ -439,7 +437,7 @@ Song song giai đoạn 6: **người phụ trách sản phẩm** làm sạch dan
 
 Không còn câu hỏi chặn MVP. Các chi tiết nhỏ (ngưỡng margin cao, danh sách nguồn lead, phương thức thanh toán) cấu hình được trong app.
 
-Cần trước giai đoạn 7 (không chặn MVP / prototype):
+Cần trước giai đoạn 7 (không chặn MVP):
 - Bộ nhận diện EmoAsia: logo (file gốc), màu, font nếu có; ảnh điểm đến/khách sạn công ty được phép dùng.
 
 > Lưu ý bảo mật: sheet `Manage Users` đang lưu mật khẩu email công ty dạng chữ thường. Nên đổi các mật khẩu đó và xoá cột Password.
