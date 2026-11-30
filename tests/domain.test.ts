@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import { buildTourCode, checkTourCode, nameToken, salesTag } from "@/lib/domain/code";
+import { bookingCommission, DEFAULT_KPI_TIERS, kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { bookingFinance, canCompleteOps, minMarginFor } from "@/lib/domain/finance";
+import type { Booking, OpsService, Settings, User } from "@/lib/domain/types";
+
+const settings: Settings = {
+  usdRate: 25500, highMarginThreshold: 40, minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12,
+  requestSources: [], paymentMethods: [],
+};
+
+function user(id: string, p: Partial<User> = {}): User {
+  return {
+    id, email: `${id}@x`, name: id, role: "SALES", rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03,
+    kpiTarget: 120e6, loginMethods: ["google"], active: true, ...p,
+  };
+}
+
+function booking(p: Partial<Booking>): Booking {
+  return {
+    id: "b1", code: "X", salesId: "s2", customerName: "A", adults: 2, children: 0, closedAt: "2026-07-14",
+    startDate: "2026-11-14", endDate: "2026-11-21", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0,
+    opsStatus: "IN_PROGRESS", ...p,
+  };
+}
+
+function svc(amount: number, p: Partial<OpsService> = {}): OpsService {
+  return { id: `s${amount}`, bookingId: "b1", category: "OTHER", description: "x", status: "BOOKED", unitPrice: amount, quantity: 1, ...p };
+}
+
+describe("code tour", () => {
+  it("bỏ danh xưng, dấu, lấy chữ đầu", () => {
+    expect(nameToken("Ms. Clarissa Fagutan")).toBe("CLARISSA");
+    expect(nameToken("Ngọc Bích")).toBe("NGOC");
+    expect(nameToken("Mr. Đức")).toBe("DUC");
+  });
+  it("sinh code đúng định dạng sheet", () => {
+    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Clarissa Fagutan", days: 6, pax: 7 })).toBe("081226-S5-CLARISSA-6D-7P");
+    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Leonora Seidel", days: 5, pax: 5 })).toBe("NA0227-S2-LEONORA-5D-5P");
+    expect(buildTourCode({ tag: "AN", name: "Mr. Saptak", days: 6, pax: 2 })).toBe("NA-AN-SAPTAK-6D-2P");
+  });
+  it("tag sales", () => {
+    expect(salesTag({ salesCode: "sales_5" })).toBe("S5");
+    expect(salesTag({ salesCode: "sales_ani" })).toBe("AN");
+  });
+  it("phát hiện code lệch như dữ liệu cũ", () => {
+    expect(checkTourCode("081226-S5-CLARISSA-6D-7P", { start: "2026-12-08", days: 6, pax: 7 })).toEqual([]);
+    expect(checkTourCode("240127-FELYM-S5-7D-2P")).toEqual(["FORMAT"]);
+    expect(checkTourCode("111126-S3 ANTONETTE-5D-5P")).toEqual(["FORMAT"]);
+    expect(checkTourCode("061126-S2-CHELL-7D-5P", { start: "2026-11-04" })).toEqual(["DATE_MISMATCH"]);
+    expect(checkTourCode("041126-AN-Mr.Saptak-6D-2P")).toEqual([]);
+  });
+});
+
+describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage Bookings", () => {
+  const users = new Map([
+    ["ani", user("ani", { rateSolo: 0.03, ratePairMain: 0, ratePairSub: 0 })],
+    ["s2", user("s2")],
+    ["s5", user("s5")],
+  ]);
+
+  it("101225-AN-NEENA: LN 339.000, 6,56%, hoa hồng Ani 3% = 10.170", () => {
+    const b = booking({ salesId: "ani", landTourVN: 5_169_000, endDate: "2025-12-15", opsStatus: "COMPLETED" });
+    const f = bookingFinance(b, [svc(4_830_000)], [], [], settings, "2026-11-30");
+    expect(f.profit).toBe(339_000);
+    expect(f.marginPct!.toFixed(2)).toBe("6.56");
+    const c = bookingCommission(b, f, users);
+    expect(c.main.amount).toBeCloseTo(10_170, 2);
+    expect(c.state).toBe("FINAL");
+    expect(c.month).toBe("2025-12");
+  });
+
+  it("141126-S2-CHUA (cặp đôi s2 + s5): 593.399 và 356.039,64", () => {
+    const b = booking({ salesId: "s2", supportSalesId: "s5", landTourVN: 60_216_000 });
+    const f = bookingFinance(b, [svc(48_348_012)], [], [], settings, "2026-11-30");
+    expect(f.profit).toBe(11_867_988);
+    expect(f.marginPct!.toFixed(2)).toBe("19.71");
+    const c = bookingCommission(b, f, users);
+    expect(c.main.amount).toBeCloseTo(593_399.4, 1);
+    expect(c.support!.amount).toBeCloseTo(356_039.64, 2);
+    expect(c.state).toBe("ESTIMATED"); // điều hành chưa "Điều xong"
+  });
+
+  it("chi phí gồm giá vốn vé MB, bỏ dịch vụ huỷ; công nợ theo tiền thực trả", () => {
+    const b = booking({ landTourVN: 78_205_100, airfare: 28_912_500, startDate: "2026-12-20", endDate: "2026-12-26" });
+    const f = bookingFinance(
+      b,
+      [svc(50_000_000), svc(27_000_000, { category: "FLIGHT", id: "f" }), svc(9_000_000, { status: "CANCELLED", id: "c" })],
+      [{ id: "p", bookingId: "b1", date: "2026-02-13", amount: 52_374_030, currency: "VND", kind: "DEPOSIT" }],
+      [],
+      settings,
+      "2026-11-30",
+    );
+    expect(f.price).toBe(107_117_600);
+    expect(f.cost).toBe(77_000_000);
+    expect(f.receivable).toBe(107_117_600 - 52_374_030);
+    expect(f.holding).toBe(52_374_030 - 28_912_500);
+  });
+
+  it("cảnh báo margin cao khi chưa điều xong, thấp khi dưới chuẩn", () => {
+    const high = bookingFinance(booking({ landTourVN: 100e6 }), [svc(10e6)], [], [], settings, "2026-11-30");
+    expect(high.marginFlag).toBe("HIGH");
+    const low = bookingFinance(booking({ landTourVN: 100e6, opsStatus: "COMPLETED" }), [svc(90e6)], [], [], settings, "2026-11-30");
+    expect(low.marginFlag).toBe("LOW");
+    expect(minMarginFor(12, settings)).toBe(15);
+    expect(minMarginFor(25, settings)).toBe(12);
+  });
+
+  it("không cho Điều xong khi còn dịch vụ Pending", () => {
+    expect(canCompleteOps([svc(1, { status: "PENDING" })]).ok).toBe(false);
+    expect(canCompleteOps([svc(1)]).ok).toBe(true);
+  });
+});
+
+describe("KPI theo tháng chốt booking", () => {
+  it("cộng giá bán theo closedAt, bỏ cancelled", () => {
+    const bs = [
+      booking({ id: "a", closedAt: "2026-11-02", landTourVN: 100e6 }),
+      booking({ id: "b", closedAt: "2026-11-20", landTourVN: 60e6, status: "CANCELLED" }),
+      booking({ id: "c", closedAt: "2026-10-30", landTourVN: 70e6 }),
+    ];
+    expect(kpiRevenue(bs, "s2", "2026-11")).toBe(100e6);
+  });
+  it("bậc thưởng", () => {
+    expect(kpiTier(100e6, DEFAULT_KPI_TIERS).bonus).toBe(0);
+    expect(kpiTier(393_650_000, DEFAULT_KPI_TIERS).tier!.name).toBe("KPI 6");
+    expect(kpiTier(1_200_000_000, DEFAULT_KPI_TIERS).bonus).toBe(12_000_000);
+  });
+});

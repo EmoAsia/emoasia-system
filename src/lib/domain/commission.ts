@@ -1,0 +1,97 @@
+import { monthOf } from "./dates";
+import { sellingPrice, type BookingFinance } from "./finance";
+import type { Booking, ID, KpiTier, User } from "./types";
+
+export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
+
+export interface BookingCommission {
+  /** Tháng nhận hoa hồng = tháng tour kết thúc (D5) */
+  month: string;
+  state: CommissionState;
+  profit: number;
+  main: { userId: ID; rate: number; amount: number };
+  support?: { userId: ID; rate: number; amount: number };
+}
+
+/**
+ * Hoa hồng tính theo LN hiện tại (chi phí đang có trong Phiếu điều tour — D11).
+ * - Sales chính: LN × (cặp-chính nếu có sales hỗ trợ, ngược lại solo)
+ * - Sales hỗ trợ: LN × cặp-phụ của người hỗ trợ
+ * - FINAL khi tour đã kết thúc VÀ điều hành đã "Điều xong"; dùng snapshot nếu đã chốt.
+ */
+export function bookingCommission(
+  b: Booking,
+  fin: Pick<BookingFinance, "profit" | "ended">,
+  users: Map<ID, User>,
+): BookingCommission {
+  const month = monthOf(b.endDate)!;
+  const main = users.get(b.salesId);
+  const support = b.supportSalesId ? users.get(b.supportSalesId) : undefined;
+
+  if (b.status === "CANCELLED") {
+    return { month, state: "NONE", profit: 0, main: { userId: b.salesId, rate: 0, amount: 0 } };
+  }
+
+  if (b.commissionSnapshot) {
+    const s = b.commissionSnapshot;
+    return {
+      month,
+      state: "FINAL",
+      profit: s.profit,
+      main: { userId: b.salesId, rate: s.mainRate, amount: s.mainAmount },
+      support: b.supportSalesId ? { userId: b.supportSalesId, rate: s.supportRate, amount: s.supportAmount } : undefined,
+    };
+  }
+
+  const mainRate = main ? (support ? main.ratePairMain : main.rateSolo) : 0;
+  const supportRate = support ? support.ratePairSub : 0;
+  const profit = fin.profit;
+  return {
+    month,
+    state: fin.ended && b.opsStatus === "COMPLETED" ? "FINAL" : "ESTIMATED",
+    profit,
+    main: { userId: b.salesId, rate: mainRate, amount: profit * mainRate },
+    support: b.supportSalesId ? { userId: b.supportSalesId, rate: supportRate, amount: profit * supportRate } : undefined,
+  };
+}
+
+/** Doanh thu KPI tháng: Σ giá bán các booking CHỐT trong tháng (D5), không tính Cancelled, theo sales chính. */
+export function kpiRevenue(bookings: Booking[], salesId: ID, month: string): number {
+  return bookings
+    .filter((b) => b.salesId === salesId && b.status !== "CANCELLED" && b.closedAt.startsWith(month))
+    .reduce((t, b) => t + sellingPrice(b), 0);
+}
+
+export interface KpiResult {
+  tier: KpiTier | null;
+  bonus: number;
+  /** Mức KPI tiếp theo (nếu có) */
+  next: KpiTier | null;
+}
+
+export function kpiTier(revenue: number, tiers: KpiTier[]): KpiResult {
+  const sorted = [...tiers].sort((a, b) => a.minRevenue - b.minRevenue);
+  let tier: KpiTier | null = null;
+  for (const t of sorted) if (revenue >= t.minRevenue) tier = t;
+  const next = sorted.find((t) => t.minRevenue > revenue) ?? null;
+  const bonus = tier ? tier.bonus + (revenue * tier.bonusPercent) / 100 : 0;
+  return { tier, bonus, next };
+}
+
+/** 14 bậc theo sheet "KPI & Bonus" */
+export const DEFAULT_KPI_TIERS: KpiTier[] = [
+  { name: "KPI 1", minRevenue: 120_000_000, bonus: 200_000, bonusPercent: 0 },
+  { name: "KPI 2", minRevenue: 150_000_000, bonus: 300_000, bonusPercent: 0 },
+  { name: "KPI 3", minRevenue: 200_000_000, bonus: 500_000, bonusPercent: 0 },
+  { name: "KPI 4", minRevenue: 250_000_000, bonus: 700_000, bonusPercent: 0 },
+  { name: "KPI 5", minRevenue: 300_000_000, bonus: 900_000, bonusPercent: 0 },
+  { name: "KPI 6", minRevenue: 350_000_000, bonus: 1_000_000, bonusPercent: 0 },
+  { name: "KPI 7", minRevenue: 400_000_000, bonus: 1_200_000, bonusPercent: 0 },
+  { name: "KPI 8", minRevenue: 450_000_000, bonus: 1_400_000, bonusPercent: 0 },
+  { name: "KPI 9", minRevenue: 500_000_000, bonus: 1_800_000, bonusPercent: 0 },
+  { name: "KPI 10", minRevenue: 600_000_000, bonus: 2_000_000, bonusPercent: 0 },
+  { name: "KPI 11", minRevenue: 700_000_000, bonus: 3_000_000, bonusPercent: 0 },
+  { name: "KPI 12", minRevenue: 800_000_000, bonus: 5_000_000, bonusPercent: 0 },
+  { name: "KPI 13", minRevenue: 900_000_000, bonus: 7_000_000, bonusPercent: 0 },
+  { name: "KPI 14", minRevenue: 1_000_000_000, bonus: 0, bonusPercent: 1 },
+];

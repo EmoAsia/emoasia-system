@@ -1,0 +1,234 @@
+/**
+ * Kiểu dữ liệu nghiệp vụ. Mọi entity có `id` riêng; quan hệ luôn trỏ tới `id`,
+ * không bao giờ dùng `code` (code có thể đổi) — xem docs/DESIGN.md D8.
+ * Ngày lưu dạng chuỗi ISO `YYYY-MM-DD` (không giờ) để tránh lệch múi giờ.
+ */
+
+export type ISODate = string;
+export type ID = string;
+
+export const ROLES = ["ADMIN", "MANAGER", "SALES_MANAGER", "SALES", "OPERATOR", "MARKETING"] as const;
+export type Role = (typeof ROLES)[number];
+
+export type LoginMethod = "google" | "password";
+
+export interface User {
+  id: ID;
+  email: string;
+  name: string;
+  role: Role;
+  /** Mã sales trong sheet cũ: sales_5, sales_ani */
+  salesCode?: string;
+  /** Ký hiệu trong code tour: S5, AN */
+  codeTag?: string;
+  /** Tỷ lệ hoa hồng trên lợi nhuận (0.08 = 8%) */
+  rateSolo: number;
+  ratePairMain: number;
+  ratePairSub: number;
+  /** KPI doanh thu bắt buộc / tháng (VND) */
+  kpiTarget: number;
+  loginMethods: LoginMethod[];
+  active: boolean;
+}
+
+export const REQUEST_STATUSES = ["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", "WON", "LOST"] as const;
+export type RequestStatus = (typeof REQUEST_STATUSES)[number];
+
+export interface Lead {
+  id: ID;
+  code?: string;
+  salesId?: ID;
+  customerName: string;
+  email?: string;
+  phone?: string;
+  nationality?: string;
+  refPackage?: string;
+  /** Ngày đi khách ghi tự do: "dec", "April 19 to 25" */
+  travelDateText?: string;
+  travelStart?: ISODate;
+  customerType?: string;
+  receivedAt: ISODate;
+  pax?: number;
+  days?: number;
+  star?: string;
+  customerNotes?: string;
+  leadNotes?: string;
+  source?: string;
+  quoteSentAt?: ISODate;
+  status: RequestStatus;
+  nextFollowUpAt?: ISODate;
+  lostReason?: string;
+  bookingId?: ID;
+  legacySource?: "OLD" | "2026";
+}
+
+export interface FollowUp {
+  id: ID;
+  requestId: ID;
+  date: ISODate;
+  feedback: string;
+  byId?: ID;
+}
+
+export const DOCUMENT_KINDS = ["PRICING", "PROGRAM", "INVOICE", "FOLDER", "OTHER"] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+export interface DocumentLink {
+  id: ID;
+  requestId?: ID;
+  bookingId?: ID;
+  kind: DocumentKind;
+  /** RV1, RV2… */
+  label?: string;
+  url: string;
+  createdAt: ISODate;
+}
+
+export const BOOKING_STATUSES = ["PENDING", "RECEIVED", "DONE", "CANCELLED"] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** Trạng thái điều hành (D11) */
+export const OPS_STATUSES = ["NOT_SENT", "IN_PROGRESS", "COMPLETED"] as const;
+export type OpsStatus = (typeof OPS_STATUSES)[number];
+
+export interface CommissionSnapshot {
+  finalizedAt: ISODate;
+  profit: number;
+  mainRate: number;
+  mainAmount: number;
+  supportRate: number;
+  supportAmount: number;
+}
+
+export interface Booking {
+  id: ID;
+  code: string;
+  requestId?: ID;
+  salesId: ID;
+  supportSalesId?: ID;
+  customerName: string;
+  phone?: string;
+  email?: string;
+  nationality?: string;
+  adults: number;
+  children: number;
+  closedAt: ISODate;
+  startDate: ISODate;
+  endDate: ISODate;
+  status: BookingStatus;
+  landTourVN: number;
+  landTourIntl: number;
+  /** Giá bán vé máy bay (giá vốn nằm trong Phiếu điều tour) */
+  airfare: number;
+  note?: string;
+  // --- Điều hành ---
+  opsStatus: OpsStatus;
+  sentToOpsAt?: ISODate;
+  opsCompletedAt?: ISODate;
+  opsCompletedById?: ID;
+  bkkStatus?: string;
+  cutOffDate?: ISODate;
+  flightsInfo?: string;
+  visaInfo?: string;
+  dietary?: string;
+  otherNotes?: string;
+  vatNote?: string;
+  commissionSnapshot?: CommissionSnapshot;
+  /** Móc nối cho giai đoạn Báo giá (D13) */
+  acceptedQuoteId?: ID;
+}
+
+export const PAYMENT_KINDS = ["DEPOSIT", "BALANCE", "REFUND"] as const;
+export type PaymentKind = (typeof PAYMENT_KINDS)[number];
+
+export interface Payment {
+  id: ID;
+  bookingId: ID;
+  date: ISODate;
+  /** Luôn quy ra VND */
+  amount: number;
+  currency: "VND" | "USD";
+  originalAmount?: number;
+  fxRate?: number;
+  method?: string;
+  kind: PaymentKind;
+  note?: string;
+}
+
+export interface Traveller {
+  id: ID;
+  bookingId: ID;
+  name: string;
+  sex?: string;
+  dob?: string;
+  passportNo?: string;
+  nationality?: string;
+  passportExpiry?: string;
+  note?: string;
+}
+
+export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
+export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
+
+export const SERVICE_STATUSES = ["PENDING", "BOOKED", "CANCELLED"] as const;
+export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
+
+export interface OpsService {
+  id: ID;
+  bookingId: ID;
+  category: ServiceCategory;
+  supplierId?: ID;
+  supplierName?: string;
+  /** Ngày / check-in */
+  date?: ISODate;
+  checkOut?: ISODate;
+  region?: string;
+  description: string;
+  /** SL + hạng phòng / loại xe */
+  detail?: string;
+  status: ServiceStatus;
+  bookingRef?: string;
+  contactInfo?: string;
+  unitPrice: number;
+  quantity: number;
+  vat?: string;
+  note?: string;
+  /** Móc nối cho giai đoạn Báo giá (D13) */
+  productId?: ID;
+  quoteLineId?: ID;
+}
+
+export interface SupplierPayment {
+  id: ID;
+  opsServiceId: ID;
+  date: ISODate;
+  amount: number;
+  note?: string;
+}
+
+export interface OpsLog {
+  id: ID;
+  bookingId: ID;
+  date: ISODate;
+  content: string;
+  byId?: ID;
+}
+
+export interface KpiTier {
+  name: string;
+  minRevenue: number;
+  bonus: number;
+  /** KPI cao nhất: % doanh thu */
+  bonusPercent: number;
+}
+
+export interface Settings {
+  usdRate: number;
+  /** Ngưỡng cảnh báo margin cao khi chưa điều xong (%) */
+  highMarginThreshold: number;
+  minMarginB2C: number;
+  minMarginGroup10: number;
+  minMarginGroup20: number;
+  requestSources: string[];
+  paymentMethods: string[];
+}

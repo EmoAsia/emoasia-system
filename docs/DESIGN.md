@@ -207,7 +207,7 @@ vd: 081226-S5-CLARISSA-6D-7P, NA0227-S2-LEONORA-5D-5P
 | Tổng giá bán | Land tour VN + Land tour nước ngoài + Vé máy bay |
 | **Chi phí** (D6, D9, D11) | Σ thành tiền `ops_service` (không tính dịch vụ Huỷ) trong Phiếu điều tour, **gồm cả giá vốn vé máy bay**. Chưa nhập gì → chi phí = 0 |
 | Lợi nhuận | Tổng giá bán − Chi phí |
-| Tỷ suất LN | LN / Tổng giá bán × 100 → cảnh báo **thấp** nếu < 17% (B2C), < 15% (≥10 pax), < 12% (>20 pax); cảnh báo **cao bất thường** nếu > ngưỡng cấu hình (mặc định 40%) khi điều hành chưa xác nhận điều xong |
+| Tỷ suất LN | LN / Tổng giá bán × 100 → cảnh báo **thấp** nếu < 17% (B2C), < 15% (≥10 pax), < 12% (>20 pax); cảnh báo **cao bất thường** nếu > ngưỡng cấu hình (mặc định 40%) khi booking *Đang điều*, hoặc tour đã kết thúc mà chưa *Điều xong* (booking chưa gửi điều hành thì chi phí = 0 là bình thường) |
 | Đã thu / Còn phải thu (D10) | Σ payment khách đã trả (nhập theo số tiền thực tế) / Tổng giá bán − Đã thu |
 | Còn giữ của khách | Đã thu − Vé máy bay (tour chưa kết thúc) |
 | Chi phí còn phải chi NCC | Chi phí − Σ supplier_payment |

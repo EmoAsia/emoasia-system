@@ -1,0 +1,145 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  BadgePercent, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
+  Plane, RotateCcw, Settings, Users,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
+  SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
+} from "@/components/ui/sidebar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { resetDemoData, signOut } from "@/app/actions/session";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: keyof typeof ICONS;
+  badge?: number;
+  soon?: boolean;
+}
+export interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const ICONS = {
+  dashboard: LayoutDashboard,
+  inbox: Inbox,
+  phone: PhoneCall,
+  booking: BookOpenCheck,
+  ops: ClipboardList,
+  calendar: CalendarRange,
+  percent: BadgePercent,
+  users: Users,
+  settings: Settings,
+  package: Package,
+} satisfies Record<string, LucideIcon>;
+
+export function AppSidebar({
+  groups,
+  user,
+}: {
+  groups: NavGroup[];
+  user: { name: string; email: string; roleLabel: string };
+}) {
+  const pathname = usePathname();
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const initials = user.name
+    .split(" ")
+    .slice(-2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild>
+              <Link href="/">
+                <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+                  <Plane className="size-4" />
+                </span>
+                <span className="grid flex-1 text-left leading-tight">
+                  <span className="truncate font-semibold">EmoAsia</span>
+                  <span className="truncate text-xs text-muted-foreground">Travel System</span>
+                </span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        {groups.map((g) => (
+          <SidebarGroup key={g.label}>
+            <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {g.items.map((it) => {
+                  const Icon = ICONS[it.icon];
+                  return (
+                    <SidebarMenuItem key={it.href}>
+                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon}>
+                        <Link href={it.soon ? "#" : it.href} aria-disabled={it.soon} className={it.soon ? "opacity-50" : ""}>
+                          <Icon />
+                          <span>{it.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                      {!!it.badge && <SidebarMenuBadge>{it.badge}</SidebarMenuBadge>}
+                      {it.soon && <SidebarMenuBadge className="text-[10px]">Sắp có</SidebarMenuBadge>}
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <SidebarMenuButton size="lg">
+                  <Avatar className="size-8 rounded-lg">
+                    <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
+                  </Avatar>
+                  <span className="grid flex-1 text-left text-sm leading-tight">
+                    <span className="truncate font-medium">{user.name}</span>
+                    <span className="truncate text-xs text-muted-foreground">{user.roleLabel}</span>
+                  </span>
+                </SidebarMenuButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="start" className="w-60">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="text-sm font-medium">{user.name}</div>
+                  <div className="text-xs text-muted-foreground">{user.email}</div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => signOut()}>
+                  <Users /> Đổi người dùng (demo)
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => resetDemoData()}>
+                  <RotateCcw /> Reset dữ liệu mẫu
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => signOut()}>
+                  <LogOut /> Đăng xuất
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}

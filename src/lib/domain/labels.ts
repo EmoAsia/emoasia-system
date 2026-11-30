@@ -1,0 +1,64 @@
+import type {
+  BookingStatus, DocumentKind, OpsStatus, PaymentKind, RequestStatus, Role, ServiceCategory, ServiceStatus,
+} from "./types";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  ADMIN: "Quản trị",
+  MANAGER: "Quản lý",
+  SALES_MANAGER: "Sales Manager",
+  SALES: "Sales",
+  OPERATOR: "Điều hành",
+  MARKETING: "Marketing",
+};
+
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
+  NEW: "Mới",
+  CONTACTED: "Đã liên hệ",
+  QUOTED: "Đã gửi báo giá",
+  FOLLOW_UP: "Đang follow up",
+  WON: "Đã chốt",
+  LOST: "Không chốt",
+};
+
+export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
+  PENDING: "Pending",
+  RECEIVED: "Received",
+  DONE: "Done",
+  CANCELLED: "Cancelled",
+};
+
+export const OPS_STATUS_LABEL: Record<OpsStatus, string> = {
+  NOT_SENT: "Chưa nhận",
+  IN_PROGRESS: "Đang điều",
+  COMPLETED: "Điều xong",
+};
+
+export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {
+  HOTEL: "Khách sạn / Tàu ngủ đêm",
+  TRANSPORT: "Tour riêng / Xe riêng",
+  GUIDE: "Guide",
+  JOIN_TOUR: "Tour ghép / Xe ghép",
+  FLIGHT: "Vé máy bay / Tàu",
+  TICKET: "Vé thắng cảnh",
+  OTHER: "Dịch vụ khác",
+};
+
+export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {
+  PENDING: "Pending",
+  BOOKED: "Đã đặt",
+  CANCELLED: "Huỷ",
+};
+
+export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = {
+  DEPOSIT: "Cọc",
+  BALANCE: "Thanh toán còn lại",
+  REFUND: "Hoàn tiền",
+};
+
+export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
+  PRICING: "Bảng tính giá",
+  PROGRAM: "Chương trình",
+  INVOICE: "Invoice",
+  FOLDER: "Folder Drive",
+  OTHER: "Khác",
+};

@@ -1,0 +1,47 @@
+import type { ISODate } from "./types";
+
+/** "2026-12-08" → "08/12/2026" */
+export function fmtDate(d?: ISODate | null): string {
+  if (!d) return "";
+  const [y, m, day] = d.split("-");
+  return `${day}/${m}/${y}`;
+}
+
+/** "2026-12" (khoá tháng) từ ngày ISO */
+export function monthOf(d?: ISODate | null): string | undefined {
+  return d ? d.slice(0, 7) : undefined;
+}
+
+/** "2026-12" → "12/2026" */
+export function fmtMonth(m?: string | null): string {
+  if (!m) return "";
+  const [y, mm] = m.split("-");
+  return `${mm}/${y}`;
+}
+
+export function toISODate(d: Date): ISODate {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function todayISO(): ISODate {
+  return toISODate(new Date());
+}
+
+export function addDays(d: ISODate, n: number): ISODate {
+  const [y, m, day] = d.split("-").map(Number);
+  return toISODate(new Date(y, m - 1, day + n));
+}
+
+/** Số ngày từ a đến b (b - a) */
+export function diffDays(a: ISODate, b: ISODate): number {
+  const [y1, m1, d1] = a.split("-").map(Number);
+  const [y2, m2, d2] = b.split("-").map(Number);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+}
+
+export function inMonth(d: ISODate | undefined, month: string): boolean {
+  return !!d && d.startsWith(month);
+}
