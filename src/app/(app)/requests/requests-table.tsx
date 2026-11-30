@@ -86,6 +86,7 @@ export function RequestsTable({
 
   return (
     <DataTable
+      storageKey="requests"
       columns={columns}
       data={rows}
       rowHref={(r) => `/trips/${r.id}`}

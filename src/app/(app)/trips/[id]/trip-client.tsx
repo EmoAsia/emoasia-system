@@ -66,7 +66,7 @@ export type ActivityKind = "note" | "followup" | "payment" | "ops" | "system";
 const FILTERS: { key: ActivityKind | "all"; label: string }[] = [
   { key: "all", label: "Tất cả" },
   { key: "note", label: "Ghi chú" },
-  { key: "followup", label: "Follow-up" },
+  { key: "followup", label: "Liên hệ khách" },
   { key: "payment", label: "Thanh toán" },
   { key: "ops", label: "Điều hành" },
   { key: "system", label: "Hệ thống" },

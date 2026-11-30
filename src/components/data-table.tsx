@@ -1,15 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronsUpDown, Columns3, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -34,6 +34,33 @@ declare module "@tanstack/react-table" {
   }
 }
 
+interface ViewState {
+  sorting?: SortingState;
+  filters?: ColumnFiltersState;
+  visibility?: VisibilityState;
+  query?: string;
+}
+interface SavedView {
+  name: string;
+  state: ViewState;
+}
+/** localStorage có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua */
+function readLS<T>(key: string): T | null {
+  try {
+    const v = window.localStorage.getItem(key);
+    return v ? (JSON.parse(v) as T) : null;
+  } catch {
+    return null;
+  }
+}
+function writeLS(key: string, value: unknown) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* bỏ qua */
+  }
+}
+
 const equalsFilter: FilterFn<unknown> = (row, columnId, value) => {
   if (value === undefined || value === "__all") return true;
   return String(row.getValue(columnId) ?? "") === value;
@@ -52,6 +79,7 @@ export function DataTable<T>({
   pageSize = 25,
   showTotals = false,
   empty = "Không có dữ liệu",
+  storageKey,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -66,12 +94,44 @@ export function DataTable<T>({
   pageSize?: number;
   showTotals?: boolean;
   empty?: string;
+  /** Nhớ bộ lọc / sắp xếp / cột của bảng trên trình duyệt này, và cho lưu bộ lọc có tên */
+  storageKey?: string;
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const [visibility, setVisibility] = useState<VisibilityState>(initialHidden);
   const [query, setQuery] = useState("");
+  const [views, setViews] = useState<SavedView[]>([]);
+  const loaded = useRef(false);
+
+  // Khôi phục trạng thái lần trước (sau khi mount để không lệch hydrate)
+  useEffect(() => {
+    if (!storageKey) return;
+    const last = readLS<ViewState>(`dt:${storageKey}:last`);
+    if (last) {
+      setSorting(last.sorting ?? initialSorting);
+      setFilters(last.filters ?? []);
+      setVisibility(last.visibility ?? initialHidden);
+      setQuery(last.query ?? "");
+    }
+    setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
+    loaded.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storageKey]);
+  useEffect(() => {
+    if (storageKey && loaded.current) writeLS(`dt:${storageKey}:last`, { sorting, filters, visibility, query });
+  }, [storageKey, sorting, filters, visibility, query]);
+  const applyView = (v: ViewState) => {
+    setSorting(v.sorting ?? []);
+    setFilters(v.filters ?? []);
+    setVisibility(v.visibility ?? initialHidden);
+    setQuery(v.query ?? "");
+  };
+  const saveViews = (next: SavedView[]) => {
+    setViews(next);
+    if (storageKey) writeLS(`dt:${storageKey}:views`, next);
+  };
 
   const cols = useMemo(
     () => columns.map((c) => ({ filterFn: equalsFilter as FilterFn<T>, ...c })),
@@ -149,6 +209,46 @@ export function DataTable<T>({
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
+          {storageKey && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <Bookmark /> Bộ lọc{views.length > 0 && ` (${views.length})`}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel>Bộ lọc đã lưu</DropdownMenuLabel>
+                {views.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">Chưa có. Lọc bảng rồi bấm lưu bên dưới.</div>}
+                {views.map((v) => (
+                  <DropdownMenuItem key={v.name} onSelect={() => applyView(v.state)} className="justify-between">
+                    <span className="truncate">{v.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Xoá bộ lọc ${v.name}`}
+                      className="rounded p-0.5 text-muted-foreground hover:text-destructive"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        saveViews(views.filter((x) => x.name !== v.name));
+                      }}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
+                    if (!name) return;
+                    saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query } }].slice(-10));
+                  }}
+                >
+                  <BookmarkPlus /> Lưu bộ lọc hiện tại…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm">

@@ -70,6 +70,7 @@ export function OpsTable({ rows }: { rows: OpsRow[] }) {
   ];
   return (
     <DataTable
+      storageKey="operations"
       columns={columns}
       data={rows}
       showTotals

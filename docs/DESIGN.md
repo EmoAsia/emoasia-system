@@ -439,8 +439,16 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 |---|---|---|
 | **A1** | Khách hàng (gộp theo SĐT/email), lịch thanh toán theo đợt, **trang Chuyến đi** hợp nhất request → booking → điều hành với dòng thời gian Hoạt động | Xong |
 | **A2** | Trang **Hôm nay** theo vai trò (việc gấp / trong ngày / sắp tới), **Pipeline** dạng Kanban theo giai đoạn chuyến đi, **Ctrl+K** tìm nhanh (bỏ dấu, theo SĐT), **@nhắc tên** trong ghi chú nội bộ + **Thông báo** | Xong |
-| B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | Tiếp theo |
-| C–E | Danh mục & Báo giá, Chương trình & PDF, nối liền (giai đoạn 6–8 ở trên) | Sau |
+| B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | **Hoãn** — làm khi chủ sản phẩm quyết định |
+| **C** | Năng suất & tự động: booking tự chuyển Done sau tour (cron hằng ngày), request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
+| D | Báo giá & Chương trình: danh mục, giá theo mùa, báo giá RV, chương trình bố cục mới, link/PDF, trang dành cho khách, báo giá chốt → phiếu điều tour | Tiếp theo |
+| E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú C:
+- Cron `/api/cron/daily` chạy 00:07 giờ VN, xác thực bằng biến `CRON_SECRET` (chỉ trên Vercel). Chỉ chuyển Received → Done khi tour đã kết thúc; Pending chưa cọc không tự chuyển.
+- Mẫu tin mở WhatsApp (wa.me) / ứng dụng email của người dùng với nội dung soạn sẵn — chưa gửi thẳng từ server (đó là phần E).
+- Bộ lọc bảng lưu trên trình duyệt của từng người (localStorage).
+- Bảng `message_template`, `message_log` (migration 0006).
 
 Ghi chú A2:
 - "Hôm nay" là trang chủ (`/`); dashboard số liệu chuyển sang `/overview`.

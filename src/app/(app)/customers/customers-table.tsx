@@ -46,6 +46,7 @@ export function CustomersTable({ rows }: { rows: CustomerRow[] }) {
   ];
   return (
     <DataTable
+      storageKey="customers"
       columns={columns}
       data={rows}
       showTotals

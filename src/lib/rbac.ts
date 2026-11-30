@@ -99,3 +99,8 @@ export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefin
   if (!user.active) return false;
   return (!!r && canSeeRequest(user, r)) || (!!b && canSeeBooking(user, b));
 }
+
+/** Quản lý mẫu tin gửi khách */
+export function canManageTemplates(user: User): boolean {
+  return can(user, "settings.manage") || user.role === "SALES_MANAGER";
+}

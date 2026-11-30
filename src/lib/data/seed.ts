@@ -5,6 +5,7 @@
 import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
+import type { MessageLog, MessageTemplate } from "../domain/message";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
@@ -26,6 +27,8 @@ export interface DB {
   internalNotes: InternalNote[];
   customers: Customer[];
   paymentDues: PaymentDue[];
+  messageTemplates: MessageTemplate[];
+  messageLogs: MessageLog[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -100,7 +103,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
