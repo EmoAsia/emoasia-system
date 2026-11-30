@@ -93,3 +93,12 @@ describe("việc hôm nay", () => {
     expect(dueLabel(today, today)?.text).toBe("Hôm nay");
   });
 });
+
+import { autoBookingStatus } from "@/lib/domain/auto-status";
+describe("tự chuyển trạng thái", () => {
+  it("Received + tour đã kết thúc → Done; Pending không tự chuyển", () => {
+    expect(autoBookingStatus({ status: "RECEIVED", endDate: "2026-11-29" }, "2026-11-30")).toBe("DONE");
+    expect(autoBookingStatus({ status: "RECEIVED", endDate: "2026-11-30" }, "2026-11-30")).toBeNull();
+    expect(autoBookingStatus({ status: "PENDING", endDate: "2026-11-01" }, "2026-11-30")).toBeNull();
+  });
+});

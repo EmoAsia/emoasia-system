@@ -5,6 +5,8 @@ import {
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
+import { SendMessageDialog } from "@/components/send-message-dialog";
+import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { BookingStatusBadge, FollowUpAlert, OpsStatusBadge, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
@@ -60,6 +62,21 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
   const notes = d.internalNotes.filter((n) => n.requestId === r.id || (b && n.bookingId === b.id));
   const audit = await auditFor([r.id, b?.id ?? ""]);
+  const nextDue = dues.find((x) => x.state !== "PAID");
+  const msgVars = messageVars({
+    customer: b?.customerName ?? r.customerName,
+    sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
+    code: b?.code ?? r.code,
+    startDate: b?.startDate ?? r.travelStart,
+    endDate: b?.endDate,
+    pax: b ? b.adults + b.children : r.pax,
+    days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
+    total: view?.finance.price,
+    paid: view?.finance.paid,
+    nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
+  });
+  const templates = d.messageTemplates.filter((t) => t.active);
+  const canMessage = user.role !== "OPERATOR" && user.role !== "MARKETING";
   const people = d.users.map((u) => ({ id: u.id, name: u.name }));
   const mentionables = d.users
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b))
@@ -86,6 +103,22 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
     evs.push({ at: day(p.date), kind: "payment", title: <>{PAYMENT_KIND_LABEL[p.kind]}: <b>{money(p.amount)}đ</b>{p.currency === "USD" && <> ({p.originalAmount} USD)</>}{p.method && <> · {p.method}</>}</> }),
   );
   if (b) d.opsLogs.filter((l) => l.bookingId === b.id).forEach((l) => evs.push({ at: day(l.date), kind: "ops", who: l.byId, title: l.content }));
+  const CH = { WHATSAPP: "WhatsApp", EMAIL: "email", COPY: "tin (sao chép)" } as const;
+  d.messageLogs
+    .filter((m) => m.requestId === r.id || (b && m.bookingId === b.id))
+    .forEach((m) => {
+      const t = d.messageTemplates.find((x) => x.id === m.templateId);
+      evs.push({
+        at: m.createdAt, kind: "followup", who: m.userId,
+        title: <>Gửi {CH[m.channel]} cho khách{t && <>: <b>{t.name}</b></>}</>,
+        body: (
+          <details className="text-xs">
+            <summary className="cursor-pointer truncate">{m.body.split("\n").find((l) => l.trim()) ?? ""}</summary>
+            <p className="mt-1 whitespace-pre-wrap">{m.body}</p>
+          </details>
+        ),
+      });
+    });
   notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true }));
   audit.forEach((a) => {
     const t = auditText(a);
@@ -101,6 +134,9 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
         crumbs={[{ href: b ? "/bookings" : "/requests", label: b ? "Bookings" : "Requests" }]}
         actions={
           <>
+            {canMessage && templates.length > 0 && (
+              <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={b?.phone ?? r.phone} email={b?.email ?? r.email} target={b ? { bookingId: b.id } : { requestId: r.id }} />
+            )}
             {!b && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
             {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
@@ -383,7 +419,7 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
     case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b></>;
-    case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b></>;
+    case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
     case "booking.update": {
       const keys = Object.keys(dt);
       return keys.length ? <>Sửa booking: {keys.join(", ")}</> : null;

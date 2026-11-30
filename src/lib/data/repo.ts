@@ -6,6 +6,7 @@ import { bookingFinance, type BookingFinance } from "../domain/finance";
 import type {
   Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
 } from "../domain/types";
+import type { MessageLog, MessageTemplate } from "../domain/message";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
 import { sql } from "./sql";
@@ -33,7 +34,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -50,9 +51,11 @@ export const db = cache(async (): Promise<DB> => {
       s.query(`SELECT id, request_id, booking_id, author_id, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.internal_note ORDER BY created_at`).then((r) => r.map((x) => fromRow<InternalNote>(x))),
       all<Customer>("customer", "ORDER BY name"),
       all<PaymentDue>("payment_due", "ORDER BY due_date"),
+      all<MessageTemplate>("message_template", "ORDER BY sort, name"),
+      s.query(`SELECT id, request_id, booking_id, user_id, template_id, channel, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.message_log ORDER BY created_at`).then((r) => r.map((x) => fromRow<MessageLog>(x))),
     ]);
   return {
-    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues,
+    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });

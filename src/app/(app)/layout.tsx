@@ -5,7 +5,7 @@ import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { can, canViewRequests } from "@/lib/rbac";
+import { can, canManageTemplates, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 async function navFor(user: User): Promise<NavGroup[]> {
@@ -36,6 +36,8 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "commission.view_all") || user.role === "SALES")
     mgmt.items.push({ href: "/reports/commission", label: "Hoa hồng & KPI", icon: "percent" });
   if (can(user, "catalog.manage")) mgmt.items.push({ href: "/catalog", label: "Danh mục & giá", icon: "package", soon: true });
+  if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
+  if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
   if (can(user, "settings.manage")) mgmt.items.push({ href: "/settings", label: "Cài đặt", icon: "settings" });
 
   const home: NavGroup = {

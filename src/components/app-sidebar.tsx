@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BadgePercent, Bell, KanbanSquare, KeyRound, Sun, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
-  Plane, RotateCcw, Settings, Users,
+  BadgePercent, Bell, MessageSquareText, KanbanSquare, KeyRound, Sun, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
+  Plane, RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -44,6 +44,8 @@ const ICONS = {
   today: Sun,
   bell: Bell,
   kanban: KanbanSquare,
+  message: MessageSquareText,
+  wallet: Wallet,
 } satisfies Record<string, LucideIcon>;
 
 export function AppSidebar({

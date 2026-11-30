@@ -136,6 +136,7 @@ export function BookingsTable({
 
   return (
     <DataTable
+      storageKey="bookings"
       columns={columns}
       data={rows}
       showTotals
