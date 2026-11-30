@@ -1,4 +1,4 @@
-# EmoAsia System — Thiết kế & Kiến trúc (v0.2)
+# EmoAsia System — Thiết kế & Kiến trúc (v0.3)
 
 Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ, giữ đúng quy trình và công thức
 đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, có phân quyền và có lịch sử thay đổi.
@@ -15,6 +15,9 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D6 | **Bảng tính giá & chương trình** giữ trên Drive, app lưu **URL**. **Chi phí** lấy từ **Phiếu điều tour** trong app |
 | D7 | Import cả **[OLD] Manage Requests** (dữ liệu 2025) |
 | D8 | **Không dùng `code` làm khoá quan hệ.** Mọi bảng có `id` (UUID) riêng; khoá ngoại luôn trỏ `id`. `code` chỉ là thuộc tính hiển thị, đổi được, mỗi lần đổi đều ghi lịch sử |
+| D9 | **Giá vốn vé máy bay** do điều hành nhập trong Phiếu điều tour như một dịch vụ (loại *Vé máy bay / tàu*) |
+| D10 | **Không có tỷ lệ cọc chuẩn.** Mỗi booking nhập số tiền khách đã cọc / đã trả thực tế (bảng `payment`) |
+| D11 | **LN & hoa hồng luôn tính theo chi phí đang có trong Phiếu điều tour**, không dùng số dự kiến thay thế. Margin cao bất thường chính là tín hiệu chi phí chưa nhập đủ. Thêm **trạng thái điều hành** để biết ops đã điều xong chưa |
 
 ---
 
@@ -112,15 +115,15 @@ erDiagram
 | **request** | id, code, sales_id, tên khách, email, phone, ref package, ngày đi (chữ tự do + ngày cụ thể nếu có), loại khách, ngày nhận, số khách, số ngày, hạng sao, notes khách, notes lead, nguồn, ad-id, trực page, ngày gửi báo giá, trạng thái, ngày follow-up tiếp theo, lý do không chốt, `legacy_source` (OLD/2026) |
 | **follow_up** | id, request_id, ngày, feedback, người thực hiện (không giới hạn số lần) |
 | **document_link** | id, request_id / booking_id, loại (Bảng tính giá / Chương trình / Invoice / Folder / Khác), nhãn revision (`RV1`), URL, giá báo (USD/người, tuỳ chọn), ngày tạo |
-| **booking** | id, code, request_id, sales_id, support_sales_id, khách, phone, email, quốc tịch, người lớn, trẻ em, ngày chốt, ngày đến, ngày đi, trạng thái, Land tour VN, Land tour nước ngoài, Vé máy bay (giá bán), chi phí dự kiến (từ bảng tính giá, tuỳ chọn), ghi chú; phần điều hành: trạng thái BKK, cut-off date, VAT, chế độ ăn, visa, lưu ý khác, `sent_to_ops_at` (mốc khoá code & giá) |
+| **booking** | id, code, request_id, sales_id, support_sales_id, khách, phone, email, quốc tịch, người lớn, trẻ em, ngày chốt, ngày đến, ngày đi, trạng thái, Land tour VN, Land tour nước ngoài, Vé máy bay (giá bán), ghi chú; phần điều hành: **trạng thái điều hành** (xem 5.3), người & thời điểm xác nhận điều xong, trạng thái BKK, cut-off date, VAT, chế độ ăn, visa, lưu ý khác, `sent_to_ops_at` (mốc khoá code & giá) |
 | **payment** | id, booking_id, ngày, số tiền VND, ngoại tệ + số tiền gốc + tỉ giá (nếu trả USD), phương thức (Wise, 9pay, Western Union, Bank Transfer cty / cá nhân…), loại (cọc / còn lại / hoàn tiền), file bank slip |
 | **traveller** | id, booking_id, tên, giới tính, ngày sinh, hộ chiếu, quốc tịch, ngày cấp/hết hạn, ghi chú (tour leader, sinh nhật…) |
-| **ops_service** | id, booking_id, supplier_id, loại (Khách sạn/tàu ngủ đêm · Xe riêng · Guide · Tour ghép · Vé máy bay/tàu · Vé thắng cảnh · Khác), ngày / check-in / check-out, vùng, nội dung, SL + hạng phòng / loại xe, tình trạng (Pending/Đã đặt/Huỷ), code booking NCC, liên hệ lái xe/guide, đơn giá, số lượng, thành tiền, VAT |
+| **ops_service** | id, booking_id, supplier_id, loại (Khách sạn/tàu ngủ đêm · Xe riêng · Guide · Tour ghép · **Vé máy bay/tàu (giá vốn)** · Vé thắng cảnh · Khác), ngày / check-in / check-out, vùng, nội dung, SL + hạng phòng / loại xe, tình trạng (Pending/Đã đặt/Huỷ), code booking NCC, liên hệ lái xe/guide, đơn giá, số lượng, thành tiền, VAT |
 | **supplier_payment** | id, ops_service_id, ngày, số tiền, thông tin CK, trạng thái |
 | **supplier** | id, tên, loại, vùng, liên hệ, tài khoản ngân hàng — danh bạ dùng lại |
 | **booking_note / ops_log** | Note From Guest / Note From Manager; Operation notes theo ngày |
 | **task** | id, parent_id, tiêu đề, nhóm, ưu tiên, người phụ trách, hạn, trạng thái |
-| **kpi_tier, setting** | 14 bậc thưởng KPI; tỉ giá, % cọc, biên LN tối thiểu, tỷ lệ ước tính |
+| **kpi_tier, setting** | 14 bậc thưởng KPI; tỉ giá, biên LN tối thiểu, ngưỡng cảnh báo margin cao |
 | **audit_log** | id, user_id, bảng, record_id, trường, cũ → mới, thời điểm |
 
 Tiền lưu `numeric(14,2)` VND; ngày lưu `date` (không giờ) để tránh lệch múi giờ.
@@ -141,20 +144,35 @@ vd: 081226-S5-CLARISSA-6D-7P, NA0227-S2-LEONORA-5D-5P
 | Chỉ số | Công thức |
 |---|---|
 | Tổng giá bán | Land tour VN + Land tour nước ngoài + Vé máy bay |
-| **Chi phí** (D6) | Σ thành tiền `ops_service` (không tính dịch vụ Huỷ) của Phiếu điều tour |
-| Chi phí dùng để tính LN | Chi phí thực (Phiếu điều tour) nếu đã có; nếu chưa có → chi phí dự kiến (sales nhập từ bảng tính giá); nếu cả hai trống → LN ước tính = Tổng giá bán × 14% *(đánh dấu "UT")* |
+| **Chi phí** (D6, D9, D11) | Σ thành tiền `ops_service` (không tính dịch vụ Huỷ) trong Phiếu điều tour, **gồm cả giá vốn vé máy bay**. Chưa nhập gì → chi phí = 0 |
 | Lợi nhuận | Tổng giá bán − Chi phí |
-| Tỷ suất LN | LN / Tổng giá bán × 100 → cảnh báo nếu < 17% (B2C), < 15% (≥10 pax), < 12% (>20 pax) |
-| Đã thu / Còn phải thu | Σ payment / Tổng giá bán − Đã thu |
-| Cọc tối thiểu | X% land tour + 100% vé máy bay (X cấu hình, mặc định 30% theo Guideline) |
+| Tỷ suất LN | LN / Tổng giá bán × 100 → cảnh báo **thấp** nếu < 17% (B2C), < 15% (≥10 pax), < 12% (>20 pax); cảnh báo **cao bất thường** nếu > ngưỡng cấu hình (mặc định 40%) khi điều hành chưa xác nhận điều xong |
+| Đã thu / Còn phải thu (D10) | Σ payment khách đã trả (nhập theo số tiền thực tế) / Tổng giá bán − Đã thu |
 | Còn giữ của khách | Đã thu − Vé máy bay (tour chưa kết thúc) |
 | Chi phí còn phải chi NCC | Chi phí − Σ supplier_payment |
 
 ### 5.3 Hoa hồng (theo tháng tour kết thúc — D5)
 - Sales chính: LN × (tỷ lệ **cặp-chính** nếu có sales hỗ trợ, ngược lại **solo**).
 - Sales hỗ trợ: LN × tỷ lệ **cặp-phụ** của người hỗ trợ.
-- Tháng nhận = tháng của **ngày đi**. Trước ngày đi hiển thị "ước tính"; sau ngày đi và đã có chi phí thực → "chốt".
+- Tháng nhận = tháng của **ngày đi**.
+- Luôn tính theo LN hiện tại (chi phí đang có trong Phiếu điều tour) — không thay bằng số dự kiến (D11).
+- Nhãn hiển thị:
+  - **Tạm tính**: tour chưa kết thúc *hoặc* điều hành chưa xác nhận điều xong.
+  - **Chốt**: tour đã kết thúc **và** trạng thái điều hành = *Điều xong*. Số tiền & tỷ lệ được lưu lại (snapshot) tại thời điểm chốt.
+- Sửa chi phí sau khi đã chốt → booking quay về *Tạm tính*, ghi audit log, báo Quản lý.
 - Tỷ lệ hiện tại: sales_2…9 = 8% / 5% / 3%; sales_ani = 3%; sales_1 = 0%. Tỷ lệ lưu kèm booking tại thời điểm tính để đổi chính sách không làm thay đổi tháng cũ.
+
+### 5.3b Trạng thái điều hành (D11)
+| Trạng thái | Ý nghĩa | Ai chuyển |
+|---|---|---|
+| **Chưa nhận** | Sales chưa gửi điều hành | – |
+| **Đang điều** | Sales đã gửi (khoá code & giá); điều hành đang đặt dịch vụ, nhập chi phí | Sales bấm "Gửi điều hành" |
+| **Điều xong** | Đã đặt & nhập **đủ** chi phí (KS, xe, guide, vé MB…) | Điều hành xác nhận (ghi người + thời điểm) |
+| **Mở lại** | Có thay đổi dịch vụ/chi phí sau khi điều xong → quay về *Đang điều* | Điều hành / Quản lý |
+
+Trạng thái BKK cũ ("Booked") và trạng thái từng dịch vụ (Pending / Đã đặt / Huỷ) vẫn giữ. Không cho xác nhận *Điều xong* nếu còn dịch vụ *Pending*.
+
+Báo cáo hoa hồng và Dashboard Quản lý có cột **Trạng thái điều hành** và bộ lọc "margin cao + chưa điều xong" để biết booking nào cần điều chỉnh.
 
 ### 5.4 KPI & thưởng (theo tháng chốt booking — D5)
 - Doanh thu KPI tháng M = Σ Tổng giá bán các booking có **ngày chốt** thuộc M (trừ booking Cancelled).
@@ -179,19 +197,19 @@ flowchart LR
   F -->|từ chối| L[Không chốt + lý do]
   B -->|nhận cọc| BR[Received]
   BR -->|gửi điều hành → khoá code & giá| OP[Phiếu điều tour: đặt DV, nhập chi phí]
-  OP -->|KS, xe, VMB đã đặt| FC[Final confirmation]
+  OP -->|đủ chi phí → Điều xong| FC[Final confirmation]
   FC -->|tour kết thúc| D[Done → chốt LN, hoa hồng]
 ```
 
 | Màn hình | Nội dung |
 |---|---|
 | **Dashboard Sales** | Tháng/năm: số request, booking chốt, tỷ lệ chốt, doanh thu KPI (theo ngày chốt) vs mức 120tr + bậc thưởng, hoa hồng tháng (theo ngày đi) ước tính / chốt, follow-up hôm nay & quá hạn |
-| **Dashboard Quản lý** | Lọc tháng/năm/sales: booking, pax, doanh thu, vé MB, chi phí, LN, tỷ suất TB, đã thu, còn phải thu, còn phải chi NCC; bảng theo sales; biểu đồ 12 tháng; request theo nguồn & tỷ lệ chốt |
+| **Dashboard Quản lý** | Lọc tháng/năm/sales: booking, pax, doanh thu, vé MB, chi phí, LN, tỷ suất TB, đã thu, còn phải thu, còn phải chi NCC; số booking chưa điều xong & margin bất thường; bảng theo sales; biểu đồ 12 tháng; request theo nguồn & tỷ lệ chốt |
 | **Requests** | Bảng lọc + "Today's requests"; form nhanh; chi tiết có timeline follow-up, danh sách link báo giá theo revision, nút **Chuyển thành booking** |
 | **Follow-up hôm nay** | Quá hạn / hôm nay; ghi feedback + đặt lịch tiếp ngay trên dòng |
 | **Bookings** | Bảng có dòng tổng; chi tiết: tài chính, thanh toán, link tài liệu, hoa hồng, ghi chú |
-| **Điều hành** | Danh sách tour theo trạng thái BKK; **lịch tháng dạng Gantt**; **Phiếu điều tour** theo đúng các khối của template; in Rooming list / Phiếu điều tour PDF |
-| **Hoa hồng & KPI** | Bảng tháng × sales; xác nhận điều kiện; xuất Excel cho kế toán |
+| **Điều hành** | Danh sách tour theo trạng thái điều hành / BKK; **lịch tháng dạng Gantt**; **Phiếu điều tour** theo đúng các khối của template; in Rooming list / Phiếu điều tour PDF |
+| **Hoa hồng & KPI** | Bảng tháng × sales, mỗi dòng có nhãn Tạm tính / Chốt và trạng thái điều hành; xác nhận điều kiện; xuất Excel cho kế toán |
 | **Cài đặt** | Người dùng & tỷ lệ, bậc KPI, thông số, danh bạ NCC, import |
 
 Giao diện tiếng Việt, dùng tốt trên laptop và điện thoại.
@@ -270,7 +288,7 @@ Quy trình:
 3. Đối chiếu tổng doanh thu, LN, hoa hồng theo tháng & theo sales giữa app và sheet.
 4. Chạy song song 2–4 tuần (sheet chỉ xem) → chuyển hẳn.
 
-Lưu ý: booking cũ chưa có Phiếu điều tour trong app sẽ dùng "Chi phí chuẩn" từ sheet làm chi phí dự kiến, để LN/hoa hồng lịch sử giữ nguyên.
+Lưu ý: booking cũ không có Phiếu điều tour chi tiết → import "Chi phí chuẩn" từ sheet thành **1 dòng dịch vụ "Chi phí chuẩn (import)"** trong Phiếu điều tour, để vẫn đúng quy tắc D11 và LN/hoa hồng lịch sử giữ nguyên. Booking đã kết thúc khi import được đặt trạng thái *Điều xong*.
 
 ---
 
@@ -289,8 +307,6 @@ Lưu ý: booking cũ chưa có Phiếu điều tour trong app sẽ dùng "Chi ph
 
 ## 10. Câu hỏi còn mở
 
-1. **Chi phí vé máy bay**: điều hành nhập giá vốn vé MB vào Phiếu điều tour như một dịch vụ (đề xuất), hay chi phí chỉ gồm land tour?
-2. **Tỷ lệ cọc chuẩn**: 30% (Guideline), 20% (bảng tính giá) hay 15% (invoice mẫu)? Hay tuỳ booking?
-3. **Hoa hồng "chốt"** khi tour kết thúc nhưng điều hành chưa nhập đủ chi phí: dùng chi phí dự kiến hay chờ?
+Không còn câu hỏi chặn. Các chi tiết nhỏ (ngưỡng margin cao, danh sách nguồn lead, phương thức thanh toán) cấu hình được trong app.
 
 > Lưu ý bảo mật: sheet `Manage Users` đang lưu mật khẩu email công ty dạng chữ thường. Nên đổi các mật khẩu đó và xoá cột Password.
