@@ -9,6 +9,7 @@ import { signInAs } from "../actions/session";
 import { PasswordForm } from "./password-form";
 
 export const metadata = { title: "Đăng nhập" };
+export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   const users = db().users.filter((u) => u.active);
