@@ -1,4 +1,4 @@
-# EmoAsia System — Thiết kế & Kiến trúc (v0.4)
+# EmoAsia System — Thiết kế & Kiến trúc (v0.5)
 
 Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ, giữ đúng quy trình và công thức
 đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, có phân quyền và có lịch sử thay đổi.
@@ -19,6 +19,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D10 | **Không có tỷ lệ cọc chuẩn.** Mỗi booking nhập số tiền khách đã cọc / đã trả thực tế (bảng `payment`) |
 | D11 | **LN & hoa hồng luôn tính theo chi phí đang có trong Phiếu điều tour**, không dùng số dự kiến thay thế. Margin cao bất thường chính là tín hiệu chi phí chưa nhập đủ. Thêm **trạng thái điều hành** để biết ops đã điều xong chưa |
 | D12 | Trước khi code: làm **prototype HTML bấm được** để team dùng thử và góp ý (mục 9a) |
+| D13 | **Báo giá (tính giá) và Chương trình tour** nằm trong phạm vi, làm **sau MVP** (giai đoạn 6–8). Mô hình dữ liệu MVP thiết kế sẵn để nối vào, không phải làm lại |
 
 ---
 
@@ -55,7 +56,9 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 
 **Có:** Request + follow-up · Booking + thanh toán · Phiếu điều tour (đoàn, KS, xe, guide, tour ghép, vé, chi phí NCC) · Dashboard Sales / Quản lý / Điều hành · Hoa hồng & KPI · Task · Ghi chú · Import dữ liệu cũ · Export Excel.
 
-**Không (giai đoạn này):** soạn bảng tính giá, chương trình, invoice trong app → vẫn dùng file Drive, app lưu link theo từng revision. Gửi email/Zalo cho khách.
+**Sau MVP (D13):** Danh mục sản phẩm & bảng giá theo thời kỳ · Báo giá (thay bảng tính giá) · Mẫu tour & soạn chương trình · Xuất PDF chương trình & invoice · Báo giá chốt → tự tạo Phiếu điều tour. Trong MVP vẫn dùng file Drive, app lưu link theo từng revision.
+
+**Chưa làm:** gửi email/Zalo cho khách, form lead tự động từ website/FB Ads.
 
 ---
 
@@ -138,6 +141,47 @@ erDiagram
 | **audit_log** | id, user_id, bảng, record_id, trường, cũ → mới, thời điểm |
 
 Tiền lưu `numeric(14,2)` VND; ngày lưu `date` (không giờ) để tránh lệch múi giờ.
+
+### 4.4 Mở rộng sau MVP: Báo giá & Chương trình (D13)
+
+```mermaid
+erDiagram
+  product_category ||--o{ product : gồm
+  product ||--o{ product_price : "giá theo thời kỳ"
+  supplier ||--o{ product : "cung cấp"
+  tour_template ||--o{ template_day : gồm
+  template_day }o--o{ product : "dịch vụ mặc định"
+  request ||--o{ quote : "RV1, RV2…"
+  quote ||--o{ quote_day : "lịch trình"
+  quote ||--o{ quote_line : "dịch vụ + giá"
+  quote_line }o--o| product : "lấy từ danh mục"
+  quote ||--o{ quote_block : "inclusion, policy…"
+  booking |o--o| quote : "báo giá được chốt"
+  quote_line ||--o| ops_service : "chuyển sang điều hành"
+```
+
+| Bảng | Trường chính |
+|---|---|
+| **product** | id, nhóm (Xe · Tour ghép · Khách sạn · Guide · Bữa ăn · Vé thắng cảnh · Nước · Bảo hiểm · eVisa · Tips · Phụ thu · Vé MB · Tour nước ngoài), vùng (Bắc/Trung/Nam/Phú Quốc/Cam/Lào/Thái), tên, **đơn vị tính** (xe/chuyến · khách · phòng/đêm · ngày · bữa · vé), loại xe/chỗ, km, NCC, ghi chú quy tắc (vd. Sapa chỉ xe ≤16 chỗ) |
+| **product_price** | id, product_id, giá vốn, hiệu lực từ/đến, mùa (thường / cao điểm / Tết), cuối tuần |
+| **tour_template** | id, tên tuyến (7D miền Bắc, 3D Pu Luông…), số ngày, mô tả, giá tham khảo |
+| **template_day** | id, template_id, ngày thứ n, tiêu đề, mô tả tiếng Anh, bữa ăn, nơi ở, dịch vụ mặc định |
+| **quote** | id, request_id, revision (RV1…), trạng thái (Nháp / Đã gửi / Khách chốt / Huỷ), ngày đến, người lớn, trẻ em, số phòng, % lợi nhuận land / vé MB / tour nước ngoài, tỉ giá, tổng vốn, tổng bán, giá/người VND & USD, phụ thu phòng đơn, **đã khoá** khi gửi khách |
+| **quote_day** | id, quote_id, ngày thứ n, ngày thực (tự tính từ ngày đến), tiêu đề, mô tả, bữa ăn, nơi ở, chuyến bay |
+| **quote_line** | id, quote_id, quote_day_id, product_id (tuỳ chọn), **snapshot** tên + đơn giá lúc báo, số lượng, số đêm/ngày, thành tiền vốn |
+| **content_block** / **quote_block** | Đoạn dùng lại: Inclusion, Exclusion, chính sách trẻ em, booking process, cancellation, lưu ý chuẩn bị |
+
+Móc nối đã chuẩn bị sẵn trong MVP:
+- `booking.accepted_quote_id` (để trống trong MVP).
+- `ops_service.product_id`, `ops_service.quote_line_id` (để trống trong MVP).
+- `document_link` vẫn dùng cho file Drive cũ và PDF xuất từ app.
+
+Quy tắc chính khi làm:
+- Giá trong báo giá là **snapshot**: đổi giá danh mục không làm thay đổi báo giá đã gửi.
+- Mức lợi nhuận mặc định: land 17% (B2C) / 15% (≥10 pax) / 12% (>20 pax), vé MB 8%, tour nước ngoài 10% — sửa được từng báo giá, cảnh báo khi thấp hơn chuẩn.
+- Đổi ngày đến → toàn bộ ngày trong lịch trình tự cập nhật (tránh lỗi lệch ngày như file ROB).
+- Khách chốt → tạo booking (giá bán lấy từ báo giá) + tự sinh các dòng Phiếu điều tour từ `quote_line`; điều hành xác nhận NCC & giá thực. LN/hoa hồng vẫn theo chi phí Phiếu điều tour (D11); app hiển thị thêm **chênh lệch vốn báo giá ↔ vốn thực**.
+- Xuất PDF "EmoAsia Travel - Tên tour - Code" theo bố cục chương trình hiện tại; invoice PDF theo mẫu Invoice.
 
 ---
 
@@ -322,7 +366,8 @@ App này nặng về **bảng dữ liệu và quy trình**, nên mockup tĩnh kh
 **Nội dung prototype**
 - Dữ liệu giả (không dùng thông tin khách thật), ~30 request, ~15 booking, 3 phiếu điều tour.
 - Nút chuyển vai trò: **Sales / Điều hành / Quản lý / Marketing** để thấy đúng những gì mỗi vai trò được xem.
-- Màn hình: Đăng nhập (Google + mật khẩu) · Dashboard Sales · Requests + chi tiết + follow-up · Follow-up hôm nay · Bookings + chi tiết + thanh toán · Phiếu điều tour · Lịch tour Gantt · Dashboard Quản lý · Hoa hồng & KPI · Cài đặt người dùng.
+- Màn hình MVP: Đăng nhập (Google + mật khẩu) · Dashboard Sales · Requests + chi tiết + follow-up · Follow-up hôm nay · Bookings + chi tiết + thanh toán · Phiếu điều tour · Lịch tour Gantt · Dashboard Quản lý · Hoa hồng & KPI · Cài đặt người dùng.
+- Màn hình mở rộng (thử sớm vì khó dùng nhất): **Báo giá** (chọn mẫu tour → thêm/bớt dịch vụ → ra giá/người) · **Soạn chương trình** (lịch trình từng ngày + xem trước PDF).
 - Luồng chính bấm được end-to-end: lead mới → follow-up → chốt booking → nhập cọc → gửi điều hành → nhập dịch vụ & giá vốn (có vé MB) → *Điều xong* → hoa hồng chuyển *Tạm tính* → *Chốt*; cảnh báo margin cao.
 - Trạng thái lưu trong trình duyệt (tải lại vẫn còn), có nút "Reset dữ liệu mẫu".
 
@@ -335,18 +380,29 @@ App này nặng về **bảng dữ liệu và quy trình**, nên mockup tĩnh kh
 
 | Giai đoạn | Nội dung | Ước tính |
 |---|---|---|
-| 0. Prototype | HTML bấm được, 2 vòng góp ý (mục 9a) | 1 tuần |
+| 0. Prototype | HTML bấm được, 2 vòng góp ý, gồm cả màn Báo giá & Chương trình (mục 9a) | 1–1,5 tuần |
 | 1. Nền tảng | Dự án, Supabase, Auth Google + mật khẩu, phân quyền, người dùng, cài đặt, audit log | 1 tuần |
 | 2. Sales | Request, follow-up, link tài liệu, booking, thanh toán, dashboard sales, KPI | 1–2 tuần |
 | 3. Điều hành | Phiếu điều tour, NCC, chi phí & thanh toán NCC, lịch Gantt, in PDF | 1–2 tuần |
 | 4. Quản lý | Dashboard công ty, hoa hồng, xuất Excel | 1 tuần |
 | 5. Chuyển đổi | Script import, báo cáo lỗi, đối chiếu, chạy song song | 1 tuần |
-| 6. Mở rộng | Tạo invoice/PDF từ app, nhắc việc email/Zalo, Gmail, form lead từ website/FB Ads, đưa bảng tính giá vào app | sau |
+| **MVP xong — thay được bộ sheet vận hành** | | **6–8,5 tuần** |
+| 6. Danh mục & Báo giá | Danh mục sản phẩm, giá theo thời kỳ, import từ bảng tính giá template, màn báo giá, revision | 3–4 tuần |
+| 7. Chương trình & PDF | Mẫu tour, soạn lịch trình, khối điều khoản, PDF chương trình & invoice | 2–3 tuần |
+| 8. Nối liền | Báo giá chốt → booking + Phiếu điều tour; chênh lệch vốn báo giá ↔ thực | 1 tuần |
+| **Tổng** | | **12–16 tuần** |
+| 9. Sau đó | Nhắc việc email/Zalo, Gmail, form lead từ website/FB Ads, 2FA | – |
+
+Song song giai đoạn 6: **người phụ trách sản phẩm** làm sạch danh mục & giá (≈1–2 tuần công).
 
 ---
 
 ## 10. Câu hỏi còn mở
 
-Không còn câu hỏi chặn. Các chi tiết nhỏ (ngưỡng margin cao, danh sách nguồn lead, phương thức thanh toán) cấu hình được trong app.
+Không còn câu hỏi chặn MVP. Các chi tiết nhỏ (ngưỡng margin cao, danh sách nguồn lead, phương thức thanh toán) cấu hình được trong app.
+
+Cần trả lời trước giai đoạn 6:
+1. Ai phụ trách danh mục sản phẩm & cập nhật giá?
+2. Chương trình gửi khách giữ đúng bố cục hiện tại? Chỉ tiếng Anh?
 
 > Lưu ý bảo mật: sheet `Manage Users` đang lưu mật khẩu email công ty dạng chữ thường. Nên đổi các mật khẩu đó và xoá cột Password.
