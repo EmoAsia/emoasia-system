@@ -50,7 +50,10 @@ export function AppSidebar({
   user: { name: string; email: string; roleLabel: string };
 }) {
   const pathname = usePathname();
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
+  const matches = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const best = hrefs.filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === best;
   const initials = user.name
     .split(" ")
     .slice(-2)

@@ -1,0 +1,164 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { Pencil, Send, Trash2 } from "lucide-react";
+import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
+import { ActionDialog } from "@/components/action-dialog";
+import { Field, NativeSelect } from "@/components/form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
+import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking } from "@/lib/domain/types";
+import { money } from "@/lib/format";
+
+export function EditBookingDialog({ b, sales, codeLocked }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean }) {
+  return (
+    <ActionDialog
+      trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>}
+      title="Sửa booking"
+      action={updateBooking.bind(null, b.id)}
+      className="sm:max-w-2xl"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Code tour" htmlFor="code" error={e.code} hint={codeLocked ? "Đã khoá sau khi gửi điều hành" : undefined} className="sm:col-span-2">
+            <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked} />
+          </Field>
+          <Field label="Tên khách" htmlFor="customerName" error={e.customerName}><Input id="customerName" name="customerName" defaultValue={b.customerName} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={b.nationality} /></Field>
+          <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={b.phone} /></Field>
+          <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
+          <Field label="Ngày đến" htmlFor="startDate" error={e.startDate}><Input id="startDate" name="startDate" type="date" defaultValue={b.startDate} /></Field>
+          <Field label="Ngày đi" htmlFor="endDate" error={e.endDate}><Input id="endDate" name="endDate" type="date" defaultValue={b.endDate} /></Field>
+          <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} /></Field>
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={b.adults} /></Field>
+            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={b.children} /></Field>
+          </div>
+          <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN}><Input id="landTourVN" name="landTourVN" inputMode="numeric" defaultValue={b.landTourVN} /></Field>
+          <Field label="Land tour nước ngoài" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" defaultValue={b.landTourIntl} /></Field>
+          <Field label="Vé máy bay (giá bán)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" defaultValue={b.airfare} /></Field>
+          <Field label="Sales hỗ trợ" htmlFor="supportSalesId">
+            <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue={b.supportSalesId ?? ""}>
+              <option value="">— Không —</option>
+              {sales.filter((s) => s.id !== b.salesId).map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={b.note} /></Field>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function BookingStatusDialog({ b }: { b: Booking }) {
+  return (
+    <ActionDialog trigger={<Button variant="outline" size="sm">Trạng thái</Button>} title="Trạng thái booking" action={setBookingStatus.bind(null, b.id)}>
+      {() => (
+        <Field label="Trạng thái" htmlFor="status">
+          <NativeSelect id="status" name="status" defaultValue={b.status}>
+            {BOOKING_STATUSES.map((s) => (
+              <option key={s} value={s}>{BOOKING_STATUS_LABEL[s]}</option>
+            ))}
+          </NativeSelect>
+        </Field>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function SendToOpsButton({ id }: { id: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      disabled={pending}
+      onClick={() => {
+        if (!confirm("Gửi booking cho điều hành? Sau khi gửi, code và giá bán sẽ bị khoá.")) return;
+        start(async () => {
+          const r = await sendToOps(id);
+          if (r.error) toast.error(r.error);
+          else toast.success("Đã gửi điều hành");
+        });
+      }}
+    >
+      <Send /> Gửi điều hành
+    </Button>
+  );
+}
+
+export function AddPaymentDialog({ id, methods, usdRate, today }: { id: string; methods: string[]; usdRate: number; today: string }) {
+  const [cur, setCur] = useState<"VND" | "USD">("USD");
+  const [amt, setAmt] = useState("");
+  const [fx, setFx] = useState(String(usdRate));
+  return (
+    <ActionDialog
+      trigger={<Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
+      title="Ghi thanh toán của khách"
+      description="Nhập số tiền khách thực trả (cọc hoặc phần còn lại)"
+      action={addPayment.bind(null, id)}
+      successMessage="Đã ghi thanh toán"
+      formClassName="grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Loại" htmlFor="kind">
+            <NativeSelect id="kind" name="kind" defaultValue="DEPOSIT">
+              {PAYMENT_KINDS.map((k) => (
+                <option key={k} value={k}>{PAYMENT_KIND_LABEL[k]}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
+          <Field label="Tiền tệ" htmlFor="currency">
+            <NativeSelect id="currency" name="currency" value={cur} onChange={(ev) => setCur(ev.target.value as "VND" | "USD")}>
+              <option>USD</option>
+              <option>VND</option>
+            </NativeSelect>
+          </Field>
+          <Field label={`Số tiền (${cur})`} htmlFor="originalAmount" error={e.originalAmount}>
+            <Input id="originalAmount" name="originalAmount" inputMode="decimal" value={amt} onChange={(ev) => setAmt(ev.target.value)} />
+          </Field>
+          {cur === "USD" && (
+            <Field label="Tỉ giá" htmlFor="fxRate"><Input id="fxRate" name="fxRate" inputMode="numeric" value={fx} onChange={(ev) => setFx(ev.target.value)} /></Field>
+          )}
+          <Field label="Phương thức" htmlFor="method">
+            <NativeSelect id="method" name="method" defaultValue="">
+              <option value="">—</option>
+              {methods.map((m) => (
+                <option key={m}>{m}</option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
+          {cur === "USD" && Number(amt) > 0 && (
+            <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(fx) || usdRate))}đ</p>
+          )}
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function DeletePaymentButton({ bookingId, paymentId }: { bookingId: string; paymentId: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-7"
+      disabled={pending}
+      aria-label="Xoá thanh toán"
+      onClick={() => {
+        if (confirm("Xoá dòng thanh toán này?")) start(() => deletePayment(bookingId, paymentId));
+      }}
+    >
+      <Trash2 className="size-3.5" />
+    </Button>
+  );
+}

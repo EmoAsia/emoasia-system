@@ -1,0 +1,46 @@
+import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { allBookingViews, db, usersMap } from "@/lib/data/repo";
+import { diffDays, todayISO } from "@/lib/domain/dates";
+import { can } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+import { OpsTable, type OpsRow } from "./ops-table";
+
+export const metadata = { title: "Phiếu điều tour" };
+
+export default async function OperationsPage() {
+  const user = await requireUser();
+  if (!can(user, "ops.view") || user.role === "SALES") notFound();
+  const today = todayISO();
+  const users = usersMap();
+  const d = db();
+  const tCount = new Map<string, number>();
+  for (const t of d.travellers) tCount.set(t.bookingId, (tCount.get(t.bookingId) ?? 0) + 1);
+  const rows: OpsRow[] = allBookingViews(today)
+    .filter((v) => v.booking.status !== "CANCELLED")
+    .map(({ booking: b, finance: f }) => ({
+      id: b.id,
+      code: b.code,
+      customerName: b.customerName,
+      salesName: users.get(b.salesId)?.name ?? "",
+      startDate: b.startDate,
+      endDate: b.endDate,
+      daysToStart: diffDays(today, b.startDate),
+      pax: b.adults + b.children,
+      travellers: tCount.get(b.id) ?? 0,
+      opsStatus: b.opsStatus,
+      bkk: b.bkkStatus ?? "",
+      pending: f.pendingServices,
+      cost: f.cost,
+      supplierDue: f.supplierDue,
+      phase: f.ended ? "ENDED" : b.startDate <= today ? "RUNNING" : "UPCOMING",
+    }));
+  return (
+    <>
+      <PageHeader title="Phiếu điều tour" />
+      <PageBody>
+        <OpsTable rows={rows} />
+      </PageBody>
+    </>
+  );
+}

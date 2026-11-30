@@ -112,7 +112,7 @@ function SalesDashboard({ user, month, today }: { user: User; month: string; tod
                       <Link href={`/requests/${r.id}`} className="font-medium hover:underline">{r.customerName}</Link>
                       <div className="text-xs text-muted-foreground">{r.code}</div>
                     </TableCell>
-                    <TableCell className="text-right">{fmtDate(r.nextFollowUpAt)}</TableCell>
+                    <TableCell className="hidden text-right sm:table-cell">{fmtDate(r.nextFollowUpAt)}</TableCell>
                     <TableCell className="pr-6 text-right"><FollowUpAlert date={r.nextFollowUpAt} today={today} /></TableCell>
                   </TableRow>
                 ))}
@@ -141,8 +141,8 @@ function UpcomingTours({ title, views }: { title: string; views: ReturnType<type
                   <Link href={`/bookings/${b.id}`} className="font-medium hover:underline">{b.code}</Link>
                   <div className="text-xs text-muted-foreground">{b.customerName} · {b.adults + b.children} khách</div>
                 </TableCell>
-                <TableCell>{fmtDate(b.startDate)}</TableCell>
-                <TableCell className="pr-6 text-right"><OpsStatusBadge s={b.opsStatus} /></TableCell>
+                <TableCell className="hidden sm:table-cell">{fmtDate(b.startDate)}</TableCell>
+                <TableCell className="pr-6 text-right"><OpsStatusBadge s={b.opsStatus} /><div className="mt-1 text-xs text-muted-foreground sm:hidden">{fmtDate(b.startDate)}</div></TableCell>
               </TableRow>
             ))}
           </TableBody>
