@@ -55,7 +55,13 @@ và công thức đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, c�
 | Phiếu điều tour | ✅ | Xem + thêm danh sách đoàn | ✅ toàn quyền | – |
 | Dashboard công ty, hoa hồng, cài đặt | ✅ | – | – | Nguồn lead |
 
-Đăng nhập: **Google Workspace (@emoasiatravel.com)** – không còn lưu mật khẩu. Tài khoản Gmail ngoài domain (sales8, sales9) được admin thêm vào whitelist.
+Đăng nhập: **Google Workspace (@emoasiatravel.com)** — ✅ *đã chốt*.
+- App không lưu mật khẩu; xác thực 2 lớp, quên mật khẩu do Google xử lý.
+- Chỉ email có trong bảng User (admin tạo trước, gán vai trò + mã sales) mới vào được; email lạ bị từ chối dù cùng domain.
+- Gmail ngoài domain (sales8, sales9) được admin thêm vào danh sách cho phép.
+- Nhân viên nghỉ: tắt tài khoản Google hoặc bỏ tick "active" trong app → mất quyền ngay.
+- Tài khoản theo vị trí (sales5@ bàn giao người kế tiếp) vẫn dùng được; khuyến nghị cấp tài khoản theo người để audit log ghi đúng người.
+- Cần tạo OAuth Client trong Google Cloud Console (loại *Web application*, Internal) — hướng dẫn trong README khi triển khai.
 
 ---
 
@@ -241,7 +247,7 @@ tests/                      test công thức với dữ liệu mẫu từ sheet
 ## 10. Cần anh/chị xác nhận
 
 1. **Hosting**: Vercel + Postgres cloud (A) hay VPS riêng (B)?
-2. **Đăng nhập Google Workspace** có được không, hay cần user/mật khẩu riêng?
+2. ~~Đăng nhập~~ → ✅ Google Workspace.
 3. **Phát sinh** có cộng vào Tổng giá bán / doanh thu KPI không?
 4. **Doanh thu KPI** tính theo tháng kết thúc tour (như hoa hồng) hay tháng chốt booking?
 5. **Bảng tính giá**: vẫn làm trên sheet (app chỉ lưu link + chi phí chuẩn), hay đưa vào app ở giai đoạn sau?
