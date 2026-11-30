@@ -28,8 +28,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const nDays = new Date(y, m, 0).getDate();
   const first = `${month}-01`;
   const last = `${month}-${String(nDays).padStart(2, "0")}`;
-  const users = usersMap();
-  const views = allBookingViews(today)
+  const users = await usersMap();
+  const views = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking) && v.booking.status !== "CANCELLED")
     .filter((v) => v.booking.startDate <= last && v.booking.endDate >= first)
     .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1));

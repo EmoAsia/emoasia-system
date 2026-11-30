@@ -16,10 +16,10 @@ import { AddDocumentForm, AddFollowUpForm, ConvertDialog, EditRequestDialog, Sta
 export default async function RequestDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
-  const r = getRequest(id);
+  const r = await getRequest(id);
   if (!r || !canSeeRequest(user, r)) notFound();
-  const d = db();
-  const users = usersMap();
+  const d = await db();
+  const users = await usersMap();
   const today = todayISO();
   const editable = canEditRequest(user, r);
   const fus = d.followUps.filter((f) => f.requestId === r.id).sort((a, b) => (a.date < b.date ? 1 : -1));

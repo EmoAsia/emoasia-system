@@ -40,10 +40,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   );
 }
 
-function SalesDashboard({ user, month, today }: { user: User; month: string; today: string }) {
-  const d = db();
+async function SalesDashboard({ user, month, today }: { user: User; month: string; today: string }) {
+  const d = await db();
   const reqs = d.requests.filter((r) => r.salesId === user.id && r.receivedAt.startsWith(month));
-  const views = allBookingViews(today).filter((v) => canSeeBooking(user, v.booking));
+  const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const closed = views.filter((v) => v.booking.salesId === user.id && v.booking.closedAt.startsWith(month) && v.booking.status !== "CANCELLED");
   const revenue = kpiRevenue(d.bookings, user.id, month);
   const kpi = kpiTier(revenue, d.kpiTiers);
@@ -126,7 +126,7 @@ function SalesDashboard({ user, month, today }: { user: User; month: string; tod
   );
 }
 
-function UpcomingTours({ title, views }: { title: string; views: ReturnType<typeof allBookingViews> }) {
+function UpcomingTours({ title, views }: { title: string; views: Awaited<ReturnType<typeof allBookingViews>> }) {
   return (
     <Card>
       <CardHeader>
@@ -152,9 +152,9 @@ function UpcomingTours({ title, views }: { title: string; views: ReturnType<type
   );
 }
 
-function CompanyDashboard({ user, month, today }: { user: User; month: string; today: string }) {
-  const d = db();
-  const views = allBookingViews(today).filter((v) => canSeeBooking(user, v.booking));
+async function CompanyDashboard({ user, month, today }: { user: User; month: string; today: string }) {
+  const d = await db();
+  const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const active = views.filter((v) => v.booking.status !== "CANCELLED");
   const closed = active.filter((v) => v.booking.closedAt.startsWith(month));
   const ending = active.filter((v) => v.commission.month === month);
@@ -252,8 +252,8 @@ function CompanyDashboard({ user, month, today }: { user: User; month: string; t
   );
 }
 
-function OpsDashboard({ today }: { today: string }) {
-  const views = allBookingViews(today).filter((v) => v.booking.status !== "CANCELLED");
+async function OpsDashboard({ today }: { today: string }) {
+  const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED");
   const inProgress = views.filter((v) => v.booking.opsStatus === "IN_PROGRESS");
   const pending = views.reduce((t, v) => t + v.finance.pendingServices, 0);
   const running = views.filter((v) => v.booking.startDate <= today && v.booking.endDate >= today);
@@ -275,8 +275,8 @@ function OpsDashboard({ today }: { today: string }) {
   );
 }
 
-function MarketingDashboard({ month }: { month: string }) {
-  const reqs = db().requests.filter((r) => r.receivedAt.startsWith(month));
+async function MarketingDashboard({ month }: { month: string }) {
+  const reqs = (await db()).requests.filter((r) => r.receivedAt.startsWith(month));
   const bySource = new Map<string, { total: number; won: number }>();
   for (const r of reqs) {
     const k = r.source ?? "Không rõ";

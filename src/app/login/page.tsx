@@ -11,8 +11,8 @@ import { PasswordForm } from "./password-form";
 export const metadata = { title: "Đăng nhập" };
 export const dynamic = "force-dynamic";
 
-export default function LoginPage() {
-  const users = db().users.filter((u) => u.active);
+export default async function LoginPage() {
+  const users = (await db()).users.filter((u) => u.active);
   return (
     <div className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
       <div className="w-full max-w-md space-y-4">

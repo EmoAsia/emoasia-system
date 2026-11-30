@@ -16,7 +16,7 @@ export const metadata = { title: "Cài đặt" };
 export default async function SettingsPage() {
   const user = await requireUser();
   if (!can(user, "settings.manage")) notFound();
-  const d = db();
+  const d = await db();
   return (
     <>
       <PageHeader title="Cài đặt" />

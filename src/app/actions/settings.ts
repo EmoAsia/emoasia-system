@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { db, getUser, newId } from "@/lib/data/repo";
+import { audit, db, getUser } from "@/lib/data/repo";
+import { insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
 import { ROLES } from "@/lib/domain/types";
 import { can } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -41,7 +43,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
   const parsed = UserSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
-  const d = db();
+  const d = await db();
   if (d.users.some((u) => u.email.toLowerCase() === v.email && u.id !== userId)) return { fieldErrors: { email: "Email đã tồn tại" } };
   const data = {
     name: v.name,
@@ -57,12 +59,14 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     active: !!v.active,
   };
   if (userId) {
-    const u = getUser(userId);
+    const u = await getUser(userId);
     if (!u) return { error: "Không tìm thấy" };
     if (u.id === me.id && !data.active) return { error: "Không thể tự khoá tài khoản của mình" };
-    Object.assign(u, data);
+    await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag"]));
+    await audit(me.id, "app_user", u.id, "update", { role: data.role, active: data.active, loginMethods: data.loginMethods });
   } else {
-    d.users.push({ id: newId("u"), ...data });
+    const id = await insertRow((await sql()).query, "app_user", data);
+    await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
   }
   revalidatePath("/settings");
   return { ok: true };
@@ -85,7 +89,9 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
   const list = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-  Object.assign(db().settings, { ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods) });
+  const value = { ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods) };
+  await (await sql()).query("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(value)]);
+  await audit(me.id, "setting", undefined, "update", value);
   revalidatePath("/", "layout");
   return { ok: true };
 }

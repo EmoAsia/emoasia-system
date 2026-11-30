@@ -15,8 +15,8 @@ export default async function FollowUpsPage() {
   const user = await requireUser();
   if (!canViewRequests(user) || user.role === "MARKETING") notFound();
   const today = todayISO();
-  const d = db();
-  const users = usersMap();
+  const d = await db();
+  const users = await usersMap();
   const lastFu = new Map<string, { date: string; feedback: string }>();
   for (const f of d.followUps) {
     const cur = lastFu.get(f.requestId);

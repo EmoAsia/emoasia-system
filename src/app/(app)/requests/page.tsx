@@ -13,8 +13,8 @@ export default async function RequestsPage() {
   const user = await requireUser();
   if (!canViewRequests(user)) notFound();
   const today = todayISO();
-  const users = usersMap();
-  const d = db();
+  const users = await usersMap();
+  const d = await db();
   const fuCount = new Map<string, number>();
   for (const f of d.followUps) fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
 

@@ -24,10 +24,10 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const today = todayISO();
   const current = today.slice(0, 7);
   const month = (await searchParams).m ?? current;
-  const d = db();
+  const d = await db();
   const salesUsers = d.users.filter((u) => u.role === "SALES" && (all || u.id === user.id));
   const ids = new Set(salesUsers.map((u) => u.id));
-  const views = allBookingViews(today).filter(
+  const views = (await allBookingViews(today)).filter(
     (v) => v.commission.month === month && v.commission.state !== "NONE" && (ids.has(v.booking.salesId) || ids.has(v.booking.supportSalesId ?? "")),
   );
 

@@ -12,8 +12,8 @@ export default async function BookingsPage() {
   const user = await requireUser();
   if (!can(user, "booking.view")) notFound();
   const today = todayISO();
-  const users = usersMap();
-  const rows: BookingRow[] = allBookingViews(today)
+  const users = await usersMap();
+  const rows: BookingRow[] = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
       const showProfit = canSeeProfit(user, b);
@@ -43,7 +43,7 @@ export default async function BookingsPage() {
         commissionState: c.state,
       };
     });
-  const salesOptions = db().users.filter((u) => u.role === "SALES").map((u) => ({ value: u.id, label: u.name }));
+  const salesOptions = (await db()).users.filter((u) => u.role === "SALES").map((u) => ({ value: u.id, label: u.name }));
   const months = [...new Set(rows.map((r) => r.commissionMonth))].sort().reverse();
 
   return (

@@ -7,9 +7,9 @@ import type { User } from "@/lib/domain/types";
 import { can, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
-function navFor(user: User): NavGroup[] {
+async function navFor(user: User): Promise<NavGroup[]> {
   const today = todayISO();
-  const myDue = db().requests.filter(
+  const myDue = (await db()).requests.filter(
     (r) =>
       (can(user, "request.view_all") ? user.role !== "MARKETING" : r.salesId === user.id) &&
       r.nextFollowUpAt &&
@@ -45,7 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await requireUser();
   return (
     <SidebarProvider>
-      <AppSidebar groups={navFor(user)} user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role] }} />
+      <AppSidebar groups={await navFor(user)} user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], canReset: user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1") }} />
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
   );

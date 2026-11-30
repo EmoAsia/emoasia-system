@@ -1,0 +1,60 @@
+import type { Query, Row } from "./sql";
+
+/** Bảng và tên cột: camelCase (domain) ↔ snake_case (DB) */
+export type Table =
+  | "app_user" | "request" | "follow_up" | "document_link" | "booking" | "payment" | "traveller"
+  | "ops_service" | "supplier_payment" | "ops_log" | "kpi_tier" | "audit_log";
+
+const TO_SNAKE: Record<string, string> = { landTourVN: "land_tour_vn" };
+const TO_CAMEL: Record<string, string> = { land_tour_vn: "landTourVN" };
+
+export const snake = (k: string) => TO_SNAKE[k] ?? k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+export const camel = (k: string) => TO_CAMEL[k] ?? k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+
+/** Dòng DB → object domain: đổi tên cột, null → undefined */
+export function fromRow<T>(r: Row): T {
+  const o: Row = {};
+  for (const [k, v] of Object.entries(r)) if (v !== null && v !== undefined) o[camel(k)] = v;
+  return o as T;
+}
+
+function toParam(v: unknown) {
+  if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date)) return JSON.stringify(v);
+  return v;
+}
+
+/** INSERT 1 dòng, trả về id. Bỏ qua trường undefined. */
+export async function insertRow(q: Query, table: Table, obj: Record<string, unknown>): Promise<string> {
+  const entries = Object.entries(obj).filter(([, v]) => v !== undefined);
+  const cols = entries.map(([k]) => `"${snake(k)}"`).join(", ");
+  const ph = entries.map((_, i) => `$${i + 1}`).join(", ");
+  const rows = await q<{ id: string }>(`INSERT INTO app.${table} (${cols}) VALUES (${ph}) RETURNING id`, entries.map(([, v]) => toParam(v)));
+  return rows[0].id;
+}
+
+/** INSERT nhiều dòng (cùng tập cột) */
+export async function insertMany(q: Query, table: Table, objs: Record<string, unknown>[]) {
+  if (objs.length === 0) return;
+  const keys = [...new Set(objs.flatMap((o) => Object.keys(o).filter((k) => o[k] !== undefined)))];
+  for (let i = 0; i < objs.length; i += 200) {
+    const chunk = objs.slice(i, i + 200);
+    const params: unknown[] = [];
+    const values = chunk.map((o) => `(${keys.map((k) => { params.push(o[k] === undefined ? null : toParam(o[k])); return `$${params.length}`; }).join(", ")})`);
+    await q(`INSERT INTO app.${table} (${keys.map((k) => `"${snake(k)}"`).join(", ")}) VALUES ${values.join(", ")}`, params);
+  }
+}
+
+/** UPDATE theo id. Giá trị undefined → bỏ qua; null → set NULL. */
+export async function updateRow(q: Query, table: Table, id: string, patch: Record<string, unknown>) {
+  const entries = Object.entries(patch).filter(([, v]) => v !== undefined);
+  if (entries.length === 0) return;
+  const sets = entries.map(([k], i) => `"${snake(k)}" = $${i + 2}`).join(", ");
+  await q(`UPDATE app.${table} SET ${sets} WHERE id = $1`, [id, ...entries.map(([, v]) => toParam(v))]);
+}
+
+/** Chuyển các trường optional rỗng thành null để UPDATE xoá được giá trị cũ */
+export function nullify<T extends Record<string, unknown>>(o: T, keys: (keyof T)[]): T {
+  const r = { ...o } as Record<string, unknown>;
+  for (const k of keys) if (r[k as string] === undefined) r[k as string] = null;
+  return r as T;
+}

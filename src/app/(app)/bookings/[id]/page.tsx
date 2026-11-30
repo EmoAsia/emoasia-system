@@ -21,12 +21,12 @@ import { AddPaymentDialog, BookingStatusDialog, DeletePaymentButton, EditBooking
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
-  const b = getBooking(id);
+  const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
-  const d = db();
-  const users = usersMap();
-  const { finance: f, commission: c } = bookingView(b, today);
+  const d = await db();
+  const users = await usersMap();
+  const { finance: f, commission: c } = await bookingView(b, today);
   const payments = d.payments.filter((p) => p.bookingId === b.id).sort((a, x) => (a.date < x.date ? -1 : 1));
   const docs = d.documents.filter((x) => x.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);

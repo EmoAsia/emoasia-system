@@ -24,12 +24,12 @@ const REGIONS = ["Hà Nội", "Sapa", "Hạ Long", "Ninh Bình", "Hà Giang", "�
 export default async function OpsSheetPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
-  const b = getBooking(id);
+  const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
-  const d = db();
-  const users = usersMap();
-  const { finance: f } = bookingView(b, today);
+  const d = await db();
+  const users = await usersMap();
+  const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));

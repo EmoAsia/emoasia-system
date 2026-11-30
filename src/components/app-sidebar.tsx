@@ -47,7 +47,7 @@ export function AppSidebar({
   user,
 }: {
   groups: NavGroup[];
-  user: { name: string; email: string; roleLabel: string };
+  user: { name: string; email: string; roleLabel: string; canReset?: boolean };
 }) {
   const pathname = usePathname();
   const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
@@ -130,9 +130,11 @@ export function AppSidebar({
                 <DropdownMenuItem onSelect={() => signOut()}>
                   <Users /> Đổi người dùng (demo)
                 </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => resetDemoData()}>
-                  <RotateCcw /> Reset dữ liệu mẫu
-                </DropdownMenuItem>
+                {user.canReset && (
+                  <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>
+                    <RotateCcw /> Reset dữ liệu mẫu
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => signOut()}>
                   <LogOut /> Đăng xuất

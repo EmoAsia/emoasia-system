@@ -12,11 +12,11 @@ export default async function OperationsPage() {
   const user = await requireUser();
   if (!can(user, "ops.view") || user.role === "SALES") notFound();
   const today = todayISO();
-  const users = usersMap();
-  const d = db();
+  const users = await usersMap();
+  const d = await db();
   const tCount = new Map<string, number>();
   for (const t of d.travellers) tCount.set(t.bookingId, (tCount.get(t.bookingId) ?? 0) + 1);
-  const rows: OpsRow[] = allBookingViews(today)
+  const rows: OpsRow[] = (await allBookingViews(today))
     .filter((v) => v.booking.status !== "CANCELLED")
     .map(({ booking: b, finance: f }) => ({
       id: b.id,

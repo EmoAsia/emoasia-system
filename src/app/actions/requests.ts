@@ -3,10 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db, getRequest, getUser, newId } from "@/lib/data/repo";
+import { audit, db, getRequest, getUser } from "@/lib/data/repo";
+import { insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { DOCUMENT_KINDS, REQUEST_STATUSES, type Booking, type Lead } from "@/lib/domain/types";
+import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { can, canEditRequest, canSeeRequest } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -50,39 +52,49 @@ function fieldErrors(e: z.ZodError): Record<string, string> {
   return out;
 }
 
+function touch(id?: string) {
+  if (id) revalidatePath(`/requests/${id}`);
+  revalidatePath("/requests");
+  revalidatePath("/follow-ups");
+  revalidatePath("/");
+}
+
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes", "leadNotes"] as const;
+
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   if (!can(user, "request.create")) return { error: "Bạn không có quyền tạo request" };
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  // Sales chỉ tạo cho chính mình; Marketing/Quản lý được chia sales
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
-  const sales = getUser(salesId);
-  const lead: Lead = {
-    id: newId("req"),
+  const sales = await getUser(salesId);
+  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const s = await sql();
+  const id = await insertRow(s.query, "request", {
     ...v,
-    salesId,
+    salesId: sales?.id,
+    code,
     receivedAt: v.receivedAt ?? todayISO(),
     status: "NEW",
     legacySource: "2026",
-  };
-  lead.code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
-  db().requests.unshift(lead);
-  revalidatePath("/requests");
-  redirect(`/requests/${lead.id}`);
+  });
+  await audit(user.id, "request", id, "create", { code });
+  touch();
+  redirect(`/requests/${id}`);
 }
 
 export async function updateRequest(id: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const r = getRequest(id);
+  const r = await getRequest(id);
   if (!r || !canSeeRequest(user, r) || !canEditRequest(user, r)) return { error: "Bạn không có quyền sửa request này" };
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  Object.assign(r, v, { salesId: can(user, "request.assign") ? v.salesId : r.salesId, receivedAt: v.receivedAt ?? r.receivedAt });
-  revalidatePath(`/requests/${id}`);
-  revalidatePath("/requests");
+  const patch = nullify({ ...v, salesId: can(user, "request.assign") ? v.salesId : r.salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
+  await updateRow((await sql()).query, "request", id, patch);
+  await audit(user.id, "request", id, "update", r.code !== v.code ? { code: [r.code, v.code] } : undefined);
+  touch(id);
   return { ok: true };
 }
 
@@ -94,19 +106,22 @@ const StatusSchema = z.object({
 
 export async function setRequestStatus(id: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const r = getRequest(id);
+  const r = await getRequest(id);
   if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
   const parsed = StatusSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { status, lostReason, nextFollowUpAt } = parsed.data;
   if (status === "WON" && !r.bookingId) return { error: "Dùng nút \"Chuyển thành booking\" để chốt" };
   if (status === "LOST" && !lostReason) return { fieldErrors: { lostReason: "Nhập lý do không chốt" } };
-  r.status = status;
-  r.lostReason = status === "LOST" ? lostReason : undefined;
-  if (status === "QUOTED" && !r.quoteSentAt) r.quoteSentAt = todayISO();
-  r.nextFollowUpAt = ["WON", "LOST"].includes(status) ? undefined : nextFollowUpAt ?? r.nextFollowUpAt;
-  revalidatePath(`/requests/${id}`);
-  revalidatePath("/requests");
+  const closed = status === "WON" || status === "LOST";
+  await updateRow((await sql()).query, "request", id, {
+    status,
+    lostReason: status === "LOST" ? lostReason : null,
+    quoteSentAt: status === "QUOTED" && !r.quoteSentAt ? todayISO() : undefined,
+    nextFollowUpAt: closed ? null : nextFollowUpAt ?? r.nextFollowUpAt ?? null,
+  });
+  await audit(user.id, "request", id, "status", { from: r.status, to: status });
+  touch(id);
   return { ok: true };
 }
 
@@ -118,17 +133,20 @@ const FollowUpSchema = z.object({
 
 export async function addFollowUp(requestId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const r = getRequest(requestId);
+  const r = await getRequest(requestId);
   if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
   const parsed = FollowUpSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  db().followUps.push({ id: newId("fu"), requestId, date: v.date, feedback: v.feedback, byId: user.id });
-  if (["NEW", "CONTACTED", "QUOTED"].includes(r.status)) r.status = "FOLLOW_UP";
-  r.nextFollowUpAt = v.nextFollowUpAt ?? addDays(v.date, 3);
-  revalidatePath(`/requests/${requestId}`);
-  revalidatePath("/follow-ups");
-  revalidatePath("/requests");
+  const s = await sql();
+  await s.tx(async (q) => {
+    await insertRow(q, "follow_up", { requestId, date: v.date, feedback: v.feedback, byId: user.id });
+    await updateRow(q, "request", requestId, {
+      status: ["NEW", "CONTACTED", "QUOTED"].includes(r.status) ? "FOLLOW_UP" : undefined,
+      nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date, 3),
+    });
+  });
+  touch(requestId);
   return { ok: true };
 }
 
@@ -141,12 +159,12 @@ const DocSchema = z.object({
 export async function addDocument(target: { requestId?: string; bookingId?: string }, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   if (target.requestId) {
-    const r = getRequest(target.requestId);
+    const r = await getRequest(target.requestId);
     if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
   }
   const parsed = DocSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  db().documents.push({ id: newId("doc"), ...target, ...parsed.data, createdAt: todayISO() });
+  await insertRow((await sql()).query, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
   if (target.requestId) revalidatePath(`/requests/${target.requestId}`);
   if (target.bookingId) revalidatePath(`/bookings/${target.bookingId}`);
   return { ok: true };
@@ -171,32 +189,32 @@ const ConvertSchema = z
 
 export async function convertToBooking(requestId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  const r = getRequest(requestId);
+  const r = await getRequest(requestId);
   if (!r || !canEditRequest(user, r) || user.role === "MARKETING") return { error: "Bạn không có quyền chốt request này" };
   if (r.bookingId) return { error: "Request đã có booking" };
   if (!r.salesId) return { error: "Request chưa được chia cho sales" };
   const parsed = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  if (db().bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
-  const b: Booking = {
-    id: newId("bkg"),
-    requestId: r.id,
-    salesId: r.salesId,
-    phone: r.phone,
-    email: r.email,
-    status: "PENDING",
-    opsStatus: "NOT_SENT",
-    ...v,
-    supportSalesId: v.supportSalesId && v.supportSalesId !== r.salesId ? v.supportSalesId : undefined,
-  };
-  db().bookings.unshift(b);
-  r.bookingId = b.id;
-  r.status = "WON";
-  r.nextFollowUpAt = undefined;
-  // chuyển link tài liệu sang booking
-  db().documents.filter((d) => d.requestId === r.id).forEach((d) => (d.bookingId = b.id));
-  revalidatePath("/requests");
+  if ((await db()).bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  const s = await sql();
+  const bookingId = await s.tx(async (q) => {
+    const id = await insertRow(q, "booking", {
+      ...v,
+      requestId: r.id,
+      salesId: r.salesId,
+      supportSalesId: v.supportSalesId && v.supportSalesId !== r.salesId ? v.supportSalesId : undefined,
+      phone: r.phone,
+      email: r.email,
+      status: "PENDING",
+      opsStatus: "NOT_SENT",
+    });
+    await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null });
+    await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
+    return id;
+  });
+  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id });
+  touch(requestId);
   revalidatePath("/bookings");
-  redirect(`/bookings/${b.id}`);
+  redirect(`/bookings/${bookingId}`);
 }

@@ -12,7 +12,7 @@ export const SESSION_COOKIE = "emo_uid";
 
 export async function currentUser(): Promise<User | null> {
   const id = (await cookies()).get(SESSION_COOKIE)?.value;
-  const u = getUser(id);
+  const u = await getUser(id);
   return u && u.active ? u : null;
 }
 

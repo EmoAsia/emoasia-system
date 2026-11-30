@@ -1,44 +1,71 @@
 import "server-only";
+import { cache } from "react";
 import { bookingCommission, type BookingCommission } from "../domain/commission";
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
-import type { Booking, ID, Lead, User } from "../domain/types";
-import { createSeed, type DB } from "./seed";
+import type {
+  Booking, DocumentLink, FollowUp, ID, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
+} from "../domain/types";
+import { fromRow, insertRow, type Table } from "./rows";
+import type { DB } from "./seed";
+import { sql } from "./sql";
+
+export type { DB };
 
 /**
- * Repository giai đoạn frontend-first: dữ liệu giả trong bộ nhớ server.
- * Giai đoạn backend sẽ thay bằng PrismaRepository (Supabase) với cùng chữ ký hàm.
- * Lưu ý: dữ liệu reset khi server khởi động lại.
+ * Đọc toàn bộ dữ liệu vận hành (quy mô vài nghìn dòng) — cache theo từng request.
+ * Khi dữ liệu lớn (sau import), thay bằng truy vấn có lọc theo từng màn hình.
  */
-const g = globalThis as unknown as { __emoDB?: DB };
-export function db(): DB {
-  if (!g.__emoDB) g.__emoDB = createSeed();
-  return g.__emoDB;
+export const db = cache(async (): Promise<DB> => {
+  const s = await sql();
+  const g = globalThis as unknown as { __emoSeeded?: Promise<unknown> };
+  if (process.env.DEMO_SEED === "1") {
+    g.__emoSeeded ??= import("./seed-db").then(({ seedDatabase }) => seedDatabase(s));
+    await g.__emoSeeded;
+  }
+  const all = async <T,>(table: Table, order = "") => (await s.query(`SELECT * FROM app.${table} ${order}`)).map((r) => fromRow<T>(r));
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows] =
+    await Promise.all([
+      all<User>("app_user", "ORDER BY created_at"),
+      all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
+      all<FollowUp>("follow_up", "ORDER BY date, created_at"),
+      all<DocumentLink>("document_link", "ORDER BY created_at"),
+      all<Booking>("booking", "ORDER BY start_date"),
+      all<Payment>("payment", "ORDER BY date"),
+      all<Traveller>("traveller"),
+      all<OpsService>("ops_service", "ORDER BY date NULLS LAST"),
+      all<SupplierPayment>("supplier_payment"),
+      all<OpsLog>("ops_log", "ORDER BY date, created_at"),
+      all<KpiTier>("kpi_tier", "ORDER BY min_revenue"),
+      s.query<{ value: Settings }>("SELECT value FROM app.setting WHERE id = 1"),
+    ]);
+  return {
+    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers,
+    settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
+  };
+});
+
+const DEFAULT_SETTINGS: Settings = {
+  usdRate: 25_500, highMarginThreshold: 40, minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12,
+  requestSources: [], paymentMethods: [],
+};
+
+export async function usersMap(): Promise<Map<ID, User>> {
+  return new Map((await db()).users.map((u) => [u.id, u]));
 }
 
-export function resetDb() {
-  g.__emoDB = createSeed();
+const isUuid = (s?: string) => !!s && /^[0-9a-f-]{36}$/i.test(s);
+
+export async function getUser(id?: ID): Promise<User | undefined> {
+  return isUuid(id) ? (await db()).users.find((u) => u.id === id) : undefined;
 }
 
-let seq = 0;
-export function newId(prefix: string): ID {
-  return `${prefix}_${Date.now().toString(36)}${(++seq).toString(36)}`;
+export async function getRequest(id: ID): Promise<Lead | undefined> {
+  return isUuid(id) ? (await db()).requests.find((r) => r.id === id) : undefined;
 }
 
-export function usersMap(): Map<ID, User> {
-  return new Map(db().users.map((u) => [u.id, u]));
-}
-
-export function getUser(id?: ID): User | undefined {
-  return id ? db().users.find((u) => u.id === id) : undefined;
-}
-
-export function getRequest(id: ID): Lead | undefined {
-  return db().requests.find((r) => r.id === id);
-}
-
-export function getBooking(id: ID): Booking | undefined {
-  return db().bookings.find((b) => b.id === id);
+export async function getBooking(id: ID): Promise<Booking | undefined> {
+  return isUuid(id) ? (await db()).bookings.find((b) => b.id === id) : undefined;
 }
 
 export interface BookingView {
@@ -47,15 +74,25 @@ export interface BookingView {
   commission: BookingCommission;
 }
 
-export function bookingView(b: Booking, today = todayISO()): BookingView {
-  const d = db();
+export function computeView(d: DB, b: Booking, today = todayISO()): BookingView {
   const services = d.services.filter((s) => s.bookingId === b.id);
   const payments = d.payments.filter((p) => p.bookingId === b.id);
   const finance = bookingFinance(b, services, payments, d.supplierPayments, d.settings, today);
-  const commission = bookingCommission(b, finance, usersMap());
+  const commission = bookingCommission(b, finance, new Map(d.users.map((u) => [u.id, u])));
   return { booking: b, finance, commission };
 }
 
-export function allBookingViews(today = todayISO()): BookingView[] {
-  return db().bookings.map((b) => bookingView(b, today));
+export async function bookingView(b: Booking, today = todayISO()): Promise<BookingView> {
+  return computeView(await db(), b, today);
+}
+
+export async function allBookingViews(today = todayISO()): Promise<BookingView[]> {
+  const d = await db();
+  return d.bookings.map((b) => computeView(d, b, today));
+}
+
+/** Ghi lịch sử thay đổi */
+export async function audit(userId: ID | undefined, entity: string, entityId: ID | undefined, action: string, detail?: unknown) {
+  const s = await sql();
+  await insertRow(s.query, "audit_log", { userId, entity, entityId, action, detail: detail ?? undefined });
 }
