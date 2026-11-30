@@ -1,18 +1,35 @@
-import { Plane } from "lucide-react";
+import { AlertCircle, Plane } from "lucide-react";
+import { redirect } from "next/navigation";
+import { googleEnabled } from "@/lib/auth/google";
 import { db } from "@/lib/data/repo";
 import { ROLE_LABEL } from "@/lib/domain/labels";
+import { currentUser } from "@/lib/session";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { signInAs } from "../actions/session";
+import { demoLoginEnabled, signInAs } from "../actions/session";
 import { PasswordForm } from "./password-form";
 
 export const metadata = { title: "Đăng nhập" };
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
-  const users = (await db()).users.filter((u) => u.active);
+const ERRORS: Record<string, string> = {
+  not_allowed: "Tài khoản Google này chưa được cấp quyền vào hệ thống. Liên hệ quản trị để được thêm.",
+  google_not_configured: "Đăng nhập Google chưa được cấu hình.",
+  google_cancelled: "Đã huỷ đăng nhập Google.",
+  google_state: "Phiên đăng nhập Google hết hạn, vui lòng thử lại.",
+  google_token: "Không xác thực được với Google, vui lòng thử lại.",
+  google_unverified: "Email Google chưa được xác minh.",
+};
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  if (await currentUser()) redirect("/");
+  const { error } = await searchParams;
+  const demo = await demoLoginEnabled();
+  const users = demo ? (await db()).users.filter((u) => u.active) : [];
+  const google = googleEnabled();
   return (
     <div className="flex min-h-svh items-center justify-center bg-muted/40 p-4">
       <div className="w-full max-w-md space-y-4">
@@ -28,9 +45,23 @@ export default async function LoginPage() {
             <CardDescription>Dùng tài khoản Google Workspace, hoặc email và mật khẩu được cấp.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Button variant="outline" className="w-full" disabled title="Bật ở giai đoạn backend">
-              <GoogleIcon /> Đăng nhập bằng Google Workspace
-            </Button>
+            {error && ERRORS[error] && (
+              <Alert variant="destructive">
+                <AlertCircle />
+                <AlertDescription>{ERRORS[error]}</AlertDescription>
+              </Alert>
+            )}
+            {google ? (
+              <Button variant="outline" className="w-full" asChild>
+                <a href="/api/auth/google">
+                  <GoogleIcon /> Đăng nhập bằng Google Workspace
+                </a>
+              </Button>
+            ) : (
+              <Button variant="outline" className="w-full" disabled title="Chưa cấu hình GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET">
+                <GoogleIcon /> Đăng nhập bằng Google (chưa cấu hình)
+              </Button>
+            )}
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <Separator className="flex-1" /> hoặc <Separator className="flex-1" />
             </div>
@@ -38,25 +69,27 @@ export default async function LoginPage() {
           </CardContent>
         </Card>
 
-        <Card className="border-dashed">
-          <CardHeader>
-            <CardTitle className="text-sm">Bản demo — chọn nhanh vai trò</CardTitle>
-            <CardDescription>Dữ liệu giả. Mật khẩu demo cho tài khoản email: <code>demo1234</code></CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-1.5">
-            {users.map((u) => (
-              <form key={u.id} action={signInAs.bind(null, u.id)}>
-                <Button type="submit" variant="ghost" className="h-auto w-full justify-between py-2">
-                  <span className="text-left">
-                    <span className="block text-sm font-medium">{u.name}</span>
-                    <span className="block text-xs text-muted-foreground">{u.email}</span>
-                  </span>
-                  <Badge variant="secondary">{ROLE_LABEL[u.role]}</Badge>
-                </Button>
-              </form>
-            ))}
-          </CardContent>
-        </Card>
+        {demo && (
+          <Card className="border-dashed">
+            <CardHeader>
+              <CardTitle className="text-sm">Bản demo — chọn nhanh vai trò</CardTitle>
+              <CardDescription>Chỉ hiện khi bật chế độ demo (DEMO_LOGIN=1 hoặc chạy local).</CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-1.5">
+              {users.map((u) => (
+                <form key={u.id} action={signInAs.bind(null, u.id)}>
+                  <Button type="submit" variant="ghost" className="h-auto w-full justify-between py-2">
+                    <span className="text-left">
+                      <span className="block text-sm font-medium">{u.name}</span>
+                      <span className="block text-xs text-muted-foreground">{u.email}</span>
+                    </span>
+                    <Badge variant="secondary">{ROLE_LABEL[u.role]}</Badge>
+                  </Button>
+                </form>
+              ))}
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

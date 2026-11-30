@@ -7,6 +7,8 @@ import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { ROLES } from "@/lib/domain/types";
 import { can } from "@/lib/rbac";
+import { generateTempPassword, hashPassword } from "@/lib/auth/password";
+import { revokeUserSessions } from "@/lib/auth/session";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -64,6 +66,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     if (u.id === me.id && !data.active) return { error: "Không thể tự khoá tài khoản của mình" };
     await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag"]));
     await audit(me.id, "app_user", u.id, "update", { role: data.role, active: data.active, loginMethods: data.loginMethods });
+    if (!data.active) await revokeUserSessions(u.id); // khoá → mất quyền ngay
   } else {
     const id = await insertRow((await sql()).query, "app_user", data);
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
@@ -94,4 +97,24 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   await audit(me.id, "setting", undefined, "update", value);
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+export type TempPasswordState = { error?: string; tempPassword?: string };
+
+/** Quản trị đặt mật khẩu tạm: người dùng phải đổi ở lần đăng nhập đầu; mọi phiên cũ bị thu hồi */
+export async function setTempPassword(userId: string): Promise<TempPasswordState> {
+  const me = await requireUser();
+  if (!can(me, "settings.manage")) return { error: "Bạn không có quyền" };
+  const u = await getUser(userId);
+  if (!u) return { error: "Không tìm thấy người dùng" };
+  const temp = generateTempPassword();
+  const methods = [...new Set([...u.loginMethods, "password"])];
+  await (await sql()).query(
+    `UPDATE app.app_user SET password_hash = $2, must_change_password = true, failed_logins = 0, locked_until = NULL, login_methods = $3 WHERE id = $1`,
+    [u.id, await hashPassword(temp), methods],
+  );
+  await revokeUserSessions(u.id);
+  await audit(me.id, "app_user", u.id, "temp_password_set");
+  revalidatePath("/settings");
+  return { tempPassword: temp };
 }

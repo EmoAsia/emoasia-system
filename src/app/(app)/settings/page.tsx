@@ -9,7 +9,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { can } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { SettingsForm, UserDialog } from "./settings-forms";
+import { SettingsForm, TempPasswordButton, UserDialog } from "./settings-forms";
 
 export const metadata = { title: "Cài đặt" };
 
@@ -57,12 +57,15 @@ export default async function SettingsPage() {
                         <TableCell className="font-mono text-xs">{u.salesCode}{u.codeTag && ` (${u.codeTag})`}</TableCell>
                         <TableCell className="space-x-1">
                           {u.loginMethods.includes("google") && <ToneBadge t="blue">Google</ToneBadge>}
-                          {u.loginMethods.includes("password") && <ToneBadge t="violet">Mật khẩu</ToneBadge>}
+                          {u.loginMethods.includes("password") && (
+                            <ToneBadge t={u.hasPassword ? "violet" : "amber"}>{u.hasPassword ? (u.mustChangePassword ? "Mật khẩu tạm" : "Mật khẩu") : "Chưa đặt mật khẩu"}</ToneBadge>
+                          )}
+                          {u.lastLoginAt && <div className="mt-1 text-xs text-muted-foreground">Đăng nhập {new Date(u.lastLoginAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</div>}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{u.role === "SALES" ? `${pct(u.rateSolo * 100)} / ${pct(u.ratePairMain * 100)} / ${pct(u.ratePairSub * 100)}` : "—"}</TableCell>
                         <TableCell className="text-right tabular-nums">{u.role === "SALES" ? money(u.kpiTarget) : "—"}</TableCell>
                         <TableCell>{u.active ? <ToneBadge t="green">Hoạt động</ToneBadge> : <ToneBadge t="gray">Đã khoá</ToneBadge>}</TableCell>
-                        <TableCell className="pr-6 text-right"><UserDialog u={u} /></TableCell>
+                        <TableCell className="pr-6 text-right whitespace-nowrap"><TempPasswordButton userId={u.id} name={u.name} /><UserDialog u={u} /></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
