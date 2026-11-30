@@ -19,6 +19,7 @@ export default async function BookingsPage() {
       const showProfit = canSeeProfit(user, b);
       return {
         id: b.id,
+        href: b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`,
         code: b.code,
         customerName: b.customerName,
         salesId: b.salesId,

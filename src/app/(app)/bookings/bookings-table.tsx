@@ -14,6 +14,8 @@ import { cn } from "@/lib/utils";
 
 export interface BookingRow {
   id: string;
+  /** Link trang chuyến đi (request gốc) hoặc trang booking */
+  href: string;
   code: string;
   customerName: string;
   salesId: string;
@@ -61,7 +63,7 @@ export function BookingsTable({
       meta: { label: "Code" },
       cell: ({ row }) => (
         <div className="min-w-52">
-          <Link href={`/bookings/${row.original.id}`} className="font-mono text-[13px] font-medium hover:underline">
+          <Link href={row.original.href} className="font-mono text-[13px] font-medium hover:underline">
             {row.original.code}
           </Link>
           <div className="text-xs text-muted-foreground">{row.original.customerName}</div>
@@ -137,7 +139,7 @@ export function BookingsTable({
       columns={columns}
       data={rows}
       showTotals
-      rowHref={(r) => `/bookings/${r.id}`}
+      rowHref={(r) => r.href}
       searchText={(r) => `${r.code} ${r.customerName} ${r.salesName} ${r.nationality}`}
       searchPlaceholder="Tìm code, tên khách…"
       initialSorting={[{ id: "startDate", desc: false }]}

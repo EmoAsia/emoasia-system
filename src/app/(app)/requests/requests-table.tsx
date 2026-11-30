@@ -49,7 +49,7 @@ export function RequestsTable({
       enableHiding: false,
       cell: ({ row }) => (
         <div className="min-w-48">
-          <Link href={`/requests/${row.original.id}`} className="font-medium hover:underline">
+          <Link href={`/trips/${row.original.id}`} className="font-medium hover:underline">
             {row.original.customerName}
           </Link>
           <div className="font-mono text-xs text-muted-foreground">{row.original.code || "—"}</div>
@@ -88,7 +88,7 @@ export function RequestsTable({
     <DataTable
       columns={columns}
       data={rows}
-      rowHref={(r) => `/requests/${r.id}`}
+      rowHref={(r) => `/trips/${r.id}`}
       searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route}`}
       searchPlaceholder="Tìm tên, code, phone, email…"
       initialSorting={[{ id: "receivedAt", desc: true }]}

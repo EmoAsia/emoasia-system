@@ -109,7 +109,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
                 {due.slice(0, 8).map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="px-6">
-                      <Link href={`/requests/${r.id}`} className="font-medium hover:underline">{r.customerName}</Link>
+                      <Link href={`/trips/${r.id}`} className="font-medium hover:underline">{r.customerName}</Link>
                       <div className="text-xs text-muted-foreground">{r.code}</div>
                     </TableCell>
                     <TableCell className="hidden text-right sm:table-cell">{fmtDate(r.nextFollowUpAt)}</TableCell>

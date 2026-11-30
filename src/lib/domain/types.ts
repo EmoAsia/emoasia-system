@@ -63,6 +63,7 @@ export interface Lead {
   nextFollowUpAt?: ISODate;
   lostReason?: string;
   bookingId?: ID;
+  customerId?: ID;
   legacySource?: "OLD" | "2026";
 }
 
@@ -218,6 +219,20 @@ export interface OpsLog {
   byId?: ID;
 }
 
+/** Khách hàng (gộp trùng theo SĐT 9 số cuối / email) */
+export interface Customer {
+  id: ID;
+  name: string;
+  email?: string;
+  phone?: string;
+  phoneKey?: string;
+  nationality?: string;
+  note?: string;
+  createdAt?: string;
+}
+
+export type { PaymentDue } from "./schedule";
+
 /** Trao đổi nội bộ (dạng chat) trên request / booking — không sửa, không xoá */
 export interface InternalNote {
   id: ID;
@@ -246,4 +261,6 @@ export interface Settings {
   minMarginGroup20: number;
   requestSources: string[];
   paymentMethods: string[];
+  /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
+  depositPercent?: number;
 }

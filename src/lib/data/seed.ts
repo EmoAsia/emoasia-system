@@ -4,9 +4,11 @@
  */
 import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
+import { phoneKey } from "../domain/customer";
 import { addDays, todayISO } from "../domain/dates";
+import { suggestSchedule } from "../domain/schedule";
 import type {
-  Booking, DocumentLink, FollowUp, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
+  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
   SupplierPayment, Traveller, User,
 } from "../domain/types";
 
@@ -22,6 +24,8 @@ export interface DB {
   supplierPayments: SupplierPayment[];
   opsLogs: OpsLog[];
   internalNotes: InternalNote[];
+  customers: Customer[];
+  paymentDues: PaymentDue[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -62,6 +66,7 @@ const SETTINGS: Settings = {
   minMarginGroup10: 15,
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
+  depositPercent: 30,
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
@@ -95,7 +100,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -289,6 +294,25 @@ export function createSeed(today = todayISO()): DB {
     }
 
   });
+
+  // ---------- Khách hàng (một số khách quay lại nhiều lần) ----------
+  db.requests.forEach((r, i) => {
+    const prev = i > 9 && i % 9 === 4 ? db.requests[i - 7] : undefined;
+    if (prev?.customerId) {
+      Object.assign(r, { customerId: prev.customerId, customerName: prev.customerName, phone: prev.phone, email: prev.email, nationality: prev.nationality });
+      const b = db.bookings.find((x) => x.requestId === r.id);
+      if (b) Object.assign(b, { customerName: prev.customerName, phone: prev.phone, email: prev.email });
+      return;
+    }
+    const c: Customer = { id: id("cus"), name: r.customerName, phone: r.phone, phoneKey: phoneKey(r.phone), email: r.email, nationality: r.nationality };
+    db.customers.push(c);
+    r.customerId = c.id;
+  });
+
+  // ---------- Lịch thanh toán dự kiến ----------
+  for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {
+    for (const d of suggestSchedule(b, 30, addDays)) db.paymentDues.push({ id: id("due"), bookingId: b.id, ...d });
+  }
 
   return db;
 }

@@ -4,7 +4,7 @@ import { bookingCommission, type BookingCommission } from "../domain/commission"
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
 import type {
-  Booking, DocumentLink, FollowUp, ID, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
+  Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
 } from "../domain/types";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
@@ -33,7 +33,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -48,16 +48,18 @@ export const db = cache(async (): Promise<DB> => {
       all<KpiTier>("kpi_tier", "ORDER BY min_revenue"),
       s.query<{ value: Settings }>("SELECT value FROM app.setting WHERE id = 1"),
       s.query(`SELECT id, request_id, booking_id, author_id, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.internal_note ORDER BY created_at`).then((r) => r.map((x) => fromRow<InternalNote>(x))),
+      all<Customer>("customer", "ORDER BY name"),
+      all<PaymentDue>("payment_due", "ORDER BY due_date"),
     ]);
   return {
-    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes,
+    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });
 
 const DEFAULT_SETTINGS: Settings = {
   usdRate: 25_500, highMarginThreshold: 40, minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12,
-  requestSources: [], paymentMethods: [],
+  requestSources: [], paymentMethods: [], depositPercent: 30,
 };
 
 export async function usersMap(): Promise<Map<ID, User>> {
@@ -105,4 +107,27 @@ export async function allBookingViews(today = todayISO()): Promise<BookingView[]
 export async function audit(userId: ID | undefined, entity: string, entityId: ID | undefined, action: string, detail?: unknown) {
   const s = await sql();
   await insertRow(s.query, "audit_log", { userId, entity, entityId, action, detail: detail ?? undefined });
+}
+
+export interface AuditEntry {
+  id: string;
+  userId?: string;
+  entity: string;
+  entityId?: string;
+  action: string;
+  detail?: Record<string, unknown>;
+  createdAt: string;
+}
+
+/** Lịch sử thay đổi của các đối tượng (request, booking…) — dùng cho dòng thời gian Hoạt động */
+export async function auditFor(entityIds: string[]): Promise<AuditEntry[]> {
+  const ids = entityIds.filter(isUuid);
+  if (ids.length === 0) return [];
+  const rows = await (await sql()).query(
+    `SELECT id, user_id, entity, entity_id, action, detail,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at
+     FROM app.audit_log WHERE entity_id = ANY($1::uuid[]) ORDER BY created_at`,
+    [ids],
+  );
+  return rows.map((r) => fromRow<AuditEntry>(r));
 }

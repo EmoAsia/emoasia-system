@@ -7,6 +7,8 @@ import { audit, db, getRequest, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
+import { findCustomer, phoneKey } from "@/lib/domain/customer";
+import { suggestSchedule } from "@/lib/domain/schedule";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { can, canEditRequest, canSeeRequest } from "@/lib/rbac";
@@ -52,11 +54,8 @@ function fieldErrors(e: z.ZodError): Record<string, string> {
   return out;
 }
 
-function touch(id?: string) {
-  if (id) revalidatePath(`/requests/${id}`);
-  revalidatePath("/requests");
-  revalidatePath("/follow-ups");
-  revalidatePath("/");
+function touch(_id?: string) {
+  revalidatePath("/", "layout");
 }
 
 const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes", "leadNotes"] as const;
@@ -71,17 +70,25 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const sales = await getUser(salesId);
   const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
   const s = await sql();
-  const id = await insertRow(s.query, "request", {
-    ...v,
-    salesId: sales?.id,
-    code,
-    receivedAt: v.receivedAt ?? todayISO(),
-    status: "NEW",
-    legacySource: "2026",
+  // Gắn khách hàng: trùng SĐT/email → dùng khách cũ, ngược lại tạo mới
+  const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
+  const id = await s.tx(async (q) => {
+    const customerId =
+      match?.id ??
+      (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
+    return insertRow(q, "request", {
+      ...v,
+      customerId,
+      salesId: sales?.id,
+      code,
+      receivedAt: v.receivedAt ?? todayISO(),
+      status: "NEW",
+      legacySource: "2026",
+    });
   });
-  await audit(user.id, "request", id, "create", { code });
+  await audit(user.id, "request", id, "create", { code, returningCustomer: !!match });
   touch();
-  redirect(`/requests/${id}`);
+  redirect(`/trips/${id}`);
 }
 
 export async function updateRequest(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -165,8 +172,7 @@ export async function addDocument(target: { requestId?: string; bookingId?: stri
   const parsed = DocSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   await insertRow((await sql()).query, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
-  if (target.requestId) revalidatePath(`/requests/${target.requestId}`);
-  if (target.bookingId) revalidatePath(`/bookings/${target.bookingId}`);
+  touch();
   return { ok: true };
 }
 
@@ -197,6 +203,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
   if ((await db()).bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  const settings = (await db()).settings;
   const s = await sql();
   const bookingId = await s.tx(async (q) => {
     const id = await insertRow(q, "booking", {
@@ -211,10 +218,21 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     });
     await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
+    // Lịch thanh toán gợi ý (sửa được trên trang chuyến đi)
+    for (const due of suggestSchedule(v, settings.depositPercent ?? 30, addDays)) await insertRow(q, "payment_due", { bookingId: id, ...due });
     return id;
   });
   await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id });
   touch(requestId);
-  revalidatePath("/bookings");
-  redirect(`/bookings/${bookingId}`);
+  redirect(`/trips/${r.id}`);
+}
+
+/** Tra khách cũ theo SĐT/email (chỉ trả tên + số chuyến, không lộ thông tin khác) */
+export async function lookupCustomer(phone: string, email: string): Promise<{ name: string; trips: number } | null> {
+  const user = await requireUser();
+  if (!can(user, "request.create")) return null;
+  const d = await db();
+  const c = findCustomer(d.customers, { phone, email });
+  if (!c) return null;
+  return { name: c.name, trips: d.requests.filter((r) => r.customerId === c.id).length };
 }

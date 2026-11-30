@@ -44,15 +44,18 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("UPDATE app.request SET booking_id = NULL");
     await q("DELETE FROM app.booking");
     await q("DELETE FROM app.request");
+    await q("DELETE FROM app.customer");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
+    await insertMany(q, "customer", seed.customers.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
     await insertMany(q, "booking", seed.bookings.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
     }
+    await insertMany(q, "payment_due", seed.paymentDues.map(remap));
     await insertMany(q, "follow_up", seed.followUps.map(remap));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "payment", seed.payments.map(remap));
