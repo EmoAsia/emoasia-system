@@ -37,6 +37,9 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
   };
 
   await s.tx(async (q) => {
+    // Ghi chú nội bộ là bất biến — chỉ reset DEMO mới được xoá (cờ app.demo_reset, xem db/0003)
+    await q("SELECT set_config('app.demo_reset', 'on', true)");
+    await q("DELETE FROM app.internal_note");
     for (const t of TABLES_DELETE) await q(`DELETE FROM app.${t}`);
     await q("UPDATE app.request SET booking_id = NULL");
     await q("DELETE FROM app.booking");

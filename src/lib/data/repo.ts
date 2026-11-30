@@ -4,7 +4,7 @@ import { bookingCommission, type BookingCommission } from "../domain/commission"
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
 import type {
-  Booking, DocumentLink, FollowUp, ID, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
+  Booking, DocumentLink, FollowUp, ID, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
 } from "../domain/types";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
@@ -29,11 +29,11 @@ export const db = cache(async (): Promise<DB> => {
     (
       await s.query(
         `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, login_methods,
-                active, must_change_password, (password_hash IS NOT NULL) AS has_password, last_login_at::text AS last_login_at
+                active, must_change_password, (password_hash IS NOT NULL) AS has_password, to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_login_at
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -47,9 +47,10 @@ export const db = cache(async (): Promise<DB> => {
       all<OpsLog>("ops_log", "ORDER BY date, created_at"),
       all<KpiTier>("kpi_tier", "ORDER BY min_revenue"),
       s.query<{ value: Settings }>("SELECT value FROM app.setting WHERE id = 1"),
+      s.query(`SELECT id, request_id, booking_id, author_id, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.internal_note ORDER BY created_at`).then((r) => r.map((x) => fromRow<InternalNote>(x))),
     ]);
   return {
-    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers,
+    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });

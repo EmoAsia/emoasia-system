@@ -13,6 +13,7 @@ import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { canChangeCode, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit } from "@/lib/rbac";
+import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { AddDocumentForm } from "../../requests/[id]/request-actions";
@@ -221,6 +222,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
         </div>
+        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} />
       </PageBody>
     </>
   );

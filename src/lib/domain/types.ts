@@ -218,6 +218,17 @@ export interface OpsLog {
   byId?: ID;
 }
 
+/** Trao đổi nội bộ (dạng chat) trên request / booking — không sửa, không xoá */
+export interface InternalNote {
+  id: ID;
+  requestId?: ID;
+  bookingId?: ID;
+  authorId: ID;
+  body: string;
+  /** ISO timestamp (có giờ) */
+  createdAt: string;
+}
+
 export interface KpiTier {
   name: string;
   minRevenue: number;

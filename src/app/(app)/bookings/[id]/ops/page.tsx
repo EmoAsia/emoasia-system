@@ -13,6 +13,7 @@ import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { canEditOps, canEditTravellers, canSeeBooking } from "@/lib/rbac";
+import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import {
   CompleteOpsButton, DeleteServiceButton, DeleteTravellerButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
@@ -209,6 +210,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </Card>
           );
         })}
+
+        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} className="print:hidden" />
 
         <Card>
           <CardHeader><CardTitle>Operation notes</CardTitle></CardHeader>

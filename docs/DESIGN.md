@@ -139,7 +139,8 @@ erDiagram
 | **ops_service** | id, booking_id, supplier_id, loại (Khách sạn/tàu ngủ đêm · Xe riêng · Guide · Tour ghép · **Vé máy bay/tàu (giá vốn)** · Vé thắng cảnh · Khác), ngày / check-in / check-out, vùng, nội dung, SL + hạng phòng / loại xe, tình trạng (Pending/Đã đặt/Huỷ), code booking NCC, liên hệ lái xe/guide, đơn giá, số lượng, thành tiền, VAT |
 | **supplier_payment** | id, ops_service_id, ngày, số tiền, thông tin CK, trạng thái |
 | **supplier** | id, tên, loại, vùng, liên hệ, tài khoản ngân hàng — danh bạ dùng lại |
-| **booking_note / ops_log** | Note From Guest / Note From Manager; Operation notes theo ngày |
+| **internal_note** | Trao đổi nội bộ dạng chat trên request / booking: người gửi, thời điểm, nội dung. **Không sửa, không xoá** (trigger ở DB). Note của request hiện tiếp ở booking (cùng chuyến đi). Thay cho "Note From Manager" |
+| **ops_log** | Operation notes theo ngày (điều hành) |
 | **task** | id, parent_id, tiêu đề, nhóm, ưu tiên, người phụ trách, hạn, trạng thái |
 | **kpi_tier, setting** | 14 bậc thưởng KPI; tỉ giá, biên LN tối thiểu, ngưỡng cảnh báo margin cao |
 | **audit_log** | id, user_id, bảng, record_id, trường, cũ → mới, thời điểm |
