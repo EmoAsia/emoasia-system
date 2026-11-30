@@ -1,0 +1,270 @@
+// EmoAsia Travel – hệ thống quản lý Request / Booking / Điều tour
+// Thay thế bộ Google Sheets: Manage Requests, Manage Bookings, sales_x, Tour Operation.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Nhân sự (thay cho sheet "Manage Users" + "Commission Rate")
+model User {
+  id           String  @id @default(cuid())
+  /// Mã đăng nhập, cũng là mã sales: sales_1, sales_ani, om, admin...
+  username     String  @unique
+  name         String
+  email        String?
+  phone        String?
+  passwordHash String
+  /// ADMIN | MANAGER | SALES | OPERATOR | MARKETING
+  role         String  @default("SALES")
+  /// Ký hiệu dùng trong code tour: S1, S5, AN...
+  codeTag      String?
+  /// Tỷ lệ hoa hồng trên lợi nhuận (0.08 = 8%)
+  rateSolo     Float   @default(0.08)
+  ratePairMain Float   @default(0.05)
+  ratePairSub  Float   @default(0.03)
+  /// KPI doanh thu bắt buộc / tháng (VND)
+  kpiTarget    Float   @default(120000000)
+  active       Boolean @default(true)
+  createdAt    DateTime @default(now())
+
+  requests        Request[]  @relation("RequestSales")
+  bookings        Booking[]  @relation("BookingSales")
+  supportBookings Booking[]  @relation("BookingSupport")
+  followUps       FollowUp[]
+  notes           BookingNote[]
+}
+
+/// Request / lead (thay cho "All Requests" + "List Requests" + "List Follow up")
+model Request {
+  id             String    @id @default(cuid())
+  code           String?
+  salesId        String?
+  sales          User?     @relation("RequestSales", fields: [salesId], references: [id])
+  customerName   String
+  email          String?
+  phone          String?
+  refPackage     String?
+  /// Ngày đi khách ghi tự do: "dec", "April 19 to 25"...
+  travelDateText String?
+  /// Ngày bắt đầu (nếu đã rõ) – dùng để sinh code
+  travelStart    DateTime?
+  customerType   String?
+  receivedAt     DateTime  @default(now())
+  pax            String?
+  days           Int?
+  star           String?
+  customerNotes  String?
+  leadNotes      String?
+  source         String?
+  adId           String?
+  pageAdmin      String?
+  quoteSentAt    DateTime?
+  /// NEW | CONTACTED | QUOTED | FOLLOW_UP | WON | LOST
+  status         String    @default("NEW")
+  nextFollowUpAt DateTime?
+  lostReason     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  followUps FollowUp[]
+  booking   Booking?
+
+  @@index([salesId, receivedAt])
+  @@index([nextFollowUpAt])
+}
+
+/// Mỗi lần follow up (FL1..FLn)
+model FollowUp {
+  id        String   @id @default(cuid())
+  requestId String
+  request   Request  @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  date      DateTime
+  feedback  String?
+  byId      String?
+  by        User?    @relation(fields: [byId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+/// Booking đã chốt (thay cho "All Bookings" + "List Bookings" + "LIST OF BOOKINGS")
+model Booking {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  requestId      String?   @unique
+  request        Request?  @relation(fields: [requestId], references: [id])
+  salesId        String?
+  sales          User?     @relation("BookingSales", fields: [salesId], references: [id])
+  supportSalesId String?
+  supportSales   User?     @relation("BookingSupport", fields: [supportSalesId], references: [id])
+  customerName   String
+  phone          String?
+  email          String?
+  nationality    String?
+  adults         Int       @default(0)
+  children       Int       @default(0)
+  closedAt       DateTime?
+  startDate      DateTime?
+  endDate        DateTime?
+  /// PENDING | RECEIVED | DONE | CANCELLED
+  status         String    @default("PENDING")
+  programLink    String?
+  landTourVN     Float     @default(0)
+  landTourIntl   Float     @default(0)
+  airfare        Float     @default(0)
+  /// Chi phí chuẩn (từ bảng tính giá)
+  standardCost   Float?
+  note           String?
+
+  // --- Điều hành (Phiếu điều tour) ---
+  /// NONE | BOOKING | BOOKED | DONE
+  opsStatus      String    @default("NONE")
+  cutOffDate     DateTime?
+  flightsInfo    String?
+  visaInfo       String?
+  dietary        String?
+  otherNotes     String?
+  vatNote        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  payments   Payment[]
+  extras     ExtraCharge[]
+  travellers Traveller[]
+  services   OpsService[]
+  opsLogs    OpsLog[]
+  notes      BookingNote[]
+
+  @@index([endDate])
+  @@index([salesId])
+}
+
+/// Tiền khách thanh toán (deposit / balance)
+model Payment {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  date      DateTime
+  amount    Float
+  /// Wise, 9pay, Western Union, Bank Transfer...
+  method    String?
+  /// DEPOSIT | BALANCE | OTHER
+  kind      String   @default("DEPOSIT")
+  slipUrl   String?
+  note      String?
+  createdAt DateTime @default(now())
+}
+
+/// Phát sinh (Ngày phát sinh / Số tiền phát sinh)
+model ExtraCharge {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  date      DateTime
+  amount    Float
+  note      String?
+}
+
+/// Danh sách đoàn / Rooming list
+model Traveller {
+  id          String    @id @default(cuid())
+  bookingId   String
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  name        String
+  sex         String?
+  dob         String?
+  passportNo  String?
+  nationality String?
+  issueDate   String?
+  expiryDate  String?
+  note        String?
+  sort        Int       @default(0)
+}
+
+/// Dịch vụ điều hành: khách sạn, xe, guide, tour ghép, vé, khác
+model OpsService {
+  id            String    @id @default(cuid())
+  bookingId     String
+  booking       Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  /// HOTEL | TRANSPORT | GUIDE | JOIN_TOUR | FLIGHT | OTHER
+  category      String
+  /// Ngày / check-in
+  date          String?
+  checkOut      String?
+  region        String?
+  supplier      String?
+  description   String?
+  /// SL + hạng phòng / loại xe
+  detail        String?
+  /// PENDING | BOOKED | CANCELLED
+  status        String    @default("PENDING")
+  bookingRef    String?
+  contactInfo   String?
+  unitPrice     Float     @default(0)
+  quantity      Float     @default(1)
+  paidAt        String?
+  bankInfo      String?
+  /// UNPAID | PAID
+  paymentStatus String    @default("UNPAID")
+  vat           String?
+  note          String?
+  sort          Int       @default(0)
+}
+
+/// Operation notes (Ngày / Nội dung)
+model OpsLog {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  date      DateTime @default(now())
+  content   String
+}
+
+/// Note From Guest / Note From Manager (thay cho "Manage Notes")
+model BookingNote {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  /// GUEST | MANAGER
+  kind      String
+  content   String
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+/// Công việc nội bộ (thay cho "Manage Tasks")
+model Task {
+  id        String    @id @default(cuid())
+  title     String
+  parentId  String?
+  parent    Task?     @relation("SubTasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subTasks  Task[]    @relation("SubTasks")
+  category  String?
+  priority  String?
+  owner     String?
+  dueDate   DateTime?
+  /// PENDING | DOING | DONE
+  status    String    @default("PENDING")
+  createdAt DateTime  @default(now())
+}
+
+/// Bậc thưởng KPI theo doanh thu tháng
+model KpiTier {
+  id           String @id @default(cuid())
+  name         String
+  minRevenue   Float
+  bonus        Float  @default(0)
+  /// Thưởng theo % doanh thu (KPI 14: 1%)
+  bonusPercent Float  @default(0)
+}
+
+/// Thông số chung: tỉ giá, % lợi nhuận ước tính...
+model Setting {
+  key   String @id
+  value String
+}
