@@ -4,6 +4,8 @@ import {
   ArrowRight, Check, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, Settings2, UserRound,
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
+import { NoteBody } from "@/components/note-body";
+import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { BookingStatusBadge, FollowUpAlert, OpsStatusBadge, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -20,7 +22,7 @@ import { TRIP_STAGE_LABEL, TRIP_STAGES, nextStep, tripStage, type TripStage } fr
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
-  can, canChangeCode, canEditBookingSales, canEditRequest, canRecordPayment, canSeeBooking, canSeeProfit, canSeeRequest,
+  can, canChangeCode, canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -42,7 +44,8 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const r = d.requests.find((x) => x.id === id);
   if (!r) notFound();
   const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
-  if (!canSeeRequest(user, r) && !(b && canSeeBooking(user, b))) notFound();
+  if (!canSeeTrip(user, r, b)) notFound();
+  await markTripRead(user.id, { requestId: r.id, bookingId: b?.id });
 
   const today = todayISO();
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -57,6 +60,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
   const notes = d.internalNotes.filter((n) => n.requestId === r.id || (b && n.bookingId === b.id));
   const audit = await auditFor([r.id, b?.id ?? ""]);
+  const people = d.users.map((u) => ({ id: u.id, name: u.name }));
+  const mentionables = d.users
+    .filter((u) => u.id !== user.id && canSeeTrip(u, r, b))
+    .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
   const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
 
   const editReq = canEditRequest(user, r);
@@ -328,7 +335,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               <CardDescription className="flex items-center gap-1"><Lock className="size-3" /> Ghi chú nội bộ không sửa, không xoá được</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <NoteComposer target={b ? { bookingId: b.id } : { requestId: r.id }} />
+              <NoteComposer target={b ? { bookingId: b.id } : { requestId: r.id }} mentionables={mentionables} />
               <ActivityFilter counts={counts}>
                 <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
                   {evs.map((e, i) => (
@@ -352,7 +359,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
           <Avatar name={u?.name} mine={e.mine} />
           <div className={cn("max-w-[85%] space-y-0.5", e.mine && "text-right")}>
             <div className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{u?.name}</span> {u && ROLE_LABEL[u.role]} · {when}</div>
-            <div className={cn("inline-block rounded-2xl px-3 py-2 text-left text-sm whitespace-pre-wrap break-words", e.mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-background")}>{e.body}</div>
+            <div className={cn("inline-block rounded-2xl px-3 py-2 text-left text-sm whitespace-pre-wrap break-words", e.mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-background")}><NoteBody body={typeof e.body === "string" ? e.body : ""} people={people} meId={user.id} /></div>
           </div>
         </li>
       );

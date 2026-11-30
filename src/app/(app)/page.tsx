@@ -1,323 +1,177 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import {
+  AtSign, BadgeAlert, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { MonthPicker } from "@/components/month-picker";
-import { StatCard } from "@/components/stat-card";
-import { FollowUpAlert, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ToneBadge } from "@/components/status-badge";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { listNotifications, notificationHref } from "@/lib/data/notifications";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
-import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import type { User } from "@/lib/domain/types";
-import { money, moneyShort, pct } from "@/lib/format";
-import { can, canSeeBooking, canSeeRequest } from "@/lib/rbac";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { ROLE_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
+import { TASK_KIND_LABEL, dueLabel, todayTasks, type Task, type TaskKind } from "@/lib/today";
+import { cn } from "@/lib/utils";
+import { MarkAllReadButton } from "./notifications/mark-read-button";
 
-export const metadata = { title: "Tổng quan" };
+export const metadata = { title: "Hôm nay" };
+export const dynamic = "force-dynamic";
 
-export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
+const ICON: Record<TaskKind, LucideIcon> = {
+  new_lead: Inbox,
+  follow_up: PhoneCall,
+  payment: CircleDollarSign,
+  send_to_ops: Send,
+  ops_pending: ClipboardList,
+  ops_close: ClipboardCheck,
+  margin: BadgeAlert,
+  departing: Plane,
+  review: Star,
+};
+
+const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+export default async function TodayPage() {
   const user = await requireUser();
   const today = todayISO();
-  const current = today.slice(0, 7);
-  const month = (await searchParams).m ?? current;
+  const d = await db();
+  const views = await allBookingViews(today);
+  const tasks = todayTasks({
+    user,
+    today,
+    requests: d.requests,
+    bookings: d.bookings,
+    finance: new Map(views.map((v) => [v.booking.id, v.finance])),
+    paymentDues: d.paymentDues,
+  });
+  const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });
+  const users = new Map(d.users.map((u) => [u.id, u]));
+  const people = d.users.map((u) => ({ id: u.id, name: u.name }));
+
+  const urgent = tasks.filter((t) => t.urgency === 0);
+  const todayList = tasks.filter((t) => t.urgency === 1);
+  const later = tasks.filter((t) => t.urgency === 2);
+  const counts = new Map<TaskKind, number>();
+  for (const t of tasks) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
+  const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
+  const firstName = user.name.replace(/\(.*\)/, "").trim().split(/\s+/).at(-1);
+
   return (
     <>
-      <PageHeader title={`Tổng quan · Tháng ${fmtMonth(month)}`} actions={<MonthPicker value={month} current={current} />} />
+      <PageHeader title="Hôm nay" />
       <PageBody>
-        {user.role === "SALES" ? (
-          <SalesDashboard user={user} month={month} today={today} />
-        ) : user.role === "OPERATOR" ? (
-          <OpsDashboard today={today} />
-        ) : user.role === "MARKETING" ? (
-          <MarketingDashboard month={month} />
-        ) : (
-          <CompanyDashboard user={user} month={month} today={today} />
-        )}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName} 👋</h1>
+            <p className="text-sm text-muted-foreground first-letter:uppercase">
+              {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${urgent.length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
+            </p>
+          </div>
+          {counts.size > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {[...counts].map(([k, n]) => (
+                <span key={k} className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-0.5 text-xs">
+                  {TASK_KIND_LABEL[k]} <b>{n}</b>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="space-y-4">
+            {tasks.length === 0 && (
+              <Card>
+                <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+                  <PartyPopper className="size-8 text-primary" />
+                  <p className="font-medium">Không có việc nào đang chờ</p>
+                  <p className="text-sm text-muted-foreground">Xem <Link href="/pipeline" className="underline">Pipeline</Link> hoặc <Link href="/overview" className="underline">Tổng quan</Link>.</p>
+                </CardContent>
+              </Card>
+            )}
+            <TaskSection title="Gấp" desc="Quá hạn hoặc cần làm ngay" tasks={urgent} today={today} accent="border-l-red-500" />
+            <TaskSection title="Trong hôm nay" desc="Đến hạn hôm nay / cần xử lý" tasks={todayList} today={today} accent="border-l-amber-500" />
+            <TaskSection title="Sắp tới" desc="Chuẩn bị trước" tasks={later} today={today} accent="border-l-sky-500" />
+          </div>
+
+          <Card className="gap-3 self-start xl:sticky xl:top-18">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2"><AtSign className="size-4" /> Nhắc đến bạn</CardTitle>
+              <CardDescription>Tin nhắn nội bộ có @tên bạn, chưa đọc</CardDescription>
+              {mentions.length > 0 && (
+                <CardAction>
+                  <MarkAllReadButton />
+                </CardAction>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {mentions.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">Không có tin mới.</p>}
+              {mentions.map((n) => {
+                const actor = n.actorId ? users.get(n.actorId) : undefined;
+                const trip = n.requestId ? d.requests.find((r) => r.id === n.requestId) : undefined;
+                const bk = n.bookingId ? d.bookings.find((b) => b.id === n.bookingId) : undefined;
+                return (
+                  <Link key={n.id} href={notificationHref(n)} className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50">
+                    <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
+                      <span><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</span>
+                      <time>{timeFmt.format(new Date(n.createdAt))}</time>
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium">{bk?.customerName ?? trip?.customerName} <span className="font-mono text-muted-foreground">{bk?.code ?? trip?.code}</span></div>
+                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>
+                  </Link>
+                );
+              })}
+              <Button asChild variant="ghost" size="sm" className="w-full">
+                <Link href="/notifications">Tất cả thông báo <ChevronRight /></Link>
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
       </PageBody>
     </>
   );
 }
 
-async function SalesDashboard({ user, month, today }: { user: User; month: string; today: string }) {
-  const d = await db();
-  const reqs = d.requests.filter((r) => r.salesId === user.id && r.receivedAt.startsWith(month));
-  const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const closed = views.filter((v) => v.booking.salesId === user.id && v.booking.closedAt.startsWith(month) && v.booking.status !== "CANCELLED");
-  const revenue = kpiRevenue(d.bookings, user.id, month);
-  const kpi = kpiTier(revenue, d.kpiTiers);
-  const target = user.kpiTarget || 120_000_000;
-  const comm = views.filter((v) => v.commission.month === month);
-  const commMain = comm.filter((v) => v.booking.salesId === user.id).reduce((t, v) => t + v.commission.main.amount, 0);
-  const commSup = comm.filter((v) => v.booking.supportSalesId === user.id).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0);
-  const allFinal = comm.length > 0 && comm.every((v) => v.commission.state === "FINAL");
-  const due = d.requests
-    .filter((r) => r.salesId === user.id && r.nextFollowUpAt && r.nextFollowUpAt <= today && !["WON", "LOST"].includes(r.status))
-    .sort((a, b) => (a.nextFollowUpAt! < b.nextFollowUpAt! ? -1 : 1));
-  const upcoming = views
-    .filter((v) => v.booking.startDate >= today && v.booking.status !== "CANCELLED")
-    .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1))
-    .slice(0, 6);
-
+function TaskSection({ title, desc, tasks, today, accent }: { title: string; desc: string; tasks: Task[]; today: string; accent: string }) {
+  if (tasks.length === 0) return null;
   return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Requests nhận trong tháng" value={reqs.length} hint={`${reqs.filter((r) => r.receivedAt === today).length} request hôm nay`} />
-        <StatCard
-          label="Booking chốt / tỷ lệ chốt"
-          value={`${closed.length} · ${pct(reqs.length ? (closed.length / reqs.length) * 100 : null)}`}
-          hint="Booking có ngày chốt trong tháng / request nhận trong tháng"
-        />
-        <StatCard label="Doanh thu KPI (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
-          <Progress value={Math.min(100, (revenue / target) * 100)} />
-          <div>
-            {kpi.tier ? (
-              <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
-            ) : (
-              <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
-            )}
-            {kpi.next && kpi.tier && <> · còn {moneyShort(kpi.next.minRevenue - revenue)} tới {kpi.next.name}</>}
-          </div>
-        </StatCard>
-        <StatCard
-          label="Hoa hồng tháng (theo ngày tour kết thúc)"
-          value={moneyShort(commMain + commSup)}
-          hint={
-            <>
-              Chính {money(commMain)}đ · Hỗ trợ {money(commSup)}đ ·{" "}
-              {allFinal ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}
-            </>
-          }
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle>Follow-up cần làm</CardTitle>
-            <CardDescription>Quá hạn và hôm nay</CardDescription>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Table>
-              <TableBody>
-                {due.length === 0 && (
-                  <TableRow>
-                    <TableCell className="px-6 text-muted-foreground">Không có follow-up nào cần làm 🎉</TableCell>
-                  </TableRow>
-                )}
-                {due.slice(0, 8).map((r) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="px-6">
-                      <Link href={`/trips/${r.id}`} className="font-medium hover:underline">{r.customerName}</Link>
-                      <div className="text-xs text-muted-foreground">{r.code}</div>
-                    </TableCell>
-                    <TableCell className="hidden text-right sm:table-cell">{fmtDate(r.nextFollowUpAt)}</TableCell>
-                    <TableCell className="pr-6 text-right"><FollowUpAlert date={r.nextFollowUpAt} today={today} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-        <UpcomingTours title="Tour sắp khởi hành của tôi" views={upcoming} />
-      </div>
-    </>
-  );
-}
-
-function UpcomingTours({ title, views }: { title: string; views: Awaited<ReturnType<typeof allBookingViews>> }) {
-  return (
-    <Card>
+    <Card className="gap-2">
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle>{title} <span className="text-muted-foreground">({tasks.length})</span></CardTitle>
+        <CardDescription>{desc}</CardDescription>
       </CardHeader>
-      <CardContent className="px-0">
-        <Table>
-          <TableBody>
-            {views.map(({ booking: b }) => (
-              <TableRow key={b.id}>
-                <TableCell className="px-6">
-                  <Link href={`/bookings/${b.id}`} className="font-medium hover:underline">{b.code}</Link>
-                  <div className="text-xs text-muted-foreground">{b.customerName} · {b.adults + b.children} khách</div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">{fmtDate(b.startDate)}</TableCell>
-                <TableCell className="pr-6 text-right"><OpsStatusBadge s={b.opsStatus} /><div className="mt-1 text-xs text-muted-foreground sm:hidden">{fmtDate(b.startDate)}</div></TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <CardContent className="px-3">
+        <ul className="divide-y">
+          {tasks.map((t) => {
+            const Icon = ICON[t.kind];
+            const due = dueLabel(t.due, today);
+            const showDue = due && !["review", "departing"].includes(t.kind) && !(t.kind === "new_lead" && due.tone !== "red");
+            return (
+              <li key={t.key}>
+                <Link href={t.href} className={cn("group flex items-center gap-3 rounded-md border-l-2 px-3 py-2.5 transition-colors hover:bg-muted/50", accent)}>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="size-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 text-sm">
+                      <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{TASK_KIND_LABEL[t.kind]}</span>
+                      <span className="truncate font-medium">{t.title}</span>
+                    </div>
+                    <div className="truncate text-sm text-muted-foreground">{t.detail}</div>
+                  </div>
+                  {showDue ? (
+                    <ToneBadge t={due.tone} className="shrink-0">{due.tone === "gray" && t.due ? fmtDate(t.due) : due.text}</ToneBadge>
+                  ) : (
+                    t.due && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline"><CalendarClock className="mr-1 inline size-3" />{fmtDate(t.due)}</span>
+                  )}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </CardContent>
     </Card>
-  );
-}
-
-async function CompanyDashboard({ user, month, today }: { user: User; month: string; today: string }) {
-  const d = await db();
-  const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const active = views.filter((v) => v.booking.status !== "CANCELLED");
-  const closed = active.filter((v) => v.booking.closedAt.startsWith(month));
-  const ending = active.filter((v) => v.commission.month === month);
-  const reqs = d.requests.filter((r) => canSeeRequest(user, r) && r.receivedAt.startsWith(month));
-  const revenueClosed = closed.reduce((t, v) => t + v.finance.price, 0);
-  const revenueEnding = ending.reduce((t, v) => t + v.finance.price, 0);
-  const profitEnding = ending.reduce((t, v) => t + v.finance.profit, 0);
-  const receivable = active.reduce((t, v) => t + Math.max(0, v.finance.receivable), 0);
-  const flagged = active.filter((v) => v.finance.marginFlag);
-  const notCompleted = ending.filter((v) => v.booking.opsStatus !== "COMPLETED");
-  const salesUsers = d.users.filter((u) => u.role === "SALES");
-
-  return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Doanh thu chốt trong tháng" value={moneyShort(revenueClosed)} hint={`${closed.length} booking chốt · ${reqs.length} request mới · tỷ lệ ${pct(reqs.length ? (closed.length / reqs.length) * 100 : null)}`} />
-        <StatCard label="Doanh thu tour kết thúc trong tháng" value={moneyShort(revenueEnding)} hint={`${ending.length} tour`} />
-        <StatCard
-          label="Lợi nhuận tour kết thúc trong tháng"
-          value={moneyShort(profitEnding)}
-          hint={<>Margin TB {pct(revenueEnding ? (profitEnding / revenueEnding) * 100 : null)} · {notCompleted.length > 0 ? <span className="text-amber-600">{notCompleted.length} tour chưa điều xong</span> : "tất cả đã điều xong"}</>}
-        />
-        <StatCard label="Còn phải thu của khách" value={moneyShort(receivable)} tone={receivable > 0 ? "warn" : undefined} hint="Tất cả booking đang hoạt động" />
-      </div>
-
-      {flagged.length > 0 && (
-        <Card className="border-amber-300 bg-amber-50/50 dark:bg-amber-950/20">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-amber-700"><AlertTriangle className="size-4" /> Booking cần kiểm tra margin</CardTitle>
-            <CardDescription>Margin cao bất thường khi điều hành chưa điều xong (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</CardDescription>
-          </CardHeader>
-          <CardContent className="px-0">
-            <Table>
-              <TableBody>
-                {flagged.map(({ booking: b, finance: f }) => (
-                  <TableRow key={b.id}>
-                    <TableCell className="px-6"><Link href={`/bookings/${b.id}`} className="font-medium hover:underline">{b.code}</Link></TableCell>
-                    <TableCell className="tabular-nums">{pct(f.marginPct)}</TableCell>
-                    <TableCell>{f.marginFlag === "HIGH" ? <ToneBadge t="amber">Cao bất thường</ToneBadge> : <ToneBadge t="red">Dưới {f.minMargin}%</ToneBadge>}</TableCell>
-                    <TableCell className="pr-6 text-right"><OpsStatusBadge s={b.opsStatus} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Theo sales · tháng {fmtMonth(month)}</CardTitle>
-          <CardDescription>Doanh thu KPI theo ngày chốt · hoa hồng theo tháng tour kết thúc</CardDescription>
-        </CardHeader>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="px-6">Sales</TableHead>
-                <TableHead className="text-right">Request</TableHead>
-                <TableHead className="text-right">Chốt</TableHead>
-                <TableHead className="text-right">Doanh thu KPI</TableHead>
-                <TableHead>Bậc KPI</TableHead>
-                <TableHead className="pr-6 text-right">Hoa hồng</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {salesUsers.map((s) => {
-                const rev = kpiRevenue(d.bookings, s.id, month);
-                const k = kpiTier(rev, d.kpiTiers);
-                const com = ending.reduce(
-                  (t, v) => t + (v.booking.salesId === s.id ? v.commission.main.amount : 0) + (v.booking.supportSalesId === s.id ? v.commission.support?.amount ?? 0 : 0),
-                  0,
-                );
-                return (
-                  <TableRow key={s.id}>
-                    <TableCell className="px-6 font-medium">{s.name}<div className="text-xs text-muted-foreground">{s.salesCode}</div></TableCell>
-                    <TableCell className="text-right tabular-nums">{d.requests.filter((r) => r.salesId === s.id && r.receivedAt.startsWith(month)).length}</TableCell>
-                    <TableCell className="text-right tabular-nums">{closed.filter((v) => v.booking.salesId === s.id).length}</TableCell>
-                    <TableCell className="text-right tabular-nums">{money(rev)}</TableCell>
-                    <TableCell>{k.tier ? <ToneBadge t="green">{k.tier.name}</ToneBadge> : <ToneBadge t="gray">Chưa đạt</ToneBadge>}</TableCell>
-                    <TableCell className="pr-6 text-right tabular-nums">{money(com)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      {can(user, "dashboard.company") && (
-        <p className="text-xs text-muted-foreground">
-          <Link href="/bookings" className="inline-flex items-center gap-1 hover:underline">Xem tất cả booking <ArrowRight className="size-3" /></Link>
-        </p>
-      )}
-    </>
-  );
-}
-
-async function OpsDashboard({ today }: { today: string }) {
-  const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED");
-  const inProgress = views.filter((v) => v.booking.opsStatus === "IN_PROGRESS");
-  const pending = views.reduce((t, v) => t + v.finance.pendingServices, 0);
-  const running = views.filter((v) => v.booking.startDate <= today && v.booking.endDate >= today);
-  const upcoming = views
-    .filter((v) => v.booking.startDate > today && v.booking.opsStatus !== "NOT_SENT")
-    .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1))
-    .slice(0, 8);
-  const supplierDue = views.reduce((t, v) => t + Math.max(0, v.finance.supplierDue), 0);
-  return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Tour đang chạy" value={running.length} />
-        <StatCard label="Booking đang điều" value={inProgress.length} tone={inProgress.length ? "warn" : undefined} />
-        <StatCard label="Dịch vụ còn Pending" value={pending} tone={pending ? "warn" : undefined} />
-        <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} />
-      </div>
-      <UpcomingTours title="Tour sắp khởi hành" views={upcoming} />
-    </>
-  );
-}
-
-async function MarketingDashboard({ month }: { month: string }) {
-  const reqs = (await db()).requests.filter((r) => r.receivedAt.startsWith(month));
-  const bySource = new Map<string, { total: number; won: number }>();
-  for (const r of reqs) {
-    const k = r.source ?? "Không rõ";
-    const e = bySource.get(k) ?? { total: 0, won: 0 };
-    e.total++;
-    if (r.status === "WON") e.won++;
-    bySource.set(k, e);
-  }
-  const rows = [...bySource.entries()].sort((a, b) => b[1].total - a[1].total);
-  return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Request trong tháng" value={reqs.length} />
-        <StatCard label="Chưa chia sales / mới" value={reqs.filter((r) => r.status === "NEW").length} />
-        <StatCard label="Đã chốt" value={reqs.filter((r) => r.status === "WON").length} />
-      </div>
-      <Card>
-        <CardHeader><CardTitle>Request theo nguồn</CardTitle></CardHeader>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="px-6">Nguồn</TableHead>
-                <TableHead className="text-right">Request</TableHead>
-                <TableHead className="text-right">Chốt</TableHead>
-                <TableHead className="pr-6 text-right">Tỷ lệ</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map(([k, v]) => (
-                <TableRow key={k}>
-                  <TableCell className="px-6">{k}</TableCell>
-                  <TableCell className="text-right tabular-nums">{v.total}</TableCell>
-                  <TableCell className="text-right tabular-nums">{v.won}</TableCell>
-                  <TableCell className="pr-6 text-right tabular-nums">{pct((v.won / v.total) * 100)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-    </>
   );
 }

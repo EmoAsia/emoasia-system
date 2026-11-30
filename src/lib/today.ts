@@ -1,0 +1,190 @@
+import { diffDays } from "./domain/dates";
+import type { BookingFinance } from "./domain/finance";
+import { scheduleStatus, type PaymentDue } from "./domain/schedule";
+import type { Booking, ISODate, Lead, User } from "./domain/types";
+import { can, canSeeBooking, canSeeRequest } from "./rbac";
+
+/**
+ * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
+ * Hàm thuần (không đọc DB) để test được.
+ */
+export type TaskKind =
+  | "new_lead"
+  | "follow_up"
+  | "payment"
+  | "send_to_ops"
+  | "ops_pending"
+  | "ops_close"
+  | "margin"
+  | "departing"
+  | "review";
+
+export const TASK_KIND_LABEL: Record<TaskKind, string> = {
+  new_lead: "Request mới",
+  follow_up: "Follow-up",
+  payment: "Thu tiền",
+  send_to_ops: "Gửi điều hành",
+  ops_pending: "Dịch vụ chưa xác nhận",
+  ops_close: "Chốt phiếu điều tour",
+  margin: "Margin bất thường",
+  departing: "Sắp khởi hành",
+  review: "Xin review",
+};
+
+export interface Task {
+  key: string;
+  kind: TaskKind;
+  title: string;
+  detail: string;
+  href: string;
+  /** Ngày hạn (để sắp xếp + hiện "quá hạn N ngày") */
+  due?: ISODate;
+  /** 0 = gấp nhất */
+  urgency: 0 | 1 | 2;
+}
+
+export interface TodayInput {
+  user: User;
+  today: ISODate;
+  requests: Lead[];
+  bookings: Booking[];
+  finance: Map<string, BookingFinance>;
+  paymentDues: PaymentDue[];
+}
+
+const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
+const tripHref = (b: Booking) => (b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`);
+const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
+
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues }: TodayInput): Task[] {
+  const tasks: Task[] = [];
+  const mgr = isManager(user);
+  const isSales = user.role === "SALES";
+  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || user.role === "MANAGER";
+  const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
+  const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
+  const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
+
+  // 1. Request mới: sales → của mình chưa liên hệ; quản lý/marketing → chưa chia sales
+  for (const r of requests) {
+    if (r.status !== "NEW" || !canSeeRequest(user, r)) continue;
+    if (isSales ? r.salesId === user.id : can(user, "request.assign") && !r.salesId) {
+      tasks.push({
+        key: `lead-${r.id}`, kind: "new_lead", urgency: 0, due: r.receivedAt, href: `/trips/${r.id}`,
+        title: label(r.customerName, r.code),
+        detail: r.salesId ? "Chưa liên hệ — liên hệ trong 1–2 giờ" : "Chưa chia cho sales",
+      });
+    }
+  }
+
+  // 2. Follow-up: sales → của mình đến hạn; quản lý → toàn đội, chỉ quá hạn
+  if (isSales || mgr) {
+    for (const r of requests) {
+      if (!r.nextFollowUpAt || ["WON", "LOST"].includes(r.status) || !canSeeRequest(user, r)) continue;
+      if (isSales && r.salesId !== user.id) continue;
+      const n = days(r.nextFollowUpAt);
+      if (isSales ? n > 0 : n >= 0) continue;
+      tasks.push({
+        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: `/trips/${r.id}#follow-up`,
+        title: label(r.customerName, r.code), detail: "Hẹn follow-up",
+      });
+    }
+  }
+
+  // 3. Thu tiền: đợt quá hạn / sắp đến hạn (≤ 3 ngày)
+  if (isSales || mgr) {
+    for (const b of live) {
+      if (isSales && !mineB(b)) continue;
+      const f = finance.get(b.id);
+      const dues = paymentDues.filter((x) => x.bookingId === b.id);
+      if (!f || dues.length === 0 || f.receivable <= 0) continue;
+      const open = scheduleStatus(dues, f.paid, today, 3).filter((x) => x.state === "OVERDUE" || x.state === "DUE_SOON" || (x.state === "PARTIAL" && days(x.dueDate) <= 3));
+      if (open.length === 0 || (mgr && !isSales && !open.some((x) => x.state === "OVERDUE"))) continue;
+      const first = open[0];
+      const amount = open.reduce((t, x) => t + x.remaining, 0);
+      tasks.push({
+        key: `pay-${b.id}`, kind: "payment", urgency: days(first.dueDate) < 0 ? 0 : 1, due: first.dueDate, href: tripHref(b),
+        title: label(b.customerName, b.code),
+        detail: `${first.label}: còn ${Math.round(amount).toLocaleString("vi-VN")}đ`,
+      });
+    }
+  }
+
+  // 4. Đã chốt nhưng chưa gửi điều hành
+  if (isSales || mgr) {
+    for (const b of live) {
+      if (b.opsStatus !== "NOT_SENT" || (isSales && b.salesId !== user.id)) continue;
+      const n = days(b.startDate);
+      if (n < 0 || (!isSales && n > 14)) continue;
+      tasks.push({
+        key: `ops-${b.id}`, kind: "send_to_ops", urgency: n <= 14 ? 0 : 2, due: b.startDate, href: tripHref(b),
+        title: label(b.customerName, b.code), detail: `Chưa gửi điều hành · khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`}`,
+      });
+    }
+  }
+
+  // 5. Điều hành: dịch vụ chưa xác nhận cho tour ≤ 14 ngày; tour đã xong mà chưa "Điều xong"
+  if (isOps && can(user, "ops.edit")) {
+    for (const b of live) {
+      const f = finance.get(b.id);
+      const n = days(b.startDate);
+      if (b.opsStatus === "IN_PROGRESS" && f && f.pendingServices > 0 && n >= 0 && n <= 14) {
+        tasks.push({
+          key: `pend-${b.id}`, kind: "ops_pending", urgency: n <= 3 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: `${f.pendingServices} dịch vụ chờ xác nhận · khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`}`,
+        });
+      }
+      if (b.opsStatus === "IN_PROGRESS" && diffDays(b.endDate, today) > 0) {
+        tasks.push({
+          key: `close-${b.id}`, kind: "ops_close", urgency: 1, due: b.endDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: "Tour đã kết thúc — nhập đủ chi phí và bấm Điều xong",
+        });
+      }
+    }
+  }
+
+  // 6. Margin bất thường (người xem được lợi nhuận toàn công ty)
+  if (can(user, "finance.view_all")) {
+    for (const b of live) {
+      const f = finance.get(b.id);
+      if (!f?.marginFlag) continue;
+      tasks.push({
+        key: `mg-${b.id}`, kind: "margin", urgency: 1, href: `/bookings/${b.id}/ops`,
+        title: label(b.customerName, b.code),
+        detail: `Margin ${f.marginPct?.toFixed(1)}% — ${f.marginFlag === "HIGH" ? "cao, có thể thiếu chi phí" : `thấp hơn mức tối thiểu ${f.minMargin}%`}`,
+      });
+    }
+  }
+
+  // 7. Sales: nhắc khách trước khi đi (≤ 7 ngày) và xin review sau tour (≤ 3 ngày)
+  if (isSales) {
+    for (const b of live) {
+      if (!mineB(b)) continue;
+      const n = days(b.startDate);
+      if (n >= 0 && n <= 7) {
+        tasks.push({
+          key: `dep-${b.id}`, kind: "departing", urgency: 2, due: b.startDate, href: tripHref(b),
+          title: label(b.customerName, b.code), detail: `Khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`} — gửi final confirmation, nhắc khách`,
+        });
+      }
+      const after = diffDays(b.endDate, today);
+      if (after >= 1 && after <= 3) {
+        tasks.push({
+          key: `rv-${b.id}`, kind: "review", urgency: 2, due: b.endDate, href: tripHref(b),
+          title: label(b.customerName, b.code), detail: "Tour vừa kết thúc — cảm ơn khách, xin review",
+        });
+      }
+    }
+  }
+
+  return tasks.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+}
+
+/** "Quá hạn 3 ngày" / "Hôm nay" / "Còn 2 ngày" */
+export function dueLabel(due: ISODate | undefined, today: ISODate): { text: string; tone: "red" | "amber" | "gray" } | null {
+  if (!due) return null;
+  const n = diffDays(today, due);
+  if (n < 0) return { text: `Quá hạn ${-n} ngày`, tone: "red" };
+  if (n === 0) return { text: "Hôm nay", tone: "amber" };
+  return { text: `Còn ${n} ngày`, tone: "gray" };
+}

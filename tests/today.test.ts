@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import type { BookingFinance } from "@/lib/domain/finance";
+import { findMentions, mentionQuery, mentionedIds } from "@/lib/domain/mention";
+import type { Booking, Lead, User } from "@/lib/domain/types";
+import { dueLabel, todayTasks } from "@/lib/today";
+
+const people = [
+  { id: "1", name: "Phạm Thu Trang" },
+  { id: "2", name: "Phạm Thu" },
+  { id: "3", name: "Lê Minh" },
+];
+
+describe("@nhắc tên", () => {
+  it("nhận tên dài nhất, không phân biệt hoa thường", () => {
+    const s = findMentions("Chị @phạm thu trang xem giúp, cc @Lê Minh.", people);
+    expect(s.map((x) => x.user.id)).toEqual(["1", "3"]);
+  });
+  it("không nhận email hoặc tên dính chữ", () => {
+    expect(findMentions("mail a@Lê Minh.com", people)).toHaveLength(0);
+    expect(findMentions("@Lê Minhh", people)).toHaveLength(0);
+  });
+  it("bỏ trùng và bỏ chính người viết", () => {
+    expect(mentionedIds("@Lê Minh @Lê Minh @Phạm Thu", people, "2")).toEqual(["3"]);
+  });
+  it("từ khoá đang gõ sau @", () => {
+    expect(mentionQuery("xin chào @Tra", 13)).toEqual({ start: 9, query: "Tra" });
+    expect(mentionQuery("a@b", 3)).toBeNull();
+    expect(mentionQuery("@a\nb", 4)).toBeNull();
+  });
+});
+
+const user = (p: Partial<User>): User =>
+  ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
+const lead = (p: Partial<Lead>): Lead => ({ id: "r", customerName: "A", receivedAt: "2026-11-01", status: "QUOTED", ...p });
+const bk = (p: Partial<Booking>): Booking => ({
+  id: "b", code: "X", requestId: "r", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
+  startDate: "2026-12-20", endDate: "2026-12-25", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p,
+});
+const fin = (p: Partial<BookingFinance>): BookingFinance => ({
+  price: 100, cost: 0, profit: 100, marginPct: 100, minMargin: 17, marginFlag: null, paid: 0, receivable: 100, holding: 0,
+  supplierPaid: 0, supplierDue: 0, ended: false, pendingServices: 0, ...p,
+});
+
+describe("việc hôm nay", () => {
+  const today = "2026-11-30";
+  it("sales: follow-up đến hạn, request mới, cọc quá hạn, chưa gửi điều hành", () => {
+    const me = user({});
+    const tasks = todayTasks({
+      user: me,
+      today,
+      requests: [
+        lead({ id: "r1", nextFollowUpAt: "2026-11-28", salesId: "u" }),
+        lead({ id: "r2", nextFollowUpAt: "2026-12-05", salesId: "u" }),
+        lead({ id: "r3", status: "NEW", salesId: "u" }),
+        lead({ id: "r4", nextFollowUpAt: "2026-11-28", salesId: "other" }),
+      ],
+      bookings: [bk({ id: "b1" })],
+      finance: new Map([["b1", fin({})]]),
+      paymentDues: [{ id: "d1", bookingId: "b1", label: "Cọc", dueDate: "2026-11-25", amount: 30 }],
+    });
+    const kinds = tasks.map((t) => `${t.kind}:${t.key}`);
+    expect(kinds).toContain("follow_up:fu-r1");
+    expect(kinds).not.toContain("follow_up:fu-r2");
+    expect(kinds).not.toContain("follow_up:fu-r4");
+    expect(kinds).toContain("new_lead:lead-r3");
+    expect(kinds).toContain("payment:pay-b1");
+    expect(kinds).toContain("send_to_ops:ops-b1");
+    // việc gấp lên trước
+    expect(tasks[0].urgency).toBe(0);
+  });
+  it("điều hành: dịch vụ chờ xác nhận và tour xong chưa chốt phiếu", () => {
+    const op = user({ id: "op", role: "OPERATOR" });
+    const tasks = todayTasks({
+      user: op,
+      today,
+      requests: [],
+      bookings: [
+        bk({ id: "b1", opsStatus: "IN_PROGRESS", startDate: "2026-12-03", endDate: "2026-12-08" }),
+        bk({ id: "b2", opsStatus: "IN_PROGRESS", startDate: "2026-11-20", endDate: "2026-11-25" }),
+      ],
+      finance: new Map([["b1", fin({ pendingServices: 2 })], ["b2", fin({})]]),
+      paymentDues: [],
+    });
+    expect(tasks.map((t) => t.key).sort()).toEqual(["close-b2", "pend-b1"]);
+  });
+  it("quản lý: request chưa chia", () => {
+    const m = user({ id: "m", role: "MANAGER" });
+    const tasks = todayTasks({ user: m, today, requests: [lead({ id: "r9", status: "NEW" })], bookings: [], finance: new Map(), paymentDues: [] });
+    expect(tasks.map((t) => t.key)).toEqual(["lead-r9"]);
+  });
+  it("nhãn hạn", () => {
+    expect(dueLabel("2026-11-27", today)?.text).toBe("Quá hạn 3 ngày");
+    expect(dueLabel(today, today)?.text).toBe("Hôm nay");
+  });
+});

@@ -93,3 +93,9 @@ export function canEditTravellers(user: User, b: Booking): boolean {
 export function canRecordPayment(user: User, b: Booking): boolean {
   return can(user, "booking.edit_any") || (user.role === "SALES" && b.salesId === user.id);
 }
+
+/** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */
+export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefined): boolean {
+  if (!user.active) return false;
+  return (!!r && canSeeRequest(user, r)) || (!!b && canSeeBooking(user, b));
+}

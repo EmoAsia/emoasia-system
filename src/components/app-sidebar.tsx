@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BadgePercent, KeyRound, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
+  BadgePercent, Bell, KanbanSquare, KeyRound, Sun, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
   Plane, RotateCcw, Settings, Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -16,6 +16,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { resetDemoData, signOut } from "@/app/actions/session";
+import { CommandPalette } from "@/components/command-palette";
 
 export interface NavItem {
   href: string;
@@ -40,6 +41,9 @@ const ICONS = {
   users: Users,
   settings: Settings,
   package: Package,
+  today: Sun,
+  bell: Bell,
+  kanban: KanbanSquare,
 } satisfies Record<string, LucideIcon>;
 
 export function AppSidebar({
@@ -77,6 +81,9 @@ export function AppSidebar({
                 </span>
               </Link>
             </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <CommandPalette nav={groups.flatMap((g) => g.items.filter((i) => !i.soon).map((i) => ({ href: i.href, label: i.label })))} />
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>

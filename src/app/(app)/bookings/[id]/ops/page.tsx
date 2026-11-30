@@ -12,7 +12,8 @@ import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canEditOps, canEditTravellers, canSeeBooking } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip } from "@/lib/rbac";
+import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import {
@@ -30,6 +31,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const today = todayISO();
   const d = await db();
   const users = await usersMap();
+  const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
+  await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
+  const mentionables = d.users.filter((u) => canSeeTrip(u, req, b));
   const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
@@ -211,7 +215,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           );
         })}
 
-        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} className="print:hidden" />
+        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} mentionables={mentionables} className="print:hidden" />
 
         <Card>
           <CardHeader><CardTitle>Operation notes</CardTitle></CardHeader>
