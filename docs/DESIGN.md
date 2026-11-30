@@ -1,4 +1,4 @@
-# EmoAsia System — Thiết kế & Kiến trúc (v0.3)
+# EmoAsia System — Thiết kế & Kiến trúc (v0.4)
 
 Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ, giữ đúng quy trình và công thức
 đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, có phân quyền và có lịch sử thay đổi.
@@ -7,7 +7,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 
 | # | Quyết định |
 |---|---|
-| D1 | Đăng nhập bằng **Google Workspace**; app không lưu mật khẩu |
+| D1 | Đăng nhập bằng **Google Workspace** *hoặc* **email + mật khẩu** (cho người không dùng Workspace) |
 | D2 | Kiến trúc **cách A**: Next.js (giao diện + server trong 1 codebase) + **Supabase** làm PostgreSQL & lưu file. Trình duyệt không truy cập DB trực tiếp |
 | D3 | Hosting **Vercel + Supabase**, cùng vùng **Singapore**. Supabase Free khi phát triển, **Pro** khi chạy thật |
 | D4 | **Bỏ cột "phát sinh"** — đã kiểm tra ≈1.700 booking, cột Ngày/Số tiền phát sinh hoàn toàn trống |
@@ -17,6 +17,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D8 | **Không dùng `code` làm khoá quan hệ.** Mọi bảng có `id` (UUID) riêng; khoá ngoại luôn trỏ `id`. `code` chỉ là thuộc tính hiển thị, đổi được, mỗi lần đổi đều ghi lịch sử |
 | D9 | **Giá vốn vé máy bay** do điều hành nhập trong Phiếu điều tour như một dịch vụ (loại *Vé máy bay / tàu*) |
 | D10 | **Không có tỷ lệ cọc chuẩn.** Mỗi booking nhập số tiền khách đã cọc / đã trả thực tế (bảng `payment`) |
+| D12 | Trước khi code: làm **prototype HTML bấm được** để team dùng thử và góp ý (mục 9a) |
 | D11 | **LN & hoa hồng luôn tính theo chi phí đang có trong Phiếu điều tour**, không dùng số dự kiến thay thế. Margin cao bất thường chính là tín hiệu chi phí chưa nhập đủ. Thêm **trạng thái điều hành** để biết ops đã điều xong chưa |
 
 ---
@@ -69,11 +70,21 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | Xem LN / hoa hồng | Tất cả | Của mình | – | – |
 | Dashboard công ty, hoa hồng, cài đặt | ✅ | – | Lịch tour | Nguồn lead |
 
-**Đăng nhập (D1)**
-- Chỉ email có trong bảng `User` (admin tạo trước, gán vai trò + mã sales) mới vào được; email lạ bị từ chối dù cùng domain.
-- Gmail ngoài domain (sales8, sales9) được admin thêm vào danh sách cho phép.
-- Nghỉ việc: tắt tài khoản Google hoặc bỏ tick *active* → mất quyền ngay.
+**Đăng nhập (D1)** — 2 cách, cùng một tài khoản `app_user`:
+
+| | Google Workspace | Email + mật khẩu |
+|---|---|---|
+| Dùng cho | Nhân viên có email @emoasiatravel.com | Người không dùng Workspace (sales8/sales9 @gmail.com, cộng tác viên, đối tác) |
+| Tạo tài khoản | Admin tạo user với email + vai trò; lần đầu bấm "Đăng nhập bằng Google" | Admin tạo user + mật khẩu tạm; **bắt buộc đổi mật khẩu** lần đầu |
+| Mật khẩu | Google quản lý | Lưu **băm** (argon2/bcrypt), không bao giờ lưu dạng chữ; tối thiểu 10 ký tự |
+| Quên mật khẩu | Google | Link đặt lại qua email (hết hạn 30 phút); hoặc admin đặt lại |
+| Bảo vệ | 2FA của Google | Khoá tạm 15 phút sau 5 lần sai; giai đoạn sau thêm 2FA (TOTP) |
+
+- Admin chọn cho từng user cách đăng nhập được phép (Google / mật khẩu / cả hai).
+- Chỉ email có trong bảng `app_user` và đang *active* mới vào được; email lạ bị từ chối dù cùng domain.
+- Nghỉ việc: bỏ tick *active* → mọi phiên đăng nhập của người đó hết hiệu lực ngay (kiểm tra mỗi request).
 - Tài khoản theo vị trí (sales5@ bàn giao người kế tiếp) vẫn dùng được; khuyến nghị cấp theo người để lịch sử ghi đúng người.
+- Ghi log đăng nhập (thời điểm, cách đăng nhập, IP) vào `audit_log`.
 - Phân quyền kiểm tra ở **server** cho mọi truy vấn; Supabase bật RLS "deny all" cho client làm lớp bảo vệ thứ hai.
 
 ---
@@ -111,7 +122,7 @@ erDiagram
 ### 4.3 Bảng chính
 | Bảng | Trường (map từ sheet) |
 |---|---|
-| **app_user** | id, email, tên, vai trò, mã sales (`sales_5`), ký hiệu code (`S5`, `AN`), tỷ lệ hoa hồng solo / cặp-chính / cặp-phụ, KPI tháng, active |
+| **app_user** | id, email, tên, vai trò, cách đăng nhập được phép, password_hash (nếu có), bắt buộc đổi mật khẩu, số lần sai / khoá đến, mã sales (`sales_5`), ký hiệu code (`S5`, `AN`), tỷ lệ hoa hồng solo / cặp-chính / cặp-phụ, KPI tháng, active |
 | **request** | id, code, sales_id, tên khách, email, phone, ref package, ngày đi (chữ tự do + ngày cụ thể nếu có), loại khách, ngày nhận, số khách, số ngày, hạng sao, notes khách, notes lead, nguồn, ad-id, trực page, ngày gửi báo giá, trạng thái, ngày follow-up tiếp theo, lý do không chốt, `legacy_source` (OLD/2026) |
 | **follow_up** | id, request_id, ngày, feedback, người thực hiện (không giới hạn số lần) |
 | **document_link** | id, request_id / booking_id, loại (Bảng tính giá / Chương trình / Invoice / Folder / Khác), nhãn revision (`RV1`), URL, giá báo (USD/người, tuỳ chọn), ngày tạo |
@@ -224,7 +235,7 @@ flowchart TB
   subgraph V["Vercel – Next.js (Singapore)"]
     UI[React Server Components + form]
     SA[Server Actions / Route Handlers]
-    AUTH[Auth.js – Google Workspace]
+    AUTH[Auth.js – Google + email/mật khẩu]
     RBAC[Kiểm tra quyền + lọc cột theo vai trò]
     DOM[lib/domain – code tour, tài chính, hoa hồng, KPI]
     AUD[Ghi audit_log]
@@ -244,7 +255,7 @@ flowchart TB
 |---|---|---|
 | Framework | Next.js 15 (App Router) + TypeScript | 1 codebase cả giao diện và server |
 | Truy cập DB | Prisma ORM → Supabase Postgres (connection pooler) | Không gắn chặt vào Supabase, đổi nhà cung cấp chỉ cần đổi connection string |
-| Đăng nhập | Auth.js, Google provider, giới hạn domain + whitelist từ bảng `app_user` | |
+| Đăng nhập | Auth.js: Google provider + Credentials provider (email/mật khẩu), whitelist từ bảng `app_user`, session lưu DB để thu hồi được | Email đặt lại mật khẩu gửi qua Gmail API / SMTP |
 | File | Supabase Storage bucket private, truy cập bằng signed URL có hạn | Ảnh passport, bank slip |
 | Logic | `src/lib/domain/*` thuần TypeScript, **unit test đối chiếu số liệu thật** từ sheet | |
 | Giao diện | Tailwind CSS, bảng có lọc/sắp xếp/dòng tổng | |
@@ -292,11 +303,40 @@ Lưu ý: booking cũ không có Phiếu điều tour chi tiết → import "Chi 
 
 ---
 
+## 9a. Prototype (trước khi code)
+
+**Mục tiêu:** để Sales, Điều hành, Quản lý dùng thử luồng làm việc thật trên laptop và điện thoại, góp ý bố cục và thông tin cần hiển thị **trước khi** viết backend. Rẻ để sửa ở bước này.
+
+**Công cụ: prototype HTML bấm được**, đăng thành 1 link riêng tư (Claude Artifact) để chia sẻ cho team.
+
+| | HTML bấm được (chọn) | Claude Design (canvas) | Figma |
+|---|---|---|---|
+| Bấm thử luồng thật (lọc bảng, chuyển request → booking, đổi trạng thái điều hành, hoa hồng tự tính lại) | ✅ | Hạn chế, chủ yếu màn tĩnh | Có nhưng phải nối tay từng màn |
+| Thử trên điện thoại | ✅ mở link là dùng | Xem ảnh | Cần app Figma |
+| Bảng nhiều cột, số liệu | ✅ tự nhiên | Vẽ tay | Vẽ tay |
+| Tái sử dụng khi code thật | ✅ cùng Tailwind, chuyển thành component | ❌ | Một phần (qua Dev Mode) |
+| Ai sửa được | Claude | Claude | Cần người thiết kế dùng Figma |
+
+App này nặng về **bảng dữ liệu và quy trình**, nên mockup tĩnh không kiểm chứng được nhiều. Claude Design hợp khi cần chốt **phong cách hình ảnh** (logo, màu, landing page); Figma hợp khi có designer riêng — có thể đẩy prototype sang Figma sau nếu cần.
+
+**Nội dung prototype**
+- Dữ liệu giả (không dùng thông tin khách thật), ~30 request, ~15 booking, 3 phiếu điều tour.
+- Nút chuyển vai trò: **Sales / Điều hành / Quản lý / Marketing** để thấy đúng những gì mỗi vai trò được xem.
+- Màn hình: Đăng nhập (Google + mật khẩu) · Dashboard Sales · Requests + chi tiết + follow-up · Follow-up hôm nay · Bookings + chi tiết + thanh toán · Phiếu điều tour · Lịch tour Gantt · Dashboard Quản lý · Hoa hồng & KPI · Cài đặt người dùng.
+- Luồng chính bấm được end-to-end: lead mới → follow-up → chốt booking → nhập cọc → gửi điều hành → nhập dịch vụ & giá vốn (có vé MB) → *Điều xong* → hoa hồng chuyển *Tạm tính* → *Chốt*; cảnh báo margin cao.
+- Trạng thái lưu trong trình duyệt (tải lại vẫn còn), có nút "Reset dữ liệu mẫu".
+
+**Cách làm**
+1. Vòng 1 (khung + luồng chính) → team góp ý bằng comment trên link.
+2. Vòng 2 (chỉnh theo góp ý, thêm màn còn thiếu, giao diện điện thoại).
+3. Chốt prototype = đặc tả giao diện cho giai đoạn code.
+
 ## 9. Lộ trình
 
 | Giai đoạn | Nội dung | Ước tính |
 |---|---|---|
-| 1. Nền tảng | Dự án, Supabase, Auth Google, phân quyền, người dùng, cài đặt, audit log | 1 tuần |
+| 0. Prototype | HTML bấm được, 2 vòng góp ý (mục 9a) | 1 tuần |
+| 1. Nền tảng | Dự án, Supabase, Auth Google + mật khẩu, phân quyền, người dùng, cài đặt, audit log | 1 tuần |
 | 2. Sales | Request, follow-up, link tài liệu, booking, thanh toán, dashboard sales, KPI | 1–2 tuần |
 | 3. Điều hành | Phiếu điều tour, NCC, chi phí & thanh toán NCC, lịch Gantt, in PDF | 1–2 tuần |
 | 4. Quản lý | Dashboard công ty, hoa hồng, xuất Excel | 1 tuần |
