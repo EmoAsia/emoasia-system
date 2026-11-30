@@ -22,6 +22,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (user.role !== "MARKETING" && canViewRequests(user))
     sales.items.push({ href: "/follow-ups", label: "Follow-up hôm nay", icon: "phone", badge: myDue });
   if (can(user, "booking.view")) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
+  if (canViewRequests(user) && user.role !== "MARKETING") sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
 
   const ops: NavGroup = { label: "Điều hành", items: [] };
   if (can(user, "ops.view") && user.role !== "SALES") {

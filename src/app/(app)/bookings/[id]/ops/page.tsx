@@ -227,7 +227,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
-        <Link href={`/bookings/${b.id}`} className="text-sm text-muted-foreground hover:underline print:hidden">← Về booking</Link>
+        <Link href={b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
       </PageBody>
     </>
   );

@@ -2,7 +2,7 @@
 
 import { useActionState, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { createRequest, type FormState } from "@/app/actions/requests";
+import { createRequest, lookupCustomer, type FormState } from "@/app/actions/requests";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,12 @@ export function NewRequestDialog({
   const [pax, setPax] = useState("");
   const [code, setCode] = useState("");
   const [codeTouched, setCodeTouched] = useState(false);
+  const [returning, setReturning] = useState<{ name: string; trips: number } | null>(null);
+  const check = async (form: HTMLFormElement | null) => {
+    if (!form) return;
+    const fd = new FormData(form);
+    setReturning(await lookupCustomer(String(fd.get("phone") ?? ""), String(fd.get("email") ?? "")));
+  };
   const e = state.fieldErrors ?? {};
 
   const s = canAssign ? sales.find((x) => x.id === salesId) : me;
@@ -84,11 +90,16 @@ export function NewRequestDialog({
             </NativeSelect>
           </Field>
           <Field label="Phone / WhatsApp" htmlFor="phone">
-            <Input id="phone" name="phone" />
+            <Input id="phone" name="phone" onBlur={(e) => check(e.currentTarget.form)} />
           </Field>
           <Field label="Email" htmlFor="email" error={e.email}>
-            <Input id="email" name="email" type="email" />
+            <Input id="email" name="email" type="email" onBlur={(e) => check(e.currentTarget.form)} />
           </Field>
+          {returning && (
+            <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 sm:col-span-2 dark:bg-violet-950/30 dark:text-violet-200">
+              Khách cũ: <b>{returning.name}</b> — đã có {returning.trips} chuyến. Request mới sẽ được gắn vào hồ sơ khách này.
+            </div>
+          )}
           <Field label="Quốc tịch" htmlFor="nationality">
             <Input id="nationality" name="nationality" placeholder="Philippines" />
           </Field>

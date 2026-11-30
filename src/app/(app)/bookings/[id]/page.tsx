@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
@@ -24,6 +24,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
+  // Booking có request gốc → hiển thị trong trang Chuyến đi
+  if (b.requestId) redirect(`/trips/${b.requestId}`);
   const today = todayISO();
   const d = await db();
   const users = await usersMap();

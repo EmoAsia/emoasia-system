@@ -20,17 +20,13 @@ export async function addInternalNote(target: { requestId?: string; bookingId?: 
     const b = await getBooking(target.bookingId);
     if (!b || !canSeeBooking(user, b)) return { error: "Bạn không có quyền" };
     await insertRow((await sql()).query, "internal_note", { bookingId: b.id, authorId: user.id, body });
-    revalidatePath(`/bookings/${b.id}`);
-    revalidatePath(`/bookings/${b.id}/ops`);
-    if (b.requestId) revalidatePath(`/requests/${b.requestId}`);
   } else if (target.requestId) {
     const r = await getRequest(target.requestId);
     if (!r || !canSeeRequest(user, r)) return { error: "Bạn không có quyền" };
     await insertRow((await sql()).query, "internal_note", { requestId: r.id, authorId: user.id, body });
-    revalidatePath(`/requests/${r.id}`);
-    if (r.bookingId) revalidatePath(`/bookings/${r.bookingId}`);
   } else {
     return { error: "Thiếu đối tượng" };
   }
+  revalidatePath("/", "layout");
   return { ok: true, at: Date.now() };
 }

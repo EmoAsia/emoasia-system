@@ -41,7 +41,7 @@ export default async function FollowUpsPage() {
               <Card key={r.id}>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-center gap-2">
-                    <Link href={`/requests/${r.id}`} className="hover:underline">{r.customerName}</Link>
+                    <Link href={`/trips/${r.id}`} className="hover:underline">{r.customerName}</Link>
                     <RequestStatusBadge s={r.status} />
                     <FollowUpAlert date={r.nextFollowUpAt} today={today} />
                   </CardTitle>
@@ -74,7 +74,7 @@ export default async function FollowUpsPage() {
               <ul className="divide-y text-sm">
                 {unscheduled.map((r) => (
                   <li key={r.id} className="flex items-center justify-between py-2">
-                    <Link href={`/requests/${r.id}`} className="hover:underline">{r.customerName} <span className="font-mono text-xs text-muted-foreground">{r.code}</span></Link>
+                    <Link href={`/trips/${r.id}`} className="hover:underline">{r.customerName} <span className="font-mono text-xs text-muted-foreground">{r.code}</span></Link>
                     <RequestStatusBadge s={r.status} />
                   </li>
                 ))}

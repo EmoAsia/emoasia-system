@@ -5,7 +5,8 @@ import { z } from "zod";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { todayISO } from "@/lib/domain/dates";
+import { addDays, todayISO } from "@/lib/domain/dates";
+import { suggestSchedule } from "@/lib/domain/schedule";
 import { canCompleteOps } from "@/lib/domain/finance";
 import {
   BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User,
@@ -28,12 +29,8 @@ function fe(e: z.ZodError) {
   return out;
 }
 
-function touch(id: string) {
-  revalidatePath(`/bookings/${id}`);
-  revalidatePath(`/bookings/${id}/ops`);
-  revalidatePath("/bookings");
-  revalidatePath("/operations");
-  revalidatePath("/");
+function touch(_id: string) {
+  revalidatePath("/", "layout");
 }
 
 async function load(id: string): Promise<{ user: User; b?: Booking }> {
@@ -330,6 +327,48 @@ export async function reopenOps(bookingId: string, _: FormState, form: FormData)
     });
   });
   await audit(user.id, "booking", b.id, "ops_reopened", { reason, hadSnapshot });
+  touch(b.id);
+  return { ok: true };
+}
+
+// ---------------- Lịch thanh toán dự kiến ----------------
+
+const DueSchema = z.object({
+  label: z.string().trim().min(1, "Nhập tên đợt"),
+  dueDate: date,
+  amount: z.coerce.number().positive("Nhập số tiền"),
+});
+
+export async function addPaymentDue(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
+  const { user, b } = await load(bookingId);
+  if (!b || !canRecordPayment(user, b)) return { error: "Bạn không có quyền" };
+  const parsed = DueSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  await insertRow(await q(), "payment_due", { bookingId: b.id, ...parsed.data });
+  await audit(user.id, "payment_due", b.id, "create", parsed.data);
+  touch(b.id);
+  return { ok: true };
+}
+
+export async function deletePaymentDue(bookingId: string, dueId: string) {
+  const { user, b } = await load(bookingId);
+  if (!b || !canRecordPayment(user, b)) return;
+  await (await q())("DELETE FROM app.payment_due WHERE id = $1 AND booking_id = $2", [dueId, b.id]);
+  await audit(user.id, "payment_due", b.id, "delete", { dueId });
+  touch(b.id);
+}
+
+/** Thay lịch hiện tại bằng lịch gợi ý (cọc X% land + 100% vé MB; còn lại ngày đến) */
+export async function applySuggestedSchedule(bookingId: string): Promise<FormState> {
+  const { user, b } = await load(bookingId);
+  if (!b || !canRecordPayment(user, b)) return { error: "Bạn không có quyền" };
+  const pct = (await db()).settings.depositPercent ?? 30;
+  const s = await sql();
+  await s.tx(async (t) => {
+    await t("DELETE FROM app.payment_due WHERE booking_id = $1", [b.id]);
+    for (const d of suggestSchedule(b, pct, addDays)) await insertRow(t, "payment_due", { bookingId: b.id, ...d });
+  });
+  await audit(user.id, "payment_due", b.id, "apply_suggested", { depositPercent: pct });
   touch(b.id);
   return { ok: true };
 }
