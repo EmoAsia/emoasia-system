@@ -1,5 +1,6 @@
 import { AppSidebar, type NavGroup } from "@/components/app-sidebar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
@@ -18,6 +19,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   ).length;
 
   const sales: NavGroup = { label: "Bán hàng", items: [] };
+  if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (user.role !== "MARKETING" && canViewRequests(user))
     sales.items.push({ href: "/follow-ups", label: "Follow-up hôm nay", icon: "phone", badge: myDue });
@@ -36,7 +38,14 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "catalog.manage")) mgmt.items.push({ href: "/catalog", label: "Danh mục & giá", icon: "package", soon: true });
   if (can(user, "settings.manage")) mgmt.items.push({ href: "/settings", label: "Cài đặt", icon: "settings" });
 
-  const home: NavGroup = { label: "Chung", items: [{ href: "/", label: "Tổng quan", icon: "dashboard" }] };
+  const home: NavGroup = {
+    label: "Chung",
+    items: [
+      { href: "/", label: "Hôm nay", icon: "today" },
+      { href: "/notifications", label: "Thông báo", icon: "bell", badge: await unreadCount(user.id) },
+      { href: "/overview", label: "Tổng quan", icon: "dashboard" },
+    ],
+  };
   return [home, sales, ops, mgmt].filter(
     (g) => g.items.length > 0,
   );

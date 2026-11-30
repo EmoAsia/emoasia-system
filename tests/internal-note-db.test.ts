@@ -26,7 +26,7 @@ describe("internal_note bất biến", () => {
     await expect(db.query("DELETE FROM app.internal_note WHERE id = $1", [noteId])).rejects.toThrow(/append-only/);
   });
   it("không TRUNCATE được", async () => {
-    await expect(db.query("TRUNCATE app.internal_note")).rejects.toThrow(/append-only/);
+    await expect(db.query("TRUNCATE app.internal_note CASCADE")).rejects.toThrow(/append-only/);
   });
   it("không xoá được request đang có note", async () => {
     await expect(db.query("DELETE FROM app.request")).rejects.toThrow();

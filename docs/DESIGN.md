@@ -1,4 +1,4 @@
-# EmoAsia System — Thiết kế & Kiến trúc (v0.7)
+# EmoAsia System — Thiết kế & Kiến trúc (v0.8)
 
 Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ, giữ đúng quy trình và công thức
 đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, có phân quyền và có lịch sử thay đổi.
@@ -139,6 +139,7 @@ erDiagram
 | **ops_service** | id, booking_id, supplier_id, loại (Khách sạn/tàu ngủ đêm · Xe riêng · Guide · Tour ghép · **Vé máy bay/tàu (giá vốn)** · Vé thắng cảnh · Khác), ngày / check-in / check-out, vùng, nội dung, SL + hạng phòng / loại xe, tình trạng (Pending/Đã đặt/Huỷ), code booking NCC, liên hệ lái xe/guide, đơn giá, số lượng, thành tiền, VAT |
 | **supplier_payment** | id, ops_service_id, ngày, số tiền, thông tin CK, trạng thái |
 | **supplier** | id, tên, loại, vùng, liên hệ, tài khoản ngân hàng — danh bạ dùng lại |
+| **notification** | Thông báo trong app cho từng người (hiện có loại MENTION khi bị @nhắc tên trong internal note): người gây ra, note, chuyến đi, thời điểm, đã đọc lúc nào |
 | **internal_note** | Trao đổi nội bộ dạng chat trên request / booking: người gửi, thời điểm, nội dung. **Không sửa, không xoá** (trigger ở DB). Note của request hiện tiếp ở booking (cùng chuyến đi). Thay cho "Note From Manager" |
 | **ops_log** | Operation notes theo ngày (điều hành) |
 | **task** | id, parent_id, tiêu đề, nhóm, ưu tiên, người phụ trách, hạn, trạng thái |
@@ -429,6 +430,22 @@ UI (shadcn/ui)  →  Server Actions  →  Repository interface  →  MockReposit
 | 8. Nối liền | Báo giá chốt → booking + Phiếu điều tour; chênh lệch vốn báo giá ↔ thực | 1 tuần |
 | **Tổng** | | **11,5–15 tuần** |
 | 9. Sau đó | Nhắc việc email/Zalo, Gmail, form lead từ website/FB Ads, 2FA | – |
+
+### 9.1 Tiến độ thực tế & lộ trình tiếp (v0.8)
+
+Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhập thật). Phần tiếp chia thành các phase:
+
+| Phase | Nội dung | Trạng thái |
+|---|---|---|
+| **A1** | Khách hàng (gộp theo SĐT/email), lịch thanh toán theo đợt, **trang Chuyến đi** hợp nhất request → booking → điều hành với dòng thời gian Hoạt động | Xong |
+| **A2** | Trang **Hôm nay** theo vai trò (việc gấp / trong ngày / sắp tới), **Pipeline** dạng Kanban theo giai đoạn chuyến đi, **Ctrl+K** tìm nhanh (bỏ dấu, theo SĐT), **@nhắc tên** trong ghi chú nội bộ + **Thông báo** | Xong |
+| B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | Tiếp theo |
+| C–E | Danh mục & Báo giá, Chương trình & PDF, nối liền (giai đoạn 6–8 ở trên) | Sau |
+
+Ghi chú A2:
+- "Hôm nay" là trang chủ (`/`); dashboard số liệu chuyển sang `/overview`.
+- Kanban chỉ đọc: thẻ tự chuyển cột theo dữ liệu (báo giá, chốt, gửi điều hành, ngày đi) vì mỗi bước chuyển cần nhập thông tin (giá, cọc…) — kéo thả sẽ bỏ qua các bước đó.
+- @nhắc tên chỉ gợi ý người **xem được** chuyến đi đó; thông báo lưu ở `app.notification`, tự đánh dấu đã đọc khi mở chuyến đi.
 
 Song song giai đoạn 6: **người phụ trách sản phẩm** làm sạch danh mục & giá (≈1–2 tuần công).
 

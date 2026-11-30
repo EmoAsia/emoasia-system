@@ -4,6 +4,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { InternalNote, User } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 import { NoteComposer, NotesAutoRefresh } from "./internal-notes-client";
+import { NoteBody } from "./note-body";
 
 const fmt = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -34,14 +35,18 @@ export function InternalNotes({
   users,
   me,
   target,
+  mentionables = [],
   className,
 }: {
   notes: InternalNote[];
   users: Map<string, User>;
   me: User;
   target: { requestId?: string; bookingId?: string };
+  /** Người xem được chuyến đi (để @nhắc tên) */
+  mentionables?: User[];
   className?: string;
 }) {
+  const people = [...users.values()].map((u) => ({ id: u.id, name: u.name }));
   const sorted = [...notes].sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
   return (
     <Card className={cn("gap-3", className)}>
@@ -85,7 +90,7 @@ export function InternalNotes({
                         mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-background",
                       )}
                     >
-                      {n.body}
+                      <NoteBody body={n.body} people={people} meId={me.id} />
                     </div>
                   </div>
                 </li>
@@ -93,7 +98,7 @@ export function InternalNotes({
             })}
           </ol>
         </div>
-        <NoteComposer target={target} />
+        <NoteComposer target={target} mentionables={mentionables.filter((u) => u.id !== me.id).map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }))} />
       </CardContent>
     </Card>
   );

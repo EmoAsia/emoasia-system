@@ -1,0 +1,57 @@
+"use server";
+
+import { db } from "@/lib/data/repo";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
+import { canSeeRequest, canSeeTrip, canViewRequests } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+export interface SearchItem {
+  id: string;
+  href: string;
+  title: string;
+  sub: string;
+  /** Chuỗi để tìm (tên, code, SĐT, email) */
+  hay: string;
+}
+
+/** Chỉ mục tìm nhanh (Ctrl+K): chuyến đi + khách hàng mà người dùng được xem */
+export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: SearchItem[] }> {
+  const user = await requireUser();
+  const d = await db();
+  const today = todayISO();
+  const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
+  const trips: SearchItem[] = [];
+  for (const r of d.requests) {
+    const b = r.bookingId ? bookingById.get(r.bookingId) : undefined;
+    if (!canSeeTrip(user, r, b)) continue;
+    const start = b?.startDate ?? r.travelStart;
+    trips.push({
+      id: r.id,
+      href: `/trips/${r.id}`,
+      title: b?.customerName ?? r.customerName,
+      sub: [b?.code ?? r.code, TRIP_STAGE_LABEL[tripStage(r, b, today)], start && fmtDate(start)].filter(Boolean).join(" · "),
+      hay: [r.customerName, r.code, b?.code, r.phone, r.email, b?.phone, b?.email].filter(Boolean).join(" "),
+    });
+  }
+  for (const b of d.bookings) {
+    if (b.requestId && d.requests.some((r) => r.id === b.requestId)) continue;
+    if (!canSeeTrip(user, undefined, b)) continue;
+    trips.push({ id: b.id, href: `/bookings/${b.id}`, title: b.customerName, sub: `${b.code} · ${fmtDate(b.startDate)}`, hay: [b.customerName, b.code, b.phone, b.email].filter(Boolean).join(" ") });
+  }
+  const customers: SearchItem[] = [];
+  if (canViewRequests(user) && user.role !== "MARKETING") {
+    for (const c of d.customers) {
+      const reqs = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r));
+      if (reqs.length === 0) continue;
+      customers.push({
+        id: c.id,
+        href: `/customers/${c.id}`,
+        title: c.name,
+        sub: [c.phone, c.email, `${reqs.length} chuyến`].filter(Boolean).join(" · "),
+        hay: [c.name, c.phone, c.email, c.nationality].filter(Boolean).join(" "),
+      });
+    }
+  }
+  return { trips, customers };
+}
