@@ -2,7 +2,7 @@ import type { ISODate, User } from "./types";
 
 /**
  * Code tour: {DDMMYY ngày đến | NA+MMYY | NA}-{tag}-{TÊN}-{số ngày}D-{số khách}P
- * vd: 081226-S5-CLARISSA-6D-7P, NA0227-S2-LEONORA-5D-5P
+ * vd: 081226-S5-ALICE-6D-7P, NA0227-S2-BELLA-5D-5P
  * Code chỉ để hiển thị/tìm kiếm — không dùng làm khoá quan hệ.
  */
 
@@ -18,7 +18,7 @@ export function salesTag(user: Pick<User, "codeTag" | "salesCode">): string {
 
 const TITLES = /^(mr|mrs|ms|miss|mx|dr|atty|sir|madam)\.?$/i;
 
-/** "Ms. Clarissa Fagutan" → "CLARISSA"; bỏ dấu, chỉ giữ chữ & số */
+/** "Ms. Alice Walker" → "ALICE"; bỏ dấu, chỉ giữ chữ & số */
 export function nameToken(name: string): string {
   const words = name
     .normalize("NFD")

@@ -30,25 +30,25 @@ function svc(amount: number, p: Partial<OpsService> = {}): OpsService {
 
 describe("code tour", () => {
   it("bỏ danh xưng, dấu, lấy chữ đầu", () => {
-    expect(nameToken("Ms. Clarissa Fagutan")).toBe("CLARISSA");
-    expect(nameToken("Ngọc Bích")).toBe("NGOC");
+    expect(nameToken("Ms. Alice Walker")).toBe("ALICE");
+    expect(nameToken("Thảo Vy")).toBe("THAO");
     expect(nameToken("Mr. Đức")).toBe("DUC");
   });
   it("sinh code đúng định dạng sheet", () => {
-    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Clarissa Fagutan", days: 6, pax: 7 })).toBe("081226-S5-CLARISSA-6D-7P");
-    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Leonora Seidel", days: 5, pax: 5 })).toBe("NA0227-S2-LEONORA-5D-5P");
-    expect(buildTourCode({ tag: "AN", name: "Mr. Saptak", days: 6, pax: 2 })).toBe("NA-AN-SAPTAK-6D-2P");
+    expect(buildTourCode({ start: "2026-12-08", tag: "S5", name: "Ms. Alice Walker", days: 6, pax: 7 })).toBe("081226-S5-ALICE-6D-7P");
+    expect(buildTourCode({ month: "2027-02", tag: "S2", name: "Bella Stone", days: 5, pax: 5 })).toBe("NA0227-S2-BELLA-5D-5P");
+    expect(buildTourCode({ tag: "AN", name: "Mr. David", days: 6, pax: 2 })).toBe("NA-AN-DAVID-6D-2P");
   });
   it("tag sales", () => {
     expect(salesTag({ salesCode: "sales_5" })).toBe("S5");
     expect(salesTag({ salesCode: "sales_ani" })).toBe("AN");
   });
   it("phát hiện code lệch như dữ liệu cũ", () => {
-    expect(checkTourCode("081226-S5-CLARISSA-6D-7P", { start: "2026-12-08", days: 6, pax: 7 })).toEqual([]);
-    expect(checkTourCode("240127-FELYM-S5-7D-2P")).toEqual(["FORMAT"]);
-    expect(checkTourCode("111126-S3 ANTONETTE-5D-5P")).toEqual(["FORMAT"]);
-    expect(checkTourCode("061126-S2-CHELL-7D-5P", { start: "2026-11-04" })).toEqual(["DATE_MISMATCH"]);
-    expect(checkTourCode("041126-AN-Mr.Saptak-6D-2P")).toEqual([]);
+    expect(checkTourCode("081226-S5-ALICE-6D-7P", { start: "2026-12-08", days: 6, pax: 7 })).toEqual([]);
+    expect(checkTourCode("240127-FELIX-S5-7D-2P")).toEqual(["FORMAT"]);
+    expect(checkTourCode("111126-S3 ANNA-5D-5P")).toEqual(["FORMAT"]);
+    expect(checkTourCode("061126-S2-CINDY-7D-5P", { start: "2026-11-04" })).toEqual(["DATE_MISMATCH"]);
+    expect(checkTourCode("041126-AN-Mr.David-6D-2P")).toEqual([]);
   });
 });
 
@@ -59,7 +59,7 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     ["s5", user("s5")],
   ]);
 
-  it("101225-AN-NEENA: LN 339.000, 6,56%, hoa hồng Ani 3% = 10.170", () => {
+  it("Booking mẫu 1 (đối tác sales_ani, solo 3%): LN 339.000, 6,56%, hoa hồng = 10.170", () => {
     const b = booking({ salesId: "ani", landTourVN: 5_169_000, endDate: "2025-12-15", opsStatus: "COMPLETED" });
     const f = bookingFinance(b, [svc(4_830_000)], [], [], settings, "2026-11-30");
     expect(f.profit).toBe(339_000);
@@ -70,7 +70,7 @@ describe("tài chính & hoa hồng — đối chiếu số liệu sheet Manage B
     expect(c.month).toBe("2025-12");
   });
 
-  it("141126-S2-CHUA (cặp đôi s2 + s5): 593.399 và 356.039,64", () => {
+  it("Booking mẫu 2 (cặp đôi s2 + s5): 593.399 và 356.039,64", () => {
     const b = booking({ salesId: "s2", supportSalesId: "s5", landTourVN: 60_216_000 });
     const f = bookingFinance(b, [svc(48_348_012)], [], [], settings, "2026-11-30");
     expect(f.profit).toBe(11_867_988);
