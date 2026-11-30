@@ -6,7 +6,7 @@ import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { addDays, todayISO } from "../domain/dates";
 import type {
-  Booking, DocumentLink, FollowUp, KpiTier, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
+  Booking, DocumentLink, FollowUp, InternalNote, KpiTier, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
   SupplierPayment, Traveller, User,
 } from "../domain/types";
 
@@ -21,6 +21,7 @@ export interface DB {
   services: OpsService[];
   supplierPayments: SupplierPayment[];
   opsLogs: OpsLog[];
+  internalNotes: InternalNote[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -94,7 +95,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------

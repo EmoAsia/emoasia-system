@@ -10,6 +10,7 @@ import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { can, canEditRequest, canSeeRequest } from "@/lib/rbac";
+import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import { AddDocumentForm, AddFollowUpForm, ConvertDialog, EditRequestDialog, StatusDialog } from "./request-actions";
 
@@ -152,6 +153,7 @@ export default async function RequestDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
         </div>
+        <InternalNotes notes={d.internalNotes.filter((n) => n.requestId === r.id || (!!r.bookingId && n.bookingId === r.bookingId))} users={users} me={user} target={{ requestId: r.id }} />
       </PageBody>
     </>
   );
