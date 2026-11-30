@@ -1,4 +1,4 @@
-# EmoAsia System — Thiết kế & Kiến trúc (v0.5)
+# EmoAsia System — Thiết kế & Kiến trúc (v0.6)
 
 Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ, giữ đúng quy trình và công thức
 đang dùng, nhưng dữ liệu chỉ nằm ở một chỗ, có phân quyền và có lịch sử thay đổi.
@@ -20,6 +20,8 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D11 | **LN & hoa hồng luôn tính theo chi phí đang có trong Phiếu điều tour**, không dùng số dự kiến thay thế. Margin cao bất thường chính là tín hiệu chi phí chưa nhập đủ. Thêm **trạng thái điều hành** để biết ops đã điều xong chưa |
 | D12 | Trước khi code: làm **prototype HTML bấm được** để team dùng thử và góp ý (mục 9a) |
 | D13 | **Báo giá (tính giá) và Chương trình tour** nằm trong phạm vi, làm **sau MVP** (giai đoạn 6–8). Mô hình dữ liệu MVP thiết kế sẵn để nối vào, không phải làm lại |
+| D14 | Thêm vai trò **Sales Manager**: duy nhất được quản lý danh mục sản phẩm, giá, mẫu tour, khối điều khoản |
+| D15 | Chương trình gửi khách: **tiếng Anh** (thiết kế sẵn để thêm ngôn ngữ), **bố cục mới** (mục 6.1), gửi bằng **link web** hoặc **PDF** |
 
 ---
 
@@ -64,14 +66,16 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 
 ## 3. Vai trò & phân quyền
 
-| Quyền | Admin / Quản lý | Sales | Điều hành (OM) | Marketing |
-|---|---|---|---|---|
-| Tạo request & chia sales | ✅ | ✅ (của mình) | – | ✅ |
-| Xem request | Tất cả | Của mình | – | Tất cả (không xem tiền) |
-| Tạo / sửa booking | ✅ | Của mình; khoá giá & code sau khi gửi điều hành | Xem | – |
-| Phiếu điều tour (chi phí NCC) | ✅ | Xem; thêm danh sách đoàn | ✅ toàn quyền | – |
-| Xem LN / hoa hồng | Tất cả | Của mình | – | – |
-| Dashboard công ty, hoa hồng, cài đặt | ✅ | – | Lịch tour | Nguồn lead |
+| Quyền | Admin / Quản lý | Sales Manager | Sales | Điều hành (OM) | Marketing |
+|---|---|---|---|---|---|
+| Tạo request & chia sales | ✅ | ✅ | ✅ (của mình) | – | ✅ |
+| Xem request | Tất cả | Tất cả | Của mình | – | Tất cả (không xem tiền) |
+| Tạo / sửa booking | ✅ | Tất cả | Của mình; khoá giá & code sau khi gửi điều hành | Xem | – |
+| Phiếu điều tour (chi phí NCC) | ✅ | Xem | Xem; thêm danh sách đoàn | ✅ toàn quyền | – |
+| Xem LN / hoa hồng | Tất cả | Cả team sales | Của mình | – | – |
+| Báo giá & chương trình *(sau MVP)* | ✅ | Tất cả; **duyệt** báo giá dưới mức LN tối thiểu | Của mình | Xem báo giá đã chốt | – |
+| **Danh mục sản phẩm, giá, mẫu tour, khối điều khoản** *(sau MVP)* | Xem | ✅ **duy nhất được sửa** | Xem | Xem | – |
+| Dashboard công ty, hoa hồng, cài đặt | ✅ | Dashboard & KPI team sales | – | Lịch tour | Nguồn lead |
 
 **Đăng nhập (D1)** — 2 cách, cùng một tài khoản `app_user`:
 
@@ -181,7 +185,9 @@ Quy tắc chính khi làm:
 - Mức lợi nhuận mặc định: land 17% (B2C) / 15% (≥10 pax) / 12% (>20 pax), vé MB 8%, tour nước ngoài 10% — sửa được từng báo giá, cảnh báo khi thấp hơn chuẩn.
 - Đổi ngày đến → toàn bộ ngày trong lịch trình tự cập nhật (tránh lỗi lệch ngày như file ROB).
 - Khách chốt → tạo booking (giá bán lấy từ báo giá) + tự sinh các dòng Phiếu điều tour từ `quote_line`; điều hành xác nhận NCC & giá thực. LN/hoa hồng vẫn theo chi phí Phiếu điều tour (D11); app hiển thị thêm **chênh lệch vốn báo giá ↔ vốn thực**.
-- Xuất PDF "EmoAsia Travel - Tên tour - Code" theo bố cục chương trình hiện tại; invoice PDF theo mẫu Invoice.
+- Chương trình gửi khách theo bố cục mới (mục 6.1) bằng link web hoặc PDF; invoice PDF theo mẫu Invoice.
+- Nội dung mô tả lưu theo ngôn ngữ (`lang`, hiện chỉ `en`) để sau này thêm ngôn ngữ khác không phải đổi cấu trúc.
+- Mỗi sản phẩm / điểm đến có **ảnh** (thư viện ảnh do Sales Manager quản lý) dùng cho chương trình.
 
 ---
 
@@ -268,6 +274,38 @@ flowchart LR
 | **Cài đặt** | Người dùng & tỷ lệ, bậc KPI, thông số, danh bạ NCC, import |
 
 Giao diện tiếng Việt, dùng tốt trên laptop và điện thoại.
+
+### 6.1 Chương trình gửi khách — đề xuất bố cục mới *(sau MVP)*
+
+Hiện tại: file Word dài, chữ dày, phần quan trọng (giá, khách sạn) nằm giữa và sau lịch trình, điều khoản & lưu ý chiếm nửa tài liệu, dễ sai ngày khi copy. Đề xuất: **một mẫu duy nhất** sinh từ dữ liệu báo giá, xuất ra **2 dạng cùng nội dung**:
+
+| | Link web | PDF |
+|---|---|---|
+| Đường dẫn | `emoasia…/trip/{mã ngẫu nhiên}` — không đoán được, không index Google, có thể đặt hết hạn | `EmoAsia Travel - {Tên tour} - {Code} - RV{n}.pdf` |
+| Ưu điểm | Mở đẹp trên điện thoại (khách chủ yếu xem qua WhatsApp/Messenger), luôn là bản mới nhất, **sales biết khách đã mở chưa** (gợi ý follow-up), nút tải PDF | Gửi email, in, lưu trữ |
+| Revision | Link hiển thị revision hiện tại; bản cũ vẫn xem được kèm nhãn "Superseded" | Mỗi revision 1 file |
+| Dữ liệu cá nhân | Chỉ tên khách, không có hộ chiếu/ngày sinh | Như link |
+
+**Cấu trúc (thứ tự theo điều khách quan tâm nhất)**
+
+1. **Cover** — ảnh lớn điểm đến chính, tên tour, "Prepared for Ms. Clarissa", ngày đi, số khách, code, logo EmoAsia, tên & WhatsApp sales.
+2. **Trip at a glance** — bản đồ tuyến (Hanoi → Sapa → Ha Long → Hanoi), các con số nhanh (7 days · 6 nights · 3 destinations · 3★ hotels · private guide), 3–5 điểm nổi bật có ảnh nhỏ.
+3. **Your price** — giá/người, có/không vé máy bay, trẻ em, phụ thu phòng đơn, **lịch thanh toán** (cọc bao nhiêu, hạn ngày nào; còn lại trả khi nào), hiệu lực báo giá. Đưa lên sớm thay vì cuối tài liệu.
+4. **Day by day** — mỗi ngày 1 thẻ: "Day 3 · Sat 26 Dec", tiêu đề, chip tuyến (Hanoi → Sapa · 5h by limousine), mốc giờ dạng timeline, biểu tượng bữa ăn **B / L / D**, khách sạn đêm đó, chuyến bay (nếu có), ô *Good to know* cho lưu ý, 1 ảnh. Ngày tự sinh từ ngày đến → không lệch ngày.
+5. **Where you'll stay** — bảng theo thành phố: số đêm, khách sạn, hạng phòng, ảnh, link website.
+6. **Flights** — chặng, giờ, hành lý (nếu có).
+7. **What's included / not included** — 2 cột có biểu tượng ✓ / ✕.
+8. **Before you go** — chuẩn bị, sức khoẻ, tiền, văn hoá: rút gọn thành các thẻ ngắn (trên link: thu gọn/mở rộng).
+9. **Policies** — trẻ em, booking process, huỷ tour, điều khoản: dạng phụ lục (PDF trang cuối; link: thu gọn).
+10. **Next step** — nút **"Confirm this itinerary"** (báo cho sales qua app) và **"Chat on WhatsApp"**; thông tin công ty.
+
+**Phong cách**
+- Màu & logo theo nhận diện EmoAsia (lấy từ website/brand guide), 1 màu chủ đạo + 1 màu nhấn; nền sáng, nhiều khoảng trắng.
+- Chữ: tiêu đề serif thanh lịch, nội dung sans-serif dễ đọc; cỡ chữ lớn trên điện thoại.
+- Ảnh thật của điểm đến/khách sạn từ thư viện ảnh; biểu tượng thống nhất cho bữa ăn, xe, tàu, máy bay, khách sạn, guide.
+- PDF khổ A4: header/footer có logo, code, số trang; mỗi ngày không bị cắt ngang trang.
+
+**Kỹ thuật:** một template HTML/React → link web render trực tiếp; PDF in từ cùng template bằng headless Chromium, nên 2 dạng luôn giống nhau.
 
 ---
 
@@ -367,7 +405,7 @@ App này nặng về **bảng dữ liệu và quy trình**, nên mockup tĩnh kh
 - Dữ liệu giả (không dùng thông tin khách thật), ~30 request, ~15 booking, 3 phiếu điều tour.
 - Nút chuyển vai trò: **Sales / Điều hành / Quản lý / Marketing** để thấy đúng những gì mỗi vai trò được xem.
 - Màn hình MVP: Đăng nhập (Google + mật khẩu) · Dashboard Sales · Requests + chi tiết + follow-up · Follow-up hôm nay · Bookings + chi tiết + thanh toán · Phiếu điều tour · Lịch tour Gantt · Dashboard Quản lý · Hoa hồng & KPI · Cài đặt người dùng.
-- Màn hình mở rộng (thử sớm vì khó dùng nhất): **Báo giá** (chọn mẫu tour → thêm/bớt dịch vụ → ra giá/người) · **Soạn chương trình** (lịch trình từng ngày + xem trước PDF).
+- Màn hình mở rộng (thử sớm vì khó dùng nhất): **Báo giá** (chọn mẫu tour → thêm/bớt dịch vụ → ra giá/người) · **Soạn chương trình** (lịch trình từng ngày) · **Trang chương trình khách xem** theo bố cục mục 6.1 (bản điện thoại + bản A4).
 - Luồng chính bấm được end-to-end: lead mới → follow-up → chốt booking → nhập cọc → gửi điều hành → nhập dịch vụ & giá vốn (có vé MB) → *Điều xong* → hoa hồng chuyển *Tạm tính* → *Chốt*; cảnh báo margin cao.
 - Trạng thái lưu trong trình duyệt (tải lại vẫn còn), có nút "Reset dữ liệu mẫu".
 
@@ -401,8 +439,7 @@ Song song giai đoạn 6: **người phụ trách sản phẩm** làm sạch dan
 
 Không còn câu hỏi chặn MVP. Các chi tiết nhỏ (ngưỡng margin cao, danh sách nguồn lead, phương thức thanh toán) cấu hình được trong app.
 
-Cần trả lời trước giai đoạn 6:
-1. Ai phụ trách danh mục sản phẩm & cập nhật giá?
-2. Chương trình gửi khách giữ đúng bố cục hiện tại? Chỉ tiếng Anh?
+Cần trước giai đoạn 7 (không chặn MVP / prototype):
+- Bộ nhận diện EmoAsia: logo (file gốc), màu, font nếu có; ảnh điểm đến/khách sạn công ty được phép dùng.
 
 > Lưu ý bảo mật: sheet `Manage Users` đang lưu mật khẩu email công ty dạng chữ thường. Nên đổi các mật khẩu đó và xoá cột Password.
