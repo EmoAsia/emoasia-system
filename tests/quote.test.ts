@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayDate, defaultMargins, defaultQuantity, insertDay, quoteTotals, removeDay, type QuoteLine } from "@/lib/domain/quote";
+import { dayDate, defaultMargins, markupFromMargin, defaultQuantity, insertDay, quoteTotals, removeDay, type QuoteLine } from "@/lib/domain/quote";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
 const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
@@ -22,6 +22,14 @@ describe("báo giá", () => {
   it("cảnh báo margin thấp và dòng chưa có giá", () => {
     const t = quoteTotals({ ...q, marginLand: 10 }, [L({ unitCost: 1_000_000 }), L({ unitCost: 0 })], 17);
     expect(t.warnings).toHaveLength(2);
+  });
+  it("quy đổi % trên giá bán sang % cộng lời trên vốn", () => {
+    expect(markupFromMargin(17)!.toFixed(2)).toBe("20.48");
+    expect(markupFromMargin(13.04)!.toFixed(1)).toBe("15.0");
+    expect(markupFromMargin(0)).toBe(0);
+    expect(markupFromMargin(100)).toBeNull();
+    // gõ 13,04% trên giá bán ra đúng giá của bảng tính cũ "vốn × 1,15"
+    expect(Math.round(40_000_000 / (1 - 0.1304))).toBe(45_998_160);
   });
   it("mặc định theo số khách", () => {
     const s = { minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12 };

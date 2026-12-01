@@ -165,3 +165,8 @@ export function insertDay(days: QuoteDay[], lines: QuoteLine[], after: number): 
     lines: lines.map((l) => (l.dayNo && l.dayNo > after ? { ...l, dayNo: l.dayNo + 1 } : l)),
   };
 }
+
+/** % lợi nhuận trên giá bán → % cộng lời tương ứng trên giá vốn: k = m / (1 − m). Ví dụ 17% → 20,48% */
+export function markupFromMargin(marginPct: number): number | null {
+  return marginPct < 100 ? (marginPct / (100 - marginPct)) * 100 : null;
+}
