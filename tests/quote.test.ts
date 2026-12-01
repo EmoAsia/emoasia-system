@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { dayDate, defaultMargins, defaultQuantity, insertDay, quoteTotals, removeDay, type QuoteLine } from "@/lib/domain/quote";
+
+const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
+const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
+
+describe("báo giá", () => {
+  it("giá bán = vốn / (1 − %LN) theo nhóm, làm tròn giá/người", () => {
+    const t = quoteTotals(q, [
+      L({ unitCost: 3_200_000 }), // xe
+      L({ category: "HOTEL", unit: "ROOM_NIGHT", unitCost: 1_350_000, quantity: 2, times: 3, dayNo: 1 }), // 8.1tr
+      L({ category: "FLIGHT", unit: "PAX", unitCost: 2_000_000, quantity: 4 }), // 8tr
+    ]);
+    expect(t.cost).toEqual({ LAND: 11_300_000, FLIGHT: 8_000_000, OVERSEAS: 0 });
+    // land 11.3tr / 0.83 = 13.614.457,8 ; vé 8tr / 0.92 = 8.695.652,2 ; tổng 22.310.110 / 4 = 5.577.527,5 → 5.580.000
+    expect(t.pricePerPax).toBe(5_580_000);
+    expect(t.totalPrice).toBe(22_320_000);
+    expect(t.pricePerPaxUsd).toBe(224); // 5.580.000 / 25.000 = 223,2 → 224
+    expect(t.profit).toBe(22_320_000 - 19_300_000);
+    expect(t.byDay.get(1)).toBe(8_100_000);
+  });
+  it("cảnh báo margin thấp và dòng chưa có giá", () => {
+    const t = quoteTotals({ ...q, marginLand: 10 }, [L({ unitCost: 1_000_000 }), L({ unitCost: 0 })], 17);
+    expect(t.warnings).toHaveLength(2);
+  });
+  it("mặc định theo số khách", () => {
+    const s = { minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12 };
+    expect(defaultMargins(4, s).marginLand).toBe(17);
+    expect(defaultMargins(12, s).marginLand).toBe(15);
+    expect(defaultMargins(25, s).marginLand).toBe(12);
+    expect(defaultQuantity("PAX", { adults: 3, children: 1, rooms: 2 })).toBe(4);
+    expect(defaultQuantity("ROOM_NIGHT", { adults: 3, children: 1, rooms: 2 })).toBe(2);
+    expect(defaultQuantity("VEHICLE_TRIP", { adults: 3, children: 1, rooms: 2 })).toBe(1);
+  });
+  it("ngày tự tính theo ngày đến; chèn / bỏ ngày dồn số ngày và dịch vụ", () => {
+    expect(dayDate("2027-01-30", 3)).toBe("2027-02-01");
+    const days = [1, 2, 3].map((n) => ({ dayNo: n, title: `D${n}` }));
+    const lines = [L({ dayNo: 1 }), L({ dayNo: 2, name: "d2" }), L({ dayNo: 3, name: "d3" }), L({ dayNo: null, name: "all" })];
+    const r = removeDay(days, lines, 2);
+    expect(r.days.map((d) => d.title)).toEqual(["D1", "D3"]);
+    expect(r.days.map((d) => d.dayNo)).toEqual([1, 2]);
+    expect(r.lines.map((l) => [l.name, l.dayNo])).toEqual([["x", 1], ["d3", 2], ["all", null]]);
+    const i = insertDay(days, lines, 1);
+    expect(i.days.map((d) => [d.dayNo, d.title])).toEqual([[1, "D1"], [2, undefined], [3, "D2"], [4, "D3"]]);
+    expect(i.lines.find((l) => l.name === "d3")?.dayNo).toBe(4);
+  });
+});

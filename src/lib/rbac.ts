@@ -115,3 +115,12 @@ export function canManageCatalog(user: User): boolean {
 export function canEditSuppliers(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "OPERATOR");
 }
+
+/** Báo giá: sales phụ trách request + quản lý / Sales Manager / Admin soạn; ai xem được chuyến đi (trừ Marketing) thì xem */
+export function canEditQuotes(user: User, r: Lead): boolean {
+  if (!user.active || user.role === "MARKETING" || user.role === "OPERATOR") return false;
+  return canEditRequest(user, r);
+}
+export function canViewQuotes(user: User, r: Lead, b?: Booking): boolean {
+  return user.role !== "MARKETING" && canSeeTrip(user, r, b);
+}

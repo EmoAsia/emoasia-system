@@ -1,0 +1,185 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { audit, db, getRequest } from "@/lib/data/repo";
+import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
+import { todayISO } from "@/lib/domain/dates";
+import { defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
+import type { Lead, User } from "@/lib/domain/types";
+import { canEditQuotes } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+const touch = () => revalidatePath("/", "layout");
+
+async function loadQuote(id: string) {
+  const user = await requireUser();
+  const d = await db();
+  const q = d.quotes.find((x) => x.id === id);
+  const r = q ? d.requests.find((x) => x.id === q.requestId) : undefined;
+  return { user, d, q, r };
+}
+
+function guard(user: User, r: Lead | undefined, q?: Quote): string | null {
+  if (!r) return "Không tìm thấy request";
+  if (!canEditQuotes(user, r)) return "Bạn không có quyền sửa báo giá của request này";
+  if (q && q.status !== "DRAFT") return "Báo giá đã gửi khách nên đã khoá — tạo bản RV mới để sửa";
+  return null;
+}
+
+/**
+ * Tạo báo giá mới cho request: bản đầu (RV1) lấy thông tin từ request;
+ * các bản sau chép toàn bộ ngày + dịch vụ từ bản `fromId` (hoặc bản mới nhất).
+ */
+export async function createQuote(requestId: string, fromId?: string) {
+  const user = await requireUser();
+  const r = await getRequest(requestId);
+  const err = guard(user, r);
+  if (err) return { error: err };
+  const d = await db();
+  const existing = d.quotes.filter((x) => x.requestId === requestId);
+  const src = fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
+  const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
+  const s = await sql();
+  const id = await s.tx(async (q) => {
+    if (src) {
+      const { id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, ...rest } = src;
+      const nid = await insertRow(q, "quote", { ...rest, revision, status: "DRAFT", createdById: user.id });
+      await insertMany(q, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
+      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null })));
+      return nid;
+    }
+    const pax = Math.max(1, r!.pax ?? 2);
+    const days = Math.min(60, Math.max(1, r!.days ?? 1));
+    const nid = await insertRow(q, "quote", {
+      requestId, revision, status: "DRAFT", title: r!.refPackage || r!.customerNotes?.split("\n")[0]?.slice(0, 120) || undefined,
+      startDate: r!.travelStart, adults: pax, children: 0, rooms: Math.max(1, Math.ceil(pax / 2)),
+      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id,
+    });
+    await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+    return nid;
+  });
+  await audit(user.id, "request", requestId, "quote.create", { revision, from: src?.revision });
+  touch();
+  redirect(`/quotes/${id}`);
+}
+
+const LineSchema = z.object({
+  dayNo: z.number().int().min(1).max(60).nullable().optional(),
+  sort: z.number().int().min(0).max(10_000),
+  productId: z.string().uuid().nullable().optional(),
+  category: z.enum(PRODUCT_CATEGORIES),
+  name: z.string().trim().min(1).max(300),
+  unit: z.enum(UNITS),
+  unitCost: z.number().min(0).max(1e12),
+  quantity: z.number().min(0).max(100_000),
+  times: z.number().min(0).max(1_000),
+  note: z.string().max(1000).optional(),
+});
+const DaySchema = z.object({
+  dayNo: z.number().int().min(1).max(60),
+  title: z.string().max(300).optional(),
+  meals: z.string().max(50).optional(),
+  overnight: z.string().max(300).optional(),
+  descriptionEn: z.string().max(10_000).optional(),
+});
+const SaveSchema = z.object({
+  updatedAt: z.string(),
+  title: z.string().max(300).optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+  adults: z.number().int().min(1).max(500),
+  children: z.number().int().min(0).max(500),
+  rooms: z.number().int().min(0).max(500),
+  marginLand: z.number().min(0).max(90),
+  marginFlight: z.number().min(0).max(90),
+  marginOverseas: z.number().min(0).max(90),
+  usdRate: z.number().min(1).max(1_000_000),
+  singleSupplement: z.number().min(0).max(1e10).nullable().optional(),
+  note: z.string().max(5000).optional(),
+  days: z.array(DaySchema).min(1).max(60),
+  lines: z.array(LineSchema).max(500),
+});
+export type SaveQuoteInput = z.input<typeof SaveSchema>;
+
+/** Lưu toàn bộ báo giá (nháp). Tổng được tính lại ở server. Chặn lưu đè khi có người sửa trước. */
+export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
+  const { user, d, q, r } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  const err = guard(user, r, q);
+  if (err) return { error: err };
+  const p = SaveSchema.safeParse(input);
+  if (!p.success) return { error: `Dữ liệu không hợp lệ: ${p.error.issues[0]?.path.join(".")} ${p.error.issues[0]?.message}` };
+  if (p.data.updatedAt !== q.updatedAt) return { error: "Báo giá vừa được người khác lưu. Tải lại trang để xem bản mới nhất." };
+  const v = p.data;
+  const dayNos = new Set(v.days.map((x) => x.dayNo));
+  if (dayNos.size !== v.days.length) return { error: "Trùng số ngày" };
+  const lines = v.lines.map((l) => ({ ...l, dayNo: l.dayNo && dayNos.has(l.dayNo) ? l.dayNo : null }));
+  const productIds = new Set(d.products.map((x) => x.id));
+  for (const l of lines) if (l.productId && !productIds.has(l.productId)) l.productId = null;
+  const t = quoteTotals(v, lines as never);
+  const s = await sql();
+  const now = new Date().toISOString();
+  await s.tx(async (tx) => {
+    await updateRow(tx, "quote", id, {
+      title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, rooms: v.rooms,
+      marginLand: v.marginLand, marginFlight: v.marginFlight, marginOverseas: v.marginOverseas, usdRate: v.usdRate,
+      singleSupplement: v.singleSupplement ?? null, note: v.note || null,
+      totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
+    });
+    await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
+    await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);
+    await insertMany(tx, "quote_day", v.days.map((x) => ({ ...x, quoteId: id, title: x.title || null, meals: x.meals || null, overnight: x.overnight || null, descriptionEn: x.descriptionEn || null })));
+    await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, note: x.note || null })));
+  });
+  touch();
+  const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1`, [id]);
+  return { ok: true, updatedAt: fresh[0]?.u };
+}
+
+/** Gửi khách: khoá báo giá, ghi ngày gửi báo giá vào request (Mới / Đã liên hệ → Đã gửi báo giá) */
+export async function sendQuote(id: string) {
+  const { user, d, q, r } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  const err = guard(user, r, q);
+  if (err) return { error: err };
+  const lines = d.quoteLines.filter((x) => x.quoteId === id);
+  if (lines.length === 0) return { error: "Báo giá chưa có dịch vụ nào" };
+  if (!q.startDate) return { error: "Chưa có ngày đến" };
+  const s = await sql();
+  await s.tx(async (tx) => {
+    await updateRow(tx, "quote", id, { status: "SENT", sentAt: new Date() });
+    const patch: Record<string, unknown> = {};
+    if (!r!.quoteSentAt) patch.quoteSentAt = todayISO();
+    if (r!.status === "NEW" || r!.status === "CONTACTED") patch.status = "QUOTED";
+    if (Object.keys(patch).length) await updateRow(tx, "request", r!.id, patch);
+  });
+  await audit(user.id, "request", r!.id, "quote.send", { revision: q.revision, pricePerPax: q.pricePerPax, pricePerPaxUsd: q.pricePerPaxUsd });
+  touch();
+  return { ok: true };
+}
+
+export async function declineQuote(id: string) {
+  const { user, q, r } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  if (!r || !canEditQuotes(user, r)) return { error: "Bạn không có quyền" };
+  if (q.status === "ACCEPTED") return { error: "Báo giá đã được khách chốt" };
+  await updateRow((await sql()).query, "quote", id, { status: "DECLINED" });
+  await audit(user.id, "request", r.id, "quote.decline", { revision: q.revision });
+  touch();
+  return { ok: true };
+}
+
+/** Xoá bản nháp (bản đã gửi khách thì giữ lại làm lịch sử) */
+export async function deleteQuote(id: string) {
+  const { user, q, r } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  const err = guard(user, r, q);
+  if (err) return { error: err };
+  await (await sql()).query("DELETE FROM app.quote WHERE id = $1", [id]);
+  await audit(user.id, "request", r!.id, "quote.delete", { revision: q.revision });
+  touch();
+  redirect(`/trips/${r!.id}?tab=quotes`);
+}
