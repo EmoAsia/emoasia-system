@@ -160,3 +160,43 @@ describe("hoá đơn", () => {
     expect(invoiceState({}, [])).toBe("UNKNOWN");
   });
 });
+
+import { misaExport, supplierCode } from "@/lib/domain/misa";
+import { buildXlsx, crc32 } from "@/lib/xlsx";
+
+describe("xuất MISA", () => {
+  const b = bk({ id: "b", code: "201126-S6-TEST", endDate: "2026-11-25", vatRequired: true, invoiceBuyerName: "ACME Ltd", invoiceTaxCode: "0101" });
+  const out = misaExport({
+    month: "2026-11",
+    bookings: [b],
+    payments: [
+      pay("d", 30e6, { date: "2026-10-01", accountId: "bank" }), // tháng trước → không xuất
+      pay("x", 70e6, { date: "2026-11-21", kind: "BALANCE", collectedByResourceId: "g1" }),
+      pay("y", 2e6, { date: "2026-11-22", accountId: "bank", fee: 50_000 }),
+    ],
+    services: [sv("h", 40e6, { supplierName: "Khách sạn Đức Thành", invoiceNo: "123", invoiceVatAmount: 3_636_364, invoiceReceivedAt: "2026-11-28" })],
+    supplierPayments: [{ id: "sp", opsServiceId: "h", date: "2026-11-10", amount: 40e6, accountId: "bank" }, { id: "gsp", opsServiceId: "h", date: "2026-11-20", amount: 1 }],
+    ledger: [led("a", "ADVANCE", 5e6, { accountId: "cash", date: "2026-11-19" }), led("r", "RETURN", 75e6, { accountId: "cash", date: "2026-11-26" }), led("s", "SPEND", 1, { opsServiceId: "h", supplierPaymentId: "gsp", date: "2026-11-20" })],
+    entries: [],
+    accounts: [{ id: "bank", name: "VCB", kind: "BANK", currency: "VND", ledgerCode: "1121", active: true, sort: 0 }, { id: "cash", name: "TM", kind: "CASH", currency: "VND", ledgerCode: "1111", active: true, sort: 0 }],
+    invoices: [{ id: "i", bookingId: "b", invoiceNo: "0000045", invoiceDate: "2026-11-25", amount: 108e6, vatRate: 8, vatAmount: 8e6 }],
+    adjustments: [adj("EXTRA", 2e6)],
+    guideName: () => "Thành",
+  });
+  it("phiếu thu / chi / nghiệp vụ khác", () => {
+    expect(out.receipts.slice(1).map((r) => [r[2], r[6], r[7], r[8]])).toEqual([["PT2611-001", "1121", "131", 2e6], ["PT2611-002", "1111", "141", 75e6]]);
+    expect(out.payments.slice(1).map((r) => [r[6], r[7], r[8]])).toEqual([["6427", "1121", 50_000], ["331", "1121", 40e6], ["141", "1111", 5e6]]);
+    expect(out.journals.slice(1).map((r) => [r[4], r[5], r[6]])).toEqual([["141", "131", 70e6], ["331", "141", 1]]);
+  });
+  it("doanh thu theo hoá đơn + phần không xuất HĐ; giá vốn có thuế đầu vào", () => {
+    // HĐ 108tr (gồm VAT) ≥ doanh thu 102tr → không có dòng "không xuất HĐ"
+    expect(out.sales.slice(1).map((r) => [r[9], r[12], r[13], r[14]])).toEqual([[100e6, 8e6, 108e6, "0000045"]]);
+    expect(out.purchases.slice(1)[0]).toEqual(expect.arrayContaining(["KHACHSANDUCTHANH", 40e6 - 3_636_364, "1331", 3_636_364, 40e6, "123"]));
+  });
+  it("mã NCC, CRC32, file xlsx là zip", () => {
+    expect(supplierCode("Xe Minh Phát")).toBe("XEMINHPHAT");
+    expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
+    const f = buildXlsx([{ name: "A", rows: [["x", 1]] }]);
+    expect([f[0], f[1], f[2], f[3]]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+  });
+});
