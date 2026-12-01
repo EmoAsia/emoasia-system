@@ -320,6 +320,31 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
   };
   const reqByCode = new Map<string, PlanRequest>();
   let staleLost = 0;
+  let nonRequest = 0;
+  let nameMatched = 0;
+  // Ghép dự phòng khi code request ≠ code booking (code đổi sau khi chốt, vd. NA1226-… → 101226-…):
+  // cùng khách (SĐT / email / tên chuẩn hoá) và cùng sales, booking chốt sau ngày nhận request.
+  const nameKey = (v: string) =>
+    v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase()
+      .replace(/\b(mr|mrs|ms|miss|dr)\.?\s+/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const linked = new Set<string>();
+  const byPerson = new Map<string, PlanBooking[]>();
+  for (const b of bookings) {
+    if (b.status === "CANCELLED") continue;
+    const keys = [nameKey(b.customerName) && `n:${nameKey(b.customerName)}`, phoneKey(b.phone) && `p:${phoneKey(b.phone)}`, b.email && `e:${b.email.trim().toLowerCase()}`];
+    for (const key of keys) if (key) byPerson.set(key, [...(byPerson.get(key) ?? []), b]);
+  }
+  const matchPerson = (name: string, phone: string | undefined, email: string | undefined, salesCode: string | undefined, receivedAt: ISODate) => {
+    const keys = [phoneKey(phone) && `p:${phoneKey(phone)}`, email && `e:${email.trim().toLowerCase()}`, nameKey(name) && `n:${nameKey(name)}`];
+    for (const key of keys) {
+      if (!key) continue;
+      const c = (byPerson.get(key) ?? [])
+        .filter((b) => !linked.has(b.key) && !b.requestKey && b.closedAt >= addDays(receivedAt, -3) && (!salesCode || b.salesCode.toLowerCase() === salesCode.toLowerCase()))
+        .sort((a, b) => a.closedAt.localeCompare(b.closedAt));
+      if (c.length) return c[0];
+    }
+    return undefined;
+  };
   if (files.requests) {
     const t = readTable(files.requests, REQ_COLS);
     if (t.missing.length) issues.push({ level: "error", sheet: "Requests", message: `Không thấy cột: ${t.missing.join(", ")} — tải đúng tab "All Requests"?` });
@@ -329,6 +354,12 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       if (!code && !name) continue;
       const warn = (message: string) => issues.push({ level: "warn", sheet: "Requests", line: r.line, code, message });
       const receivedAt = parseDate(r.get("Ngày nhận request"));
+      // Dòng không phải request mới: báo giá lại (revise), đào tạo (training), B2B ghi chú
+      if (!receivedAt && /^(revise|training|b2b)$/i.test(r.get("Ngày nhận request"))) {
+        nonRequest++;
+        skipped.requests++;
+        continue;
+      }
       if (!receivedAt) {
         issues.push({ level: "error", sheet: "Requests", line: r.line, code, message: `Ngày nhận request không đọc được "${r.get("Ngày nhận request")}"` });
         skipped.requests++;
@@ -340,7 +371,13 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const travelRaw = r.get("Travel Date");
       const travelStart = parseDate(travelRaw) ?? undefined;
       const k = code ? codeKey(code) : "";
-      const b = k ? bookingByCode.get(k) : undefined;
+      let b = k ? bookingByCode.get(k) : undefined;
+      if (b && (linked.has(b.key) || b.requestKey)) b = undefined;
+      if (!b) {
+        b = matchPerson(name, r.get("Phone") || undefined, r.get("Email") || undefined, salesCode, receivedAt);
+        if (b) nameMatched++;
+      }
+      if (b && b.status !== "CANCELLED") linked.add(b.key);
       const fu = k ? fuByCode.get(k) : undefined;
       const fuStatus = (fu?.status ?? "").toLowerCase();
       let status: RequestStatus;
@@ -386,6 +423,8 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
   // Booking không có request gốc (vẫn nhập, hiện như chuyến đi chỉ có booking)
   const orphan = bookings.filter((b) => !b.requestKey && b.status !== "CANCELLED").length;
 
+  if (nonRequest) assumptions.push(`${nonRequest} dòng ghi "revise" / "training" / "B2B" ở cột Ngày nhận request được bỏ qua (không phải request mới).`);
+  if (nameMatched) assumptions.push(`${nameMatched} request được ghép với booking theo khách (SĐT / email / tên) + cùng sales vì code đã đổi sau khi chốt.`);
   if (staleLost) assumptions.push(`${staleLost} request cũ không có follow-up/booking được đánh dấu "Không chốt" (đã qua ngày đi hoặc > ${STALE_DAYS} ngày không hoạt động) để Pipeline không bị dồn.`);
   if (orphan) assumptions.push(`${orphan} booking không tìm thấy request cùng code (hoặc request ngoài phạm vi ngày) — vẫn nhập, hiện như chuyến đi chỉ có booking.`);
   assumptions.push("Booking đã kết thúc: điều hành = Điều xong, coi như đã thu đủ tiền, hoa hồng chốt đúng số trên sheet.");
