@@ -1,3 +1,4 @@
+import { IMPORT_COST_DESCRIPTION, isImportCostLine, knownSupplierNames } from "@/lib/domain/suppliers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -53,6 +54,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   };
   const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
+  // NCC nhập tự do: gợi ý tên đã dùng (toàn bộ phiếu điều tour) + danh mục
+  const knownSuppliers = knownSupplierNames([...d.suppliers.filter((x) => x.active).map((x) => x.name), ...d.services.map((s) => s.supplierName)]);
+  const importCost = services.find(isImportCostLine);
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
@@ -85,6 +89,13 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         }
       />
       <PageBody>
+        {importCost && b.opsStatus !== "COMPLETED" && (
+          <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
+            <b>Chi phí đang là tổng lấy từ sheet</b> ({(importCost.unitPrice * importCost.quantity).toLocaleString("vi-VN")}đ — {IMPORT_COST_DESCRIPTION}), chưa có chi tiết dịch vụ.
+            {" "}Khi thêm dịch vụ chi tiết đầu tiên, giữ tick “Xoá dòng {IMPORT_COST_DESCRIPTION}” để không tính chi phí 2 lần.
+            {" "}Tour vẫn điều trên phiếu Google Sheets thì cứ để nguyên dòng này.
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="font-mono text-lg font-semibold">{b.code}</h1>
           <OpsStatusBadge s={b.opsStatus} />
@@ -287,7 +298,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <CardHeader>
                 <CardTitle>{SERVICE_CATEGORY_LABEL[cat]}</CardTitle>
                 {cat === "FLIGHT" && <CardDescription>Nhập giá vốn vé — được tính vào chi phí booking</CardDescription>}
-                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} /></CardAction>}
+                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} knownSuppliers={knownSuppliers} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></CardAction>}
               </CardHeader>
               <CardContent className="px-0">
                 {rows.length === 0 ? (
@@ -336,7 +347,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
                               {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} />}
-                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
+                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} knownSuppliers={knownSuppliers} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
                           </TableRow>

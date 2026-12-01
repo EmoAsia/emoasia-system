@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { z } from "zod";
 import { db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
@@ -19,6 +20,7 @@ const Schema = z.object({
  * Chỉ ghi nhận ý định của khách + báo cho sales; booking vẫn do sales chốt (nhận cọc).
  */
 export async function confirmProgram(input: { token: string; name: string; note?: string }): Promise<{ ok?: boolean; error?: string }> {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const p = Schema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request" };
   const d = await db();

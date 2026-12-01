@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { quotesEnabled } from "@/lib/features";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { audit, db, getRequest, getUser } from "@/lib/data/repo";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
@@ -208,6 +209,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if ((await db()).bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   const d = await db();
   const settings = d.settings;
+  // Báo giá trong app tắt → chốt booking nhập tay như cũ, bỏ qua quoteId
+  if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
   if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: "Chỉ chốt được báo giá đã gửi khách" };

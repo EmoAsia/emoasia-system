@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { insertMany } from "../data/rows";
+import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
 import { sql } from "../data/sql";
 import type { ImportPlan } from "./plan";
 
@@ -131,7 +132,7 @@ export async function writeImport(plan: ImportPlan, opt: { wipeDemo: boolean; ac
       id: randomUUID(), bookingId: uid(b.key), date: p.date, amount: p.amount, currency: "VND", method: p.method, kind: p.kind, note: p.note,
     }))));
     await insertMany(q, "ops_service", plan.bookings.filter((b) => b.cost > 0).map((b) => ({
-      id: randomUUID(), bookingId: uid(b.key), category: "OTHER", description: "Chi phí chuẩn (import)", detail: "Tổng chi phí theo Manage Bookings",
+      id: randomUUID(), bookingId: uid(b.key), category: "OTHER", description: IMPORT_COST_DESCRIPTION, detail: "Tổng chi phí theo Manage Bookings",
       date: b.startDate, unitPrice: b.cost, quantity: 1, status: "BOOKED",
     })));
     await insertMany(q, "document_link", plan.bookings.filter((b) => b.programUrl).map((b) => ({

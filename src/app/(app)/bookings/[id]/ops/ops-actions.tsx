@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { IMPORT_COST_DESCRIPTION, similarSupplier } from "@/lib/domain/suppliers";
 import { SERVICE_STATUSES, type Booking, type OpsService, type ServiceCategory } from "@/lib/domain/types";
 
 const DATE_LABEL: Partial<Record<ServiceCategory, [string, string]>> = { HOTEL: ["Check-in", "Check-out"] };
@@ -25,7 +26,7 @@ const DETAIL_LABEL: Partial<Record<ServiceCategory, string>> = {
 };
 
 export function ServiceDialog({
-  bookingId, category, s, regions, catalog,
+  bookingId, category, s, regions, catalog, knownSuppliers = [], importCost,
 }: {
   bookingId: string;
   category: ServiceCategory;
@@ -33,8 +34,13 @@ export function ServiceDialog({
   regions: string[];
   /** Danh mục để chọn nhanh (lọc theo nhóm dịch vụ) */
   catalog?: CatalogOptions;
+  /** Tên NCC đã dùng (gợi ý + cảnh báo gần trùng khi nhập tự do) */
+  knownSuppliers?: string[];
+  /** Booking còn dòng "Chi phí chuẩn (import)" → khi thêm dịch vụ chi tiết, đề nghị thay thế để không tính chi phí 2 lần */
+  importCost?: number;
 }) {
   const [d1, d2] = DATE_LABEL[category] ?? ["Ngày", ""];
+  const [similar, setSimilar] = useState<string>();
   return (
     <ActionDialog
       trigger={
@@ -64,13 +70,35 @@ export function ServiceDialog({
               name="supplierName"
               defaultValue={s?.supplierName}
               list="supplier-names"
+              autoComplete="off"
               onChange={(ev) => {
                 const f = ev.currentTarget.form;
                 const match = catalog?.suppliers.find((x) => x.name.toLowerCase() === ev.currentTarget.value.trim().toLowerCase());
                 if (f) (f.elements.namedItem("supplierId") as HTMLInputElement).value = match?.id ?? "";
+                setSimilar(similarSupplier(ev.currentTarget.value, knownSuppliers));
               }}
             />
-            <datalist id="supplier-names">{catalog?.suppliers.map((x) => <option key={x.id} value={x.name} />)}</datalist>
+            <datalist id="supplier-names">{knownSuppliers.map((n) => <option key={n} value={n} />)}</datalist>
+            {similar && (
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                Gần trùng NCC đã có —{" "}
+                <button
+                  type="button"
+                  className="font-medium underline"
+                  onClick={(ev) => {
+                    const input = ev.currentTarget.form?.elements.namedItem("supplierName") as HTMLInputElement | null;
+                    if (input) input.value = similar;
+                    const match = catalog?.suppliers.find((x) => x.name === similar);
+                    const sid = ev.currentTarget.form?.elements.namedItem("supplierId") as HTMLInputElement | null;
+                    if (sid) sid.value = match?.id ?? "";
+                    setSimilar(undefined);
+                  }}
+                >
+                  dùng “{similar}”
+                </button>{" "}
+                để không bị tách thành 2 NCC.
+              </p>
+            )}
           </Field>
           <Field label="Vùng" htmlFor="region">
             <Input id="region" name="region" list="regions" defaultValue={s?.region} />
@@ -106,6 +134,15 @@ export function ServiceDialog({
           <Field label="Hạn cọc / thanh toán NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
           <Field label="VAT" htmlFor="vat"><Input id="vat" name="vat" defaultValue={s?.vat} placeholder="NO VAT / có VAT" /></Field>
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" defaultValue={s?.note} /></Field>
+          {!s && importCost !== undefined && (
+            <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm sm:col-span-2 dark:border-amber-800 dark:bg-amber-950/40">
+              <input type="checkbox" name="replaceImportCost" defaultChecked className="mt-1" />
+              <span>
+                Xoá dòng <b>{IMPORT_COST_DESCRIPTION}</b> ({importCost.toLocaleString("vi-VN")}đ — tổng chi phí lấy từ sheet) khi thêm dịch vụ chi tiết này
+                <span className="block text-xs text-muted-foreground">Giữ cả hai thì chi phí bị tính 2 lần → lợi nhuận và hoa hồng ước tính sai. Nhớ nhập đủ các dịch vụ còn lại.</span>
+              </span>
+            </label>
+          )}
         </>
       )}
     </ActionDialog>

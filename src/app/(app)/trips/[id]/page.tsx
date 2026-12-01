@@ -1,3 +1,4 @@
+import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -91,12 +92,13 @@ export default async function TripPage({ params, searchParams }: { params: Promi
 
   const editReq = canEditRequest(user, r);
   const quotes = d.quotes.filter((x) => x.requestId === r.id);
-  const showQuotes = canViewQuotes(user, r, b);
+  const quotesOn = quotesEnabled(d.settings);
+  const showQuotes = quotesOn && canViewQuotes(user, r, b);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   const sentQuotes = quotes.filter((x) => x.status === "SENT").sort((a, c) => c.revision - a.revision);
   const latestSent = sentQuotes.find((x) => x.customerConfirmedAt) ?? sentQuotes[0];
   const acceptedQuote = b?.acceptedQuoteId ? quotes.find((x) => x.id === b.acceptedQuoteId) : undefined;
-  const canQuote = canEditQuotes(user, r);
+  const canQuote = quotesOn && canEditQuotes(user, r);
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
@@ -182,14 +184,14 @@ export default async function TripPage({ params, searchParams }: { params: Promi
               </div>
               <div className="flex gap-2">
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
-                {(stage === "LEAD" || stage === "QUOTE") && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
+                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><a href="#follow-up"><PhoneCall /> {step.label}</a></Button>}
                 {step.kind === "convert" && editReq && user.role !== "MARKETING" && (
                   <ConvertDialog
                     r={r}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
                     today={today}
-                    fromQuote={latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
+                    fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                   />
                 )}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} />}
@@ -365,7 +367,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                     ]} />
                   </CardContent>
                 </Card>
-                {acceptedQuote && showProfit && (
+                {quotesOn && acceptedQuote && showProfit && (
                   <CostComparisonCard
                     c={compareCosts(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), d.services.filter((x) => x.bookingId === b.id))}
                     revision={acceptedQuote.revision}

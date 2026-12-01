@@ -1,8 +1,10 @@
+import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import {
   AtSign, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { FileSpreadsheet } from "lucide-react";
 import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
@@ -25,6 +27,8 @@ const ICON: Record<TaskKind, LucideIcon> = {
   ops_unassigned: UserPlus,
   supplier_hold: Hourglass,
   checklist: ListChecks,
+  cutoff: CalendarClock,
+  import_cost: FileSpreadsheet,
   new_lead: Inbox,
   follow_up: PhoneCall,
   payment: CircleDollarSign,
@@ -50,7 +54,7 @@ export default async function TodayPage() {
     bookings: d.bookings,
     finance: new Map(views.map((v) => [v.booking.id, v.finance])),
     paymentDues: d.paymentDues,
-    quotes: d.quotes,
+    quotes: quotesEnabled(d.settings) ? d.quotes : [],
     services: d.services,
     travellers: d.travellers,
   });

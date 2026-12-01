@@ -1,3 +1,4 @@
+import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CircleDollarSign, PhoneCall, Users } from "lucide-react";
@@ -44,6 +45,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const { s = "" } = await searchParams;
   const today = todayISO();
   const d = await db();
+  const quotesOn = quotesEnabled(d.settings);
   const views = new Map((await allBookingViews(today)).map((v) => [v.booking.id, v]));
   const users = new Map(d.users.map((u) => [u.id, u]));
   const showSales = can(user, "request.view_all");
@@ -79,7 +81,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     }
     const start = b?.startDate ?? r.travelStart;
     // Nhãn báo giá cho chuyến chưa chốt (và chuyến vừa chốt từ báo giá)
-    const quote = (stage === "LEAD" || stage === "QUOTE" || stage === "WON") && href.startsWith("/trips") && canViewQuotes(user, r, b)
+    const quote = (stage === "LEAD" || stage === "QUOTE" || stage === "WON") && href.startsWith("/trips") && quotesOn && canViewQuotes(user, r, b)
       ? quoteBadge(d.quotes.filter((x) => x.requestId === r.id))
       : null;
     cols.get(stage as (typeof TRIP_STAGES)[number])!.push({

@@ -1,3 +1,4 @@
+import { quotesEnabled } from "@/lib/features";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/data/repo";
@@ -16,6 +17,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   const { id } = await params;
   const user = await requireUser();
   const d = await db();
+  if (!quotesEnabled(d.settings)) notFound();
   const q = d.quotes.find((x) => x.id === id);
   const r = q ? d.requests.find((x) => x.id === q.requestId) : undefined;
   if (!q || !r) notFound();

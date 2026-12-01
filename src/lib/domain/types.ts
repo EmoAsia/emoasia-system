@@ -296,4 +296,6 @@ export interface Settings {
   companyWebsite?: string;
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
+  /** Feature flags bật/tắt trong Cài đặt (không cần deploy) */
+  features?: { quotes?: boolean };
 }
