@@ -3,46 +3,52 @@ import { addDays } from "../domain/dates";
 import { defaultMargins, defaultQuantity, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { DB } from "./seed";
 
+/** Lịch trình mẫu 4N Hà Nội – Ninh Bình – Lan Hạ: ngày + dòng dịch vụ lấy giá từ danh mục */
+export function demoItinerary(db: DB, start: string, pax: number) {
+  const find = (name: string, vehicle?: string) => db.products.find((p) => p.name.startsWith(name) && (!vehicle || p.vehicle === vehicle));
+  const rooms = Math.ceil(pax / 2);
+  const plan: [number, string, Product | undefined, number?][] = [
+    [1, "Hanoi Arrival – Old Quarter", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
+    [1, "", find("Khách sạn Hoa Sen Hà Nội"), 2],
+    [2, "Hanoi – Ninh Binh day trip", find("Tour ghép Ninh Bình")],
+    [3, "Hanoi – Lan Ha Bay overnight cruise", find("Hà Nội – Hạ Long 1 chiều")],
+    [3, "", find("Du thuyền Ngọc Trai")],
+    [4, "Cruise – Hanoi – Departure", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
+    [2, "", find("Guide tiếng Anh cả ngày")],
+    [0, "", find("Nước uống trên xe"), 4],
+  ];
+  const head = { adults: pax, children: 0, rooms, ...defaultMargins(pax, db.settings), usdRate: db.settings.usdRate };
+  const DESC: Record<number, [string, string]> = {
+    1: ["Airport → Hanoi · 45 min", "Welcome to Vietnam! Your guide meets you at the airport and takes you to your hotel in the Old Quarter.\nIn the late afternoon, stroll around Hoan Kiem Lake and the lively streets of the Old Quarter.\nTip: Vietnam drives on the right — look both ways and cross slowly and steadily."],
+    2: ["Hanoi → Ninh Binh → Hanoi · 2h each way", "A full-day trip to Ninh Binh, known as the “Ha Long Bay on land”: the ancient capital of Hoa Lu and a peaceful rowing-boat ride through the rice fields and limestone caves of Tam Coc."],
+    3: ["Hanoi → Lan Ha Bay · 2h30", "Drive to the coast and board your overnight cruise. Kayak among the limestone islands, swim from a quiet beach and enjoy sunset on the sundeck.\nTip: bring swimwear and a light jacket for the evening on deck."],
+    4: ["Lan Ha Bay → Hanoi → Airport", "Tai chi on the sundeck at sunrise, brunch while cruising back, then transfer to Noi Bai airport for your onward flight."],
+  };
+  const days: QuoteDay[] = [1, 2, 3, 4].map((n) => ({
+    dayNo: n, title: plan.find((x) => x[0] === n && x[1])?.[1], meals: n === 1 ? "D" : n === 3 ? "B/L/D" : "B/L",
+    overnight: n === 3 ? "Lan Ha Bay (cruise)" : n === 4 ? undefined : "Hanoi", route: DESC[n][0], descriptionEn: DESC[n][1],
+  }));
+  const lines: QuoteLine[] = plan
+    .filter((x) => x[2])
+    .map(([day, , p, times], k) => {
+      const prod = p!;
+      const date = addDays(start, Math.max(0, day - 1));
+      const pr = priceFor(db.productPrices.filter((x) => x.productId === prod.id), prod.unit, date, pax);
+      return {
+        dayNo: day || null, sort: k, productId: prod.id, category: prod.category, name: prod.vehicle ? `${prod.name} · ${prod.vehicle}` : prod.name,
+        unit: prod.unit, unitCost: pr?.cost ?? 0, quantity: defaultQuantity(prod.unit, head), times: times ?? 1,
+      };
+    });
+  return { head, days, lines };
+}
+
 /** Báo giá mẫu cho vài request đang báo giá (dữ liệu giả) */
 export function seedQuotes(db: DB, id: (p: string) => string, today: string) {
-  const find = (name: string, vehicle?: string) => db.products.find((p) => p.name.startsWith(name) && (!vehicle || p.vehicle === vehicle));
   const targets = db.requests.filter((r) => (r.status === "QUOTED" || r.status === "FOLLOW_UP") && r.salesId).slice(0, 4);
   targets.forEach((r, i) => {
     const pax = Math.max(2, r.pax ?? 2);
     const start = r.travelStart ?? addDays(today, 40 + i * 10);
-    const rooms = Math.ceil(pax / 2);
-    const plan: [number, string, Product | undefined, number?][] = [
-      [1, "Hanoi Arrival – Old Quarter", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
-      [1, "", find("Khách sạn Hoa Sen Hà Nội"), 2],
-      [2, "Hanoi – Ninh Binh day trip", find("Tour ghép Ninh Bình")],
-      [3, "Hanoi – Lan Ha Bay overnight cruise", find("Hà Nội – Hạ Long 1 chiều")],
-      [3, "", find("Du thuyền Ngọc Trai")],
-      [4, "Cruise – Hanoi – Departure", find("Đón/tiễn sân bay Nội Bài", pax > 6 ? "16 chỗ" : "7 chỗ")],
-      [2, "", find("Guide tiếng Anh cả ngày")],
-      [0, "", find("Nước uống trên xe"), 4],
-    ];
-    const head = { adults: pax, children: 0, rooms, ...defaultMargins(pax, db.settings), usdRate: db.settings.usdRate };
-    const DESC: Record<number, [string, string]> = {
-      1: ["Airport → Hanoi · 45 min", "Welcome to Vietnam! Your guide meets you at the airport and takes you to your hotel in the Old Quarter.\nIn the late afternoon, stroll around Hoan Kiem Lake and the lively streets of the Old Quarter.\nTip: Vietnam drives on the right — look both ways and cross slowly and steadily."],
-      2: ["Hanoi → Ninh Binh → Hanoi · 2h each way", "A full-day trip to Ninh Binh, known as the “Ha Long Bay on land”: the ancient capital of Hoa Lu and a peaceful rowing-boat ride through the rice fields and limestone caves of Tam Coc."],
-      3: ["Hanoi → Lan Ha Bay · 2h30", "Drive to the coast and board your overnight cruise. Kayak among the limestone islands, swim from a quiet beach and enjoy sunset on the sundeck.\nTip: bring swimwear and a light jacket for the evening on deck."],
-      4: ["Lan Ha Bay → Hanoi → Airport", "Tai chi on the sundeck at sunrise, brunch while cruising back, then transfer to Noi Bai airport for your onward flight."],
-    };
-    const days: QuoteDay[] = [1, 2, 3, 4].map((n) => ({
-      dayNo: n, title: plan.find((x) => x[0] === n && x[1])?.[1], meals: n === 1 ? "D" : n === 3 ? "B/L/D" : "B/L",
-      overnight: n === 3 ? "Lan Ha Bay (cruise)" : n === 4 ? undefined : "Hanoi", route: DESC[n][0], descriptionEn: DESC[n][1],
-    }));
-    const lines: QuoteLine[] = plan
-      .filter((x) => x[2])
-      .map(([day, , p, times], k) => {
-        const prod = p!;
-        const date = addDays(start, Math.max(0, day - 1));
-        const pr = priceFor(db.productPrices.filter((x) => x.productId === prod.id), prod.unit, date, pax);
-        return {
-          dayNo: day || null, sort: k, productId: prod.id, category: prod.category, name: prod.vehicle ? `${prod.name} · ${prod.vehicle}` : prod.name,
-          unit: prod.unit, unitCost: pr?.cost ?? 0, quantity: defaultQuantity(prod.unit, head), times: times ?? 1,
-        };
-      });
+    const { head, days, lines } = demoItinerary(db, start, pax);
     const revs = i === 0 ? 2 : 1;
     for (let rv = 1; rv <= revs; rv++) {
       const qid = id("quo");
@@ -56,6 +62,8 @@ export function seedQuotes(db: DB, id: (p: string) => string, today: string) {
         introEn: "Thank you for choosing EmoAsia Travel. Here is a tailor-made itinerary for your trip — we are happy to adjust anything you like.",
         // Link mẫu cố định cho bản demo (chỉ dữ liệu giả)
         shareToken: i === 1 ? "DemoTripLinkAbcdefgh2345" : undefined,
+        // Khách đã mở link chương trình vài lần (D3)
+        ...(i === 1 ? { viewCount: 3, firstViewedAt: `${addDays(today, -2)}T09:12:00.000Z`, lastViewedAt: `${addDays(today, -1)}T13:40:00.000Z` } : {}),
         validUntil: addDays(today, 14),
       };
       db.quotes.push(q);
