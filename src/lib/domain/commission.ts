@@ -1,5 +1,5 @@
 import { monthOf } from "./dates";
-import { sellingPrice, type BookingFinance } from "./finance";
+import type { BookingFinance } from "./finance";
 import type { Booking, ID, KpiTier, User } from "./types";
 
 export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
@@ -55,11 +55,14 @@ export function bookingCommission(
   };
 }
 
-/** Doanh thu KPI tháng: Σ giá bán các booking CHỐT trong tháng (D5), không tính Cancelled, theo sales chính. */
+/**
+ * Doanh thu KPI tháng: Σ giá bán land tour (VN + quốc tế) các booking CHỐT trong tháng (D5),
+ * KHÔNG tính vé máy bay, không tính Cancelled, theo sales chính.
+ */
 export function kpiRevenue(bookings: Booking[], salesId: ID, month: string): number {
   return bookings
     .filter((b) => b.salesId === salesId && b.status !== "CANCELLED" && b.closedAt.startsWith(month))
-    .reduce((t, b) => t + sellingPrice(b), 0);
+    .reduce((t, b) => t + (b.landTourVN || 0) + (b.landTourIntl || 0), 0);
 }
 
 export interface KpiResult {

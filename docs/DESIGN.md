@@ -238,7 +238,7 @@ Trạng thái BKK cũ ("Booked") và trạng thái từng dịch vụ (Pending /
 Báo cáo hoa hồng và Dashboard Quản lý có cột **Trạng thái điều hành** và bộ lọc "margin cao + chưa điều xong" để biết booking nào cần điều chỉnh.
 
 ### 5.4 KPI & thưởng (theo tháng chốt booking — D5)
-- Doanh thu KPI tháng M = Σ Tổng giá bán các booking có **ngày chốt** thuộc M (trừ booking Cancelled).
+- Doanh thu KPI tháng M = Σ giá bán **land tour (VN + quốc tế)** các booking có **ngày chốt** thuộc M — **không tính vé máy bay**, trừ booking Cancelled.
 - Bậc: < 120tr không đạt; 120–150tr: 200k; 150–200tr: 300k; … ; 900tr–1 tỷ: 7tr; > 1 tỷ: 1% doanh thu.
 - Điều kiện nhận thưởng (khách completed, không major complaint, công nợ thu đủ, markup không âm, không phá giá) → Quản lý tick xác nhận trong báo cáo tháng.
 
