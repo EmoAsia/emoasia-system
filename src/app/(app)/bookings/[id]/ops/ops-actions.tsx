@@ -102,6 +102,8 @@ export function ServiceDialog({
             <Field label={category === "FLIGHT" ? "Giá vốn / khách" : "Đơn giá"} htmlFor="unitPrice" error={e.unitPrice}><Input id="unitPrice" name="unitPrice" inputMode="numeric" defaultValue={s?.unitPrice ?? 0} /></Field>
             <Field label={category === "HOTEL" ? "Số phòng × đêm" : "Số lượng"} htmlFor="quantity" error={e.quantity}><Input id="quantity" name="quantity" inputMode="decimal" defaultValue={s?.quantity ?? 1} /></Field>
           </div>
+          <Field label="NCC giữ chỗ đến" htmlFor="holdUntil" hint="Khi tình trạng là “NCC giữ chỗ”"><Input id="holdUntil" name="holdUntil" type="date" defaultValue={s?.holdUntil} /></Field>
+          <Field label="Hạn cọc / thanh toán NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
           <Field label="VAT" htmlFor="vat"><Input id="vat" name="vat" defaultValue={s?.vat} placeholder="NO VAT / có VAT" /></Field>
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" defaultValue={s?.note} /></Field>
         </>

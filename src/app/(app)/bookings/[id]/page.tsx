@@ -211,7 +211,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             <CardHeader>
               <CardTitle>Điều hành</CardTitle>
               <CardDescription>
-                {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Điều xong ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${f.pendingServices} dịch vụ Pending`}
+                {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Điều xong ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${f.pendingServices} dịch vụ chưa xác nhận`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">

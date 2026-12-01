@@ -44,8 +44,12 @@ export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {
 };
 
 export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {
-  PENDING: "Pending",
-  BOOKED: "Đã đặt",
+  PENDING: "Chưa đặt",
+  REQUESTED: "Đã gửi yêu cầu",
+  ON_HOLD: "NCC giữ chỗ",
+  WAITLIST: "Chờ chỗ",
+  BOOKED: "Đã xác nhận",
+  DECLINED: "NCC từ chối",
   CANCELLED: "Huỷ",
 };
 

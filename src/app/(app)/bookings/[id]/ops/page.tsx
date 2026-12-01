@@ -7,7 +7,7 @@ import { OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
-import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
@@ -15,6 +15,9 @@ import { money } from "@/lib/format";
 import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
+import { departureChecklist, groupBySupplier } from "@/lib/domain/ops";
+import { FinalConfirmationToggle, OpsOwnerSelect, SupplierRequestButton } from "./ops-workflow";
+import { cn } from "@/lib/utils";
 import { CostComparisonCard } from "@/components/cost-comparison";
 import { compareCosts } from "@/lib/domain/quote-ops";
 import { requireUser } from "@/lib/session";
@@ -54,6 +57,12 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const ops = canEditOps(user);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
+  const operators = d.users.filter((u) => u.active && (u.role === "OPERATOR" || u.role === "ADMIN" || u.role === "MANAGER")).map((u) => ({ id: u.id, name: u.name }));
+  const checklist = departureChecklist({ booking: b, travellers, services, paid: f.paid, today });
+  const daysToGo = diffDays(today, b.startDate);
+  const groups = groupBySupplier(services);
+  const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
+  const reqTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
     <>
@@ -83,7 +92,60 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <StatCard label="Tổng chi phí" value={money(f.cost)} hint="Không tính dịch vụ huỷ" />
           <StatCard label="Đã trả NCC" value={money(f.supplierPaid)} />
           <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />
-          <StatCard label="Dịch vụ Pending" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể xác nhận Điều xong" : check.reason} />
+          <StatCard label="Dịch vụ chưa xác nhận" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể xác nhận Điều xong" : check.reason} />
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2 print:hidden">
+          <Card className="gap-3">
+            <CardHeader>
+              <CardTitle>Trước khởi hành {daysToGo >= 0 && <span className="text-sm font-normal text-muted-foreground">· còn {daysToGo} ngày</span>}</CardTitle>
+              <CardDescription className="flex flex-wrap items-center gap-2">
+                Điều hành phụ trách:
+                <OpsOwnerSelect bookingId={b.id} value={b.opsOwnerId} options={operators} disabled={!ops} />
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ul className="space-y-1.5 text-sm">
+                {checklist.map((c) => (
+                  <li key={c.key} className="flex items-center gap-2">
+                    <span className={c.ok ? "text-emerald-600" : "text-amber-600"}>{c.ok ? "✓" : "○"}</span>
+                    <span className={c.ok ? "text-muted-foreground" : ""}>{c.label}</span>
+                    {c.detail && <span className="text-xs text-muted-foreground">({c.detail})</span>}
+                    {c.key === "final" && (ops || b.salesId === user.id) && <span className="ml-auto"><FinalConfirmationToggle bookingId={b.id} sent={!!b.finalConfirmationAt} /></span>}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+          <Card className="gap-3">
+            <CardHeader>
+              <CardTitle>Nhà cung cấp</CardTitle>
+              <CardDescription>Gửi 1 yêu cầu cho mỗi NCC kèm link để NCC tự xác nhận và nhập mã đặt chỗ</CardDescription>
+            </CardHeader>
+            <CardContent className="divide-y text-sm">
+              {groups.length === 0 && <p className="text-muted-foreground">Chưa có dịch vụ.</p>}
+              {groups.map((g) => {
+                const open = g.services.filter((x) => x.status === "PENDING" || x.status === "DECLINED");
+                const waiting = g.services.filter((x) => x.status === "REQUESTED" || x.status === "ON_HOLD" || x.status === "WAITLIST");
+                const done = g.services.filter((x) => x.status === "BOOKED").length;
+                const last = requests.filter((r) => (g.supplierId ? r.supplierId === g.supplierId : r.supplierName.toLowerCase() === g.supplierName.toLowerCase())).at(-1);
+                return (
+                  <div key={g.key} className="flex flex-wrap items-center gap-2 py-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium">{g.supplierName}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {done}/{g.services.length} đã xác nhận{waiting.length > 0 && <> · {waiting.length} chờ NCC</>}{open.length > 0 && <> · {open.length} chưa gửi</>}
+                        {last && <> · gửi {reqTime.format(new Date(last.createdAt))}{last.respondedAt ? " · NCC đã trả lời" : last.viewedAt ? " · NCC đã mở link" : " · NCC chưa mở"}</>}
+                      </div>
+                    </div>
+                    {editable && g.supplierName !== "Chưa có nhà cung cấp" && open.length + waiting.filter((x) => x.status === "REQUESTED").length > 0 && (
+                      <SupplierRequestButton bookingId={b.id} supplierKey={g.key} supplierName={g.supplierName} count={open.length + waiting.filter((x) => x.status === "REQUESTED").length} resend={open.length === 0} />
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
@@ -204,7 +266,12 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                               {s.supplierName && <div className="text-xs text-muted-foreground">{s.supplierName}</div>}
                             </TableCell>
                             <TableCell className="max-w-48 whitespace-pre-line">{s.detail}</TableCell>
-                            <TableCell><ServiceStatusBadge s={s.status} /></TableCell>
+                            <TableCell>
+                              <ServiceStatusBadge s={s.status} />
+                              {s.status === "ON_HOLD" && s.holdUntil && <div className={cn("text-xs", s.holdUntil <= today ? "text-rose-600" : "text-muted-foreground")}>giữ đến {fmtDate(s.holdUntil)}</div>}
+                              {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
+                              {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}
+                            </TableCell>
                             <TableCell className="text-xs">{s.bookingRef}{s.contactInfo && <div className="text-muted-foreground">{s.contactInfo}</div>}</TableCell>
                             <TableCell className="text-right tabular-nums">{money(s.unitPrice)}</TableCell>
                             <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>

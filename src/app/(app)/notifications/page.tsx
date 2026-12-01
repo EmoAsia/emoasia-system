@@ -40,7 +40,7 @@ export default async function NotificationsPage() {
                   <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-primary")} />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-muted-foreground">
-                      {n.kind === "QUOTE_CONFIRMED" ? <>✅ Khách đã xác nhận chương trình RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""} ·{" "}</> : n.kind === "QUOTE_VIEWED" ? <>👀 Khách đã mở chương trình RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""} ·{" "}</> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]} nhắc bạn ở{" "}</>}
+                      {n.kind === "SUPPLIER_REPLY" ? <>📦 Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ ·{" "}</> : n.kind === "QUOTE_CONFIRMED" ? <>✅ Khách đã xác nhận chương trình RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""} ·{" "}</> : n.kind === "QUOTE_VIEWED" ? <>👀 Khách đã mở chương trình RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""} ·{" "}</> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]} nhắc bạn ở{" "}</>}
                       <b className="text-foreground">{b?.customerName ?? r?.customerName}</b> <span className="font-mono">{b?.code ?? r?.code}</span> · {timeFmt.format(new Date(n.createdAt))}
                     </div>
                     <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>

@@ -1,0 +1,145 @@
+"use server";
+
+import { randomBytes } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { z } from "zod";
+import { audit, db, getBooking } from "@/lib/data/repo";
+import { insertRow, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
+import { REPLY_TO_STATUS, SUPPLIER_REPLIES, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
+import { newShareToken } from "@/lib/domain/program";
+import type { Booking, User } from "@/lib/domain/types";
+import { can, canEditOps } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+const touch = () => revalidatePath("/", "layout");
+
+function guard(user: User, b?: Booking): string | null {
+  if (!b) return "Không tìm thấy booking";
+  if (!canEditOps(user)) return "Chỉ điều hành được làm việc này";
+  if (b.status === "CANCELLED") return "Booking đã huỷ";
+  if (b.opsStatus === "NOT_SENT") return "Sales chưa gửi booking cho điều hành";
+  if (b.opsStatus === "COMPLETED") return "Booking đã Điều xong — bấm \"Mở lại\" để sửa";
+  return null;
+}
+
+async function origin() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+/**
+ * Tạo yêu cầu đặt dịch vụ cho 1 nhà cung cấp (các dịch vụ còn mở của NCC đó trong booking).
+ * Trả về tin nhắn soạn sẵn + link xác nhận cho NCC; dịch vụ chuyển "Đã gửi yêu cầu".
+ */
+export async function createSupplierRequest(bookingId: string, supplierKey: string): Promise<{ error?: string; message?: string; link?: string; phone?: string; email?: string }> {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  const err = guard(user, b);
+  if (err) return { error: err };
+  const d = await db();
+  const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
+  if (!group || group.services.length === 0) return { error: "Không còn dịch vụ nào cần gửi cho nhà cung cấp này" };
+  const sup = group.supplierId ? d.suppliers.find((x) => x.id === group.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === group.supplierName.toLowerCase());
+  const token = newShareToken((n) => randomBytes(n));
+  const link = `${await origin()}/s/${token}`;
+  const travellers = d.travellers.filter((t) => t.bookingId === bookingId);
+  const message = supplierRequestMessage({ booking: b!, services: group.services, travellers, operator: { name: user.name, phone: user.whatsapp }, link });
+  const s = await sql();
+  await s.tx(async (q) => {
+    const rid = await insertRow(q, "supplier_request", { bookingId, supplierId: sup?.id, supplierName: group.supplierName, token, message, createdById: user.id });
+    for (const sv of group.services) {
+      await updateRow(q, "ops_service", sv.id, { status: "REQUESTED", requestedAt: new Date(), supplierRequestId: rid });
+    }
+    await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: `Gửi yêu cầu đặt ${group.services.length} dịch vụ cho ${group.supplierName}`, byId: user.id });
+  });
+  touch();
+  return { message, link, phone: sup?.phone, email: sup?.email };
+}
+
+/** Gán điều hành phụ trách booking */
+export async function setOpsOwner(bookingId: string, ownerId: string | null) {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b) return { error: "Không tìm thấy booking" };
+  if (!canEditOps(user)) return { error: "Bạn không có quyền" };
+  const d = await db();
+  if (ownerId && !d.users.some((u) => u.id === ownerId && u.active && can(u, "ops.edit"))) return { error: "Người này không phải điều hành" };
+  await updateRow((await sql()).query, "booking", bookingId, { opsOwnerId: ownerId });
+  await audit(user.id, "booking", bookingId, "ops_owner", { to: ownerId ? d.users.find((u) => u.id === ownerId)?.name : null });
+  touch();
+  return { ok: true };
+}
+
+/** Đánh dấu đã gửi xác nhận cuối cho khách (hoặc bỏ đánh dấu) */
+export async function setFinalConfirmation(bookingId: string, sent: boolean) {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b) return { error: "Không tìm thấy booking" };
+  if (!canEditOps(user) && !(user.role === "SALES" && b.salesId === user.id)) return { error: "Bạn không có quyền" };
+  await updateRow((await sql()).query, "booking", bookingId, { finalConfirmationAt: sent ? new Date() : null });
+  await audit(user.id, "booking", bookingId, "final_confirmation", { sent });
+  touch();
+  return { ok: true };
+}
+
+// ---------------- Link cho nhà cung cấp (không cần đăng nhập) ----------------
+
+const ReplySchema = z
+  .object({
+    token: z.string().regex(/^[a-zA-Z2-9]{24}$/),
+    serviceId: z.string().uuid(),
+    reply: z.enum(SUPPLIER_REPLIES),
+    bookingRef: z.string().trim().max(100).optional(),
+    holdUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+    note: z.string().trim().max(1000).optional(),
+    by: z.string().trim().max(120).optional(),
+  })
+  .refine((v) => v.reply !== "HOLD" || !!v.holdUntil, { message: "Vui lòng chọn ngày giữ chỗ đến", path: ["holdUntil"] });
+
+/** NCC trả lời 1 dịch vụ trong yêu cầu: xác nhận (kèm mã) / giữ chỗ đến ngày / chờ chỗ / từ chối */
+export async function supplierRespond(input: z.input<typeof ReplySchema>): Promise<{ ok?: boolean; error?: string }> {
+  const p = ReplySchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
+  const v = p.data;
+  const d = await db();
+  const req = d.supplierRequests.find((x) => x.token === v.token);
+  if (!req) return { error: "Link không còn hiệu lực. Vui lòng liên hệ EmoAsia Travel." };
+  const sv = d.services.find((x) => x.id === v.serviceId && x.supplierRequestId === req.id);
+  if (!sv) return { error: "Dịch vụ không thuộc yêu cầu này" };
+  const b = d.bookings.find((x) => x.id === req.bookingId);
+  if (!b || b.status === "CANCELLED" || sv.status === "CANCELLED") return { error: "Dịch vụ này đã huỷ — anh/chị không cần xác nhận nữa." };
+  if (b.opsStatus === "COMPLETED") return { error: "Đoàn đã chốt — vui lòng liên hệ điều hành nếu cần thay đổi." };
+  const status = REPLY_TO_STATUS[v.reply];
+  const s = await sql();
+  const label = { CONFIRM: "xác nhận", HOLD: `giữ chỗ đến ${v.holdUntil?.split("-").reverse().join("/")}`, WAITLIST: "báo chờ chỗ", DECLINE: "từ chối / hết chỗ" }[v.reply];
+  await s.tx(async (q) => {
+    await updateRow(q, "ops_service", sv.id, {
+      status,
+      bookingRef: v.reply === "CONFIRM" && v.bookingRef ? v.bookingRef : sv.bookingRef ?? null,
+      holdUntil: v.reply === "HOLD" ? v.holdUntil : null,
+      confirmedAt: v.reply === "CONFIRM" ? new Date() : null,
+      supplierNote: v.note || null,
+    });
+    await q("UPDATE app.supplier_request SET responded_at = now() WHERE id = $1", [req.id]);
+    await insertRow(q, "ops_log", {
+      bookingId: b.id, date: todayISO(),
+      content: `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${sv.description}${v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${v.note ? ` · “${v.note}”` : ""}`,
+    });
+    // Báo điều hành phụ trách; chưa phân công thì báo người gửi yêu cầu
+    const to = b.opsOwnerId ?? req.createdById;
+    if (to) await insertRow(q, "notification", { userId: to, kind: "SUPPLIER_REPLY", bookingId: b.id, requestId: b.requestId });
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Ghi nhận NCC đã mở link (lần đầu) */
+export async function markSupplierViewed(token: string) {
+  if (!/^[a-zA-Z2-9]{24}$/.test(token)) return;
+  await (await sql()).query("UPDATE app.supplier_request SET viewed_at = COALESCE(viewed_at, now()) WHERE token = $1", [token]);
+}

@@ -11,6 +11,7 @@ import { seedCatalog } from "./seed-catalog";
 import { seedQuotes } from "./seed-quotes";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
+import type { SupplierRequest } from "../domain/ops";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
@@ -42,6 +43,7 @@ export interface DB {
   quoteLines: QuoteLine[];
   contentBlocks: ContentBlock[];
   quoteBlocks: QuoteBlock[];
+  supplierRequests: SupplierRequest[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -116,7 +118,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -324,6 +326,18 @@ export function createSeed(today = todayISO()): DB {
     db.customers.push(c);
     r.customerId = c.id;
   });
+
+  // ---------- Điều hành phụ trách + trạng thái chờ NCC (O1) ----------
+  let k = 0;
+  for (const b of db.bookings) {
+    if (b.opsStatus === "NOT_SENT") continue;
+    b.opsOwnerId = "u_om";
+    for (const sv of db.services.filter((x) => x.bookingId === b.id && x.status === "PENDING")) {
+      k++;
+      if (k % 3 === 1) Object.assign(sv, { status: "REQUESTED", requestedAt: `${addDays(today, -2)}T02:00:00.000Z` });
+      else if (k % 3 === 2) Object.assign(sv, { status: "ON_HOLD", holdUntil: addDays(today, 1), requestedAt: `${addDays(today, -3)}T02:00:00.000Z` });
+    }
+  }
 
   // ---------- Danh mục & giá (hư cấu) ----------
   Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));

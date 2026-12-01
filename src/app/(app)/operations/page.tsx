@@ -34,12 +34,15 @@ export default async function OperationsPage() {
       cost: f.cost,
       supplierDue: f.supplierDue,
       phase: f.ended ? "ENDED" : b.startDate <= today ? "RUNNING" : "UPCOMING",
+      ownerId: b.opsOwnerId ?? "none",
+      ownerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
     }));
+  const owners = d.users.filter((u) => u.active && (u.role === "OPERATOR" || u.role === "ADMIN" || u.role === "MANAGER")).map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name} (tôi)` : u.name }));
   return (
     <>
       <PageHeader title="Phiếu điều tour" />
       <PageBody>
-        <OpsTable rows={rows} />
+        <OpsTable rows={rows} owners={owners} />
       </PageBody>
     </>
   );
