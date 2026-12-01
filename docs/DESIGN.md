@@ -448,7 +448,7 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 Ghi chú D1:
 - Chọn giá: lọc theo ngày + loại ngày + số khách, rồi lấy dòng cụ thể nhất (Tết > Cao điểm > Thường; có phân biệt ngày; có khoảng khách; bắt đầu muộn hơn).
 - Cuối tuần: phòng/đêm tính đêm thứ Sáu & thứ Bảy; đơn vị khác tính thứ Bảy & Chủ nhật.
-- Quyền: Sales Manager sửa sản phẩm & giá; điều hành và quản trị sửa nhà cung cấp; mọi vai trò trừ Marketing xem được.
+- Quyền: Sales Manager (phụ trách) và Admin (dự phòng) sửa sản phẩm & giá; Quản lý chỉ xem (cả sản phẩm, giá và nhà cung cấp); điều hành, Sales Manager và Admin sửa nhà cung cấp; mọi vai trò trừ Marketing xem được. Mọi lần sửa giá ghi lịch sử kèm tên người sửa.
 - Bảng `supplier`, `product`, `product_price` (migration 0007); `ops_service.supplier_id/product_id` có khoá ngoại.
 
 Ghi chú C:

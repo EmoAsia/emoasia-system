@@ -23,7 +23,7 @@ const MATRIX: Record<Role, Permission[]> = {
   ADMIN: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
-    "settings.manage",
+    "settings.manage", "catalog.manage",
   ],
   MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
@@ -105,7 +105,7 @@ export function canManageTemplates(user: User): boolean {
   return can(user, "settings.manage") || user.role === "SALES_MANAGER";
 }
 
-/** Danh mục & giá: Sales Manager sửa sản phẩm/giá (D14); điều hành cùng sửa nhà cung cấp; ai làm việc với tour đều xem được */
+/** Danh mục & giá: Sales Manager (phụ trách) và Admin (dự phòng) sửa sản phẩm/giá; Quản lý chỉ xem; điều hành cùng sửa nhà cung cấp */
 export function canViewCatalog(user: User): boolean {
   return user.active && user.role !== "MARKETING";
 }
@@ -113,5 +113,5 @@ export function canManageCatalog(user: User): boolean {
   return can(user, "catalog.manage");
 }
 export function canEditSuppliers(user: User): boolean {
-  return can(user, "catalog.manage") || can(user, "ops.edit");
+  return can(user, "catalog.manage") || (user.active && user.role === "OPERATOR");
 }

@@ -53,7 +53,7 @@ export default async function CatalogPage() {
       />
       <PageBody>
         <p className="text-sm text-muted-foreground">
-          Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn là người quản lý danh mục." : "Chỉ Sales Manager được sửa sản phẩm và giá."}
+          Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Sales Manager hoặc Admin được sửa sản phẩm và giá."}
         </p>
         <Tabs defaultValue="products">
           <TabsList>
