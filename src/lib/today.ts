@@ -2,6 +2,7 @@ import { diffDays } from "./domain/dates";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, User } from "./domain/types";
+import type { Quote } from "./domain/quote";
 import { can, canSeeBooking, canSeeRequest } from "./rbac";
 
 /**
@@ -9,6 +10,7 @@ import { can, canSeeBooking, canSeeRequest } from "./rbac";
  * Hàm thuần (không đọc DB) để test được.
  */
 export type TaskKind =
+  | "confirmed"
   | "new_lead"
   | "follow_up"
   | "payment"
@@ -20,6 +22,7 @@ export type TaskKind =
   | "review";
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
+  confirmed: "Khách xác nhận",
   new_lead: "Request mới",
   follow_up: "Follow-up",
   payment: "Thu tiền",
@@ -50,13 +53,15 @@ export interface TodayInput {
   bookings: Booking[];
   finance: Map<string, BookingFinance>;
   paymentDues: PaymentDue[];
+  /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
+  quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName">[];
 }
 
 const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
 const tripHref = (b: Booking) => (b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`);
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -64,6 +69,18 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
+
+  // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
+  for (const q of quotes) {
+    if (!q.customerConfirmedAt || q.status !== "SENT") continue;
+    const r = requests.find((x) => x.id === q.requestId);
+    if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
+    if (isSales ? r.salesId !== user.id : !mgr) continue;
+    tasks.push({
+      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: `/quotes/${q.id}`,
+      title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
+    });
+  }
 
   // 1. Request mới: sales → của mình chưa liên hệ; quản lý/marketing → chưa chia sales
   for (const r of requests) {

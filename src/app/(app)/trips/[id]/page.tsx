@@ -33,6 +33,9 @@ import {
 } from "../../bookings/[id]/booking-actions";
 import { AddDocumentForm, AddFollowUpForm, ConvertDialog, EditRequestDialog, StatusDialog } from "../../requests/[id]/request-actions";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
+import { quoteForBooking } from "@/lib/quote-booking";
+import { CostComparisonCard } from "@/components/cost-comparison";
+import { compareCosts } from "@/lib/domain/quote-ops";
 import { NewQuoteButton } from "./new-quote-button";
 import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, type ActivityKind } from "./trip-client";
 
@@ -89,6 +92,10 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   const editReq = canEditRequest(user, r);
   const quotes = d.quotes.filter((x) => x.requestId === r.id);
   const showQuotes = canViewQuotes(user, r, b);
+  // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
+  const sentQuotes = quotes.filter((x) => x.status === "SENT").sort((a, c) => c.revision - a.revision);
+  const latestSent = sentQuotes.find((x) => x.customerConfirmedAt) ?? sentQuotes[0];
+  const acceptedQuote = b?.acceptedQuoteId ? quotes.find((x) => x.id === b.acceptedQuoteId) : undefined;
   const canQuote = canEditQuotes(user, r);
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
@@ -177,7 +184,14 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
                 {(stage === "LEAD" || stage === "QUOTE") && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><a href="#follow-up"><PhoneCall /> {step.label}</a></Button>}
-                {step.kind === "convert" && editReq && user.role !== "MARKETING" && <ConvertDialog r={r} sales={salesList.filter((s) => s.id !== r.salesId)} today={today} />}
+                {step.kind === "convert" && editReq && user.role !== "MARKETING" && (
+                  <ConvertDialog
+                    r={r}
+                    sales={salesList.filter((s) => s.id !== r.salesId)}
+                    today={today}
+                    fromQuote={latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
+                  />
+                )}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
                 {step.kind === "payment" && b && payOk && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} />}
@@ -351,6 +365,13 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                     ]} />
                   </CardContent>
                 </Card>
+                {acceptedQuote && showProfit && (
+                  <CostComparisonCard
+                    c={compareCosts(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), d.services.filter((x) => x.bookingId === b.id))}
+                    revision={acceptedQuote.revision}
+                    quoteId={acceptedQuote.id}
+                  />
+                )}
               </TabsContent>
             )}
 
@@ -383,7 +404,11 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                                 <Link href={`/quotes/${x.id}`} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
                                 {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
                               </TableCell>
-                              <TableCell><ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[x.status]}</ToneBadge></TableCell>
+                              <TableCell>
+                                <ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[x.status]}</ToneBadge>
+                                {x.customerConfirmedAt && <ToneBadge t="green" className="ml-1">Khách xác nhận</ToneBadge>}
+                                {!!x.viewCount && !x.customerConfirmedAt && <span className="ml-1 text-xs text-muted-foreground">👀 {x.viewCount}</span>}
+                              </TableCell>
                               <TableCell className="text-sm">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.adults + x.children} khách</TableCell>
                               <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}</div></> : "—"}</TableCell>
                               <TableCell className="pr-6 text-right text-xs text-muted-foreground">{timeFmt.format(new Date(x.sentAt ?? x.updatedAt))}{x.sentAt && <div>đã gửi</div>}</TableCell>
@@ -476,8 +501,9 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "request.quote.delete": return <>Xoá bản nháp RV{String(dt.revision)}</>;
     case "request.quote.share": return <>Tạo link chương trình RV{String(dt.revision)} cho khách</>;
     case "request.quote.unshare": return <>Tắt link chương trình RV{String(dt.revision)}</>;
+    case "request.quote.confirmed": return <>✅ Khách <b>{String(dt.name ?? "")}</b> xác nhận chương trình RV{String(dt.revision)}{dt.note ? <>: “{String(dt.note)}”</> : null}</>;
     case "request.quote.viewed": return <>👀 Khách mở chương trình <b>RV{String(dt.revision)}</b> lần đầu</>;
-    case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b></>;
+    case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)} (tự tạo dòng Phiếu điều tour)</> : null}</>;
     case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
     case "booking.update": {
       const keys = Object.keys(dt);
