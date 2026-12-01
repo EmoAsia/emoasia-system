@@ -34,6 +34,13 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
   const mentionables = d.users.filter((u) => canSeeTrip(u, req, b));
+  const catalog = {
+    products: d.products,
+    prices: d.productPrices,
+    suppliers: d.suppliers.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name })),
+    pax: b.adults + b.children,
+    defaultDate: b.startDate,
+  };
   const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
@@ -151,7 +158,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <CardHeader>
                 <CardTitle>{SERVICE_CATEGORY_LABEL[cat]}</CardTitle>
                 {cat === "FLIGHT" && <CardDescription>Nhập giá vốn vé — được tính vào chi phí booking</CardDescription>}
-                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} /></CardAction>}
+                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} /></CardAction>}
               </CardHeader>
               <CardContent className="px-0">
                 {rows.length === 0 ? (
@@ -194,7 +201,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} />}
-                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} />}
+                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
                           </TableRow>

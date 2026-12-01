@@ -6,6 +6,8 @@ import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
 import type { MessageLog, MessageTemplate } from "../domain/message";
+import type { Product, ProductPrice, Supplier } from "../domain/catalog";
+import { seedCatalog } from "./seed-catalog";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
@@ -29,6 +31,9 @@ export interface DB {
   paymentDues: PaymentDue[];
   messageTemplates: MessageTemplate[];
   messageLogs: MessageLog[];
+  suppliers: Supplier[];
+  products: Product[];
+  productPrices: ProductPrice[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -103,7 +108,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -311,6 +316,9 @@ export function createSeed(today = todayISO()): DB {
     db.customers.push(c);
     r.customerId = c.id;
   });
+
+  // ---------- Danh mục & giá (hư cấu) ----------
+  Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {
