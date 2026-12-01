@@ -29,6 +29,7 @@ export async function seedHr(s: Sql) {
         insuranceBase: probation ? null : 5_000_000,
         dependents: i % 3 === 1 ? 1 : 0,
         annualLeaveDays: 12,
+        kpiEligible: u.role === "SALES" || u.role === "SALES_MANAGER",
         active: true,
       });
       if (i % 2 === 1) {

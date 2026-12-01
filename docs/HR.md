@@ -9,7 +9,7 @@ Thay cho: Google Form **Leave System** (đơn nghỉ) và folder **Payslips** (m
 
 | Thành phần | Vị trí |
 | --- | --- |
-| Migration | `db/0100_hr.sql` (số 0100 để luôn chạy sau mọi migration của develop) |
+| Migration | `db/0100_hr.sql`, `db/0101_hr_kpi.sql` (số 01xx để luôn chạy sau mọi migration của develop) |
 | Domain (hàm thuần, có test) | `src/lib/hr/domain.ts`, `tests/hr.test.ts` |
 | Quyền | `src/lib/hr/access.ts` (không sửa bảng quyền chung `rbac.ts`) |
 | Đọc / ghi DB, dữ liệu demo | `src/lib/hr/repo.ts`, `src/lib/hr/seed.ts` |
@@ -41,7 +41,7 @@ Thay cho: Google Form **Leave System** (đơn nghỉ) và folder **Payslips** (m
 - **Tạo bảng lương** lấy sẵn:
   - ngày nghỉ trừ lương, phép năm đã dùng trong tháng và số phép còn lại;
   - hoa hồng của tour kết thúc trong tháng (chính + hỗ trợ), theo trang Hoa hồng & KPI;
-  - thưởng KPI (sales).
+  - thưởng KPI: chỉ cho nhân viên bật **"Được thưởng KPI"** trong hồ sơ (có gắn tài khoản). Doanh thu KPI = land tour VN + quốc tế (không tính vé máy bay) của booking chốt trong tháng mà người đó là sales chính; sales hỗ trợ chỉ chia hoa hồng, không chia doanh thu KPI. Thưởng vào lương chính của tháng chốt booking.
 
   Nếu số liệu thay đổi khi bảng lương còn là nháp, xoá nháp rồi tạo lại.
 

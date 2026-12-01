@@ -139,6 +139,7 @@ const EmployeeSchema = z.object({
   annualLeaveDays: num,
   bankAccount: opt,
   note: opt,
+  kpiEligible: z.string().optional(),
   active: z.string().optional(),
 });
 
@@ -150,7 +151,7 @@ export async function saveEmployee(employeeId: string | null, _: FormState, form
   const v = parsed.data;
   const { employees } = await hrData();
   if (v.userId && employees.some((e) => e.userId === v.userId && e.id !== employeeId)) return { fieldErrors: { userId: "Tài khoản này đã gắn với hồ sơ khác" } };
-  const data = { ...v, active: !!v.active };
+  const data = { ...v, kpiEligible: !!v.kpiEligible, active: !!v.active };
   const q = (await sql()).query;
   if (employeeId) {
     // null để xoá giá trị cũ khi bỏ trống
@@ -195,12 +196,12 @@ export async function createPayroll(month: string) {
       let commission = 0;
       let kpiBonus = 0;
       if (e.userId) {
-        const u = d.users.find((x) => x.id === e.userId);
         commission = Math.round(
           views.filter((v) => v.booking.salesId === e.userId).reduce((t, v) => t + v.commission.main.amount, 0) +
             views.filter((v) => v.booking.supportSalesId === e.userId).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0),
         );
-        if (u?.role === "SALES") kpiBonus = kpiTier(kpiRevenue(d.bookings, u.id, month), d.kpiTiers).bonus;
+        // Thưởng KPI: doanh thu booking chốt trong tháng (mình là sales chính), trả vào lương chính tháng đó
+        if (e.kpiEligible) kpiBonus = kpiTier(kpiRevenue(d.bookings, e.userId, month), d.kpiTiers).bonus;
       }
       const calc = computePayslip({ baseSalary: e.baseSalary, salaryRate: e.salaryRate, normDays: norm, unpaidDays: unpaid, insuranceBase: e.insuranceBase, commission, kpiBonus });
       await hrInsert(q, "hr_payslip", {

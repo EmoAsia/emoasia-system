@@ -37,6 +37,8 @@ export interface Employee {
   insuranceBase?: number;
   dependents: number;
   annualLeaveDays: number;
+  /** Được thưởng KPI doanh thu (theo booking mình là sales chính) */
+  kpiEligible: boolean;
   bankAccount?: string;
   note?: string;
   active: boolean;

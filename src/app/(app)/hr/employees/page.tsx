@@ -60,6 +60,11 @@ export default async function EmployeesPage() {
                             Thử việc
                           </ToneBadge>
                         )}
+                        {e.kpiEligible && (
+                          <ToneBadge t="violet" className="ml-1">
+                            KPI
+                          </ToneBadge>
+                        )}
                         {!e.active && (
                           <ToneBadge t="gray" className="ml-1">
                             Đã nghỉ

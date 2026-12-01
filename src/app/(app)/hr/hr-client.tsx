@@ -252,6 +252,10 @@ export function EmployeeDialog({ employee, users }: { employee?: Employee; users
             <Textarea id="hr-note" name="note" rows={2} defaultValue={e?.note} />
           </Field>
           <label className="col-span-full flex items-center gap-2 text-sm">
+            <input type="checkbox" name="kpiEligible" defaultChecked={e?.kpiEligible ?? false} /> Được thưởng KPI doanh thu
+            <span className="text-xs text-muted-foreground">(theo booking chốt trong tháng mà nhân viên là sales chính, cần gắn tài khoản)</span>
+          </label>
+          <label className="col-span-full flex items-center gap-2 text-sm">
             <input type="checkbox" name="active" defaultChecked={e?.active ?? true} /> Đang làm việc
           </label>
         </>
