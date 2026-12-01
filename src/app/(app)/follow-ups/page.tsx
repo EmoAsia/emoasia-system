@@ -10,6 +10,8 @@ import { requireUser } from "@/lib/session";
 import { AddFollowUpForm } from "../requests/[id]/request-actions";
 
 export const metadata = { title: "Follow-up hôm nay" };
+/** Danh sách "chưa đặt lịch" chỉ hiện các request mới nhất — đủ dùng, không làm nặng trang khi dữ liệu lớn */
+const UNSCHEDULED_LIMIT = 50;
 
 export default async function FollowUpsPage() {
   const user = await requireUser();
@@ -72,13 +74,18 @@ export default async function FollowUpsPage() {
             </CardHeader>
             <CardContent>
               <ul className="divide-y text-sm">
-                {unscheduled.map((r) => (
+                {[...unscheduled].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, UNSCHEDULED_LIMIT).map((r) => (
                   <li key={r.id} className="flex items-center justify-between py-2">
                     <Link href={`/trips/${r.id}`} className="hover:underline">{r.customerName} <span className="font-mono text-xs text-muted-foreground">{r.code}</span></Link>
                     <RequestStatusBadge s={r.status} />
                   </li>
                 ))}
               </ul>
+              {unscheduled.length > UNSCHEDULED_LIMIT && (
+                <p className="pt-2 text-xs text-muted-foreground">
+                  Hiện {UNSCHEDULED_LIMIT} request mới nhất / {unscheduled.length}. Xem đủ tại <Link href="/requests" className="underline">Requests</Link> (lọc theo trạng thái).
+                </p>
+              )}
             </CardContent>
           </Card>
         )}

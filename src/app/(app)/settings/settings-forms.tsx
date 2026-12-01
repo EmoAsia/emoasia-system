@@ -44,6 +44,7 @@ export function UserDialog({ u }: { u?: User }) {
             <Field label="Cặp — chính (%)" htmlFor="ratePairMain"><Input id="ratePairMain" name="ratePairMain" inputMode="decimal" defaultValue={((u?.ratePairMain ?? 0.05) * 100).toString()} /></Field>
             <Field label="Cặp — phụ (%)" htmlFor="ratePairSub"><Input id="ratePairSub" name="ratePairSub" inputMode="decimal" defaultValue={((u?.ratePairSub ?? 0.03) * 100).toString()} /></Field>
           </div>
+          <Field label="WhatsApp (hiện trên chương trình gửi khách)" htmlFor="whatsapp"><Input id="whatsapp" name="whatsapp" defaultValue={u?.whatsapp} placeholder="+84 9xx xxx xxx" /></Field>
           <Field label="KPI doanh thu / tháng" htmlFor="kpiTarget"><Input id="kpiTarget" name="kpiTarget" inputMode="numeric" defaultValue={u?.kpiTarget ?? 120000000} /></Field>
           <Field label="Cách đăng nhập" error={e.google}>
             <div className="flex flex-wrap gap-4 pt-2 text-sm">
@@ -63,6 +64,15 @@ export function SettingsForm({ s }: { s: Settings }) {
     <InlineActionForm action={saveSettings} submitLabel="Lưu thông số" className="max-w-3xl sm:grid-cols-2">
       {(e) => (
         <>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureQuotes" className="mt-1" defaultChecked={s.features?.quotes === true} />
+            <span>
+              <b>Báo giá & chương trình trong app</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Tắt: ẩn soạn báo giá, link chương trình cho khách, khách xác nhận online — sales dùng link Google Docs/Sheets ở tab Tài liệu. Dữ liệu báo giá cũ (nếu có) vẫn giữ.
+              </span>
+            </span>
+          </label>
           <Field label="Tỉ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
           <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" hint="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />
@@ -70,6 +80,11 @@ export function SettingsForm({ s }: { s: Settings }) {
           <Field label="Margin tối thiểu B2C (%)" htmlFor="minMarginB2C"><Input id="minMarginB2C" name="minMarginB2C" inputMode="decimal" defaultValue={s.minMarginB2C} /></Field>
           <Field label="Margin tối thiểu đoàn ≥ 10 khách (%)" htmlFor="minMarginGroup10"><Input id="minMarginGroup10" name="minMarginGroup10" inputMode="decimal" defaultValue={s.minMarginGroup10} /></Field>
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20"><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
+          <Field label="% cọc gợi ý (trên land tour)" htmlFor="depositPercent"><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
+          <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" hint="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
+          <Field label="WhatsApp công ty" htmlFor="companyWhatsapp" hint="Nút “Chat on WhatsApp” trên chương trình (sales chưa có số riêng)"><Input id="companyWhatsapp" name="companyWhatsapp" defaultValue={s.companyWhatsapp} placeholder="+84 …" /></Field>
+          <Field label="Email công ty" htmlFor="companyEmail"><Input id="companyEmail" name="companyEmail" defaultValue={s.companyEmail} /></Field>
+          <Field label="Website" htmlFor="companyWebsite"><Input id="companyWebsite" name="companyWebsite" defaultValue={s.companyWebsite} /></Field>
           <div />
           <Field label="Nguồn request (mỗi dòng 1 nguồn)" htmlFor="requestSources"><Textarea id="requestSources" name="requestSources" rows={6} defaultValue={s.requestSources.join("\n")} /></Field>
           <Field label="Phương thức thanh toán (mỗi dòng 1 loại)" htmlFor="paymentMethods"><Textarea id="paymentMethods" name="paymentMethods" rows={6} defaultValue={s.paymentMethods.join("\n")} /></Field>

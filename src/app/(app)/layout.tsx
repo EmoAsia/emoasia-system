@@ -8,7 +8,7 @@ import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { can, canManageTemplates, canViewRequests } from "@/lib/rbac";
+import { can, canManageTemplates, canViewCatalog, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 async function navFor(user: User): Promise<NavGroup[]> {
@@ -33,12 +33,15 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "ops.view") && user.role !== "SALES") {
     ops.items.push({ href: "/operations", label: "Phiếu điều tour", icon: "ops" });
   }
+  if (can(user, "ops.view") && user.role !== "SALES") ops.items.unshift({ href: "/operations/board", label: "Điều hành hôm nay", icon: "today" });
   if (can(user, "ops.view")) ops.items.push({ href: "/operations/calendar", label: "Lịch tour", icon: "calendar" });
+  if (can(user, "ops.view") && user.role !== "SALES") ops.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "users" });
+  if (can(user, "ops.edit")) ops.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "wallet" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
   if (can(user, "commission.view_all") || user.role === "SALES")
     mgmt.items.push({ href: "/reports/commission", label: "Hoa hồng & KPI", icon: "percent" });
-  if (can(user, "catalog.manage")) mgmt.items.push({ href: "/catalog", label: "Danh mục & giá", icon: "package", soon: true });
+  if (canViewCatalog(user)) mgmt.items.push({ href: "/catalog", label: "Danh mục & giá", icon: "package" });
   if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
   if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
   if (can(user, "settings.manage")) mgmt.items.push({ href: "/settings", label: "Cài đặt", icon: "settings" });

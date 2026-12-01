@@ -14,10 +14,14 @@ export default async function CustomersPage() {
   const d = await db();
   const today = todayISO();
   const rows: CustomerRow[] = [];
+  // Chỉ mục: khách → request, id → booking (tránh lặp lồng nhau khi dữ liệu lớn)
+  const tripsOf = new Map<string, typeof d.requests>();
+  for (const r of d.requests) if (r.customerId) tripsOf.set(r.customerId, [...(tripsOf.get(r.customerId) ?? []), r]);
+  const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   for (const c of d.customers) {
-    const trips = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r));
+    const trips = (tripsOf.get(c.id) ?? []).filter((r) => canSeeRequest(user, r));
     if (trips.length === 0) continue; // chỉ thấy khách của các chuyến mình được xem
-    const bookings = trips.map((r) => d.bookings.find((b) => b.id === r.bookingId)).filter((b) => b && b.status !== "CANCELLED" && canSeeBooking(user, b));
+    const bookings = trips.map((r) => (r.bookingId ? bookingById.get(r.bookingId) : undefined)).filter((b) => b && b.status !== "CANCELLED" && canSeeBooking(user, b));
     const revenue = bookings.reduce((t, b) => t + computeView(d, b!, today).finance.price, 0);
     const last = [...trips].sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1))[0];
     rows.push({

@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
+import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -9,7 +11,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { suggestSchedule } from "@/lib/domain/schedule";
 import { canCompleteOps } from "@/lib/domain/finance";
 import {
-  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User,
+  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User, VAT_OPTIONS,
 } from "@/lib/domain/types";
 import {
   canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canRecordPayment, canSeeBooking,
@@ -82,6 +84,17 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     Object.entries(v).filter(([k, val]) => (b as unknown as Record<string, unknown>)[k] !== val).map(([k, val]) => [k, [(b as unknown as Record<string, unknown>)[k] ?? null, val ?? null]]),
   );
   await audit(user.id, "booking", b.id, "update", changed);
+  // Đã gửi điều hành: báo người phụ trách (hoặc mọi điều hành nếu chưa phân công) phần thay đổi ảnh hưởng điều tour
+  if (b.opsStatus !== "NOT_SENT") {
+    const diff = describeBookingChanges(b as unknown as Record<string, unknown>, v as unknown as Record<string, unknown>);
+    if (diff.length) {
+      const text = `${user.name} sửa booking: ${diff.join(" · ")}`;
+      const to = b.opsOwnerId ? [b.opsOwnerId] : (await db()).users.filter((u) => u.active && u.role === "OPERATOR").map((u) => u.id);
+      const query = await q();
+      await insertRow(query, "ops_log", { bookingId: b.id, date: todayISO(), content: text, byId: user.id });
+      for (const uid of to.filter((x) => x !== user.id)) await insertRow(query, "notification", { userId: uid, actorId: user.id, kind: "BOOKING_CHANGED", bookingId: b.id, requestId: b.requestId, text });
+    }
+  }
   touch(b.id);
   return { ok: true };
 }
@@ -173,8 +186,12 @@ const ServiceSchema = z.object({
   contactInfo: opt,
   unitPrice: money,
   quantity: z.coerce.number().min(0),
-  vat: opt,
+  vat: z.union([z.literal(""), z.enum(VAT_OPTIONS)]).optional().transform((v) => (v ? v : undefined)),
   note: opt,
+  productId: z.string().trim().optional().transform((v) => v || null),
+  supplierId: z.string().trim().optional().transform((v) => v || null),
+  holdUntil: optDate,
+  depositDue: optDate,
 });
 
 function opsGuard(user: User, b?: Booking): string | null {
@@ -191,13 +208,26 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (err) return { error: err };
   const parsed = ServiceSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const cat = await db();
+  if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
+  if (parsed.data.supplierId && !cat.suppliers.some((x) => x.id === parsed.data.supplierId)) parsed.data.supplierId = null;
   const query = await q();
   if (serviceId) {
     const exists = (await db()).services.some((x) => x.id === serviceId && x.bookingId === bookingId);
     if (!exists) return { error: "Không tìm thấy dịch vụ" };
-    await updateRow(query, "ops_service", serviceId, nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note"]));
+    const old = (await db()).services.find((x) => x.id === serviceId)!;
+    await updateRow(query, "ops_service", serviceId, {
+      ...nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note", "holdUntil", "depositDue"]),
+      ...(parsed.data.status === "BOOKED" && old.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
+      ...(parsed.data.status === "REQUESTED" && !old.requestedAt ? { requestedAt: new Date() } : {}),
+    });
   } else {
-    await insertRow(query, "ops_service", { bookingId, ...parsed.data });
+    await insertRow(query, "ops_service", { bookingId, ...parsed.data, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
+    // Dịch vụ chi tiết đầu tiên thay cho dòng tổng chi phí import (tránh tính chi phí 2 lần)
+    if (form.get("replaceImportCost") === "on") {
+      const removed = await query<{ id: string }>("DELETE FROM app.ops_service WHERE booking_id = $1 AND description = $2 RETURNING id", [bookingId, IMPORT_COST_DESCRIPTION]);
+      if (removed.length) await audit(user.id, "ops_service", bookingId, "replace_import_cost", { removed: removed.length });
+    }
   }
   await audit(user.id, "ops_service", bookingId, serviceId ? "update" : "create", { description: parsed.data.description, amount: parsed.data.unitPrice * parsed.data.quantity });
   touch(bookingId);
@@ -216,9 +246,9 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   const { user, b } = await load(bookingId);
   if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
   if (!(await db()).services.some((s) => s.id === serviceId && s.bookingId === bookingId)) return { error: "Không tìm thấy dịch vụ" };
-  const parsed = z.object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt }).safeParse(Object.fromEntries(form));
+  const parsed = z.object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt, method: opt }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data });
+  await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data, createdById: user.id });
   await audit(user.id, "supplier_payment", bookingId, "create", parsed.data);
   touch(bookingId);
   return { ok: true };
@@ -232,6 +262,7 @@ const TravellerSchema = z.object({
   nationality: opt,
   passportExpiry: opt,
   note: opt,
+  room: opt,
 });
 
 export async function addTraveller(bookingId: string, _: FormState, form: FormData): Promise<FormState> {

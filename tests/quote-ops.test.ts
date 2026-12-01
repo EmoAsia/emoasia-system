@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import type { Product, Supplier } from "@/lib/domain/catalog";
+import { bookingPricesFromQuote, type QuoteLine } from "@/lib/domain/quote";
+import { compareCosts, opsServicesFromQuote } from "@/lib/domain/quote-ops";
+import type { OpsService } from "@/lib/domain/types";
+
+const L = (p: Partial<QuoteLine>): QuoteLine => ({ id: "l", sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
+const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
+
+describe("báo giá → booking", () => {
+  it("chia giá bán theo nhóm, tổng = giá/khách × số khách", () => {
+    const lines = [L({ unitCost: 3_200_000 }), L({ category: "HOTEL", unit: "ROOM_NIGHT", unitCost: 1_350_000, quantity: 2, times: 3 }), L({ category: "FLIGHT", unit: "PAX", unitCost: 2_000_000, quantity: 4 })];
+    const p = bookingPricesFromQuote(q, lines);
+    expect(p.total).toBe(22_320_000);
+    expect(p.airfare).toBe(8_696_000); // 8tr / 0,92 làm tròn nghìn
+    expect(p.landTourIntl).toBe(0);
+    expect(p.landTourVN + p.landTourIntl + p.airfare).toBe(p.total);
+  });
+  it("sinh dòng Phiếu điều tour: ngày theo ngày đến, đêm khách sạn, NCC từ danh mục", () => {
+    const products = new Map<string, Product>([["p1", { id: "p1", category: "CRUISE", name: "Cruise", unit: "ROOM_NIGHT", supplierId: "s1", active: true }]]);
+    const suppliers = new Map<string, Supplier>([["s1", { id: "s1", name: "Du thuyền Ngọc Trai", active: true }]]);
+    const s = opsServicesFromQuote(
+      [L({ id: "a", dayNo: 3, productId: "p1", category: "CRUISE", unit: "ROOM_NIGHT", name: "Cruise cabin", unitCost: 3_900_000, quantity: 2, times: 1 }), L({ id: "b", dayNo: null, category: "EVISA", unit: "PAX", name: "eVisa", unitCost: 650_000, quantity: 4 })],
+      "2027-03-10", products, suppliers,
+    );
+    expect(s[0]).toMatchObject({ category: "HOTEL", date: "2027-03-12", checkOut: "2027-03-13", supplierName: "Du thuyền Ngọc Trai", supplierId: "s1", unitPrice: 3_900_000, quantity: 2, status: "PENDING", quoteLineId: "a" });
+    expect(s[1]).toMatchObject({ category: "OTHER", date: "2027-03-10", quantity: 4, quoteLineId: "b" });
+  });
+  it("so vốn báo giá ↔ vốn thực", () => {
+    const lines = [L({ id: "a", name: "Xe", unitCost: 1_000_000 }), L({ id: "b", name: "KS", unitCost: 2_000_000 })];
+    const svc = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "bk", category: "OTHER", description: "d", status: "BOOKED", unitPrice: 0, quantity: 1, ...p }) as OpsService;
+    const c = compareCosts(lines, [svc({ id: "1", quoteLineId: "a", unitPrice: 1_100_000 }), svc({ id: "2", quoteLineId: "b", unitPrice: 2_000_000, status: "CANCELLED" }), svc({ id: "3", description: "Phụ thu", unitPrice: 300_000 })]);
+    expect(c.quoted).toBe(3_000_000);
+    expect(c.actual).toBe(1_400_000);
+    expect(c.rows.map((r) => r.actual)).toEqual([1_100_000, 0]);
+    expect(c.extra).toEqual([{ id: "3", description: "Phụ thu", actual: 300_000 }]);
+    expect(c.diffPct!.toFixed(1)).toBe("-53.3");
+  });
+});

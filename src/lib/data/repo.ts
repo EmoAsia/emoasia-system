@@ -7,6 +7,11 @@ import type {
   Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
 } from "../domain/types";
 import type { MessageLog, MessageTemplate } from "../domain/message";
+import type { Product, ProductPrice, Supplier } from "../domain/catalog";
+import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
+import type { ContentBlock, QuoteBlock } from "../domain/program";
+import type { SupplierRequest } from "../domain/ops";
+import type { Assignment, Resource } from "../domain/resources";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
 import { sql } from "./sql";
@@ -29,21 +34,21 @@ export const db = cache(async (): Promise<DB> => {
   const loadUsers = async () =>
     (
       await s.query(
-        `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, login_methods,
+        `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, whatsapp, login_methods,
                 active, must_change_password, (password_hash IS NOT NULL) AS has_password, to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_login_at
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
       all<FollowUp>("follow_up", "ORDER BY date, created_at"),
       all<DocumentLink>("document_link", "ORDER BY created_at"),
-      all<Booking>("booking", "ORDER BY start_date"),
+      s.query(`SELECT *, to_char(final_confirmation_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS final_confirmation_at FROM app.booking ORDER BY start_date`).then((r) => r.map((x) => fromRow<Booking>(x))),
       all<Payment>("payment", "ORDER BY date"),
       all<Traveller>("traveller"),
-      all<OpsService>("ops_service", "ORDER BY date NULLS LAST"),
+      s.query(`SELECT *, to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS requested_at, to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS confirmed_at FROM app.ops_service ORDER BY date NULLS LAST`).then((r) => r.map((x) => fromRow<OpsService>(x))),
       all<SupplierPayment>("supplier_payment"),
       all<OpsLog>("ops_log", "ORDER BY date, created_at"),
       all<KpiTier>("kpi_tier", "ORDER BY min_revenue"),
@@ -53,9 +58,20 @@ export const db = cache(async (): Promise<DB> => {
       all<PaymentDue>("payment_due", "ORDER BY due_date"),
       all<MessageTemplate>("message_template", "ORDER BY sort, name"),
       s.query(`SELECT id, request_id, booking_id, user_id, template_id, channel, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.message_log ORDER BY created_at`).then((r) => r.map((x) => fromRow<MessageLog>(x))),
+      all<Supplier>("supplier", "ORDER BY name"),
+      all<Product>("product", "ORDER BY category, region, name"),
+      all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
+      s.query(`SELECT *, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at, to_char(first_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS first_viewed_at, to_char(last_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_viewed_at, to_char(customer_confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS customer_confirmed_at FROM app.quote ORDER BY request_id, revision`).then((r) => r.map((x) => fromRow<Quote>(x))),
+      all<QuoteDay>("quote_day", "ORDER BY quote_id, day_no"),
+      all<QuoteLine>("quote_line", "ORDER BY quote_id, day_no NULLS LAST, sort"),
+      all<ContentBlock>("content_block", "ORDER BY kind, sort, title"),
+      all<QuoteBlock>("quote_block", "ORDER BY quote_id, kind, sort"),
+      s.query(`SELECT id, booking_id, supplier_id, supplier_name, token, channel, message, created_by_id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS viewed_at, to_char(responded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS responded_at FROM app.supplier_request ORDER BY created_at`).then((r) => r.map((x) => fromRow<SupplierRequest>(x))),
+      all<Resource>("resource", "ORDER BY kind, name"),
+      all<Assignment>("resource_assignment", "ORDER BY date_from"),
     ]);
   return {
-    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs,
+    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });

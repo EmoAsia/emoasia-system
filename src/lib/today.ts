@@ -1,31 +1,49 @@
+import { isImportCostLine } from "./domain/suppliers";
 import { diffDays } from "./domain/dates";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
-import type { Booking, ISODate, Lead, User } from "./domain/types";
+import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
+import { checklistDue, departureChecklist, holdExpiring } from "./domain/ops";
+import type { Quote } from "./domain/quote";
 import { can, canSeeBooking, canSeeRequest } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
  * Hàm thuần (không đọc DB) để test được.
  */
+/** Nhắc cut-off trước bao nhiêu ngày */
+export const CUTOFF_DAYS = 3;
+
 export type TaskKind =
+  | "confirmed"
   | "new_lead"
   | "follow_up"
   | "payment"
   | "send_to_ops"
   | "ops_pending"
   | "ops_close"
+  | "ops_unassigned"
+  | "supplier_hold"
+  | "checklist"
+  | "cutoff"
+  | "import_cost"
   | "margin"
   | "departing"
   | "review";
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
+  confirmed: "Khách xác nhận",
   new_lead: "Request mới",
   follow_up: "Follow-up",
   payment: "Thu tiền",
   send_to_ops: "Gửi điều hành",
   ops_pending: "Dịch vụ chưa xác nhận",
   ops_close: "Chốt phiếu điều tour",
+  ops_unassigned: "Chưa phân công điều hành",
+  supplier_hold: "Giữ chỗ / hạn cọc NCC",
+  cutoff: "Cut-off",
+  import_cost: "Chi phí chưa chi tiết",
+  checklist: "Trước khởi hành",
   margin: "Margin bất thường",
   departing: "Sắp khởi hành",
   review: "Xin review",
@@ -50,13 +68,19 @@ export interface TodayInput {
   bookings: Booking[];
   finance: Map<string, BookingFinance>;
   paymentDues: PaymentDue[];
+  /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
+  quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName">[];
+  /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
+  services?: OpsService[];
+  travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo">[];
 }
 
+const fmtDay = (d: ISODate) => d.split("-").reverse().slice(0, 2).join("/");
 const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
 const tripHref = (b: Booking) => (b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`);
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -64,6 +88,18 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
+
+  // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
+  for (const q of quotes) {
+    if (!q.customerConfirmedAt || q.status !== "SENT") continue;
+    const r = requests.find((x) => x.id === q.requestId);
+    if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
+    if (isSales ? r.salesId !== user.id : !mgr) continue;
+    tasks.push({
+      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: `/quotes/${q.id}`,
+      title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
+    });
+  }
 
   // 1. Request mới: sales → của mình chưa liên hệ; quản lý/marketing → chưa chia sales
   for (const r of requests) {
@@ -124,8 +160,56 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   }
 
   // 5. Điều hành: dịch vụ chưa xác nhận cho tour ≤ 14 ngày; tour đã xong mà chưa "Điều xong"
+  //    Booking đã phân công → chỉ người phụ trách thấy (quản lý thấy tất cả)
   if (isOps && can(user, "ops.edit")) {
     for (const b of live) {
+      if (b.opsStatus === "IN_PROGRESS" && !b.opsOwnerId) {
+        tasks.push({
+          key: `own-${b.id}`, kind: "ops_unassigned", urgency: days(b.startDate) <= 14 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: `Chưa có điều hành phụ trách · khởi hành ${fmtDay(b.startDate)}`,
+        });
+      }
+      if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
+      const svs = services.filter((x) => x.bookingId === b.id && x.status !== "CANCELLED");
+      for (const sv of svs) {
+        if (holdExpiring(sv, today, 2)) {
+          tasks.push({
+            key: `hold-${sv.id}`, kind: "supplier_hold", urgency: 0, due: sv.holdUntil, href: `/bookings/${b.id}/ops`,
+            title: label(b.customerName, b.code), detail: `${sv.supplierName ?? "NCC"} giữ chỗ “${sv.description}” đến ${fmtDay(sv.holdUntil!)} — chốt hoặc gia hạn`,
+          });
+        } else if (sv.depositDue && sv.status !== "BOOKED" && days(sv.depositDue) <= 3) {
+          tasks.push({
+            key: `dep-${sv.id}`, kind: "supplier_hold", urgency: days(sv.depositDue) <= 0 ? 0 : 1, due: sv.depositDue, href: `/bookings/${b.id}/ops`,
+            title: label(b.customerName, b.code), detail: `Hạn cọc ${sv.supplierName ?? "NCC"}: “${sv.description}”`,
+          });
+        }
+      }
+      if (b.opsStatus === "IN_PROGRESS" && checklistDue(b.startDate, today, 7)) {
+        const f0 = finance.get(b.id);
+        const miss = departureChecklist({ booking: b, travellers: travellers.filter((t) => t.bookingId === b.id), services: svs, paid: f0?.paid ?? 0, today }).filter((c) => !c.ok);
+        if (miss.length) {
+          tasks.push({
+            key: `chk-${b.id}`, kind: "checklist", urgency: days(b.startDate) <= 3 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
+            title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · còn thiếu: ${miss.map((m) => m.label.toLowerCase()).join(", ")}`,
+          });
+        }
+      }
+      // Cut-off (COD): hạn chốt với NCC — nhắc trước CUTOFF_DAYS ngày tới khi tour khởi hành
+      if (b.cutOffDate && b.opsStatus !== "COMPLETED" && days(b.cutOffDate) <= CUTOFF_DAYS && days(b.startDate) >= 0) {
+        const c = days(b.cutOffDate);
+        tasks.push({
+          key: `cod-${b.id}`, kind: "cutoff", urgency: c <= 1 ? 0 : 1, due: b.cutOffDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code),
+          detail: c < 0 ? `Đã quá cut-off ${fmtDay(b.cutOffDate)} — khởi hành ${fmtDay(b.startDate)}` : `Cut-off ${c === 0 ? "hôm nay" : fmtDay(b.cutOffDate)} — chốt dịch vụ với NCC`,
+        });
+      }
+      // Tour sắp đi mà chi phí vẫn chỉ là 1 dòng tổng import từ sheet (chưa có chi tiết dịch vụ)
+      if (b.opsStatus !== "COMPLETED" && days(b.startDate) >= 0 && days(b.startDate) <= 14 && svs.length > 0 && svs.every(isImportCostLine)) {
+        tasks.push({
+          key: `imp-${b.id}`, kind: "import_cost", urgency: days(b.startDate) <= 3 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · chi phí vẫn là tổng từ sheet — nhập dịch vụ chi tiết (hoặc giữ nếu còn điều trên sheet)`,
+        });
+      }
       const f = finance.get(b.id);
       const n = days(b.startDate);
       if (b.opsStatus === "IN_PROGRESS" && f && f.pendingServices > 0 && n >= 0 && n <= 14) {

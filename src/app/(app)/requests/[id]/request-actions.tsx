@@ -161,16 +161,32 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
   );
 }
 
-export function ConvertDialog({ r, sales, today }: { r: Lead; sales: { id: string; name: string }[]; today: string }) {
-  const [vn, setVn] = useState("");
-  const [intl, setIntl] = useState("");
-  const [air, setAir] = useState("");
+export interface QuoteForBooking {
+  id: string;
+  revision: number;
+  startDate?: string;
+  endDate?: string;
+  adults: number;
+  children: number;
+  landTourVN: number;
+  landTourIntl: number;
+  airfare: number;
+}
+
+export function ConvertDialog({ r, sales, today, fromQuote }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking }) {
+  const [vn, setVn] = useState(fromQuote ? String(fromQuote.landTourVN) : "");
+  const [intl, setIntl] = useState(fromQuote ? String(fromQuote.landTourIntl) : "");
+  const [air, setAir] = useState(fromQuote ? String(fromQuote.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
   return (
     <ActionDialog
-      trigger={<Button size="sm"><ArrowRightLeft /> Chuyển thành booking</Button>}
-      title="Chốt booking"
-      description="Request sẽ chuyển trạng thái Đã chốt; link tài liệu được chuyển sang booking."
+      trigger={<Button size="sm"><ArrowRightLeft /> {fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chuyển thành booking"}</Button>}
+      title={fromQuote ? `Chốt booking từ báo giá RV${fromQuote.revision}` : "Chốt booking"}
+      description={
+        fromQuote
+          ? "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          : "Request sẽ chuyển trạng thái Đã chốt; link tài liệu được chuyển sang booking."
+      }
       action={convertToBooking.bind(null, r.id)}
       submitLabel="Tạo booking"
       className="sm:max-w-2xl"
@@ -178,6 +194,7 @@ export function ConvertDialog({ r, sales, today }: { r: Lead; sales: { id: strin
     >
       {(e) => (
         <>
+          {fromQuote && <input type="hidden" name="quoteId" value={fromQuote.id} />}
           <Field label="Code tour *" htmlFor="code" error={e.code} className="sm:col-span-2">
             <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
           </Field>
@@ -186,17 +203,17 @@ export function ConvertDialog({ r, sales, today }: { r: Lead; sales: { id: strin
           </Field>
           <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày đến *" htmlFor="startDate" error={e.startDate}>
-            <Input id="startDate" name="startDate" type="date" defaultValue={r.travelStart} />
+            <Input id="startDate" name="startDate" type="date" defaultValue={fromQuote?.startDate ?? r.travelStart} />
           </Field>
           <Field label="Ngày đi *" htmlFor="endDate" error={e.endDate}>
-            <Input id="endDate" name="endDate" type="date" defaultValue={r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : undefined} />
+            <Input id="endDate" name="endDate" type="date" defaultValue={fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : undefined)} />
           </Field>
           <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} hint="Dùng để tính doanh thu KPI">
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={r.pax ?? 2} /></Field>
-            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={0} /></Field>
+            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={fromQuote?.adults ?? r.pax ?? 2} /></Field>
+            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={fromQuote?.children ?? 0} /></Field>
           </div>
           <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>

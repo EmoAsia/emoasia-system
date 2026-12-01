@@ -84,14 +84,14 @@ export function bookingFinance(
     supplierPaid,
     supplierDue: cost - supplierPaid,
     ended,
-    pendingServices: services.filter((s) => s.status === "PENDING").length,
+    pendingServices: services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length,
   };
 }
 
 /** Có xác nhận "Điều xong" được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ. */
 export function canCompleteOps(services: OpsService[]): { ok: boolean; reason?: string } {
   if (services.filter((s) => s.status !== "CANCELLED").length === 0) return { ok: false, reason: "Chưa có dịch vụ nào" };
-  const pending = services.filter((s) => s.status === "PENDING").length;
-  if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ Pending` };
+  const pending = services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length;
+  if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ chưa được NCC xác nhận` };
   return { ok: true };
 }
