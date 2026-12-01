@@ -7,6 +7,8 @@ import { audit, db, getRequest } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
+import { BLOCK_KINDS, newShareToken } from "@/lib/domain/program";
+import { randomBytes } from "node:crypto";
 import { todayISO } from "@/lib/domain/dates";
 import { defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import type { Lead, User } from "@/lib/domain/types";
@@ -46,8 +48,11 @@ export async function createQuote(requestId: string, fromId?: string) {
   const s = await sql();
   const id = await s.tx(async (q) => {
     if (src) {
-      const { id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, ...rest } = src;
+      const {
+        id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu, ...rest
+      } = src;
       const nid = await insertRow(q, "quote", { ...rest, revision, status: "DRAFT", createdById: user.id });
+      await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       await insertMany(q, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null })));
       return nid;
@@ -60,6 +65,7 @@ export async function createQuote(requestId: string, fromId?: string) {
       ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id,
     });
     await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+    await insertMany(q, "quote_block", d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ quoteId: nid, kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort })));
     return nid;
   });
   await audit(user.id, "request", requestId, "quote.create", { revision, from: src?.revision });
@@ -85,7 +91,16 @@ const DaySchema = z.object({
   meals: z.string().max(50).optional(),
   overnight: z.string().max(300).optional(),
   descriptionEn: z.string().max(10_000).optional(),
+  route: z.string().max(300).optional(),
+  imageUrl: z.string().max(1000).optional(),
 });
+const BlockSchema = z.object({
+  kind: z.enum(BLOCK_KINDS),
+  title: z.string().trim().min(1).max(200),
+  bodyEn: z.string().trim().min(1).max(10_000),
+  sort: z.number().int().min(0).max(10_000),
+});
+const httpUrl = z.string().trim().max(1000).refine((v) => v === "" || /^https:\/\//i.test(v), "Link ảnh phải bắt đầu bằng https://");
 const SaveSchema = z.object({
   updatedAt: z.string(),
   title: z.string().max(300).optional(),
@@ -101,6 +116,11 @@ const SaveSchema = z.object({
   note: z.string().max(5000).optional(),
   days: z.array(DaySchema).min(1).max(60),
   lines: z.array(LineSchema).max(500),
+  introEn: z.string().max(5000).optional(),
+  coverImageUrl: httpUrl.optional(),
+  showPrice: z.boolean().optional(),
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
+  blocks: z.array(BlockSchema).max(100).optional(),
 });
 export type SaveQuoteInput = z.input<typeof SaveSchema>;
 
@@ -127,11 +147,19 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
       title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, rooms: v.rooms,
       marginLand: v.marginLand, marginFlight: v.marginFlight, marginOverseas: v.marginOverseas, usdRate: v.usdRate,
       singleSupplement: v.singleSupplement ?? null, note: v.note || null,
+      introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
     });
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);
-    await insertMany(tx, "quote_day", v.days.map((x) => ({ ...x, quoteId: id, title: x.title || null, meals: x.meals || null, overnight: x.overnight || null, descriptionEn: x.descriptionEn || null })));
+    await insertMany(tx, "quote_day", v.days.map((x) => ({
+      ...x, quoteId: id, title: x.title || null, meals: x.meals || null, overnight: x.overnight || null, descriptionEn: x.descriptionEn || null,
+      route: x.route || null, imageUrl: x.imageUrl && /^https:\/\//i.test(x.imageUrl) ? x.imageUrl : null,
+    })));
+    if (v.blocks) {
+      await tx("DELETE FROM app.quote_block WHERE quote_id = $1", [id]);
+      await insertMany(tx, "quote_block", v.blocks.map((b, i) => ({ ...b, sort: i, quoteId: id })));
+    }
     await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, note: x.note || null })));
   });
   touch();
@@ -182,4 +210,28 @@ export async function deleteQuote(id: string) {
   await audit(user.id, "request", r!.id, "quote.delete", { revision: q.revision });
   touch();
   redirect(`/trips/${r!.id}?tab=quotes`);
+}
+
+/** Bật link chia sẻ chương trình cho khách (mã ngẫu nhiên, không đoán được) */
+export async function shareQuote(id: string) {
+  const { user, q, r } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  if (!r || !canEditQuotes(user, r)) return { error: "Bạn không có quyền" };
+  if (q.shareToken) return { ok: true, token: q.shareToken };
+  const token = newShareToken((n) => randomBytes(n));
+  await updateRow((await sql()).query, "quote", id, { shareToken: token });
+  await audit(user.id, "request", r.id, "quote.share", { revision: q.revision });
+  touch();
+  return { ok: true, token };
+}
+
+/** Tắt link: khách mở link cũ sẽ không xem được nữa */
+export async function unshareQuote(id: string) {
+  const { user, q, r } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  if (!r || !canEditQuotes(user, r)) return { error: "Bạn không có quyền" };
+  await updateRow((await sql()).query, "quote", id, { shareToken: null });
+  await audit(user.id, "request", r.id, "quote.unshare", { revision: q.revision });
+  touch();
+  return { ok: true };
 }

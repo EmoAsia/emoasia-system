@@ -474,6 +474,9 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>;
     case "request.quote.decline": return <>Đánh dấu không dùng RV{String(dt.revision)}</>;
     case "request.quote.delete": return <>Xoá bản nháp RV{String(dt.revision)}</>;
+    case "request.quote.share": return <>Tạo link chương trình RV{String(dt.revision)} cho khách</>;
+    case "request.quote.unshare": return <>Tắt link chương trình RV{String(dt.revision)}</>;
+    case "request.quote.viewed": return <>👀 Khách mở chương trình <b>RV{String(dt.revision)}</b> lần đầu</>;
     case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b></>;
     case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
     case "booking.update": {

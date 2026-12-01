@@ -6,7 +6,8 @@ export interface AppNotification {
   id: string;
   userId: string;
   actorId?: string;
-  kind: "MENTION";
+  kind: "MENTION" | "QUOTE_VIEWED";
+  quoteId?: string;
   noteId?: string;
   requestId?: string;
   bookingId?: string;
@@ -28,7 +29,7 @@ export async function unreadCount(userId: string): Promise<number> {
 /** Thông báo của người dùng (kèm nội dung note), mới nhất trước */
 export async function listNotifications(userId: string, opts: { unreadOnly?: boolean; limit?: number } = {}): Promise<AppNotification[]> {
   const rows = await (await sql()).query(
-    `SELECT n.id, n.user_id, n.actor_id, n.kind, n.note_id, n.request_id, n.booking_id, i.body,
+    `SELECT n.id, n.user_id, n.actor_id, n.kind, n.note_id, n.request_id, n.booking_id, n.quote_id, i.body,
             ${ISO("n.created_at")} AS created_at, ${ISO("n.read_at")} AS read_at
      FROM app.notification n LEFT JOIN app.internal_note i ON i.id = n.note_id
      WHERE n.user_id = $1 ${opts.unreadOnly ? "AND n.read_at IS NULL" : ""}

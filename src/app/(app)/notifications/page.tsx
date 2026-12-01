@@ -30,7 +30,7 @@ export default async function NotificationsPage() {
         </p>
         <Card className="py-0">
           <CardContent className="divide-y px-0">
-            {list.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Chưa có thông báo. Khi đồng nghiệp @nhắc tên bạn trong ghi chú nội bộ, tin sẽ hiện ở đây.</p>}
+            {list.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">Chưa có thông báo. Khi đồng nghiệp @nhắc tên bạn, hoặc khách mở chương trình bạn gửi, tin sẽ hiện ở đây.</p>}
             {list.map((n) => {
               const actor = n.actorId ? users.get(n.actorId) : undefined;
               const r = n.requestId ? d.requests.find((x) => x.id === n.requestId) : undefined;
@@ -40,7 +40,7 @@ export default async function NotificationsPage() {
                   <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-primary")} />
                   <div className="min-w-0 flex-1">
                     <div className="text-xs text-muted-foreground">
-                      <b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]} nhắc bạn ở{" "}
+                      {n.kind === "QUOTE_VIEWED" ? <>👀 Khách đã mở chương trình RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""} ·{" "}</> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]} nhắc bạn ở{" "}</>}
                       <b className="text-foreground">{b?.customerName ?? r?.customerName}</b> <span className="font-mono">{b?.code ?? r?.code}</span> · {timeFmt.format(new Date(n.createdAt))}
                     </div>
                     <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>

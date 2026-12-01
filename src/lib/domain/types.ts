@@ -27,6 +27,8 @@ export interface User {
   ratePairSub: number;
   /** KPI doanh thu bắt buộc / tháng (VND) */
   kpiTarget: number;
+  /** WhatsApp liên hệ khách (hiện trên chương trình) */
+  whatsapp?: string;
   loginMethods: LoginMethod[];
   active: boolean;
   /** Bắt buộc đổi mật khẩu ở lần đăng nhập tới (mật khẩu tạm) */
@@ -263,4 +265,10 @@ export interface Settings {
   paymentMethods: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
+  /** Thông tin công ty hiện trên chương trình gửi khách */
+  companyWhatsapp?: string;
+  companyEmail?: string;
+  companyWebsite?: string;
+  /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
+  quoteValidDays?: number;
 }

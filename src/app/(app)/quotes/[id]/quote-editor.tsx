@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, Ban, CopyPlus, Lock, PackagePlus, Plus, RefreshCw, Save, Send, Trash2, X,
+  AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote } from "@/app/actions/quotes";
+import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
+import { BLOCK_KINDS, BLOCK_KIND_LABEL, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +30,11 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Line = QuoteLine & { key: string };
-type Header = Pick<Quote, "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note">;
+type Header = Pick<
+  Quote,
+  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil"
+>;
+type Block = QuoteBlock & { key: string };
 
 const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "short", timeZone: "UTC" });
 const dayLabel = (iso?: string) => (iso ? `${weekday.format(new Date(`${iso}T00:00:00Z`))}, ${fmtDate(iso)}` : "Chưa có ngày");
@@ -38,7 +43,7 @@ let seq = 0;
 const newKey = () => `n${++seq}`;
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, products, prices, editable, canRevise, margins, tripHref,
+  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -47,6 +52,9 @@ export function QuoteEditor({
   prices: ProductPrice[];
   editable: boolean;
   canRevise: boolean;
+  initialBlocks: QuoteBlock[];
+  /** Thư viện đoạn nội dung mẫu */
+  library: ContentBlock[];
   margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number };
   tripHref: string;
 }) {
@@ -55,8 +63,11 @@ export function QuoteEditor({
     title: quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, rooms: quote.rooms,
     marginLand: quote.marginLand, marginFlight: quote.marginFlight, marginOverseas: quote.marginOverseas, usdRate: quote.usdRate,
     singleSupplement: quote.singleSupplement, note: quote.note,
+    introEn: quote.introEn, coverImageUrl: quote.coverImageUrl, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
   });
   const [days, setDays] = useState<QuoteDay[]>(initialDays.length ? initialDays : [{ dayNo: 1 }]);
+  const [blocks, setBlocks] = useState<Block[]>(initialBlocks.map((b) => ({ ...b, key: b.id ?? newKey() })));
+  const [shareToken, setShareToken] = useState(quote.shareToken);
   const [lines, setLines] = useState<Line[]>(initialLines.map((l) => ({ ...l, key: l.id ?? newKey() })));
   const [dirty, setDirty] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(quote.updatedAt);
@@ -126,10 +137,17 @@ export function QuoteEditor({
       startDate: h.startDate ?? "",
       singleSupplement: h.singleSupplement ?? null,
       note: h.note ?? "",
-      days: days.map((d) => ({ dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", descriptionEn: d.descriptionEn ?? "" })),
+      days: days.map((d) => ({
+        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
+      })),
+      introEn: h.introEn ?? "",
+      coverImageUrl: h.coverImageUrl ?? "",
+      showPrice: h.showPrice ?? true,
+      validUntil: h.validUntil ?? "",
+      blocks: blocks.filter((b) => b.title.trim() && b.bodyEn.trim()).map(({ key: _k, id: _i, quoteId: _q, ...b }, i) => ({ ...b, sort: i })),
       lines: lines.map(({ key: _k, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
     }),
-    [updatedAt, h, days, lines],
+    [updatedAt, h, days, lines, blocks],
   );
 
   const save = useCallback(
@@ -209,6 +227,10 @@ export function QuoteEditor({
               </Button>
             </>
           )}
+          <Button asChild size="sm" variant="outline">
+            <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem chương trình</a>
+          </Button>
+          {canRevise && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} />}
           {canRevise && (
             <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { const r = await createQuote(quote.requestId, quote.id); if (r?.error) toast.error(r.error); })}>
               <CopyPlus /> Tạo RV mới từ bản này
@@ -281,6 +303,29 @@ export function QuoteEditor({
                     <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
                     <Input aria-label={`Nơi nghỉ ngày ${d.dayNo}`} value={d.overnight ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { overnight: e.target.value })} placeholder="Nghỉ đêm tại…" />
                   </div>
+                  <details className="group rounded-md border bg-muted/20 px-3 py-2" open={!!d.descriptionEn}>
+                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
+                    <div className="mt-2 grid gap-2">
+                      <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Tuyến, vd: Hanoi → Sapa · 5h by limousine" />
+                      <Textarea aria-label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { descriptionEn: e.target.value })} rows={4} placeholder="Morning: … Afternoon: … (dòng bắt đầu bằng “Tip:” sẽ hiện thành ô Good to know)" />
+                      <div className="flex flex-wrap gap-2">
+                        <Input aria-label={`Ảnh ngày ${d.dayNo}`} value={d.imageUrl ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { imageUrl: e.target.value })} placeholder="Link ảnh (https://…) — tuỳ chọn" className="min-w-0 flex-1" />
+                        {editable && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              const text = suggestDescription(d.dayNo, lines, (id) => products.find((p) => p.id === id)?.descriptionEn);
+                              if (!text) return toast.info("Các dịch vụ ngày này chưa có mô tả tiếng Anh trong danh mục");
+                              setDay(d.dayNo, { descriptionEn: d.descriptionEn ? `${d.descriptionEn}\n\n${text}` : text });
+                            }}
+                          >
+                            <Sparkles /> Gợi ý từ danh mục
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </details>
                 </CardHeader>
                 <CardContent className="px-0">
                   <LinesTable lines={ls} editable={editable} onChange={setLine} onRemove={(k) => edit<Line[]>((x) => x.filter((l) => l.key !== k), setLines)} />
@@ -315,6 +360,15 @@ export function QuoteEditor({
               <Plus /> Thêm ngày cuối
             </Button>
           )}
+
+          <ProgramCard
+            h={h}
+            setHeader={setHeader}
+            blocks={blocks}
+            setBlocks={(fn) => edit<Block[]>(fn, setBlocks)}
+            library={library}
+            editable={editable}
+          />
         </div>
 
         {/* Tổng kết */}
@@ -539,6 +593,151 @@ function ProductPicker({ products, pricesBy, date, pax, onPick }: { products: Pr
             })}
           </CommandList>
         </Command>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+
+// ---------------- Chương trình gửi khách ----------------
+
+function ProgramCard({
+  h, setHeader, blocks, setBlocks, library, editable,
+}: {
+  h: Header;
+  setHeader: (p: Partial<Header>) => void;
+  blocks: Block[];
+  setBlocks: (fn: (b: Block[]) => Block[]) => void;
+  library: ContentBlock[];
+  editable: boolean;
+}) {
+  return (
+    <Card className="gap-4">
+      <CardHeader>
+        <CardTitle>Chương trình gửi khách</CardTitle>
+        <CardDescription>Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies. Lấy từ thư viện rồi sửa riêng cho khách này được.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Fld label="Lời mở đầu (tiếng Anh)" className="sm:col-span-2">
+            <Textarea value={h.introEn ?? ""} disabled={!editable} onChange={(e) => setHeader({ introEn: e.target.value })} rows={3} placeholder="Dear Alice, thank you for choosing EmoAsia Travel. Here is your tailor-made itinerary…" />
+          </Fld>
+          <Fld label="Ảnh bìa (link https://)">
+            <Input value={h.coverImageUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ coverImageUrl: e.target.value })} placeholder="https://…" />
+          </Fld>
+          <Fld label="Báo giá có hiệu lực đến" hint="Để trống = ngày gửi + số ngày trong Cài đặt">
+            <Input type="date" value={h.validUntil ?? ""} disabled={!editable} onChange={(e) => setHeader({ validUntil: e.target.value || undefined })} />
+          </Fld>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4" checked={h.showPrice ?? true} disabled={!editable} onChange={(e) => setHeader({ showPrice: e.target.checked })} />
+            Hiện giá trên chương trình
+          </label>
+        </div>
+        {BLOCK_KINDS.map((k) => {
+          const list = blocks.filter((b) => b.kind === k);
+          const unused = library.filter((x) => x.kind === k && x.active && !list.some((b) => b.title === x.title));
+          return (
+            <div key={k} className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold">{BLOCK_KIND_LABEL[k]}</h3>
+                <span className="text-xs text-muted-foreground">({list.length})</span>
+                {editable && (
+                  <div className="ml-auto flex gap-1.5">
+                    {unused.length > 0 && (
+                      <select
+                        aria-label={`Thêm đoạn ${BLOCK_KIND_LABEL[k]} từ thư viện`}
+                        className="h-8 rounded-md border bg-transparent px-2 text-xs"
+                        value=""
+                        onChange={(e) => {
+                          const x = unused.find((u) => u.id === e.target.value);
+                          if (x) setBlocks((bs) => [...bs, { key: newKey(), kind: k, title: x.title, bodyEn: x.bodyEn, sort: bs.length }]);
+                        }}
+                      >
+                        <option value="">+ Từ thư viện…</option>
+                        {unused.map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
+                      </select>
+                    )}
+                    <Button variant="ghost" size="sm" onClick={() => setBlocks((bs) => [...bs, { key: newKey(), kind: k as BlockKind, title: "", bodyEn: "", sort: bs.length }])}><Plus /> Đoạn mới</Button>
+                  </div>
+                )}
+              </div>
+              {list.length === 0 && <p className="text-xs text-muted-foreground">Chưa có — phần này sẽ không hiện trên chương trình.</p>}
+              {list.map((b) => (
+                <div key={b.key} className="grid gap-1.5 rounded-md border p-2 sm:grid-cols-[12rem_1fr_auto]">
+                  <Input aria-label="Tiêu đề đoạn" value={b.title} disabled={!editable} onChange={(e) => setBlocks((bs) => bs.map((x) => (x.key === b.key ? { ...x, title: e.target.value } : x)))} className="h-8 font-medium" />
+                  <Textarea aria-label={`Nội dung ${b.title}`} value={b.bodyEn} disabled={!editable} onChange={(e) => setBlocks((bs) => bs.map((x) => (x.key === b.key ? { ...x, bodyEn: e.target.value } : x)))} rows={2} className="min-h-8 text-sm" />
+                  {editable && <Button variant="ghost" size="icon" className="size-8" aria-label={`Bỏ đoạn ${b.title}`} onClick={() => setBlocks((bs) => bs.filter((x) => x.key !== b.key))}><X /></Button>}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
+const viewFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Bật / sao chép / tắt link chương trình cho khách */
+function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt }: { quoteId: string; token?: string; onChange: (t?: string) => void; viewCount: number; lastViewedAt?: string }) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const [copied, setCopied] = useState(false);
+  const url = token ? `${typeof window === "undefined" ? "" : window.location.origin}/p/${token}` : "";
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button size="sm" variant="outline"><Link2 /> Link cho khách{viewCount > 0 && <span className="ml-1 rounded bg-emerald-100 px-1 text-[11px] text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">👀 {viewCount}</span>}</Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 space-y-3 text-sm">
+        {token ? (
+          <>
+            <p className="text-muted-foreground">Gửi link này qua WhatsApp / email. Khách xem đẹp trên điện thoại và tải PDF được. Khách mở lần đầu, bạn sẽ nhận thông báo.</p>
+            <div className="flex gap-2">
+              <Input readOnly value={url} className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <Button
+                size="sm"
+                onClick={async () => {
+                  await navigator.clipboard?.writeText(url).catch(() => undefined);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                }}
+              >
+                {copied ? <Check /> : <Copy />} {copied ? "Đã chép" : "Chép"}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{viewCount > 0 ? <>Khách đã mở {viewCount} lần{lastViewedAt && <> · lần cuối {viewFmt.format(new Date(lastViewedAt))}</>}</> : "Khách chưa mở link."}</p>
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              onClick={() => start(async () => {
+                if (!confirm("Tắt link? Khách mở link cũ sẽ không xem được nữa.")) return;
+                const r = await unshareQuote(quoteId);
+                if (r.error) toast.error(r.error);
+                else onChange(undefined);
+              })}
+            >
+              <Link2Off /> Tắt link
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="text-muted-foreground">Tạo link riêng (khó đoán, không hiện trên Google) để khách xem chương trình của bản này.</p>
+            <Button
+              size="sm"
+              disabled={pending}
+              onClick={() => start(async () => {
+                const r = await shareQuote(quoteId);
+                if ("error" in r && r.error) toast.error(r.error);
+                else onChange(r.token);
+              })}
+            >
+              <Link2 /> Tạo link
+            </Button>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   );

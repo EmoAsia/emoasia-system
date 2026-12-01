@@ -157,3 +157,32 @@ export async function copyPricesToNextYear(from: number, percent: number, produc
   touch();
   return { ok: true, count: rows.length };
 }
+
+const BlockSchema = z.object({
+  kind: z.enum(["INCLUDED", "EXCLUDED", "BEFORE_YOU_GO", "POLICY"]),
+  title: z.string().trim().min(1, "Nhập tiêu đề").max(200),
+  bodyEn: z.string().trim().min(1, "Nhập nội dung").max(10_000),
+  sort: z.coerce.number().int().min(0).max(10_000),
+  isDefault: z.enum(["on"]).optional(),
+  active: z.enum(["on"]).optional(),
+});
+
+/** Thư viện đoạn nội dung chương trình (Sales Manager / Admin) */
+export async function saveContentBlock(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  if (!canManageCatalog(user)) return { error: "Chỉ Sales Manager hoặc Admin được sửa nội dung mẫu" };
+  const p = BlockSchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return errors(p.error);
+  const v = { ...p.data, isDefault: p.data.isDefault === "on", active: p.data.active === "on" };
+  const q = (await sql()).query;
+  if (id) {
+    if (!(await db()).contentBlocks.some((b) => b.id === id)) return { error: "Không tìm thấy" };
+    await updateRow(q, "content_block", id, v);
+    await audit(user.id, "content_block", id, "update", { title: v.title });
+  } else {
+    const nid = await insertRow(q, "content_block", v);
+    await audit(user.id, "content_block", nid, "create", { title: v.title });
+  }
+  touch();
+  return { ok: true };
+}
