@@ -1,0 +1,110 @@
+"use server";
+
+import { randomBytes, randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { audit, db, getBooking } from "@/lib/data/repo";
+import { insertRow, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
+import { serviceAmount } from "@/lib/domain/finance";
+import { newShareToken } from "@/lib/domain/program";
+import { canEditOps, canEditTravellers } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+const touch = () => revalidatePath("/", "layout");
+const date = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Lưu phòng cho cả đoàn (rooming list) */
+export async function saveRooms(bookingId: string, rooms: Record<string, string>) {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
+  const ts = (await db()).travellers.filter((t) => t.bookingId === bookingId);
+  const s = await sql();
+  await s.tx(async (q) => {
+    for (const t of ts) {
+      if (!(t.id in rooms)) continue;
+      const v = String(rooms[t.id] ?? "").trim().slice(0, 40);
+      if ((t.room ?? "") !== v) await updateRow(q, "traveller", t.id, { room: v || null });
+    }
+  });
+  touch();
+  return { ok: true };
+}
+
+/** Ghi nhận hoá đơn NCC của 1 dịch vụ (hoặc bỏ) */
+export async function setInvoice(bookingId: string, serviceId: string, invoiceNo: string, receivedAt: string | null) {
+  const user = await requireUser();
+  if (!canEditOps(user)) return { error: "Chỉ điều hành được ghi hoá đơn" };
+  const sv = (await db()).services.find((x) => x.id === serviceId && x.bookingId === bookingId);
+  if (!sv) return { error: "Không tìm thấy dịch vụ" };
+  if (receivedAt && !date.test(receivedAt)) return { error: "Ngày không hợp lệ" };
+  await updateRow((await sql()).query, "ops_service", serviceId, { invoiceNo: invoiceNo.trim().slice(0, 100) || null, invoiceReceivedAt: receivedAt || null });
+  touch();
+  return { ok: true };
+}
+
+const BatchSchema = z.object({
+  date: z.string().regex(date, "Chọn ngày"),
+  method: z.string().trim().max(100).optional(),
+  note: z.string().trim().max(500).optional(),
+  items: z.array(z.object({ serviceId: z.string().uuid(), amount: z.number().positive() })).min(1, "Chọn ít nhất 1 khoản").max(200),
+});
+
+/**
+ * Trả NCC gộp: một lần chuyển khoản cho nhiều dịch vụ (nhiều booking). Mỗi dịch vụ một dòng thanh toán, cùng mã đợt.
+ * Không cho trả quá số còn phải trả của từng dịch vụ.
+ */
+export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
+  const user = await requireUser();
+  if (!canEditOps(user)) return { error: "Chỉ điều hành được ghi thanh toán NCC" };
+  const p = BatchSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
+  const d = await db();
+  const paid = new Map<string, number>();
+  for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
+  for (const it of p.data.items) {
+    const sv = d.services.find((x) => x.id === it.serviceId);
+    if (!sv) return { error: "Có dịch vụ không tồn tại" };
+    const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
+    if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
+  }
+  const batchId = randomUUID();
+  const total = p.data.items.reduce((t, x) => t + x.amount, 0);
+  const s = await sql();
+  await s.tx(async (q) => {
+    for (const it of p.data.items) {
+      const sv = d.services.find((x) => x.id === it.serviceId)!;
+      await insertRow(q, "supplier_payment", { opsServiceId: sv.id, date: p.data.date, amount: it.amount, method: p.data.method || null, note: p.data.note || null, batchId, createdById: user.id });
+      await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${p.data.method ? ` (${p.data.method})` : ""}`, byId: user.id });
+    }
+  });
+  await audit(user.id, "supplier_payment", undefined, "batch", { batchId, count: p.data.items.length, total, date: p.data.date, method: p.data.method });
+  touch();
+  return { ok: true, count: p.data.items.length, total };
+}
+
+/** Bật link xác nhận cuối (khách) hoặc phiếu guide; trả về mã link */
+export async function createBookingLink(bookingId: string, kind: "voucher" | "guide") {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b) return { error: "Không tìm thấy booking" };
+  if (!canEditOps(user) && !(kind === "voucher" && user.role === "SALES" && b.salesId === user.id)) return { error: "Bạn không có quyền" };
+  const existing = kind === "voucher" ? b.voucherToken : b.guideToken;
+  if (existing) return { ok: true, token: existing };
+  const token = newShareToken((n) => randomBytes(n));
+  await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: token } : { guideToken: token });
+  await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link" : "guide_link", {});
+  touch();
+  return { ok: true, token };
+}
+
+export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
+  await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: null } : { guideToken: null });
+  touch();
+  return { ok: true };
+}

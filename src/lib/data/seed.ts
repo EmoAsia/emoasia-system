@@ -342,6 +342,11 @@ export function createSeed(today = todayISO()): DB {
     }
   }
 
+  // ---------- Xếp phòng mẫu: 2 khách / phòng ----------
+  for (const b of db.bookings) {
+    db.travellers.filter((t) => t.bookingId === b.id).forEach((t, i) => { if (i < 6) t.room = `R${Math.floor(i / 2) + 1} TWN`; });
+  }
+
   // ---------- Guide / tài xế (hư cấu) + phân công ----------
   const R = (kind: "GUIDE" | "DRIVER", name: string, extra: Partial<Resource> = {}): Resource => ({ id: id("res"), kind, name, active: true, ...extra });
   db.resources.push(

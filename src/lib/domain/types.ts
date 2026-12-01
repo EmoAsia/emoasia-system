@@ -145,6 +145,9 @@ export interface Booking {
   opsOwnerId?: ID;
   /** Đã gửi xác nhận cuối (final confirmation) cho khách */
   finalConfirmationAt?: string;
+  /** Link xác nhận cuối / voucher cho khách và phiếu guide (O3) */
+  voucherToken?: string;
+  guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
 }
@@ -176,6 +179,8 @@ export interface Traveller {
   nationality?: string;
   passportExpiry?: string;
   note?: string;
+  /** Phòng (vd. "R1 DBL") cho rooming list */
+  room?: string;
 }
 
 export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
@@ -217,6 +222,9 @@ export interface OpsService {
   /** Ghi chú NCC gửi lại khi trả lời */
   supplierNote?: string;
   supplierRequestId?: ID;
+  /** Hoá đơn NCC (O3) */
+  invoiceNo?: string;
+  invoiceReceivedAt?: ISODate;
 }
 
 export interface SupplierPayment {
@@ -225,6 +233,9 @@ export interface SupplierPayment {
   date: ISODate;
   amount: number;
   note?: string;
+  method?: string;
+  batchId?: ID;
+  createdById?: ID;
 }
 
 export interface OpsLog {

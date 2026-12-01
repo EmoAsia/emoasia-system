@@ -447,8 +447,15 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **D4** | Khách bấm **Confirm this itinerary** trên link (ghi tên + lời nhắn, báo sales, việc "Khách xác nhận" ở Hôm nay); **"Khách chốt RVn → tạo booking"** điền sẵn giá bán theo nhóm, ngày, số khách từ báo giá, báo giá thành "Khách chốt", bản đã gửi khác thành "Không dùng", **tự sinh dòng Phiếu điều tour** (Pending, giá vốn lúc báo, NCC từ danh mục); thẻ **So với báo giá** (vốn báo giá ↔ chi phí thực, từng dòng + dịch vụ ngoài báo giá) | Xong |
 | **O1** | Điều hành: trạng thái dịch vụ chi tiết (Chưa đặt → Đã gửi yêu cầu → NCC giữ chỗ / Chờ chỗ / NCC từ chối → Đã xác nhận), hạn giữ chỗ & hạn cọc NCC; **gửi yêu cầu đặt dịch vụ cho NCC** (tin soạn sẵn tiếng Việt qua Zalo / WhatsApp / email) kèm **link để NCC tự xác nhận, nhập mã đặt chỗ** (không cần tài khoản); **điều hành phụ trách** từng booking; **checklist trước khởi hành**; nhắc trên Hôm nay (giữ chỗ sắp hết hạn, hạn cọc NCC, checklist, chưa phân công) | Xong |
 | **O2** | **Điều hành hôm nay / ngày mai** (mọi đoàn đang trong tour: đến/về, chuyến bay, dịch vụ trong ngày + trạng thái, guide/tài xế + bấm gọi, nơi nghỉ đêm nay, trả phòng, cảnh báo; lọc "đoàn của tôi"); **danh bạ guide / tài xế** + lịch 14 ngày (đỏ = trùng); **phân công** theo ngày trên Phiếu điều tour, cảnh báo trùng lịch; **dời ngày cả tour**; **báo điều hành khi booking đã gửi bị sửa** (số khách, ngày, ghi chú) | Xong |
-| O3 | Rooming list, xác nhận cuối / voucher cho khách, phiếu guide; trả NCC gộp, hoá đơn; màn hình điện thoại cho tour đang chạy | Tiếp theo |
+| **O3** | **Rooming list** (xếp phòng cho đoàn, in / tải CSV theo từng khách sạn); **xác nhận cuối cho khách** (link `/v/…`, tiếng Anh: lịch từng ngày, khách sạn + mã đặt, guide / tài xế, liên hệ khẩn, số tiền còn lại, tải PDF); **phiếu guide / tài xế** (link `/g/…`, tiếng Việt, xem trên điện thoại: danh sách đoàn + phòng, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT NCC, mã đặt); **Trả NCC gộp** theo nhà cung cấp, nhiều booking một lần; **hoá đơn NCC** từng dịch vụ | Xong |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú O3:
+- Link xác nhận cuối / phiếu guide: mã 24 ký tự, không index, tắt được; không có giá vốn. Xác nhận cuối có hiện số tiền khách còn phải trả.
+- Nội dung dịch vụ hiện đúng như điều hành nhập (đang là tiếng Việt) — xác nhận cuối gửi khách nên nhập mô tả dịch vụ bằng tiếng Anh, hoặc lấy từ báo giá / danh mục (để sau).
+- Trả NCC gộp: không cho trả quá số còn lại của từng dịch vụ; mỗi dịch vụ một dòng thanh toán, cùng `batch_id`; ghi Nhật ký điều hành từng booking.
+- Tên file CSV bỏ dấu để mọi trình duyệt giữ đúng tên.
+- Migration 0013.
 
 Ghi chú O2:
 - Trùng lịch guide / tài xế chỉ cảnh báo, vẫn cho lưu (2 đoàn ghép là chuyện có thật).

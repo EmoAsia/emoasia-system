@@ -16,6 +16,9 @@ import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip } from "@/lib/
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier } from "@/lib/domain/ops";
+import { BookingLinkRow, InvoiceButton } from "./docs-client";
+import { Button } from "@/components/ui/button";
+
 import { RESOURCE_KIND_LABEL, conflictsFor, dayCount } from "@/lib/domain/resources";
 import { AssignDialog, RemoveAssignmentButton, ShiftTourDialog } from "../../../operations/resources-client";
 import { FinalConfirmationToggle, OpsOwnerSelect, SupplierRequestButton } from "./ops-workflow";
@@ -151,6 +154,24 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
         </div>
+
+        <Card className="gap-1 print:hidden">
+          <CardHeader>
+            <CardTitle>Giấy tờ</CardTitle>
+            <CardDescription>Rooming list gửi khách sạn · xác nhận cuối cho khách · phiếu cho guide / tài xế (link riêng, không cần đăng nhập, không có giá vốn)</CardDescription>
+          </CardHeader>
+          <CardContent className="divide-y text-sm">
+            <div className="flex flex-wrap items-center gap-2 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">Rooming list</div>
+                <div className="text-xs text-muted-foreground">{travellers.filter((t) => t.room).length}/{travellers.length} khách đã xếp phòng · in hoặc tải CSV theo từng khách sạn</div>
+              </div>
+              <Button asChild size="sm" variant="outline"><Link href={`/bookings/${b.id}/rooming`}>Mở rooming list</Link></Button>
+            </div>
+            <BookingLinkRow bookingId={b.id} kind="voucher" token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đi rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
+            <BookingLinkRow bookingId={b.id} kind="guide" token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ" canEdit={ops} />
+          </CardContent>
+        </Card>
 
         <Card className="gap-3 print:hidden">
           <CardHeader>
@@ -313,6 +334,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className="text-right font-medium tabular-nums">{money(amt)}</TableCell>
                             <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
+                              {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
                               {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} />}
                               {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}

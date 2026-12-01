@@ -88,7 +88,7 @@ export default async function OpsBoardPage({ searchParams }: { searchParams: Pro
                             {r.phone && <a href={`tel:${r.phone.replace(/\s/g, "")}`} className="inline-flex items-center gap-0.5 text-primary hover:underline"><Phone className="size-3" />{r.phone}</a>}
                           </span>
                         ))}
-                        {e.stay && <span className="inline-flex items-center gap-1 text-muted-foreground"><BedDouble className="size-3" />{e.stay.description}{e.stay.supplierName && ` (${e.stay.supplierName})`}</span>}
+                        {e.stay && <span className="inline-flex items-center gap-1 text-muted-foreground"><BedDouble className="size-3" />{e.stay.supplierName ? `${e.stay.supplierName} (${e.stay.description})` : e.stay.description}</span>}
                         {e.checkOuts.length > 0 && <span className="text-muted-foreground">Trả phòng: {e.checkOuts.map((x) => x.description).join(", ")}</span>}
                       </div>
                       {e.alerts.length > 0 && (
