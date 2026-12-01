@@ -29,6 +29,7 @@ const UserSchema = z
     role: z.enum(ROLES),
     salesCode: opt,
     codeTag: opt,
+    whatsapp: opt,
     rateSolo: pct,
     ratePairMain: pct,
     ratePairSub: pct,
@@ -53,6 +54,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     role: v.role,
     salesCode: v.salesCode,
     codeTag: v.codeTag,
+    whatsapp: v.whatsapp,
     rateSolo: v.rateSolo / 100,
     ratePairMain: v.ratePairMain / 100,
     ratePairSub: v.ratePairSub / 100,
@@ -64,7 +66,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     const u = await getUser(userId);
     if (!u) return { error: "Không tìm thấy" };
     if (u.id === me.id && !data.active) return { error: "Không thể tự khoá tài khoản của mình" };
-    await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag"]));
+    await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag", "whatsapp"]));
     await audit(me.id, "app_user", u.id, "update", { role: data.role, active: data.active, loginMethods: data.loginMethods });
     if (!data.active) await revokeUserSessions(u.id); // khoá → mất quyền ngay
   } else {
@@ -83,6 +85,11 @@ const SettingsSchema = z.object({
   minMarginGroup20: pct,
   requestSources: z.string(),
   paymentMethods: z.string(),
+  depositPercent: z.coerce.number().min(0).max(100).optional(),
+  quoteValidDays: z.coerce.number().int().min(1).max(365).optional(),
+  companyWhatsapp: z.string().trim().max(50).optional(),
+  companyEmail: z.string().trim().max(200).optional(),
+  companyWebsite: z.string().trim().max(200).optional(),
 });
 
 export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {
@@ -92,7 +99,9 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
   const list = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-  const value = { ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods) };
+  // Gộp với giá trị cũ để không mất các thông số không có trên form
+  const old = (await (await sql()).query<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1"))[0]?.value ?? {};
+  const value = { ...old, ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods) };
   await (await sql()).query("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(value)]);
   await audit(me.id, "setting", undefined, "update", value);
   revalidatePath("/", "layout");

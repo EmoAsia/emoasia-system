@@ -99,8 +99,8 @@ export default async function TodayPage() {
 
           <Card className="gap-3 self-start xl:sticky xl:top-18">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><AtSign className="size-4" /> Nhắc đến bạn</CardTitle>
-              <CardDescription>Tin nhắn nội bộ có @tên bạn, chưa đọc</CardDescription>
+              <CardTitle className="flex items-center gap-2"><AtSign className="size-4" /> Dành cho bạn</CardTitle>
+              <CardDescription>Đồng nghiệp @nhắc bạn, khách mở chương trình — chưa đọc</CardDescription>
               {mentions.length > 0 && (
                 <CardAction>
                   <MarkAllReadButton />
@@ -116,11 +116,15 @@ export default async function TodayPage() {
                 return (
                   <Link key={n.id} href={notificationHref(n)} className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50">
                     <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                      <span><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</span>
+                      <span>{n.kind === "QUOTE_VIEWED" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
                       <time>{timeFmt.format(new Date(n.createdAt))}</time>
                     </div>
                     <div className="mt-0.5 text-xs font-medium">{bk?.customerName ?? trip?.customerName} <span className="font-mono text-muted-foreground">{bk?.code ?? trip?.code}</span></div>
-                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>
+                    {n.kind === "QUOTE_VIEWED" ? (
+                      <p className="mt-1">👀 Khách đã mở chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — nên follow-up ngay</p>
+                    ) : (
+                      <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>
+                    )}
                   </Link>
                 );
               })}

@@ -443,8 +443,18 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **C** | Năng suất & tự động: booking tự chuyển Done sau tour (cron hằng ngày), request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
 | **D1** | Danh mục: nhà cung cấp, sản phẩm/dịch vụ (nhóm, vùng, đơn vị tính, loại xe), **giá vốn theo thời kỳ** (mùa Thường/Cao điểm/Tết, ngày thường/cuối tuần, khoảng số khách), lịch giá, cảnh báo dòng chồng/thiếu giá, chép giá sang năm sau, tra giá theo ngày; chọn từ danh mục trong Phiếu điều tour | Xong |
 | **D2** | **Báo giá** theo bản RV1, RV2… trên từng request: lịch trình theo ngày (ngày thực tự tính từ ngày đến; chèn/bỏ ngày tự dồn), dịch vụ chọn từ danh mục (giá vốn theo ngày + số khách, snapshot) hoặc tự nhập, dịch vụ chung cả tour; % lợi nhuận land / vé MB / tour nước ngoài; giá/khách VND & USD; gửi khách thì khoá; tạo RV mới chép từ bản cũ | Xong |
-| D3–D4 | Chương trình bố cục mới (mô tả từng ngày, khối điều khoản), link/PDF, trang dành cho khách, báo giá chốt → booking + phiếu điều tour | Tiếp theo |
+| **D3** | **Chương trình gửi khách** theo bố cục mục 6.1, sinh từ báo giá: bìa, tóm tắt, giá & điều kiện thanh toán, từng ngày (tuyến, mô tả, Good to know, bữa, nơi nghỉ, ảnh), nơi ở, bao gồm/không bao gồm, chuẩn bị, chính sách, liên hệ. **Link riêng** (mã ngẫu nhiên, không index) + **PDF A4** in từ cùng trang; sales nhận thông báo khi khách mở lần đầu; thư viện đoạn nội dung (Sales Manager / Admin) | Xong |
+| D4 | Khách bấm xác nhận trên trang chương trình; báo giá chốt → booking (giá bán) + tự sinh dòng Phiếu điều tour; so vốn báo giá ↔ vốn thực | Tiếp theo |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú D3:
+- Link khách: `/p/{mã 24 ký tự}` — không cần đăng nhập, có `noindex`; tắt link thì mã cũ hết hiệu lực. Bản cũ hiện thông báo "đã có bản mới" khi có RV mới đã gửi.
+- PDF: nút "Download PDF" in trang (A4, bìa riêng 1 trang, mỗi ngày không bị cắt) — cùng một mẫu với link nên luôn giống nhau. Tên file mặc định theo tiêu đề trang "EmoAsia Travel - {Tour} - {Code} - RV{n}".
+- Lượt xem chỉ tính khi người mở **không** đăng nhập app; lần đầu: ghi Hoạt động "Khách mở chương trình" + thông báo cho sales phụ trách.
+- Hạn báo giá: đặt tay, hoặc ngày gửi + `quoteValidDays` (Cài đặt, mặc định 14). Quá hạn thì chương trình nhắc khách xác nhận lại giá.
+- WhatsApp trên chương trình: số của sales (Cài đặt → người dùng) hoặc số công ty. Tên hiển thị bỏ phần ghi chú trong ngoặc.
+- Ảnh: hiện dùng link ảnh https (bìa, từng ngày); thư viện ảnh để sau.
+- Bảng `content_block`, `quote_block`; cột mới trên `quote`, `quote_day`, `app_user.whatsapp`; thông báo loại `QUOTE_VIEWED` (migration 0009).
 
 Ghi chú D2:
 - Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD. *(Cần xác nhận lại với cách bảng tính giá cũ đang cộng lời.)*

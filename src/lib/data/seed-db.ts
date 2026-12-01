@@ -66,6 +66,9 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "quote", seed.quotes.map(remap));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
+    // Báo giá mẫu: gắn các đoạn nội dung mặc định
+    await q(`INSERT INTO app.quote_block (quote_id, kind, title, body_en, sort)
+             SELECT qt.id, b.kind, b.title, b.body_en, b.sort FROM app.quote qt CROSS JOIN app.content_block b WHERE b.is_default AND b.active`);
     await insertMany(q, "follow_up", seed.followUps.map(remap));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "payment", seed.payments.map(remap));

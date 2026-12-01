@@ -36,6 +36,15 @@ export interface Quote {
   createdById?: string;
   createdAt: string;
   updatedAt: string;
+  // --- Chương trình gửi khách (D3) ---
+  introEn?: string;
+  coverImageUrl?: string;
+  showPrice?: boolean;
+  validUntil?: ISODate;
+  shareToken?: string;
+  viewCount?: number;
+  firstViewedAt?: string;
+  lastViewedAt?: string;
 }
 
 export interface QuoteDay {
@@ -46,6 +55,9 @@ export interface QuoteDay {
   meals?: string;
   overnight?: string;
   descriptionEn?: string;
+  /** "Hanoi → Sapa · 5h by limousine" */
+  route?: string;
+  imageUrl?: string;
 }
 
 export interface QuoteLine {

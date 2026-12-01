@@ -10,6 +10,7 @@ import type { Product, ProductPrice, Supplier } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { seedQuotes } from "./seed-quotes";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
+import type { ContentBlock, QuoteBlock } from "../domain/program";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
@@ -39,6 +40,8 @@ export interface DB {
   quotes: Quote[];
   quoteDays: QuoteDay[];
   quoteLines: QuoteLine[];
+  contentBlocks: ContentBlock[];
+  quoteBlocks: QuoteBlock[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -113,7 +116,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToneBadge } from "@/components/status-badge";
@@ -9,7 +9,9 @@ import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, overlappingPrices, priceFor, unco
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { CopyYearButton, PriceLookup, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
+import { BLOCK_KINDS, BLOCK_KIND_LABEL } from "@/lib/domain/program";
+import { cn } from "@/lib/utils";
+import { ContentBlockDialog, CopyYearButton, PriceLookup, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
 
 export const metadata = { title: "Danh mục & giá" };
 export const dynamic = "force-dynamic";
@@ -60,6 +62,7 @@ export default async function CatalogPage() {
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
             <TabsTrigger value="lookup">Tra giá theo ngày</TabsTrigger>
             <TabsTrigger value="suppliers">Nhà cung cấp ({d.suppliers.length})</TabsTrigger>
+            <TabsTrigger value="content">Nội dung chương trình ({d.contentBlocks.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="products">
             <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
@@ -100,6 +103,29 @@ export default async function CatalogPage() {
                 </Table>
               </CardContent>
             </Card>
+          </TabsContent>
+          <TabsContent value="content" className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới; sales sửa riêng cho từng khách được.</p>
+              {manage && <ContentBlockDialog />}
+            </div>
+            {BLOCK_KINDS.map((k) => (
+              <Card key={k} className="gap-2">
+                <CardHeader><CardTitle>{BLOCK_KIND_LABEL[k]}</CardTitle></CardHeader>
+                <CardContent className="divide-y">
+                  {d.contentBlocks.filter((b) => b.kind === k).map((b) => (
+                    <div key={b.id} className={cn("flex gap-3 py-2", !b.active && "opacity-50")}>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium">{b.title} {b.isDefault && <ToneBadge t="blue" className="ml-1">Mặc định</ToneBadge>}{!b.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</div>
+                        <p className="text-sm text-muted-foreground">{b.bodyEn}</p>
+                      </div>
+                      {manage && <ContentBlockDialog b={b} />}
+                    </div>
+                  ))}
+                  {!d.contentBlocks.some((b) => b.kind === k) && <p className="py-2 text-sm text-muted-foreground">Chưa có.</p>}
+                </CardContent>
+              </Card>
+            ))}
           </TabsContent>
         </Tabs>
       </PageBody>

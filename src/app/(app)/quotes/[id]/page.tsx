@@ -30,6 +30,8 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           quote={q}
           initialDays={d.quoteDays.filter((x) => x.quoteId === q.id)}
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
+          initialBlocks={d.quoteBlocks.filter((x) => x.quoteId === q.id)}
+          library={d.contentBlocks}
           products={d.products.filter((p) => p.active || d.quoteLines.some((l) => l.quoteId === q.id && l.productId === p.id))}
           prices={d.productPrices}
           editable={editable}
