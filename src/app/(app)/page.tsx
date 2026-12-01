@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  AtSign, BadgeAlert, BadgeCheck, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
+  AtSign, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NoteBody } from "@/components/note-body";
@@ -22,6 +22,9 @@ export const dynamic = "force-dynamic";
 
 const ICON: Record<TaskKind, LucideIcon> = {
   confirmed: BadgeCheck,
+  ops_unassigned: UserPlus,
+  supplier_hold: Hourglass,
+  checklist: ListChecks,
   new_lead: Inbox,
   follow_up: PhoneCall,
   payment: CircleDollarSign,
@@ -48,6 +51,8 @@ export default async function TodayPage() {
     finance: new Map(views.map((v) => [v.booking.id, v.finance])),
     paymentDues: d.paymentDues,
     quotes: d.quotes,
+    services: d.services,
+    travellers: d.travellers,
   });
   const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -118,11 +123,13 @@ export default async function TodayPage() {
                 return (
                   <Link key={n.id} href={notificationHref(n)} className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50">
                     <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                      <span>{n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
+                      <span>{n.kind === "SUPPLIER_REPLY" ? <b className="text-foreground">Nhà cung cấp</b> : n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
                       <time>{timeFmt.format(new Date(n.createdAt))}</time>
                     </div>
                     <div className="mt-0.5 text-xs font-medium">{bk?.customerName ?? trip?.customerName} <span className="font-mono text-muted-foreground">{bk?.code ?? trip?.code}</span></div>
-                    {n.kind === "QUOTE_CONFIRMED" ? (
+                    {n.kind === "SUPPLIER_REPLY" ? (
+                      <p className="mt-1">📦 Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour</p>
+                    ) : n.kind === "QUOTE_CONFIRMED" ? (
                       <p className="mt-1">✅ Khách đã <b>xác nhận</b> chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — liên hệ nhận cọc, chốt booking</p>
                     ) : n.kind === "QUOTE_VIEWED" ? (
                       <p className="mt-1">👀 Khách đã mở chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — nên follow-up ngay</p>

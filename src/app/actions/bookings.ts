@@ -177,6 +177,8 @@ const ServiceSchema = z.object({
   note: opt,
   productId: z.string().trim().optional().transform((v) => v || null),
   supplierId: z.string().trim().optional().transform((v) => v || null),
+  holdUntil: optDate,
+  depositDue: optDate,
 });
 
 function opsGuard(user: User, b?: Booking): string | null {
@@ -200,9 +202,14 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (serviceId) {
     const exists = (await db()).services.some((x) => x.id === serviceId && x.bookingId === bookingId);
     if (!exists) return { error: "Không tìm thấy dịch vụ" };
-    await updateRow(query, "ops_service", serviceId, nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note"]));
+    const old = (await db()).services.find((x) => x.id === serviceId)!;
+    await updateRow(query, "ops_service", serviceId, {
+      ...nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note", "holdUntil", "depositDue"]),
+      ...(parsed.data.status === "BOOKED" && old.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
+      ...(parsed.data.status === "REQUESTED" && !old.requestedAt ? { requestedAt: new Date() } : {}),
+    });
   } else {
-    await insertRow(query, "ops_service", { bookingId, ...parsed.data });
+    await insertRow(query, "ops_service", { bookingId, ...parsed.data, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
   }
   await audit(user.id, "ops_service", bookingId, serviceId ? "update" : "create", { description: parsed.data.description, amount: parsed.data.unitPrice * parsed.data.quantity });
   touch(bookingId);

@@ -22,7 +22,7 @@ export function ToneBadge({ t, children, className }: { t: Tone; children: React
 const REQ: Record<RequestStatus, Tone> = { NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" };
 const BKG: Record<BookingStatus, Tone> = { PENDING: "amber", RECEIVED: "blue", DONE: "green", CANCELLED: "gray" };
 const OPS: Record<OpsStatus, Tone> = { NOT_SENT: "gray", IN_PROGRESS: "amber", COMPLETED: "green" };
-const SVC: Record<ServiceStatus, Tone> = { PENDING: "amber", BOOKED: "green", CANCELLED: "gray" };
+const SVC: Record<ServiceStatus, Tone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
 
 export const RequestStatusBadge = ({ s }: { s: RequestStatus }) => <ToneBadge t={REQ[s]}>{REQUEST_STATUS_LABEL[s]}</ToneBadge>;
 export const BookingStatusBadge = ({ s }: { s: BookingStatus }) => <ToneBadge t={BKG[s]}>{BOOKING_STATUS_LABEL[s]}</ToneBadge>;

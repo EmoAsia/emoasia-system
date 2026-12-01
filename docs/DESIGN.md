@@ -445,7 +445,16 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **D2** | **Báo giá** theo bản RV1, RV2… trên từng request: lịch trình theo ngày (ngày thực tự tính từ ngày đến; chèn/bỏ ngày tự dồn), dịch vụ chọn từ danh mục (giá vốn theo ngày + số khách, snapshot) hoặc tự nhập, dịch vụ chung cả tour; % lợi nhuận land / vé MB / tour nước ngoài; giá/khách VND & USD; gửi khách thì khoá; tạo RV mới chép từ bản cũ | Xong |
 | **D3** | **Chương trình gửi khách** theo bố cục mục 6.1, sinh từ báo giá: bìa, tóm tắt, giá & điều kiện thanh toán, từng ngày (tuyến, mô tả, Good to know, bữa, nơi nghỉ, ảnh), nơi ở, bao gồm/không bao gồm, chuẩn bị, chính sách, liên hệ. **Link riêng** (mã ngẫu nhiên, không index) + **PDF A4** in từ cùng trang; sales nhận thông báo khi khách mở lần đầu; thư viện đoạn nội dung (Sales Manager / Admin) | Xong |
 | **D4** | Khách bấm **Confirm this itinerary** trên link (ghi tên + lời nhắn, báo sales, việc "Khách xác nhận" ở Hôm nay); **"Khách chốt RVn → tạo booking"** điền sẵn giá bán theo nhóm, ngày, số khách từ báo giá, báo giá thành "Khách chốt", bản đã gửi khác thành "Không dùng", **tự sinh dòng Phiếu điều tour** (Pending, giá vốn lúc báo, NCC từ danh mục); thẻ **So với báo giá** (vốn báo giá ↔ chi phí thực, từng dòng + dịch vụ ngoài báo giá) | Xong |
+| **O1** | Điều hành: trạng thái dịch vụ chi tiết (Chưa đặt → Đã gửi yêu cầu → NCC giữ chỗ / Chờ chỗ / NCC từ chối → Đã xác nhận), hạn giữ chỗ & hạn cọc NCC; **gửi yêu cầu đặt dịch vụ cho NCC** (tin soạn sẵn tiếng Việt qua Zalo / WhatsApp / email) kèm **link để NCC tự xác nhận, nhập mã đặt chỗ** (không cần tài khoản); **điều hành phụ trách** từng booking; **checklist trước khởi hành**; nhắc trên Hôm nay (giữ chỗ sắp hết hạn, hạn cọc NCC, checklist, chưa phân công) | Xong |
+| O2–O3 | Bảng điều hành hôm nay/ngày mai, phân công guide/tài xế + cảnh báo trùng, báo thay đổi từ sales, dời ngày cả tour; rooming list, xác nhận cuối/voucher, phiếu guide; trả NCC gộp, hoá đơn; màn hình điện thoại | Tiếp theo |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú O1:
+- Link NCC `/s/{mã 24 ký tự}`: NCC thấy đoàn, ngày, số lượng, danh sách tên khách và ăn uống — **không có giá bán**; trả lời từng dịch vụ (Xác nhận + mã / Giữ chỗ đến ngày / Chờ chỗ / Từ chối + ghi chú + người xác nhận). Mỗi trả lời ghi Nhật ký điều hành và báo điều hành phụ trách (chưa phân công thì báo người gửi).
+- "Điều xong" chỉ được khi mọi dịch vụ (trừ huỷ) đã ở trạng thái Đã xác nhận.
+- Hôm nay của điều hành: booking đã phân công cho người khác không hiện với vai trò Điều hành (Quản lý / Admin vẫn thấy hết).
+- Checklist: đủ tên khách; đủ hộ chiếu nếu có vé / tàu; có chuyến bay; mọi dịch vụ đã xác nhận; không có giữ chỗ / hạn cọc NCC sắp hết; đã nhận cọc; đã gửi xác nhận cuối (đánh dấu tay).
+- Migration 0011.
 
 Ghi chú D4:
 - Khách xác nhận chỉ là ý định — booking vẫn do sales tạo sau khi liên hệ nhận cọc. Không xác nhận được khi bản đã có RV mới, đã hết hạn, hoặc không còn ở trạng thái "Đã gửi khách".

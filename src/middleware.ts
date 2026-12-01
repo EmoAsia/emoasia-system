@@ -8,5 +8,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next|api/health|api/auth|api/cron|p/|favicon.ico|.*\\..*).*)"],
+  matcher: ["/((?!_next|api/health|api/auth|api/cron|p/|s/|favicon.ico|.*\\..*).*)"],
 };

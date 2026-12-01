@@ -350,7 +350,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                   <CardHeader>
                     <CardTitle>Điều hành</CardTitle>
                     <CardDescription>
-                      {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Điều xong ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${view.finance.pendingServices} dịch vụ Pending`}
+                      {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Điều xong ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${view.finance.pendingServices} dịch vụ chưa xác nhận`}
                     </CardDescription>
                     {b.opsStatus !== "NOT_SENT" && <CardAction><Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link></Button></CardAction>}
                   </CardHeader>

@@ -25,11 +25,13 @@ export interface OpsRow {
   cost: number;
   supplierDue: number;
   phase: "UPCOMING" | "RUNNING" | "ENDED";
+  ownerId: string;
+  ownerName: string;
 }
 
 const PHASE = { UPCOMING: "Sắp chạy", RUNNING: "Đang chạy", ENDED: "Đã kết thúc" } as const;
 
-export function OpsTable({ rows }: { rows: OpsRow[] }) {
+export function OpsTable({ rows, owners }: { rows: OpsRow[]; owners: { value: string; label: string }[] }) {
   const columns: ColumnDef<OpsRow, unknown>[] = [
     {
       accessorKey: "code",
@@ -63,9 +65,10 @@ export function OpsTable({ rows }: { rows: OpsRow[] }) {
       meta: { label: "Danh sách đoàn", align: "right" },
       cell: ({ row }) => <span className={row.original.travellers < row.original.pax ? "text-amber-600" : undefined}>{row.original.travellers}/{row.original.pax}</span>,
     },
-    { accessorKey: "pending", header: "Pending", meta: { label: "Dịch vụ Pending", align: "right" }, cell: ({ getValue }) => ((getValue() as number) > 0 ? <span className="font-medium text-amber-600">{getValue() as number}</span> : "0") },
+    { accessorKey: "pending", header: "Chưa XN", meta: { label: "Dịch vụ chưa xác nhận", align: "right" }, cell: ({ getValue }) => ((getValue() as number) > 0 ? <span className="font-medium text-amber-600">{getValue() as number}</span> : "0") },
     { accessorKey: "cost", header: "Chi phí", meta: { label: "Chi phí", align: "right", total: (r) => money(r.reduce((t, x) => t + x.cost, 0)) }, cell: ({ getValue }) => money(getValue() as number) },
     { accessorKey: "supplierDue", header: "Còn trả NCC", meta: { label: "Còn trả NCC", align: "right", total: (r) => money(r.reduce((t, x) => t + x.supplierDue, 0)) }, cell: ({ getValue }) => money(getValue() as number) },
+    { accessorKey: "ownerId", header: "Phụ trách", meta: { label: "Điều hành phụ trách" }, cell: ({ row }) => row.original.ownerName || <span className="text-amber-600">Chưa phân công</span> },
     { accessorKey: "bkk", header: "BKK", meta: { label: "BKK" } },
   ];
   return (
@@ -80,6 +83,7 @@ export function OpsTable({ rows }: { rows: OpsRow[] }) {
       facets={[
         { columnId: "opsStatus", label: "Điều hành", options: OPS_STATUSES.map((s) => ({ value: s, label: OPS_STATUS_LABEL[s] })) },
         { columnId: "phase", label: "Tour", options: Object.entries(PHASE).map(([value, label]) => ({ value, label })) },
+        { columnId: "ownerId", label: "Phụ trách", options: [{ value: "none", label: "Chưa phân công" }, ...owners] },
       ]}
     />
   );

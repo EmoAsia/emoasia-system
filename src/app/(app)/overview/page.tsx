@@ -268,7 +268,7 @@ async function OpsDashboard({ today }: { today: string }) {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Tour đang chạy" value={running.length} />
         <StatCard label="Booking đang điều" value={inProgress.length} tone={inProgress.length ? "warn" : undefined} />
-        <StatCard label="Dịch vụ còn Pending" value={pending} tone={pending ? "warn" : undefined} />
+        <StatCard label="Dịch vụ chưa xác nhận" value={pending} tone={pending ? "warn" : undefined} />
         <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} />
       </div>
       <UpcomingTours title="Tour sắp khởi hành" views={upcoming} />

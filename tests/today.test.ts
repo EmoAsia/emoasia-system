@@ -75,13 +75,18 @@ describe("việc hôm nay", () => {
       today,
       requests: [],
       bookings: [
-        bk({ id: "b1", opsStatus: "IN_PROGRESS", startDate: "2026-12-03", endDate: "2026-12-08" }),
-        bk({ id: "b2", opsStatus: "IN_PROGRESS", startDate: "2026-11-20", endDate: "2026-11-25" }),
+        bk({ id: "b1", opsStatus: "IN_PROGRESS", startDate: "2026-12-03", endDate: "2026-12-08", opsOwnerId: "op" }),
+        bk({ id: "b2", opsStatus: "IN_PROGRESS", startDate: "2026-11-20", endDate: "2026-11-25", opsOwnerId: "op" }),
+        // của điều hành khác → không hiện; chưa phân công → hiện việc phân công
+        bk({ id: "b3", opsStatus: "IN_PROGRESS", startDate: "2026-12-04", endDate: "2026-12-06", opsOwnerId: "other" }),
+        bk({ id: "b4", opsStatus: "IN_PROGRESS", startDate: "2027-02-01", endDate: "2027-02-06" }),
       ],
-      finance: new Map([["b1", fin({ pendingServices: 2 })], ["b2", fin({})]]),
+      finance: new Map([["b1", fin({ pendingServices: 2 })], ["b2", fin({})], ["b3", fin({ pendingServices: 1 })], ["b4", fin({})]]),
       paymentDues: [],
+      services: [{ id: "h", bookingId: "b1", category: "HOTEL", description: "KS", supplierName: "KS A", status: "ON_HOLD", holdUntil: "2026-12-01", unitPrice: 0, quantity: 1 }],
     });
-    expect(tasks.map((t) => t.key).sort()).toEqual(["close-b2", "pend-b1"]);
+    // b1: còn 3 ngày → checklist thiếu; giữ chỗ hết hạn ngày mai
+    expect(tasks.map((t) => t.key).sort()).toEqual(["chk-b1", "close-b2", "hold-h", "own-b4", "pend-b1"]);
   });
   it("quản lý: request chưa chia", () => {
     const m = user({ id: "m", role: "MANAGER" });

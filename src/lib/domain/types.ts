@@ -141,6 +141,10 @@ export interface Booking {
   otherNotes?: string;
   vatNote?: string;
   commissionSnapshot?: CommissionSnapshot;
+  /** Điều hành phụ trách (O1) */
+  opsOwnerId?: ID;
+  /** Đã gửi xác nhận cuối (final confirmation) cho khách */
+  finalConfirmationAt?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
 }
@@ -177,7 +181,7 @@ export interface Traveller {
 export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 
-export const SERVICE_STATUSES = ["PENDING", "BOOKED", "CANCELLED"] as const;
+export const SERVICE_STATUSES = ["PENDING", "REQUESTED", "ON_HOLD", "WAITLIST", "BOOKED", "DECLINED", "CANCELLED"] as const;
 export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
 
 export interface OpsService {
@@ -203,6 +207,16 @@ export interface OpsService {
   /** Móc nối cho giai đoạn Báo giá (D13) */
   productId?: ID;
   quoteLineId?: ID;
+  // --- Quy trình với nhà cung cấp (O1) ---
+  /** NCC giữ chỗ đến ngày này */
+  holdUntil?: ISODate;
+  /** Hạn cọc / thanh toán cho NCC */
+  depositDue?: ISODate;
+  requestedAt?: string;
+  confirmedAt?: string;
+  /** Ghi chú NCC gửi lại khi trả lời */
+  supplierNote?: string;
+  supplierRequestId?: ID;
 }
 
 export interface SupplierPayment {
