@@ -15,6 +15,8 @@ import { SalesFilter } from "./sales-filter";
 
 export const metadata = { title: "Pipeline" };
 export const dynamic = "force-dynamic";
+/** Số thẻ tối đa mỗi cột (đã sắp theo độ ưu tiên) — cột dài xem đủ ở Requests / Bookings */
+const COL_LIMIT = 60;
 
 const COL_ACCENT: Record<string, string> = {
   LEAD: "bg-sky-500", QUOTE: "bg-amber-500", WON: "bg-violet-500", OPS: "bg-indigo-500", TRAVELING: "bg-emerald-500", DONE: "bg-muted-foreground/50",
@@ -111,7 +113,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                   </header>
                   <ol className="flex-1 space-y-2 overflow-y-auto p-2">
                     {list.length === 0 && <li className="py-6 text-center text-xs text-muted-foreground">Trống</li>}
-                    {list.map((c) => (
+                    {list.slice(0, COL_LIMIT).map((c) => (
                       <li key={c.id}>
                         <Link href={c.href} className="block rounded-lg border bg-background p-3 text-sm shadow-xs transition hover:border-primary/40 hover:shadow-sm">
                           <div className="flex items-start justify-between gap-2">
@@ -139,6 +141,12 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                         </Link>
                       </li>
                     ))}
+                    {list.length > COL_LIMIT && (
+                      <li className="px-1 py-2 text-center text-xs text-muted-foreground">
+                        + {list.length - COL_LIMIT} chuyến nữa ·{" "}
+                        <Link href={st === "LEAD" || st === "QUOTE" ? "/requests" : "/bookings"} className="underline">xem tất cả</Link>
+                      </li>
+                    )}
                   </ol>
                 </section>
               );
