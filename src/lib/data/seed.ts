@@ -10,6 +10,7 @@ import type { Product, ProductPrice, Supplier } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { seedQuotes } from "./seed-quotes";
 import { seedShowcase, type SeedNotification } from "./seed-showcase";
+import { seedFinance } from "./seed-finance";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
@@ -92,6 +93,7 @@ const USERS: User[] = [
   sales("u_ani", "Ravi Kumar (đối tác)", "sales_ani", { codeTag: "AN", rateSolo: 0.03, ratePairMain: 0, ratePairSub: 0, email: "partner.ravi@example.com", loginMethods: ["password"] }),
   { id: "u_om", name: "Hoàng Văn Điều", email: "om@emoasiatravel.com", role: "OPERATOR", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
   { id: "u_mkt", name: "Bùi Khánh", email: "marketing@emoasiatravel.com", role: "MARKETING", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
+  { id: "u_acc", name: "Lương Thu Hà", email: "accountant@emoasiatravel.com", role: "ACCOUNTANT", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
 ];
 
 const SETTINGS: Settings = {
@@ -400,6 +402,8 @@ export function createSeed(today = todayISO()): DB {
   seedQuotes(db, id, today);
   // Dữ liệu trình diễn D3–O3 (báo giá khách xác nhận, yêu cầu NCC, voucher, hoá đơn…)
   db.seedNotifications = seedShowcase(db, id, today);
+  // Kế toán & quyết toán (F1–F3)
+  seedFinance(db, id, today);
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {

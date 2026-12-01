@@ -46,7 +46,10 @@ export const db = cache(async (): Promise<DB> => {
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
       all<FollowUp>("follow_up", "ORDER BY date, created_at"),
       all<DocumentLink>("document_link", "ORDER BY created_at"),
-      s.query(`SELECT *, to_char(final_confirmation_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS final_confirmation_at FROM app.booking ORDER BY start_date`).then((r) => r.map((x) => fromRow<Booking>(x))),
+      s.query(`SELECT *, to_char(final_confirmation_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS final_confirmation_at,
+                to_char(settlement_submitted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS settlement_submitted_at,
+                to_char(settled_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS settled_at
+              FROM app.booking ORDER BY start_date`).then((r) => r.map((x) => fromRow<Booking>(x))),
       all<Payment>("payment", "ORDER BY date"),
       all<Traveller>("traveller"),
       s.query(`SELECT *, to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS requested_at, to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS confirmed_at FROM app.ops_service ORDER BY date NULLS LAST`).then((r) => r.map((x) => fromRow<OpsService>(x))),

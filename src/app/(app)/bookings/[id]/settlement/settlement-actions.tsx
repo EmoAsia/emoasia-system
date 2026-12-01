@@ -123,9 +123,9 @@ export function AdjustmentDialog({ bookingId, today }: { bookingId: string; toda
 }
 
 export function GuideEntryDialog({
-  bookingId, today, guides, accounts, services, defaultKind = "ADVANCE",
+  bookingId, today, guides, accounts, services, defaultKind = "ADVANCE", defaultGuideId,
 }: {
-  bookingId: string; today: string; guides: Opt[]; accounts: Opt[]; services: (Opt & { due: number })[]; defaultKind?: GuideLedgerKind;
+  bookingId: string; today: string; guides: Opt[]; accounts: Opt[]; services: (Opt & { due: number })[]; defaultKind?: GuideLedgerKind; defaultGuideId?: string;
 }) {
   const [kind, setKind] = useState<GuideLedgerKind>(defaultKind);
   return (
@@ -140,7 +140,7 @@ export function GuideEntryDialog({
       {(e) => (
         <>
           <Field label="Guide" htmlFor="resourceId" error={e.resourceId}>
-            <NativeSelect id="resourceId" name="resourceId" defaultValue={guides[0]?.id ?? ""}>
+            <NativeSelect id="resourceId" name="resourceId" defaultValue={defaultGuideId ?? guides[0]?.id ?? ""}>
               {guides.length === 0 && <option value="">— Chưa có guide —</option>}
               {guides.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </NativeSelect>

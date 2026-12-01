@@ -260,6 +260,8 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
                     guides={payOpts?.guides ?? []}
                     accounts={(payOpts?.accounts ?? []).filter((a) => a.kind === "CASH" || a.kind === "BANK")}
                     services={svcOptions}
+                    defaultGuideId={(f.guides.find((g) => Math.abs(g.balance) >= 1) ?? f.guides[0])?.resourceId}
+                    defaultKind={f.guides.some((g) => g.balance >= 1) ? "RETURN" : f.guides.some((g) => g.balance <= -1) ? "TOPUP" : "ADVANCE"}
                   />
                 </CardAction>
               )}

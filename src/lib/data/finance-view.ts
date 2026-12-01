@@ -21,7 +21,10 @@ export function settlementData(d: DB, b: Booking, today = todayISO()) {
 /** Tuỳ chọn cho form ghi thanh toán khi bật Kế toán; undefined khi tắt */
 export function paymentFinanceOptions(d: DB, bookingId: string) {
   if (!settlementEnabled(d.settings)) return undefined;
-  const assigned = new Set(d.assignments.filter((a) => a.bookingId === bookingId).map((a) => a.resourceId));
+  const assigned = new Set([
+    ...d.guideLedger.filter((g) => g.bookingId === bookingId).map((g) => g.resourceId),
+    ...d.assignments.filter((a) => a.bookingId === bookingId).map((a) => a.resourceId),
+  ]);
   const guides = d.resources
     .filter((r) => r.kind === "GUIDE" && (r.active || assigned.has(r.id)))
     .sort((a, x) => Number(assigned.has(x.id)) - Number(assigned.has(a.id)) || a.name.localeCompare(x.name, "vi"))

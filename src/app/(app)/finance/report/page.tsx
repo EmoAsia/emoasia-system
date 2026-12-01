@@ -71,14 +71,23 @@ export default async function MonthlyReportPage({ searchParams }: { searchParams
           <Card>
             <CardHeader><CardTitle>Theo thị trường</CardTitle></CardHeader>
             <CardContent className="space-y-1 text-sm">
-              <div className="flex justify-between"><span>Nội địa VN ({dom.length})</span><span className="tabular-nums">{money(sum(dom, "revenue"))} · lãi {money(sum(dom, "profit"))}</span></div>
-              <div className="flex justify-between"><span>Có land tour nước ngoài ({intl.length})</span><span className="tabular-nums">{money(sum(intl, "revenue"))} · lãi {money(sum(intl, "profit"))}</span></div>
+              {([["Nội địa VN", dom], ["Có land tour nước ngoài", intl]] as const).map(([k, xs]) => (
+                <div key={k} className="flex justify-between gap-3">
+                  <span>{k} <span className="text-muted-foreground">({xs.length})</span></span>
+                  <span className="text-right tabular-nums">{money(sum(xs, "revenue"))}<span className="block text-xs text-muted-foreground">lãi {money(sum(xs, "profit"))}</span></span>
+                </div>
+              ))}
             </CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>Theo sales</CardTitle></CardHeader>
             <CardContent className="space-y-1 text-sm">
-              {bySales.map((s) => <div key={s.name} className="flex justify-between"><span>{s.name} ({s.n})</span><span className="tabular-nums">{money(s.revenue)} · lãi {money(s.profit)}</span></div>)}
+              {bySales.map((s) => (
+                <div key={s.name} className="flex justify-between gap-3">
+                  <span>{s.name} <span className="text-muted-foreground">({s.n})</span></span>
+                  <span className="text-right tabular-nums">{money(s.revenue)}<span className="block text-xs text-muted-foreground">lãi {money(s.profit)}</span></span>
+                </div>
+              ))}
             </CardContent>
           </Card>
           <Card>

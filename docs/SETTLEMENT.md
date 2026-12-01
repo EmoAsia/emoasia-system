@@ -1,6 +1,36 @@
 # Kế toán & Quyết toán tour (F1–F3) — spec
 
-Trạng thái: **draft, chờ duyệt**. Quy tắc hạch toán (mục "Cần kế toán xác nhận") sẽ chốt khi có kế toán in-house.
+Trạng thái: **đã code F1–F3** (branch `feature/settlement`), tắt bằng feature flag `features.settlement` (Cài đặt › Thông số). Quy tắc hạch toán (mục "Cần kế toán xác nhận") sẽ chốt khi có kế toán in-house.
+
+## Mặc định đã chọn (khi chưa có kế toán)
+| Câu hỏi | Mặc định |
+|---|---|
+| Ai duyệt quyết toán | ADMIN (và role mới **ACCOUNTANT**). Người gửi: điều hành (ops.edit) |
+| Dự toán chụp lúc nào | Khi sales bấm **Gửi điều hành** (booking đang điều lúc chạy migration: chụp chi phí hiện có) |
+| Phí cổng / Wise / POS | **Trừ vào lãi tour** (kể cả hoa hồng) |
+| Chi phí guide | Điều hành nhập thay (sổ guide trên trang quyết toán) |
+| Ngày X | Migration đánh dấu tour **đã điều xong & đã kết thúc** trước ngày chạy là "quyết toán trên sổ cũ" |
+| Ghi nhận doanh thu | Ngày kết thúc tour |
+
+## Màn hình
+| Đường dẫn | Ai | Nội dung |
+|---|---|---|
+| `/bookings/[id]/settlement` | điều hành, kế toán, quản lý (sales: xem nếu thấy lợi nhuận) | Dự toán ↔ thực tế, doanh thu + phát sinh, thanh toán (quỹ/phí/người thu), chi phí theo NCC, sổ guide, hoá đơn VAT, điều kiện; Gửi / Rút lại / Trả lại / Duyệt / Mở lại; In phiếu (có ô ký) |
+| `/finance/settlements` | xem tài chính | Chờ duyệt (duyệt nhiều), cần lập, đã duyệt 60 ngày |
+| `/finance/report?m=` | xem tài chính | Doanh thu / giá vốn / phí / lãi theo tháng ghi nhận, theo thị trường & sales, khách trả trước; **Khoá / mở khoá sổ** |
+| `/finance/cashbook?a=&m=` | xem tài chính | Số dư từng quỹ, sổ quỹ có tồn luỹ kế, guide đang giữ tiền, bút toán khác, đối chiếu sao kê |
+| `/finance/suppliers?m=` | xem tài chính | Công nợ NCC: phát sinh / đã trả kỳ, luỹ kế, còn nợ, thiếu HĐ — xuất Excel |
+| `/finance/invoices?m=` | xem tài chính | HĐ đầu ra chờ xuất / đã xuất, HĐ NCC thiếu / đã nhận (thuế), chưa rõ VAT; **Xuất MISA** |
+| `/finance/accounts` | kế toán / admin | Quỹ & tài khoản, TK kế toán |
+| `/api/finance/misa?m=` | kế toán / admin | File .xlsx: Phiếu thu, Phiếu chi, Bán hàng, Mua hàng–giá vốn, Nghiệp vụ khác, Ghi chú (TK mặc định trong `src/lib/domain/misa.ts`) |
+
+Hôm nay: điều hành thấy "Lập quyết toán" (tour kết thúc > 3 ngày / booking huỷ), kế toán thấy "Duyệt quyết toán". Thông báo `SETTLEMENT` khi gửi / trả lại / duyệt.
+
+## Code
+- `db/0103_finance.sql` — bảng/cột mới + map `payment.method` → quỹ + dự toán cho booking đang điều + đánh dấu legacy.
+- `src/lib/domain/accounting.ts` (quyết toán, sổ guide, sổ quỹ, báo cáo tháng, đối chiếu NCC, hoá đơn), `misa.ts`, `src/lib/xlsx.ts` (ghi .xlsx không cần thư viện).
+- `src/app/actions/finance.ts`, khoá: `src/lib/data/finance-guard.ts` (chỉ khi bật flag).
+- Test: `tests/accounting.test.ts`, `tests/today.test.ts`.
 
 ## Bối cảnh (hiện trạng)
 - Kế toán: đang thuê ngoài, sắp tuyển in-house; phần mềm **MISA**.
