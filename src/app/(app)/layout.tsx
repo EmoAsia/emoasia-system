@@ -30,7 +30,9 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "ops.view") && user.role !== "SALES") {
     ops.items.push({ href: "/operations", label: "Phiếu điều tour", icon: "ops" });
   }
+  if (can(user, "ops.view") && user.role !== "SALES") ops.items.unshift({ href: "/operations/board", label: "Điều hành hôm nay", icon: "today" });
   if (can(user, "ops.view")) ops.items.push({ href: "/operations/calendar", label: "Lịch tour", icon: "calendar" });
+  if (can(user, "ops.view") && user.role !== "SALES") ops.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "users" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
   if (can(user, "commission.view_all") || user.role === "SALES")

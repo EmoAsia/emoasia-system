@@ -6,7 +6,8 @@ export interface AppNotification {
   id: string;
   userId: string;
   actorId?: string;
-  kind: "MENTION" | "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY";
+  kind: "MENTION" | "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY" | "BOOKING_CHANGED";
+  text?: string;
   quoteId?: string;
   noteId?: string;
   requestId?: string;
@@ -29,7 +30,7 @@ export async function unreadCount(userId: string): Promise<number> {
 /** Thông báo của người dùng (kèm nội dung note), mới nhất trước */
 export async function listNotifications(userId: string, opts: { unreadOnly?: boolean; limit?: number } = {}): Promise<AppNotification[]> {
   const rows = await (await sql()).query(
-    `SELECT n.id, n.user_id, n.actor_id, n.kind, n.note_id, n.request_id, n.booking_id, n.quote_id, i.body,
+    `SELECT n.id, n.user_id, n.actor_id, n.kind, n.note_id, n.request_id, n.booking_id, n.quote_id, n.text, i.body,
             ${ISO("n.created_at")} AS created_at, ${ISO("n.read_at")} AS read_at
      FROM app.notification n LEFT JOIN app.internal_note i ON i.id = n.note_id
      WHERE n.user_id = $1 ${opts.unreadOnly ? "AND n.read_at IS NULL" : ""}
@@ -55,7 +56,7 @@ export async function markAllRead(userId: string) {
 
 /** Đường dẫn mở chuyến đi của thông báo */
 export function notificationHref(n: Pick<AppNotification, "requestId" | "bookingId"> & { kind?: AppNotification["kind"] }): string {
-  if (n.kind === "SUPPLIER_REPLY" && n.bookingId) return `/bookings/${n.bookingId}/ops`;
+  if ((n.kind === "SUPPLIER_REPLY" || n.kind === "BOOKING_CHANGED") && n.bookingId) return `/bookings/${n.bookingId}/ops`;
   if (n.requestId) return `/trips/${n.requestId}`;
   return `/bookings/${n.bookingId}`;
 }

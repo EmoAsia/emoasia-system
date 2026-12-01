@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -82,6 +83,17 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     Object.entries(v).filter(([k, val]) => (b as unknown as Record<string, unknown>)[k] !== val).map(([k, val]) => [k, [(b as unknown as Record<string, unknown>)[k] ?? null, val ?? null]]),
   );
   await audit(user.id, "booking", b.id, "update", changed);
+  // Đã gửi điều hành: báo người phụ trách (hoặc mọi điều hành nếu chưa phân công) phần thay đổi ảnh hưởng điều tour
+  if (b.opsStatus !== "NOT_SENT") {
+    const diff = describeBookingChanges(b as unknown as Record<string, unknown>, v as unknown as Record<string, unknown>);
+    if (diff.length) {
+      const text = `${user.name} sửa booking: ${diff.join(" · ")}`;
+      const to = b.opsOwnerId ? [b.opsOwnerId] : (await db()).users.filter((u) => u.active && u.role === "OPERATOR").map((u) => u.id);
+      const query = await q();
+      await insertRow(query, "ops_log", { bookingId: b.id, date: todayISO(), content: text, byId: user.id });
+      for (const uid of to.filter((x) => x !== user.id)) await insertRow(query, "notification", { userId: uid, actorId: user.id, kind: "BOOKING_CHANGED", bookingId: b.id, requestId: b.requestId, text });
+    }
+  }
   touch(b.id);
   return { ok: true };
 }
