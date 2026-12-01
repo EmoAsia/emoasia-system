@@ -442,8 +442,16 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | **Hoãn** — làm khi chủ sản phẩm quyết định |
 | **C** | Năng suất & tự động: booking tự chuyển Done sau tour (cron hằng ngày), request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
 | **D1** | Danh mục: nhà cung cấp, sản phẩm/dịch vụ (nhóm, vùng, đơn vị tính, loại xe), **giá vốn theo thời kỳ** (mùa Thường/Cao điểm/Tết, ngày thường/cuối tuần, khoảng số khách), lịch giá, cảnh báo dòng chồng/thiếu giá, chép giá sang năm sau, tra giá theo ngày; chọn từ danh mục trong Phiếu điều tour | Xong |
-| D2–D4 | Báo giá RV, chương trình bố cục mới, link/PDF, trang dành cho khách, báo giá chốt → phiếu điều tour | Tiếp theo |
+| **D2** | **Báo giá** theo bản RV1, RV2… trên từng request: lịch trình theo ngày (ngày thực tự tính từ ngày đến; chèn/bỏ ngày tự dồn), dịch vụ chọn từ danh mục (giá vốn theo ngày + số khách, snapshot) hoặc tự nhập, dịch vụ chung cả tour; % lợi nhuận land / vé MB / tour nước ngoài; giá/khách VND & USD; gửi khách thì khoá; tạo RV mới chép từ bản cũ | Xong |
+| D3–D4 | Chương trình bố cục mới (mô tả từng ngày, khối điều khoản), link/PDF, trang dành cho khách, báo giá chốt → booking + phiếu điều tour | Tiếp theo |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú D2:
+- Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD. *(Cần xác nhận lại với cách bảng tính giá cũ đang cộng lời.)*
+- Mặc định % lợi nhuận land theo số khách (17 / 15 / 12), vé MB 8%, tour nước ngoài 10%, tỉ giá lấy từ Cài đặt; cảnh báo khi land thấp hơn mức tối thiểu hoặc có dòng chưa có giá.
+- Lưu cả báo giá một lần (Ctrl+S), chặn lưu đè khi người khác vừa lưu. Gửi khách: khoá bản đó, ghi ngày gửi báo giá vào request và chuyển request sang "Đã gửi báo giá".
+- Quyền: sales phụ trách request, Sales Manager, Quản lý, Admin soạn; điều hành xem khi chuyến đi đã có booking; Marketing không thấy.
+- Bảng `quote`, `quote_day`, `quote_line` (migration 0008); khoá ngoại `booking.accepted_quote_id`.
 
 Ghi chú D1:
 - Chọn giá: lọc theo ngày + loại ngày + số khách, rồi lấy dòng cụ thể nhất (Tết > Cao điểm > Thường; có phân biệt ngày; có khoảng khách; bắt đầu muộn hơn).

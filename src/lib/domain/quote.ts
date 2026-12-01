@@ -1,0 +1,155 @@
+import { addDays } from "./dates";
+import { minMarginFor } from "./finance";
+import type { ProductCategory, Unit } from "./catalog";
+import type { ISODate, Settings } from "./types";
+
+/**
+ * Báo giá (D2): RV1, RV2… của 1 request. Giá vốn từng dòng là snapshot lúc báo.
+ * Giá bán = giá vốn / (1 − % lợi nhuận) — cùng định nghĩa margin với booking (LN / giá bán),
+ * nên báo giá 17% sẽ cho booking margin đúng 17% nếu chi phí thực bằng dự kiến.
+ */
+export const QUOTE_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "DECLINED"] as const;
+export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
+export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { DRAFT: "Nháp", SENT: "Đã gửi khách", ACCEPTED: "Khách chốt", DECLINED: "Không dùng" };
+
+export interface Quote {
+  id: string;
+  requestId: string;
+  revision: number;
+  status: QuoteStatus;
+  title?: string;
+  startDate?: ISODate;
+  adults: number;
+  children: number;
+  rooms: number;
+  marginLand: number;
+  marginFlight: number;
+  marginOverseas: number;
+  usdRate: number;
+  singleSupplement?: number;
+  note?: string;
+  totalCost: number;
+  totalPrice: number;
+  pricePerPax: number;
+  pricePerPaxUsd: number;
+  sentAt?: string;
+  createdById?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface QuoteDay {
+  id?: string;
+  quoteId?: string;
+  dayNo: number;
+  title?: string;
+  meals?: string;
+  overnight?: string;
+  descriptionEn?: string;
+}
+
+export interface QuoteLine {
+  id?: string;
+  quoteId?: string;
+  /** null/undefined = dịch vụ chung cả tour */
+  dayNo?: number | null;
+  sort: number;
+  productId?: string | null;
+  category: ProductCategory;
+  name: string;
+  unit: Unit;
+  unitCost: number;
+  quantity: number;
+  /** Số lần / số đêm / số ngày */
+  times: number;
+  note?: string;
+}
+
+export type PriceGroup = "LAND" | "FLIGHT" | "OVERSEAS";
+export const PRICE_GROUP_LABEL: Record<PriceGroup, string> = { LAND: "Land tour", FLIGHT: "Vé máy bay / tàu", OVERSEAS: "Tour nước ngoài" };
+export const priceGroup = (c: ProductCategory): PriceGroup => (c === "FLIGHT" ? "FLIGHT" : c === "OVERSEAS_TOUR" ? "OVERSEAS" : "LAND");
+
+export const lineAmount = (l: Pick<QuoteLine, "unitCost" | "quantity" | "times">) => (l.unitCost || 0) * (l.quantity || 0) * (l.times || 0);
+
+/** Ngày thực của ngày thứ n (tự cập nhật khi đổi ngày đến) */
+export const dayDate = (start: ISODate | undefined, dayNo: number): ISODate | undefined => (start ? addDays(start, dayNo - 1) : undefined);
+
+/** Mặc định: land theo số khách (17% / 15% / 12% như Settings), vé MB 8%, tour nước ngoài 10% */
+export function defaultMargins(pax: number, s: Pick<Settings, "minMarginB2C" | "minMarginGroup10" | "minMarginGroup20">) {
+  return { marginLand: minMarginFor(pax, s), marginFlight: 8, marginOverseas: 10 };
+}
+
+/** Số lượng mặc định khi thêm dòng theo đơn vị tính */
+export function defaultQuantity(unit: Unit, q: Pick<Quote, "adults" | "children" | "rooms">): number {
+  if (unit === "PAX" || unit === "TICKET" || unit === "MEAL") return q.adults + q.children;
+  if (unit === "ROOM_NIGHT") return Math.max(1, q.rooms);
+  return 1;
+}
+
+const sell = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
+const ceilTo = (v: number, step: number) => Math.ceil(v / step - 1e-9) * step;
+
+export interface QuoteTotals {
+  pax: number;
+  cost: Record<PriceGroup, number>;
+  price: Record<PriceGroup, number>;
+  totalCost: number;
+  /** Tổng bán (đã làm tròn theo giá/người) */
+  totalPrice: number;
+  profit: number;
+  marginPct: number | null;
+  /** Giá/người, làm tròn lên 10.000đ */
+  pricePerPax: number;
+  /** Giá/người USD, làm tròn lên 1 USD */
+  pricePerPaxUsd: number;
+  byDay: Map<number | null, number>;
+  warnings: string[];
+}
+
+export function quoteTotals(
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">,
+  lines: QuoteLine[],
+  minMargin?: number,
+): QuoteTotals {
+  const pax = Math.max(1, q.adults + q.children);
+  const cost: Record<PriceGroup, number> = { LAND: 0, FLIGHT: 0, OVERSEAS: 0 };
+  const byDay = new Map<number | null, number>();
+  for (const l of lines) {
+    const a = lineAmount(l);
+    cost[priceGroup(l.category)] += a;
+    const k = l.dayNo ?? null;
+    byDay.set(k, (byDay.get(k) ?? 0) + a);
+  }
+  const price: Record<PriceGroup, number> = {
+    LAND: sell(cost.LAND, q.marginLand),
+    FLIGHT: sell(cost.FLIGHT, q.marginFlight),
+    OVERSEAS: sell(cost.OVERSEAS, q.marginOverseas),
+  };
+  const raw = price.LAND + price.FLIGHT + price.OVERSEAS;
+  const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS;
+  const pricePerPax = raw > 0 ? ceilTo(raw / pax, 10_000) : 0;
+  const totalPrice = pricePerPax * pax;
+  const pricePerPaxUsd = q.usdRate > 0 ? Math.ceil(pricePerPax / q.usdRate - 1e-9) : 0;
+  const profit = totalPrice - totalCost;
+  const marginPct = totalPrice > 0 ? (profit / totalPrice) * 100 : null;
+  const warnings: string[] = [];
+  if (minMargin !== undefined && cost.LAND > 0 && q.marginLand < minMargin) warnings.push(`Lợi nhuận land ${q.marginLand}% thấp hơn mức tối thiểu ${minMargin}% cho ${pax} khách`);
+  if (lines.some((l) => !l.unitCost)) warnings.push(`${lines.filter((l) => !l.unitCost).length} dòng chưa có giá vốn`);
+  return { pax, cost, price, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, byDay, warnings };
+}
+
+/** Bỏ 1 ngày: dồn số ngày phía sau lên, xoá dịch vụ của ngày đó */
+export function removeDay(days: QuoteDay[], lines: QuoteLine[], dayNo: number): { days: QuoteDay[]; lines: QuoteLine[] } {
+  return {
+    days: days.filter((d) => d.dayNo !== dayNo).map((d) => (d.dayNo > dayNo ? { ...d, dayNo: d.dayNo - 1 } : d)),
+    lines: lines.filter((l) => l.dayNo !== dayNo).map((l) => (l.dayNo && l.dayNo > dayNo ? { ...l, dayNo: l.dayNo - 1 } : l)),
+  };
+}
+
+/** Chèn 1 ngày trống sau ngày `after` (0 = lên đầu) */
+export function insertDay(days: QuoteDay[], lines: QuoteLine[], after: number): { days: QuoteDay[]; lines: QuoteLine[] } {
+  return {
+    days: [...days.map((d) => (d.dayNo > after ? { ...d, dayNo: d.dayNo + 1 } : d)), { dayNo: after + 1 }].sort((a, b) => a.dayNo - b.dayNo),
+    lines: lines.map((l) => (l.dayNo && l.dayNo > after ? { ...l, dayNo: l.dayNo + 1 } : l)),
+  };
+}

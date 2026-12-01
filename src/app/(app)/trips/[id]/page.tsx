@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Check, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, Settings2, UserRound,
+  ArrowRight, Calculator, Check, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, Settings2, UserRound,
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
@@ -24,7 +24,7 @@ import { TRIP_STAGE_LABEL, TRIP_STAGES, nextStep, tripStage, type TripStage } fr
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
-  can, canChangeCode, canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip,
+  can, canChangeCode, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,8 @@ import {
   AddPaymentDialog, BookingStatusDialog, DeletePaymentButton, EditBookingDialog, SendToOpsButton,
 } from "../../bookings/[id]/booking-actions";
 import { AddDocumentForm, AddFollowUpForm, ConvertDialog, EditRequestDialog, StatusDialog } from "../../requests/[id]/request-actions";
+import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
+import { NewQuoteButton } from "./new-quote-button";
 import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, type ActivityKind } from "./trip-client";
 
 export const dynamic = "force-dynamic";
@@ -39,8 +41,9 @@ export const dynamic = "force-dynamic";
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const DUE_TONE: Record<DueState, "green" | "amber" | "red" | "blue" | "gray"> = { PAID: "green", PARTIAL: "amber", OVERDUE: "red", DUE_SOON: "amber", UPCOMING: "gray" };
 
-export default async function TripPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TripPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
+  const { tab } = await searchParams;
   const user = await requireUser();
   const d = await db();
   const r = d.requests.find((x) => x.id === id);
@@ -84,6 +87,9 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
   const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
 
   const editReq = canEditRequest(user, r);
+  const quotes = d.quotes.filter((x) => x.requestId === r.id);
+  const showQuotes = canViewQuotes(user, r, b);
+  const canQuote = canEditQuotes(user, r);
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
@@ -168,6 +174,8 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
                 <div className="text-sm">{step.hint}</div>
               </div>
               <div className="flex gap-2">
+                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
+                {(stage === "LEAD" || stage === "QUOTE") && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><a href="#follow-up"><PhoneCall /> {step.label}</a></Button>}
                 {step.kind === "convert" && editReq && user.role !== "MARKETING" && <ConvertDialog r={r} sales={salesList.filter((s) => s.id !== r.salesId)} today={today} />}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} />}
@@ -188,9 +196,10 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
 
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
           {/* Cột chính */}
-          <Tabs defaultValue="overview" className="min-w-0">
+          <Tabs defaultValue={tab && ["overview", "quotes", "payments", "ops", "docs"].includes(tab) ? tab : "overview"} className="min-w-0">
             <TabsList className="w-full justify-start overflow-x-auto">
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
+              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Báo giá ({quotes.length})</TabsTrigger>}
               {b && <TabsTrigger value="payments"><CircleDollarSign /> Thanh toán</TabsTrigger>}
               {b && <TabsTrigger value="ops"><Settings2 /> Điều hành</TabsTrigger>}
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
@@ -345,6 +354,49 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
               </TabsContent>
             )}
 
+            {showQuotes && (
+              <TabsContent value="quotes">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Báo giá</CardTitle>
+                    <CardDescription>Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo.</CardDescription>
+                    {canQuote && <CardAction><NewQuoteButton requestId={r.id} label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo báo giá"} /></CardAction>}
+                  </CardHeader>
+                  <CardContent className="px-0">
+                    {quotes.length === 0 ? (
+                      <p className="px-6 text-sm text-muted-foreground">Chưa có báo giá trong app. {canQuote && "Bấm “Tạo báo giá” — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
+                    ) : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="pl-6">Bản</TableHead>
+                            <TableHead>Trạng thái</TableHead>
+                            <TableHead>Ngày đến · khách</TableHead>
+                            <TableHead className="text-right">Giá / khách</TableHead>
+                            <TableHead className="pr-6 text-right">Cập nhật</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {[...quotes].reverse().map((x) => (
+                            <TableRow key={x.id}>
+                              <TableCell className="pl-6">
+                                <Link href={`/quotes/${x.id}`} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
+                                {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
+                              </TableCell>
+                              <TableCell><ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[x.status]}</ToneBadge></TableCell>
+                              <TableCell className="text-sm">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.adults + x.children} khách</TableCell>
+                              <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}</div></> : "—"}</TableCell>
+                              <TableCell className="pr-6 text-right text-xs text-muted-foreground">{timeFmt.format(new Date(x.sentAt ?? x.updatedAt))}{x.sentAt && <div>đã gửi</div>}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            )}
+
             <TabsContent value="docs">
               <Card>
                 <CardHeader><CardTitle>Báo giá, chương trình, invoice</CardTitle><CardDescription>Link file trên Drive theo từng revision</CardDescription></CardHeader>
@@ -418,6 +470,10 @@ function auditText(a: AuditEntry): React.ReactNode | null {
   switch (`${a.entity}.${a.action}`) {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
+    case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;
+    case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>;
+    case "request.quote.decline": return <>Đánh dấu không dùng RV{String(dt.revision)}</>;
+    case "request.quote.delete": return <>Xoá bản nháp RV{String(dt.revision)}</>;
     case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b></>;
     case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
     case "booking.update": {

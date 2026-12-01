@@ -8,6 +8,7 @@ import type {
 } from "../domain/types";
 import type { MessageLog, MessageTemplate } from "../domain/message";
 import type { Product, ProductPrice, Supplier } from "../domain/catalog";
+import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
 import { sql } from "./sql";
@@ -35,7 +36,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -57,9 +58,12 @@ export const db = cache(async (): Promise<DB> => {
       all<Supplier>("supplier", "ORDER BY name"),
       all<Product>("product", "ORDER BY category, region, name"),
       all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
+      s.query(`SELECT *, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at FROM app.quote ORDER BY request_id, revision`).then((r) => r.map((x) => fromRow<Quote>(x))),
+      all<QuoteDay>("quote_day", "ORDER BY quote_id, day_no"),
+      all<QuoteLine>("quote_line", "ORDER BY quote_id, day_no NULLS LAST, sort"),
     ]);
   return {
-    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices,
+    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });
