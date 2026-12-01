@@ -2,10 +2,18 @@
  * Dữ liệu GIẢ cho giai đoạn frontend-first. Không chứa thông tin khách/nhân viên thật.
  * Ngày được sinh tương đối so với hôm nay để dashboard luôn có số liệu "tháng này".
  */
-import { buildTourCode, salesTag } from "../domain/code";
+import { buildTourCode, nameToken, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
 import type { MessageLog, MessageTemplate } from "../domain/message";
+import type { Product, ProductPrice, Supplier } from "../domain/catalog";
+import { seedCatalog } from "./seed-catalog";
+import { seedQuotes } from "./seed-quotes";
+import { seedShowcase, type SeedNotification } from "./seed-showcase";
+import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
+import type { ContentBlock, QuoteBlock } from "../domain/program";
+import type { SupplierRequest } from "../domain/ops";
+import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
@@ -29,8 +37,21 @@ export interface DB {
   paymentDues: PaymentDue[];
   messageTemplates: MessageTemplate[];
   messageLogs: MessageLog[];
+  suppliers: Supplier[];
+  products: Product[];
+  productPrices: ProductPrice[];
+  quotes: Quote[];
+  quoteDays: QuoteDay[];
+  quoteLines: QuoteLine[];
+  contentBlocks: ContentBlock[];
+  quoteBlocks: QuoteBlock[];
+  supplierRequests: SupplierRequest[];
+  resources: Resource[];
+  assignments: Assignment[];
   kpiTiers: KpiTier[];
   settings: Settings;
+  /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
+  seedNotifications?: SeedNotification[];
 }
 
 // PRNG cố định để dữ liệu giống nhau mỗi lần khởi động
@@ -70,6 +91,7 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
+  features: { quotes: true },
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
@@ -103,7 +125,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -303,14 +325,68 @@ export function createSeed(today = todayISO()): DB {
     const prev = i > 9 && i % 9 === 4 ? db.requests[i - 7] : undefined;
     if (prev?.customerId) {
       Object.assign(r, { customerId: prev.customerId, customerName: prev.customerName, phone: prev.phone, email: prev.email, nationality: prev.nationality });
+      // Code tour chứa tên khách → đổi theo tên khách quay lại
+      const rename = (code?: string) => {
+        if (!code) return code;
+        const parts = code.split("-");
+        parts[2] = nameToken(prev.customerName);
+        return parts.join("-");
+      };
+      r.code = rename(r.code);
       const b = db.bookings.find((x) => x.requestId === r.id);
-      if (b) Object.assign(b, { customerName: prev.customerName, phone: prev.phone, email: prev.email });
+      if (b) {
+        const oldRef = b.code.split("-").slice(0, 3).join("-");
+        Object.assign(b, { customerName: prev.customerName, phone: prev.phone, email: prev.email, code: rename(b.code) });
+        const newRef = b.code.split("-").slice(0, 3).join("-");
+        for (const sv of db.services.filter((x) => x.bookingId === b.id && x.bookingRef === oldRef)) sv.bookingRef = newRef;
+        for (const t of db.travellers.filter((x) => x.bookingId === b.id).slice(0, 1)) t.name = prev.customerName.replace(/^M[rs]+\. /, "").toUpperCase();
+      }
       return;
     }
     const c: Customer = { id: id("cus"), name: r.customerName, phone: r.phone, phoneKey: phoneKey(r.phone), email: r.email, nationality: r.nationality };
     db.customers.push(c);
     r.customerId = c.id;
   });
+
+  // ---------- Điều hành phụ trách + trạng thái chờ NCC (O1) ----------
+  let k = 0;
+  for (const b of db.bookings) {
+    if (b.opsStatus === "NOT_SENT") continue;
+    b.opsOwnerId = "u_om";
+    for (const sv of db.services.filter((x) => x.bookingId === b.id && x.status === "PENDING")) {
+      k++;
+      if (k % 3 === 1) Object.assign(sv, { status: "REQUESTED", requestedAt: `${addDays(today, -2)}T02:00:00.000Z` });
+      else if (k % 3 === 2) Object.assign(sv, { status: "ON_HOLD", holdUntil: addDays(today, 1), requestedAt: `${addDays(today, -3)}T02:00:00.000Z` });
+    }
+  }
+
+  // ---------- Xếp phòng mẫu: 2 khách / phòng ----------
+  for (const b of db.bookings) {
+    db.travellers.filter((t) => t.bookingId === b.id).forEach((t, i) => { if (i < 6) t.room = `R${Math.floor(i / 2) + 1} TWN`; });
+  }
+
+  // ---------- Guide / tài xế (hư cấu) + phân công ----------
+  const R = (kind: "GUIDE" | "DRIVER", name: string, extra: Partial<Resource> = {}): Resource => ({ id: id("res"), kind, name, active: true, ...extra });
+  db.resources.push(
+    R("GUIDE", "Nguyễn Văn Bình", { phone: "0900 111 001", region: "NORTH", languages: "English", dailyRate: 800_000 }),
+    R("GUIDE", "Trần Thị Hoa", { phone: "0900 111 002", region: "NORTH", languages: "English, French", dailyRate: 900_000 }),
+    R("GUIDE", "Lê Minh Quân", { phone: "0900 111 003", region: "CENTRAL", languages: "English", dailyRate: 750_000 }),
+    R("DRIVER", "Phạm Văn Tuấn", { phone: "0900 222 001", region: "NORTH", vehicle: "Ford Transit 16 chỗ" }),
+    R("DRIVER", "Đỗ Văn Nam", { phone: "0900 222 002", region: "NORTH", vehicle: "Toyota Innova 7 chỗ" }),
+  );
+  db.bookings
+    .filter((b) => b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED" && b.endDate >= addDays(today, -3))
+    .slice(0, 4)
+    .forEach((b, i) => {
+      db.assignments.push({ id: id("asg"), resourceId: db.resources[i % 2].id, bookingId: b.id, dateFrom: b.startDate, dateTo: b.endDate });
+      db.assignments.push({ id: id("asg"), resourceId: db.resources[3 + (i % 2)].id, bookingId: b.id, dateFrom: b.startDate, dateTo: b.endDate });
+    });
+
+  // ---------- Danh mục & giá (hư cấu) ----------
+  Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
+  seedQuotes(db, id, today);
+  // Dữ liệu trình diễn D3–O3 (báo giá khách xác nhận, yêu cầu NCC, voucher, hoá đơn…)
+  db.seedNotifications = seedShowcase(db, id, today);
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {

@@ -441,8 +441,63 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **A2** | Trang **Hôm nay** theo vai trò (việc gấp / trong ngày / sắp tới), **Pipeline** dạng Kanban theo giai đoạn chuyến đi, **Ctrl+K** tìm nhanh (bỏ dấu, theo SĐT), **@nhắc tên** trong ghi chú nội bộ + **Thông báo** | Xong |
 | B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | **Hoãn** — làm khi chủ sản phẩm quyết định |
 | **C** | Năng suất & tự động: booking tự chuyển Done sau tour (cron hằng ngày), request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
-| D | Báo giá & Chương trình: danh mục, giá theo mùa, báo giá RV, chương trình bố cục mới, link/PDF, trang dành cho khách, báo giá chốt → phiếu điều tour | Tiếp theo |
+| **D1** | Danh mục: nhà cung cấp, sản phẩm/dịch vụ (nhóm, vùng, đơn vị tính, loại xe), **giá vốn theo thời kỳ** (mùa Thường/Cao điểm/Tết, ngày thường/cuối tuần, khoảng số khách), lịch giá, cảnh báo dòng chồng/thiếu giá, chép giá sang năm sau, tra giá theo ngày; chọn từ danh mục trong Phiếu điều tour | Xong |
+| **D2** | **Báo giá** theo bản RV1, RV2… trên từng request: lịch trình theo ngày (ngày thực tự tính từ ngày đến; chèn/bỏ ngày tự dồn), dịch vụ chọn từ danh mục (giá vốn theo ngày + số khách, snapshot) hoặc tự nhập, dịch vụ chung cả tour; % lợi nhuận land / vé MB / tour nước ngoài; giá/khách VND & USD; gửi khách thì khoá; tạo RV mới chép từ bản cũ | Xong |
+| **D3** | **Chương trình gửi khách** theo bố cục mục 6.1, sinh từ báo giá: bìa, tóm tắt, giá & điều kiện thanh toán, từng ngày (tuyến, mô tả, Good to know, bữa, nơi nghỉ, ảnh), nơi ở, bao gồm/không bao gồm, chuẩn bị, chính sách, liên hệ. **Link riêng** (mã ngẫu nhiên, không index) + **PDF A4** in từ cùng trang; sales nhận thông báo khi khách mở lần đầu; thư viện đoạn nội dung (Sales Manager / Admin) | Xong |
+| **D4** | Khách bấm **Confirm this itinerary** trên link (ghi tên + lời nhắn, báo sales, việc "Khách xác nhận" ở Hôm nay); **"Khách chốt RVn → tạo booking"** điền sẵn giá bán theo nhóm, ngày, số khách từ báo giá, báo giá thành "Khách chốt", bản đã gửi khác thành "Không dùng", **tự sinh dòng Phiếu điều tour** (Pending, giá vốn lúc báo, NCC từ danh mục); thẻ **So với báo giá** (vốn báo giá ↔ chi phí thực, từng dòng + dịch vụ ngoài báo giá) | Xong |
+| **O1** | Điều hành: trạng thái dịch vụ chi tiết (Chưa đặt → Đã gửi yêu cầu → NCC giữ chỗ / Chờ chỗ / NCC từ chối → Đã xác nhận), hạn giữ chỗ & hạn cọc NCC; **gửi yêu cầu đặt dịch vụ cho NCC** (tin soạn sẵn tiếng Việt qua Zalo / WhatsApp / email) kèm **link để NCC tự xác nhận, nhập mã đặt chỗ** (không cần tài khoản); **điều hành phụ trách** từng booking; **checklist trước khởi hành**; nhắc trên Hôm nay (giữ chỗ sắp hết hạn, hạn cọc NCC, checklist, chưa phân công) | Xong |
+| **O2** | **Điều hành hôm nay / ngày mai** (mọi đoàn đang trong tour: đến/về, chuyến bay, dịch vụ trong ngày + trạng thái, guide/tài xế + bấm gọi, nơi nghỉ đêm nay, trả phòng, cảnh báo; lọc "đoàn của tôi"); **danh bạ guide / tài xế** + lịch 14 ngày (đỏ = trùng); **phân công** theo ngày trên Phiếu điều tour, cảnh báo trùng lịch; **dời ngày cả tour**; **báo điều hành khi booking đã gửi bị sửa** (số khách, ngày, ghi chú) | Xong |
+| **O3** | **Rooming list** (xếp phòng cho đoàn, in / tải CSV theo từng khách sạn); **xác nhận cuối cho khách** (link `/v/…`, tiếng Anh: lịch từng ngày, khách sạn + mã đặt, guide / tài xế, liên hệ khẩn, số tiền còn lại, tải PDF); **phiếu guide / tài xế** (link `/g/…`, tiếng Việt, xem trên điện thoại: danh sách đoàn + phòng, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT NCC, mã đặt); **Trả NCC gộp** theo nhà cung cấp, nhiều booking một lần; **hoá đơn NCC** từng dịch vụ | Xong |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú O3:
+- Link xác nhận cuối / phiếu guide: mã 24 ký tự, không index, tắt được; không có giá vốn. Xác nhận cuối có hiện số tiền khách còn phải trả.
+- Nội dung dịch vụ hiện đúng như điều hành nhập (đang là tiếng Việt) — xác nhận cuối gửi khách nên nhập mô tả dịch vụ bằng tiếng Anh, hoặc lấy từ báo giá / danh mục (để sau).
+- Trả NCC gộp: không cho trả quá số còn lại của từng dịch vụ; mỗi dịch vụ một dòng thanh toán, cùng `batch_id`; ghi Nhật ký điều hành từng booking.
+- Tên file CSV bỏ dấu để mọi trình duyệt giữ đúng tên.
+- Migration 0013.
+
+Ghi chú O2:
+- Trùng lịch guide / tài xế chỉ cảnh báo, vẫn cho lưu (2 đoàn ghép là chuyện có thật).
+- Dời ngày tour: dời booking, ngày dịch vụ, trả phòng, giữ chỗ, hạn cọc NCC, phân công và đợt thu đúng ngày đến cũ; dịch vụ đã gửi / giữ chỗ / đã xác nhận chuyển về "Chưa đặt" kèm ghi chú mã cũ để gửi lại NCC; bỏ đánh dấu xác nhận cuối; báo sales.
+- Sửa booking đã gửi điều hành → thông báo kèm nội dung thay đổi cho điều hành phụ trách (chưa phân công thì mọi điều hành) + Nhật ký điều hành.
+- Migration 0012: `resource`, `resource_assignment`, thông báo `BOOKING_CHANGED` + cột `notification.text`.
+
+Ghi chú O1:
+- Link NCC `/s/{mã 24 ký tự}`: NCC thấy đoàn, ngày, số lượng, danh sách tên khách và ăn uống — **không có giá bán**; trả lời từng dịch vụ (Xác nhận + mã / Giữ chỗ đến ngày / Chờ chỗ / Từ chối + ghi chú + người xác nhận). Mỗi trả lời ghi Nhật ký điều hành và báo điều hành phụ trách (chưa phân công thì báo người gửi).
+- "Điều xong" chỉ được khi mọi dịch vụ (trừ huỷ) đã ở trạng thái Đã xác nhận.
+- Hôm nay của điều hành: booking đã phân công cho người khác không hiện với vai trò Điều hành (Quản lý / Admin vẫn thấy hết).
+- Checklist: đủ tên khách; đủ hộ chiếu nếu có vé / tàu; có chuyến bay; mọi dịch vụ đã xác nhận; không có giữ chỗ / hạn cọc NCC sắp hết; đã nhận cọc; đã gửi xác nhận cuối (đánh dấu tay).
+- Migration 0011.
+
+Ghi chú D4:
+- Khách xác nhận chỉ là ý định — booking vẫn do sales tạo sau khi liên hệ nhận cọc. Không xác nhận được khi bản đã có RV mới, đã hết hạn, hoặc không còn ở trạng thái "Đã gửi khách".
+- Giá bán booking từ báo giá: vé MB và tour nước ngoài làm tròn nghìn; land tour VN = tổng (giá/khách × số khách) − 2 phần kia.
+- Dòng Phiếu điều tour từ báo giá: ngày = ngày đến + (ngày thứ n − 1); phòng/đêm có ngày trả phòng; số lượng = SL × số lần; giữ `quote_line_id` để so vốn.
+- Migration 0010: cột xác nhận trên `quote`, thông báo `QUOTE_CONFIRMED`, khoá ngoại `ops_service.quote_line_id`.
+
+Ghi chú D3:
+- Link khách: `/p/{mã 24 ký tự}` — không cần đăng nhập, có `noindex`; tắt link thì mã cũ hết hiệu lực. Bản cũ hiện thông báo "đã có bản mới" khi có RV mới đã gửi.
+- PDF: nút "Download PDF" in trang (A4, bìa riêng 1 trang, mỗi ngày không bị cắt) — cùng một mẫu với link nên luôn giống nhau. Tên file mặc định theo tiêu đề trang "EmoAsia Travel - {Tour} - {Code} - RV{n}".
+- Lượt xem chỉ tính khi người mở **không** đăng nhập app; lần đầu: ghi Hoạt động "Khách mở chương trình" + thông báo cho sales phụ trách.
+- Hạn báo giá: đặt tay, hoặc ngày gửi + `quoteValidDays` (Cài đặt, mặc định 14). Quá hạn thì chương trình nhắc khách xác nhận lại giá.
+- WhatsApp trên chương trình: số của sales (Cài đặt → người dùng) hoặc số công ty. Tên hiển thị bỏ phần ghi chú trong ngoặc.
+- Ảnh: hiện dùng link ảnh https (bìa, từng ngày); thư viện ảnh để sau.
+- Bảng `content_block`, `quote_block`; cột mới trên `quote`, `quote_day`, `app_user.whatsapp`; thông báo loại `QUOTE_VIEWED` (migration 0009).
+
+Ghi chú D2:
+- Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD.
+- **Đã chốt (D15): dùng % trên giá bán (cách A) ở mọi nơi** — khớp cột % của Manage Bookings và cảnh báo 17/15/12%. Ô nhập ghi rõ "(trên giá bán)" và hiện số quy đổi "≈ cộng lời k% trên vốn" (k = m / (1 − m)) để so với bảng tính giá cũ: muốn bằng "vốn × 1,15" thì nhập ≈ 13,04%.
+- Mặc định % lợi nhuận land theo số khách (17 / 15 / 12), vé MB 8%, tour nước ngoài 10%, tỉ giá lấy từ Cài đặt; cảnh báo khi land thấp hơn mức tối thiểu hoặc có dòng chưa có giá.
+- Lưu cả báo giá một lần (Ctrl+S), chặn lưu đè khi người khác vừa lưu. Gửi khách: khoá bản đó, ghi ngày gửi báo giá vào request và chuyển request sang "Đã gửi báo giá".
+- Quyền: sales phụ trách request, Sales Manager, Quản lý, Admin soạn; điều hành xem khi chuyến đi đã có booking; Marketing không thấy.
+- Bảng `quote`, `quote_day`, `quote_line` (migration 0008); khoá ngoại `booking.accepted_quote_id`.
+
+Ghi chú D1:
+- Chọn giá: lọc theo ngày + loại ngày + số khách, rồi lấy dòng cụ thể nhất (Tết > Cao điểm > Thường; có phân biệt ngày; có khoảng khách; bắt đầu muộn hơn).
+- Cuối tuần: phòng/đêm tính đêm thứ Sáu & thứ Bảy; đơn vị khác tính thứ Bảy & Chủ nhật.
+- Quyền: Sales Manager (phụ trách) và Admin (dự phòng) sửa sản phẩm & giá; Quản lý chỉ xem (cả sản phẩm, giá và nhà cung cấp); điều hành, Sales Manager và Admin sửa nhà cung cấp; mọi vai trò trừ Marketing xem được. Mọi lần sửa giá ghi lịch sử kèm tên người sửa.
+- Bảng `supplier`, `product`, `product_price` (migration 0007); `ops_service.supplier_id/product_id` có khoá ngoại.
 
 Ghi chú C:
 - Cron `/api/cron/daily` chạy 00:07 giờ VN, xác thực bằng biến `CRON_SECRET` (chỉ trên Vercel). Chỉ chuyển Received → Done khi tour đã kết thúc; Pending chưa cọc không tự chuyển.

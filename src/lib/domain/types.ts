@@ -27,6 +27,8 @@ export interface User {
   ratePairSub: number;
   /** KPI doanh thu bắt buộc / tháng (VND) */
   kpiTarget: number;
+  /** WhatsApp liên hệ khách (hiện trên chương trình) */
+  whatsapp?: string;
   loginMethods: LoginMethod[];
   active: boolean;
   /** Bắt buộc đổi mật khẩu ở lần đăng nhập tới (mật khẩu tạm) */
@@ -139,6 +141,13 @@ export interface Booking {
   otherNotes?: string;
   vatNote?: string;
   commissionSnapshot?: CommissionSnapshot;
+  /** Điều hành phụ trách (O1) */
+  opsOwnerId?: ID;
+  /** Đã gửi xác nhận cuối (final confirmation) cho khách */
+  finalConfirmationAt?: string;
+  /** Link xác nhận cuối / voucher cho khách và phiếu guide (O3) */
+  voucherToken?: string;
+  guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
 }
@@ -170,13 +179,18 @@ export interface Traveller {
   nationality?: string;
   passportExpiry?: string;
   note?: string;
+  /** Phòng (vd. "R1 DBL") cho rooming list */
+  room?: string;
 }
 
 export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 
-export const SERVICE_STATUSES = ["PENDING", "BOOKED", "CANCELLED"] as const;
+export const SERVICE_STATUSES = ["PENDING", "REQUESTED", "ON_HOLD", "WAITLIST", "BOOKED", "DECLINED", "CANCELLED"] as const;
 export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
+
+export const VAT_OPTIONS = ["VAT", "NO_VAT"] as const;
+export type VatOption = (typeof VAT_OPTIONS)[number];
 
 export interface OpsService {
   id: ID;
@@ -196,11 +210,25 @@ export interface OpsService {
   contactInfo?: string;
   unitPrice: number;
   quantity: number;
-  vat?: string;
+  /** Hoá đơn VAT của NCC cho dịch vụ này; trống = chưa rõ */
+  vat?: VatOption;
   note?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   productId?: ID;
   quoteLineId?: ID;
+  // --- Quy trình với nhà cung cấp (O1) ---
+  /** NCC giữ chỗ đến ngày này */
+  holdUntil?: ISODate;
+  /** Hạn cọc / thanh toán cho NCC */
+  depositDue?: ISODate;
+  requestedAt?: string;
+  confirmedAt?: string;
+  /** Ghi chú NCC gửi lại khi trả lời */
+  supplierNote?: string;
+  supplierRequestId?: ID;
+  /** Hoá đơn NCC (O3) */
+  invoiceNo?: string;
+  invoiceReceivedAt?: ISODate;
 }
 
 export interface SupplierPayment {
@@ -209,6 +237,9 @@ export interface SupplierPayment {
   date: ISODate;
   amount: number;
   note?: string;
+  method?: string;
+  batchId?: ID;
+  createdById?: ID;
 }
 
 export interface OpsLog {
@@ -263,4 +294,12 @@ export interface Settings {
   paymentMethods: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
+  /** Thông tin công ty hiện trên chương trình gửi khách */
+  companyWhatsapp?: string;
+  companyEmail?: string;
+  companyWebsite?: string;
+  /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
+  quoteValidDays?: number;
+  /** Feature flags bật/tắt trong Cài đặt (không cần deploy) */
+  features?: { quotes?: boolean };
 }

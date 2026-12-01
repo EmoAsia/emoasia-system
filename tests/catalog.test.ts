@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { isWeekend, overlappingPrices, priceFor, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
+import { addDays } from "@/lib/domain/dates";
+
+const pp = (p: Partial<ProductPrice>): ProductPrice => ({ id: "x", productId: "p", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 100, ...p });
+
+describe("giá theo thời kỳ", () => {
+  const prices = [
+    pp({ id: "normal", cost: 100 }),
+    pp({ id: "weekend", dayType: "WEEKEND", cost: 120 }),
+    pp({ id: "peak", season: "PEAK", validFrom: "2027-07-01", validTo: "2027-08-31", cost: 150 }),
+    pp({ id: "tet", season: "TET", validFrom: "2027-02-04", validTo: "2027-02-12", cost: 200 }),
+    pp({ id: "small", minPax: 1, maxPax: 2, cost: 130 }),
+  ];
+  it("cuối tuần: phòng/đêm tính đêm T6–T7, đơn vị khác T7–CN", () => {
+    expect(isWeekend("2027-03-05", "ROOM_NIGHT")).toBe(true); // thứ Sáu
+    expect(isWeekend("2027-03-07", "ROOM_NIGHT")).toBe(false); // Chủ nhật
+    expect(isWeekend("2027-03-07", "PAX")).toBe(true);
+  });
+  it("chọn dòng cụ thể nhất", () => {
+    expect(priceFor(prices, "ROOM_NIGHT", "2027-03-03", 4)?.id).toBe("normal"); // thứ Tư
+    expect(priceFor(prices, "ROOM_NIGHT", "2027-03-05", 4)?.id).toBe("weekend");
+    expect(priceFor(prices, "ROOM_NIGHT", "2027-03-03", 2)?.id).toBe("small");
+    expect(priceFor(prices, "ROOM_NIGHT", "2027-07-10", 4)?.id).toBe("peak"); // mùa thắng loại ngày
+    expect(priceFor(prices, "ROOM_NIGHT", "2027-02-06", 2)?.id).toBe("tet");
+    expect(priceFor(prices, "ROOM_NIGHT", "2028-01-01", 2)).toBeUndefined();
+  });
+  it("cảnh báo dòng chồng nhau và ngày chưa có giá", () => {
+    const dup = [pp({ id: "a", validTo: "2027-06-30" }), pp({ id: "b", validFrom: "2027-06-01" }), pp({ id: "c", season: "PEAK" })];
+    expect(overlappingPrices(dup).map(([a, b]) => `${a.id}-${b.id}`)).toEqual(["a-b"]);
+    expect(uncoveredRanges([pp({ validFrom: "2027-01-05", validTo: "2027-01-20" })], "2027-01-01", "2027-01-31", addDays)).toEqual([
+      ["2027-01-01", "2027-01-04"],
+      ["2027-01-21", "2027-01-31"],
+    ]);
+  });
+});
+
+import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import type { Role, User } from "@/lib/domain/types";
+describe("quyền danh mục", () => {
+  const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, active: true, loginMethods: [] }) as unknown as User;
+  it("Sales Manager và Admin sửa giá; Quản lý chỉ xem; Marketing không xem", () => {
+    expect(canManageCatalog(u("SALES_MANAGER"))).toBe(true);
+    expect(canManageCatalog(u("ADMIN"))).toBe(true);
+    expect(canManageCatalog(u("MANAGER"))).toBe(false);
+    expect(canViewCatalog(u("MANAGER"))).toBe(true);
+    expect(canManageCatalog(u("SALES"))).toBe(false);
+    expect(canViewCatalog(u("MARKETING"))).toBe(false);
+    expect(canEditSuppliers(u("OPERATOR"))).toBe(true);
+    expect(canEditSuppliers(u("MANAGER"))).toBe(false);
+    expect(canEditSuppliers(u("ADMIN"))).toBe(true);
+  });
+});

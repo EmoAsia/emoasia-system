@@ -75,13 +75,44 @@ describe("việc hôm nay", () => {
       today,
       requests: [],
       bookings: [
-        bk({ id: "b1", opsStatus: "IN_PROGRESS", startDate: "2026-12-03", endDate: "2026-12-08" }),
-        bk({ id: "b2", opsStatus: "IN_PROGRESS", startDate: "2026-11-20", endDate: "2026-11-25" }),
+        bk({ id: "b1", opsStatus: "IN_PROGRESS", startDate: "2026-12-03", endDate: "2026-12-08", opsOwnerId: "op" }),
+        bk({ id: "b2", opsStatus: "IN_PROGRESS", startDate: "2026-11-20", endDate: "2026-11-25", opsOwnerId: "op" }),
+        // của điều hành khác → không hiện; chưa phân công → hiện việc phân công
+        bk({ id: "b3", opsStatus: "IN_PROGRESS", startDate: "2026-12-04", endDate: "2026-12-06", opsOwnerId: "other" }),
+        bk({ id: "b4", opsStatus: "IN_PROGRESS", startDate: "2027-02-01", endDate: "2027-02-06" }),
       ],
-      finance: new Map([["b1", fin({ pendingServices: 2 })], ["b2", fin({})]]),
+      finance: new Map([["b1", fin({ pendingServices: 2 })], ["b2", fin({})], ["b3", fin({ pendingServices: 1 })], ["b4", fin({})]]),
       paymentDues: [],
+      services: [{ id: "h", bookingId: "b1", category: "HOTEL", description: "KS", supplierName: "KS A", status: "ON_HOLD", holdUntil: "2026-12-01", unitPrice: 0, quantity: 1 }],
     });
-    expect(tasks.map((t) => t.key).sort()).toEqual(["close-b2", "pend-b1"]);
+    // b1: còn 3 ngày → checklist thiếu; giữ chỗ hết hạn ngày mai
+    expect(tasks.map((t) => t.key).sort()).toEqual(["chk-b1", "close-b2", "hold-h", "own-b4", "pend-b1"]);
+  });
+  it("điều hành: nhắc cut-off và tour sắp đi chỉ có chi phí import", () => {
+    const op = user({ id: "op", role: "OPERATOR" });
+    const imp = (bookingId: string) => ({ id: `i-${bookingId}`, bookingId, category: "OTHER" as const, description: "Chi phí chuẩn (import)", status: "BOOKED" as const, unitPrice: 10, quantity: 1 });
+    const tasks = todayTasks({
+      user: op,
+      today,
+      requests: [],
+      bookings: [
+        bk({ id: "c1", opsStatus: "IN_PROGRESS", opsOwnerId: "op", cutOffDate: "2026-12-02", startDate: "2026-12-20" }), // còn 2 ngày
+        bk({ id: "c2", opsStatus: "IN_PROGRESS", opsOwnerId: "op", cutOffDate: "2026-11-28", startDate: "2026-12-20" }), // quá cut-off
+        bk({ id: "c3", opsStatus: "IN_PROGRESS", opsOwnerId: "op", cutOffDate: "2026-12-10", startDate: "2026-12-20" }), // còn xa
+        bk({ id: "c4", opsStatus: "COMPLETED", opsOwnerId: "op", cutOffDate: "2026-12-01", startDate: "2026-12-20" }), // điều xong
+        bk({ id: "m1", opsStatus: "IN_PROGRESS", opsOwnerId: "op", startDate: "2026-12-05", endDate: "2026-12-08" }), // chỉ có dòng import
+        bk({ id: "m2", opsStatus: "IN_PROGRESS", opsOwnerId: "op", startDate: "2027-01-20", endDate: "2027-01-25" }), // còn xa
+      ],
+      finance: new Map(["c1", "c2", "c3", "c4", "m1", "m2"].map((k) => [k, fin({})])),
+      paymentDues: [],
+      services: [imp("m1"), imp("m2")],
+    });
+    const keys = tasks.map((t) => t.key);
+    expect(keys).toEqual(expect.arrayContaining(["cod-c1", "cod-c2", "imp-m1"]));
+    expect(keys).not.toContain("cod-c3");
+    expect(keys).not.toContain("cod-c4");
+    expect(keys).not.toContain("imp-m2");
+    expect(tasks.find((t) => t.key === "cod-c2")?.detail).toMatch(/quá cut-off/);
   });
   it("quản lý: request chưa chia", () => {
     const m = user({ id: "m", role: "MANAGER" });

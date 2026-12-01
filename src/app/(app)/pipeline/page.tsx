@@ -1,16 +1,19 @@
+import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CircleDollarSign, PhoneCall, Users } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { quoteBadge, type QuoteBadge } from "@/lib/domain/quote";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, TRIP_STAGES, tripStage, type TripStage } from "@/lib/domain/trip";
 import { moneyShort } from "@/lib/format";
-import { can, canSeeTrip, canViewRequests } from "@/lib/rbac";
+import { can, canSeeTrip, canViewQuotes, canViewRequests } from "@/lib/rbac";
 import type { Lead } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { ToneBadge } from "@/components/status-badge";
 import { SalesFilter } from "./sales-filter";
 
 export const metadata = { title: "Pipeline" };
@@ -32,6 +35,7 @@ interface CardData {
   pax?: number;
   value?: number;
   flags: { icon: "fu" | "pay" | "margin"; text: string; tone: "red" | "amber" }[];
+  quote?: QuoteBadge | null;
   sortKey: string;
 }
 
@@ -41,6 +45,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const { s = "" } = await searchParams;
   const today = todayISO();
   const d = await db();
+  const quotesOn = quotesEnabled(d.settings);
   const views = new Map((await allBookingViews(today)).map((v) => [v.booking.id, v]));
   const users = new Map(d.users.map((u) => [u.id, u]));
   const showSales = can(user, "request.view_all");
@@ -75,9 +80,14 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       if (v.finance.marginFlag && can(user, "finance.view_all")) flags.push({ icon: "margin", text: v.finance.marginFlag === "HIGH" ? "Margin cao" : "Margin thấp", tone: "amber" });
     }
     const start = b?.startDate ?? r.travelStart;
+    // Nhãn báo giá cho chuyến chưa chốt (và chuyến vừa chốt từ báo giá)
+    const quote = (stage === "LEAD" || stage === "QUOTE" || stage === "WON") && href.startsWith("/trips") && quotesOn && canViewQuotes(user, r, b)
+      ? quoteBadge(d.quotes.filter((x) => x.requestId === r.id))
+      : null;
     cols.get(stage as (typeof TRIP_STAGES)[number])!.push({
       id: r.id,
-      href,
+      // Chuyến đang báo giá: mở thẳng tab Báo giá
+      href: quote && stage !== "WON" ? `${href}?tab=quotes` : href,
       name: b?.customerName ?? r.customerName,
       code: b?.code ?? r.code,
       sales: salesId ? users.get(salesId)?.name : undefined,
@@ -85,6 +95,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       pax: b ? b.adults + b.children : r.pax,
       value: v?.finance.price,
       flags,
+      quote,
       sortKey: stage === "LEAD" || stage === "QUOTE" ? `${flags.length ? 0 : 1}${r.nextFollowUpAt ?? "9"}${r.receivedAt}` : (start ?? "9"),
     });
   }
@@ -126,6 +137,11 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                             {c.pax ? <span className="inline-flex items-center gap-1"><Users className="size-3" />{c.pax}</span> : null}
                             {showSales && <span className={cn(!c.sales && "text-amber-600")}>{c.sales ?? "Chưa chia"}</span>}
                           </div>
+                          {c.quote && (
+                            <div className="mt-2">
+                              <ToneBadge t={c.quote.tone} className="max-w-full truncate text-[11px]">{c.quote.label}</ToneBadge>
+                            </div>
+                          )}
                           {c.flags.length > 0 && (
                             <div className="mt-2 flex flex-wrap gap-1">
                               {c.flags.map((f) => {

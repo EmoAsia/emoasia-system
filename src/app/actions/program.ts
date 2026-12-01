@@ -1,0 +1,44 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
+import { z } from "zod";
+import { db } from "@/lib/data/repo";
+import { insertRow, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
+import { isExpired, quoteValidUntil } from "@/lib/domain/program";
+
+const Schema = z.object({
+  token: z.string().regex(/^[a-zA-Z2-9]{24}$/),
+  name: z.string().trim().min(2, "Please enter your name").max(120),
+  note: z.string().trim().max(2000).optional(),
+});
+
+/**
+ * Khách bấm "Confirm this itinerary" trên link chương trình (không cần đăng nhập, dùng mã link).
+ * Chỉ ghi nhận ý định của khách + báo cho sales; booking vẫn do sales chốt (nhận cọc).
+ */
+export async function confirmProgram(input: { token: string; name: string; note?: string }): Promise<{ ok?: boolean; error?: string }> {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const p = Schema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request" };
+  const d = await db();
+  const q = d.quotes.find((x) => x.shareToken === p.data.token);
+  if (!q) return { error: "This link is no longer available. Please contact your travel consultant." };
+  if (q.customerConfirmedAt) return { ok: true };
+  if (q.status !== "SENT") return { error: "This version can no longer be confirmed. Please contact your travel consultant." };
+  if (d.quotes.some((x) => x.requestId === q.requestId && x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")))
+    return { error: "A newer version of this itinerary is available. Please confirm the latest version." };
+  if (isExpired(quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14), todayISO()))
+    return { error: "This quotation has expired. Please ask your travel consultant to re-confirm prices." };
+  const r = d.requests.find((x) => x.id === q.requestId);
+  const s = await sql();
+  await s.tx(async (tx) => {
+    await updateRow(tx, "quote", q.id, { customerConfirmedAt: new Date(), customerConfirmName: p.data.name, customerConfirmNote: p.data.note || null });
+    await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
+    if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });
+  });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

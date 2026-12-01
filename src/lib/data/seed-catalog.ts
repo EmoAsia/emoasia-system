@@ -1,0 +1,75 @@
+import type { DayType, Product, ProductCategory, ProductPrice, Region, Season, Supplier, Unit } from "../domain/catalog";
+
+/** Danh mục GIẢ cho demo: tên nhà cung cấp / sản phẩm là hư cấu */
+type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number }?];
+
+const SUPPLIERS: Omit<Supplier, "id">[] = [
+  { name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
+  { name: "Vận tải Sông Hàn", category: "TRANSPORT", region: "CENTRAL", contactName: "Chị Lan", phone: "0900 000 456", paymentTerms: "Cọc 30% khi đặt", active: true },
+  { name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
+  { name: "Mây Núi Sapa Lodge", category: "HOTEL", region: "NORTH", phone: "0900 000 789", paymentTerms: "Trả khi check-in", active: true },
+  { name: "Du thuyền Ngọc Trai", category: "CRUISE", region: "NORTH", email: "booking@ngoctrai.example", paymentTerms: "Cọc 50%, còn lại trước 7 ngày", active: true },
+  { name: "Hội An Riverside Retreat", category: "HOTEL", region: "CENTRAL", paymentTerms: "Trả trước 3 ngày", active: true },
+  { name: "Guide tự do", category: "GUIDE", note: "Danh sách guide cộng tác", active: true },
+  { name: "Vé thắng cảnh (mua tại chỗ)", category: "TICKET", active: true },
+];
+
+const PRODUCTS: Def[] = [
+  ["TRANSPORT", "NORTH", "Đón/tiễn sân bay Nội Bài", "VEHICLE_TRIP", 450_000, { vehicle: "7 chỗ", km: 30 }],
+  ["TRANSPORT", "NORTH", "Đón/tiễn sân bay Nội Bài", "VEHICLE_TRIP", 650_000, { vehicle: "16 chỗ", km: 30 }],
+  ["TRANSPORT", "NORTH", "Hà Nội – Hạ Long 1 chiều", "VEHICLE_TRIP", 1_600_000, { vehicle: "7 chỗ", km: 170, peak: 1_800_000 }],
+  ["TRANSPORT", "NORTH", "Hà Nội – Sapa 1 chiều", "VEHICLE_TRIP", 3_200_000, { vehicle: "16 chỗ", km: 320, rule: "Sapa chỉ đi xe ≤ 16 chỗ", peak: 3_500_000, tet: 4_200_000 }],
+  ["TRANSPORT", "NORTH", "Hà Nội city tour cả ngày", "VEHICLE_TRIP", 1_200_000, { vehicle: "7 chỗ" }],
+  ["TRANSPORT", "CENTRAL", "Đà Nẵng – Hội An 1 chiều", "VEHICLE_TRIP", 400_000, { vehicle: "7 chỗ", km: 30 }],
+  ["TRANSPORT", "CENTRAL", "Đà Nẵng – Huế qua đèo Hải Vân", "VEHICLE_TRIP", 1_900_000, { vehicle: "7 chỗ", km: 110 }],
+  ["JOIN_TOUR", "NORTH", "Tour ghép Ninh Bình 1 ngày", "PAX", 850_000, { small: 990_000, desc: "Full-day small-group tour to Hoa Lu ancient capital and Tam Coc by rowing boat, with buffet lunch." }],
+  ["JOIN_TOUR", "NORTH", "Tour ghép Hạ Long 1 ngày (tàu)", "PAX", 1_030_000, { peak: 1_150_000, desc: "Day cruise on Ha Long Bay with seafood lunch, Sung Sot cave and kayaking." }],
+  ["HOTEL", "NORTH", "Khách sạn Hoa Sen Hà Nội – Deluxe", "ROOM_NIGHT", 1_350_000, { weekend: 1_500_000, peak: 1_650_000, tet: 2_100_000, desc: "Boutique 4-star hotel in the Old Quarter." }],
+  ["HOTEL", "NORTH", "Mây Núi Sapa Lodge – Bungalow", "ROOM_NIGHT", 1_800_000, { weekend: 2_100_000, peak: 2_300_000, desc: "Eco lodge with mountain-view bungalows in Muong Hoa valley." }],
+  ["CRUISE", "NORTH", "Du thuyền Ngọc Trai 2N1Đ – Cabin Deluxe", "ROOM_NIGHT", 3_900_000, { weekend: 4_300_000, peak: 4_600_000, tet: 5_200_000, desc: "Overnight Lan Ha Bay cruise, all meals and activities included." }],
+  ["HOTEL", "CENTRAL", "Hội An Riverside Retreat – Superior", "ROOM_NIGHT", 1_250_000, { peak: 1_450_000 }],
+  ["GUIDE", "NORTH", "Guide tiếng Anh cả ngày", "DAY", 800_000, { tet: 1_200_000 }],
+  ["GUIDE", "CENTRAL", "Guide tiếng Anh cả ngày", "DAY", 750_000],
+  ["MEAL", "NORTH", "Bữa trưa nhà hàng địa phương", "MEAL", 250_000],
+  ["TICKET", "NORTH", "Vé cáp treo Fansipan", "TICKET", 800_000],
+  ["TICKET", "NORTH", "Vé thuyền Tràng An", "TICKET", 250_000],
+  ["TICKET", "CENTRAL", "Vé tham quan phố cổ Hội An", "TICKET", 120_000],
+  ["WATER", "NORTH", "Nước uống trên xe", "DAY", 20_000],
+  ["EVISA", "NORTH", "eVisa Việt Nam 30 ngày", "PAX", 650_000],
+  ["SURCHARGE", "NORTH", "Phụ thu phòng đơn (tham khảo)", "ROOM_NIGHT", 600_000],
+];
+
+const SUPPLIER_OF: Partial<Record<string, string>> = {
+  "TRANSPORT|NORTH": "Xe Minh Phát",
+  "TRANSPORT|CENTRAL": "Vận tải Sông Hàn",
+  "GUIDE|NORTH": "Guide tự do",
+  "GUIDE|CENTRAL": "Guide tự do",
+  "TICKET|NORTH": "Vé thắng cảnh (mua tại chỗ)",
+};
+
+export function seedCatalog(id: (p: string) => string, year: number): { suppliers: Supplier[]; products: Product[]; productPrices: ProductPrice[] } {
+  const suppliers = SUPPLIERS.map((s) => ({ ...s, id: id("sup") }));
+  const byName = new Map(suppliers.map((s) => [s.name, s.id]));
+  const products: Product[] = [];
+  const productPrices: ProductPrice[] = [];
+  for (const [category, region, name, unit, cost, o = {}] of PRODUCTS) {
+    const supplierName = SUPPLIER_OF[`${category}|${region}`] ?? suppliers.find((s) => name.startsWith(s.name))?.name;
+    const p: Product = {
+      id: id("prd"), category, region, name, unit, vehicle: o.vehicle, km: o.km, supplierId: supplierName ? byName.get(supplierName) : undefined,
+      ruleNote: o.rule, descriptionEn: o.desc, active: true,
+    };
+    products.push(p);
+    const add = (season: Season, from: string, to: string, c: number, dayType: DayType = "ALL", pax?: [number, number]) =>
+      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1] });
+    for (const y of [year, year + 1]) {
+      add("NORMAL", `${y}-01-01`, `${y}-12-31`, cost);
+      if (o.weekend) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.weekend, "WEEKEND");
+      if (o.small) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.small, "ALL", [1, 2]);
+      if (o.peak) add("PEAK", `${y}-07-01`, `${y}-08-31`, o.peak);
+      if (o.peak) add("PEAK", `${y}-12-20`, `${y}-12-31`, o.peak);
+    }
+    // Tết Nguyên đán (khoảng ngày cố định cho demo)
+    if (o.tet) add("TET", `${year + 1}-02-03`, `${year + 1}-02-12`, o.tet);
+  }
+  return { suppliers, products, productPrices };
+}

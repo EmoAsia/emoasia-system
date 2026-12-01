@@ -1,0 +1,125 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save } from "lucide-react";
+import { toast } from "sonner";
+import { createBookingLink, revokeBookingLink, saveRooms, setInvoice } from "@/app/actions/ops-docs";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+/** Một dòng link (xác nhận cuối cho khách / phiếu guide): tạo, chép, mở, tắt */
+export function BookingLinkRow({ bookingId, kind, token, title, hint, canEdit }: { bookingId: string; kind: "voucher" | "guide"; token?: string; title: string; hint: string; canEdit: boolean }) {
+  const [t, setT] = useState(token);
+  const [pending, start] = useTransition();
+  const [copied, setCopied] = useState(false);
+  const path = kind === "voucher" ? "v" : "g";
+  const url = t ? `${typeof window === "undefined" ? "" : window.location.origin}/${path}/${t}` : "";
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-2">
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">{title}</div>
+        <div className="text-xs text-muted-foreground">{hint}</div>
+      </div>
+      {t ? (
+        <>
+          <Button size="sm" variant="outline" onClick={async () => { await navigator.clipboard?.writeText(url).catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
+            {copied ? <Check /> : <Copy />} {copied ? "Đã chép" : "Chép link"}
+          </Button>
+          <Button size="sm" variant="ghost" asChild><a href={`/${path}/${t}`} target="_blank" rel="noreferrer"><ExternalLink /> Mở</a></Button>
+          {canEdit && (
+            <Button size="sm" variant="ghost" aria-label="Tắt link" disabled={pending} onClick={() => confirm("Tắt link? Link cũ sẽ không mở được nữa.") && start(async () => { const r = await revokeBookingLink(bookingId, kind); if (r.error) toast.error(r.error); else setT(undefined); })}>
+              <Link2Off />
+            </Button>
+          )}
+        </>
+      ) : (
+        canEdit && (
+          <Button size="sm" disabled={pending} onClick={() => start(async () => { const r = await createBookingLink(bookingId, kind); if ("error" in r && r.error) toast.error(r.error); else setT(r.token); })}>
+            <Link2 /> Tạo link
+          </Button>
+        )
+      )}
+    </div>
+  );
+}
+
+/** Ghi số hoá đơn NCC + ngày nhận */
+export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, today }: { bookingId: string; serviceId: string; invoiceNo?: string; receivedAt?: string; today: string }) {
+  const [open, setOpen] = useState(false);
+  const [no, setNo] = useState(invoiceNo ?? "");
+  const [date, setDate] = useState(receivedAt ?? today);
+  const [pending, start] = useTransition();
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-7" aria-label="Hoá đơn NCC" title={receivedAt ? `HĐ ${invoiceNo ?? ""}` : "Ghi hoá đơn NCC"}>
+          <FileCheck2 className={receivedAt ? "size-3.5 text-emerald-600" : "size-3.5"} />
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Hoá đơn nhà cung cấp</DialogTitle>
+          <DialogDescription>Đánh dấu đã nhận hoá đơn (VAT / phiếu thu) để đối chiếu khi chốt sổ.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="grid gap-1"><Label htmlFor={`inv-${serviceId}`}>Số hoá đơn</Label><Input id={`inv-${serviceId}`} value={no} onChange={(e) => setNo(e.target.value)} /></div>
+          <div className="grid gap-1"><Label htmlFor={`invd-${serviceId}`}>Ngày nhận</Label><Input id={`invd-${serviceId}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        </div>
+        <DialogFooter className="gap-2">
+          {receivedAt && <Button variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await setInvoice(bookingId, serviceId, "", null); if (r.error) toast.error(r.error); else setOpen(false); })}>Bỏ</Button>}
+          <Button disabled={pending} onClick={() => start(async () => { const r = await setInvoice(bookingId, serviceId, no, date || today); if (r.error) toast.error(r.error); else { toast.success("Đã ghi hoá đơn"); setOpen(false); } })}>Lưu</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Xếp phòng cho cả đoàn */
+export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: string; travellers: { id: string; name: string; room?: string }[]; canEdit: boolean }) {
+  const [rooms, setRooms] = useState<Record<string, string>>(Object.fromEntries(travellers.map((t) => [t.id, t.room ?? ""])));
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2">
+        {travellers.map((t, i) => (
+          <label key={t.id} className="flex items-center gap-2 text-sm">
+            <span className="w-6 text-right text-muted-foreground">{i + 1}.</span>
+            <span className="min-w-0 flex-1 truncate">{t.name}</span>
+            <Input aria-label={`Phòng của ${t.name}`} value={rooms[t.id]} disabled={!canEdit} onChange={(e) => setRooms((r) => ({ ...r, [t.id]: e.target.value }))} className="h-8 w-28" placeholder="R1 DBL" />
+          </label>
+        ))}
+      </div>
+      {canEdit && (
+        <Button size="sm" disabled={pending} onClick={() => start(async () => { const r = await saveRooms(bookingId, rooms); if (r.error) toast.error(r.error); else toast.success("Đã lưu xếp phòng"); })}>
+          <Save /> Lưu xếp phòng
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function CsvButton({ filename, csv, label = "Tải CSV" }: { filename: string; csv: string; label?: string }) {
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => {
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        // Bỏ dấu trong tên file để mọi trình duyệt / hệ điều hành giữ đúng tên
+        a.download = filename.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }}
+    >
+      <Download /> {label}
+    </Button>
+  );
+}

@@ -1,0 +1,229 @@
+import { addDays } from "./dates";
+import { minMarginFor } from "./finance";
+import type { ProductCategory, Unit } from "./catalog";
+import type { ISODate, Settings } from "./types";
+
+/**
+ * Báo giá (D2): RV1, RV2… của 1 request. Giá vốn từng dòng là snapshot lúc báo.
+ * Giá bán = giá vốn / (1 − % lợi nhuận) — cùng định nghĩa margin với booking (LN / giá bán),
+ * nên báo giá 17% sẽ cho booking margin đúng 17% nếu chi phí thực bằng dự kiến.
+ */
+export const QUOTE_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "DECLINED"] as const;
+export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
+export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { DRAFT: "Nháp", SENT: "Đã gửi khách", ACCEPTED: "Khách chốt", DECLINED: "Không dùng" };
+
+export interface Quote {
+  id: string;
+  requestId: string;
+  revision: number;
+  status: QuoteStatus;
+  title?: string;
+  startDate?: ISODate;
+  adults: number;
+  children: number;
+  rooms: number;
+  marginLand: number;
+  marginFlight: number;
+  marginOverseas: number;
+  usdRate: number;
+  singleSupplement?: number;
+  note?: string;
+  totalCost: number;
+  totalPrice: number;
+  pricePerPax: number;
+  pricePerPaxUsd: number;
+  sentAt?: string;
+  createdById?: string;
+  createdAt: string;
+  updatedAt: string;
+  // --- Chương trình gửi khách (D3) ---
+  introEn?: string;
+  coverImageUrl?: string;
+  showPrice?: boolean;
+  validUntil?: ISODate;
+  shareToken?: string;
+  viewCount?: number;
+  firstViewedAt?: string;
+  lastViewedAt?: string;
+  // --- Khách xác nhận (D4) ---
+  customerConfirmedAt?: string;
+  customerConfirmName?: string;
+  customerConfirmNote?: string;
+}
+
+export interface QuoteDay {
+  id?: string;
+  quoteId?: string;
+  dayNo: number;
+  title?: string;
+  meals?: string;
+  overnight?: string;
+  descriptionEn?: string;
+  /** "Hanoi → Sapa · 5h by limousine" */
+  route?: string;
+  imageUrl?: string;
+}
+
+export interface QuoteLine {
+  id?: string;
+  quoteId?: string;
+  /** null/undefined = dịch vụ chung cả tour */
+  dayNo?: number | null;
+  sort: number;
+  productId?: string | null;
+  category: ProductCategory;
+  name: string;
+  unit: Unit;
+  unitCost: number;
+  quantity: number;
+  /** Số lần / số đêm / số ngày */
+  times: number;
+  note?: string;
+}
+
+export type PriceGroup = "LAND" | "FLIGHT" | "OVERSEAS";
+export const PRICE_GROUP_LABEL: Record<PriceGroup, string> = { LAND: "Land tour", FLIGHT: "Vé máy bay / tàu", OVERSEAS: "Tour nước ngoài" };
+export const priceGroup = (c: ProductCategory): PriceGroup => (c === "FLIGHT" ? "FLIGHT" : c === "OVERSEAS_TOUR" ? "OVERSEAS" : "LAND");
+
+export const lineAmount = (l: Pick<QuoteLine, "unitCost" | "quantity" | "times">) => (l.unitCost || 0) * (l.quantity || 0) * (l.times || 0);
+
+/** Ngày thực của ngày thứ n (tự cập nhật khi đổi ngày đến) */
+export const dayDate = (start: ISODate | undefined, dayNo: number): ISODate | undefined => (start ? addDays(start, dayNo - 1) : undefined);
+
+/** Mặc định: land theo số khách (17% / 15% / 12% như Settings), vé MB 8%, tour nước ngoài 10% */
+export function defaultMargins(pax: number, s: Pick<Settings, "minMarginB2C" | "minMarginGroup10" | "minMarginGroup20">) {
+  return { marginLand: minMarginFor(pax, s), marginFlight: 8, marginOverseas: 10 };
+}
+
+/** Số lượng mặc định khi thêm dòng theo đơn vị tính */
+export function defaultQuantity(unit: Unit, q: Pick<Quote, "adults" | "children" | "rooms">): number {
+  if (unit === "PAX" || unit === "TICKET" || unit === "MEAL") return q.adults + q.children;
+  if (unit === "ROOM_NIGHT") return Math.max(1, q.rooms);
+  return 1;
+}
+
+const sell = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
+const ceilTo = (v: number, step: number) => Math.ceil(v / step - 1e-9) * step;
+
+export interface QuoteTotals {
+  pax: number;
+  cost: Record<PriceGroup, number>;
+  price: Record<PriceGroup, number>;
+  totalCost: number;
+  /** Tổng bán (đã làm tròn theo giá/người) */
+  totalPrice: number;
+  profit: number;
+  marginPct: number | null;
+  /** Giá/người, làm tròn lên 10.000đ */
+  pricePerPax: number;
+  /** Giá/người USD, làm tròn lên 1 USD */
+  pricePerPaxUsd: number;
+  byDay: Map<number | null, number>;
+  warnings: string[];
+}
+
+export function quoteTotals(
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">,
+  lines: QuoteLine[],
+  minMargin?: number,
+): QuoteTotals {
+  const pax = Math.max(1, q.adults + q.children);
+  const cost: Record<PriceGroup, number> = { LAND: 0, FLIGHT: 0, OVERSEAS: 0 };
+  const byDay = new Map<number | null, number>();
+  for (const l of lines) {
+    const a = lineAmount(l);
+    cost[priceGroup(l.category)] += a;
+    const k = l.dayNo ?? null;
+    byDay.set(k, (byDay.get(k) ?? 0) + a);
+  }
+  const price: Record<PriceGroup, number> = {
+    LAND: sell(cost.LAND, q.marginLand),
+    FLIGHT: sell(cost.FLIGHT, q.marginFlight),
+    OVERSEAS: sell(cost.OVERSEAS, q.marginOverseas),
+  };
+  const raw = price.LAND + price.FLIGHT + price.OVERSEAS;
+  const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS;
+  const pricePerPax = raw > 0 ? ceilTo(raw / pax, 10_000) : 0;
+  const totalPrice = pricePerPax * pax;
+  const pricePerPaxUsd = q.usdRate > 0 ? Math.ceil(pricePerPax / q.usdRate - 1e-9) : 0;
+  const profit = totalPrice - totalCost;
+  const marginPct = totalPrice > 0 ? (profit / totalPrice) * 100 : null;
+  const warnings: string[] = [];
+  if (minMargin !== undefined && cost.LAND > 0 && q.marginLand < minMargin) warnings.push(`Lợi nhuận land ${q.marginLand}% thấp hơn mức tối thiểu ${minMargin}% cho ${pax} khách`);
+  if (lines.some((l) => !l.unitCost)) warnings.push(`${lines.filter((l) => !l.unitCost).length} dòng chưa có giá vốn`);
+  return { pax, cost, price, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, byDay, warnings };
+}
+
+/** Bỏ 1 ngày: dồn số ngày phía sau lên, xoá dịch vụ của ngày đó */
+export function removeDay(days: QuoteDay[], lines: QuoteLine[], dayNo: number): { days: QuoteDay[]; lines: QuoteLine[] } {
+  return {
+    days: days.filter((d) => d.dayNo !== dayNo).map((d) => (d.dayNo > dayNo ? { ...d, dayNo: d.dayNo - 1 } : d)),
+    lines: lines.filter((l) => l.dayNo !== dayNo).map((l) => (l.dayNo && l.dayNo > dayNo ? { ...l, dayNo: l.dayNo - 1 } : l)),
+  };
+}
+
+/** Chèn 1 ngày trống sau ngày `after` (0 = lên đầu) */
+export function insertDay(days: QuoteDay[], lines: QuoteLine[], after: number): { days: QuoteDay[]; lines: QuoteLine[] } {
+  return {
+    days: [...days.map((d) => (d.dayNo > after ? { ...d, dayNo: d.dayNo + 1 } : d)), { dayNo: after + 1 }].sort((a, b) => a.dayNo - b.dayNo),
+    lines: lines.map((l) => (l.dayNo && l.dayNo > after ? { ...l, dayNo: l.dayNo + 1 } : l)),
+  };
+}
+
+/** % lợi nhuận trên giá bán → % cộng lời tương ứng trên giá vốn: k = m / (1 − m). Ví dụ 17% → 20,48% */
+export function markupFromMargin(marginPct: number): number | null {
+  return marginPct < 100 ? (marginPct / (100 - marginPct)) * 100 : null;
+}
+
+/**
+ * Giá bán chia theo nhóm để tạo booking từ báo giá (D4).
+ * Tổng = giá/khách đã làm tròn × số khách; phần chênh do làm tròn cộng vào land tour VN.
+ */
+export function bookingPricesFromQuote(
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">,
+  lines: QuoteLine[],
+): { landTourVN: number; landTourIntl: number; airfare: number; total: number } {
+  const t = quoteTotals(q, lines);
+  const airfare = Math.round(t.price.FLIGHT / 1000) * 1000;
+  const landTourIntl = Math.round(t.price.OVERSEAS / 1000) * 1000;
+  return { landTourVN: Math.max(0, t.totalPrice - airfare - landTourIntl), landTourIntl, airfare, total: t.totalPrice };
+}
+
+/** Tình trạng báo giá của 1 request — để hiện nhãn trên danh sách / pipeline */
+export const QUOTE_STATE_LABEL = {
+  NONE: "Chưa có báo giá",
+  DRAFT: "Đang soạn (nháp)",
+  SENT: "Đã gửi, khách chưa mở",
+  VIEWED: "Khách đã xem",
+  ACCEPTED: "Khách đã xác nhận",
+} as const;
+export type QuoteState = keyof typeof QUOTE_STATE_LABEL;
+
+export interface QuoteBadge {
+  quoteId: string;
+  state: Exclude<QuoteState, "NONE">;
+  /** "RV2 · Đã gửi · khách xem 3 lần" */
+  label: string;
+  tone: "green" | "blue" | "amber" | "gray";
+}
+
+/**
+ * Báo giá đại diện của request: báo giá khách đã chốt, nếu không thì bản mới nhất (bỏ bản "Không dùng").
+ * Bản nháp mới hơn bản đã gửi vẫn ưu tiên hiện bản đã gửi + ghi chú có nháp.
+ */
+export function quoteBadge(quotes: Pick<Quote, "id" | "revision" | "status" | "shareToken" | "viewCount" | "customerConfirmedAt">[]): QuoteBadge | null {
+  const live = quotes.filter((q) => q.status !== "DECLINED").sort((a, b) => b.revision - a.revision);
+  if (!live.length) return null;
+  const accepted = live.find((q) => q.status === "ACCEPTED" || q.customerConfirmedAt);
+  if (accepted) return { quoteId: accepted.id, state: "ACCEPTED", label: `RV${accepted.revision} · Khách đã xác nhận`, tone: "green" };
+  const sent = live.find((q) => q.status === "SENT");
+  const draft = live.find((q) => q.status === "DRAFT" && (!sent || q.revision > sent.revision));
+  const more = draft ? ` · đang soạn RV${draft.revision}` : "";
+  if (sent) {
+    const v = sent.viewCount ?? 0;
+    if (v > 0) return { quoteId: draft?.id ?? sent.id, state: "VIEWED", label: `RV${sent.revision} · khách xem ${v} lần${more}`, tone: "blue" };
+    if (sent.shareToken) return { quoteId: draft?.id ?? sent.id, state: "SENT", label: `RV${sent.revision} · đã gửi, khách chưa mở${more}`, tone: "amber" };
+    return { quoteId: draft?.id ?? sent.id, state: "SENT", label: `RV${sent.revision} · đã gửi${more}`, tone: "blue" };
+  }
+  return { quoteId: live[0].id, state: "DRAFT", label: `RV${live[0].revision} · nháp`, tone: "gray" };
+}
