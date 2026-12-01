@@ -4,7 +4,7 @@ import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, destinations, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
 import type { Quote } from "@/lib/domain/quote";
 import { cn } from "@/lib/utils";
-import { PrintButton } from "./program-client";
+import { ConfirmBox, PrintButton } from "./program-client";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
 const dLong = (iso: string) => en(iso, { weekday: "short", day: "numeric", month: "short" });
@@ -243,6 +243,18 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         <section className="avoid-break space-y-4 rounded-3xl border-2 border-[#11656d]/20 bg-white p-6 text-center sm:p-8">
           <h2 className="font-serif text-3xl">Ready to go?</h2>
           <p className="text-[#5b6b6c]">Tell us what you think — we are happy to adjust anything to make this trip perfect for you.</p>
+          <ConfirmBox
+            token={preview ? undefined : q.shareToken}
+            confirmedAt={q.customerConfirmedAt}
+            confirmedName={q.customerConfirmName}
+            disabledReason={
+              q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
+              : newer ? "A newer version of this itinerary is available — please review and confirm the latest version."
+              : expired ? "This quotation has expired — please contact us to re-confirm prices before confirming."
+              : q.status !== "SENT" && q.status !== "ACCEPTED" ? "This version is not available for confirmation — please contact your travel consultant."
+              : undefined
+            }
+          />
           <div className="no-print flex flex-wrap justify-center gap-3">
             {whatsapp && (
               <a href={waLink(whatsapp)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25d366] px-5 py-3 font-medium text-white">

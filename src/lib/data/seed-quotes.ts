@@ -56,6 +56,7 @@ export function seedQuotes(db: DB, id: (p: string) => string, today: string) {
         introEn: "Thank you for choosing EmoAsia Travel. Here is a tailor-made itinerary for your trip — we are happy to adjust anything you like.",
         // Link mẫu cố định cho bản demo (chỉ dữ liệu giả)
         shareToken: i === 1 ? "DemoTripLinkAbcdefgh2345" : undefined,
+        validUntil: addDays(today, 14),
       };
       db.quotes.push(q);
       db.quoteDays.push(...days.map((d) => ({ ...d, id: id("qd"), quoteId: qid })));

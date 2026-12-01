@@ -43,7 +43,7 @@ let seq = 0;
 const newKey = () => `n${++seq}`;
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref,
+  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref, acceptSlot,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -57,6 +57,8 @@ export function QuoteEditor({
   library: ContentBlock[];
   margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number };
   tripHref: string;
+  /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
+  acceptSlot?: React.ReactNode;
 }) {
   const router = useRouter();
   const [h, setH] = useState<Header>({
@@ -199,6 +201,7 @@ export function QuoteEditor({
         {!editable && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> {lockedNote || "Chỉ xem"}</span>}
         {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{dirty ? "● Chưa lưu (Ctrl+S)" : "Đã lưu"}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
+          {acceptSlot}
           {editable && (
             <>
               <Button variant="outline" size="sm" onClick={refreshPrices} disabled={pending} title="Lấy lại giá vốn theo ngày và số khách hiện tại">
@@ -248,6 +251,13 @@ export function QuoteEditor({
           )}
         </div>
       </div>
+
+      {quote.customerConfirmedAt && (
+        <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-100">
+          ✅ <b>{quote.customerConfirmName}</b> đã xác nhận chương trình này lúc {viewFmt.format(new Date(quote.customerConfirmedAt))}
+          {quote.customerConfirmNote && <> — “{quote.customerConfirmNote}”</>}. Liên hệ khách nhận cọc rồi bấm “Khách chốt RV{quote.revision} → tạo booking”.
+        </div>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">

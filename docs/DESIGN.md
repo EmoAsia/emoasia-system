@@ -444,8 +444,14 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **D1** | Danh mục: nhà cung cấp, sản phẩm/dịch vụ (nhóm, vùng, đơn vị tính, loại xe), **giá vốn theo thời kỳ** (mùa Thường/Cao điểm/Tết, ngày thường/cuối tuần, khoảng số khách), lịch giá, cảnh báo dòng chồng/thiếu giá, chép giá sang năm sau, tra giá theo ngày; chọn từ danh mục trong Phiếu điều tour | Xong |
 | **D2** | **Báo giá** theo bản RV1, RV2… trên từng request: lịch trình theo ngày (ngày thực tự tính từ ngày đến; chèn/bỏ ngày tự dồn), dịch vụ chọn từ danh mục (giá vốn theo ngày + số khách, snapshot) hoặc tự nhập, dịch vụ chung cả tour; % lợi nhuận land / vé MB / tour nước ngoài; giá/khách VND & USD; gửi khách thì khoá; tạo RV mới chép từ bản cũ | Xong |
 | **D3** | **Chương trình gửi khách** theo bố cục mục 6.1, sinh từ báo giá: bìa, tóm tắt, giá & điều kiện thanh toán, từng ngày (tuyến, mô tả, Good to know, bữa, nơi nghỉ, ảnh), nơi ở, bao gồm/không bao gồm, chuẩn bị, chính sách, liên hệ. **Link riêng** (mã ngẫu nhiên, không index) + **PDF A4** in từ cùng trang; sales nhận thông báo khi khách mở lần đầu; thư viện đoạn nội dung (Sales Manager / Admin) | Xong |
-| D4 | Khách bấm xác nhận trên trang chương trình; báo giá chốt → booking (giá bán) + tự sinh dòng Phiếu điều tour; so vốn báo giá ↔ vốn thực | Tiếp theo |
+| **D4** | Khách bấm **Confirm this itinerary** trên link (ghi tên + lời nhắn, báo sales, việc "Khách xác nhận" ở Hôm nay); **"Khách chốt RVn → tạo booking"** điền sẵn giá bán theo nhóm, ngày, số khách từ báo giá, báo giá thành "Khách chốt", bản đã gửi khác thành "Không dùng", **tự sinh dòng Phiếu điều tour** (Pending, giá vốn lúc báo, NCC từ danh mục); thẻ **So với báo giá** (vốn báo giá ↔ chi phí thực, từng dòng + dịch vụ ngoài báo giá) | Xong |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú D4:
+- Khách xác nhận chỉ là ý định — booking vẫn do sales tạo sau khi liên hệ nhận cọc. Không xác nhận được khi bản đã có RV mới, đã hết hạn, hoặc không còn ở trạng thái "Đã gửi khách".
+- Giá bán booking từ báo giá: vé MB và tour nước ngoài làm tròn nghìn; land tour VN = tổng (giá/khách × số khách) − 2 phần kia.
+- Dòng Phiếu điều tour từ báo giá: ngày = ngày đến + (ngày thứ n − 1); phòng/đêm có ngày trả phòng; số lượng = SL × số lần; giữ `quote_line_id` để so vốn.
+- Migration 0010: cột xác nhận trên `quote`, thông báo `QUOTE_CONFIRMED`, khoá ngoại `ops_service.quote_line_id`.
 
 Ghi chú D3:
 - Link khách: `/p/{mã 24 ký tự}` — không cần đăng nhập, có `noindex`; tắt link thì mã cũ hết hiệu lực. Bản cũ hiện thông báo "đã có bản mới" khi có RV mới đã gửi.

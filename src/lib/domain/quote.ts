@@ -45,6 +45,10 @@ export interface Quote {
   viewCount?: number;
   firstViewedAt?: string;
   lastViewedAt?: string;
+  // --- Khách xác nhận (D4) ---
+  customerConfirmedAt?: string;
+  customerConfirmName?: string;
+  customerConfirmNote?: string;
 }
 
 export interface QuoteDay {
@@ -169,4 +173,18 @@ export function insertDay(days: QuoteDay[], lines: QuoteLine[], after: number): 
 /** % lợi nhuận trên giá bán → % cộng lời tương ứng trên giá vốn: k = m / (1 − m). Ví dụ 17% → 20,48% */
 export function markupFromMargin(marginPct: number): number | null {
   return marginPct < 100 ? (marginPct / (100 - marginPct)) * 100 : null;
+}
+
+/**
+ * Giá bán chia theo nhóm để tạo booking từ báo giá (D4).
+ * Tổng = giá/khách đã làm tròn × số khách; phần chênh do làm tròn cộng vào land tour VN.
+ */
+export function bookingPricesFromQuote(
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">,
+  lines: QuoteLine[],
+): { landTourVN: number; landTourIntl: number; airfare: number; total: number } {
+  const t = quoteTotals(q, lines);
+  const airfare = Math.round(t.price.FLIGHT / 1000) * 1000;
+  const landTourIntl = Math.round(t.price.OVERSEAS / 1000) * 1000;
+  return { landTourVN: Math.max(0, t.totalPrice - airfare - landTourIntl), landTourIntl, airfare, total: t.totalPrice };
 }

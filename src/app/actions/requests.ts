@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { audit, db, getRequest, getUser } from "@/lib/data/repo";
-import { insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
@@ -190,6 +191,8 @@ const ConvertSchema = z
     airfare: z.coerce.number().min(0),
     supportSalesId: opt,
     nationality: opt,
+    /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
+    quoteId: opt,
   })
   .refine((v) => v.endDate >= v.startDate, { message: "Ngày đi phải sau ngày đến", path: ["endDate"] });
 
@@ -203,11 +206,17 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
   if ((await db()).bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
-  const settings = (await db()).settings;
+  const d = await db();
+  const settings = d.settings;
+  const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
+  if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
+  if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: "Chỉ chốt được báo giá đã gửi khách" };
+  const { quoteId: _qid, ...bookingData } = v;
   const s = await sql();
   const bookingId = await s.tx(async (q) => {
     const id = await insertRow(q, "booking", {
-      ...v,
+      ...bookingData,
+      acceptedQuoteId: quote?.id,
       requestId: r.id,
       salesId: r.salesId,
       supportSalesId: v.supportSalesId && v.supportSalesId !== r.salesId ? v.supportSalesId : undefined,
@@ -220,9 +229,21 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
     // Lịch thanh toán gợi ý (sửa được trên trang chuyến đi)
     for (const due of suggestSchedule(v, settings.depositPercent ?? 30, addDays)) await insertRow(q, "payment_due", { bookingId: id, ...due });
+    if (quote) {
+      // Báo giá được chốt; các bản đã gửi khác coi như không dùng
+      await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
+      await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND id <> $2 AND status = 'SENT'", [r.id, quote.id]);
+      const services = opsServicesFromQuote(
+        d.quoteLines.filter((l) => l.quoteId === quote.id),
+        v.startDate,
+        new Map(d.products.map((p) => [p.id, p])),
+        new Map(d.suppliers.map((x) => [x.id, x])),
+      );
+      await insertMany(q, "ops_service", services.map((x) => ({ ...x, bookingId: id })));
+    }
     return id;
   });
-  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id });
+  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision });
   touch(requestId);
   redirect(`/trips/${r.id}`);
 }

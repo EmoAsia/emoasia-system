@@ -15,6 +15,8 @@ import { money } from "@/lib/format";
 import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
+import { CostComparisonCard } from "@/components/cost-comparison";
+import { compareCosts } from "@/lib/domain/quote-ops";
 import { requireUser } from "@/lib/session";
 import {
   CompleteOpsButton, DeleteServiceButton, DeleteTravellerButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
@@ -43,6 +45,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   };
   const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
+  const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
@@ -117,6 +120,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
         </div>
+
+        {acceptedQuote && (
+          <CostComparisonCard
+            c={compareCosts(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), services)}
+            revision={acceptedQuote.revision}
+            quoteId={acceptedQuote.id}
+          />
+        )}
 
         <Card>
           <CardHeader>

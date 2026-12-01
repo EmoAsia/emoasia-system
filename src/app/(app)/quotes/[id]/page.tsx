@@ -4,6 +4,11 @@ import { db } from "@/lib/data/repo";
 import { canEditQuotes, canViewQuotes } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { QuoteEditor } from "./quote-editor";
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { todayISO } from "@/lib/domain/dates";
+import { quoteForBooking } from "@/lib/quote-booking";
+import { ConvertDialog } from "../../requests/[id]/request-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +23,9 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
   if (!canViewQuotes(user, r, b)) notFound();
   const canEdit = canEditQuotes(user, r);
   const editable = canEdit && q.status === "DRAFT";
+  const canAccept = canEdit && q.status === "SENT" && !r.bookingId && !!r.salesId && user.role !== "MARKETING";
+  const today = todayISO();
+  const salesList = d.users.filter((u) => u.role === "SALES" && u.active && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name }));
   return (
     <>
       <PageHeader
@@ -38,6 +46,13 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           canRevise={canEdit}
           margins={d.settings}
           tripHref={`/trips/${r.id}?tab=quotes`}
+          acceptSlot={
+            canAccept ? (
+              <ConvertDialog r={r} sales={salesList} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
+            ) : b && q.status === "ACCEPTED" ? (
+              <Button asChild size="sm" variant="outline"><Link href={`/trips/${r.id}`}>Đã thành booking {b.code} →</Link></Button>
+            ) : null
+          }
         />
       </PageBody>
     </>
