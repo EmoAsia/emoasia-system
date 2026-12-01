@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +21,10 @@ export default async function SettingsPage() {
   const d = await db();
   return (
     <>
-      <PageHeader title="Cài đặt" />
+      <PageHeader
+        title="Cài đặt"
+        actions={user.role === "ADMIN" ? <Button asChild size="sm" variant="outline"><Link href="/settings/import">Import từ Google Sheets</Link></Button> : undefined}
+      />
       <PageBody>
         <Tabs defaultValue="users">
           <TabsList>
