@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
-import { can, canSeeRequest, canViewRequests } from "@/lib/rbac";
+import { quoteBadge } from "@/lib/domain/quote";
+import { can, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
@@ -17,10 +18,15 @@ export default async function RequestsPage() {
   const d = await db();
   const fuCount = new Map<string, number>();
   for (const f of d.followUps) fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
+  const quotesOf = new Map<string, typeof d.quotes>();
+  for (const q of d.quotes) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
 
   const rows: RequestRow[] = d.requests
     .filter((r) => canSeeRequest(user, r))
-    .map((r) => ({
+    .map((r) => {
+      const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+      const qb = canViewQuotes(user, r, b) ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
+      return {
       id: r.id,
       code: r.code ?? "",
       customerName: r.customerName,
@@ -38,7 +44,12 @@ export default async function RequestsPage() {
       followUps: fuCount.get(r.id) ?? 0,
       phone: r.phone ?? "",
       email: r.email ?? "",
-    }));
+      quoteState: qb?.state ?? "NONE",
+      quoteLabel: qb?.label ?? "",
+      quoteTone: qb?.tone ?? "gray",
+      quoteId: qb?.quoteId ?? "",
+    };
+    });
 
   const salesOptions = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ value: u.id, label: u.name }));
   const todayCount = rows.filter((r) => r.receivedAt === today).length;

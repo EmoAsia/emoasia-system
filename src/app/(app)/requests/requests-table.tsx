@@ -3,9 +3,10 @@
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
-import { FollowUpAlert, RequestStatusBadge } from "@/components/status-badge";
+import { FollowUpAlert, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { fmtDate } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { QUOTE_STATE_LABEL, type QuoteState } from "@/lib/domain/quote";
 import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
 
 export interface RequestRow {
@@ -26,6 +27,10 @@ export interface RequestRow {
   followUps: number;
   phone: string;
   email: string;
+  quoteState: QuoteState;
+  quoteLabel: string;
+  quoteTone: "green" | "blue" | "amber" | "gray";
+  quoteId: string;
 }
 
 export function RequestsTable({
@@ -70,6 +75,19 @@ export function RequestsTable({
     { accessorKey: "source", header: "Nguồn", meta: { label: "Nguồn" } },
     { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: ({ row }) => <RequestStatusBadge s={row.original.status} /> },
     {
+      accessorKey: "quoteState",
+      header: "Báo giá",
+      meta: { label: "Báo giá" },
+      cell: ({ row }) =>
+        row.original.quoteId ? (
+          <Link href={`/quotes/${row.original.quoteId}`} title="Mở báo giá" className="whitespace-nowrap">
+            <ToneBadge t={row.original.quoteTone} className="hover:underline">{row.original.quoteLabel}</ToneBadge>
+          </Link>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
+    },
+    {
       accessorKey: "nextFollowUpAt",
       header: "Follow-up",
       meta: { label: "Follow-up" },
@@ -96,6 +114,7 @@ export function RequestsTable({
       initialHidden={{ salesId: showSales, days: false, followUps: false }}
       facets={[
         { columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) },
+        { columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) },
         ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
         { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
       ]}

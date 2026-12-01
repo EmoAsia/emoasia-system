@@ -188,3 +188,42 @@ export function bookingPricesFromQuote(
   const landTourIntl = Math.round(t.price.OVERSEAS / 1000) * 1000;
   return { landTourVN: Math.max(0, t.totalPrice - airfare - landTourIntl), landTourIntl, airfare, total: t.totalPrice };
 }
+
+/** Tình trạng báo giá của 1 request — để hiện nhãn trên danh sách / pipeline */
+export const QUOTE_STATE_LABEL = {
+  NONE: "Chưa có báo giá",
+  DRAFT: "Đang soạn (nháp)",
+  SENT: "Đã gửi, khách chưa mở",
+  VIEWED: "Khách đã xem",
+  ACCEPTED: "Khách đã xác nhận",
+} as const;
+export type QuoteState = keyof typeof QUOTE_STATE_LABEL;
+
+export interface QuoteBadge {
+  quoteId: string;
+  state: Exclude<QuoteState, "NONE">;
+  /** "RV2 · Đã gửi · khách xem 3 lần" */
+  label: string;
+  tone: "green" | "blue" | "amber" | "gray";
+}
+
+/**
+ * Báo giá đại diện của request: báo giá khách đã chốt, nếu không thì bản mới nhất (bỏ bản "Không dùng").
+ * Bản nháp mới hơn bản đã gửi vẫn ưu tiên hiện bản đã gửi + ghi chú có nháp.
+ */
+export function quoteBadge(quotes: Pick<Quote, "id" | "revision" | "status" | "shareToken" | "viewCount" | "customerConfirmedAt">[]): QuoteBadge | null {
+  const live = quotes.filter((q) => q.status !== "DECLINED").sort((a, b) => b.revision - a.revision);
+  if (!live.length) return null;
+  const accepted = live.find((q) => q.status === "ACCEPTED" || q.customerConfirmedAt);
+  if (accepted) return { quoteId: accepted.id, state: "ACCEPTED", label: `RV${accepted.revision} · Khách đã xác nhận`, tone: "green" };
+  const sent = live.find((q) => q.status === "SENT");
+  const draft = live.find((q) => q.status === "DRAFT" && (!sent || q.revision > sent.revision));
+  const more = draft ? ` · đang soạn RV${draft.revision}` : "";
+  if (sent) {
+    const v = sent.viewCount ?? 0;
+    if (v > 0) return { quoteId: draft?.id ?? sent.id, state: "VIEWED", label: `RV${sent.revision} · khách xem ${v} lần${more}`, tone: "blue" };
+    if (sent.shareToken) return { quoteId: draft?.id ?? sent.id, state: "SENT", label: `RV${sent.revision} · đã gửi, khách chưa mở${more}`, tone: "amber" };
+    return { quoteId: draft?.id ?? sent.id, state: "SENT", label: `RV${sent.revision} · đã gửi${more}`, tone: "blue" };
+  }
+  return { quoteId: live[0].id, state: "DRAFT", label: `RV${live[0].revision} · nháp`, tone: "gray" };
+}

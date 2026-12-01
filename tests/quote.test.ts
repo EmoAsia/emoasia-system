@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayDate, defaultMargins, markupFromMargin, defaultQuantity, insertDay, quoteTotals, removeDay, type QuoteLine } from "@/lib/domain/quote";
+import { dayDate, defaultMargins, markupFromMargin, defaultQuantity, insertDay, quoteBadge, quoteTotals, removeDay, type QuoteLine } from "@/lib/domain/quote";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
 const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
@@ -52,4 +52,18 @@ describe("báo giá", () => {
     expect(i.days.map((d) => [d.dayNo, d.title])).toEqual([[1, "D1"], [2, undefined], [3, "D2"], [4, "D3"]]);
     expect(i.lines.find((l) => l.name === "d3")?.dayNo).toBe(4);
   });
+});
+
+describe("nhãn báo giá trên danh sách", () => {
+  const q = (revision: number, status: "DRAFT" | "SENT" | "ACCEPTED" | "DECLINED", extra: Record<string, unknown> = {}) => ({ id: `q${revision}`, revision, status, ...extra });
+  it("chưa có / chỉ có bản không dùng", () => {
+    expect(quoteBadge([])).toBeNull();
+    expect(quoteBadge([q(1, "DECLINED")])).toBeNull();
+  });
+  it("nháp", () => expect(quoteBadge([q(1, "DRAFT")])).toMatchObject({ state: "DRAFT", label: "RV1 · nháp" }));
+  it("đã gửi có link, khách chưa mở", () => expect(quoteBadge([q(1, "SENT", { shareToken: "x" })])).toMatchObject({ state: "SENT", tone: "amber" }));
+  it("khách đã xem + đang soạn RV2 → mở bản nháp", () =>
+    expect(quoteBadge([q(1, "SENT", { shareToken: "x", viewCount: 3 }), q(2, "DRAFT")])).toEqual({ quoteId: "q2", state: "VIEWED", label: "RV1 · khách xem 3 lần · đang soạn RV2", tone: "blue" }));
+  it("khách đã xác nhận ưu tiên hơn bản mới hơn", () =>
+    expect(quoteBadge([q(1, "ACCEPTED"), q(2, "DRAFT")])).toMatchObject({ quoteId: "q1", state: "ACCEPTED" }));
 });
