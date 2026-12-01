@@ -1,0 +1,135 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ExportCsvButton } from "@/app/(app)/reports/commission/export-button";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { StatCard } from "@/components/stat-card";
+import { ToneBadge } from "@/components/status-badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { fmtMonth } from "@/lib/domain/dates";
+import { money, moneyShort } from "@/lib/format";
+import { canManageHR } from "@/lib/hr/access";
+import { DEPARTMENT_LABEL, type Department } from "@/lib/hr/domain";
+import { hrData } from "@/lib/hr/repo";
+import { requireUser } from "@/lib/session";
+import { PayrollStatusButtons, PayslipEditDialog } from "../../hr-client";
+import { PAYROLL_STATUS } from "../status";
+
+export const metadata = { title: "Bảng lương tháng" };
+
+export default async function PayrollPage({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser();
+  if (!canManageHR(user)) notFound();
+  const { id } = await params;
+  const { payrolls, payslips } = await hrData();
+  const pr = payrolls.find((p) => p.id === id);
+  if (!pr) notFound();
+  const rows = payslips
+    .filter((s) => s.payrollId === pr.id)
+    .sort((a, b) => a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
+  const t = (k: "gross" | "net" | "insurance" | "pit" | "commission" | "kpiBonus" | "actualPay") => rows.reduce((a, s) => a + s[k], 0);
+  const st = PAYROLL_STATUS[pr.status];
+  const draft = pr.status === "DRAFT";
+
+  const csv = [
+    ["Họ tên", "Phòng ban", "Chức danh", "Lương cơ bản", "Mức hưởng %", "Công định mức", "Công thực tế", "Phép năm dùng", "Phép còn", "Nghỉ trừ lương",
+      "Lương thực tế", "Phụ cấp", "Thưởng KPI", "Hoa hồng", "Review MXH", "Thưởng cuối năm", "Khác chịu thuế", "Khác không chịu thuế", "Gross",
+      "Bảo hiểm", "Thuế TNCN", "Người phụ thuộc", "Tổng khấu trừ", "Thực lĩnh", "Ghi chú"],
+    ...rows.map((s) => [
+      s.fullName, DEPARTMENT_LABEL[s.department as Department] ?? s.department, s.title ?? "", s.baseSalary, s.salaryRate, s.normDays, s.actualDays,
+      s.annualLeaveUsed, s.annualLeaveBalance, s.unpaidDays, s.actualPay, s.allowance, s.kpiBonus, s.commission, s.socialReview, s.yearEndBonus,
+      s.otherTaxable, s.otherNontaxable, s.gross, s.insurance, s.pit, s.dependents, s.totalDeductions, s.net, s.note ?? "",
+    ]),
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title={`Lương ${fmtMonth(pr.month)}`}
+        crumbs={[
+          { href: "/hr", label: "Nhân sự" },
+          { href: "/hr/payroll", label: "Bảng lương" },
+        ]}
+        actions={
+          <>
+            <ToneBadge t={st.tone}>{st.label}</ToneBadge>
+            <ExportCsvButton rows={csv} filename={`luong-${pr.month}.csv`} />
+            <PayrollStatusButtons id={pr.id} status={pr.status} />
+          </>
+        }
+      />
+      <PageBody>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label="Thực lĩnh" value={moneyShort(t("net"))} hint={`${rows.length} nhân viên · công định mức ${pr.normDays}`} />
+          <StatCard label="Gross" value={moneyShort(t("gross"))} hint={`Lương thực tế ${moneyShort(t("actualPay"))}`} />
+          <StatCard label="Hoa hồng + KPI" value={moneyShort(t("commission") + t("kpiBonus"))} hint="Lấy từ Hoa hồng & KPI khi tạo" />
+          <StatCard label="Bảo hiểm + thuế" value={moneyShort(t("insurance") + t("pit"))} />
+        </div>
+        {draft && (
+          <p className="text-sm text-muted-foreground">
+            Bản nháp: sửa từng dòng (thuế TNCN, phụ cấp, thưởng…), rồi bấm <b>Chốt bảng lương</b> để nhân viên xem được phiếu lương. Nếu đơn nghỉ / hoa hồng thay đổi, xoá nháp và tạo lại.
+          </p>
+        )}
+        <Card>
+          <CardContent className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nhân viên</TableHead>
+                  <TableHead className="text-right">Công</TableHead>
+                  <TableHead className="text-right">Lương thực tế</TableHead>
+                  <TableHead className="text-right">Phụ cấp + thưởng</TableHead>
+                  <TableHead className="text-right">Hoa hồng</TableHead>
+                  <TableHead className="text-right">Gross</TableHead>
+                  <TableHead className="text-right">BH</TableHead>
+                  <TableHead className="text-right">Thuế</TableHead>
+                  <TableHead className="text-right">Thực lĩnh</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell>
+                      <Link href={`/hr/payslips/${s.id}`} className="font-medium underline-offset-4 hover:underline">
+                        {s.fullName}
+                      </Link>
+                      <div className="text-xs text-muted-foreground">
+                        {DEPARTMENT_LABEL[s.department as Department] ?? s.department} · {s.salaryRate}%{s.note ? ` · ${s.note}` : ""}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums" title={`Phép năm dùng ${s.annualLeaveUsed} · còn ${s.annualLeaveBalance}`}>
+                      {s.actualDays}/{s.normDays}
+                      {s.unpaidDays > 0 && <div className="text-xs text-amber-600">−{s.unpaidDays} ngày</div>}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{money(s.actualPay)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(s.allowance + s.kpiBonus + s.socialReview + s.yearEndBonus + s.otherTaxable + s.otherNontaxable)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(s.commission)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(s.gross)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(s.insurance)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(s.pit)}</TableCell>
+                    <TableCell className="text-right font-medium tabular-nums">{money(s.net)}</TableCell>
+                    <TableCell className="text-right">{draft && <PayslipEditDialog p={s} />}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={2}>Tổng</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(t("actualPay"))}</TableCell>
+                  <TableCell />
+                  <TableCell className="text-right tabular-nums">{money(t("commission"))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(t("gross"))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(t("insurance"))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(t("pit"))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(t("net"))}</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableFooter>
+            </Table>
+          </CardContent>
+        </Card>
+      </PageBody>
+    </>
+  );
+}

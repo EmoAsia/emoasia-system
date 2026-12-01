@@ -1,0 +1,91 @@
+import "server-only";
+import { cache } from "react";
+import { fromRow, snake } from "../data/rows";
+import { sql, type Query } from "../data/sql";
+import type { Employee, Leave, LeaveAdjustment } from "./domain";
+
+export interface Payroll {
+  id: string;
+  month: string;
+  normDays: number;
+  status: "DRAFT" | "FINAL" | "PAID";
+  note?: string;
+  finalizedAt?: string;
+  paidAt?: string;
+}
+
+export interface Payslip {
+  id: string;
+  payrollId: string;
+  employeeId: string;
+  fullName: string;
+  department: string;
+  title?: string;
+  grade?: string;
+  baseSalary: number;
+  salaryRate: number;
+  normDays: number;
+  actualDays: number;
+  annualLeaveUsed: number;
+  annualLeaveBalance: number;
+  unpaidDays: number;
+  actualPay: number;
+  allowance: number;
+  kpiBonus: number;
+  commission: number;
+  socialReview: number;
+  yearEndBonus: number;
+  otherTaxable: number;
+  otherNontaxable: number;
+  gross: number;
+  insurance: number;
+  pit: number;
+  dependents: number;
+  totalDeductions: number;
+  net: number;
+  note?: string;
+}
+
+export type HrTable = "hr_employee" | "hr_leave" | "hr_leave_adjustment" | "hr_payroll" | "hr_payslip";
+
+/** INSERT / UPDATE riêng cho bảng HR (không phụ thuộc danh sách bảng chung) */
+export async function hrInsert(q: Query, table: HrTable, obj: Record<string, unknown>): Promise<string> {
+  const e = Object.entries(obj).filter(([, v]) => v !== undefined);
+  const cols = e.map(([k]) => `"${snake(k)}"`).join(", ");
+  const ph = e.map((_, i) => `$${i + 1}`).join(", ");
+  const rows = await q<{ id: string }>(`INSERT INTO app.${table} (${cols}) VALUES (${ph}) RETURNING id`, e.map(([, v]) => v));
+  return rows[0].id;
+}
+
+export async function hrUpdate(q: Query, table: HrTable, id: string, patch: Record<string, unknown>) {
+  const e = Object.entries(patch).filter(([, v]) => v !== undefined);
+  if (!e.length) return;
+  const sets = e.map(([k], i) => `"${snake(k)}" = $${i + 2}`).join(", ");
+  await q(`UPDATE app.${table} SET ${sets} WHERE id = $1`, [id, ...e.map(([, v]) => v)]);
+}
+
+const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`;
+
+type SeedState = { hrSeeded?: Promise<unknown> };
+
+/** Dữ liệu HR — đọc riêng, chỉ khi vào trang HR */
+export const hrData = cache(async () => {
+  const s = await sql();
+  if (process.env.DEMO_SEED === "1" || !process.env.DATABASE_URL) {
+    const g = globalThis as unknown as SeedState;
+    if (!g.hrSeeded) g.hrSeeded = import("./seed").then((m) => m.seedHr(s));
+    await g.hrSeeded;
+  }
+  const [employees, leaves, adjustments, payrolls, payslips] = await Promise.all([
+    s.query("SELECT * FROM app.hr_employee ORDER BY department, full_name").then((r) => r.map((x) => fromRow<Employee>(x))),
+    s
+      .query(
+        `SELECT id, employee_id, type, start_date, end_date, start_half, end_half, days, reason, handover, status, approver_id, decision_note, ${ISO("decided_at")}, ${ISO("created_at")} FROM app.hr_leave ORDER BY start_date DESC`,
+      )
+      .then((r) => r.map((x) => fromRow<Leave>(x))),
+    s.query("SELECT * FROM app.hr_leave_adjustment ORDER BY year").then((r) => r.map((x) => fromRow<LeaveAdjustment>(x))),
+    s.query(`SELECT id, month, norm_days, status, note, ${ISO("finalized_at")}, ${ISO("paid_at")} FROM app.hr_payroll ORDER BY month DESC`).then((r) => r.map((x) => fromRow<Payroll>(x))),
+    s.query("SELECT * FROM app.hr_payslip").then((r) => r.map((x) => fromRow<Payslip>(x))),
+  ]);
+  return { employees, leaves, adjustments, payrolls, payslips };
+});
