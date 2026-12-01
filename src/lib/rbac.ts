@@ -104,3 +104,14 @@ export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefin
 export function canManageTemplates(user: User): boolean {
   return can(user, "settings.manage") || user.role === "SALES_MANAGER";
 }
+
+/** Danh mục & giá: Sales Manager sửa sản phẩm/giá (D14); điều hành cùng sửa nhà cung cấp; ai làm việc với tour đều xem được */
+export function canViewCatalog(user: User): boolean {
+  return user.active && user.role !== "MARKETING";
+}
+export function canManageCatalog(user: User): boolean {
+  return can(user, "catalog.manage");
+}
+export function canEditSuppliers(user: User): boolean {
+  return can(user, "catalog.manage") || can(user, "ops.edit");
+}

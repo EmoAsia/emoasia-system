@@ -1,0 +1,108 @@
+import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { Card, CardContent } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToneBadge } from "@/components/status-badge";
+import { db } from "@/lib/data/repo";
+import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, overlappingPrices, priceFor, uncoveredRanges, type ProductCategory, type ProductPrice, type Region } from "@/lib/domain/catalog";
+import { addDays, todayISO } from "@/lib/domain/dates";
+import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+import { CopyYearButton, PriceLookup, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
+
+export const metadata = { title: "Danh mục & giá" };
+export const dynamic = "force-dynamic";
+
+export default async function CatalogPage() {
+  const user = await requireUser();
+  if (!canViewCatalog(user)) notFound();
+  const d = await db();
+  const today = todayISO();
+  const manage = canManageCatalog(user);
+  const editSup = canEditSuppliers(user);
+  const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
+  const byProduct = new Map<string, ProductPrice[]>();
+  for (const p of d.productPrices) byProduct.set(p.productId, [...(byProduct.get(p.productId) ?? []), p]);
+  const horizon = addDays(today, 180);
+
+  const rows: ProductRow[] = d.products.map((p) => {
+    const ps = byProduct.get(p.id) ?? [];
+    const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
+    const cur = priceFor(general.length ? general : ps, p.unit, today);
+    const warns: string[] = [];
+    if (overlappingPrices(ps).length) warns.push("Dòng giá chồng nhau");
+    const gaps = uncoveredRanges(ps, today, horizon, addDays);
+    if (gaps.length) warns.push(ps.length ? `Thiếu giá từ ${gaps[0][0].split("-").reverse().join("/")}` : "Chưa có giá");
+    return {
+      id: p.id, name: p.name, vehicle: p.vehicle, category: p.category, region: p.region ?? "", unit: p.unit,
+      supplier: p.supplierId ? sup.get(p.supplierId) ?? "" : "", current: cur?.cost ?? null, prices: ps.length,
+      warn: p.active ? warns.join(" · ") : "", active: p.active ? "yes" : "no",
+    };
+  });
+  const usedBy = new Map<string, number>();
+  for (const p of d.products) if (p.supplierId) usedBy.set(p.supplierId, (usedBy.get(p.supplierId) ?? 0) + 1);
+  const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
+  const lastYear = years.at(-1) ?? Number(today.slice(0, 4));
+
+  return (
+    <>
+      <PageHeader
+        title="Danh mục & giá"
+        actions={manage ? <><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} /></> : undefined}
+      />
+      <PageBody>
+        <p className="text-sm text-muted-foreground">
+          Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn là người quản lý danh mục." : "Chỉ Sales Manager được sửa sản phẩm và giá."}
+        </p>
+        <Tabs defaultValue="products">
+          <TabsList>
+            <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
+            <TabsTrigger value="lookup">Tra giá theo ngày</TabsTrigger>
+            <TabsTrigger value="suppliers">Nhà cung cấp ({d.suppliers.length})</TabsTrigger>
+          </TabsList>
+          <TabsContent value="products">
+            <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
+          </TabsContent>
+          <TabsContent value="lookup">
+            <PriceLookup products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />
+          </TabsContent>
+          <TabsContent value="suppliers" className="space-y-3">
+            {editSup && <div className="flex justify-end"><SupplierDialog /></div>}
+            <Card className="py-0">
+              <CardContent className="px-0">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-4">Nhà cung cấp</TableHead>
+                      <TableHead>Nhóm · Vùng</TableHead>
+                      <TableHead>Liên hệ</TableHead>
+                      <TableHead>Thanh toán</TableHead>
+                      <TableHead className="text-right">Sản phẩm</TableHead>
+                      <TableHead className="w-10 pr-4" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {d.suppliers.map((s) => (
+                      <TableRow key={s.id} className={s.active ? "" : "opacity-60"}>
+                        <TableCell className="pl-4 font-medium">{s.name} {!s.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {[s.category && PRODUCT_CATEGORY_LABEL[s.category as ProductCategory], s.region && REGION_LABEL[s.region as Region]].filter(Boolean).join(" · ") || "—"}
+                        </TableCell>
+                        <TableCell className="text-sm">{[s.contactName, s.phone, s.email].filter(Boolean).join(" · ") || "—"}</TableCell>
+                        <TableCell className="max-w-64 truncate text-sm text-muted-foreground" title={s.paymentTerms}>{s.paymentTerms ?? "—"}</TableCell>
+                        <TableCell className="text-right">{usedBy.get(s.id) ?? 0}</TableCell>
+                        <TableCell className="pr-4">{editSup && <SupplierDialog s={s} />}</TableCell>
+                      </TableRow>
+                    ))}
+                    {d.suppliers.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Chưa có nhà cung cấp</TableCell></TableRow>}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </PageBody>
+    </>
+  );
+}

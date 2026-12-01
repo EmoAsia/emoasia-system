@@ -175,6 +175,8 @@ const ServiceSchema = z.object({
   quantity: z.coerce.number().min(0),
   vat: opt,
   note: opt,
+  productId: z.string().trim().optional().transform((v) => v || null),
+  supplierId: z.string().trim().optional().transform((v) => v || null),
 });
 
 function opsGuard(user: User, b?: Booking): string | null {
@@ -191,6 +193,9 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (err) return { error: err };
   const parsed = ServiceSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
+  const cat = await db();
+  if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
+  if (parsed.data.supplierId && !cat.suppliers.some((x) => x.id === parsed.data.supplierId)) parsed.data.supplierId = null;
   const query = await q();
   if (serviceId) {
     const exists = (await db()).services.some((x) => x.id === serviceId && x.bookingId === bookingId);

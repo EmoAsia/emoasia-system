@@ -441,8 +441,15 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **A2** | Trang **Hôm nay** theo vai trò (việc gấp / trong ngày / sắp tới), **Pipeline** dạng Kanban theo giai đoạn chuyến đi, **Ctrl+K** tìm nhanh (bỏ dấu, theo SĐT), **@nhắc tên** trong ghi chú nội bộ + **Thông báo** | Xong |
 | B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | **Hoãn** — làm khi chủ sản phẩm quyết định |
 | **C** | Năng suất & tự động: booking tự chuyển Done sau tour (cron hằng ngày), request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
-| D | Báo giá & Chương trình: danh mục, giá theo mùa, báo giá RV, chương trình bố cục mới, link/PDF, trang dành cho khách, báo giá chốt → phiếu điều tour | Tiếp theo |
+| **D1** | Danh mục: nhà cung cấp, sản phẩm/dịch vụ (nhóm, vùng, đơn vị tính, loại xe), **giá vốn theo thời kỳ** (mùa Thường/Cao điểm/Tết, ngày thường/cuối tuần, khoảng số khách), lịch giá, cảnh báo dòng chồng/thiếu giá, chép giá sang năm sau, tra giá theo ngày; chọn từ danh mục trong Phiếu điều tour | Xong |
+| D2–D4 | Báo giá RV, chương trình bố cục mới, link/PDF, trang dành cho khách, báo giá chốt → phiếu điều tour | Tiếp theo |
 | E | Tích hợp: thông báo email, Gmail, WhatsApp Business API, lead tự động từ website/FB Ads, Zalo OA, 2FA, sao lưu định kỳ | Sau |
+
+Ghi chú D1:
+- Chọn giá: lọc theo ngày + loại ngày + số khách, rồi lấy dòng cụ thể nhất (Tết > Cao điểm > Thường; có phân biệt ngày; có khoảng khách; bắt đầu muộn hơn).
+- Cuối tuần: phòng/đêm tính đêm thứ Sáu & thứ Bảy; đơn vị khác tính thứ Bảy & Chủ nhật.
+- Quyền: Sales Manager sửa sản phẩm & giá; điều hành và quản trị sửa nhà cung cấp; mọi vai trò trừ Marketing xem được.
+- Bảng `supplier`, `product`, `product_price` (migration 0007); `ops_service.supplier_id/product_id` có khoá ngoại.
 
 Ghi chú C:
 - Cron `/api/cron/daily` chạy 00:07 giờ VN, xác thực bằng biến `CRON_SECRET` (chỉ trên Vercel). Chỉ chuyển Received → Done khi tour đã kết thúc; Pending chưa cọc không tự chuyển.

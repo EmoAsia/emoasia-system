@@ -1,6 +1,8 @@
 "use client";
 
-import { useTransition } from "react";
+import { PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, priceFor, type Product, type ProductPrice } from "@/lib/domain/catalog";
+
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Plus, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import {
@@ -22,7 +24,16 @@ const DETAIL_LABEL: Partial<Record<ServiceCategory, string>> = {
   FLIGHT: "Chặng / giờ bay",
 };
 
-export function ServiceDialog({ bookingId, category, s, regions }: { bookingId: string; category: ServiceCategory; s?: OpsService; regions: string[] }) {
+export function ServiceDialog({
+  bookingId, category, s, regions, catalog,
+}: {
+  bookingId: string;
+  category: ServiceCategory;
+  s?: OpsService;
+  regions: string[];
+  /** Danh mục để chọn nhanh (lọc theo nhóm dịch vụ) */
+  catalog?: CatalogOptions;
+}) {
   const [d1, d2] = DATE_LABEL[category] ?? ["Ngày", ""];
   return (
     <ActionDialog
@@ -41,10 +52,26 @@ export function ServiceDialog({ bookingId, category, s, regions }: { bookingId: 
       {(e) => (
         <>
           <input type="hidden" name="category" value={category} />
+          <input type="hidden" name="productId" defaultValue={s?.productId ?? ""} />
+          <input type="hidden" name="supplierId" defaultValue={s?.supplierId ?? ""} />
+          {catalog && <CatalogPicker category={category} catalog={catalog} />}
           <Field label="Nội dung *" htmlFor="description" error={e.description} className="sm:col-span-2">
             <Input id="description" name="description" defaultValue={s?.description} placeholder={category === "HOTEL" ? "Babylon Grand" : "Đón bay + city tour 1/2 ngày"} />
           </Field>
-          <Field label="Nhà cung cấp" htmlFor="supplierName"><Input id="supplierName" name="supplierName" defaultValue={s?.supplierName} /></Field>
+          <Field label="Nhà cung cấp" htmlFor="supplierName">
+            <Input
+              id="supplierName"
+              name="supplierName"
+              defaultValue={s?.supplierName}
+              list="supplier-names"
+              onChange={(ev) => {
+                const f = ev.currentTarget.form;
+                const match = catalog?.suppliers.find((x) => x.name.toLowerCase() === ev.currentTarget.value.trim().toLowerCase());
+                if (f) (f.elements.namedItem("supplierId") as HTMLInputElement).value = match?.id ?? "";
+              }}
+            />
+            <datalist id="supplier-names">{catalog?.suppliers.map((x) => <option key={x.id} value={x.name} />)}</datalist>
+          </Field>
           <Field label="Vùng" htmlFor="region">
             <Input id="region" name="region" list="regions" defaultValue={s?.region} />
             <datalist id="regions">{regions.map((r) => <option key={r} value={r} />)}</datalist>
@@ -216,5 +243,57 @@ export function PrintButton() {
     <Button variant="outline" size="sm" onClick={() => window.print()} className="print:hidden">
       <Printer /> In
     </Button>
+  );
+}
+
+
+export interface CatalogOptions {
+  products: Product[];
+  prices: ProductPrice[];
+  suppliers: { id: string; name: string }[];
+  pax: number;
+  defaultDate: string;
+}
+
+/** Chọn dịch vụ từ danh mục → điền sẵn nội dung, NCC và giá vốn theo ngày + số khách */
+function CatalogPicker({ category, catalog }: { category: ServiceCategory; catalog: CatalogOptions }) {
+  const options = catalog.products.filter((p) => p.active && PRODUCT_TO_SERVICE[p.category] === category);
+  const [hint, setHint] = useState("");
+  if (options.length === 0) return null;
+  return (
+    <Field label="Chọn từ danh mục" htmlFor="catalog-pick" className="sm:col-span-2" hint={hint || "Tự điền nội dung, nhà cung cấp và giá vốn theo ngày dịch vụ"}>
+      <NativeSelect
+        id="catalog-pick"
+        defaultValue=""
+        onChange={(ev) => {
+          const f = ev.currentTarget.form;
+          const p = options.find((x) => x.id === ev.currentTarget.value);
+          if (!f || !p) return;
+          const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
+          const date = el("date")?.value || catalog.defaultDate;
+          const price = priceFor(catalog.prices.filter((x) => x.productId === p.id), p.unit, date, catalog.pax);
+          const sup = catalog.suppliers.find((x) => x.id === p.supplierId);
+          const set = (n: string, v: string) => {
+            const i = el(n);
+            if (i) i.value = v;
+          };
+          set("productId", p.id);
+          set("description", p.name);
+          if (p.vehicle) set("detail", p.vehicle);
+          if (sup) {
+            set("supplierName", sup.name);
+            set("supplierId", sup.id);
+          }
+          if (price) set("unitPrice", String(price.cost));
+          if (p.unit === "PAX" || p.unit === "TICKET") set("quantity", String(catalog.pax));
+          setHint(price ? `Giá ${SEASON_LABEL[price.season].toLowerCase()} ngày ${date.split("-").reverse().join("/")}: ${price.cost.toLocaleString("vi-VN")}đ/${UNIT_LABEL[p.unit]}` : `Không có giá cho ngày ${date.split("-").reverse().join("/")} — nhập tay`);
+        }}
+      >
+        <option value="">— Không dùng danh mục —</option>
+        {options.map((p) => (
+          <option key={p.id} value={p.id}>{p.name}{p.vehicle ? ` · ${p.vehicle}` : ""}</option>
+        ))}
+      </NativeSelect>
+    </Field>
   );
 }
