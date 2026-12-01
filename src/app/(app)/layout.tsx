@@ -5,6 +5,8 @@ import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
+import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
+import { hrData } from "@/lib/hr/repo";
 import { can, canManageTemplates, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -40,6 +42,21 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
   if (can(user, "settings.manage")) mgmt.items.push({ href: "/settings", label: "Cài đặt", icon: "settings" });
 
+  // Nhân sự (module HR độc lập)
+  const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "idcard" }] };
+  if (isLeaveApprover(user)) {
+    const { employees, leaves } = await hrData();
+    const waiting = leaves.filter((l) => {
+      const e = l.status === "PENDING" && employees.find((x) => x.id === l.employeeId);
+      return e && canApproveLeave(user, e);
+    }).length;
+    hr.items.push({ href: "/hr/leaves", label: "Nghỉ phép", icon: "leave", badge: waiting });
+  }
+  if (canManageHR(user)) {
+    hr.items.push({ href: "/hr/employees", label: "Nhân viên", icon: "users" });
+    hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
+  }
+
   const home: NavGroup = {
     label: "Chung",
     items: [
@@ -48,7 +65,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
       { href: "/overview", label: "Tổng quan", icon: "dashboard" },
     ],
   };
-  return [home, sales, ops, mgmt].filter(
+  return [home, sales, ops, mgmt, hr].filter(
     (g) => g.items.length > 0,
   );
 }
