@@ -240,9 +240,9 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   const { user, b } = await load(bookingId);
   if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
   if (!(await db()).services.some((s) => s.id === serviceId && s.bookingId === bookingId)) return { error: "Không tìm thấy dịch vụ" };
-  const parsed = z.object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt }).safeParse(Object.fromEntries(form));
+  const parsed = z.object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt, method: opt }).safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data });
+  await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data, createdById: user.id });
   await audit(user.id, "supplier_payment", bookingId, "create", parsed.data);
   touch(bookingId);
   return { ok: true };
@@ -256,6 +256,7 @@ const TravellerSchema = z.object({
   nationality: opt,
   passportExpiry: opt,
   note: opt,
+  room: opt,
 });
 
 export async function addTraveller(bookingId: string, _: FormState, form: FormData): Promise<FormState> {

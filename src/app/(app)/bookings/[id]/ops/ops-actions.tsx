@@ -133,6 +133,7 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today }: { bookin
         <>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
           <Field label="Số tiền" htmlFor="amount" error={e.amount}><Input id="amount" name="amount" inputMode="numeric" defaultValue={due > 0 ? due : ""} /></Field>
+          <Field label="Phương thức" htmlFor="method"><Input id="method" name="method" placeholder="Chuyển khoản cty / tiền mặt…" /></Field>
           <Field label="Thông tin chuyển khoản" htmlFor="note"><Input id="note" name="note" /></Field>
         </>
       )}
@@ -154,6 +155,7 @@ export function TravellerDialog({ bookingId }: { bookingId: string }) {
           <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry"><Input id="passportExpiry" name="passportExpiry" type="date" /></Field>
           <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" placeholder="Tour leader, sinh nhật…" /></Field>
+          <Field label="Phòng" htmlFor="room" hint="Khách cùng phòng ghi giống nhau, vd. R1 DBL"><Input id="room" name="room" /></Field>
         </>
       )}
     </ActionDialog>

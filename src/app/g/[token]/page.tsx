@@ -1,0 +1,64 @@
+import { notFound } from "next/navigation";
+import { ServiceStatusBadge } from "@/components/status-badge";
+import { bookingDocData, findByToken } from "@/lib/booking-docs";
+import { db } from "@/lib/data/repo";
+import { fmtDate } from "@/lib/domain/dates";
+import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
+
+export const dynamic = "force-dynamic";
+
+const tel = (p?: string) => (p ? <a className="text-primary underline" href={`tel:${p.replace(/\s/g, "")}`}>{p}</a> : null);
+
+/** Phiếu cho guide / tài xế (tiếng Việt, xem trên điện thoại): đoàn, liên hệ, lịch từng ngày, mã đặt chỗ — không có giá */
+export default async function GuideSheetPage({ params }: { params: Promise<{ token: string }> }) {
+  const d = await db();
+  const b = findByToken(d, "guide", (await params).token);
+  if (!b) notFound();
+  const { days, travellers, owner } = bookingDocData(d, b);
+  const supplierPhone = (id?: string) => (id ? d.suppliers.find((x) => x.id === id)?.phone : undefined);
+  return (
+    <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 text-sm">
+      <header className="space-y-1">
+        <p className="font-semibold text-primary">EmoAsia Travel · Phiếu guide</p>
+        <h1 className="text-xl font-semibold">{b.customerName} · <span className="font-mono">{b.code}</span></h1>
+        <p className="text-muted-foreground">{fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {b.adults} NL{b.children ? ` + ${b.children} TE` : ""}{b.nationality && <> · {b.nationality}</>}</p>
+        {owner && <p>Điều hành: <b>{owner.name}</b> {tel(owner.whatsapp)}</p>}
+        <p>Khách: {b.phone ? tel(b.phone) : "—"}</p>
+      </header>
+      <section className="space-y-1 rounded-xl border bg-background p-4">
+        {b.flightsInfo && <p>✈ <b>Chuyến bay:</b> {b.flightsInfo}</p>}
+        {b.dietary && <p>🍽 <b>Ăn uống:</b> {b.dietary}</p>}
+        {b.otherNotes && <p>📌 <b>Lưu ý:</b> {b.otherNotes}</p>}
+        {b.visaInfo && <p>🛂 <b>Visa:</b> {b.visaInfo}</p>}
+      </section>
+      {travellers.length > 0 && (
+        <section className="rounded-xl border bg-background p-4">
+          <h2 className="mb-1 font-medium">Danh sách đoàn ({travellers.length})</h2>
+          <ol className="list-decimal space-y-0.5 pl-5">{travellers.map((t) => <li key={t.id}>{t.name}{t.room && <span className="text-muted-foreground"> · {t.room}</span>}{t.passportNo && <span className="font-mono text-xs text-muted-foreground"> · {t.passportNo}</span>}{t.note && <span className="italic text-muted-foreground"> · {t.note}</span>}</li>)}</ol>
+        </section>
+      )}
+      {days.map(({ day, entry }, i) => (
+        <section key={day} className="space-y-2 rounded-xl border bg-background p-4">
+          <h2 className="font-medium">Ngày {i + 1} · {fmtDate(day)}{entry?.arriving && " · ĐÓN KHÁCH"}{entry?.departing && " · TIỄN KHÁCH"}</h2>
+          <ul className="space-y-1.5">
+            {entry?.services.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center gap-x-2">
+                <span className="rounded bg-muted px-1.5 text-[11px]">{SERVICE_CATEGORY_LABEL[s.category]}</span>
+                <span>{s.description}{s.detail && ` – ${s.detail}`}</span>
+                {s.supplierName && <span className="text-muted-foreground">· {s.supplierName} {tel(supplierPhone(s.supplierId))}</span>}
+                {s.bookingRef && <span className="font-mono text-xs">#{s.bookingRef}</span>}
+                {s.contactInfo && <span className="text-xs text-muted-foreground">· {s.contactInfo}</span>}
+                <ServiceStatusBadge s={s.status} />
+              </li>
+            ))}
+            {entry?.services.length === 0 && <li className="text-muted-foreground">Không có dịch vụ đặt trước.</li>}
+          </ul>
+          <div className="flex flex-wrap gap-x-4 text-xs">
+            {entry?.staff.map(({ resource: r }) => <span key={r.id}><b>{r.kind === "GUIDE" ? "Guide" : "Tài xế"}:</b> {r.name} {tel(r.phone)}{r.vehicle && ` · ${r.vehicle}`}</span>)}
+            {entry?.stay && <span>🛏 {entry.stay.supplierName ? `${entry.stay.supplierName} (${entry.stay.description})` : entry.stay.description}{entry.stay.bookingRef && ` · #${entry.stay.bookingRef}`}</span>}
+          </div>
+        </section>
+      ))}
+    </main>
+  );
+}
