@@ -11,7 +11,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { suggestSchedule } from "@/lib/domain/schedule";
 import { canCompleteOps } from "@/lib/domain/finance";
 import {
-  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User,
+  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User, VAT_OPTIONS,
 } from "@/lib/domain/types";
 import {
   canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canRecordPayment, canSeeBooking,
@@ -186,7 +186,7 @@ const ServiceSchema = z.object({
   contactInfo: opt,
   unitPrice: money,
   quantity: z.coerce.number().min(0),
-  vat: opt,
+  vat: z.union([z.literal(""), z.enum(VAT_OPTIONS)]).optional().transform((v) => (v ? v : undefined)),
   note: opt,
   productId: z.string().trim().optional().transform((v) => v || null),
   supplierId: z.string().trim().optional().transform((v) => v || null),

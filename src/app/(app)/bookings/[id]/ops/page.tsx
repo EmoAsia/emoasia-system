@@ -1,3 +1,4 @@
+import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, knownSupplierNames } from "@/lib/domain/suppliers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -339,7 +340,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                               {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
                               {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}
                             </TableCell>
-                            <TableCell className="text-xs">{s.bookingRef}{s.contactInfo && <div className="text-muted-foreground">{s.contactInfo}</div>}</TableCell>
+                            <TableCell className="text-xs">{s.bookingRef}{s.contactInfo && <div className="text-muted-foreground">{s.contactInfo}</div>}{s.vat && <div className={s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{VAT_LABEL[s.vat]}</div>}</TableCell>
                             <TableCell className="text-right tabular-nums">{money(s.unitPrice)}</TableCell>
                             <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
                             <TableCell className="text-right font-medium tabular-nums">{money(amt)}</TableCell>

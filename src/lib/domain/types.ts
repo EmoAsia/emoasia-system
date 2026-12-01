@@ -189,6 +189,9 @@ export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 export const SERVICE_STATUSES = ["PENDING", "REQUESTED", "ON_HOLD", "WAITLIST", "BOOKED", "DECLINED", "CANCELLED"] as const;
 export type ServiceStatus = (typeof SERVICE_STATUSES)[number];
 
+export const VAT_OPTIONS = ["VAT", "NO_VAT"] as const;
+export type VatOption = (typeof VAT_OPTIONS)[number];
+
 export interface OpsService {
   id: ID;
   bookingId: ID;
@@ -207,7 +210,8 @@ export interface OpsService {
   contactInfo?: string;
   unitPrice: number;
   quantity: number;
-  vat?: string;
+  /** Hoá đơn VAT của NCC cho dịch vụ này; trống = chưa rõ */
+  vat?: VatOption;
   note?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   productId?: ID;

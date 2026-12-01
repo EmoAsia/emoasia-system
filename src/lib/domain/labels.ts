@@ -66,3 +66,5 @@ export const DOCUMENT_KIND_LABEL: Record<DocumentKind, string> = {
   FOLDER: "Folder Drive",
   OTHER: "Khác",
 };
+
+export const VAT_LABEL: Record<import("./types").VatOption, string> = { VAT: "Có VAT", NO_VAT: "Không VAT" };

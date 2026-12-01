@@ -13,9 +13,9 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL, VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, similarSupplier } from "@/lib/domain/suppliers";
-import { SERVICE_STATUSES, type Booking, type OpsService, type ServiceCategory } from "@/lib/domain/types";
+import { SERVICE_STATUSES, VAT_OPTIONS, type Booking, type OpsService, type ServiceCategory } from "@/lib/domain/types";
 
 const DATE_LABEL: Partial<Record<ServiceCategory, [string, string]>> = { HOTEL: ["Check-in", "Check-out"] };
 const DETAIL_LABEL: Partial<Record<ServiceCategory, string>> = {
@@ -132,7 +132,12 @@ export function ServiceDialog({
           </div>
           <Field label="NCC giữ chỗ đến" htmlFor="holdUntil" hint="Khi tình trạng là “NCC giữ chỗ”"><Input id="holdUntil" name="holdUntil" type="date" defaultValue={s?.holdUntil} /></Field>
           <Field label="Hạn cọc / thanh toán NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
-          <Field label="VAT" htmlFor="vat"><Input id="vat" name="vat" defaultValue={s?.vat} placeholder="NO VAT / có VAT" /></Field>
+          <Field label="VAT" htmlFor="vat">
+            <NativeSelect id="vat" name="vat" defaultValue={s?.vat ?? ""}>
+              <option value="">— Chưa rõ —</option>
+              {VAT_OPTIONS.map((v) => <option key={v} value={v}>{VAT_LABEL[v]}</option>)}
+            </NativeSelect>
+          </Field>
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" defaultValue={s?.note} /></Field>
           {!s && importCost !== undefined && (
             <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm sm:col-span-2 dark:border-amber-800 dark:bg-amber-950/40">
