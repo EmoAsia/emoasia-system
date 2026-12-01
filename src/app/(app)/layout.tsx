@@ -1,12 +1,13 @@
 import { AppSidebar, type NavGroup } from "@/components/app-sidebar";
+// Module Nhân sự (độc lập)
+import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
+import { hrData } from "@/lib/hr/repo";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
-import { hrData } from "@/lib/hr/repo";
 import { can, canManageTemplates, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
