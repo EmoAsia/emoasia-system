@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
@@ -10,7 +11,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { suggestSchedule } from "@/lib/domain/schedule";
 import { canCompleteOps } from "@/lib/domain/finance";
 import {
-  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User,
+  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User, VAT_OPTIONS,
 } from "@/lib/domain/types";
 import {
   canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canRecordPayment, canSeeBooking,
@@ -185,7 +186,7 @@ const ServiceSchema = z.object({
   contactInfo: opt,
   unitPrice: money,
   quantity: z.coerce.number().min(0),
-  vat: opt,
+  vat: z.union([z.literal(""), z.enum(VAT_OPTIONS)]).optional().transform((v) => (v ? v : undefined)),
   note: opt,
   productId: z.string().trim().optional().transform((v) => v || null),
   supplierId: z.string().trim().optional().transform((v) => v || null),
@@ -222,6 +223,11 @@ export async function saveService(bookingId: string, serviceId: string | null, _
     });
   } else {
     await insertRow(query, "ops_service", { bookingId, ...parsed.data, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
+    // Dịch vụ chi tiết đầu tiên thay cho dòng tổng chi phí import (tránh tính chi phí 2 lần)
+    if (form.get("replaceImportCost") === "on") {
+      const removed = await query<{ id: string }>("DELETE FROM app.ops_service WHERE booking_id = $1 AND description = $2 RETURNING id", [bookingId, IMPORT_COST_DESCRIPTION]);
+      if (removed.length) await audit(user.id, "ops_service", bookingId, "replace_import_cost", { removed: removed.length });
+    }
   }
   await audit(user.id, "ops_service", bookingId, serviceId ? "update" : "create", { description: parsed.data.description, amount: parsed.data.unitPrice * parsed.data.quantity });
   touch(bookingId);

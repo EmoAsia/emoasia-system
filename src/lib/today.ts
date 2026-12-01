@@ -1,3 +1,4 @@
+import { isImportCostLine } from "./domain/suppliers";
 import { diffDays } from "./domain/dates";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
@@ -10,6 +11,9 @@ import { can, canSeeBooking, canSeeRequest } from "./rbac";
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
  * Hàm thuần (không đọc DB) để test được.
  */
+/** Nhắc cut-off trước bao nhiêu ngày */
+export const CUTOFF_DAYS = 3;
+
 export type TaskKind =
   | "confirmed"
   | "new_lead"
@@ -21,6 +25,8 @@ export type TaskKind =
   | "ops_unassigned"
   | "supplier_hold"
   | "checklist"
+  | "cutoff"
+  | "import_cost"
   | "margin"
   | "departing"
   | "review";
@@ -35,6 +41,8 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   ops_close: "Chốt phiếu điều tour",
   ops_unassigned: "Chưa phân công điều hành",
   supplier_hold: "Giữ chỗ / hạn cọc NCC",
+  cutoff: "Cut-off",
+  import_cost: "Chi phí chưa chi tiết",
   checklist: "Trước khởi hành",
   margin: "Margin bất thường",
   departing: "Sắp khởi hành",
@@ -185,6 +193,22 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
             title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · còn thiếu: ${miss.map((m) => m.label.toLowerCase()).join(", ")}`,
           });
         }
+      }
+      // Cut-off (COD): hạn chốt với NCC — nhắc trước CUTOFF_DAYS ngày tới khi tour khởi hành
+      if (b.cutOffDate && b.opsStatus !== "COMPLETED" && days(b.cutOffDate) <= CUTOFF_DAYS && days(b.startDate) >= 0) {
+        const c = days(b.cutOffDate);
+        tasks.push({
+          key: `cod-${b.id}`, kind: "cutoff", urgency: c <= 1 ? 0 : 1, due: b.cutOffDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code),
+          detail: c < 0 ? `Đã quá cut-off ${fmtDay(b.cutOffDate)} — khởi hành ${fmtDay(b.startDate)}` : `Cut-off ${c === 0 ? "hôm nay" : fmtDay(b.cutOffDate)} — chốt dịch vụ với NCC`,
+        });
+      }
+      // Tour sắp đi mà chi phí vẫn chỉ là 1 dòng tổng import từ sheet (chưa có chi tiết dịch vụ)
+      if (b.opsStatus !== "COMPLETED" && days(b.startDate) >= 0 && days(b.startDate) <= 14 && svs.length > 0 && svs.every(isImportCostLine)) {
+        tasks.push({
+          key: `imp-${b.id}`, kind: "import_cost", urgency: days(b.startDate) <= 3 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · chi phí vẫn là tổng từ sheet — nhập dịch vụ chi tiết (hoặc giữ nếu còn điều trên sheet)`,
+        });
       }
       const f = finance.get(b.id);
       const n = days(b.startDate);

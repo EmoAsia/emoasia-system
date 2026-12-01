@@ -1,3 +1,4 @@
+import { quotesEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProgramView, programTitle } from "@/components/program/program-view";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const d = await db();
+  if (!quotesEnabled(d.settings)) notFound();
   const q = d.quotes.find((x) => x.id === id);
   const r = q && d.requests.find((y) => y.id === q.requestId);
   return { title: { absolute: q ? programTitle(q, r?.code) : "EmoAsia Travel" } };
@@ -21,6 +23,7 @@ export default async function ProgramPreviewPage({ params }: { params: Promise<{
   const { id } = await params;
   const user = await requireUser();
   const d = await db();
+  if (!quotesEnabled(d.settings)) notFound();
   const q = d.quotes.find((x) => x.id === id);
   const r = q && d.requests.find((x) => x.id === q.requestId);
   if (!q || !r) notFound();

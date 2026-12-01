@@ -1,3 +1,4 @@
+import { quotesEnabled } from "@/lib/features";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProgramView, programTitle } from "@/components/program/program-view";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 async function load(token: string) {
   if (!/^[a-zA-Z2-9]{24}$/.test(token)) return undefined;
   const d = await db();
+  if (!quotesEnabled(d.settings)) return undefined;
   const q = d.quotes.find((x) => x.shareToken === token);
   return q ? { d, q } : undefined;
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { audit, db, getRequest } from "@/lib/data/repo";
@@ -37,6 +38,7 @@ function guard(user: User, r: Lead | undefined, q?: Quote): string | null {
  * các bản sau chép toàn bộ ngày + dịch vụ từ bản `fromId` (hoặc bản mới nhất).
  */
 export async function createQuote(requestId: string, fromId?: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
   const r = await getRequest(requestId);
   const err = guard(user, r);
@@ -126,6 +128,7 @@ export type SaveQuoteInput = z.input<typeof SaveSchema>;
 
 /** Lưu toàn bộ báo giá (nháp). Tổng được tính lại ở server. Chặn lưu đè khi có người sửa trước. */
 export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, d, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
   const err = guard(user, r, q);
@@ -169,6 +172,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
 
 /** Gửi khách: khoá báo giá, ghi ngày gửi báo giá vào request (Mới / Đã liên hệ → Đã gửi báo giá) */
 export async function sendQuote(id: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, d, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
   const err = guard(user, r, q);
@@ -190,6 +194,7 @@ export async function sendQuote(id: string) {
 }
 
 export async function declineQuote(id: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
   if (!r || !canEditQuotes(user, r)) return { error: "Bạn không có quyền" };
@@ -202,6 +207,7 @@ export async function declineQuote(id: string) {
 
 /** Xoá bản nháp (bản đã gửi khách thì giữ lại làm lịch sử) */
 export async function deleteQuote(id: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
   const err = guard(user, r, q);
@@ -214,6 +220,7 @@ export async function deleteQuote(id: string) {
 
 /** Bật link chia sẻ chương trình cho khách (mã ngẫu nhiên, không đoán được) */
 export async function shareQuote(id: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
   if (!r || !canEditQuotes(user, r)) return { error: "Bạn không có quyền" };
@@ -227,6 +234,7 @@ export async function shareQuote(id: string) {
 
 /** Tắt link: khách mở link cũ sẽ không xem được nữa */
 export async function unshareQuote(id: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
   if (!r || !canEditQuotes(user, r)) return { error: "Bạn không có quyền" };

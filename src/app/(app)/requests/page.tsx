@@ -1,3 +1,4 @@
+import { quotesEnabled } from "@/lib/features";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
@@ -16,6 +17,7 @@ export default async function RequestsPage() {
   const today = todayISO();
   const users = await usersMap();
   const d = await db();
+  const quotesOn = quotesEnabled(d.settings);
   const fuCount = new Map<string, number>();
   for (const f of d.followUps) fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
   const quotesOf = new Map<string, typeof d.quotes>();
@@ -25,7 +27,7 @@ export default async function RequestsPage() {
     .filter((r) => canSeeRequest(user, r))
     .map((r) => {
       const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
-      const qb = canViewQuotes(user, r, b) ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
+      const qb = quotesOn && canViewQuotes(user, r, b) ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
       return {
       id: r.id,
       code: r.code ?? "",
@@ -74,7 +76,7 @@ export default async function RequestsPage() {
         <p className="text-sm text-muted-foreground">
           Hôm nay có <b className="text-foreground">{todayCount}</b> request mới.
         </p>
-        <RequestsTable rows={rows} today={today} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} />
+        <RequestsTable rows={rows} today={today} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
       </PageBody>
     </>
   );

@@ -39,12 +39,14 @@ export function RequestsTable({
   salesOptions,
   sources,
   showSales,
+  showQuotes = true,
 }: {
   rows: RequestRow[];
   today: string;
   salesOptions: { value: string; label: string }[];
   sources: string[];
   showSales: boolean;
+  showQuotes?: boolean;
 }) {
   const columns: ColumnDef<RequestRow, unknown>[] = [
     {
@@ -102,10 +104,12 @@ export function RequestsTable({
     { accessorKey: "followUps", header: "FL", meta: { label: "Số lần FL", align: "right" } },
   ];
 
+  // Báo giá trong app tắt (feature flag) → bỏ cột + bộ lọc báo giá
+  const cols = showQuotes ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "quoteState");
   return (
     <DataTable
       storageKey="requests"
-      columns={columns}
+      columns={cols}
       data={rows}
       rowHref={(r) => `/trips/${r.id}`}
       searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route}`}
@@ -114,7 +118,7 @@ export function RequestsTable({
       initialHidden={{ salesId: showSales, days: false, followUps: false }}
       facets={[
         { columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) },
-        { columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) },
+        ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
         ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
         { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
       ]}
