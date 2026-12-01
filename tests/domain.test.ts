@@ -121,6 +121,10 @@ describe("KPI theo tháng chốt booking", () => {
     ];
     expect(kpiRevenue(bs, "s2", "2026-11")).toBe(100e6);
   });
+  it("doanh thu KPI không tính vé máy bay", () => {
+    const bs = [booking({ id: "a", closedAt: "2026-11-05", landTourVN: 80e6, landTourIntl: 20e6, airfare: 50e6 })];
+    expect(kpiRevenue(bs, "s2", "2026-11")).toBe(100e6);
+  });
   it("bậc thưởng", () => {
     expect(kpiTier(100e6, DEFAULT_KPI_TIERS).bonus).toBe(0);
     expect(kpiTier(393_650_000, DEFAULT_KPI_TIERS).tier!.name).toBe("KPI 6");
