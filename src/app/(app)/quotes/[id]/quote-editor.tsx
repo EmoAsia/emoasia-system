@@ -23,7 +23,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, defaultQuantity, insertDay, lineAmount, quoteTotals, removeDay,
+  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, markupFromMargin, defaultQuantity, insertDay, lineAmount, quoteTotals, removeDay,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import { money } from "@/lib/format";
@@ -255,7 +255,7 @@ export function QuoteEditor({
           <Card className="gap-4">
             <CardHeader>
               <CardTitle>Thông tin báo giá</CardTitle>
-              <CardDescription>Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán (giống cách tính margin của booking).</CardDescription>
+              <CardDescription>Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %), giống cách tính % lợi nhuận của booking. Số “≈ cộng lời” bên dưới là % tương ứng tính trên giá vốn (cách của bảng tính giá cũ).</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-4">
               <Fld label="Tên tour" className="sm:col-span-4">
@@ -265,11 +265,11 @@ export function QuoteEditor({
               <Fld label="Người lớn"><NumInput value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v) })} /></Fld>
               <Fld label="Trẻ em"><NumInput value={h.children} disabled={!editable} onChange={(v) => setHeader({ children: v })} /></Fld>
               <Fld label="Số phòng"><NumInput value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: v })} /></Fld>
-              <Fld label="% LN land" hint={`Tối thiểu ${minMargin}% cho ${pax} khách`}>
+              <Fld label="% LN land (trên giá bán)" hint={`≈ cộng lời ${markupOf(h.marginLand)} trên vốn · tối thiểu ${minMargin}% cho ${pax} khách`}>
                 <NumInput value={h.marginLand} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginLand: Math.min(90, v) })} className={cn(h.marginLand < minMargin && "border-amber-500")} />
               </Fld>
-              <Fld label="% LN vé MB"><NumInput value={h.marginFlight} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginFlight: Math.min(90, v) })} /></Fld>
-              <Fld label="% LN tour nước ngoài"><NumInput value={h.marginOverseas} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginOverseas: Math.min(90, v) })} /></Fld>
+              <Fld label="% LN vé MB (trên giá bán)" hint={`≈ cộng lời ${markupOf(h.marginFlight)} trên vốn`}><NumInput value={h.marginFlight} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginFlight: Math.min(90, v) })} /></Fld>
+              <Fld label="% LN tour nước ngoài (trên giá bán)" hint={`≈ cộng lời ${markupOf(h.marginOverseas)} trên vốn`}><NumInput value={h.marginOverseas} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginOverseas: Math.min(90, v) })} /></Fld>
               <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
               <Fld label="Phụ thu phòng đơn / khách (VND)" className="sm:col-span-2"><MoneyInput value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} /></Fld>
               <Fld label="Ghi chú nội bộ" className="sm:col-span-2"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} /></Fld>
@@ -403,7 +403,7 @@ export function QuoteEditor({
                 </tbody>
               </table>
               <div className="flex justify-between border-t pt-2">
-                <span>Lợi nhuận</span>
+                <span>Lợi nhuận <span className="text-xs text-muted-foreground">(% trên giá bán)</span></span>
                 <span className={cn("font-medium tabular-nums", (totals.marginPct ?? 0) < minMargin && "text-amber-700 dark:text-amber-300")}>
                   {money(totals.profit)} · {totals.marginPct === null ? "–" : `${totals.marginPct.toFixed(1)}%`}
                 </span>
@@ -422,6 +422,11 @@ export function QuoteEditor({
 }
 
 // ---------------- Thành phần nhỏ ----------------
+
+function markupOf(marginPct: number): string {
+  const k = markupFromMargin(marginPct);
+  return k === null ? "–" : `${k.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
+}
 
 function Fld({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (

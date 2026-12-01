@@ -457,7 +457,8 @@ Ghi chú D3:
 - Bảng `content_block`, `quote_block`; cột mới trên `quote`, `quote_day`, `app_user.whatsapp`; thông báo loại `QUOTE_VIEWED` (migration 0009).
 
 Ghi chú D2:
-- Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD. *(Cần xác nhận lại với cách bảng tính giá cũ đang cộng lời.)*
+- Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD.
+- **Đã chốt (D15): dùng % trên giá bán (cách A) ở mọi nơi** — khớp cột % của Manage Bookings và cảnh báo 17/15/12%. Ô nhập ghi rõ "(trên giá bán)" và hiện số quy đổi "≈ cộng lời k% trên vốn" (k = m / (1 − m)) để so với bảng tính giá cũ: muốn bằng "vốn × 1,15" thì nhập ≈ 13,04%.
 - Mặc định % lợi nhuận land theo số khách (17 / 15 / 12), vé MB 8%, tour nước ngoài 10%, tỉ giá lấy từ Cài đặt; cảnh báo khi land thấp hơn mức tối thiểu hoặc có dòng chưa có giá.
 - Lưu cả báo giá một lần (Ctrl+S), chặn lưu đè khi người khác vừa lưu. Gửi khách: khoá bản đó, ghi ngày gửi báo giá vào request và chuyển request sang "Đã gửi báo giá".
 - Quyền: sales phụ trách request, Sales Manager, Quản lý, Admin soạn; điều hành xem khi chuyến đi đã có booking; Marketing không thấy.
