@@ -9,6 +9,7 @@ import type { MessageLog, MessageTemplate } from "../domain/message";
 import type { Product, ProductPrice, Supplier } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { seedQuotes } from "./seed-quotes";
+import { seedShowcase, type SeedNotification } from "./seed-showcase";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
@@ -49,6 +50,8 @@ export interface DB {
   assignments: Assignment[];
   kpiTiers: KpiTier[];
   settings: Settings;
+  /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
+  seedNotifications?: SeedNotification[];
 }
 
 // PRNG cố định để dữ liệu giống nhau mỗi lần khởi động
@@ -367,6 +370,8 @@ export function createSeed(today = todayISO()): DB {
   // ---------- Danh mục & giá (hư cấu) ----------
   Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
   seedQuotes(db, id, today);
+  // Dữ liệu trình diễn D3–O3 (báo giá khách xác nhận, yêu cầu NCC, voucher, hoá đơn…)
+  db.seedNotifications = seedShowcase(db, id, today);
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {

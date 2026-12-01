@@ -39,6 +39,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
   await s.tx(async (q) => {
     // Ghi chú nội bộ là bất biến — chỉ reset DEMO mới được xoá (cờ app.demo_reset, xem db/0003)
     await q("SELECT set_config('app.demo_reset', 'on', true)");
+    await q("DELETE FROM app.notification");
     await q("DELETE FROM app.internal_note");
     for (const t of TABLES_DELETE) await q(`DELETE FROM app.${t}`);
     await q("UPDATE app.request SET booking_id = NULL");
@@ -52,6 +53,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.resource");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
+    for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "customer", seed.customers.map(remap));
@@ -59,16 +61,20 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map(remap));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), acceptedQuoteId: undefined })));
+    await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
     }
     await insertMany(q, "payment_due", seed.paymentDues.map(remap));
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
-    await insertMany(q, "quote", seed.quotes.map(remap));
+    await insertMany(q, "quote", seed.quotes.map((x) => remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true })));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
+    for (const b of seed.bookings.filter((x) => x.acceptedQuoteId)) {
+      await q("UPDATE app.booking SET accepted_quote_id = $1 WHERE id = $2", [uuid(b.acceptedQuoteId), uuid(b.id)]);
+    }
     // Báo giá mẫu: gắn các đoạn nội dung mặc định
     await q(`INSERT INTO app.quote_block (quote_id, kind, title, body_en, sort)
              SELECT qt.id, b.kind, b.title, b.body_en, b.sort FROM app.quote qt CROSS JOIN app.content_block b WHERE b.is_default AND b.active`);
@@ -79,8 +85,12 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "ops_service", seed.services.map(remap));
     await insertMany(q, "supplier_payment", seed.supplierPayments.map(remap));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
+    await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
   });
+  // Nhân sự mẫu (lương hư cấu) — tạo lại sau khi có tài khoản
+  const { seedHr } = await import("../hr/seed");
+  await seedHr(s);
   return true;
 }
