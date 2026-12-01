@@ -1,3 +1,6 @@
+import { settlementEnabled } from "@/lib/features";
+import { paymentFinanceOptions } from "@/lib/data/finance-view";
+import { Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
@@ -37,6 +40,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
+  const settleOn = settlementEnabled(d.settings);
+  const payFin = paymentFinanceOptions(d, b.id);
+  const payLocked = settleOn && (b.settlementStatus === "APPROVED" || b.settlementStatus === "SUBMITTED");
 
   return (
     <>
@@ -52,6 +58,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               <Button asChild size="sm">
                 <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>
               </Button>
+            )}
+            {settleOn && b.opsStatus !== "NOT_SENT" && (
+              <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
           </>
         }
@@ -164,7 +173,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   </li>
                 ))}
               </ul>
-              {canRecordPayment(user, b) && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} />}
+              {canRecordPayment(user, b) && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
             </CardContent>
           </Card>
 

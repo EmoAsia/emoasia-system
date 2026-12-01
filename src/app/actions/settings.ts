@@ -91,6 +91,7 @@ const SettingsSchema = z.object({
   companyEmail: z.string().trim().max(200).optional(),
   companyWebsite: z.string().trim().max(200).optional(),
   featureQuotes: z.string().optional(),
+  featureSettlement: z.string().optional(),
 });
 
 export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {
@@ -102,9 +103,9 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const list = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
   // Gộp với giá trị cũ để không mất các thông số không có trên form
   const old = (await (await sql()).query<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1"))[0]?.value ?? {};
-  const { featureQuotes, ...rest } = v;
+  const { featureQuotes, featureSettlement, ...rest } = v;
   const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
-  const value = { ...old, ...rest, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods), features: { ...oldFeatures, quotes: !!featureQuotes } };
+  const value = { ...old, ...rest, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods), features: { ...oldFeatures, quotes: !!featureQuotes, settlement: !!featureSettlement } };
   await (await sql()).query("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(value)]);
   await audit(me.id, "setting", undefined, "update", value);
   revalidatePath("/", "layout");
