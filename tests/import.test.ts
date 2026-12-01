@@ -133,3 +133,19 @@ describe("kế hoạch import", () => {
     for (const r of plan.reconcile) expect(reconcileDiff(r), JSON.stringify(r)).toBe(false);
   });
 });
+
+describe("import: dòng không phải request + ghép theo khách", () => {
+  const head = "Code Tour,Sales,Name,Email,Phone,Ref Packages,Travel Date,Loại khách,Ngày nhận request,No of pax,Days";
+  const reqs = `${head}\nNA1226-S2-GINA-4D-2P,sales_2,Ms. Gina Reed,,+63 917 555 0001,,dec,,2026-10-01,2,4\nNA1226-S2-X-4D-2P,sales_2,Revise Row,,,,,,revise,2,4\n,sales_2,Training,,,,,,TRAINING,,\n`;
+  const bkgs = `Sales Hỗ Trợ,Code,Tên khách,Phone,Email,Số lượng khách,Ngày chốt booking,Thời gian đến,Thời gian đi,Status,Tổng giá bán,Sales,Chi phí chuẩn\n,101226-S2-GINA-4D-2P,Gina Reed,,,2,2026-10-20,2026-12-10,2026-12-13,Booked,20000000,sales_2,15000000\n`;
+  const p = buildImportPlan({ requests: reqs, bookings: bkgs }, { from: "2026-01-01", today: "2026-12-01", users });
+  it("bỏ qua revise / training, không báo lỗi", () => {
+    expect(p.requests).toHaveLength(1);
+    expect(p.issues.filter((i) => i.level === "error")).toHaveLength(0);
+    expect(p.assumptions.some((a) => a.includes("revise"))).toBe(true);
+  });
+  it("code đổi sau khi chốt → ghép theo tên khách + cùng sales", () => {
+    expect(p.requests[0]).toMatchObject({ status: "WON", bookingKey: p.bookings[0].key });
+    expect(p.bookings[0].requestKey).toBe(p.requests[0].key);
+  });
+});
