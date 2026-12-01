@@ -9,6 +9,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   SALES: "Sales",
   OPERATOR: "Điều hành",
   MARKETING: "Marketing",
+  ACCOUNTANT: "Kế toán",
 };
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
@@ -41,6 +42,7 @@ export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {
   FLIGHT: "Vé máy bay / Tàu",
   TICKET: "Vé thắng cảnh",
   OTHER: "Dịch vụ khác",
+  CANCELLATION: "Phí huỷ NCC",
 };
 
 export const SERVICE_STATUS_LABEL: Record<ServiceStatus, string> = {

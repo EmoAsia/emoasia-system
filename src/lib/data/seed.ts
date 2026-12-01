@@ -21,6 +21,8 @@ import type {
   SupplierPayment, Traveller, User,
 } from "../domain/types";
 
+import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
+
 export interface DB {
   users: User[];
   requests: Lead[];
@@ -49,6 +51,15 @@ export interface DB {
   resources: Resource[];
   assignments: Assignment[];
   kpiTiers: KpiTier[];
+  // --- Kế toán (F1–F3) ---
+  finAccounts: FinAccount[];
+  guideLedger: GuideLedgerEntry[];
+  budgets: BookingBudget[];
+  adjustments: BookingAdjustment[];
+  salesInvoices: SalesInvoice[];
+  finPeriods: FinPeriod[];
+  finEntries: FinEntry[];
+  finStatements: FinStatement[];
   settings: Settings;
   /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
   seedNotifications?: SeedNotification[];
@@ -125,7 +136,9 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
+    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [],
+    kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
