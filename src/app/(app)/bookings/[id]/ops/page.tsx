@@ -16,6 +16,8 @@ import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip } from "@/lib/
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier } from "@/lib/domain/ops";
+import { RESOURCE_KIND_LABEL, conflictsFor, dayCount } from "@/lib/domain/resources";
+import { AssignDialog, RemoveAssignmentButton, ShiftTourDialog } from "../../../operations/resources-client";
 import { FinalConfirmationToggle, OpsOwnerSelect, SupplierRequestButton } from "./ops-workflow";
 import { cn } from "@/lib/utils";
 import { CostComparisonCard } from "@/components/cost-comparison";
@@ -57,6 +59,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const ops = canEditOps(user);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
+  const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   const operators = d.users.filter((u) => u.active && (u.role === "OPERATOR" || u.role === "ADMIN" || u.role === "MANAGER")).map((u) => ({ id: u.id, name: u.name }));
   const checklist = departureChecklist({ booking: b, travellers, services, paid: f.paid, today });
   const daysToGo = diffDays(today, b.startDate);
@@ -72,6 +75,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         actions={
           <>
             <PrintButton />
+            {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} />}
             {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
           </>
@@ -147,6 +151,37 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
         </div>
+
+        <Card className="gap-3 print:hidden">
+          <CardHeader>
+            <CardTitle>Guide & tài xế</CardTitle>
+            <CardDescription>Phân công theo ngày; người bị xếp trùng ngày với đoàn khác được đánh dấu đỏ</CardDescription>
+            {ops && b.opsStatus !== "COMPLETED" && (
+              <CardAction>
+                <AssignDialog bookingId={b.id} start={b.startDate} end={b.endDate} resources={d.resources} assignments={d.assignments} codes={Object.fromEntries(d.bookings.map((x) => [x.id, x.code]))} />
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent className="divide-y text-sm">
+            {myAssignments.length === 0 && <p className="text-muted-foreground">Chưa phân công guide / tài xế.{services.some((x) => x.category === "GUIDE" && x.status !== "CANCELLED") && " Booking có dịch vụ guide."}</p>}
+            {myAssignments.map((a) => {
+              const r = d.resources.find((x) => x.id === a.resourceId);
+              const clash = conflictsFor(a, d.assignments).filter((x) => x.bookingId !== b.id);
+              return (
+                <div key={a.id} className="flex flex-wrap items-center gap-2 py-2">
+                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{r ? RESOURCE_KIND_LABEL[r.kind] : "?"}</span>
+                  <span className="font-medium">{r?.name}</span>
+                  {r?.phone && <a href={`tel:${r.phone.replace(/\s/g, "")}`} className="text-primary hover:underline">{r.phone}</a>}
+                  <span className="text-muted-foreground">{r?.languages ?? r?.vehicle}</span>
+                  <span className="text-muted-foreground">· {fmtDate(a.dateFrom)} – {fmtDate(a.dateTo)} ({dayCount(a)} ngày)</span>
+                  {a.note && <span className="text-xs italic text-muted-foreground">“{a.note}”</span>}
+                  {clash.length > 0 && <span className="text-xs font-medium text-rose-600">⚠ trùng lịch: {clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code).join(", ")}</span>}
+                  {ops && b.opsStatus !== "COMPLETED" && <span className="ml-auto"><RemoveAssignmentButton bookingId={b.id} id={a.id} /></span>}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
 
         <div className="grid gap-4 lg:grid-cols-3">
           <Card>

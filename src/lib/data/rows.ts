@@ -3,7 +3,7 @@ import type { Query, Row } from "./sql";
 /** Bảng và tên cột: camelCase (domain) ↔ snake_case (DB) */
 export type Table =
   | "app_user" | "request" | "follow_up" | "document_link" | "booking" | "payment" | "traveller"
-  | "ops_service" | "supplier_payment" | "ops_log" | "kpi_tier" | "audit_log" | "internal_note" | "customer" | "payment_due" | "notification" | "message_template" | "message_log" | "supplier" | "product" | "product_price" | "quote" | "quote_day" | "quote_line" | "content_block" | "quote_block" | "supplier_request";
+  | "ops_service" | "supplier_payment" | "ops_log" | "kpi_tier" | "audit_log" | "internal_note" | "customer" | "payment_due" | "notification" | "message_template" | "message_log" | "supplier" | "product" | "product_price" | "quote" | "quote_day" | "quote_line" | "content_block" | "quote_block" | "supplier_request" | "resource" | "resource_assignment";
 
 const TO_SNAKE: Record<string, string> = { landTourVN: "land_tour_vn" };
 const TO_CAMEL: Record<string, string> = { land_tour_vn: "landTourVN" };

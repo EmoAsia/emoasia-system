@@ -12,6 +12,7 @@ import { seedQuotes } from "./seed-quotes";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
+import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
@@ -44,6 +45,8 @@ export interface DB {
   contentBlocks: ContentBlock[];
   quoteBlocks: QuoteBlock[];
   supplierRequests: SupplierRequest[];
+  resources: Resource[];
+  assignments: Assignment[];
   kpiTiers: KpiTier[];
   settings: Settings;
 }
@@ -118,7 +121,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -338,6 +341,23 @@ export function createSeed(today = todayISO()): DB {
       else if (k % 3 === 2) Object.assign(sv, { status: "ON_HOLD", holdUntil: addDays(today, 1), requestedAt: `${addDays(today, -3)}T02:00:00.000Z` });
     }
   }
+
+  // ---------- Guide / tài xế (hư cấu) + phân công ----------
+  const R = (kind: "GUIDE" | "DRIVER", name: string, extra: Partial<Resource> = {}): Resource => ({ id: id("res"), kind, name, active: true, ...extra });
+  db.resources.push(
+    R("GUIDE", "Nguyễn Văn Bình", { phone: "0900 111 001", region: "NORTH", languages: "English", dailyRate: 800_000 }),
+    R("GUIDE", "Trần Thị Hoa", { phone: "0900 111 002", region: "NORTH", languages: "English, French", dailyRate: 900_000 }),
+    R("GUIDE", "Lê Minh Quân", { phone: "0900 111 003", region: "CENTRAL", languages: "English", dailyRate: 750_000 }),
+    R("DRIVER", "Phạm Văn Tuấn", { phone: "0900 222 001", region: "NORTH", vehicle: "Ford Transit 16 chỗ" }),
+    R("DRIVER", "Đỗ Văn Nam", { phone: "0900 222 002", region: "NORTH", vehicle: "Toyota Innova 7 chỗ" }),
+  );
+  db.bookings
+    .filter((b) => b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED" && b.endDate >= addDays(today, -3))
+    .slice(0, 4)
+    .forEach((b, i) => {
+      db.assignments.push({ id: id("asg"), resourceId: db.resources[i % 2].id, bookingId: b.id, dateFrom: b.startDate, dateTo: b.endDate });
+      db.assignments.push({ id: id("asg"), resourceId: db.resources[3 + (i % 2)].id, bookingId: b.id, dateFrom: b.startDate, dateTo: b.endDate });
+    });
 
   // ---------- Danh mục & giá (hư cấu) ----------
   Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
