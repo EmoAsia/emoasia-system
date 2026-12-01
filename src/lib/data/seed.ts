@@ -2,7 +2,7 @@
  * Dữ liệu GIẢ cho giai đoạn frontend-first. Không chứa thông tin khách/nhân viên thật.
  * Ngày được sinh tương đối so với hôm nay để dashboard luôn có số liệu "tháng này".
  */
-import { buildTourCode, salesTag } from "../domain/code";
+import { buildTourCode, nameToken, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
 import type { MessageLog, MessageTemplate } from "../domain/message";
@@ -324,8 +324,22 @@ export function createSeed(today = todayISO()): DB {
     const prev = i > 9 && i % 9 === 4 ? db.requests[i - 7] : undefined;
     if (prev?.customerId) {
       Object.assign(r, { customerId: prev.customerId, customerName: prev.customerName, phone: prev.phone, email: prev.email, nationality: prev.nationality });
+      // Code tour chứa tên khách → đổi theo tên khách quay lại
+      const rename = (code?: string) => {
+        if (!code) return code;
+        const parts = code.split("-");
+        parts[2] = nameToken(prev.customerName);
+        return parts.join("-");
+      };
+      r.code = rename(r.code);
       const b = db.bookings.find((x) => x.requestId === r.id);
-      if (b) Object.assign(b, { customerName: prev.customerName, phone: prev.phone, email: prev.email });
+      if (b) {
+        const oldRef = b.code.split("-").slice(0, 3).join("-");
+        Object.assign(b, { customerName: prev.customerName, phone: prev.phone, email: prev.email, code: rename(b.code) });
+        const newRef = b.code.split("-").slice(0, 3).join("-");
+        for (const sv of db.services.filter((x) => x.bookingId === b.id && x.bookingRef === oldRef)) sv.bookingRef = newRef;
+        for (const t of db.travellers.filter((x) => x.bookingId === b.id).slice(0, 1)) t.name = prev.customerName.replace(/^M[rs]+\. /, "").toUpperCase();
+      }
       return;
     }
     const c: Customer = { id: id("cus"), name: r.customerName, phone: r.phone, phoneKey: phoneKey(r.phone), email: r.email, nationality: r.nationality };
