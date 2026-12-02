@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  BadgePercent, Bell, MessageSquareText, KanbanSquare, KeyRound, Sun, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
+  BadgePercent, Bell, MessageSquareText, KanbanSquare, KeyRound, CircleHelp, Sun, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
   Plane, RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -146,6 +146,11 @@ export function AppSidebar({
                   <div className="text-xs text-muted-foreground">{user.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/help">
+                    <CircleHelp /> Hướng dẫn nhanh
+                  </Link>
+                </DropdownMenuItem>
                 {!user.impersonating && (
                   <DropdownMenuItem asChild>
                     <Link href="/change-password">
