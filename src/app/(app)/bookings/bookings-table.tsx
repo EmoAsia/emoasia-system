@@ -36,6 +36,10 @@ export interface BookingRow {
   /** "none" khi chưa giao người điều hành */
   opsOwnerId: string;
   opsOwnerName: string;
+  /** Hạn chốt dịch vụ (cut-off), "" nếu chưa có */
+  cutOffDate: string;
+  /** Lưu ý khác của điều hành */
+  otherNotes: string;
   cost: number;
   profit: number | null;
   margin: number | null;
@@ -82,6 +86,18 @@ function inTab(r: BookingRow, tab: TabId, today: string): boolean {
     case "finished":
       return !cancelled && r.endDate < today;
   }
+}
+
+/** Hạn cut-off: đỏ khi đã qua mà chưa điều xong, cam khi còn ≤ 7 ngày */
+export function CutOff({ date, done, today }: { date: string; done: boolean; today: string }) {
+  if (!date) return null;
+  const left = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  const tone = done ? "text-muted-foreground" : left < 0 ? "font-medium text-rose-600" : left <= 7 ? "font-medium text-amber-700" : "";
+  return (
+    <span className={cn("whitespace-nowrap tabular-nums", tone)} title={done ? "Đã điều xong" : left < 0 ? `Quá cut-off ${-left} ngày` : `Còn ${left} ngày`}>
+      {fmtDate(date)}
+    </span>
+  );
 }
 
 function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "amber" | "rose" | "green" }) {
@@ -235,6 +251,25 @@ export function BookingsTable({
       cell: ({ row }) => <OpsStatusBadge s={row.original.opsStatus} />,
     },
     {
+      accessorKey: "cutOffDate",
+      header: "Cut-off",
+      meta: { label: "Cut-off" },
+      sortingFn: (a, b) => (a.original.cutOffDate || "9999").localeCompare(b.original.cutOffDate || "9999"),
+      cell: ({ row }) => <CutOff date={row.original.cutOffDate} done={row.original.opsStatus === "COMPLETED"} today={today} />,
+    },
+    {
+      accessorKey: "otherNotes",
+      header: "Lưu ý khác",
+      meta: { label: "Lưu ý khác" },
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.otherNotes ? (
+          <div className="line-clamp-2 max-w-60 min-w-40 text-xs whitespace-pre-line" title={row.original.otherNotes}>
+            {row.original.otherNotes}
+          </div>
+        ) : null,
+    },
+    {
       accessorKey: "opsOwnerId",
       header: "Người điều hành",
       meta: { label: "Người điều hành" },
@@ -345,7 +380,7 @@ export function BookingsTable({
         summary={(r) => <Summary rows={r} showFinance={showFinance} />}
         showTotals
         rowHref={(r) => r.href}
-        searchText={(r) => `${r.code} ${r.customerName} ${r.salesName} ${r.nationality}`}
+        searchText={(r) => `${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}
         searchPlaceholder="Tìm code, tên khách…"
         initialSorting={[{ id: "startDate", desc: false }]}
         initialHidden={{
