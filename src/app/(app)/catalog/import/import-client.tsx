@@ -16,6 +16,7 @@ const FILES = [
   { name: "hotels", label: "Tab KHÁCH SẠN", hint: "→ nhà cung cấp (khách sạn + tour ghép, nhà hàng, cooking class… ở cuối tab)" },
   { name: "tickets", label: "Tab VÉ THẮNG CẢNH", hint: "→ sản phẩm vé + giá từng năm (ngày thường / cuối tuần nếu ghi 2 giá)" },
   { name: "guides", label: "Tab GUIDE", hint: "→ danh bạ guide: tên, SĐT, ngôn ngữ, đánh giá, miền. KHÔNG nhập CCCD / ngày sinh / địa chỉ / STK" },
+  { name: "priceList", label: "Bảng giá chuẩn (bang-gia-chuan.csv)", hint: "→ sản phẩm + giá (xe theo loại xe, tour ghép, HDV, bữa ăn, vé…), hiệu lực 21/09/2026 – 31/12/2027" },
 ] as const;
 
 type Result = Awaited<ReturnType<typeof runCatalogImport>>;
@@ -56,7 +57,7 @@ export function CatalogImportClient() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form ref={form} className="grid gap-4 md:grid-cols-3" onSubmit={(e) => e.preventDefault()}>
+          <form ref={form} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
             {FILES.map((f) => (
               <Field key={f.name} label={f.label} htmlFor={`f-${f.name}`} hint={f.hint}>
                 <Input id={`f-${f.name}`} name={f.name} type="file" accept=".csv,text/csv" onChange={() => setPreview(null)} />
@@ -75,7 +76,7 @@ export function CatalogImportClient() {
                   <span>Tôi đã xem báo cáo chạy thử. Dòng không đọc được sẽ bị bỏ qua.</span>
                 </label>
                 <Button type="button" disabled={pending} onClick={() => confirm("Nhập danh mục vào database?") && run("import")}>
-                  <Upload /> {pending ? "Đang nhập…" : `Nhập ${c!.suppliers.insert + c!.suppliers.update} NCC · ${c!.tickets.insert + c!.tickets.update} vé · ${c!.guides.insert + c!.guides.update} guide`}
+                  <Upload /> {pending ? "Đang nhập…" : `Nhập ${c!.suppliers.insert + c!.suppliers.update} NCC · ${c!.tickets.insert + c!.tickets.update} vé · ${c!.guides.insert + c!.guides.update} guide${preview.priceList ? ` · ${preview.priceList.insert + preview.priceList.update} giá chuẩn` : ""}`}
                 </Button>
               </div>
             )}
@@ -91,6 +92,7 @@ export function CatalogImportClient() {
             NCC: thêm {result.suppliers.inserted}, cập nhật {result.suppliers.updated}, ngưng {result.suppliers.deactivated} ·
             Vé: thêm {result.tickets.inserted}, cập nhật {result.tickets.updated}, {result.tickets.prices} giá ·
             Guide: thêm {result.guides.inserted}, cập nhật {result.guides.updated}, ngưng {result.guides.deactivated}.
+            {result.priceList && <> · Bảng giá chuẩn: thêm {result.priceList.inserted}, cập nhật {result.priceList.updated}, ngưng {result.priceList.deactivated} sản phẩm.</>}
           </AlertDescription>
         </Alert>
       )}
@@ -125,6 +127,22 @@ export function CatalogImportClient() {
               </CardContent>
             </Card>
           </div>
+          {preview.priceList && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Bảng giá chuẩn: {preview.priceList.insert + preview.priceList.update} sản phẩm</CardTitle>
+                <CardDescription>thêm {preview.priceList.insert} · cập nhật {preview.priceList.update} · ngưng {preview.priceList.deactivate} · mỗi sản phẩm 1 giá, hiệu lực 21/09/2026 – 31/12/2027</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-4 text-sm md:grid-cols-3">
+                <div className="space-y-1">{Object.entries(preview.priceList.byCategory).map(([k, n]) => <div key={k} className="flex justify-between"><span>{PRODUCT_CATEGORY_LABEL[k as ProductCategory] ?? k}</span><b>{n}</b></div>)}</div>
+                <div className="space-y-1">{Object.entries(preview.priceList.byRegion).map(([k, n]) => <div key={k} className="flex justify-between"><span>{REGION_LABEL[k as Region] ?? "Không theo miền"}</span><b>{n}</b></div>)}</div>
+                <div className="space-y-1 text-xs">{preview.priceList.samples.map((x) => <div key={x.name}><b>{x.name}</b> <span className="text-muted-foreground">{x.detail}</span></div>)}</div>
+                {preview.priceList.issues.length > 0 && (
+                  <ul className="col-span-full divide-y text-xs">{preview.priceList.issues.map((i, n) => <li key={n} className="py-1"><span className={i.level === "warn" ? "text-amber-700" : "text-muted-foreground"}>dòng {i.line}</span> — {i.message}</li>)}</ul>
+                )}
+              </CardContent>
+            </Card>
+          )}
           <Card>
             <CardHeader>
               <CardTitle>Báo cáo ({preview.issues.filter((i) => i.level === "warn").length} cảnh báo · {preview.issues.filter((i) => i.level === "info").length} ghi chú)</CardTitle>
