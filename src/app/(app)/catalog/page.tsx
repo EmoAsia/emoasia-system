@@ -10,7 +10,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { db } from "@/lib/data/repo";
 import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, overlappingPrices, priceFor, uncoveredRanges, type ProductCategory, type ProductPrice, type Region } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { canEditSuppliers, canManageCatalog, canManageContentBlocks, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL } from "@/lib/domain/program";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ export default async function CatalogPage() {
   const d = await db();
   const today = todayISO();
   const manage = canManageCatalog(user);
+  const manageBlocks = canManageContentBlocks(user);
   const editSup = canEditSuppliers(user);
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
   const byProduct = new Map<string, ProductPrice[]>();
@@ -58,7 +59,7 @@ export default async function CatalogPage() {
       />
       <PageBody>
         <p className="text-sm text-muted-foreground">
-          Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Sales Manager hoặc Admin được sửa sản phẩm và giá."}
+          Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}
         </p>
         <Tabs defaultValue="products">
           <TabsList>
@@ -110,7 +111,7 @@ export default async function CatalogPage() {
           <TabsContent value="content" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới; sales sửa riêng cho từng khách được.</p>
-              {manage && <ContentBlockDialog />}
+              {manageBlocks && <ContentBlockDialog />}
             </div>
             {BLOCK_KINDS.map((k) => (
               <Card key={k} className="gap-2">
@@ -122,7 +123,7 @@ export default async function CatalogPage() {
                         <div className="text-sm font-medium">{b.title} {b.isDefault && <ToneBadge t="blue" className="ml-1">Mặc định</ToneBadge>}{!b.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</div>
                         <p className="text-sm text-muted-foreground">{b.bodyEn}</p>
                       </div>
-                      {manage && <ContentBlockDialog b={b} />}
+                      {manageBlocks && <ContentBlockDialog b={b} />}
                     </div>
                   ))}
                   {!d.contentBlocks.some((b) => b.kind === k) && <p className="py-2 text-sm text-muted-foreground">Chưa có.</p>}
