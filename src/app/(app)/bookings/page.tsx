@@ -37,6 +37,8 @@ export default async function BookingsPage() {
         landTourIntl: b.landTourIntl,
         airfare: b.airfare,
         opsOwnerId: b.opsOwnerId ?? "none",
+        cutOffDate: b.cutOffDate ?? "",
+        otherNotes: b.otherNotes ?? "",
         opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
         profit: showProfit ? f.profit : null,
