@@ -5,7 +5,7 @@ import type { Sql } from "./sql";
 
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
-  "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
+  "message_log", "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
 ] as const;
 
 /**
@@ -90,6 +90,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "ops_service", seed.services.map(remap));
     await insertMany(q, "supplier_payment", seed.supplierPayments.map(remap));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
+    await insertMany(q, "internal_note", seed.internalNotes.map(remap));
+    await insertMany(q, "message_log", seed.messageLogs.map(remap));
     // Kế toán (F1–F3)
     await insertMany(q, "booking_budget", seed.budgets.map((x) => ({ ...remap(x), lines: JSON.stringify(x.lines) })));
     await insertMany(q, "booking_adjustment", seed.adjustments.map(remap));

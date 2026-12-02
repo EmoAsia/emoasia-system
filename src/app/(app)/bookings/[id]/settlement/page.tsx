@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { TripBar } from "@/components/trip-bar";
+import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
+import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ClipboardList, ExternalLink, XCircle } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -48,7 +51,6 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
   const accounts = new Map(d.finAccounts.map((a) => [a.id, a]));
   const guides = new Map(d.resources.map((r) => [r.id, r]));
   const payOpts = paymentFinanceOptions(d, b.id);
-  const tripHref = b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`;
   const invoices = d.salesInvoices.filter((x) => x.bookingId === b.id);
   const invState = invoiceState(b, invoices);
   const spByService = new Map<string, number>();
@@ -63,7 +65,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
     <>
       <PageHeader
         title={`Quyết toán ${b.code}`}
-        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHref, label: b.code }]}
+        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]}
         actions={
           <>
             <Button asChild variant="outline" size="sm" className="print:hidden"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link></Button>
@@ -76,6 +78,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
         }
       />
       <PageBody>
+        <TripBar {...await tripBarProps(user, b, "settlement")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         <div className="hidden print:block">
           <h1 className="text-xl font-bold">PHIẾU QUYẾT TOÁN TOUR</h1>
           <p className="text-sm">EmoAsia Travel · in ngày {fmtDate(today)}</p>

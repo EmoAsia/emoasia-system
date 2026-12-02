@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { requestUrl } from "@/lib/trip-nav";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -220,7 +221,7 @@ export async function deleteQuote(id: string) {
   await (await sql()).query("DELETE FROM app.quote WHERE id = $1", [id]);
   await audit(user.id, "request", r!.id, "quote.delete", { revision: q.revision });
   touch();
-  redirect(`/trips/${r!.id}?tab=quotes`);
+  redirect(requestUrl(r!, "quotes"));
 }
 
 /** Bật link chia sẻ chương trình cho khách (mã ngẫu nhiên, không đoán được) */

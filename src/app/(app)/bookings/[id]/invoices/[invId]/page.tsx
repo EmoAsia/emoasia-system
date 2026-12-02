@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { TripBar } from "@/components/trip-bar";
+import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
+import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
@@ -21,11 +24,11 @@ export default async function InvoiceEditPage({ params }: { params: Promise<{ id
   if (!inv) notFound();
   const users = await usersMap();
   const received = receivedUsd(d.payments.filter((p) => p.bookingId === b.id), inv.fxRate);
-  const tripHref = b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`;
   return (
     <>
-      <PageHeader title={inv.invoiceNo} crumbs={[{ href: tripHref, label: b.code }, { href: `/bookings/${b.id}/invoices`, label: "Invoice" }]} />
+      <PageHeader title={inv.invoiceNo} crumbs={[{ href: tripHomeHref(b), label: b.customerName }, { href: `/bookings/${b.id}/invoices`, label: "Invoice" }]} />
       <PageBody>
+        <TripBar {...await tripBarProps(user, b, "invoices")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {inv.status === "SENT" ? <ToneBadge t="green">Đã gửi {inv.sentAt ? fmtDate(inv.sentAt.slice(0, 10)) : ""}</ToneBadge> : <ToneBadge t="gray">Nháp</ToneBadge>}
           {inv.viewCount > 0 && <span className="text-muted-foreground">Khách đã mở {inv.viewCount} lần · lần cuối {inv.lastViewedAt ? fmtDate(inv.lastViewedAt.slice(0, 10)) : ""}</span>}

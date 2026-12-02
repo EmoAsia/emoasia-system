@@ -1,29 +1,54 @@
 /**
- * Dữ liệu GIẢ cho giai đoạn frontend-first. Không chứa thông tin khách/nhân viên thật.
- * Ngày được sinh tương đối so với hôm nay để dashboard luôn có số liệu "tháng này".
+ * Dữ liệu GIẢ cho bản demo / chạy local (không có thông tin khách / nhân viên thật).
+ * Chỉ 1 tài khoản Quản trị và 1 chuyến đi mẫu đi trọn quy trình:
+ * request (nguồn, follow-up) → báo giá RV1/RV2 có lịch trình → khách xác nhận qua link → chốt booking từ báo giá
+ * → lịch thanh toán, nhận cọc, invoice gửi khách → gửi điều hành (người phụ trách, cut-off, lưu ý) → dịch vụ NCC
+ * (đã xác nhận / đã gửi yêu cầu / NCC giữ chỗ / chờ), guide & tài xế, danh sách đoàn + xếp phòng → ghi chú, thông báo.
+ * Ngày tương đối so với hôm nay để bản demo luôn "đang diễn ra".
  */
-import { buildTourCode, nameToken, salesTag } from "../domain/code";
+import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
 import type { MessageLog, MessageTemplate } from "../domain/message";
-import type { Product, ProductPrice, Supplier } from "../domain/catalog";
+import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
-import { seedQuotes } from "./seed-quotes";
-import { seedShowcase, type SeedNotification } from "./seed-showcase";
-import { seedFinance } from "./seed-finance";
-import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
+import { demoItinerary } from "./seed-quotes";
+import { DEMO_ACCOUNTS } from "./seed-finance";
+import { bookingPricesFromQuote, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
-import type {
-  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
-  SupplierPayment, Team, Traveller, User,
-} from "../domain/types";
-
 import { defaultInvoiceLines, invoiceNumber, type CustomerInvoice } from "../domain/invoice";
 import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
+import type {
+  Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
+  SupplierPayment, Traveller, User,
+} from "../domain/types";
+
+/** Thông báo mẫu nạp kèm dữ liệu demo */
+export interface SeedNotification {
+  id: string;
+  userId: string;
+  actorId?: string;
+  kind: "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY" | "BOOKING_CHANGED" | "OPS_ASSIGNED";
+  requestId?: string;
+  bookingId?: string;
+  quoteId?: string;
+  text?: string;
+  createdAt: string;
+}
+
+/** Token cố định cho link demo (24 ký tự a-zA-Z2-9) — chỉ dữ liệu giả */
+export const DEMO_TOKENS = {
+  quoteRv1: "DemoTripLinkAbcdefgh2345",
+  confirmedTrip: "DemoConfirmedTripAbcd234",
+  invoice: "DemoInvoiceLinkAbcdef234",
+  voucher: "DemoVoucherLinkAbcdef234",
+  guide: "DemoGuideSheetAbcdefg234",
+  supplier: (i: number) => `DemoSupplier${"ABCDEFGHJKLMNPQR"[i % 16]}xyzwvutsr23`,
+};
 
 export interface DB {
   users: User[];
@@ -69,41 +94,12 @@ export interface DB {
   seedNotifications?: SeedNotification[];
 }
 
-// PRNG cố định để dữ liệu giống nhau mỗi lần khởi động
-function rng(seed: number) {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 2 ** 32;
-  };
-}
-
-const sales = (id: string, name: string, salesCode: string, extra: Partial<User> = {}): Omit<User, "teams"> & { teams?: Team[] } => ({
-  id, name, salesCode, email: `${salesCode.replace("_", "")}@emoasiatravel.com`, role: "SALES",
-  rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03, kpiTarget: 120_000_000, loginMethods: ["google"], active: true,
-  ...extra,
-});
-
-const TEAMS_BY_ROLE: Partial<Record<User["role"], Team[]>> = {
-  SALES: ["SALES"], SALES_MANAGER: ["SALES"], OPERATOR: ["OPS"], OPS_MANAGER: ["OPS"], ACCOUNTANT: ["ACCOUNTING"], MARKETING: ["MARKETING"], ADMIN: ["IT"],
-  // Demo: quản lý kiêm điều hành (nhiều team)
-  MANAGER: ["OPS"],
+const ADMIN: User = {
+  id: "u_admin", name: "Admin EmoAsia", email: "admin@emoasiatravel.com", role: "ADMIN", codeTag: "AD", salesCode: "admin",
+  // Demo: quản trị kiêm sales + điều hành để 1 tài khoản đi được trọn quy trình
+  teams: ["IT", "SALES", "OPS"],
+  rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03, kpiTarget: 120_000_000, loginMethods: ["google", "password"], active: true,
 };
-
-const USERS: (Omit<User, "teams"> & { teams?: Team[] })[] = [
-  { id: "u_admin", name: "Admin EmoAsia", email: "admin@emoasiatravel.com", role: "ADMIN", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google", "password"], active: true },
-  { id: "u_mgr", name: "Nguyễn Minh Anh", email: "manager@emoasiatravel.com", role: "MANAGER", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
-  { id: "u_sm", name: "Trần Thu Hà", email: "salesmanager@emoasiatravel.com", role: "SALES_MANAGER", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
-  sales("u_s2", "Phạm Thu Trang", "sales_2"),
-  sales("u_s4", "Đỗ Thanh Mai", "sales_4"),
-  sales("u_s5", "Vũ Hoài An", "sales_5"),
-  sales("u_s7", "Lý Gia Hân", "sales_7"),
-  sales("u_s8", "Mai Phương Linh", "sales_8", { email: "sales8.demo@gmail.com", loginMethods: ["password"] }),
-  sales("u_ani", "Ravi Kumar (đối tác)", "sales_ani", { codeTag: "AN", rateSolo: 0.03, ratePairMain: 0, ratePairSub: 0, email: "partner.ravi@example.com", loginMethods: ["password"] }),
-  { id: "u_om", name: "Hoàng Văn Điều", email: "om@emoasiatravel.com", role: "OPERATOR", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
-  { id: "u_mkt", name: "Bùi Khánh", email: "marketing@emoasiatravel.com", role: "MARKETING", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
-  { id: "u_acc", name: "Lương Thu Hà", email: "accountant@emoasiatravel.com", role: "ACCOUNTANT", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
-];
 
 const SETTINGS: Settings = {
   usdRate: 25_500,
@@ -124,317 +120,189 @@ const SETTINGS: Settings = {
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
-const FIRST = ["Alice", "Bella", "Chris", "Daisy", "Ethan", "Fiona", "George", "Hannah", "Ivan", "Julia", "Kevin",
-  "Laura", "Mason", "Nora", "Oscar", "Paula", "Quinn", "Ruby", "Sam", "Tina", "Uma", "Victor", "Wendy", "Xavier", "Yara",
-  "Zack", "Amir", "Bianca", "Carlos", "Diana", "Eli", "Freya", "Gabe", "Hugo", "Iris", "Jonah"];
-const LAST = ["Walker", "Stone", "Rivera", "Brooks", "Hayes", "Morgan", "Patel", "Kapoor", "Lee", "Tran", "Cruz",
-  "Reed", "Sato", "Kim", "Lopez", "Novak", "Price", "Quinn", "Shaw", "Young"];
-const NATION: [string, string][] = [["Philippines", "PH"], ["Philippines", "PH"], ["Philippines", "PH"], ["India", "IN"], ["Australia", "AU"], ["Singapore", "SG"], ["USA", "US"]];
-const ROUTES = [
-  { name: "Hanoi - Sapa - Halong", days: 6 },
-  { name: "Hanoi - Ninh Binh - Halong", days: 5 },
-  { name: "Danang - Hoi An - Hue", days: 5 },
-  { name: "Hanoi - Sapa - Halong - Danang - HCMC", days: 10 },
-  { name: "Hanoi - Halong overnight cruise", days: 4 },
-  { name: "HCMC - Mekong - Phu Quoc", days: 7 },
-  { name: "Northern Vietnam grand loop", days: 8 },
-];
-const FEEDBACK = ["Khách đang so sánh giá với bên khác", "Chờ khách đặt vé máy bay", "Khách hỏi thêm về Sapa cuối tuần",
-  "Khách muốn đổi sang khách sạn 4*", "Khách chưa trả lời, đã nhắn WhatsApp", "Khách hẹn trả lời cuối tuần",
-  "Interested, hỏi chính sách trẻ em", "Gửi lại RV2 giảm 1 đêm Hà Nội"];
+const at = (d: string, hm = "09:00") => `${d}T${hm}:00.000Z`;
 
 export function createSeed(today = todayISO()): DB {
-  const r = rng(20261130);
-  const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
-  const int = (a: number, b: number) => a + Math.floor(r() * (b - a + 1));
-  const salesUsers = USERS.filter((u) => u.role === "SALES");
   let n = 0;
   const id = (p: string) => `${p}_${(++n).toString(36).padStart(4, "0")}`;
-
   const db: DB = {
-    users: USERS.map((u) => ({ ...u, teams: u.teams ?? TEAMS_BY_ROLE[u.role] ?? [] })),
+    users: [{ ...ADMIN }],
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],
-    kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS }, seedNotifications: [],
   };
+  const me = ADMIN.id;
 
-  // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
-  const statuses: RequestStatus[] = ["NEW", "NEW", "CONTACTED", "QUOTED", "QUOTED", "FOLLOW_UP", "FOLLOW_UP", "FOLLOW_UP", "LOST", "WON"];
-  for (let i = 0; i < 45; i++) {
-    const s = pick(salesUsers);
-    const name = `${pick(FIRST)} ${pick(LAST)}`;
-    const route = pick(ROUTES);
-    const pax = pick([1, 2, 2, 2, 3, 4, 4, 5, 6, 7, 10, 12]);
-    const received = addDays(today, -int(0, 75));
-    const knowsDate = r() < 0.5;
-    const travelStart = knowsDate ? addDays(today, int(15, 160)) : undefined;
-    const month = addDays(today, int(30, 200)).slice(0, 7);
-    let status = i < 6 ? "NEW" : pick(statuses);
-    if (i >= 6 && received === today) status = "NEW";
-    const [nation] = pick(NATION);
-    const lead: Lead = {
-      id: id("req"),
-      salesId: s.id,
-      customerName: (r() < 0.4 ? pick(["Ms. ", "Mr. "]) : "") + name,
-      phone: r() < 0.6 ? `+63 9${int(10, 99)} ${int(100, 999)} ${int(1000, 9999)}` : undefined,
-      email: r() < 0.4 ? `${name.split(" ")[0].toLowerCase()}.${int(10, 99)}@example.com` : undefined,
-      nationality: nation,
-      refPackage: `${route.days}D${route.days - 1}N`,
-      travelDateText: knowsDate ? undefined : pick(["dec", "Jan 2027", "Feb or March", "April 19 to 25", "summer 2027"]),
-      travelStart,
-      receivedAt: i < 4 ? today : received,
-      pax,
-      days: route.days,
-      customerNotes: route.name,
-      leadNotes: r() < 0.3 ? pick(["all in package", "BAO GỒM VMB QT", "khách Ấn, ăn chay", "đi chương trình mới"]) : undefined,
-      source: pick(SETTINGS.requestSources),
-      status: status as RequestStatus,
-      legacySource: "2026",
-    };
-    lead.code = buildTourCode({ start: travelStart, month: knowsDate ? undefined : month, tag: salesTag(s), name: lead.customerName, days: route.days, pax });
-    if (["QUOTED", "FOLLOW_UP", "LOST", "WON"].includes(lead.status)) {
-      lead.quoteSentAt = addDays(lead.receivedAt, int(0, 1));
-      db.documents.push({ id: id("doc"), requestId: lead.id, kind: "PROGRAM", label: "RV1", url: "https://docs.google.com/document/d/demo", createdAt: lead.quoteSentAt });
-      db.documents.push({ id: id("doc"), requestId: lead.id, kind: "PRICING", label: "RV1", url: "https://docs.google.com/spreadsheets/d/demo", createdAt: lead.quoteSentAt });
-    }
-    if (lead.status === "FOLLOW_UP") {
-      const k = int(1, 4);
-      let d = lead.quoteSentAt!;
-      for (let j = 0; j < k; j++) {
-        d = addDays(d, int(2, 6));
-        if (d > today) break;
-        db.followUps.push({ id: id("fu"), requestId: lead.id, date: d, feedback: pick(FEEDBACK), byId: s.id });
-      }
-      lead.nextFollowUpAt = addDays(today, int(-4, 5));
-    }
-    if (lead.status === "QUOTED") lead.nextFollowUpAt = r() < 0.5 ? addDays(today, int(-2, 3)) : undefined;
-    if (lead.status === "LOST") lead.lostReason = pick(["Giá cao hơn đối thủ", "Khách huỷ chuyến", "Không phản hồi sau 5 lần FL"]);
-    db.requests.push(lead);
-  }
-
-  // ---------- Bookings (≈18) ----------
-  type Plan = { startOffset: number; ops: Booking["opsStatus"]; status: Booking["status"] };
-  const plans: Plan[] = [
-    { startOffset: -55, ops: "COMPLETED", status: "DONE" },
-    { startOffset: -40, ops: "COMPLETED", status: "DONE" },
-    { startOffset: -30, ops: "COMPLETED", status: "DONE" },
-    { startOffset: -22, ops: "COMPLETED", status: "DONE" },
-    { startOffset: -16, ops: "IN_PROGRESS", status: "DONE" }, // tour xong nhưng ops chưa xác nhận → hoa hồng tạm tính
-    { startOffset: -9, ops: "COMPLETED", status: "DONE" },
-    { startOffset: -3, ops: "COMPLETED", status: "RECEIVED" }, // đang chạy
-    { startOffset: 0, ops: "COMPLETED", status: "RECEIVED" },
-    { startOffset: 4, ops: "IN_PROGRESS", status: "RECEIVED" },
-    { startOffset: 8, ops: "IN_PROGRESS", status: "RECEIVED" },
-    { startOffset: 12, ops: "IN_PROGRESS", status: "RECEIVED" }, // margin cao bất thường
-    { startOffset: 18, ops: "IN_PROGRESS", status: "RECEIVED" },
-    { startOffset: 25, ops: "NOT_SENT", status: "PENDING" },
-    { startOffset: 33, ops: "NOT_SENT", status: "PENDING" },
-    { startOffset: 47, ops: "IN_PROGRESS", status: "RECEIVED" },
-    { startOffset: 62, ops: "NOT_SENT", status: "PENDING" },
-    { startOffset: 80, ops: "NOT_SENT", status: "PENDING" },
-    { startOffset: 20, ops: "NOT_SENT", status: "CANCELLED" },
-  ];
-  const HOTELS: Record<string, string[]> = {
-    "Hà Nội": ["Babylon Grand", "Sao Mai Boutique", "The Chi Boutique"],
-    Sapa: ["Sapa Relax", "Cat Cat Galerie", "Sapa Charm"],
-    "Hạ Long": ["Phoenix Cruise", "Doris Cruise"],
-    "Hội An": ["Little Riverside", "Hoi An Silk Village"],
-    "Đà Nẵng": ["Nalod Danang", "Sala Danang Beach"],
-  };
-  plans.forEach((p, i) => {
-    const s = salesUsers[i % salesUsers.length];
-    const support = i % 5 === 1 ? salesUsers[(i + 2) % salesUsers.length] : undefined;
-    const route = pick(ROUTES);
-    const adults = pick([2, 2, 3, 4, 4, 5, 6, 7, 11]);
-    const children = r() < 0.2 ? 1 : 0;
-    const startDate = addDays(today, p.startOffset);
-    const endDate = addDays(startDate, route.days - 1);
-    const closedAt = p.startOffset >= 20 && i % 2 === 0 ? addDays(today, -int(0, 20)) : addDays(today, Math.min(p.startOffset - int(20, 120), -int(0, 25)));
-    const name = `${pick(["Ms. ", "Mr. "])}${pick(FIRST)} ${pick(LAST)}`;
-    const [nation] = pick(NATION);
-    const pax = adults + children;
-    const perPax = int(7, 16) * 1_000_000;
-    const land = Math.round((perPax * pax) / 1000) * 1000;
-    const hasFlight = r() < 0.35;
-    const airfare = hasFlight ? pax * int(4, 9) * 1_000_000 : 0;
-    const b: Booking = {
-      id: id("bkg"),
-      code: buildTourCode({ start: startDate, tag: salesTag(s), name, days: route.days, pax }),
-      salesId: s.id,
-      supportSalesId: support?.id,
-      customerName: name,
-      phone: `+63 9${int(10, 99)} ${int(100, 999)} ${int(1000, 9999)}`,
-      email: `${name.split(" ")[1].toLowerCase()}@example.com`,
-      nationality: nation,
-      adults,
-      children,
-      closedAt,
-      startDate,
-      endDate,
-      status: p.status,
-      landTourVN: land,
-      landTourIntl: 0,
-      airfare,
-      note: route.name,
-      opsStatus: p.ops,
-      sentToOpsAt: p.ops === "NOT_SENT" ? undefined : addDays(closedAt, 2),
-      opsCompletedAt: p.ops === "COMPLETED" ? addDays(startDate, -3) : undefined,
-      opsCompletedById: p.ops === "COMPLETED" ? "u_om" : undefined,
-      bkkStatus: p.ops === "NOT_SENT" ? undefined : "Booked",
-      dietary: r() < 0.3 ? "Không ăn cay" : undefined,
-      otherNotes: r() < 0.2 ? "Sinh nhật khách ngày thứ 3, chuẩn bị bánh kem trên du thuyền" : undefined,
-    };
-    db.bookings.push(b);
-
-    // link request đã WON
-    const lead: Lead = {
-      id: id("req"), code: b.code, salesId: s.id, customerName: name, nationality: nation, receivedAt: addDays(closedAt, -int(3, 20)),
-      pax, days: route.days, travelStart: startDate, customerNotes: route.name, source: pick(SETTINGS.requestSources),
-      status: "WON", quoteSentAt: addDays(closedAt, -int(1, 3)), bookingId: b.id, legacySource: "2026",
-    };
-    b.requestId = lead.id;
-    db.requests.push(lead);
-    db.documents.push({ id: id("doc"), bookingId: b.id, kind: "PROGRAM", label: "RV2", url: "https://docs.google.com/document/d/demo", createdAt: closedAt });
-    db.documents.push({ id: id("doc"), bookingId: b.id, kind: "PRICING", label: "RV2", url: "https://docs.google.com/spreadsheets/d/demo", createdAt: closedAt });
-
-    // payments (D10: số tiền thực tế)
-    if (p.status !== "PENDING" && p.status !== "CANCELLED") {
-      const dep = Math.round((land * pick([0.2, 0.3, 0.3, 0.5]) + airfare) / 1000) * 1000;
-      db.payments.push({ id: id("pay"), bookingId: b.id, date: addDays(closedAt, 1), amount: dep, currency: "USD", originalAmount: Math.round(dep / SETTINGS.usdRate), fxRate: SETTINGS.usdRate, method: pick(SETTINGS.paymentMethods), kind: "DEPOSIT" });
-      if (p.status === "DONE") {
-        db.payments.push({ id: id("pay"), bookingId: b.id, date: startDate, amount: land + airfare - dep, currency: "VND", method: "Tiền mặt", kind: "BALANCE" });
-      }
-    }
-
-    // travellers
-    if (p.ops !== "NOT_SENT") {
-      for (let t = 0; t < pax; t++) {
-        db.travellers.push({ id: id("tr"), bookingId: b.id, name: t === 0 ? name.replace(/^M[rs]+\. /, "").toUpperCase() : `${pick(FIRST)} ${pick(LAST)}`.toUpperCase(), sex: pick(["F", "M"]), dob: `${int(1950, 2015)}-0${int(1, 9)}-1${int(0, 9)}`, nationality: nation, passportNo: `P${int(1000000, 9999999)}`, note: t === 0 ? "Tour leader" : undefined });
-      }
-    }
-
-    // ops services → chi phí (D6, D9)
-    if (p.ops !== "NOT_SENT") {
-      const target = p.startOffset === 12 ? 0.15 : p.startOffset === 8 ? 0.9 : pick([0.62, 0.66, 0.7, 0.74, 0.78]);
-      const budget = land * target;
-      const rooms = Math.ceil(pax / 2);
-      const nights = route.days - 1;
-      const regions = Object.keys(HOTELS);
-      const lines: Omit<OpsService, "id" | "bookingId">[] = [];
-      let day = startDate;
-      const hotelShare = budget * 0.45;
-      const perNight = Math.round(hotelShare / nights / rooms / 10000) * 10000;
-      for (let k = 0; k < Math.min(nights, 3); k++) {
-        const region = regions[k % regions.length];
-        const n2 = k === 2 ? nights - 2 : 1;
-        if (n2 <= 0) break;
-        lines.push({ category: "HOTEL", region, supplierName: pick(HOTELS[region]), description: `${rooms} phòng`, detail: `${rooms} Deluxe TWN/DBL`, date: day, checkOut: addDays(day, n2), unitPrice: perNight, quantity: rooms * n2, status: "BOOKED", bookingRef: b.code.split("-").slice(0, 3).join("-") });
-        day = addDays(day, n2);
-      }
-      lines.push({ category: "TRANSPORT", region: "Hà Nội", supplierName: "Xe Minh Phát", description: "Đón bay + city tour 1/2 ngày", detail: pax > 6 ? "16 chỗ" : "7 chỗ", date: startDate, unitPrice: Math.round(budget * 0.08 / 10000) * 10000, quantity: 1, status: "BOOKED", contactInfo: "Anh Tuấn 09xx xxx 123" });
-      lines.push({ category: "GUIDE", region: "Hà Nội", supplierName: "Guide tự do", description: "Guide tiếng Anh full day", date: addDays(startDate, 1), unitPrice: 800_000, quantity: Math.max(1, route.days - 2), status: "BOOKED", contactInfo: "Mr. Bình 03xx xxx 319" });
-      lines.push({ category: "JOIN_TOUR", region: "Hạ Long", supplierName: "Heritage Day Cruise", description: "Tour ghép tàu Hạ Long 1 ngày", date: addDays(startDate, 2), unitPrice: 1_030_000, quantity: pax, status: p.ops === "COMPLETED" ? "BOOKED" : pick(["BOOKED", "PENDING"]) });
-      lines.push({ category: "TICKET", region: "Sapa", supplierName: "Sun World", description: "Vé Fansipan", date: addDays(startDate, 3), unitPrice: 800_000, quantity: pax, status: p.ops === "COMPLETED" ? "BOOKED" : "PENDING" });
-      if (hasFlight) lines.push({ category: "FLIGHT", supplierName: "Đại lý vé ABC", description: "Vé QT khứ hồi (giá vốn)", date: startDate, unitPrice: Math.round((airfare / pax) * 0.92 / 1000) * 1000, quantity: pax, status: "BOOKED" });
-      const sum = lines.reduce((t, l) => t + l.unitPrice * l.quantity, 0) - (hasFlight ? lines[lines.length - 1].unitPrice * pax : 0);
-      if (sum < budget) lines.push({ category: "OTHER", description: "Bữa ăn, nước, phụ thu", unitPrice: Math.round((budget - sum) / 1000) * 1000, quantity: 1, status: "BOOKED" });
-      if (p.startOffset === 12) lines.splice(1); // margin cao: mới nhập 1 dòng khách sạn
-      for (const l of lines) {
-        const sv: OpsService = { id: id("svc"), bookingId: b.id, ...l };
-        db.services.push(sv);
-        if (p.ops === "COMPLETED" && r() < 0.8) db.supplierPayments.push({ id: id("sp"), opsServiceId: sv.id, date: addDays(startDate, -int(1, 7)), amount: sv.unitPrice * sv.quantity });
-      }
-      db.opsLogs.push({ id: id("log"), bookingId: b.id, date: b.sentToOpsAt!, content: "Nhận booking từ sales, bắt đầu đặt dịch vụ", byId: "u_om" });
-      if (p.ops === "COMPLETED") db.opsLogs.push({ id: id("log"), bookingId: b.id, date: b.opsCompletedAt!, content: "Đã đặt đủ dịch vụ, gửi final confirmation", byId: "u_om" });
-    }
-
-  });
-
-  // ---------- Khách hàng (một số khách quay lại nhiều lần) ----------
-  db.requests.forEach((r, i) => {
-    const prev = i > 9 && i % 9 === 4 ? db.requests[i - 7] : undefined;
-    if (prev?.customerId) {
-      Object.assign(r, { customerId: prev.customerId, customerName: prev.customerName, phone: prev.phone, email: prev.email, nationality: prev.nationality });
-      // Code tour chứa tên khách → đổi theo tên khách quay lại
-      const rename = (code?: string) => {
-        if (!code) return code;
-        const parts = code.split("-");
-        parts[2] = nameToken(prev.customerName);
-        return parts.join("-");
-      };
-      r.code = rename(r.code);
-      const b = db.bookings.find((x) => x.requestId === r.id);
-      if (b) {
-        const oldRef = b.code.split("-").slice(0, 3).join("-");
-        Object.assign(b, { customerName: prev.customerName, phone: prev.phone, email: prev.email, code: rename(b.code) });
-        const newRef = b.code.split("-").slice(0, 3).join("-");
-        for (const sv of db.services.filter((x) => x.bookingId === b.id && x.bookingRef === oldRef)) sv.bookingRef = newRef;
-        for (const t of db.travellers.filter((x) => x.bookingId === b.id).slice(0, 1)) t.name = prev.customerName.replace(/^M[rs]+\. /, "").toUpperCase();
-      }
-      return;
-    }
-    const c: Customer = { id: id("cus"), name: r.customerName, phone: r.phone, phoneKey: phoneKey(r.phone), email: r.email, nationality: r.nationality };
-    db.customers.push(c);
-    r.customerId = c.id;
-  });
-
-  // ---------- Điều hành phụ trách + trạng thái chờ NCC (O1) ----------
-  let k = 0;
-  for (const b of db.bookings) {
-    if (b.opsStatus === "NOT_SENT") continue;
-    b.opsOwnerId = "u_om";
-    for (const sv of db.services.filter((x) => x.bookingId === b.id && x.status === "PENDING")) {
-      k++;
-      if (k % 3 === 1) Object.assign(sv, { status: "REQUESTED", requestedAt: `${addDays(today, -2)}T02:00:00.000Z` });
-      else if (k % 3 === 2) Object.assign(sv, { status: "ON_HOLD", holdUntil: addDays(today, 1), requestedAt: `${addDays(today, -3)}T02:00:00.000Z` });
-    }
-  }
-
-  // ---------- Xếp phòng mẫu: 2 khách / phòng ----------
-  for (const b of db.bookings) {
-    db.travellers.filter((t) => t.bookingId === b.id).forEach((t, i) => { if (i < 6) t.room = `R${Math.floor(i / 2) + 1} TWN`; });
-  }
-
-  // ---------- Guide / tài xế (hư cấu) + phân công ----------
+  // ---------- Danh mục & giá, quỹ, guide / tài xế (dữ liệu nền) ----------
+  Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
+  db.finAccounts = DEMO_ACCOUNTS.map((a) => ({ ...a, id: id("acc") }));
+  const acc = (name: string) => db.finAccounts.find((a) => a.name === name)!.id;
   const R = (kind: "GUIDE" | "DRIVER", name: string, extra: Partial<Resource> = {}): Resource => ({ id: id("res"), kind, name, active: true, ...extra });
   db.resources.push(
     R("GUIDE", "Nguyễn Văn Bình", { phone: "0900 111 001", region: "NORTH", languages: "English", dailyRate: 800_000 }),
     R("GUIDE", "Trần Thị Hoa", { phone: "0900 111 002", region: "NORTH", languages: "English, French", dailyRate: 900_000 }),
-    R("GUIDE", "Lê Minh Quân", { phone: "0900 111 003", region: "CENTRAL", languages: "English", dailyRate: 750_000 }),
     R("DRIVER", "Phạm Văn Tuấn", { phone: "0900 222 001", region: "NORTH", vehicle: "Ford Transit 16 chỗ" }),
     R("DRIVER", "Đỗ Văn Nam", { phone: "0900 222 002", region: "NORTH", vehicle: "Toyota Innova 7 chỗ" }),
   );
-  db.bookings
-    .filter((b) => b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED" && b.endDate >= addDays(today, -3))
-    .slice(0, 4)
-    .forEach((b, i) => {
-      db.assignments.push({ id: id("asg"), resourceId: db.resources[i % 2].id, bookingId: b.id, dateFrom: b.startDate, dateTo: b.endDate });
-      db.assignments.push({ id: id("asg"), resourceId: db.resources[3 + (i % 2)].id, bookingId: b.id, dateFrom: b.startDate, dateTo: b.endDate });
-    });
 
-  // ---------- Danh mục & giá (hư cấu) ----------
-  Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
-  seedQuotes(db, id, today);
-  // Dữ liệu trình diễn D3–O3 (báo giá khách xác nhận, yêu cầu NCC, voucher, hoá đơn…)
-  db.seedNotifications = seedShowcase(db, id, today);
-  // Kế toán & quyết toán (F1–F3)
-  seedFinance(db, id, today);
-  // Invoice gửi khách (demo): booking sắp đi đã có cọc
-  const invB = db.bookings.find((b) => b.status === "RECEIVED" && b.startDate > today && b.airfare > 0) ?? db.bookings.find((b) => b.status === "RECEIVED" && b.startDate > today);
-  if (invB) {
-    db.customerInvoices.push({
-      id: id("inv"), bookingId: invB.id, invoiceNo: invoiceNumber(invB.code, 1), issuedDate: addDays(today, -10), currency: "USD", fxRate: SETTINGS.usdRate,
-      lines: defaultInvoiceLines(invB, SETTINGS.usdRate), depositLandPct: 20, depositOtherPct: 100, showReceived: false,
-      notes: "Prices include all services as per the confirmed program.", status: "SENT", token: "DemoInvoiceLinkAbcdef234", sentAt: `${addDays(today, -10)}T03:00:00.000Z`,
-      viewCount: 2, createdById: invB.salesId,
-    });
-  }
+  // ---------- Khách + request ----------
+  const name = "Ms. Emma Carter";
+  const start = addDays(today, 10);
+  const pax = 4;
+  const received = addDays(today, -21);
+  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia" };
+  db.customers.push(customer);
+  const code = buildTourCode({ start, tag: salesTag(ADMIN), name, days: 4, pax });
+  const lead: Lead = {
+    id: id("req"), code, salesId: me, customerId: customer.id, customerName: name, phone: customer.phone, email: customer.email, nationality: "Australia",
+    refPackage: "4D3N", travelStart: start, receivedAt: received, pax, days: 4, customerNotes: "Hanoi - Ninh Binh - Lan Ha Bay",
+    leadNotes: "Gia đình 2 người lớn + 2 con (12 và 15 tuổi), muốn ngủ du thuyền 1 đêm", source: "Website",
+    status: "WON", quoteSentAt: addDays(received, 1), legacySource: "2026",
+  };
+  db.requests.push(lead);
+  db.followUps.push(
+    { id: id("fu"), requestId: lead.id, date: addDays(received, 1), feedback: "Gửi báo giá RV1 qua link chương trình", byId: me },
+    { id: id("fu"), requestId: lead.id, date: addDays(received, 4), feedback: "Khách thích lịch trình, muốn bỏ tour ghép Ninh Bình để đi riêng, hỏi chính sách trẻ em", byId: me },
+    { id: id("fu"), requestId: lead.id, date: addDays(received, 6), feedback: "Gửi RV2 (bỏ tour ghép). Khách hẹn trả lời cuối tuần", byId: me },
+  );
 
-  // ---------- Lịch thanh toán dự kiến ----------
-  for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {
-    for (const d of suggestSchedule(b, 30, addDays)) db.paymentDues.push({ id: id("due"), bookingId: b.id, ...d });
-  }
+  // ---------- Báo giá RV1 (đã gửi, khách xem) + RV2 (khách xác nhận qua link) ----------
+  const it = demoItinerary(db, start, pax);
+  // Gia đình 2 người lớn + 2 trẻ em; cộng lời land tour 22% (trên mức tối thiểu 17%)
+  const head = { ...it.head, adults: 2, children: 2, marginLand: 22 };
+  const { days, lines } = it;
+  const mkQuote = (rev: 1 | 2, ls: Omit<QuoteLine, "id" | "quoteId">[], extra: Partial<Quote>) => {
+    const qid = id("quo");
+    const t = quoteTotals(head, ls as QuoteLine[]);
+    const q: Quote = {
+      id: qid, requestId: lead.id, revision: rev, status: "SENT", title: "4D Hanoi – Ninh Binh – Lan Ha Bay", startDate: start, ...head,
+      totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd,
+      createdById: me, createdAt: at(start), updatedAt: at(start), introEn: "Thank you for choosing EmoAsia Travel. Here is a tailor-made itinerary for your family — we are happy to adjust anything you like.",
+      validUntil: addDays(today, 14), ...extra,
+    };
+    db.quotes.push(q);
+    db.quoteDays.push(...days.map((d) => ({ ...d, id: id("qd"), quoteId: qid })));
+    const qLines = ls.map((l) => ({ ...l, id: id("ql"), quoteId: qid }) as QuoteLine);
+    db.quoteLines.push(...qLines);
+    return { q, qLines };
+  };
+  const rv1Sent = addDays(received, 1);
+  mkQuote(1, lines, {
+    status: "DECLINED", sentAt: at(rv1Sent), createdAt: at(received, "08:00"), updatedAt: at(rv1Sent), shareToken: DEMO_TOKENS.quoteRv1,
+    viewCount: 3, firstViewedAt: at(rv1Sent, "13:20"), lastViewedAt: at(addDays(rv1Sent, 2), "07:45"),
+  });
+  const rv2Sent = addDays(received, 6);
+  const confirmed = addDays(today, -12);
+  const { q: rv2, qLines } = mkQuote(2, lines.filter((l) => !l.name.startsWith("Tour ghép")), {
+    status: "ACCEPTED", sentAt: at(rv2Sent), createdAt: at(rv2Sent, "02:00"), updatedAt: at(confirmed), shareToken: DEMO_TOKENS.confirmedTrip,
+    viewCount: 6, firstViewedAt: at(rv2Sent, "12:05"), lastViewedAt: at(confirmed, "08:30"),
+    customerConfirmedAt: at(confirmed, "08:32"), customerConfirmName: "Emma Carter",
+    customerConfirmNote: "Looks great! Our daughter is vegetarian — please arrange meals accordingly. It is my husband's birthday on day 3.",
+  });
+  db.seedNotifications!.push(
+    { id: id("ntf"), userId: me, kind: "QUOTE_VIEWED", requestId: lead.id, quoteId: rv2.id, createdAt: at(rv2Sent, "12:05") },
+    { id: id("ntf"), userId: me, kind: "QUOTE_CONFIRMED", requestId: lead.id, quoteId: rv2.id, createdAt: at(confirmed, "08:32") },
+  );
+
+  // ---------- Booking chốt từ báo giá RV2 ----------
+  const price = bookingPricesFromQuote(head, qLines);
+  const b: Booking = {
+    id: id("bkg"), code, requestId: lead.id, acceptedQuoteId: rv2.id, salesId: me, customerName: name, phone: customer.phone, email: customer.email,
+    nationality: "Australia", adults: 2, children: 2, closedAt: confirmed, startDate: start, endDate: addDays(start, days.length - 1),
+    status: "RECEIVED", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
+    note: "Hanoi - Ninh Binh - Lan Ha Bay", opsStatus: "IN_PROGRESS", sentToOpsAt: addDays(confirmed, 1), opsOwnerId: me, bkkStatus: "Booking",
+    cutOffDate: addDays(today, 3),
+    flightsInfo: "Arrival VN 783 SGN–HAN 10:05 (day 1) · Departure VN 784 HAN–SGN 16:40 (day 4)",
+    visaInfo: "Australian passports — e-visa đã có (khách tự làm)",
+    dietary: "1 khách ăn chay (con gái 12 tuổi)",
+    otherNotes: "Sinh nhật chồng khách ngày 3 — chuẩn bị bánh kem trên du thuyền",
+  };
+  db.bookings.push(b);
+  lead.bookingId = b.id;
+  db.documents.push({ id: id("doc"), bookingId: b.id, kind: "OTHER", label: "Vé máy bay khách gửi", url: "https://drive.google.com/file/d/demo", createdAt: addDays(confirmed, 2) });
+  db.seedNotifications!.push({ id: id("ntf"), userId: me, actorId: me, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: lead.id, text: `Booking mới gửi điều hành: ${code} — ${name}, khởi hành ${start.split("-").reverse().join("/")}`, createdAt: at(b.sentToOpsAt!, "03:00") });
+
+  // Lịch thanh toán + đã nhận cọc (Wise, USD)
+  for (const due of suggestSchedule(b, 30, addDays)) db.paymentDues.push({ id: id("due"), bookingId: b.id, ...due });
+  const total = b.landTourVN + b.landTourIntl + b.airfare;
+  const deposit = Math.round((total * 0.3) / 1000) * 1000;
+  db.payments.push({
+    id: id("pay"), bookingId: b.id, date: addDays(confirmed, 1), amount: deposit, currency: "USD", originalAmount: Math.round(deposit / SETTINGS.usdRate), fxRate: SETTINGS.usdRate,
+    method: "Wise", kind: "DEPOSIT", accountId: acc("Wise"), fee: Math.round(deposit * 0.006), note: "Cọc 30% theo invoice INV1",
+  });
+
+  // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở
+  db.customerInvoices.push({
+    id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(code, 1), issuedDate: confirmed, currency: "USD", fxRate: SETTINGS.usdRate,
+    lines: defaultInvoiceLines(b, SETTINGS.usdRate), depositLandPct: 30, depositOtherPct: 100, showReceived: false,
+    notes: "Prices include all services as per the confirmed program (RV2).", status: "SENT", token: DEMO_TOKENS.invoice, sentAt: at(confirmed, "04:00"),
+    viewCount: 2, firstViewedAt: at(confirmed, "11:10"), lastViewedAt: at(addDays(confirmed, 1), "06:20"), createdById: me,
+  });
+  db.messageLogs.push(
+    { id: id("msg"), requestId: lead.id, bookingId: b.id, userId: me, channel: "WHATSAPP", body: `Dear Emma, please find your invoice ${invoiceNumber(code, 1)} for booking ${code}. Deposit due: 30% of the land tour.`, createdAt: at(confirmed, "04:01") },
+    { id: id("msg"), requestId: lead.id, userId: me, channel: "EMAIL", body: "Dear Emma, here is the updated itinerary RV2 without the Ninh Binh join-in tour.", createdAt: at(rv2Sent, "02:10") },
+  );
+
+  // Dự toán lúc gửi điều hành
+  db.budgets.push({
+    id: id("bud"), bookingId: b.id, price: total, cost: qLines.reduce((t, l) => t + l.unitCost * l.quantity * l.times, 0),
+    lines: qLines.map((l) => ({ category: l.category, description: l.name, amount: l.unitCost * l.quantity * l.times })), source: "SEND_TO_OPS", createdById: me,
+  } as BookingBudget);
+
+  // ---------- Phiếu điều tour: dịch vụ sinh từ báo giá, nhiều trạng thái ----------
+  const status: ServiceStatus[] = ["BOOKED", "BOOKED", "REQUESTED", "ON_HOLD", "BOOKED", "PENDING", "BOOKED", "BOOKED"];
+  qLines.forEach((l, k) => {
+    const prod = db.products.find((x) => x.id === l.productId);
+    const sup = db.suppliers.find((x) => x.id === prod?.supplierId);
+    const d = addDays(start, Math.max(0, (l.dayNo ?? 1) - 1));
+    db.services.push({
+      id: id("svc"), bookingId: b.id, quoteLineId: l.id, category: PRODUCT_TO_SERVICE[l.category], region: "Hà Nội", supplierName: sup?.name ?? prod?.name,
+      description: l.name, date: d, checkOut: l.unit === "ROOM_NIGHT" ? addDays(d, l.times) : undefined,
+      unitPrice: l.unitCost, quantity: l.quantity * l.times,
+      status: status[k] ?? "PENDING", bookingRef: code.split("-").slice(0, 3).join("-"),
+      confirmedAt: (status[k] ?? "PENDING") === "BOOKED" ? at(addDays(confirmed, 3)) : undefined,
+    } as OpsService);
+  });
+  // Yêu cầu gửi NCC (link /s/…): 1 đã gửi chưa trả lời, 1 NCC giữ chỗ
+  db.services.filter((s) => s.bookingId === b.id && (s.status === "REQUESTED" || s.status === "ON_HOLD")).forEach((s, i) => {
+    const rid = id("sreq");
+    const created = addDays(today, -2);
+    const hold = s.status === "ON_HOLD";
+    db.supplierRequests.push({
+      id: rid, bookingId: b.id, supplierName: s.supplierName ?? "NCC", token: DEMO_TOKENS.supplier(i), channel: i ? "Zalo" : "Email",
+      message: `Kính gửi ${s.supplierName},\nEmoAsia Travel xin đặt dịch vụ cho đoàn ${code} (${pax} khách):\n1. ${s.description} · ${s.date} · SL ${s.quantity}\nVui lòng xác nhận qua link. Cảm ơn!`,
+      createdById: me, createdAt: at(created), viewedAt: at(created, "10:30"), respondedAt: hold ? at(addDays(created, 1), "08:15") : undefined,
+    } as SupplierRequest);
+    Object.assign(s, { supplierRequestId: rid, requestedAt: at(created) }, hold ? { holdUntil: addDays(today, 1), supplierNote: "Giữ 2 cabin tới hạn, vui lòng cọc 30% để xác nhận" } : {});
+    if (hold) db.seedNotifications!.push({ id: id("ntf"), userId: me, kind: "SUPPLIER_REPLY", bookingId: b.id, text: `${s.supplierName} giữ chỗ cho ${code}`, createdAt: at(addDays(created, 1), "08:15") });
+  });
+  // Đã cọc 1 dịch vụ cho NCC
+  const paidSvc = db.services.find((s) => s.bookingId === b.id && s.status === "BOOKED" && s.category === "HOTEL") ?? db.services.find((s) => s.bookingId === b.id && s.status === "BOOKED");
+  if (paidSvc) db.supplierPayments.push({ id: id("sp"), opsServiceId: paidSvc.id, date: addDays(confirmed, 3), amount: Math.round(paidSvc.unitPrice * paidSvc.quantity * 0.5), method: "Chuyển khoản", accountId: acc("TK công ty VND"), note: "Cọc 50%" } as SupplierPayment);
+
+  // Đoàn khách + xếp phòng
+  const pp = [["CARTER EMMA", "F", "1985-04-12", "Tour leader"], ["CARTER JAMES", "M", "1983-09-03"], ["CARTER LILY", "F", "2014-06-21", "Ăn chay"], ["CARTER NOAH", "M", "2011-02-08"]];
+  pp.forEach(([nm, sex, dob, note], i) =>
+    db.travellers.push({ id: id("tr"), bookingId: b.id, name: nm, sex, dob, nationality: "Australia", passportNo: `PA${5_123_400 + i}`, room: i < 2 ? "R1 DBL" : "R2 TWN", note } as Traveller),
+  );
+
+  // Guide + tài xế
+  db.assignments.push(
+    { id: id("asg"), resourceId: db.resources[0].id, bookingId: b.id, dateFrom: start, dateTo: b.endDate },
+    { id: id("asg"), resourceId: db.resources[3].id, bookingId: b.id, dateFrom: start, dateTo: b.endDate },
+  );
+
+  // Nhật ký điều hành + ghi chú nội bộ
+  db.opsLogs.push(
+    { id: id("log"), bookingId: b.id, date: b.sentToOpsAt!, content: `Sales gửi điều hành (${ADMIN.name}) · phụ trách: ${ADMIN.name}`, byId: me },
+    { id: id("log"), bookingId: b.id, date: addDays(confirmed, 3), content: "Đã xác nhận khách sạn và xe đón sân bay", byId: me },
+    { id: id("log"), bookingId: b.id, date: addDays(today, -2), content: "Gửi yêu cầu đặt du thuyền + guide cho NCC", byId: me },
+  );
+  db.internalNotes.push(
+    { id: id("note"), requestId: lead.id, authorId: me, body: "Khách đi gia đình, ưu tiên du thuyền có phòng thông nhau cho 2 bé.", createdAt: at(addDays(received, 2), "03:15") },
+    { id: id("note"), bookingId: b.id, requestId: lead.id, authorId: me, body: "Nhớ đặt bánh kem sinh nhật trên du thuyền ngày 3 và báo bếp 1 suất chay.", createdAt: at(addDays(today, -1), "02:40") },
+  );
 
   return db;
 }
