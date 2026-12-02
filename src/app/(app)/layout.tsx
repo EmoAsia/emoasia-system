@@ -28,7 +28,9 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (user.role !== "MARKETING" && canViewRequests(user))
     sales.items.push({ href: "/follow-ups", label: "Follow-up hôm nay", icon: "phone", badge: myDue });
-  if (can(user, "booking.view")) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
+  // Người không làm bán hàng (điều hành, kế toán…): Bookings nằm trong nhóm Điều hành
+  const bookingsInOps = !canViewRequests(user) && can(user, "ops.view");
+  if (can(user, "booking.view") && !bookingsInOps) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
   if (canViewRequests(user) && user.role !== "MARKETING") sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
 
   const ops: NavGroup = { label: "Điều hành", items: [] };
@@ -36,6 +38,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
     ops.items.push({ href: "/operations", label: "Phiếu điều tour", icon: "ops" });
   }
   if (can(user, "ops.view") && user.role !== "SALES") ops.items.unshift({ href: "/operations/board", label: "Điều hành hôm nay", icon: "today" });
+  if (can(user, "booking.view") && bookingsInOps) ops.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
   if (can(user, "ops.view")) ops.items.push({ href: "/operations/calendar", label: "Lịch tour", icon: "calendar" });
   if (can(user, "ops.view") && user.role !== "SALES") ops.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "users" });
   if (can(user, "ops.edit")) ops.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "wallet" });
@@ -98,7 +101,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         groups={await navFor(user)}
         user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1") }}
       />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
         {children}
       </SidebarInset>

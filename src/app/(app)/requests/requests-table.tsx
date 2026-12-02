@@ -31,6 +31,36 @@ export interface RequestRow {
   quoteLabel: string;
   quoteTone: "green" | "blue" | "amber" | "gray";
   quoteId: string;
+  /** Đã ra booking (không tính booking huỷ) */
+  converted: "YES" | "NO";
+  bookingId: string;
+  bookingCode: string;
+  bookingCancelled: boolean;
+  /** Giá bán booking (null nếu không được xem) */
+  bookingPrice: number | null;
+}
+
+function ConvertSummary({ rows }: { rows: RequestRow[] }) {
+  const won = rows.filter((r) => r.converted === "YES");
+  const revenue = won.reduce((t, r) => t + (r.bookingPrice ?? 0), 0);
+  const hasRevenue = won.some((r) => r.bookingPrice !== null);
+  const rate = rows.length ? (won.length / rows.length) * 100 : 0;
+  const cards: [string, string][] = [
+    ["Request", rows.length.toLocaleString("vi-VN")],
+    ["Đã ra booking", won.length.toLocaleString("vi-VN")],
+    ["Tỷ lệ convert", `${rate.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`],
+    ...(hasRevenue ? ([["Doanh thu từ booking", revenue.toLocaleString("vi-VN")]] as [string, string][]) : []),
+  ];
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {cards.map(([k, v]) => (
+        <div key={k} className="min-w-0 rounded-lg border bg-card px-3 py-2">
+          <div className="text-xs text-muted-foreground">{k}</div>
+          <div className="truncate text-lg font-semibold tabular-nums">{v}</div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function RequestsTable({
@@ -102,6 +132,18 @@ export function RequestsTable({
         ),
     },
     { accessorKey: "followUps", header: "FL", meta: { label: "Số lần FL", align: "right" } },
+    {
+      accessorKey: "converted",
+      header: "Booking",
+      meta: { label: "Booking (đã convert)" },
+      sortingFn: (a, b) => a.original.bookingCode.localeCompare(b.original.bookingCode),
+      cell: ({ row }) =>
+        row.original.bookingId ? (
+          <Link href={`/trips/${row.original.id}`} className={`font-mono text-xs whitespace-nowrap hover:underline ${row.original.bookingCancelled ? "text-muted-foreground line-through" : ""}`}>
+            {row.original.bookingCode}
+          </Link>
+        ) : null,
+    },
   ];
 
   // Báo giá trong app tắt (feature flag) → bỏ cột + bộ lọc báo giá
@@ -112,7 +154,8 @@ export function RequestsTable({
       columns={cols}
       data={rows}
       rowHref={(r) => `/trips/${r.id}`}
-      searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route}`}
+      summary={(r) => <ConvertSummary rows={r} />}
+      searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingCode}`}
       searchPlaceholder="Tìm tên, code, phone, email…"
       initialSorting={[{ id: "receivedAt", desc: true }]}
       initialHidden={{ salesId: showSales, days: false, followUps: false }}
@@ -121,6 +164,7 @@ export function RequestsTable({
         ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
         ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
         { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
+        { columnId: "converted", label: "Convert", options: [{ value: "YES", label: "Đã ra booking" }, { value: "NO", label: "Chưa ra booking" }] },
       ]}
     />
   );

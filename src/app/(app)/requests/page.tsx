@@ -4,7 +4,11 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
-import { can, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import { sellingPrice } from "@/lib/domain/finance";
+import { can, canLinkTrips, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import Link from "next/link";
+import { Link2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
@@ -50,6 +54,11 @@ export default async function RequestsPage() {
       quoteLabel: qb?.label ?? "",
       quoteTone: qb?.tone ?? "gray",
       quoteId: qb?.quoteId ?? "",
+      converted: b && b.status !== "CANCELLED" ? "YES" : "NO",
+      bookingId: b?.id ?? "",
+      bookingCode: b?.code ?? "",
+      bookingCancelled: b?.status === "CANCELLED",
+      bookingPrice: b && b.status !== "CANCELLED" && canSeeProfit(user, b) ? sellingPrice(b) : null,
     };
     });
 
@@ -61,7 +70,11 @@ export default async function RequestsPage() {
       <PageHeader
         title="Requests"
         actions={
-          can(user, "request.create") ? (
+          <>
+          {canLinkTrips(user) && (
+            <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> Nối booking</Link></Button>
+          )}
+          {can(user, "request.create") ? (
             <NewRequestDialog
               canAssign={can(user, "request.assign")}
               sales={d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
@@ -69,7 +82,8 @@ export default async function RequestsPage() {
               sources={d.settings.requestSources}
               today={today}
             />
-          ) : null
+          ) : null}
+          </>
         }
       />
       <PageBody>

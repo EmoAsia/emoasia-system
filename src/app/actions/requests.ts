@@ -11,9 +11,9 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { suggestSchedule } from "@/lib/domain/schedule";
-import { addDays, todayISO } from "@/lib/domain/dates";
+import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
-import { can, canEditRequest, canSeeRequest } from "@/lib/rbac";
+import { can, canEditRequest, canLinkTrips, canSeeRequest } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -127,7 +127,9 @@ export async function setRequestStatus(id: string, _: FormState, form: FormData)
     status,
     lostReason: status === "LOST" ? lostReason : null,
     quoteSentAt: status === "QUOTED" && !r.quoteSentAt ? todayISO() : undefined,
-    nextFollowUpAt: closed ? null : nextFollowUpAt ?? r.nextFollowUpAt ?? null,
+    nextFollowUpAt: closed
+      ? null
+      : nextFollowUpAt ?? (status === "QUOTED" && r.status !== "QUOTED" ? followUpAfterQuote(r.nextFollowUpAt, todayISO()) : r.nextFollowUpAt ?? null),
   });
   await audit(user.id, "request", id, "status", { from: r.status, to: status });
   touch(id);
@@ -259,4 +261,68 @@ export async function lookupCustomer(phone: string, email: string): Promise<{ na
   const c = findCustomer(d.customers, { phone, email });
   if (!c) return null;
   return { name: c.name, trips: d.requests.filter((r) => r.customerId === c.id).length };
+}
+
+/** Nối request với booking (cả 2 đang chưa nối): request → WON, tài liệu của request chuyển sang booking */
+export async function linkRequestBooking(requestId: string, bookingId: string): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  if (!canLinkTrips(user)) return { error: "Bạn không có quyền" };
+  const d = await db();
+  const r = d.requests.find((x) => x.id === requestId);
+  const b = d.bookings.find((x) => x.id === bookingId);
+  if (!r || !b) return { error: "Không tìm thấy request / booking" };
+  if (r.bookingId) return { error: "Request đã nối với booking khác" };
+  if (b.requestId) return { error: "Booking đã nối với request khác" };
+  await (await sql()).tx(async (q) => {
+    await updateRow(q, "booking", b.id, { requestId: r.id });
+    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostReason: null, nextFollowUpAt: null });
+    await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
+  });
+  await audit(user.id, "request", r.id, "link_booking", { bookingId: b.id, code: b.code, fromStatus: r.status });
+  touch();
+  return { ok: true };
+}
+
+const DirectSchema = z.object({
+  phone: opt,
+  email: z.string().trim().toLowerCase().email("Email không hợp lệ").optional().or(z.literal("")).transform((v) => v || undefined),
+  source: z.string().trim().min(1, "Chọn nguồn"),
+  salesId: opt,
+});
+
+/**
+ * Tạo booking không qua request (khách quen, B2B, giới thiệu…): app tạo request ẩn (giữ nguồn + khách) rồi chốt luôn,
+ * để booking vẫn có request gốc và vào thống kê convert.
+ */
+export async function createDirectBooking(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "request.create") || user.role === "MARKETING") return { error: "Bạn không có quyền" };
+  const extra = DirectSchema.safeParse(Object.fromEntries(form));
+  const main = ConvertSchema.safeParse(Object.fromEntries(form));
+  if (!extra.success || !main.success) return { fieldErrors: { ...(extra.success ? {} : fieldErrors(extra.error)), ...(main.success ? {} : fieldErrors(main.error)) } };
+  const v = { ...main.data, ...extra.data };
+  const d = await db();
+  if (d.bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
+  const sales = await getUser(salesId);
+  if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };
+  const match = findCustomer(d.customers, { phone: v.phone, email: v.email });
+  const s = await sql();
+  let newCustomerId: string | undefined;
+  const requestId = await s.tx(async (q) => {
+    if (!match) newCustomerId = await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality });
+    const customerId = match?.id ?? newCustomerId;
+    return insertRow(q, "request", {
+      customerName: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality, source: v.source,
+      customerId, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
+      pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026", leadNotes: "Tạo trực tiếp từ Bookings (không qua request)",
+    });
+  });
+  await audit(user.id, "request", requestId, "create", { code: v.code, direct: true, returningCustomer: !!match });
+  // Chốt luôn bằng luồng chuẩn (lịch thanh toán, nối request ↔ booking…). Thành công → convertToBooking redirect sang chuyến đi;
+  // lỗi → xoá request (và khách) vừa tạo
+  const r = await convertToBooking(requestId, {}, form);
+  await s.query("DELETE FROM app.request WHERE id = $1", [requestId]);
+  if (newCustomerId) await s.query("DELETE FROM app.customer WHERE id = $1", [newCustomerId]);
+  return r;
 }

@@ -120,7 +120,7 @@ function Summary({ rows, showFinance }: { rows: BookingRow[]; showFinance: boole
   const paid = total(rows, "paid");
   const receivable = total(rows, "receivable");
   return (
-    <div className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3", showFinance ? "lg:grid-cols-7" : "lg:grid-cols-2 lg:max-w-md")}>
+    <div className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3", showFinance ? "lg:grid-cols-4 2xl:grid-cols-7" : "lg:grid-cols-2 lg:max-w-md")}>
       <Stat label="Booking" value={rows.length.toLocaleString("vi-VN")} />
       <Stat label="Số khách" value={total(rows, "pax").toLocaleString("vi-VN")} />
       {showFinance && (

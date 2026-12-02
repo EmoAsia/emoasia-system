@@ -200,6 +200,13 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
           });
         }
       }
+      // Chưa nhập cut-off: booking đang điều, khởi hành trong 30 ngày
+      if (!b.cutOffDate && b.opsStatus === "IN_PROGRESS" && days(b.startDate) >= 0 && days(b.startDate) <= 30) {
+        tasks.push({
+          key: `nocod-${b.id}`, kind: "cutoff", urgency: days(b.startDate) <= 7 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: `Chưa nhập ngày cut-off — khởi hành ${fmtDay(b.startDate)}`,
+        });
+      }
       // Cut-off (COD): hạn chốt với NCC — nhắc trước CUTOFF_DAYS ngày tới khi tour khởi hành
       if (b.cutOffDate && b.opsStatus !== "COMPLETED" && days(b.cutOffDate) <= CUTOFF_DAYS && days(b.startDate) >= 0) {
         const c = days(b.cutOffDate);
@@ -294,7 +301,16 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  return tasks.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  // Tour đã kết thúc: "Chốt phiếu điều tour" và "Lập quyết toán" cùng 1 booking → gộp thành 1 việc (quyết toán)
+  const settleIds = new Set(tasks.filter((t) => t.kind === "settle").map((t) => t.key.slice(4)));
+  const merged = tasks
+    .filter((t) => !(t.kind === "ops_close" && settleIds.has(t.key.slice(6))))
+    .map((t) =>
+      t.kind === "settle" && tasks.some((x) => x.kind === "ops_close" && x.key === `close-${t.key.slice(4)}`)
+        ? { ...t, detail: `${t.detail.replace(/ — .*/, "")} — bấm Điều xong, nhập chi phí thực tế, sổ guide, gửi kế toán` }
+        : t,
+    );
+  return merged.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 }
 
 /** "Quá hạn 3 ngày" / "Hôm nay" / "Còn 2 ngày" */

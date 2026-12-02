@@ -3,6 +3,7 @@ import type { BookingFinance } from "@/lib/domain/finance";
 import { findMentions, mentionQuery, mentionedIds } from "@/lib/domain/mention";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { dueLabel, todayTasks } from "@/lib/today";
+import { followUpAfterQuote } from "@/lib/domain/dates";
 
 const people = [
   { id: "1", name: "Phạm Thu Trang" },
@@ -86,7 +87,7 @@ describe("việc hôm nay", () => {
       services: [{ id: "h", bookingId: "b1", category: "HOTEL", description: "KS", supplierName: "KS A", status: "ON_HOLD", holdUntil: "2026-12-01", unitPrice: 0, quantity: 1 }],
     });
     // b1: còn 3 ngày → checklist thiếu; giữ chỗ hết hạn ngày mai
-    expect(tasks.map((t) => t.key).sort()).toEqual(["chk-b1", "close-b2", "hold-h", "own-b4", "pend-b1"]);
+    expect(tasks.map((t) => t.key).sort()).toEqual(["chk-b1", "close-b2", "hold-h", "nocod-b1", "own-b4", "pend-b1"]);
   });
   it("điều hành: nhắc cut-off và tour sắp đi chỉ có chi phí import", () => {
     const op = user({ id: "op", role: "OPERATOR" });
@@ -113,6 +114,16 @@ describe("việc hôm nay", () => {
     expect(keys).not.toContain("cod-c4");
     expect(keys).not.toContain("imp-m2");
     expect(tasks.find((t) => t.key === "cod-c2")?.detail).toMatch(/quá cut-off/);
+    // m1 khởi hành trong 30 ngày, chưa có cut-off → nhắc nhập; m2 còn xa → không nhắc; c1 đã có cut-off
+    expect(keys).toContain("nocod-m1");
+    expect(keys).not.toContain("nocod-m2");
+    expect(keys).not.toContain("nocod-c1");
+  });
+
+  it("hẹn follow-up sau khi gửi báo giá", () => {
+    expect(followUpAfterQuote(undefined, "2026-12-02")).toBe("2026-12-05");
+    expect(followUpAfterQuote("2026-11-20", "2026-12-02")).toBe("2026-12-05");
+    expect(followUpAfterQuote("2026-12-10", "2026-12-02")).toBe("2026-12-10");
   });
   it("quyết toán: điều hành lập sau khi tour kết thúc > 3 ngày; kế toán thấy phiếu chờ duyệt", () => {
     const bookings = [
