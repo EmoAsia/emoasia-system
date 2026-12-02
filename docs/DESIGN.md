@@ -21,6 +21,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D12 | **Bỏ prototype riêng, làm thẳng frontend thật** bằng **shadcn/ui**, chạy trên **dữ liệu giả** trước (FE-first), team góp ý trên bản deploy thử rồi mới nối Supabase (mục 9a) |
 | D13 | **Báo giá (tính giá) và Chương trình tour** nằm trong phạm vi, làm **sau MVP** (giai đoạn 6–8). Mô hình dữ liệu MVP thiết kế sẵn để nối vào, không phải làm lại |
 | D14 | Thêm vai trò **Sales Manager**: duy nhất được quản lý danh mục sản phẩm, giá, mẫu tour, khối điều khoản |
+| D15 | (12/2026) Thêm vai trò **Ops Manager** (`OPS_MANAGER`): tạm thời cùng quyền với Quản lý (kể cả được gán làm điều hành phụ trách, nhân sự, cài đặt); sẽ thu hẹp khi chốt phạm vi |
 | D15 | Chương trình gửi khách: **tiếng Anh** (thiết kế sẵn để thêm ngôn ngữ), **bố cục mới** (mục 6.1), gửi bằng **link web** hoặc **PDF** |
 
 ---

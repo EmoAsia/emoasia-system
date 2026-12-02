@@ -7,6 +7,7 @@ import type {
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Quản trị",
   MANAGER: "Quản lý",
+  OPS_MANAGER: "Ops Manager",
   SALES_MANAGER: "Sales Manager",
   SALES: "Sales",
   OPERATOR: "Điều hành",

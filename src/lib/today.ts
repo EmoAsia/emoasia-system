@@ -5,7 +5,7 @@ import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
 import { checklistDue, departureChecklist, holdExpiring } from "./domain/ops";
 import type { Quote } from "./domain/quote";
-import { can, canSeeBooking, canSeeRequest } from "./rbac";
+import { can, canSeeBooking, canSeeRequest, isManagerRole } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
@@ -90,7 +90,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
-  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || user.role === "MANAGER";
+  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || isManagerRole(user.role);
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
