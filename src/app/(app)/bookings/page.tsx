@@ -42,8 +42,9 @@ export default async function BookingsPage() {
         opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
         profit: showProfit ? f.profit : null,
-        margin: showProfit ? f.marginPct : null,
-        marginFlag: showProfit ? f.marginFlag : null,
+        // Chưa có chi phí → chưa tính được margin (tránh hiện 100%)
+        margin: showProfit && f.cost > 0 ? f.marginPct : null,
+        marginFlag: showProfit && f.cost > 0 ? f.marginFlag : null,
         paid: f.paid,
         receivable: f.receivable,
         commissionMonth: c.month,

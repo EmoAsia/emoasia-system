@@ -294,7 +294,16 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  return tasks.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  // Tour đã kết thúc: "Chốt phiếu điều tour" và "Lập quyết toán" cùng 1 booking → gộp thành 1 việc (quyết toán)
+  const settleIds = new Set(tasks.filter((t) => t.kind === "settle").map((t) => t.key.slice(4)));
+  const merged = tasks
+    .filter((t) => !(t.kind === "ops_close" && settleIds.has(t.key.slice(6))))
+    .map((t) =>
+      t.kind === "settle" && tasks.some((x) => x.kind === "ops_close" && x.key === `close-${t.key.slice(4)}`)
+        ? { ...t, detail: `${t.detail.replace(/ — .*/, "")} — bấm Điều xong, nhập chi phí thực tế, sổ guide, gửi kế toán` }
+        : t,
+    );
+  return merged.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 }
 
 /** "Quá hạn 3 ngày" / "Hôm nay" / "Còn 2 ngày" */
