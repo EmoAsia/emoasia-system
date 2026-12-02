@@ -97,8 +97,8 @@ export default async function TodayPage() {
           )}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="space-y-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="min-w-0 space-y-4">
             {tasks.length === 0 && (
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
@@ -182,9 +182,9 @@ function TaskSection({ title, desc, tasks, today, accent }: { title: string; des
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 text-sm">
                       <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{TASK_KIND_LABEL[t.kind]}</span>
-                      <span className="truncate font-medium">{t.title}</span>
+                      <span className="min-w-0 max-w-full truncate font-medium">{t.title}</span>
                     </div>
-                    <div className="truncate text-sm text-muted-foreground">{t.detail}</div>
+                    <div className="line-clamp-2 text-sm text-muted-foreground sm:line-clamp-1">{t.detail}</div>
                   </div>
                   {showDue ? (
                     <ToneBadge t={due.tone} className="shrink-0">{due.tone === "gray" && t.due ? fmtDate(t.due) : due.text}</ToneBadge>
