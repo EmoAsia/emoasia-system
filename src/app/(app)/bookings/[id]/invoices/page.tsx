@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { TripBar } from "@/components/trip-bar";
+import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
+import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
@@ -21,11 +24,11 @@ export default async function BookingInvoicesPage({ params }: { params: Promise<
   const d = await db();
   const users = await usersMap();
   const list = d.customerInvoices.filter((x) => x.bookingId === b.id);
-  const tripHref = b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`;
   return (
     <>
-      <PageHeader title="Invoice gửi khách" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHref, label: b.code }]} actions={canRecordPayment(user, b) ? <NewInvoiceButton bookingId={b.id} hasPrevious={list.length > 0} /> : undefined} />
+      <PageHeader title="Invoice gửi khách" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} actions={canRecordPayment(user, b) ? <NewInvoiceButton bookingId={b.id} hasPrevious={list.length > 0} /> : undefined} />
       <PageBody>
+        <TripBar {...await tripBarProps(user, b, "invoices")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         <Card>
           <CardHeader>
             <CardTitle>{b.customerName} · <span className="font-mono text-sm">{b.code}</span></CardTitle>
