@@ -9,7 +9,7 @@ import { ROLES } from "@/lib/domain/types";
 import { can } from "@/lib/rbac";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
-import { requireUser } from "@/lib/session";
+import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
 
@@ -43,6 +43,8 @@ const UserSchema = z
 export async function saveUser(userId: string | null, _: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();
   if (!can(me, "settings.manage")) return { error: "Chỉ Quản trị / Quản lý được sửa người dùng" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
   const parsed = UserSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
@@ -102,6 +104,8 @@ const SettingsSchema = z.object({
 export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();
   if (!can(me, "settings.manage")) return { error: "Bạn không có quyền" };
+  const blockedS = await forbidWhileImpersonating();
+  if (blockedS) return { error: blockedS };
   const parsed = SettingsSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
@@ -123,6 +127,8 @@ export type TempPasswordState = { error?: string; tempPassword?: string };
 export async function setTempPassword(userId: string): Promise<TempPasswordState> {
   const me = await requireUser();
   if (!can(me, "settings.manage")) return { error: "Bạn không có quyền" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
   const u = await getUser(userId);
   if (!u) return { error: "Không tìm thấy người dùng" };
   const temp = generateTempPassword();
