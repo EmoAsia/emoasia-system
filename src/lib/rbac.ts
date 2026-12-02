@@ -30,11 +30,11 @@ const MATRIX: Record<Role, Permission[]> = {
   MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
-    "settings.manage", "finance.manage",
+    "settings.manage", "finance.manage", "catalog.manage",
   ],
   SALES_MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team", "catalog.manage",
+    "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team",
   ],
   SALES: ["request.create", "booking.view", "ops.view"],
   OPERATOR: ["booking.view_all", "booking.view", "ops.view", "ops.edit"],
@@ -119,7 +119,7 @@ export function canManageTemplates(user: User): boolean {
   return can(user, "settings.manage") || user.role === "SALES_MANAGER";
 }
 
-/** Danh mục & giá: Sales Manager (phụ trách) và Admin (dự phòng) sửa sản phẩm/giá; Quản lý chỉ xem; điều hành cùng sửa nhà cung cấp */
+/** Danh mục & giá: Quản lý và Admin sửa sản phẩm / giá / NCC; Sales Manager chỉ xem; điều hành cùng sửa nhà cung cấp */
 export function canViewCatalog(user: User): boolean {
   return user.active && user.role !== "MARKETING";
 }
@@ -128,6 +128,10 @@ export function canManageCatalog(user: User): boolean {
 }
 export function canEditSuppliers(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "OPERATOR");
+}
+/** Thư viện đoạn nội dung chương trình (dùng khi soạn báo giá): giữ cho Sales Manager cùng Quản lý / Admin */
+export function canManageContentBlocks(user: User): boolean {
+  return can(user, "catalog.manage") || (user.active && user.role === "SALES_MANAGER");
 }
 
 /** Báo giá: sales phụ trách request + quản lý / Sales Manager / Admin soạn; ai xem được chuyến đi (trừ Marketing) thì xem */
