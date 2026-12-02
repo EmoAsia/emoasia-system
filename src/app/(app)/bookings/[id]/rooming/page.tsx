@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { TripBar } from "@/components/trip-bar";
+import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
+import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db, getBooking } from "@/lib/data/repo";
@@ -24,8 +27,9 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
   const edit = canEditTravellers(user, b);
   return (
     <>
-      <PageHeader title="Rooming list" crumbs={[{ href: `/bookings/${b.id}/ops`, label: b.code }]} actions={<PrintButton />} />
+      <PageHeader title="Rooming list" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} actions={<PrintButton />} />
       <PageBody>
+        <TripBar {...await tripBarProps(user, b, "rooming")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         <Card className="gap-3 print:hidden">
           <CardHeader>
             <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)</CardTitle>

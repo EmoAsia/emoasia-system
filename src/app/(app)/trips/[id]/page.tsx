@@ -42,6 +42,8 @@ import { quoteForBooking } from "@/lib/quote-booking";
 import { CostComparisonCard } from "@/components/cost-comparison";
 import { compareCosts } from "@/lib/domain/quote-ops";
 import { NewQuoteButton } from "./new-quote-button";
+import { TripBar } from "@/components/trip-bar";
+import { tripNavItems } from "@/lib/trip-nav";
 import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, type ActivityKind } from "./trip-client";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +55,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   const { id } = await params;
   const { tab } = await searchParams;
   const user = await requireUser();
+  const activeTab = (tab && ["overview", "quotes", "payments", "ops", "docs"].includes(tab) ? tab : "overview") as "overview" | "quotes" | "payments" | "ops" | "docs";
   const d = await db();
   const r = d.requests.find((x) => x.id === id);
   if (!r) notFound();
@@ -173,9 +176,26 @@ export default async function TripPage({ params, searchParams }: { params: Promi
         <NotesAutoRefresh />
         {/* Tiêu đề + giai đoạn */}
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm font-medium">{code}</span>
-            {b ? <BookingStatusBadge s={b.status} /> : <RequestStatusBadge s={r.status} />}
+          <TripBar
+            code={code}
+            customerName={r.customerName}
+            startDate={b?.startDate ?? r.travelStart}
+            endDate={b?.endDate}
+            pax={b ? b.adults + b.children : r.pax}
+            people={[users.get(b?.salesId ?? r.salesId ?? "")?.name && `Sales: ${users.get(b?.salesId ?? r.salesId ?? "")!.name}`, b?.opsOwnerId && users.get(b.opsOwnerId) && `Điều hành: ${users.get(b.opsOwnerId)!.name}`].filter(Boolean).join(" · ")}
+            active={activeTab}
+            items={tripNavItems({
+              requestId: r.id,
+              bookingId: b?.id,
+              sentToOps: !!b && b.opsStatus !== "NOT_SENT",
+              showQuotes,
+              quotesCount: quotes.length,
+              docsCount: docs.length,
+              canSettle: !!b && settleOn && (showProfit || can(user, "ops.edit")),
+            })}
+            badges={
+              <>
+                {b ? <BookingStatusBadge s={b.status} /> : <RequestStatusBadge s={r.status} />}
             {b && <OpsStatusBadge s={b.opsStatus} />}
             {b && settleOn && b.settlementStatus && b.settlementStatus !== "OPEN" && (
               <ToneBadge t={b.settlementStatus === "APPROVED" ? "green" : "amber"}>{SETTLEMENT_STATUS_LABEL[b.settlementStatus]}</ToneBadge>
@@ -183,7 +203,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
             {!closedLead && <FollowUpAlert date={r.nextFollowUpAt} today={today} />}
             {b && b.opsStatus !== "NOT_SENT" && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> code & giá đã khoá</span>}
             {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
-          </div>
+              </>
+            }
+          />
           <StageBar stage={stage} />
         </div>
 
@@ -225,8 +247,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
 
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
           {/* Cột chính */}
-          <Tabs defaultValue={tab && ["overview", "quotes", "payments", "ops", "docs"].includes(tab) ? tab : "overview"} className="min-w-0">
-            <TabsList className="w-full justify-start overflow-x-auto">
+          {/* Mục đang mở do thanh chuyến đi (?tab=) quyết định */}
+          <Tabs value={activeTab} className="min-w-0">
+            <TabsList className="hidden">
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
               {showQuotes && <TabsTrigger value="quotes"><Calculator /> Báo giá ({quotes.length})</TabsTrigger>}
               {b && <TabsTrigger value="payments"><CircleDollarSign /> Thanh toán</TabsTrigger>}
