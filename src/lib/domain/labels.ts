@@ -1,17 +1,26 @@
 import type { AdjustmentKind, CashLine, FinAccountKind, FinEntryKind, GuideLedgerKind, InvoiceState } from "./accounting";
 import type { SettlementStatus } from "./types";
 import type {
-  BookingStatus, DocumentKind, OpsStatus, PaymentKind, RequestStatus, Role, ServiceCategory, ServiceStatus,
+  BookingStatus, DocumentKind, OpsStatus, PaymentKind, RequestStatus, Role, ServiceCategory, ServiceStatus, Team,
 } from "./types";
 
 export const ROLE_LABEL: Record<Role, string> = {
   ADMIN: "Quản trị",
   MANAGER: "Quản lý",
+  OPS_MANAGER: "Ops Manager",
   SALES_MANAGER: "Sales Manager",
   SALES: "Sales",
   OPERATOR: "Điều hành",
   MARKETING: "Marketing",
   ACCOUNTANT: "Kế toán",
+};
+
+export const TEAM_LABEL: Record<Team, string> = {
+  IT: "IT",
+  ACCOUNTING: "Accounting",
+  SALES: "Sales",
+  OPS: "Ops",
+  MARKETING: "Marketing",
 };
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {

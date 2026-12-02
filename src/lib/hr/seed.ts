@@ -8,8 +8,8 @@ export async function seedHr(s: Sql) {
   const n = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.hr_employee");
   if (n[0].n > 0) return;
   const users = await s.query<{ id: string; name: string; email: string; role: string }>("SELECT id, name, email, role FROM app.app_user WHERE active ORDER BY created_at");
-  const dept: Record<string, string> = { SALES: "SALES", SALES_MANAGER: "SALES", MARKETING: "MARKETING", OPERATOR: "OPERATIONS", MANAGER: "MANAGEMENT", ADMIN: "MANAGEMENT" };
-  const title: Record<string, string> = { SALES: "Nhân viên Sales", SALES_MANAGER: "Sales Manager", OPERATOR: "Điều hành tour", MARKETING: "Marketing" };
+  const dept: Record<string, string> = { SALES: "SALES", SALES_MANAGER: "SALES", MARKETING: "MARKETING", OPERATOR: "OPERATIONS", OPS_MANAGER: "OPERATIONS", MANAGER: "MANAGEMENT", ADMIN: "MANAGEMENT" };
+  const title: Record<string, string> = { SALES: "Nhân viên Sales", SALES_MANAGER: "Sales Manager", OPERATOR: "Điều hành tour", OPS_MANAGER: "Ops Manager", MARKETING: "Marketing" };
   const year = new Date().getUTCFullYear();
   const pad = (v: number) => String(v).padStart(2, "0");
   const now = new Date();

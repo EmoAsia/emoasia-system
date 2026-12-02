@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { ROLE_LABEL } from "@/lib/domain/labels";
+import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { can } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
@@ -49,7 +49,7 @@ export default async function SettingsPage() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="px-6">Người dùng</TableHead>
-                      <TableHead>Vai trò</TableHead>
+                      <TableHead>Vai trò / team</TableHead>
                       <TableHead>Mã sales</TableHead>
                       <TableHead>Đăng nhập</TableHead>
                       <TableHead className="text-right">Solo / Cặp chính / Cặp phụ</TableHead>
@@ -62,7 +62,10 @@ export default async function SettingsPage() {
                     {d.users.map((u) => (
                       <TableRow key={u.id} className={u.active ? undefined : "opacity-50"}>
                         <TableCell className="px-6"><div className="font-medium">{u.name}</div><div className="text-xs text-muted-foreground">{u.email}</div></TableCell>
-                        <TableCell>{ROLE_LABEL[u.role]}</TableCell>
+                        <TableCell>
+                          {ROLE_LABEL[u.role]}
+                          {u.teams?.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{u.teams.map((t) => <ToneBadge key={t} t={t === "OPS" ? "amber" : "gray"}>{TEAM_LABEL[t]}</ToneBadge>)}</div>}
+                        </TableCell>
                         <TableCell className="font-mono text-xs">{u.salesCode}{u.codeTag && ` (${u.codeTag})`}</TableCell>
                         <TableCell className="space-x-1">
                           {u.loginMethods.includes("google") && <ToneBadge t="blue">Google</ToneBadge>}

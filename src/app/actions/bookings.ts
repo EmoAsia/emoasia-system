@@ -16,7 +16,7 @@ import {
   BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User, VAT_OPTIONS,
 } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
+  canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking, isOpsTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -93,7 +93,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     const diff = describeBookingChanges(b as unknown as Record<string, unknown>, v as unknown as Record<string, unknown>);
     if (diff.length) {
       const text = `${user.name} sửa booking: ${diff.join(" · ")}`;
-      const to = b.opsOwnerId ? [b.opsOwnerId] : (await db()).users.filter((u) => u.active && u.role === "OPERATOR").map((u) => u.id);
+      const to = b.opsOwnerId ? [b.opsOwnerId] : (await db()).users.filter(isOpsTeam).map((u) => u.id);
       const query = await q();
       await insertRow(query, "ops_log", { bookingId: b.id, date: todayISO(), content: text, byId: user.id });
       for (const uid of to.filter((x) => x !== user.id)) await insertRow(query, "notification", { userId: uid, actorId: user.id, kind: "BOOKING_CHANGED", bookingId: b.id, requestId: b.requestId, text });
@@ -116,17 +116,20 @@ export async function setBookingStatus(id: string, _: FormState, form: FormData)
   return { ok: true };
 }
 
-/** Sales gửi điều hành → khoá code & giá (D11, mục 5.1) */
-export async function sendToOps(id: string): Promise<FormState> {
+/** Sales gửi điều hành → khoá code & giá (D11, mục 5.1); bắt buộc chọn 1 người team Ops phụ trách và báo cho người đó */
+export async function sendToOps(id: string, ownerId: string): Promise<FormState> {
   const { user, b } = await load(id);
   if (!b || !canEditBookingSales(user, b)) return { error: "Bạn không có quyền" };
   if (b.status === "CANCELLED") return { error: "Booking đã huỷ" };
+  if (b.opsStatus !== "NOT_SENT") return { error: "Booking đã gửi điều hành" };
   const d = await db();
+  const owner = d.users.find((u) => u.id === ownerId);
+  if (!owner || !isOpsTeam(owner)) return { error: "Chọn 1 người trong team Ops" };
   const svs = d.services.filter((x) => x.bookingId === b.id && x.status !== "CANCELLED");
   const hasBudget = d.budgets.some((x) => x.bookingId === b.id);
   const s = await sql();
   await s.tx(async (t) => {
-    await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", sentToOpsAt: todayISO() });
+    await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", sentToOpsAt: todayISO(), opsOwnerId: owner.id });
     // Dự toán: chụp giá bán + chi phí lúc gửi điều hành (so với thực tế khi quyết toán)
     if (!hasBudget) {
       const view = computeView(d, b);
@@ -139,9 +142,15 @@ export async function sendToOps(id: string): Promise<FormState> {
         createdById: user.id,
       });
     }
-    await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Sales gửi điều hành (${user.name})`, byId: user.id });
+    await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Sales gửi điều hành (${user.name}) · phụ trách: ${owner.name}`, byId: user.id });
+    if (owner.id !== user.id) {
+      await insertRow(t, "notification", {
+        userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
+        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, khởi hành ${b.startDate.split("-").reverse().join("/")} (từ ${user.name})`,
+      });
+    }
   });
-  await audit(user.id, "booking", b.id, "send_to_ops");
+  await audit(user.id, "booking", b.id, "send_to_ops", { owner: owner.name });
   touch(b.id);
   return { ok: true };
 }

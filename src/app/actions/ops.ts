@@ -11,7 +11,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { REPLY_TO_STATUS, SUPPLIER_REPLIES, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
-import { can, canEditOps } from "@/lib/rbac";
+import { can, canEditOps, isOpsTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -68,9 +68,17 @@ export async function setOpsOwner(bookingId: string, ownerId: string | null) {
   if (!b) return { error: "Không tìm thấy booking" };
   if (!canEditOps(user)) return { error: "Bạn không có quyền" };
   const d = await db();
-  if (ownerId && !d.users.some((u) => u.id === ownerId && u.active && can(u, "ops.edit"))) return { error: "Người này không phải điều hành" };
-  await updateRow((await sql()).query, "booking", bookingId, { opsOwnerId: ownerId });
-  await audit(user.id, "booking", bookingId, "ops_owner", { to: ownerId ? d.users.find((u) => u.id === ownerId)?.name : null });
+  const owner = ownerId ? d.users.find((u) => u.id === ownerId) : undefined;
+  if (ownerId && (!owner || !isOpsTeam(owner))) return { error: "Người này không thuộc team Ops" };
+  const q = (await sql()).query;
+  await updateRow(q, "booking", bookingId, { opsOwnerId: ownerId });
+  if (owner && owner.id !== user.id && owner.id !== b.opsOwnerId) {
+    await insertRow(q, "notification", {
+      userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
+      text: `${user.name} giao bạn điều hành ${b.code} — ${b.customerName}, khởi hành ${b.startDate.split("-").reverse().join("/")}`,
+    });
+  }
+  await audit(user.id, "booking", bookingId, "ops_owner", { to: owner?.name ?? null });
   touch();
   return { ok: true };
 }
