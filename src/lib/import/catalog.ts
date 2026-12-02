@@ -80,7 +80,15 @@ export function parseHotels(rows: string[][]): { items: ParsedSupplier[]; issues
       category = sec ? sec[1] : "HOTEL";
     }
     const name = clean(r[2]).replace(/\s+/g, " ");
-    if (!name) continue;
+    const colB = clean(r[1]);
+    if (!name) {
+      // Tiêu đề con ở cột B ("KHÁCH SẠN HẠ LONG", "TÀU HẠ LONG")
+      if (colB && (category === "HOTEL" || category === "CRUISE")) {
+        if (/^tau\b/.test(plain(colB))) category = "CRUISE";
+        else if (/khach san/.test(plain(colB))) category = "HOTEL";
+      }
+      continue;
+    }
     if (name.length > 120) {
       issues.push({ level: "warn", sheet: "Khách sạn", line, message: `Bỏ qua: tên quá dài (có thể là ghi chú) "${name.slice(0, 40)}…"` });
       continue;
@@ -91,21 +99,24 @@ export function parseHotels(rows: string[][]): { items: ParsedSupplier[]; issues
       continue;
     }
     seen.set(key, line);
-    const star = clean(r[1]);
+    const lodging = category === "HOTEL" || category === "CRUISE";
+    const star = lodging ? colB : "";
+    const group = lodging ? "" : colB;
     const rooms = clean(r[3]);
     const roomTypes = clean(r[4]);
     const notes = clean(r[5]);
     const quote = clean(r[6]);
     const parts = [
-      category === "HOTEL" ? `Vị trí: ${place}` : `Mục: ${place}`,
+      lodging ? `Vị trí: ${place}` : `Mục: ${place}`,
       star && `Hạng: ${star}`,
+      group && `Nhóm: ${group}`,
       rooms && `SL phòng / ghi chú: ${rooms}`,
       roomTypes && `Hạng phòng: ${roomTypes}`,
       notes && `Lưu ý: ${notes}`,
       quote && (/^https?:\/\//.test(quote) ? `Hợp đồng / báo giá: ${quote}` : `Báo giá: ${quote}`),
     ].filter(Boolean);
-    const region = regionOf(place) ?? regionOf(name);
-    if (category === "HOTEL" && !region) issues.push({ level: "info", sheet: "Khách sạn", line, message: `Chưa xác định được miền cho vị trí "${place}"` });
+    const region = regionOf(place) ?? (group ? regionOf(group) : undefined) ?? regionOf(name);
+    if (lodging && !region) issues.push({ level: "info", sheet: "Khách sạn", line, message: `Chưa xác định được miền cho vị trí "${place}"` });
     items.push({ line, name, category, region, place, note: parts.join("\n") });
   }
   return { items, issues };
@@ -202,7 +213,7 @@ export function looksPersonal(s: string): boolean {
 const PHONE_RE = /(\+?84|0)?\s*\d(?:[\s.]?\d){7,10}/g;
 
 function phones(s: string): string[] {
-  return (s.match(PHONE_RE) ?? []).map((x) => x.replace(/\D/g, "")).map((x) => (x.startsWith("84") && x.length >= 11 ? `0${x.slice(2)}` : x.length === 9 ? `0${x}` : x)).filter((x) => x.length >= 9 && x.length <= 11);
+  return (s.match(PHONE_RE) ?? []).map((x) => x.replace(/\D/g, "")).map((x) => (x.startsWith("84") && x.length >= 11 ? `0${x.slice(2)}` : x.length === 9 && !x.startsWith("0") ? `0${x}` : x)).filter((x) => x.length >= 9 && x.length <= 11);
 }
 
 const LANG: [RegExp, string][] = [
@@ -248,7 +259,7 @@ export function parseGuides(rows: string[][]): { items: ParsedGuide[]; issues: C
     const r = rows[i];
     const line = i + 1;
     for (const { c, region } of blocks) {
-      let name = clean(r[c]);
+      let name = clean(r[c]).split("\n").map((x) => x.trim()).filter(Boolean).join(" / ");
       if (!name || /^mien /.test(plain(name))) continue;
       let phoneCell = clean(r[c + 1]);
       const lang = clean(r[c + 2]);

@@ -12,7 +12,14 @@ const HOTELS = [
   ["Đà Nẵng", "", "Gamma Hotel - 3* +", "Dùng cho khách 3*", "Dlx"],
   ["", "", "gamma hotel - 3* +"],
   ["PHÚ QUỐC", "5*", "Delta Resort"],
+  ["Hạ Long", "KHÁCH SẠN HẠ LONG"],
+  ["", "4*", "Bay Hotel Demo"],
+  ["", "TÀU HẠ LONG"],
+  ["", "5*", "Junk Demo\n(20 cabin)"],
+  ["", "Tàu ngày", "Day Boat Demo"],
   ["TOUR GHÉP", "", "Epsilon Cruise"],
+  ["", "Xe Hạ Long", "Limo Demo"],
+  ["Sân Golf", "Đà Nẵng", "Golf Demo"],
   ["NHÀ HÀNG/ RESTAURANT", "", "Zeta Kitchen"],
   ["Nơi lạ", "", "Eta Lodge"],
 ];
@@ -34,6 +41,7 @@ const GUIDES = [
   ["2", "Mr. D", "", "EL", "Nguyen Van D\n000000000000\nDOB 01/01/2000\nQuê quán: X", "", "", "", "2", "E Guide 0900000005"],
   ["3", "Mr. A again", "0900 000 001", "EL , Indo, Trung"],
   ["4", "Ms. F", "", "El", "có thẻ city", "0900000006/0900000007"],
+  ["5", "Mr. G\nAlias G", "0913 98 873", "EL"],
 ];
 
 describe("import NCC — khách sạn", () => {
@@ -44,12 +52,18 @@ describe("import NCC — khách sạn", () => {
       ["Hotel Beta", "HOTEL", "NORTH"],
       ["Gamma Hotel - 3* +", "HOTEL", "CENTRAL"],
       ["Delta Resort", "HOTEL", "PHU_QUOC"],
+      ["Bay Hotel Demo", "HOTEL", "NORTH"],
+      ["Junk Demo (20 cabin)", "CRUISE", "NORTH"],
+      ["Day Boat Demo", "CRUISE", "NORTH"],
       ["Epsilon Cruise", "JOIN_TOUR", undefined],
+      ["Limo Demo", "JOIN_TOUR", "NORTH"],
+      ["Golf Demo", "SURCHARGE", "CENTRAL"],
       ["Zeta Kitchen", "MEAL", undefined],
       ["Eta Lodge", "HOTEL", undefined],
     ]);
     expect(items[0].note).toContain("Hợp đồng / báo giá: https://drive.google.com/drive/folders/abc");
     expect(items[0].note).toContain("Hạng: 3*");
+    expect(items.find((x) => x.name === "Limo Demo")?.note).toContain("Nhóm: Xe Hạ Long");
     expect(issues.some((i) => i.message.includes("Trùng tên"))).toBe(true);
     expect(issues.some((i) => i.message.includes("Nơi lạ"))).toBe(true);
   });
@@ -84,6 +98,7 @@ describe("import NCC — guide", () => {
       ["Mr. D", "NORTH", undefined, "English"],
       ["E Guide", "CENTRAL", "0900000005", undefined],
       ["Ms. F", "NORTH", "0900000006 / 0900000007", "English"],
+      ["Mr. G / Alias G", "NORTH", "091398873", "English"],
     ]);
     // Không ô nào chứa CCCD / DOB lọt vào ghi chú
     expect(items.every((g) => !g.note || !/DOB|CCCD|000000000000/.test(g.note))).toBe(true);
@@ -115,7 +130,7 @@ describe("import NCC — kế hoạch nhập lại", () => {
     expect(plan.suppliers.update.map((x) => x.id)).toEqual(["s1"]);
     expect(plan.suppliers.keepManual.map((x) => x.name)).toEqual(["Hotel Beta"]);
     expect(plan.suppliers.deactivate).toEqual(["s3"]);
-    expect(plan.suppliers.insert).toHaveLength(5);
+    expect(plan.suppliers.insert).toHaveLength(10);
     expect(plan.tickets.update.map((x) => x.id)).toEqual(["p1"]);
     expect(plan.tickets.insert).toHaveLength(4);
     expect(plan.guides.update.map((x) => x.id)).toEqual(["g1"]);
