@@ -63,7 +63,7 @@ export function AppSidebar({
   user,
 }: {
   groups: NavGroup[];
-  user: { name: string; email: string; roleLabel: string; canReset?: boolean; demo?: boolean };
+  user: { name: string; email: string; roleLabel: string; canReset?: boolean; demo?: boolean; impersonating?: boolean };
 }) {
   const pathname = usePathname();
   const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
@@ -146,11 +146,13 @@ export function AppSidebar({
                   <div className="text-xs text-muted-foreground">{user.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link href="/change-password">
-                    <KeyRound /> Đổi mật khẩu
-                  </Link>
-                </DropdownMenuItem>
+                {!user.impersonating && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/change-password">
+                      <KeyRound /> Đổi mật khẩu
+                    </Link>
+                  </DropdownMenuItem>
+                )}
                 {user.canReset && (
                   <DropdownMenuItem onSelect={() => confirm("Xoá toàn bộ dữ liệu và nạp lại dữ liệu mẫu?") && resetDemoData()}>
                     <RotateCcw /> Reset dữ liệu mẫu
@@ -158,7 +160,7 @@ export function AppSidebar({
                 )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => signOut()}>
-                  <LogOut /> Đăng xuất
+                  <LogOut /> {user.impersonating ? "Thoát đăng nhập thay" : "Đăng xuất"}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

@@ -10,7 +10,8 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { can, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests } from "@/lib/rbac";
 import { settlementEnabled } from "@/lib/features";
-import { requireUser } from "@/lib/session";
+import { impersonation, requireUser } from "@/lib/session";
+import { ImpersonationBanner } from "@/components/impersonation-banner";
 
 async function navFor(user: User): Promise<NavGroup[]> {
   const today = todayISO();
@@ -90,10 +91,17 @@ async function navFor(user: User): Promise<NavGroup[]> {
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  const imp = await impersonation();
   return (
     <SidebarProvider>
-      <AppSidebar groups={await navFor(user)} user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], canReset: user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1") }} />
-      <SidebarInset>{children}</SidebarInset>
+      <AppSidebar
+        groups={await navFor(user)}
+        user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1") }}
+      />
+      <SidebarInset>
+        {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
+        {children}
+      </SidebarInset>
     </SidebarProvider>
   );
 }

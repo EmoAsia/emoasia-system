@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { KeyRound, Pencil, Plus } from "lucide-react";
+import { KeyRound, LogIn, Pencil, Plus } from "lucide-react";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { saveSettings, saveUser, setTempPassword } from "@/app/actions/settings";
+import { startImpersonation } from "@/app/actions/impersonate";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -176,5 +177,29 @@ export function TempPasswordButton({ userId, name }: { userId: string; name: str
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Quản trị đăng nhập thay người dùng (không cần mật khẩu, hết hạn 1 giờ, ghi nhật ký) */
+export function ImpersonateButton({ userId, name }: { userId: string; name: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-8"
+      aria-label={`Đăng nhập thay ${name}`}
+      title="Đăng nhập thay"
+      disabled={pending}
+      onClick={() =>
+        confirm(`Đăng nhập thay ${name}? Bạn sẽ thấy và thao tác như người này trong 1 giờ; mọi thao tác được ghi nhật ký.`) &&
+        start(async () => {
+          const r = await startImpersonation(userId);
+          if (r?.error) toast.error(r.error);
+        })
+      }
+    >
+      <LogIn className="size-4" />
+    </Button>
   );
 }
