@@ -94,6 +94,13 @@ export function SettingsForm({ s }: { s: Settings }) {
           <Field label="WhatsApp công ty" htmlFor="companyWhatsapp" hint="Nút “Chat on WhatsApp” trên chương trình (sales chưa có số riêng)"><Input id="companyWhatsapp" name="companyWhatsapp" defaultValue={s.companyWhatsapp} placeholder="+84 …" /></Field>
           <Field label="Email công ty" htmlFor="companyEmail"><Input id="companyEmail" name="companyEmail" defaultValue={s.companyEmail} /></Field>
           <Field label="Website" htmlFor="companyWebsite"><Input id="companyWebsite" name="companyWebsite" defaultValue={s.companyWebsite} /></Field>
+          <Field label="Tên công ty (invoice)" htmlFor="companyName"><Input id="companyName" name="companyName" defaultValue={s.companyName} placeholder="EMOASIA TRAVEL" /></Field>
+          <Field label="Điện thoại công ty (invoice)" htmlFor="companyPhone"><Input id="companyPhone" name="companyPhone" defaultValue={s.companyPhone} placeholder="(+84) …" /></Field>
+          <Field label="Head office (invoice)" htmlFor="companyAddress"><Input id="companyAddress" name="companyAddress" defaultValue={s.companyAddress} /></Field>
+          <Field label="Branch office (invoice)" htmlFor="companyBranch"><Input id="companyBranch" name="companyBranch" defaultValue={s.companyBranch} /></Field>
+          <Field label="Hướng dẫn thanh toán (in cuối invoice)" htmlFor="invoicePaymentInfo" className="col-span-full" hint="Tài khoản ngân hàng, link OnePay / Wise… — tiếng Anh, khách đọc">
+            <Textarea id="invoicePaymentInfo" name="invoicePaymentInfo" rows={4} defaultValue={s.invoicePaymentInfo} />
+          </Field>
           <div />
           <Field label="Nguồn request (mỗi dòng 1 nguồn)" htmlFor="requestSources"><Textarea id="requestSources" name="requestSources" rows={6} defaultValue={s.requestSources.join("\n")} /></Field>
           <Field label="Phương thức thanh toán (mỗi dòng 1 loại)" htmlFor="paymentMethods"><Textarea id="paymentMethods" name="paymentMethods" rows={6} defaultValue={s.paymentMethods.join("\n")} /></Field>

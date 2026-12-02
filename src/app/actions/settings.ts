@@ -90,6 +90,11 @@ const SettingsSchema = z.object({
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),
   companyWebsite: z.string().trim().max(200).optional(),
+  companyName: z.string().trim().max(100).optional(),
+  companyAddress: z.string().trim().max(200).optional(),
+  companyBranch: z.string().trim().max(200).optional(),
+  companyPhone: z.string().trim().max(50).optional(),
+  invoicePaymentInfo: z.string().trim().max(2000).optional(),
   featureQuotes: z.string().optional(),
   featureSettlement: z.string().optional(),
 });
