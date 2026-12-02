@@ -1,6 +1,7 @@
 import "server-only";
 import { insertRow, updateRow } from "../data/rows";
 import { sql } from "../data/sql";
+import { PRICE_LIST_IMPORT_TAG, PRICE_LIST_VALID, type ExistingProduct, type ParsedPriceRow, type PriceListPlan } from "./price-list";
 import { CATALOG_IMPORT_TAG, type CatalogPlan, type ExistingCatalog, type ParsedTicket } from "./catalog";
 
 /** Danh mục hiện có (kèm import_tag) để lập kế hoạch nhập lại */
@@ -69,4 +70,45 @@ export async function writeCatalogImport(plan: CatalogPlan): Promise<CatalogImpo
     tickets: { inserted: plan.tickets.insert.length, updated: plan.tickets.update.length, deactivated: plan.tickets.deactivate.length, prices },
     guides: { inserted: plan.guides.insert.length, updated: plan.guides.update.length, deactivated: plan.guides.deactivate.length },
   };
+}
+
+// ---------------- Bảng giá chuẩn ----------------
+
+
+export async function existingProducts(): Promise<ExistingProduct[]> {
+  const rows = await (await sql()).query<{ id: string; name: string; category: string; region: string | null; vehicle: string | null; import_tag: string | null }>(
+    "SELECT id, name, category, region, vehicle, import_tag FROM app.product",
+  );
+  return rows.map((x) => ({ id: x.id, name: x.name, category: x.category, region: x.region ?? undefined, vehicle: x.vehicle ?? undefined, importTag: x.import_tag ?? undefined }));
+}
+
+export interface PriceListResult {
+  inserted: number;
+  updated: number;
+  deactivated: number;
+}
+
+const productRow = (p: ParsedPriceRow) => ({
+  category: p.category, region: p.region ?? null, name: p.name, unit: p.unit, vehicle: p.vehicle ?? null, km: p.km ?? null, ruleNote: p.ruleNote ?? null, active: true,
+});
+
+/** Ghi trong 1 transaction; giá của sản phẩm import được thay bằng 1 giá theo hiệu lực đã chốt */
+export async function writePriceList(plan: PriceListPlan): Promise<PriceListResult> {
+  const s = await sql();
+  await s.tx(async (q) => {
+    const price = async (productId: string, p: ParsedPriceRow) => {
+      await q("DELETE FROM app.product_price WHERE product_id = $1", [productId]);
+      await insertRow(q, "product_price", {
+        productId, season: "NORMAL", dayType: "ALL", validFrom: PRICE_LIST_VALID.from, validTo: PRICE_LIST_VALID.to, cost: p.cost,
+        note: `Bảng giá chuẩn${p.sheetLine ? ` · dòng ${p.sheetLine}` : ""}`,
+      });
+    };
+    for (const p of plan.insert) await price(await insertRow(q, "product", { ...productRow(p), importTag: PRICE_LIST_IMPORT_TAG }), p);
+    for (const p of plan.update) {
+      await updateRow(q, "product", p.id, productRow(p));
+      await price(p.id, p);
+    }
+    for (const id of plan.deactivate) await updateRow(q, "product", id, { active: false });
+  });
+  return { inserted: plan.insert.length, updated: plan.update.length, deactivated: plan.deactivate.length };
 }
