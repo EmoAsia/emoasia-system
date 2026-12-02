@@ -8,7 +8,7 @@ import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { DAY_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "@/lib/domain/catalog";
-import { canEditSuppliers, canManageCatalog } from "@/lib/rbac";
+import { canEditSuppliers, canManageCatalog, canManageContentBlocks } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const opt = z.string().trim().max(2000).transform((v) => v || null);
@@ -59,7 +59,7 @@ const ProductSchema = z.object({
 /** Tạo / sửa sản phẩm. Tạo mới → chuyển sang trang sản phẩm để nhập giá. */
 export async function saveProduct(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState & { id?: string }> {
   const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Sales Manager hoặc Admin được sửa danh mục" };
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };
   const p = ProductSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const d = await db();
@@ -97,7 +97,7 @@ const PriceSchema = z
 
 export async function savePrice(productId: string, id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Sales Manager hoặc Admin được sửa giá" };
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
   const d = await db();
   if (!d.products.some((x) => x.id === productId)) return { error: "Không tìm thấy sản phẩm" };
   const raw = Object.fromEntries(form);
@@ -119,7 +119,7 @@ export async function savePrice(productId: string, id: string | undefined, _: Ac
 
 export async function deletePrice(productId: string, id: string) {
   const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Sales Manager hoặc Admin được sửa giá" };
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
   const old = (await db()).productPrices.find((x) => x.id === id && x.productId === productId);
   if (!old) return { error: "Không tìm thấy dòng giá" };
   await (await sql()).query("DELETE FROM app.product_price WHERE id = $1", [id]);
@@ -134,7 +134,7 @@ export async function deletePrice(productId: string, id: string) {
  */
 export async function copyPricesToNextYear(from: number, percent: number, productId?: string) {
   const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Sales Manager hoặc Admin được sửa giá" };
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
   if (!Number.isInteger(from) || from < 2000 || from > 2100 || !Number.isFinite(percent) || percent < -50 || percent > 100) return { error: "Thông số không hợp lệ" };
   const d = await db();
   const shift = (iso: string) => {
@@ -167,10 +167,10 @@ const BlockSchema = z.object({
   active: z.enum(["on"]).optional(),
 });
 
-/** Thư viện đoạn nội dung chương trình (Sales Manager / Admin) */
+/** Thư viện đoạn nội dung chương trình (Sales Manager / Quản lý / Admin) */
 export async function saveContentBlock(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
   const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Sales Manager hoặc Admin được sửa nội dung mẫu" };
+  if (!canManageContentBlocks(user)) return { error: "Chỉ Sales Manager, Quản lý hoặc Admin được sửa nội dung mẫu" };
   const p = BlockSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const v = { ...p.data, isDefault: p.data.isDefault === "on", active: p.data.active === "on" };
