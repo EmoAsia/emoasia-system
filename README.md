@@ -9,7 +9,7 @@ Thiết kế & các quyết định: [`docs/DESIGN.md`](docs/DESIGN.md).
 - **Preview:** mỗi Pull Request có link xem thử riêng (cần đăng nhập Vercel).
 - **Database:** Supabase Postgres (Singapore), schema `app`, migration trong [`db/`](db/README.md).
 - **Đăng nhập:** Google Workspace (cần `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`) và email + mật khẩu. Quản trị tạo người dùng và đặt mật khẩu tạm trong **Cài đặt** (người dùng phải đổi ở lần đầu). Sai 5 lần → khoá 15 phút. Chọn nhanh vai trò (demo) chỉ bật khi `DEMO_LOGIN=1` hoặc chạy local.
-- **Dữ liệu:** dữ liệu mẫu (tên giả) tự nạp khi DB trống (`DEMO_SEED=1`); Quản trị có nút "Reset dữ liệu mẫu".
+- **Dữ liệu:** dữ liệu mẫu (tên giả) tự nạp khi DB trống (`DEMO_SEED=1`): chỉ 1 tài khoản Quản trị (kiêm Sales + Ops) và 1 chuyến đi mẫu đi trọn quy trình (request → báo giá RV1/RV2 có lịch trình → khách xác nhận → booking → cọc + invoice → gửi điều hành → dịch vụ NCC, guide/tài xế, đoàn + phòng, ghi chú, thông báo), kèm danh mục & giá, quỹ, guide/tài xế mẫu. Quản trị có nút "Reset dữ liệu mẫu".
 
 ## Biến môi trường (Vercel)
 
