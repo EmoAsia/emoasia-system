@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { diffDays, todayISO } from "@/lib/domain/dates";
-import { can, isManagerRole } from "@/lib/rbac";
+import { can, isOpsTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { OpsTable, type OpsRow } from "./ops-table";
 
@@ -37,7 +37,7 @@ export default async function OperationsPage() {
       ownerId: b.opsOwnerId ?? "none",
       ownerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
     }));
-  const owners = d.users.filter((u) => u.active && (u.role === "OPERATOR" || u.role === "ADMIN" || isManagerRole(u.role))).map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name} (tôi)` : u.name }));
+  const owners = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name} (tôi)` : u.name }));
   return (
     <>
       <PageHeader title="Phiếu điều tour" />

@@ -5,7 +5,7 @@ import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
 import { checklistDue, departureChecklist, holdExpiring } from "./domain/ops";
 import type { Quote } from "./domain/quote";
-import { can, canSeeBooking, canSeeRequest, isManagerRole } from "./rbac";
+import { can, canSeeBooking, canSeeRequest, isManagerRole, isOpsTeam } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
@@ -90,7 +90,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
-  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || isManagerRole(user.role);
+  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || isManagerRole(user.role) || isOpsTeam(user);
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
@@ -175,7 +175,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
           title: label(b.customerName, b.code), detail: `Chưa có điều hành phụ trách · khởi hành ${fmtDay(b.startDate)}`,
         });
       }
-      if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
+      if (b.opsOwnerId && b.opsOwnerId !== user.id && (user.role === "OPERATOR" || (isOpsTeam(user) && !isManagerRole(user.role) && user.role !== "ADMIN"))) continue;
       const svs = services.filter((x) => x.bookingId === b.id && x.status !== "CANCELLED");
       for (const sv of svs) {
         if (holdExpiring(sv, today, 2)) {
@@ -239,7 +239,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     if (can(user, "ops.edit")) {
       for (const b of all) {
         if ((b.settlementStatus ?? "OPEN") !== "OPEN" || b.settlementLegacy) continue;
-        if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
+        if (b.opsOwnerId && b.opsOwnerId !== user.id && (user.role === "OPERATOR" || (isOpsTeam(user) && !isManagerRole(user.role) && user.role !== "ADMIN"))) continue;
         const after = diffDays(b.endDate, today);
         if (b.status !== "CANCELLED" && after <= 3) continue;
         tasks.push({

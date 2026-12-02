@@ -35,7 +35,7 @@ describe("giá theo thời kỳ", () => {
   });
 });
 
-import { can, canEditSuppliers, canManageCatalog, canManageContentBlocks, canViewCatalog, isManagerRole } from "@/lib/rbac";
+import { can, canEditSuppliers, canManageCatalog, canManageContentBlocks, canViewCatalog, isManagerRole, isOpsTeam } from "@/lib/rbac";
 import type { Role, User } from "@/lib/domain/types";
 describe("quyền danh mục", () => {
   const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, active: true, loginMethods: [] }) as unknown as User;
@@ -63,5 +63,16 @@ describe("vai trò Ops Manager", () => {
     for (const p of perms) expect(can(u("OPS_MANAGER"), p)).toBe(can(u("MANAGER"), p));
     expect(isManagerRole("OPS_MANAGER")).toBe(true);
     expect(canEditSuppliers(u("OPS_MANAGER"))).toBe(true);
+  });
+});
+
+describe("team Ops", () => {
+  const u = (role: Role, teams: string[] = []) => ({ id: "u", email: "u@x", name: "U", role, teams, active: true, loginMethods: [] }) as unknown as User;
+  it("người thuộc team Ops được điều hành dù vai trò chính khác", () => {
+    expect(isOpsTeam(u("SALES", ["SALES", "OPS"]))).toBe(true);
+    expect(can(u("SALES", ["SALES", "OPS"]), "ops.edit")).toBe(true);
+    expect(can(u("SALES", ["SALES"]), "ops.edit")).toBe(false);
+    expect(isOpsTeam(u("MANAGER"))).toBe(false);
+    expect(can(u("SALES", ["OPS"]), "finance.manage")).toBe(false);
   });
 });

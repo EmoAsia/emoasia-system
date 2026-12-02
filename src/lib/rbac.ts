@@ -54,8 +54,13 @@ export const isManagerRole = (role: Role) => role === "MANAGER" || role === "OPS
 
 export function can(user: User | null | undefined, p: Permission): boolean {
   if (!user || !user.active) return false;
-  return MATRIX[user.role].includes(p);
+  if (MATRIX[user.role].includes(p)) return true;
+  // Team Ops: được điều hành (xem + sửa phiếu điều tour) dù vai trò chính là gì
+  return (p === "ops.view" || p === "ops.edit") && isOpsTeam(user);
 }
+
+/** Thuộc team Ops (được gán làm điều hành phụ trách) */
+export const isOpsTeam = (user: Pick<User, "teams" | "active">) => user.active && (user.teams ?? []).includes("OPS");
 
 export function canViewRequests(user: User): boolean {
   return can(user, "request.view_all") || user.role === "SALES";

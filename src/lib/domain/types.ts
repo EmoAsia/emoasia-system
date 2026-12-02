@@ -10,6 +10,10 @@ export type ID = string;
 export const ROLES = ["ADMIN", "MANAGER", "OPS_MANAGER", "SALES_MANAGER", "SALES", "OPERATOR", "MARKETING", "ACCOUNTANT"] as const;
 export type Role = (typeof ROLES)[number];
 
+/** Team (nhiều team / người). Team OPS: được gán làm điều hành phụ trách và có quyền điều hành. */
+export const TEAMS = ["IT", "ACCOUNTING", "SALES", "OPS", "MARKETING"] as const;
+export type Team = (typeof TEAMS)[number];
+
 export type LoginMethod = "google" | "password";
 
 export interface User {
@@ -17,6 +21,7 @@ export interface User {
   email: string;
   name: string;
   role: Role;
+  teams: Team[];
   /** Mã sales trong sheet cũ: sales_5, sales_ani */
   salesCode?: string;
   /** Ký hiệu trong code tour: S5, AN */
