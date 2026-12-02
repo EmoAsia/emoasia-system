@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { OpsStatusBadge } from "@/components/status-badge";
+import { CutOff } from "../../bookings/bookings-table";
 import { allBookingViews, usersMap } from "@/lib/data/repo";
 import { diffDays, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking } from "@/lib/rbac";
@@ -69,6 +70,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                     <div className="min-w-0">
                       <Link href={`/bookings/${b.id}/ops`} className="block truncate font-mono font-medium hover:underline">{b.code}</Link>
                       <div className="truncate text-muted-foreground">{b.customerName} · {users.get(b.salesId)?.name}</div>
+                      {b.cutOffDate && (
+                        <div className="text-muted-foreground">
+                          Cut-off <CutOff date={b.cutOffDate} done={b.opsStatus === "COMPLETED"} today={today} />
+                        </div>
+                      )}
+                      {b.otherNotes && (
+                        <div className="truncate text-amber-800 dark:text-amber-300" title={b.otherNotes}>
+                          Lưu ý: {b.otherNotes}
+                        </div>
+                      )}
                     </div>
                     <OpsStatusBadge s={b.opsStatus} />
                   </div>
@@ -80,7 +91,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                       href={`/bookings/${b.id}/ops`}
                       className={cn("absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded px-2 whitespace-nowrap", BAR[b.opsStatus])}
                       style={{ left: `calc(${((s - 1) / nDays) * 100}% + 2px)`, width: `calc(${((e - s + 1) / nDays) * 100}% - 4px)` }}
-                      title={`${b.code} · ${b.adults + b.children} khách`}
+                      title={[`${b.code} · ${b.adults + b.children} khách`, b.cutOffDate && `Cut-off: ${b.cutOffDate.split("-").reverse().join("/")}`, b.otherNotes && `Lưu ý khác: ${b.otherNotes}`].filter(Boolean).join("\n")}
                     >
                       {b.adults + b.children} khách · {b.note ?? ""}
                     </Link>
