@@ -35,19 +35,23 @@ describe("giá theo thời kỳ", () => {
   });
 });
 
-import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { canEditSuppliers, canManageCatalog, canManageContentBlocks, canViewCatalog } from "@/lib/rbac";
 import type { Role, User } from "@/lib/domain/types";
 describe("quyền danh mục", () => {
   const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, active: true, loginMethods: [] }) as unknown as User;
-  it("Sales Manager và Admin sửa giá; Quản lý chỉ xem; Marketing không xem", () => {
-    expect(canManageCatalog(u("SALES_MANAGER"))).toBe(true);
+  it("Quản lý và Admin sửa giá / NCC; Sales Manager chỉ xem (giữ thư viện nội dung); Marketing không xem", () => {
+    expect(canManageCatalog(u("SALES_MANAGER"))).toBe(false);
     expect(canManageCatalog(u("ADMIN"))).toBe(true);
-    expect(canManageCatalog(u("MANAGER"))).toBe(false);
+    expect(canManageCatalog(u("MANAGER"))).toBe(true);
     expect(canViewCatalog(u("MANAGER"))).toBe(true);
     expect(canManageCatalog(u("SALES"))).toBe(false);
     expect(canViewCatalog(u("MARKETING"))).toBe(false);
     expect(canEditSuppliers(u("OPERATOR"))).toBe(true);
-    expect(canEditSuppliers(u("MANAGER"))).toBe(false);
+    expect(canEditSuppliers(u("MANAGER"))).toBe(true);
+    expect(canEditSuppliers(u("SALES_MANAGER"))).toBe(false);
+    expect(canManageContentBlocks(u("SALES_MANAGER"))).toBe(true);
+    expect(canManageContentBlocks(u("MANAGER"))).toBe(true);
+    expect(canManageContentBlocks(u("SALES"))).toBe(false);
     expect(canEditSuppliers(u("ADMIN"))).toBe(true);
   });
 });

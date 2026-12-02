@@ -30,7 +30,7 @@ export interface CatalogPreview {
 
 async function plan(form: FormData) {
   const me = await requireUser();
-  if (!canManageCatalog(me)) throw new Error("Chỉ Quản trị / Sales Manager được import danh mục");
+  if (!canManageCatalog(me)) throw new Error("Chỉ Quản trị / Quản lý được import danh mục");
   const input: { hotels?: string[][]; tickets?: string[][]; guides?: string[][] } = {};
   let priceText: string | undefined;
   const pf = form.get(PRICE_KEY);

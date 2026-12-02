@@ -1,6 +1,6 @@
 # Import danh mục NCC (đợt 1)
 
-Nguồn: Google Sheets **"Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide"**. Trang: **Danh mục & giá › Import từ Sheets** (`/catalog/import`, Quản trị / Sales Manager).
+Nguồn: Google Sheets **"Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide"**. Trang: **Danh mục & giá › Import từ Sheets** (`/catalog/import`, Quản trị / Quản lý).
 
 | Tab (CSV) | Vào app | Ghi chú |
 |---|---|---|
