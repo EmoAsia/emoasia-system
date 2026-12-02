@@ -26,6 +26,7 @@ export function SendMessageDialog({
   email,
   target,
   trigger,
+  onSent,
 }: {
   templates: MessageTemplate[];
   vars: Record<string, string>;
@@ -34,6 +35,8 @@ export function SendMessageDialog({
   email?: string;
   target: { requestId?: string; bookingId?: string };
   trigger?: React.ReactNode;
+  /** Gọi sau khi đã ghi lại tin (vd. đánh dấu invoice đã gửi) */
+  onSent?: () => void;
 }) {
   const sorted = useMemo(
     () => [...templates].sort((a, b) => Number(b.stage === stage) - Number(a.stage === stage) || a.sort - b.sort),
@@ -65,6 +68,7 @@ export function SendMessageDialog({
     if ("error" in r && r.error) return toast.error(r.error);
     toast.success(channel === "COPY" ? "Đã sao chép và ghi lại" : "Đã ghi lại tin đã gửi");
     setOpen(false);
+    onSent?.();
   };
 
   return (

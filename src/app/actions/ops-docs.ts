@@ -9,7 +9,9 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
-import { canEditOps, canEditTravellers } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canManageFinance } from "@/lib/rbac";
+import { periodLockError } from "@/lib/data/finance-guard";
+import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -48,6 +50,7 @@ export async function setInvoice(bookingId: string, serviceId: string, invoiceNo
 const BatchSchema = z.object({
   date: z.string().regex(date, "Chọn ngày"),
   method: z.string().trim().max(100).optional(),
+  accountId: z.string().uuid().optional().or(z.literal("")),
   note: z.string().trim().max(500).optional(),
   items: z.array(z.object({ serviceId: z.string().uuid(), amount: z.number().positive() })).min(1, "Chọn ít nhất 1 khoản").max(200),
 });
@@ -58,10 +61,14 @@ const BatchSchema = z.object({
  */
 export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   const user = await requireUser();
-  if (!canEditOps(user)) return { error: "Chỉ điều hành được ghi thanh toán NCC" };
+  if (!(canEditOps(user) || canManageFinance(user))) return { error: "Chỉ điều hành / kế toán được ghi thanh toán NCC" };
   const p = BatchSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
+  const lock = periodLockError(d, p.data.date);
+  if (lock) return { error: lock };
+  const account = settlementEnabled(d.settings) && p.data.accountId ? d.finAccounts.find((a) => a.id === p.data.accountId) : undefined;
+  const method = p.data.method || account?.name;
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   for (const it of p.data.items) {
@@ -76,8 +83,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   await s.tx(async (q) => {
     for (const it of p.data.items) {
       const sv = d.services.find((x) => x.id === it.serviceId)!;
-      await insertRow(q, "supplier_payment", { opsServiceId: sv.id, date: p.data.date, amount: it.amount, method: p.data.method || null, note: p.data.note || null, batchId, createdById: user.id });
-      await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${p.data.method ? ` (${p.data.method})` : ""}`, byId: user.id });
+      await insertRow(q, "supplier_payment", { opsServiceId: sv.id, date: p.data.date, amount: it.amount, method: method || null, accountId: account?.id, note: p.data.note || null, batchId, createdById: user.id });
+      await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${method ? ` (${method})` : ""}`, byId: user.id });
     }
   });
   await audit(user.id, "supplier_payment", undefined, "batch", { batchId, count: p.data.items.length, total, date: p.data.date, method: p.data.method });

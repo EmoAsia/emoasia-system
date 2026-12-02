@@ -10,6 +10,7 @@ import type { Product, ProductPrice, Supplier } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { seedQuotes } from "./seed-quotes";
 import { seedShowcase, type SeedNotification } from "./seed-showcase";
+import { seedFinance } from "./seed-finance";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
@@ -20,6 +21,9 @@ import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
   SupplierPayment, Traveller, User,
 } from "../domain/types";
+
+import { defaultInvoiceLines, invoiceNumber, type CustomerInvoice } from "../domain/invoice";
+import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 
 export interface DB {
   users: User[];
@@ -49,6 +53,17 @@ export interface DB {
   resources: Resource[];
   assignments: Assignment[];
   kpiTiers: KpiTier[];
+  // --- Kế toán (F1–F3) ---
+  finAccounts: FinAccount[];
+  guideLedger: GuideLedgerEntry[];
+  budgets: BookingBudget[];
+  adjustments: BookingAdjustment[];
+  salesInvoices: SalesInvoice[];
+  finPeriods: FinPeriod[];
+  finEntries: FinEntry[];
+  finStatements: FinStatement[];
+  /** Invoice thanh toán gửi khách */
+  customerInvoices: CustomerInvoice[];
   settings: Settings;
   /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
   seedNotifications?: SeedNotification[];
@@ -81,6 +96,7 @@ const USERS: User[] = [
   sales("u_ani", "Ravi Kumar (đối tác)", "sales_ani", { codeTag: "AN", rateSolo: 0.03, ratePairMain: 0, ratePairSub: 0, email: "partner.ravi@example.com", loginMethods: ["password"] }),
   { id: "u_om", name: "Hoàng Văn Điều", email: "om@emoasiatravel.com", role: "OPERATOR", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
   { id: "u_mkt", name: "Bùi Khánh", email: "marketing@emoasiatravel.com", role: "MARKETING", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
+  { id: "u_acc", name: "Lương Thu Hà", email: "accountant@emoasiatravel.com", role: "ACCOUNTANT", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
 ];
 
 const SETTINGS: Settings = {
@@ -91,7 +107,14 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
-  features: { quotes: true },
+  features: { quotes: true, settlement: true },
+  companyName: "EMOASIA TRAVEL",
+  companyAddress: "31 Khuc Hao, Danang, Vietnam",
+  companyBranch: "63 Co Linh, Thach Ban, Hanoi, Vietnam",
+  companyPhone: "(+84) 089 621 2988",
+  companyEmail: "sales@emoasiatravel.com",
+  companyWebsite: "www.emoasiatravel.com",
+  invoicePaymentInfo: "Bank transfer: [Demo bank account — replace in Settings]\nOnline card payment (OnePay) / Wise: link sent by your sales consultant\nPlease include the booking code in the transfer note.",
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
@@ -125,7 +148,9 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
+    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],
+    kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -387,6 +412,18 @@ export function createSeed(today = todayISO()): DB {
   seedQuotes(db, id, today);
   // Dữ liệu trình diễn D3–O3 (báo giá khách xác nhận, yêu cầu NCC, voucher, hoá đơn…)
   db.seedNotifications = seedShowcase(db, id, today);
+  // Kế toán & quyết toán (F1–F3)
+  seedFinance(db, id, today);
+  // Invoice gửi khách (demo): booking sắp đi đã có cọc
+  const invB = db.bookings.find((b) => b.status === "RECEIVED" && b.startDate > today && b.airfare > 0) ?? db.bookings.find((b) => b.status === "RECEIVED" && b.startDate > today);
+  if (invB) {
+    db.customerInvoices.push({
+      id: id("inv"), bookingId: invB.id, invoiceNo: invoiceNumber(invB.code, 1), issuedDate: addDays(today, -10), currency: "USD", fxRate: SETTINGS.usdRate,
+      lines: defaultInvoiceLines(invB, SETTINGS.usdRate), depositLandPct: 20, depositOtherPct: 100, showReceived: false,
+      notes: "Prices include all services as per the confirmed program.", status: "SENT", token: "DemoInvoiceLinkAbcdef234", sentAt: `${addDays(today, -10)}T03:00:00.000Z`,
+      viewCount: 2, createdById: invB.salesId,
+    });
+  }
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {

@@ -29,7 +29,10 @@ export function minMarginFor(pax: number, s: Pick<Settings, "minMarginB2C" | "mi
 export type MarginFlag = "LOW" | "HIGH" | null;
 
 export interface BookingFinance {
+  /** Giá bán + thu thêm − giảm giá (F1) */
   price: number;
+  /** Phí thu tiền (cổng / ngân hàng / POS) — trừ vào lợi nhuận (F1) */
+  fees?: number;
   cost: number;
   profit: number;
   /** % trên giá bán; null khi giá bán = 0 */
@@ -53,10 +56,13 @@ export function bookingFinance(
   supplierPayments: SupplierPayment[],
   settings: Settings,
   today: ISODate,
+  adjustments: { kind: string; amount: number }[] = [],
 ): BookingFinance {
-  const price = sellingPrice(b);
+  const delta = adjustments.reduce((t, a) => t + (a.kind === "EXTRA" ? a.amount : a.kind === "DISCOUNT" ? -a.amount : 0), 0);
+  const price = sellingPrice(b) + delta;
   const cost = opsCost(services);
-  const profit = price - cost;
+  const fees = payments.reduce((t, p) => t + (p.fee || 0), 0);
+  const profit = price - cost - fees;
   const marginPct = price > 0 ? (profit / price) * 100 : null;
   const pax = b.adults + b.children;
   const minMargin = minMarginFor(pax, settings);
@@ -73,6 +79,7 @@ export function bookingFinance(
   const supplierPaid = supplierPayments.filter((p) => ids.has(p.opsServiceId)).reduce((t, p) => t + p.amount, 0);
   return {
     price,
+    fees,
     cost,
     profit,
     marginPct,
