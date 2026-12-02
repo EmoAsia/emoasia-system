@@ -7,6 +7,7 @@ import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking }
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
@@ -72,23 +73,49 @@ export function BookingStatusDialog({ b }: { b: Booking }) {
   );
 }
 
-export function SendToOpsButton({ id }: { id: string }) {
+/** Gửi điều hành: bắt buộc chọn 1 người team Ops phụ trách (người đó nhận thông báo) */
+export function SendToOpsButton({ id, opsTeam, defaultOwnerId }: { id: string; opsTeam: { id: string; name: string }[]; defaultOwnerId?: string }) {
+  const [open, setOpen] = useState(false);
+  const [owner, setOwner] = useState(defaultOwnerId && opsTeam.some((u) => u.id === defaultOwnerId) ? defaultOwnerId : "");
   const [pending, start] = useTransition();
   return (
-    <Button
-      size="sm"
-      disabled={pending}
-      onClick={() => {
-        if (!confirm("Gửi booking cho điều hành? Sau khi gửi, code và giá bán sẽ bị khoá.")) return;
-        start(async () => {
-          const r = await sendToOps(id);
-          if (r.error) toast.error(r.error);
-          else toast.success("Đã gửi điều hành");
-        });
-      }}
-    >
-      <Send /> Gửi điều hành
-    </Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm">
+          <Send /> Gửi điều hành
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Gửi điều hành</DialogTitle>
+          <DialogDescription>Chọn người điều hành phụ trách — người này nhận thông báo. Sau khi gửi, code và giá bán sẽ bị khoá.</DialogDescription>
+        </DialogHeader>
+        <Field label="Điều hành phụ trách *" htmlFor="ops-owner">
+          <NativeSelect id="ops-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">— Chọn người team Ops —</option>
+            {opsTeam.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </NativeSelect>
+        </Field>
+        {opsTeam.length === 0 && <p className="text-sm text-destructive">Chưa có ai trong team Ops — Quản trị vào Cài đặt › Người dùng để gán team.</p>}
+        <DialogFooter>
+          <Button
+            disabled={pending || !owner}
+            onClick={() =>
+              start(async () => {
+                const r = await sendToOps(id, owner);
+                if (r.error) return void toast.error(r.error);
+                toast.success("Đã gửi điều hành");
+                setOpen(false);
+              })
+            }
+          >
+            <Send /> {pending ? "Đang gửi…" : "Gửi điều hành"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

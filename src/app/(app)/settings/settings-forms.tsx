@@ -14,8 +14,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ROLE_LABEL } from "@/lib/domain/labels";
-import { ROLES, type Settings, type User } from "@/lib/domain/types";
+import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
+import { ROLES, TEAMS, type Settings, type User } from "@/lib/domain/types";
 
 export function UserDialog({ u }: { u?: User }) {
   return (
@@ -35,6 +35,15 @@ export function UserDialog({ u }: { u?: User }) {
             <NativeSelect id="role" name="role" defaultValue={u?.role ?? "SALES"}>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </NativeSelect>
+          </Field>
+          <Field label="Team (chọn nhiều)" hint="Team Ops: được gán điều hành phụ trách khi gửi điều hành, có quyền sửa phiếu điều tour">
+            <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm">
+              {TEAMS.map((t) => (
+                <Label key={t} className="font-normal">
+                  <input type="checkbox" name={`team_${t}`} defaultChecked={u?.teams?.includes(t)} /> {TEAM_LABEL[t]}
+                </Label>
+              ))}
+            </div>
           </Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Mã sales" htmlFor="salesCode"><Input id="salesCode" name="salesCode" defaultValue={u?.salesCode} placeholder="sales_10" /></Field>

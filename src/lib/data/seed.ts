@@ -19,7 +19,7 @@ import { addDays, todayISO } from "../domain/dates";
 import { suggestSchedule } from "../domain/schedule";
 import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
-  SupplierPayment, Traveller, User,
+  SupplierPayment, Team, Traveller, User,
 } from "../domain/types";
 
 import { defaultInvoiceLines, invoiceNumber, type CustomerInvoice } from "../domain/invoice";
@@ -78,13 +78,19 @@ function rng(seed: number) {
   };
 }
 
-const sales = (id: string, name: string, salesCode: string, extra: Partial<User> = {}): User => ({
+const sales = (id: string, name: string, salesCode: string, extra: Partial<User> = {}): Omit<User, "teams"> & { teams?: Team[] } => ({
   id, name, salesCode, email: `${salesCode.replace("_", "")}@emoasiatravel.com`, role: "SALES",
   rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03, kpiTarget: 120_000_000, loginMethods: ["google"], active: true,
   ...extra,
 });
 
-const USERS: User[] = [
+const TEAMS_BY_ROLE: Partial<Record<User["role"], Team[]>> = {
+  SALES: ["SALES"], SALES_MANAGER: ["SALES"], OPERATOR: ["OPS"], OPS_MANAGER: ["OPS"], ACCOUNTANT: ["ACCOUNTING"], MARKETING: ["MARKETING"], ADMIN: ["IT"],
+  // Demo: quản lý kiêm điều hành (nhiều team)
+  MANAGER: ["OPS"],
+};
+
+const USERS: (Omit<User, "teams"> & { teams?: Team[] })[] = [
   { id: "u_admin", name: "Admin EmoAsia", email: "admin@emoasiatravel.com", role: "ADMIN", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google", "password"], active: true },
   { id: "u_mgr", name: "Nguyễn Minh Anh", email: "manager@emoasiatravel.com", role: "MANAGER", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
   { id: "u_sm", name: "Trần Thu Hà", email: "salesmanager@emoasiatravel.com", role: "SALES_MANAGER", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
@@ -146,7 +152,7 @@ export function createSeed(today = todayISO()): DB {
   const id = (p: string) => `${p}_${(++n).toString(36).padStart(4, "0")}`;
 
   const db: DB = {
-    users: USERS.map((u) => ({ ...u })),
+    users: USERS.map((u) => ({ ...u, teams: u.teams ?? TEAMS_BY_ROLE[u.role] ?? [] })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],

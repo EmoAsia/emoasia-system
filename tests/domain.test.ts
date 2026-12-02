@@ -12,8 +12,8 @@ const settings: Settings = {
 function user(id: string, p: Partial<User> = {}): User {
   return {
     id, email: `${id}@x`, name: id, role: "SALES", rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03,
-    kpiTarget: 120e6, loginMethods: ["google"], active: true, ...p,
-  };
+    kpiTarget: 120e6, loginMethods: ["google"], active: true, teams: [], ...p,
+  } as User;
 }
 
 function booking(p: Partial<Booking>): Booking {
