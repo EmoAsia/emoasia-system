@@ -200,6 +200,13 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
           });
         }
       }
+      // Chưa nhập cut-off: booking đang điều, khởi hành trong 30 ngày
+      if (!b.cutOffDate && b.opsStatus === "IN_PROGRESS" && days(b.startDate) >= 0 && days(b.startDate) <= 30) {
+        tasks.push({
+          key: `nocod-${b.id}`, kind: "cutoff", urgency: days(b.startDate) <= 7 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
+          title: label(b.customerName, b.code), detail: `Chưa nhập ngày cut-off — khởi hành ${fmtDay(b.startDate)}`,
+        });
+      }
       // Cut-off (COD): hạn chốt với NCC — nhắc trước CUTOFF_DAYS ngày tới khi tour khởi hành
       if (b.cutOffDate && b.opsStatus !== "COMPLETED" && days(b.cutOffDate) <= CUTOFF_DAYS && days(b.startDate) >= 0) {
         const c = days(b.cutOffDate);

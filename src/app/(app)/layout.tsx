@@ -101,7 +101,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         groups={await navFor(user)}
         user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1") }}
       />
-      <SidebarInset>
+      <SidebarInset className="min-w-0">
         {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
         {children}
       </SidebarInset>

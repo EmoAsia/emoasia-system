@@ -61,6 +61,11 @@ function writeLS(key: string, value: unknown) {
   }
 }
 
+/** Cột đầu (code / tên) đứng yên khi cuộn ngang bảng */
+const STICKY_HEAD = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
+const STICKY_CELL = "sticky left-0 z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
+const STICKY_FOOT = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
+
 const equalsFilter: FilterFn<unknown> = (row, columnId, value) => {
   if (value === undefined || value === "__all") return true;
   return String(row.getValue(columnId) ?? "") === value;
@@ -287,13 +292,13 @@ export function DataTable<T>({
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
-                {hg.headers.map((h) => {
+                {hg.headers.map((h, hi) => {
                   const meta = h.column.columnDef.meta;
                   const sorted = h.column.getIsSorted();
                   return (
                     <TableHead
                       key={h.id}
-                      className={cn("whitespace-nowrap", meta?.align === "right" && "text-right", meta?.headerClassName)}
+                      className={cn("whitespace-nowrap", hi === 0 && STICKY_HEAD, meta?.align === "right" && "text-right", meta?.headerClassName)}
                     >
                       {h.isPlaceholder ? null : h.column.getCanSort() ? (
                         <button
@@ -324,17 +329,17 @@ export function DataTable<T>({
             {table.getRowModel().rows.map((row) => (
               <TableRow
                 key={row.id}
-                className={cn(rowHref && "cursor-pointer")}
+                className={cn("group/row", rowHref && "cursor-pointer")}
                 onClick={(e) => {
                   if (!rowHref) return;
                   if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
                   router.push(rowHref(row.original));
                 }}
               >
-                {row.getVisibleCells().map((cell) => {
+                {row.getVisibleCells().map((cell, ci) => {
                   const meta = cell.column.columnDef.meta;
                   return (
-                    <TableCell key={cell.id} className={cn(meta?.align === "right" && "text-right tabular-nums", meta?.className)}>
+                    <TableCell key={cell.id} className={cn(ci === 0 && STICKY_CELL, meta?.align === "right" && "text-right tabular-nums", meta?.className)}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   );
@@ -346,7 +351,7 @@ export function DataTable<T>({
             <TableFooter>
               <TableRow>
                 {table.getVisibleLeafColumns().map((c, i) => (
-                  <TableCell key={c.id} className={cn("font-semibold", c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
+                  <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
                     {c.columnDef.meta?.total ? c.columnDef.meta.total(filteredRows) : i === 0 ? `Tổng (${filteredRows.length})` : null}
                   </TableCell>
                 ))}
