@@ -6,6 +6,8 @@ import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { financeLockError, periodLockError } from "@/lib/data/finance-guard";
+import { settlementEnabled } from "@/lib/features";
 import { sql } from "@/lib/data/sql";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { suggestSchedule } from "@/lib/domain/schedule";
@@ -14,7 +16,7 @@ import {
   BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type User, VAT_OPTIONS,
 } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canRecordPayment, canSeeBooking,
+  canChangeCode, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -71,6 +73,8 @@ const BookingSchema = z
 export async function updateBooking(id: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(id);
   if (!b || !canEditBookingSales(user, b)) return { error: "Bạn không có quyền sửa booking này (đã gửi điều hành thì chỉ Quản lý sửa được)" };
+  const lock = financeLockError(await db(), b);
+  if (lock) return { error: lock };
   const parsed = BookingSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
@@ -104,6 +108,8 @@ export async function setBookingStatus(id: string, _: FormState, form: FormData)
   if (!b || !(canEditBookingSales(user, b) || canRecordPayment(user, b))) return { error: "Bạn không có quyền" };
   const s = z.enum(BOOKING_STATUSES).safeParse(form.get("status"));
   if (!s.success) return { error: "Trạng thái không hợp lệ" };
+  const lock = financeLockError(await db(), b);
+  if (lock) return { error: lock };
   await updateRow(await q(), "booking", b.id, { status: s.data });
   await audit(user.id, "booking", b.id, "status", { from: b.status, to: s.data });
   touch(b.id);
@@ -115,9 +121,24 @@ export async function sendToOps(id: string): Promise<FormState> {
   const { user, b } = await load(id);
   if (!b || !canEditBookingSales(user, b)) return { error: "Bạn không có quyền" };
   if (b.status === "CANCELLED") return { error: "Booking đã huỷ" };
+  const d = await db();
+  const svs = d.services.filter((x) => x.bookingId === b.id && x.status !== "CANCELLED");
+  const hasBudget = d.budgets.some((x) => x.bookingId === b.id);
   const s = await sql();
   await s.tx(async (t) => {
     await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", sentToOpsAt: todayISO() });
+    // Dự toán: chụp giá bán + chi phí lúc gửi điều hành (so với thực tế khi quyết toán)
+    if (!hasBudget) {
+      const view = computeView(d, b);
+      await insertRow(t, "booking_budget", {
+        bookingId: b.id,
+        price: view.finance.price,
+        cost: view.finance.cost,
+        lines: JSON.stringify(svs.map((x) => ({ category: x.category, description: x.description, supplierName: x.supplierName, amount: x.unitPrice * x.quantity }))),
+        source: "SEND_TO_OPS",
+        createdById: user.id,
+      });
+    }
     await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Sales gửi điều hành (${user.name})`, byId: user.id });
   });
   await audit(user.id, "booking", b.id, "send_to_ops");
@@ -133,6 +154,9 @@ const PaymentSchema = z.object({
   method: opt,
   kind: z.enum(PAYMENT_KINDS),
   note: opt,
+  accountId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined),
+  fee: z.coerce.number().min(0, "Không âm").optional().default(0),
+  collectedByResourceId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined),
 });
 
 /** D10: nhập số tiền khách thực trả */
@@ -142,7 +166,13 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
   const parsed = PaymentSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
-  const fx = v.currency === "USD" ? v.fxRate || (await db()).settings.usdRate : 1;
+  const d = await db();
+  const lock = financeLockError(d, b, v.date);
+  if (lock) return { error: lock };
+  const fin = settlementEnabled(d.settings);
+  const account = fin && v.accountId ? d.finAccounts.find((a) => a.id === v.accountId) : undefined;
+  const collector = fin && v.collectedByResourceId ? d.resources.find((r) => r.id === v.collectedByResourceId) : undefined;
+  const fx = v.currency === "USD" ? v.fxRate || d.settings.usdRate : 1;
   const s = await sql();
   await s.tx(async (t) => {
     await insertRow(t, "payment", {
@@ -152,9 +182,13 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
       currency: v.currency,
       originalAmount: v.currency === "USD" ? v.originalAmount : undefined,
       fxRate: v.currency === "USD" ? fx : undefined,
-      method: v.method,
+      method: v.method ?? account?.name,
       kind: v.kind,
       note: v.note,
+      accountId: collector ? undefined : account?.id,
+      fee: fin ? Math.round(v.fee) : 0,
+      collectedByResourceId: collector?.id,
+      collectedByUserId: fin && !collector && account?.kind === "CASH" ? user.id : undefined,
     });
     if (b.status === "PENDING" && v.kind === "DEPOSIT") await updateRow(t, "booking", b.id, { status: "RECEIVED" });
   });
@@ -166,6 +200,8 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
 export async function deletePayment(bookingId: string, paymentId: string) {
   const { user, b } = await load(bookingId);
   if (!b || !canRecordPayment(user, b)) return;
+  const d = await db();
+  if (financeLockError(d, b, d.payments.find((p) => p.id === paymentId)?.date)) return;
   await (await q())("DELETE FROM app.payment WHERE id = $1 AND booking_id = $2", [paymentId, b.id]);
   await audit(user.id, "payment", b.id, "delete", { paymentId });
   touch(b.id);
@@ -204,7 +240,7 @@ function opsGuard(user: User, b?: Booking): string | null {
 
 export async function saveService(bookingId: string, serviceId: string | null, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  const err = opsGuard(user, b);
+  const err = opsGuard(user, b) ?? financeLockError(await db(), b);
   if (err) return { error: err };
   const parsed = ServiceSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
@@ -236,7 +272,7 @@ export async function saveService(bookingId: string, serviceId: string | null, _
 
 export async function deleteService(bookingId: string, serviceId: string) {
   const { user, b } = await load(bookingId);
-  if (opsGuard(user, b)) return;
+  if (opsGuard(user, b) || financeLockError(await db(), b)) return;
   await (await q())("DELETE FROM app.ops_service WHERE id = $1 AND booking_id = $2", [serviceId, bookingId]);
   await audit(user.id, "ops_service", bookingId, "delete", { serviceId });
   touch(bookingId);
@@ -244,11 +280,17 @@ export async function deleteService(bookingId: string, serviceId: string) {
 
 export async function paySupplier(bookingId: string, serviceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
+  if (!b || !(canEditOps(user) || canManageFinance(user))) return { error: "Bạn không có quyền" };
   if (!(await db()).services.some((s) => s.id === serviceId && s.bookingId === bookingId)) return { error: "Không tìm thấy dịch vụ" };
-  const parsed = z.object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt, method: opt }).safeParse(Object.fromEntries(form));
+  const parsed = z
+    .object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt, method: opt, accountId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined) })
+    .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data, createdById: user.id });
+  const d = await db();
+  const lock = periodLockError(d, parsed.data.date);
+  if (lock) return { error: lock };
+  const account = settlementEnabled(d.settings) ? d.finAccounts.find((a) => a.id === parsed.data.accountId) : undefined;
+  await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data, accountId: account?.id, method: parsed.data.method ?? account?.name, createdById: user.id });
   await audit(user.id, "supplier_payment", bookingId, "create", parsed.data);
   touch(bookingId);
   return { ok: true };
@@ -346,6 +388,9 @@ export async function reopenOps(bookingId: string, _: FormState, form: FormData)
   if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
   const reason = String(form.get("reason") ?? "").trim();
   if (!reason) return { fieldErrors: { reason: "Nhập lý do mở lại" } };
+  const lock = financeLockError(await db(), b);
+  if (lock) return { error: lock };
+  if (b.settlementStatus === "SUBMITTED") return { error: "Đang chờ kế toán duyệt quyết toán — rút lại trước khi mở phiếu" };
   const hadSnapshot = !!b.commissionSnapshot;
   const s = await sql();
   await s.tx(async (t) => {

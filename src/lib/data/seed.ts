@@ -10,6 +10,7 @@ import type { Product, ProductPrice, Supplier } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { seedQuotes } from "./seed-quotes";
 import { seedShowcase, type SeedNotification } from "./seed-showcase";
+import { seedFinance } from "./seed-finance";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
@@ -20,6 +21,8 @@ import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, RequestStatus, Settings,
   SupplierPayment, Traveller, User,
 } from "../domain/types";
+
+import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 
 export interface DB {
   users: User[];
@@ -49,6 +52,15 @@ export interface DB {
   resources: Resource[];
   assignments: Assignment[];
   kpiTiers: KpiTier[];
+  // --- Kế toán (F1–F3) ---
+  finAccounts: FinAccount[];
+  guideLedger: GuideLedgerEntry[];
+  budgets: BookingBudget[];
+  adjustments: BookingAdjustment[];
+  salesInvoices: SalesInvoice[];
+  finPeriods: FinPeriod[];
+  finEntries: FinEntry[];
+  finStatements: FinStatement[];
   settings: Settings;
   /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
   seedNotifications?: SeedNotification[];
@@ -81,6 +93,7 @@ const USERS: User[] = [
   sales("u_ani", "Ravi Kumar (đối tác)", "sales_ani", { codeTag: "AN", rateSolo: 0.03, ratePairMain: 0, ratePairSub: 0, email: "partner.ravi@example.com", loginMethods: ["password"] }),
   { id: "u_om", name: "Hoàng Văn Điều", email: "om@emoasiatravel.com", role: "OPERATOR", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
   { id: "u_mkt", name: "Bùi Khánh", email: "marketing@emoasiatravel.com", role: "MARKETING", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
+  { id: "u_acc", name: "Lương Thu Hà", email: "accountant@emoasiatravel.com", role: "ACCOUNTANT", rateSolo: 0, ratePairMain: 0, ratePairSub: 0, kpiTarget: 0, loginMethods: ["google"], active: true },
 ];
 
 const SETTINGS: Settings = {
@@ -91,7 +104,7 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
-  features: { quotes: true },
+  features: { quotes: true, settlement: true },
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
@@ -125,7 +138,9 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [], kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
+    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [],
+    kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
   // ---------- Requests (≈45, trong ~75 ngày gần nhất) ----------
@@ -387,6 +402,8 @@ export function createSeed(today = todayISO()): DB {
   seedQuotes(db, id, today);
   // Dữ liệu trình diễn D3–O3 (báo giá khách xác nhận, yêu cầu NCC, voucher, hoá đơn…)
   db.seedNotifications = seedShowcase(db, id, today);
+  // Kế toán & quyết toán (F1–F3)
+  seedFinance(db, id, today);
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {

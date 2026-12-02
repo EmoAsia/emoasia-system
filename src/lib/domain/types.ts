@@ -7,7 +7,7 @@
 export type ISODate = string;
 export type ID = string;
 
-export const ROLES = ["ADMIN", "MANAGER", "SALES_MANAGER", "SALES", "OPERATOR", "MARKETING"] as const;
+export const ROLES = ["ADMIN", "MANAGER", "SALES_MANAGER", "SALES", "OPERATOR", "MARKETING", "ACCOUNTANT"] as const;
 export type Role = (typeof ROLES)[number];
 
 export type LoginMethod = "google" | "password";
@@ -150,6 +150,37 @@ export interface Booking {
   guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
+  // --- Quyết toán (F1) ---
+  settlementStatus?: SettlementStatus;
+  settlementSubmittedAt?: string;
+  settlementSubmittedById?: ID;
+  settledAt?: string;
+  settledById?: ID;
+  settlementSnapshot?: SettlementSnapshot;
+  /** Đã quyết toán trên sổ cũ (trước khi dùng app) */
+  settlementLegacy?: boolean;
+  settlementNote?: string;
+  // --- Hoá đơn đầu ra (F3) ---
+  /** Khách lấy hoá đơn VAT? undefined = chưa rõ */
+  vatRequired?: boolean;
+  invoiceBuyerName?: string;
+  invoiceTaxCode?: string;
+  invoiceAddress?: string;
+  invoiceEmail?: string;
+}
+
+export const SETTLEMENT_STATUSES = ["OPEN", "SUBMITTED", "APPROVED"] as const;
+export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
+
+/** Số liệu chốt lúc duyệt quyết toán */
+export interface SettlementSnapshot {
+  approvedAt: string;
+  revenue: number;
+  cost: number;
+  fees: number;
+  profit: number;
+  budgetCost?: number;
+  budgetProfit?: number;
 }
 
 export const PAYMENT_KINDS = ["DEPOSIT", "BALANCE", "REFUND"] as const;
@@ -167,6 +198,15 @@ export interface Payment {
   method?: string;
   kind: PaymentKind;
   note?: string;
+  /** Quỹ nhận tiền (F1) */
+  accountId?: ID;
+  /** Phí cổng thanh toán / ngân hàng / POS (VND) — trừ vào lãi tour */
+  fee?: number;
+  /** Guide thu hộ (tiền nằm ở guide tới khi nộp lại) */
+  collectedByResourceId?: ID;
+  /** Nhân viên văn phòng thu */
+  collectedByUserId?: ID;
+  createdAt?: string;
 }
 
 export interface Traveller {
@@ -183,7 +223,7 @@ export interface Traveller {
   room?: string;
 }
 
-export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
+export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER", "CANCELLATION"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 
 export const SERVICE_STATUSES = ["PENDING", "REQUESTED", "ON_HOLD", "WAITLIST", "BOOKED", "DECLINED", "CANCELLED"] as const;
@@ -229,6 +269,9 @@ export interface OpsService {
   /** Hoá đơn NCC (O3) */
   invoiceNo?: string;
   invoiceReceivedAt?: ISODate;
+  /** Giá trị trên hoá đơn NCC (gồm VAT) + tiền thuế (F3) */
+  invoiceAmount?: number;
+  invoiceVatAmount?: number;
 }
 
 export interface SupplierPayment {
@@ -240,6 +283,8 @@ export interface SupplierPayment {
   method?: string;
   batchId?: ID;
   createdById?: ID;
+  /** Trả từ quỹ nào (F2) */
+  accountId?: ID;
 }
 
 export interface OpsLog {
@@ -301,5 +346,5 @@ export interface Settings {
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt trong Cài đặt (không cần deploy) */
-  features?: { quotes?: boolean };
+  features?: { quotes?: boolean; settlement?: boolean };
 }

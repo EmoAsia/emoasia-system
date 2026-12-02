@@ -1,3 +1,5 @@
+import { settlementEnabled } from "@/lib/features";
+import { Receipt } from "lucide-react";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, knownSupplierNames } from "@/lib/domain/suppliers";
 import Link from "next/link";
@@ -83,6 +85,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         actions={
           <>
             <PrintButton />
+            {settlementEnabled(d.settings) && (
+              <Button asChild variant="outline" size="sm" className="print:hidden"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
+            )}
             {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} />}
             {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}

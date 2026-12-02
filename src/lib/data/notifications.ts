@@ -6,7 +6,7 @@ export interface AppNotification {
   id: string;
   userId: string;
   actorId?: string;
-  kind: "MENTION" | "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY" | "BOOKING_CHANGED";
+  kind: "MENTION" | "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY" | "BOOKING_CHANGED" | "SETTLEMENT";
   text?: string;
   quoteId?: string;
   noteId?: string;
@@ -57,6 +57,7 @@ export async function markAllRead(userId: string) {
 /** Đường dẫn mở chuyến đi của thông báo */
 export function notificationHref(n: Pick<AppNotification, "requestId" | "bookingId"> & { kind?: AppNotification["kind"] }): string {
   if ((n.kind === "SUPPLIER_REPLY" || n.kind === "BOOKING_CHANGED") && n.bookingId) return `/bookings/${n.bookingId}/ops`;
+  if (n.kind === "SETTLEMENT" && n.bookingId) return `/bookings/${n.bookingId}/settlement`;
   if (n.requestId) return `/trips/${n.requestId}`;
   return `/bookings/${n.bookingId}`;
 }

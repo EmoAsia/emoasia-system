@@ -5,3 +5,6 @@ import type { Settings } from "./domain/types";
  * quotes: Báo giá & chương trình trong app (D2–D4). Mặc định TẮT — sales dùng link Google Docs/Sheets ở tab Tài liệu.
  */
 export const quotesEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.quotes === true;
+
+/** settlement: Kế toán & quyết toán tour (F1–F3). Mặc định TẮT — bật khi team sẵn sàng (docs/SETTLEMENT.md). */
+export const settlementEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.settlement === true;

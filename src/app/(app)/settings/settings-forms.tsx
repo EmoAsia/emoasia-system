@@ -73,6 +73,15 @@ export function SettingsForm({ s }: { s: Settings }) {
               </span>
             </span>
           </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureSettlement" className="mt-1" defaultChecked={s.features?.settlement === true} />
+            <span>
+              <b>Kế toán & quyết toán tour</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: quỹ tiền, phí thu tiền, guide thu hộ / tạm ứng, quyết toán (gửi · duyệt · khoá), khoá sổ tháng, sổ quỹ, hoá đơn, xuất MISA. Tắt: mọi thứ như cũ, không khoá gì.
+              </span>
+            </span>
+          </label>
           <Field label="Tỉ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
           <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" hint="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />
