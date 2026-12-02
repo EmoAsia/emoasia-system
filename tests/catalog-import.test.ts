@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG_IMPORT_TAG, buildCatalogPlan, detectCatalogFile, looksPersonal, parseGuides, parseHotels, parseTickets, regionOf } from "@/lib/import/catalog";
+import { CATALOG_IMPORT_TAG, buildCatalogPlan, looksPersonal, parseGuides, parseHotels, parseTickets, regionOf } from "@/lib/import/catalog";
 
 // Dữ liệu GIẢ, cùng bố cục với file "Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide"
 const HOTELS = [
@@ -135,15 +135,5 @@ describe("import NCC — kế hoạch nhập lại", () => {
     expect(plan.tickets.insert).toHaveLength(4);
     expect(plan.guides.update.map((x) => x.id)).toEqual(["g1"]);
     expect(plan.guides.keepManual.map((x) => x.name)).toEqual(["Ms. C"]);
-  });
-});
-
-describe("import NCC — nhận diện file", () => {
-  it("theo dòng tiêu đề", () => {
-    expect(detectCatalogFile(HOTELS)).toBe("hotels");
-    expect(detectCatalogFile(TICKETS)).toBe("tickets");
-    expect(detectCatalogFile(GUIDES)).toBe("guides");
-    expect(detectCatalogFile([["Nhóm", "Mã nhóm", "Miền", "Dịch vụ", "Lựa chọn", "Loại xe", "KM", "Đơn giá/km", "Giá (VND)"]])).toBe("priceList");
-    expect(detectCatalogFile([["a", "b"], ["1", "2"]])).toBeUndefined();
   });
 });

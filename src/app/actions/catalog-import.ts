@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/data/repo";
-import { CATALOG_FILE_LABEL, buildCatalogPlan, detectCatalogFile, type CatalogFileKind, type CatalogIssue } from "@/lib/import/catalog";
+import { buildCatalogPlan, type CatalogIssue } from "@/lib/import/catalog";
 import { existingCatalog, existingProducts, writeCatalogImport, writePriceList, type CatalogImportResult, type PriceListResult } from "@/lib/import/catalog-write";
 import { buildPriceListPlan, type PriceListPlan } from "@/lib/import/price-list";
 import { parseCsv } from "@/lib/import/parse";
@@ -17,7 +17,6 @@ interface Sample { name: string; detail?: string }
 export interface CatalogPreview {
   ok: true;
   files: Record<(typeof KEYS)[number] | typeof PRICE_KEY, boolean>;
-  detected: { file: string; label: string }[];
   priceList?: { insert: number; update: number; deactivate: number; byCategory: Record<string, number>; byRegion: Record<string, number>; issues: { level: string; line: number; message: string }[]; samples: Sample[] };
   counts: {
     suppliers: { insert: number; update: number; keepManual: number; deactivate: number; byCategory: Record<string, number> };
@@ -34,24 +33,21 @@ async function plan(form: FormData) {
   if (!canManageCatalog(me)) throw new Error("Chỉ Quản trị / Sales Manager được import danh mục");
   const input: { hotels?: string[][]; tickets?: string[][]; guides?: string[][] } = {};
   let priceText: string | undefined;
-  const detected: { file: string; kind: CatalogFileKind }[] = [];
-  // 1 ô chọn nhiều file: tự nhận diện từng file theo dòng tiêu đề
-  for (const f of form.getAll("files")) {
-    if (!(f && typeof f === "object" && "text" in f) || f.size === 0) continue;
-    if (f.size > 5_000_000) throw new Error(`File "${f.name}" quá lớn`);
-    const text = await f.text();
-    const rows = parseCsv(text);
-    const kind = detectCatalogFile(rows);
-    if (!kind) throw new Error(`Không nhận ra file "${f.name}" — cần CSV tab KHÁCH SẠN, VÉ THẮNG CẢNH, GUIDE hoặc bảng giá chuẩn`);
-    const dup = detected.find((x) => x.kind === kind);
-    if (dup) throw new Error(`"${f.name}" và "${dup.file}" cùng là ${CATALOG_FILE_LABEL[kind]} — chỉ chọn 1 file mỗi loại`);
-    detected.push({ file: f.name, kind });
-    if (kind === "priceList") priceText = text;
-    else input[kind] = rows;
+  const pf = form.get(PRICE_KEY);
+  if (pf && typeof pf === "object" && "text" in pf && pf.size > 0) {
+    if (pf.size > 5_000_000) throw new Error("File quá lớn");
+    priceText = await pf.text();
+  }
+  for (const k of KEYS) {
+    const f = form.get(k);
+    if (f && typeof f === "object" && "text" in f && f.size > 0) {
+      if (f.size > 5_000_000) throw new Error("File quá lớn");
+      input[k] = parseCsv(await f.text());
+    }
   }
   if (!input.hotels && !input.tickets && !input.guides && !priceText) throw new Error("Chọn ít nhất 1 file CSV");
   const pl: PriceListPlan | undefined = priceText ? buildPriceListPlan(priceText, await existingProducts()) : undefined;
-  return { me, input, p: buildCatalogPlan(input, await existingCatalog()), pl, detected };
+  return { me, input, p: buildCatalogPlan(input, await existingCatalog()), pl };
 }
 
 const tally = (xs: (string | undefined)[]) => xs.reduce<Record<string, number>>((m, x) => ({ ...m, [x ?? "—"]: (m[x ?? "—"] ?? 0) + 1 }), {});
@@ -59,14 +55,13 @@ const tally = (xs: (string | undefined)[]) => xs.reduce<Record<string, number>>(
 /** Chạy thử: đọc + lập kế hoạch, KHÔNG ghi gì */
 export async function previewCatalogImport(form: FormData): Promise<CatalogPreview | Fail> {
   try {
-    const { input, p, pl, detected } = await plan(form);
+    const { input, p, pl } = await plan(form);
     const allSup = [...p.suppliers.insert, ...p.suppliers.update];
     const allTk = [...p.tickets.insert, ...p.tickets.update];
     const allGd = [...p.guides.insert, ...p.guides.update];
     return {
       ok: true,
       files: { hotels: !!input.hotels, tickets: !!input.tickets, guides: !!input.guides, priceList: !!pl },
-      detected: detected.map((x) => ({ file: x.file, label: CATALOG_FILE_LABEL[x.kind] })),
       priceList: pl && {
         insert: pl.insert.length, update: pl.update.length, deactivate: pl.deactivate.length,
         byCategory: tally([...pl.insert, ...pl.update].map((x) => x.category)),

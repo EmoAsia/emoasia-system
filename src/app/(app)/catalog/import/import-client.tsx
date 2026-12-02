@@ -12,6 +12,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, type ProductCategory, type Region } from "@/lib/domain/catalog";
 
+const FILES = [
+  { name: "hotels", label: "Tab KHÁCH SẠN", hint: "→ nhà cung cấp (khách sạn + tour ghép, nhà hàng, cooking class… ở cuối tab)" },
+  { name: "tickets", label: "Tab VÉ THẮNG CẢNH", hint: "→ sản phẩm vé + giá từng năm (ngày thường / cuối tuần nếu ghi 2 giá)" },
+  { name: "guides", label: "Tab GUIDE", hint: "→ danh bạ guide: tên, SĐT, ngôn ngữ, đánh giá, miền. KHÔNG nhập CCCD / ngày sinh / địa chỉ / STK" },
+  { name: "priceList", label: "Bảng giá chuẩn (bang-gia-chuan.csv)", hint: "→ sản phẩm + giá (xe theo loại xe, tour ghép, HDV, bữa ăn, vé…), hiệu lực 21/09/2026 – 31/12/2027" },
+] as const;
 
 type Result = Awaited<ReturnType<typeof runCatalogImport>>;
 
@@ -46,15 +52,17 @@ export function CatalogImportClient() {
         <CardHeader>
           <CardTitle>1. Tải CSV từ file &quot;Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide&quot;</CardTitle>
           <CardDescription>
-            Mở file → chọn đúng tab → <b>File › Download › Comma Separated Values (.csv)</b>. Bảng giá chuẩn dùng file <b>bang-gia-chuan.csv</b> (chuyển từ công thức file Bảng tính giá). File chỉ được đọc trên server khi bấm nút, không lưu lại.
+            Mở file → chọn đúng tab → <b>File › Download › Comma Separated Values (.csv)</b>. Chọn 1–3 tab. File chỉ được đọc trên server khi bấm nút, không lưu lại.
             Nhập lại nhiều lần được: dòng do import tạo được cập nhật, dòng nhập tay giữ nguyên, dòng import không còn trong file chuyển sang &quot;ngưng dùng&quot;.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form ref={form} className="grid gap-4" onSubmit={(e) => e.preventDefault()}>
-            <Field label="Chọn 1–4 file CSV cùng lúc" htmlFor="f-files" className="col-span-full" hint="Tab KHÁCH SẠN · Tab VÉ THẮNG CẢNH · Tab GUIDE · Bảng giá chuẩn (bang-gia-chuan.csv) — app tự nhận ra file nào là loại nào">
-              <Input id="f-files" name="files" type="file" multiple accept=".csv,text/csv" onChange={() => setPreview(null)} />
-            </Field>
+          <form ref={form} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={(e) => e.preventDefault()}>
+            {FILES.map((f) => (
+              <Field key={f.name} label={f.label} htmlFor={`f-${f.name}`} hint={f.hint}>
+                <Input id={`f-${f.name}`} name={f.name} type="file" accept=".csv,text/csv" onChange={() => setPreview(null)} />
+              </Field>
+            ))}
             <div className="col-span-full">
               <Button type="button" variant="outline" disabled={pending} onClick={() => run("preview")}>
                 <FileSpreadsheet /> {pending && !preview ? "Đang đọc…" : "Chạy thử (không ghi gì)"}
@@ -91,7 +99,6 @@ export function CatalogImportClient() {
 
       {preview && c && (
         <>
-          <p className="text-sm text-muted-foreground">Đã nhận: {preview.detected.map((x) => `${x.file} → ${x.label}`).join(" · ")}</p>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Nhà cung cấp" value={c.suppliers.insert + c.suppliers.update} hint={`thêm ${c.suppliers.insert} · cập nhật ${c.suppliers.update} · giữ ${c.suppliers.keepManual} nhập tay · ngưng ${c.suppliers.deactivate}`} />
             <StatCard label="Vé thắng cảnh" value={c.tickets.insert + c.tickets.update} hint={`${c.tickets.prices} giá · ${c.tickets.noPrice} chưa có giá · ngưng ${c.tickets.deactivate}`} />
