@@ -5,7 +5,10 @@ import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { sellingPrice } from "@/lib/domain/finance";
-import { can, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import { can, canLinkTrips, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import Link from "next/link";
+import { Link2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
@@ -67,7 +70,11 @@ export default async function RequestsPage() {
       <PageHeader
         title="Requests"
         actions={
-          can(user, "request.create") ? (
+          <>
+          {canLinkTrips(user) && (
+            <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> Nối booking</Link></Button>
+          )}
+          {can(user, "request.create") ? (
             <NewRequestDialog
               canAssign={can(user, "request.assign")}
               sales={d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
@@ -75,7 +82,8 @@ export default async function RequestsPage() {
               sources={d.settings.requestSources}
               today={today}
             />
-          ) : null
+          ) : null}
+          </>
         }
       />
       <PageBody>

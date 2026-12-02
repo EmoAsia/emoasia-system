@@ -156,3 +156,8 @@ export function canEditQuotes(user: User, r: Lead): boolean {
 export function canViewQuotes(user: User, r: Lead, b?: Booking): boolean {
   return user.role !== "MARKETING" && canSeeTrip(user, r, b);
 }
+
+/** Nối tay request ↔ booking (dữ liệu cũ chưa nối): quản lý bán hàng / quản lý / quản trị */
+export function canLinkTrips(user: User): boolean {
+  return can(user, "request.assign") && can(user, "booking.edit_any");
+}

@@ -13,7 +13,7 @@ import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { suggestSchedule } from "@/lib/domain/schedule";
 import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
-import { can, canEditRequest, canSeeRequest } from "@/lib/rbac";
+import { can, canEditRequest, canLinkTrips, canSeeRequest } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -261,4 +261,24 @@ export async function lookupCustomer(phone: string, email: string): Promise<{ na
   const c = findCustomer(d.customers, { phone, email });
   if (!c) return null;
   return { name: c.name, trips: d.requests.filter((r) => r.customerId === c.id).length };
+}
+
+/** Nối request với booking (cả 2 đang chưa nối): request → WON, tài liệu của request chuyển sang booking */
+export async function linkRequestBooking(requestId: string, bookingId: string): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  if (!canLinkTrips(user)) return { error: "Bạn không có quyền" };
+  const d = await db();
+  const r = d.requests.find((x) => x.id === requestId);
+  const b = d.bookings.find((x) => x.id === bookingId);
+  if (!r || !b) return { error: "Không tìm thấy request / booking" };
+  if (r.bookingId) return { error: "Request đã nối với booking khác" };
+  if (b.requestId) return { error: "Booking đã nối với request khác" };
+  await (await sql()).tx(async (q) => {
+    await updateRow(q, "booking", b.id, { requestId: r.id });
+    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostReason: null, nextFollowUpAt: null });
+    await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
+  });
+  await audit(user.id, "request", r.id, "link_booking", { bookingId: b.id, code: b.code, fromStatus: r.status });
+  touch();
+  return { ok: true };
 }
