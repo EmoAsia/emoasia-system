@@ -90,7 +90,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   });
   await audit(user.id, "request", id, "create", { code, returningCustomer: !!match });
   touch();
-  redirect(`/trips/${id}`);
+  redirect(`/requests/${id}`);
 }
 
 export async function updateRequest(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -250,7 +250,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   });
   await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision });
   touch(requestId);
-  redirect(`/trips/${r.id}`);
+  redirect(`/bookings/${bookingId}`);
 }
 
 /** Tra khách cũ theo SĐT/email (chỉ trả tên + số chuyến, không lộ thông tin khác) */

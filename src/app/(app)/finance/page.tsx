@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { bookingUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
@@ -29,7 +30,7 @@ export default async function FinancePage() {
   const byId = new Map(d.bookings.map((b) => [b.id, b]));
   const href = (bookingId: string) => {
     const b = byId.get(bookingId);
-    return b?.requestId ? `/trips/${b.requestId}` : `/bookings/${bookingId}`;
+    return bookingUrl({ id: bookingId });
   };
 
   // Phải thu

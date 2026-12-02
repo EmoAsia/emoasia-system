@@ -1,5 +1,6 @@
 import { settlementEnabled } from "@/lib/features";
 import { TripBar } from "@/components/trip-bar";
+import { bookingUrl } from "@/lib/trip-nav";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { Receipt } from "lucide-react";
@@ -98,7 +99,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         }
       />
       <PageBody>
-        <TripBar {...await tripBarProps(user, b, "opsSheet")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
+        <TripBar {...await tripBarProps(user, b, "ops")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         {importCost && b.opsStatus !== "COMPLETED" && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
             <b>Chi phí đang là tổng lấy từ sheet</b> ({(importCost.unitPrice * importCost.quantity).toLocaleString("vi-VN")}đ — {IMPORT_COST_DESCRIPTION}), chưa có chi tiết dịch vụ.
@@ -395,7 +396,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
-        <Link href={b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
+        <Link href={bookingUrl(b)} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
       </PageBody>
     </>
   );

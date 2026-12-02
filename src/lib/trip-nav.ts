@@ -1,13 +1,31 @@
 /**
- * Thanh điều hướng chung của 1 chuyến đi (request + booking): các tab trên trang Chuyến đi
- * và các trang con của booking (Invoice, Phiếu điều tour, Rooming, Quyết toán). Hàm thuần, có test.
+ * Địa chỉ + thanh điều hướng của 1 chuyến đi, theo giai đoạn:
+ * - chưa chốt (lead): /requests/<id request>[/quotes|/docs]
+ * - đã có booking:    /bookings/<id booking>[/quotes|/payments|/invoices|/ops|/rooming|/settlement|/docs]
+ * Booking cũ không có request: Thanh toán / Tài liệu là đoạn trong trang booking (#payments, #docs).
+ * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
-export type TripNavKey = "overview" | "quotes" | "payments" | "ops" | "docs" | "invoices" | "opsSheet" | "rooming" | "settlement";
+export type TripSection = "quotes" | "payments" | "invoices" | "ops" | "rooming" | "settlement" | "docs";
+export type TripNavKey = "overview" | TripSection;
 
 export interface TripNavItem {
   key: TripNavKey;
   label: string;
   href: string;
+}
+
+/** Địa chỉ booking (mục tuỳ chọn) */
+export const bookingUrl = (b: { id: string }, section?: TripSection) => `/bookings/${b.id}${section ? `/${section}` : ""}`;
+
+/** Địa chỉ của 1 request: đã chốt → sang booking, chưa chốt → trang request */
+export const requestUrl = (r: { id: string; bookingId?: string | null }, section?: TripSection) =>
+  r.bookingId ? bookingUrl({ id: r.bookingId }, section) : `/requests/${r.id}${section === "quotes" || section === "docs" ? `/${section}` : ""}`;
+
+/** Mục cũ (?tab=…) → mục mới */
+export function sectionFromTab(tab?: string | null): TripSection | undefined {
+  if (tab === "quotes" || tab === "payments" || tab === "docs") return tab;
+  if (tab === "ops") return "ops";
+  return undefined;
 }
 
 export interface TripNavInput {
@@ -23,22 +41,22 @@ export interface TripNavInput {
 }
 
 export function tripNavItems(i: TripNavInput): TripNavItem[] {
-  const out: TripNavItem[] = [];
-  // Có request → các tab nằm trên trang Chuyến đi; booking cũ không có request → trang booking riêng (mục là đoạn trong trang)
-  const tab = (t: string) => (i.requestId ? `/trips/${i.requestId}${t === "overview" ? "" : `?tab=${t}`}` : `/bookings/${i.bookingId}${t === "overview" ? "" : `#${t}`}`);
-  if (!i.requestId && !i.bookingId) return out;
-  out.push({ key: "overview", label: "Tổng quan", href: tab("overview") });
-  if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: `Báo giá${i.quotesCount ? ` (${i.quotesCount})` : ""}`, href: tab("quotes") });
+  if (!i.requestId && !i.bookingId) return [];
+  const base = i.bookingId ? `/bookings/${i.bookingId}` : `/requests/${i.requestId}`;
+  // Booking cũ không có request: Thanh toán / Tài liệu nằm trong trang booking
+  const inPage = !!i.bookingId && !i.requestId;
+  const sec = (s: TripSection) => (inPage && (s === "payments" || s === "docs") ? `${base}#${s}` : `${base}/${s}`);
+  const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: base }];
+  if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: `Báo giá${i.quotesCount ? ` (${i.quotesCount})` : ""}`, href: sec("quotes") });
   if (i.bookingId) {
-    out.push({ key: "payments", label: "Thanh toán", href: tab("payments") });
-    out.push({ key: "invoices", label: "Invoice", href: `/bookings/${i.bookingId}/invoices` });
-    if (i.requestId) out.push({ key: "ops", label: "Điều hành", href: tab("ops") });
+    out.push({ key: "payments", label: "Thanh toán", href: sec("payments") });
+    out.push({ key: "invoices", label: "Invoice", href: sec("invoices") });
     if (i.sentToOps) {
-      out.push({ key: "opsSheet", label: "Phiếu điều tour", href: `/bookings/${i.bookingId}/ops` });
-      out.push({ key: "rooming", label: "Rooming", href: `/bookings/${i.bookingId}/rooming` });
-      if (i.canSettle) out.push({ key: "settlement", label: "Quyết toán", href: `/bookings/${i.bookingId}/settlement` });
+      out.push({ key: "ops", label: "Phiếu điều tour", href: sec("ops") });
+      out.push({ key: "rooming", label: "Rooming", href: sec("rooming") });
+      if (i.canSettle) out.push({ key: "settlement", label: "Quyết toán", href: sec("settlement") });
     }
   }
-  out.push({ key: "docs", label: `Tài liệu${i.docsCount ? ` (${i.docsCount})` : ""}`, href: tab("docs") });
+  out.push({ key: "docs", label: `Tài liệu${i.docsCount ? ` (${i.docsCount})` : ""}`, href: sec("docs") });
   return out;
 }
