@@ -17,18 +17,20 @@ export type Permission =
   | "dashboard.company"
   | "dashboard.sales_team"
   | "catalog.manage"
-  | "settings.manage";
+  | "settings.manage"
+  /** Quỹ, duyệt quyết toán, khoá sổ, hoá đơn, xuất MISA (F1–F3) */
+  | "finance.manage";
 
 const MATRIX: Record<Role, Permission[]> = {
   ADMIN: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
-    "settings.manage", "catalog.manage",
+    "settings.manage", "catalog.manage", "finance.manage",
   ],
   MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
-    "settings.manage",
+    "settings.manage", "finance.manage",
   ],
   SALES_MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
@@ -37,6 +39,8 @@ const MATRIX: Record<Role, Permission[]> = {
   SALES: ["request.create", "booking.view", "ops.view"],
   OPERATOR: ["booking.view_all", "booking.view", "ops.view", "ops.edit"],
   MARKETING: ["request.view_all", "request.create", "request.assign"],
+  /** Kế toán: xem toàn bộ booking & tài chính, ghi thu/chi, duyệt quyết toán; không sửa phần bán / điều hành */
+  ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
 };
 
 export function can(user: User | null | undefined, p: Permission): boolean {
@@ -91,7 +95,17 @@ export function canEditTravellers(user: User, b: Booking): boolean {
 }
 
 export function canRecordPayment(user: User, b: Booking): boolean {
-  return can(user, "booking.edit_any") || (user.role === "SALES" && b.salesId === user.id);
+  return can(user, "booking.edit_any") || can(user, "finance.manage") || (user.role === "SALES" && b.salesId === user.id);
+}
+
+/** Quỹ, duyệt / mở lại quyết toán, khoá sổ, hoá đơn, xuất MISA */
+export function canManageFinance(user: User): boolean {
+  return can(user, "finance.manage");
+}
+
+/** Điều hành lập quyết toán (sổ guide, chi phí thực tế) và gửi duyệt */
+export function canPrepareSettlement(user: User): boolean {
+  return can(user, "ops.edit") || can(user, "finance.manage");
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */

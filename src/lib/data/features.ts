@@ -8,3 +8,10 @@ export const QUOTES_DISABLED = "Báo giá trong app đang tắt (Cài đặt ›
 export async function quotesOn(): Promise<boolean> {
   return quotesEnabled((await db()).settings);
 }
+
+export const SETTLEMENT_DISABLED = "Kế toán & quyết toán đang tắt (Cài đặt › Thông số)";
+
+export async function settlementOn(): Promise<boolean> {
+  const { settlementEnabled } = await import("../features");
+  return settlementEnabled((await db()).settings);
+}

@@ -8,7 +8,8 @@ import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { can, canManageTemplates, canViewCatalog, canViewRequests } from "@/lib/rbac";
+import { can, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests } from "@/lib/rbac";
+import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 
 async function navFor(user: User): Promise<NavGroup[]> {
@@ -46,6 +47,19 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
   if (can(user, "settings.manage")) mgmt.items.push({ href: "/settings", label: "Cài đặt", icon: "settings" });
 
+  // Kế toán (F1–F3, bật bằng features.settlement)
+  const acc: NavGroup = { label: "Kế toán", items: [] };
+  const d0 = await db();
+  if (settlementEnabled(d0.settings) && can(user, "finance.view_all")) {
+    const waiting = d0.bookings.filter((b) => b.settlementStatus === "SUBMITTED").length;
+    acc.items.push({ href: "/finance/settlements", label: "Quyết toán tour", icon: "receipt", badge: canManageFinance(user) ? waiting : 0 });
+    acc.items.push({ href: "/finance/report", label: "Báo cáo tháng & khoá sổ", icon: "report" });
+    acc.items.push({ href: "/finance/cashbook", label: "Sổ quỹ", icon: "cashbook" });
+    acc.items.push({ href: "/finance/suppliers", label: "Công nợ NCC", icon: "scale" });
+    acc.items.push({ href: "/finance/invoices", label: "Hoá đơn & MISA", icon: "invoice" });
+    if (canManageFinance(user)) acc.items.push({ href: "/finance/accounts", label: "Quỹ & tài khoản", icon: "bank" });
+  }
+
   // Nhân sự (module HR độc lập)
   const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "idcard" }] };
   if (isLeaveApprover(user)) {
@@ -69,7 +83,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
       { href: "/overview", label: "Tổng quan", icon: "dashboard" },
     ],
   };
-  return [home, sales, ops, mgmt, hr].filter(
+  return [home, sales, ops, mgmt, acc, hr].filter(
     (g) => g.items.length > 0,
   );
 }

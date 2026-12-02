@@ -1,3 +1,5 @@
+import { settlementEnabled } from "@/lib/features";
+import { Receipt } from "lucide-react";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import {
@@ -29,6 +31,8 @@ const ICON: Record<TaskKind, LucideIcon> = {
   checklist: ListChecks,
   cutoff: CalendarClock,
   import_cost: FileSpreadsheet,
+  settle: Receipt,
+  settle_review: Receipt,
   new_lead: Inbox,
   follow_up: PhoneCall,
   payment: CircleDollarSign,
@@ -57,6 +61,7 @@ export default async function TodayPage() {
     quotes: quotesEnabled(d.settings) ? d.quotes : [],
     services: d.services,
     travellers: d.travellers,
+    settlement: settlementEnabled(d.settings),
   });
   const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });
   const users = new Map(d.users.map((u) => [u.id, u]));

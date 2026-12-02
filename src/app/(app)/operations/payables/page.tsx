@@ -5,7 +5,8 @@ import { db } from "@/lib/data/repo";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/ops-docs";
 import { moneyShort } from "@/lib/format";
-import { can, canEditOps } from "@/lib/rbac";
+import { can, canEditOps, canManageFinance } from "@/lib/rbac";
+import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
 
@@ -45,7 +46,7 @@ export default async function PayablesPage() {
           <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} hint="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
         <p className="text-sm text-muted-foreground">Hạn = hạn cọc NCC nếu có, không thì ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</p>
-        <PayablesBoard groups={groups} today={today} canPay={canEditOps(user)} />
+        <PayablesBoard groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} accounts={settlementEnabled(d.settings) ? d.finAccounts.filter((a) => a.active && a.kind !== "PERSONAL").map((a) => ({ id: a.id, name: a.name })) : undefined} />
       </PageBody>
     </>
   );

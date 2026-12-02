@@ -1,4 +1,7 @@
-import { quotesEnabled } from "@/lib/features";
+import { quotesEnabled, settlementEnabled } from "@/lib/features";
+import { paymentFinanceOptions } from "@/lib/data/finance-view";
+import { SETTLEMENT_STATUS_LABEL } from "@/lib/domain/labels";
+import { Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -93,6 +96,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
   const editReq = canEditRequest(user, r);
   const quotes = d.quotes.filter((x) => x.requestId === r.id);
   const quotesOn = quotesEnabled(d.settings);
+  const settleOn = settlementEnabled(d.settings);
+  const payFin = b ? paymentFinanceOptions(d, b.id) : undefined;
+  const payLocked = !!b && settleOn && (b.settlementStatus === "APPROVED" || b.settlementStatus === "SUBMITTED");
   const showQuotes = quotesOn && canViewQuotes(user, r, b);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   const sentQuotes = quotes.filter((x) => x.status === "SENT").sort((a, c) => c.revision - a.revision);
@@ -156,6 +162,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
             {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
             {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} />}
+            {b && settleOn && b.opsStatus !== "NOT_SENT" && (showProfit || can(user, "ops.edit")) && (
+              <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
+            )}
           </>
         }
       />
@@ -167,6 +176,9 @@ export default async function TripPage({ params, searchParams }: { params: Promi
             <span className="font-mono text-sm font-medium">{code}</span>
             {b ? <BookingStatusBadge s={b.status} /> : <RequestStatusBadge s={r.status} />}
             {b && <OpsStatusBadge s={b.opsStatus} />}
+            {b && settleOn && b.settlementStatus && b.settlementStatus !== "OPEN" && (
+              <ToneBadge t={b.settlementStatus === "APPROVED" ? "green" : "amber"}>{SETTLEMENT_STATUS_LABEL[b.settlementStatus]}</ToneBadge>
+            )}
             {!closedLead && <FollowUpAlert date={r.nextFollowUpAt} today={today} />}
             {b && b.opsStatus !== "NOT_SENT" && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> code & giá đã khoá</span>}
             {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
@@ -196,7 +208,7 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                 )}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
-                {step.kind === "payment" && b && payOk && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} />}
+                {step.kind === "payment" && b && payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}
               </div>
             </CardContent>
@@ -323,7 +335,10 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                   <CardHeader>
                     <CardTitle>Tiền khách đã trả</CardTitle>
                     <CardDescription>Đã thu {money(view.finance.paid)} · còn phải thu {money(view.finance.receivable)}{!view.finance.ended && <> · còn giữ của khách {money(view.finance.holding)}</>}</CardDescription>
-                    {payOk && <CardAction><AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} /></CardAction>}
+                    <CardAction className="flex gap-2">
+                      <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/invoices`}><FileText /> Invoice{d.customerInvoices.some((x) => x.bookingId === b.id) ? ` (${d.customerInvoices.filter((x) => x.bookingId === b.id).length})` : ""}</Link></Button>
+                      {payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
+                    </CardAction>
                   </CardHeader>
                   <CardContent>
                     {payments.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}

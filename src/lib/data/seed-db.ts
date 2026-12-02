@@ -53,15 +53,20 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.resource");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
+    for (const t of ["fin_entry", "fin_statement", "fin_period"]) await q(`DELETE FROM app.${t}`);
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
+    await q("UPDATE app.payment SET account_id = NULL");
+    await q("UPDATE app.supplier_payment SET account_id = NULL");
+    await q("DELETE FROM app.fin_account");
+    await insertMany(q, "fin_account", seed.finAccounts.map(remap));
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "customer", seed.customers.map(remap));
     await insertMany(q, "supplier", seed.suppliers.map(remap));
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), acceptedQuoteId: undefined })));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), acceptedQuoteId: undefined, settlementStatus: b.settlementStatus ?? "OPEN", settlementLegacy: b.settlementLegacy ?? false, settlementSnapshot: b.settlementSnapshot ? JSON.stringify(b.settlementSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
@@ -80,11 +85,19 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
              SELECT qt.id, b.kind, b.title, b.body_en, b.sort FROM app.quote qt CROSS JOIN app.content_block b WHERE b.is_default AND b.active`);
     await insertMany(q, "follow_up", seed.followUps.map(remap));
     await insertMany(q, "document_link", seed.documents.map(remap));
-    await insertMany(q, "payment", seed.payments.map(remap));
+    await insertMany(q, "payment", seed.payments.map((p) => ({ ...remap(p), fee: p.fee ?? 0 })));
     await insertMany(q, "traveller", seed.travellers.map(remap));
     await insertMany(q, "ops_service", seed.services.map(remap));
     await insertMany(q, "supplier_payment", seed.supplierPayments.map(remap));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
+    // Kế toán (F1–F3)
+    await insertMany(q, "booking_budget", seed.budgets.map((x) => ({ ...remap(x), lines: JSON.stringify(x.lines) })));
+    await insertMany(q, "booking_adjustment", seed.adjustments.map(remap));
+    await insertMany(q, "guide_ledger", seed.guideLedger.map(remap));
+    await insertMany(q, "sales_invoice", seed.salesInvoices.map(remap));
+    await insertMany(q, "fin_entry", seed.finEntries.map(remap));
+    await insertMany(q, "fin_period", seed.finPeriods.map(remap));
+    await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({ ...remap(x), lines: JSON.stringify(x.lines) })));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
