@@ -5,7 +5,7 @@ import { passwordPolicyError, hashPassword, verifyPassword } from "@/lib/auth/pa
 import { createSession, destroySession, revokeUserSessions } from "@/lib/auth/session";
 import { audit, getUser } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
-import { requireUser } from "@/lib/session";
+import { forbidWhileImpersonating, impersonation, requireUser } from "@/lib/session";
 
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
@@ -69,6 +69,11 @@ export async function signInWithPassword(_: LoginState, form: FormData): Promise
 }
 
 export async function signOut() {
+  // Đang đăng nhập thay: "Đăng xuất" = thoát về tài khoản quản trị
+  if (await impersonation()) {
+    const { stopImpersonation } = await import("./impersonate");
+    return stopImpersonation();
+  }
   await destroySession();
   redirect("/login");
 }
@@ -77,6 +82,8 @@ export type ChangePasswordState = { error?: string; fieldErrors?: Record<string,
 
 export async function changePassword(_: ChangePasswordState, form: FormData): Promise<ChangePasswordState> {
   const me = await requireUser({ allowMustChange: true });
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
   const current = String(form.get("current") ?? "");
   const next = String(form.get("next") ?? "");
   const confirm = String(form.get("confirm") ?? "");

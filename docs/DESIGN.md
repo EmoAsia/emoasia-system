@@ -90,6 +90,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 - Admin chọn cho từng user cách đăng nhập được phép (Google / mật khẩu / cả hai).
 - Chỉ email có trong bảng `app_user` và đang *active* mới vào được; email lạ bị từ chối dù cùng domain.
 - Nghỉ việc: bỏ tick *active* → mọi phiên đăng nhập của người đó hết hiệu lực ngay (kiểm tra mỗi request).
+- **Đăng nhập thay (12/2026):** Quản trị bấm "Đăng nhập thay" ở Cài đặt › Người dùng để vào app với đúng quyền của người dùng, không cần mật khẩu (kể cả tài khoản chỉ dùng Google). Không áp dụng cho Quản trị khác; phiên hết hạn sau 1 giờ (`app.session.impersonator_id`, phiên gốc của quản trị giữ trong cookie riêng); luôn có thanh cảnh báo + nút Thoát; không đổi được mật khẩu / người dùng / cài đặt trong lúc đăng nhập thay. Người dùng không nhận thông báo; audit_log ghi bắt đầu / kết thúc / từng server action (kèm id quản trị), các bản ghi audit khác thêm `impersonatedBy`; Cài đặt có bảng "Nhật ký đăng nhập thay".
 - Tài khoản theo vị trí (sales5@ bàn giao người kế tiếp) vẫn dùng được; khuyến nghị cấp theo người để lịch sử ghi đúng người.
 - Ghi log đăng nhập (thời điểm, cách đăng nhập, IP) vào `audit_log`.
 - Phân quyền kiểm tra ở **server** cho mọi truy vấn; Supabase bật RLS "deny all" cho client làm lớp bảo vệ thứ hai.
