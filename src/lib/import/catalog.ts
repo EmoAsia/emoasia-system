@@ -380,3 +380,24 @@ export function buildCatalogPlan(
   }
   return plan;
 }
+
+// ---------------- Nhận diện file ----------------
+
+export type CatalogFileKind = "hotels" | "tickets" | "guides" | "priceList";
+
+export const CATALOG_FILE_LABEL: Record<CatalogFileKind, string> = {
+  hotels: "Tab KHÁCH SẠN",
+  tickets: "Tab VÉ THẮNG CẢNH",
+  guides: "Tab GUIDE",
+  priceList: "Bảng giá chuẩn",
+};
+
+/** Nhận diện file CSV theo dòng tiêu đề (để chọn nhiều file một lần, không cần biết file nào là tab nào) */
+export function detectCatalogFile(rows: string[][]): CatalogFileKind | undefined {
+  const head = rows.slice(0, 6).flat().map((c) => plain(c ?? ""));
+  if (head.includes("ma nhom") && head.some((c) => c.startsWith("gia vnd"))) return "priceList";
+  if (head.includes("sight seeing point")) return "tickets";
+  if (head.some((c) => c.startsWith("ten ks"))) return "hotels";
+  if (head.includes("ten") && head.includes("sdt")) return "guides";
+  return undefined;
+}
