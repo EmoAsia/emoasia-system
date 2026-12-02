@@ -12,6 +12,7 @@ import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
 import type { Assignment, Resource } from "../domain/resources";
+import type { CustomerInvoice } from "../domain/invoice";
 import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
@@ -40,7 +41,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -81,10 +82,12 @@ export const db = cache(async (): Promise<DB> => {
       s.query(`SELECT id, month, locked_by_id, note, to_char(locked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS locked_at FROM app.fin_period ORDER BY month`).then((r) => r.map((x) => fromRow<FinPeriod>(x))),
       all<FinEntry>("fin_entry", "ORDER BY date, created_at"),
       all<FinStatement>("fin_statement", "ORDER BY date"),
+      s.query(`SELECT *, ${["sent_at", "first_viewed_at", "last_viewed_at", "created_at", "updated_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
+               FROM app.customer_invoice ORDER BY app.customer_invoice.created_at`).then((r) => r.map((x) => fromRow<CustomerInvoice>(x))),
     ]);
   return {
     users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
-    finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements,
+    finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });

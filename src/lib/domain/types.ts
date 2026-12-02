@@ -343,6 +343,13 @@ export interface Settings {
   companyWhatsapp?: string;
   companyEmail?: string;
   companyWebsite?: string;
+  /** Thông tin công ty trên invoice gửi khách */
+  companyName?: string;
+  companyAddress?: string;
+  companyBranch?: string;
+  companyPhone?: string;
+  /** Hướng dẫn thanh toán in cuối invoice (tài khoản ngân hàng, link OnePay / Wise…) */
+  invoicePaymentInfo?: string;
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt trong Cài đặt (không cần deploy) */

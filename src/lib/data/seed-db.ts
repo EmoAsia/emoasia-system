@@ -97,6 +97,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "sales_invoice", seed.salesInvoices.map(remap));
     await insertMany(q, "fin_entry", seed.finEntries.map(remap));
     await insertMany(q, "fin_period", seed.finPeriods.map(remap));
+    await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({ ...remap(x), lines: JSON.stringify(x.lines) })));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);

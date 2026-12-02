@@ -22,6 +22,7 @@ import type {
   SupplierPayment, Traveller, User,
 } from "../domain/types";
 
+import { defaultInvoiceLines, invoiceNumber, type CustomerInvoice } from "../domain/invoice";
 import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 
 export interface DB {
@@ -61,6 +62,8 @@ export interface DB {
   finPeriods: FinPeriod[];
   finEntries: FinEntry[];
   finStatements: FinStatement[];
+  /** Invoice thanh toán gửi khách */
+  customerInvoices: CustomerInvoice[];
   settings: Settings;
   /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
   seedNotifications?: SeedNotification[];
@@ -105,6 +108,13 @@ const SETTINGS: Settings = {
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
   features: { quotes: true, settlement: true },
+  companyName: "EMOASIA TRAVEL",
+  companyAddress: "31 Khuc Hao, Danang, Vietnam",
+  companyBranch: "63 Co Linh, Thach Ban, Hanoi, Vietnam",
+  companyPhone: "(+84) 089 621 2988",
+  companyEmail: "sales@emoasiatravel.com",
+  companyWebsite: "www.emoasiatravel.com",
+  invoicePaymentInfo: "Bank transfer: [Demo bank account — replace in Settings]\nOnline card payment (OnePay) / Wise: link sent by your sales consultant\nPlease include the booking code in the transfer note.",
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
 };
 
@@ -139,7 +149,7 @@ export function createSeed(today = todayISO()): DB {
     users: USERS.map((u) => ({ ...u })),
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
-    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [],
+    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],
     kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS },
   };
 
@@ -404,6 +414,16 @@ export function createSeed(today = todayISO()): DB {
   db.seedNotifications = seedShowcase(db, id, today);
   // Kế toán & quyết toán (F1–F3)
   seedFinance(db, id, today);
+  // Invoice gửi khách (demo): booking sắp đi đã có cọc
+  const invB = db.bookings.find((b) => b.status === "RECEIVED" && b.startDate > today && b.airfare > 0) ?? db.bookings.find((b) => b.status === "RECEIVED" && b.startDate > today);
+  if (invB) {
+    db.customerInvoices.push({
+      id: id("inv"), bookingId: invB.id, invoiceNo: invoiceNumber(invB.code, 1), issuedDate: addDays(today, -10), currency: "USD", fxRate: SETTINGS.usdRate,
+      lines: defaultInvoiceLines(invB, SETTINGS.usdRate), depositLandPct: 20, depositOtherPct: 100, showReceived: false,
+      notes: "Prices include all services as per the confirmed program.", status: "SENT", token: "DemoInvoiceLinkAbcdef234", sentAt: `${addDays(today, -10)}T03:00:00.000Z`,
+      viewCount: 2, createdById: invB.salesId,
+    });
+  }
 
   // ---------- Lịch thanh toán dự kiến ----------
   for (const b of db.bookings.filter((x) => x.status !== "CANCELLED")) {

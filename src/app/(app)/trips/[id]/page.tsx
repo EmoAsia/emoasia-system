@@ -335,7 +335,10 @@ export default async function TripPage({ params, searchParams }: { params: Promi
                   <CardHeader>
                     <CardTitle>Tiền khách đã trả</CardTitle>
                     <CardDescription>Đã thu {money(view.finance.paid)} · còn phải thu {money(view.finance.receivable)}{!view.finance.ended && <> · còn giữ của khách {money(view.finance.holding)}</>}</CardDescription>
-                    {payOk && !payLocked && <CardAction><AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} /></CardAction>}
+                    <CardAction className="flex gap-2">
+                      <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/invoices`}><FileText /> Invoice{d.customerInvoices.some((x) => x.bookingId === b.id) ? ` (${d.customerInvoices.filter((x) => x.bookingId === b.id).length})` : ""}</Link></Button>
+                      {payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
+                    </CardAction>
                   </CardHeader>
                   <CardContent>
                     {payments.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}

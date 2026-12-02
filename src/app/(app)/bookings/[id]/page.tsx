@@ -1,6 +1,6 @@
 import { settlementEnabled } from "@/lib/features";
 import { paymentFinanceOptions } from "@/lib/data/finance-view";
-import { Receipt } from "lucide-react";
+import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
@@ -59,6 +59,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>
               </Button>
             )}
+            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/invoices`}><FileText /> Invoice</Link></Button>
             {settleOn && b.opsStatus !== "NOT_SENT" && (
               <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
