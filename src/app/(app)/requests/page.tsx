@@ -4,7 +4,8 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
-import { can, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import { sellingPrice } from "@/lib/domain/finance";
+import { can, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
 import { RequestsTable, type RequestRow } from "./requests-table";
@@ -50,6 +51,11 @@ export default async function RequestsPage() {
       quoteLabel: qb?.label ?? "",
       quoteTone: qb?.tone ?? "gray",
       quoteId: qb?.quoteId ?? "",
+      converted: b && b.status !== "CANCELLED" ? "YES" : "NO",
+      bookingId: b?.id ?? "",
+      bookingCode: b?.code ?? "",
+      bookingCancelled: b?.status === "CANCELLED",
+      bookingPrice: b && b.status !== "CANCELLED" && canSeeProfit(user, b) ? sellingPrice(b) : null,
     };
     });
 
