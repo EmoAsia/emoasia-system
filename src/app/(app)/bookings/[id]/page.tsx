@@ -2,10 +2,11 @@ import { settlementEnabled } from "@/lib/features";
 import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { TripBar } from "@/components/trip-bar";
+import { TripView } from "../../_trip/trip-view";
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -24,13 +25,15 @@ import { cn } from "@/lib/utils";
 import { AddDocumentForm } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog, BookingStatusDialog, DeletePaymentButton, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 
+export const dynamic = "force-dynamic";
+
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
-  // Booking có request gốc → hiển thị trong trang Chuyến đi
-  if (b.requestId) redirect(`/trips/${b.requestId}`);
+  // Booking có request gốc → trang chuyến đi (request + booking) ngay tại /bookings/<id>
+  if (b.requestId) return <TripView id={b.requestId} section="overview" />;
   const today = todayISO();
   const d = await db();
   const users = await usersMap();

@@ -1,6 +1,8 @@
-import { redirect } from "next/navigation";
+import { requestRoute } from "../../_trip/routes";
 
-/** Request nay là một phần của trang Chuyến đi */
-export default async function RequestRedirect({ params }: { params: Promise<{ id: string }> }) {
-  redirect(`/trips/${(await params).id}`);
+export const dynamic = "force-dynamic";
+
+/** Request chưa chốt (lead). Đã chốt → /bookings/<id> */
+export default async function RequestPage({ params }: { params: Promise<{ id: string }> }) {
+  return requestRoute((await params).id, "overview");
 }

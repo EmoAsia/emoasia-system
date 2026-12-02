@@ -1,5 +1,6 @@
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
+import { requestUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
 import { AlertTriangle, CircleDollarSign, PhoneCall, Users } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -57,7 +58,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     .filter((b) => !b.requestId || !d.requests.some((r) => r.id === b.requestId))
     .map((b) => ({ r: { id: b.id, customerName: b.customerName, receivedAt: b.closedAt, status: "WON", bookingId: b.id, code: b.code } as Lead, b, href: `/bookings/${b.id}` }));
   const trips = [
-    ...d.requests.map((r) => ({ r, b: r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined, href: `/trips/${r.id}` })),
+    ...d.requests.map((r) => ({ r, b: r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined, href: requestUrl(r) })),
     ...orphan,
   ];
   for (const { r, b, href } of trips) {
@@ -87,7 +88,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     cols.get(stage as (typeof TRIP_STAGES)[number])!.push({
       id: r.id,
       // Chuyến đang báo giá: mở thẳng tab Báo giá
-      href: quote && stage !== "WON" ? `${href}?tab=quotes` : href,
+      href: quote && stage !== "WON" ? `${href}/quotes` : href,
       name: b?.customerName ?? r.customerName,
       code: b?.code ?? r.code,
       sales: salesId ? users.get(salesId)?.name : undefined,

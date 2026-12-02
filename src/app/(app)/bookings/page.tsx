@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
+import { bookingUrl } from "@/lib/trip-nav";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking, canSeeProfit } from "@/lib/rbac";
@@ -20,7 +21,7 @@ export default async function BookingsPage() {
       const showProfit = canSeeProfit(user, b);
       return {
         id: b.id,
-        href: b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`,
+        href: bookingUrl(b),
         code: b.code,
         customerName: b.customerName,
         salesId: b.salesId,

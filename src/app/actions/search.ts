@@ -1,6 +1,7 @@
 "use server";
 
 import { db } from "@/lib/data/repo";
+import { bookingUrl, requestUrl } from "@/lib/trip-nav";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { canSeeRequest, canSeeTrip, canViewRequests } from "@/lib/rbac";
@@ -28,7 +29,7 @@ export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: S
     const start = b?.startDate ?? r.travelStart;
     trips.push({
       id: r.id,
-      href: `/trips/${r.id}`,
+      href: requestUrl(r),
       title: b?.customerName ?? r.customerName,
       sub: [b?.code ?? r.code, TRIP_STAGE_LABEL[tripStage(r, b, today)], start && fmtDate(start)].filter(Boolean).join(" · "),
       hay: [r.customerName, r.code, b?.code, r.phone, r.email, b?.phone, b?.email].filter(Boolean).join(" "),
@@ -37,7 +38,7 @@ export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: S
   for (const b of d.bookings) {
     if (b.requestId && d.requests.some((r) => r.id === b.requestId)) continue;
     if (!canSeeTrip(user, undefined, b)) continue;
-    trips.push({ id: b.id, href: `/bookings/${b.id}`, title: b.customerName, sub: `${b.code} · ${fmtDate(b.startDate)}`, hay: [b.customerName, b.code, b.phone, b.email].filter(Boolean).join(" ") });
+    trips.push({ id: b.id, href: bookingUrl(b), title: b.customerName, sub: `${b.code} · ${fmtDate(b.startDate)}`, hay: [b.customerName, b.code, b.phone, b.email].filter(Boolean).join(" ") });
   }
   const customers: SearchItem[] = [];
   if (canViewRequests(user) && user.role !== "MARKETING") {

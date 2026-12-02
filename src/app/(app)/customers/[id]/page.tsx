@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
@@ -59,7 +60,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 <TableBody>
                   {rows.map(({ r, b, stage, price }) => (
                     <TableRow key={r.id}>
-                      <TableCell className="px-6"><Link href={`/trips/${r.id}`} className="font-mono text-[13px] hover:underline">{b?.code ?? r.code ?? "—"}</Link></TableCell>
+                      <TableCell className="px-6"><Link href={requestUrl(r)} className="font-mono text-[13px] hover:underline">{b?.code ?? r.code ?? "—"}</Link></TableCell>
                       <TableCell>{fmtDate(r.receivedAt)}</TableCell>
                       <TableCell>{b ? fmtDate(b.startDate) : r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"}</TableCell>
                       <TableCell>{users.get(r.salesId ?? "")?.name}</TableCell>

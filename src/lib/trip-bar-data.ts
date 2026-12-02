@@ -36,4 +36,4 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
 }
 
 /** Href trang tổng quan của chuyến đi chứa booking */
-export const tripHomeHref = (b: Pick<Booking, "id" | "requestId">) => (b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`);
+export const tripHomeHref = (b: Pick<Booking, "id">) => `/bookings/${b.id}`;
