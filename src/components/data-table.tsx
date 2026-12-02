@@ -80,6 +80,7 @@ export function DataTable<T>({
   showTotals = false,
   empty = "Không có dữ liệu",
   storageKey,
+  summary,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -96,6 +97,8 @@ export function DataTable<T>({
   empty?: string;
   /** Nhớ bộ lọc / sắp xếp / cột của bảng trên trình duyệt này, và cho lưu bộ lọc có tên */
   storageKey?: string;
+  /** Khối tổng hợp phía trên bảng, tính từ các dòng đang lọc */
+  summary?: (rows: T[]) => React.ReactNode;
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -276,6 +279,8 @@ export function DataTable<T>({
           {toolbar}
         </div>
       </div>
+
+      {summary?.(filteredRows)}
 
       <div className="overflow-hidden rounded-lg border">
         <Table>
