@@ -10,7 +10,7 @@ import { sql } from "@/lib/data/sql";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
-import { todayISO } from "@/lib/domain/dates";
+import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import type { Lead, User } from "@/lib/domain/types";
 import { canEditQuotes } from "@/lib/rbac";
@@ -186,6 +186,11 @@ export async function sendQuote(id: string) {
     const patch: Record<string, unknown> = {};
     if (!r!.quoteSentAt) patch.quoteSentAt = todayISO();
     if (r!.status === "NEW" || r!.status === "CONTACTED") patch.status = "QUOTED";
+    // Tự hẹn follow-up sau khi gửi báo giá (giữ lịch đã hẹn nếu còn hạn)
+    if (r!.status !== "WON" && r!.status !== "LOST") {
+      const next = followUpAfterQuote(r!.nextFollowUpAt, todayISO());
+      if (next !== r!.nextFollowUpAt) patch.nextFollowUpAt = next;
+    }
     if (Object.keys(patch).length) await updateRow(tx, "request", r!.id, patch);
   });
   await audit(user.id, "request", r!.id, "quote.send", { revision: q.revision, pricePerPax: q.pricePerPax, pricePerPaxUsd: q.pricePerPaxUsd });

@@ -11,7 +11,7 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { suggestSchedule } from "@/lib/domain/schedule";
-import { addDays, todayISO } from "@/lib/domain/dates";
+import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { can, canEditRequest, canSeeRequest } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -127,7 +127,9 @@ export async function setRequestStatus(id: string, _: FormState, form: FormData)
     status,
     lostReason: status === "LOST" ? lostReason : null,
     quoteSentAt: status === "QUOTED" && !r.quoteSentAt ? todayISO() : undefined,
-    nextFollowUpAt: closed ? null : nextFollowUpAt ?? r.nextFollowUpAt ?? null,
+    nextFollowUpAt: closed
+      ? null
+      : nextFollowUpAt ?? (status === "QUOTED" && r.status !== "QUOTED" ? followUpAfterQuote(r.nextFollowUpAt, todayISO()) : r.nextFollowUpAt ?? null),
   });
   await audit(user.id, "request", id, "status", { from: r.status, to: status });
   touch(id);
