@@ -1,3 +1,6 @@
+import { Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -51,7 +54,7 @@ export default async function CatalogPage() {
     <>
       <PageHeader
         title="Danh mục & giá"
-        actions={manage ? <><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} /></> : undefined}
+        actions={manage ? <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} /></> : undefined}
       />
       <PageBody>
         <p className="text-sm text-muted-foreground">

@@ -1,0 +1,19 @@
+# Import danh mục NCC (đợt 1)
+
+Nguồn: Google Sheets **"Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide"**. Trang: **Danh mục & giá › Import từ Sheets** (`/catalog/import`, Quản trị / Sales Manager).
+
+| Tab (CSV) | Vào app | Ghi chú |
+|---|---|---|
+| KHÁCH SẠN | Nhà cung cấp | Cột Vị trí kéo xuống; Hạng / SL phòng / Hạng phòng / Lưu ý / link Báo giá (Drive) → ghi chú NCC. Mục cuối tab (Tour ghép, Nhà hàng, Cooking class, Jeep tour, Vé thăm quan, Nước ngoài, Sân golf) → loại NCC tương ứng. Miền suy ra từ tỉnh. Giá khách sạn nằm trong file hợp đồng ở Drive — **không nhập giá**. |
+| VÉ THẮNG CẢNH | Sản phẩm vé + giá | City kéo xuống; mỗi cột "Price YYYY" → giá cả năm. "746.000 - 792.000" → ngày thường / cuối tuần. "N/A" bỏ qua. |
+| GUIDE | Guide & tài xế (loại Guide) | 3 khối Miền Bắc / Trung / Nam. Chỉ nhập **tên, SĐT, ngôn ngữ, đánh giá, miền**. Cột THÔNG TIN (CCCD, ngày sinh, địa chỉ, STK, số thẻ) **không đọc**; ô đánh giá có dấu hiệu thông tin cá nhân cũng bỏ. |
+
+Chưa làm (đợt 2): bảng giá xe theo tuyến × số chỗ (mỗi tab một bố cục — chờ điều hành xác nhận tab còn dùng & đơn vị giá).
+
+## Nhập lại
+- Dòng do import tạo có `import_tag = 'SHEET-NCC'` (migration `db/0104_catalog_import.sql`).
+- Trùng tên NCC (không phân biệt hoa thường / dấu) hoặc trùng SĐT guide: dòng import → **cập nhật**; dòng nhập tay → **giữ nguyên**.
+- Dòng import không còn trong file → **ngưng dùng** (không xoá vì có thể đã gắn vào phiếu điều tour). Giá vé của sản phẩm import được thay toàn bộ.
+- "Chạy thử" không ghi gì; "Nhập" chạy trong 1 transaction.
+
+Code: `src/lib/import/catalog.ts` (parser thuần, test `tests/catalog-import.test.ts`), `catalog-write.ts`, `src/app/actions/catalog-import.ts`.
