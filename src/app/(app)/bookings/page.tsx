@@ -33,7 +33,11 @@ export default async function BookingsPage() {
         status: b.status,
         opsStatus: b.opsStatus,
         price: f.price,
+        landTourVN: b.landTourVN,
+        landTourIntl: b.landTourIntl,
         airfare: b.airfare,
+        opsOwnerId: b.opsOwnerId ?? "none",
+        opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
         profit: showProfit ? f.profit : null,
         margin: showProfit ? f.marginPct : null,
@@ -46,6 +50,13 @@ export default async function BookingsPage() {
     });
   const salesOptions = (await db()).users.filter((u) => u.role === "SALES").map((u) => ({ value: u.id, label: u.name }));
   const months = [...new Set(rows.map((r) => r.commissionMonth))].sort().reverse();
+  const closedMonths = [...new Set(rows.map((r) => r.closedAt?.slice(0, 7)).filter(Boolean))].sort().reverse();
+  const opsOwnerOptions = [
+    ...[...new Set(rows.map((r) => r.opsOwnerId).filter((id) => id !== "none"))]
+      .map((id) => ({ value: id, label: users.get(id)?.name ?? id }))
+      .sort((a, b) => a.label.localeCompare(b.label, "vi")),
+    { value: "none", label: "Chưa giao" },
+  ];
 
   return (
     <>
@@ -55,6 +66,9 @@ export default async function BookingsPage() {
           rows={rows}
           salesOptions={salesOptions}
           months={months}
+          closedMonths={closedMonths}
+          opsOwnerOptions={opsOwnerOptions}
+          today={today}
           showSales={can(user, "booking.view_all")}
           showFinance={user.role !== "OPERATOR"}
         />
