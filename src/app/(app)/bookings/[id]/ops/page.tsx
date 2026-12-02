@@ -16,7 +16,7 @@ import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier } from "@/lib/domain/ops";
@@ -70,7 +70,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
-  const operators = d.users.filter((u) => u.active && (u.role === "OPERATOR" || u.role === "ADMIN" || u.role === "MANAGER")).map((u) => ({ id: u.id, name: u.name }));
+  const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
   const checklist = departureChecklist({ booking: b, travellers, services, paid: f.paid, today });
   const daysToGo = diffDays(today, b.startDate);
   const groups = groupBySupplier(services);

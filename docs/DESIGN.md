@@ -22,6 +22,8 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D13 | **Báo giá (tính giá) và Chương trình tour** nằm trong phạm vi, làm **sau MVP** (giai đoạn 6–8). Mô hình dữ liệu MVP thiết kế sẵn để nối vào, không phải làm lại |
 | D14 | Thêm vai trò **Sales Manager**: duy nhất được quản lý danh mục sản phẩm, giá, mẫu tour, khối điều khoản |
 | D15 | Chương trình gửi khách: **tiếng Anh** (thiết kế sẵn để thêm ngôn ngữ), **bố cục mới** (mục 6.1), gửi bằng **link web** hoặc **PDF** |
+| D16 | (12/2026) Thêm vai trò **Ops Manager** (`OPS_MANAGER`): tạm thời cùng quyền với Quản lý (kể cả được gán làm điều hành phụ trách, nhân sự, cài đặt); sẽ thu hẹp khi chốt phạm vi |
+| D17 | (12/2026) **Team** của người dùng (nhiều team / người: IT, Accounting, Sales, Ops, Marketing; `app_user.teams`). Team **Ops** = được gán điều hành phụ trách và có quyền điều hành (`ops.view`, `ops.edit`) dù vai trò chính khác. **Gửi điều hành bắt buộc chọn 1 người team Ops**; người được gán (khi gửi hoặc khi đổi người phụ trách) nhận thông báo `OPS_ASSIGNED` |
 
 ---
 

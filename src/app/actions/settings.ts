@@ -5,7 +5,7 @@ import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { ROLES } from "@/lib/domain/types";
+import { ROLES, TEAMS } from "@/lib/domain/types";
 import { can } from "@/lib/rbac";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
@@ -62,6 +62,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     ratePairSub: v.ratePairSub / 100,
     kpiTarget: v.kpiTarget,
     loginMethods: [v.google ? "google" : null, v.password ? "password" : null].filter(Boolean) as ("google" | "password")[],
+    teams: TEAMS.filter((t) => form.get(`team_${t}`)),
     active: !!v.active,
   };
   if (userId) {
@@ -69,7 +70,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     if (!u) return { error: "Không tìm thấy" };
     if (u.id === me.id && !data.active) return { error: "Không thể tự khoá tài khoản của mình" };
     await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag", "whatsapp"]));
-    await audit(me.id, "app_user", u.id, "update", { role: data.role, active: data.active, loginMethods: data.loginMethods });
+    await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods });
     if (!data.active) await revokeUserSessions(u.id); // khoá → mất quyền ngay
   } else {
     const id = await insertRow((await sql()).query, "app_user", data);

@@ -36,7 +36,7 @@ export const db = cache(async (): Promise<DB> => {
   const loadUsers = async () =>
     (
       await s.query(
-        `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, whatsapp, login_methods,
+        `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, whatsapp, login_methods, teams,
                 active, must_change_password, (password_hash IS NOT NULL) AS has_password, to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_login_at
          FROM app.app_user ORDER BY created_at`,
       )

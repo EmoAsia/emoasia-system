@@ -32,6 +32,12 @@ const MATRIX: Record<Role, Permission[]> = {
     "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
     "settings.manage", "finance.manage", "catalog.manage",
   ],
+  /** Ops Manager: tạm thời cùng quyền với Quản lý (12/2026) */
+  OPS_MANAGER: [
+    "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
+    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
+    "settings.manage", "finance.manage", "catalog.manage",
+  ],
   SALES_MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team",
@@ -43,10 +49,18 @@ const MATRIX: Record<Role, Permission[]> = {
   ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
 };
 
+/** Quản lý và Ops Manager (tạm thời cùng quyền) */
+export const isManagerRole = (role: Role) => role === "MANAGER" || role === "OPS_MANAGER";
+
 export function can(user: User | null | undefined, p: Permission): boolean {
   if (!user || !user.active) return false;
-  return MATRIX[user.role].includes(p);
+  if (MATRIX[user.role].includes(p)) return true;
+  // Team Ops: được điều hành (xem + sửa phiếu điều tour) dù vai trò chính là gì
+  return (p === "ops.view" || p === "ops.edit") && isOpsTeam(user);
 }
+
+/** Thuộc team Ops (được gán làm điều hành phụ trách) */
+export const isOpsTeam = (user: Pick<User, "teams" | "active">) => user.active && (user.teams ?? []).includes("OPS");
 
 export function canViewRequests(user: User): boolean {
   return can(user, "request.view_all") || user.role === "SALES";
@@ -57,7 +71,7 @@ export function canSeeRequest(user: User, r: Lead): boolean {
 }
 
 export function canEditRequest(user: User, r: Lead): boolean {
-  if (user.role === "ADMIN" || user.role === "MANAGER" || user.role === "SALES_MANAGER") return true;
+  if (user.role === "ADMIN" || isManagerRole(user.role) || user.role === "SALES_MANAGER") return true;
   if (user.role === "MARKETING") return r.status === "NEW";
   return r.salesId === user.id;
 }
@@ -76,7 +90,7 @@ export function canEditBookingSales(user: User, b: Booking): boolean {
 /** Đổi code sau khi đã gửi điều hành: chỉ Quản lý / Điều hành (mục 5.1). */
 export function canChangeCode(user: User, b: Booking): boolean {
   if (b.opsStatus === "NOT_SENT") return canEditBookingSales(user, b);
-  return user.role === "ADMIN" || user.role === "MANAGER" || user.role === "OPERATOR";
+  return user.role === "ADMIN" || isManagerRole(user.role) || user.role === "OPERATOR";
 }
 
 /** Xem lợi nhuận / hoa hồng của booking */
