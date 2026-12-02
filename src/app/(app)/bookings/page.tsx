@@ -5,6 +5,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking, canSeeProfit } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BookingsTable, type BookingRow } from "./bookings-table";
+import { NewBookingDialog } from "./new-booking-dialog";
 
 export const metadata = { title: "Bookings" };
 
@@ -63,7 +64,20 @@ export default async function BookingsPage() {
 
   return (
     <>
-      <PageHeader title="Bookings" />
+      <PageHeader
+        title="Bookings"
+        actions={
+          can(user, "request.create") && user.role !== "MARKETING" ? (
+            <NewBookingDialog
+              sources={(await db()).settings.requestSources}
+              sales={(await db()).users.filter((u) => u.active && (u.role === "SALES" || u.role === "SALES_MANAGER")).map((u) => ({ id: u.id, name: u.name }))}
+              me={user.id}
+              canAssign={can(user, "request.assign")}
+              today={today}
+            />
+          ) : undefined
+        }
+      />
       <PageBody>
         <BookingsTable
           rows={rows}

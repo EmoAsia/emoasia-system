@@ -282,3 +282,47 @@ export async function linkRequestBooking(requestId: string, bookingId: string): 
   touch();
   return { ok: true };
 }
+
+const DirectSchema = z.object({
+  phone: opt,
+  email: z.string().trim().toLowerCase().email("Email không hợp lệ").optional().or(z.literal("")).transform((v) => v || undefined),
+  source: z.string().trim().min(1, "Chọn nguồn"),
+  salesId: opt,
+});
+
+/**
+ * Tạo booking không qua request (khách quen, B2B, giới thiệu…): app tạo request ẩn (giữ nguồn + khách) rồi chốt luôn,
+ * để booking vẫn có request gốc và vào thống kê convert.
+ */
+export async function createDirectBooking(_: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!can(user, "request.create") || user.role === "MARKETING") return { error: "Bạn không có quyền" };
+  const extra = DirectSchema.safeParse(Object.fromEntries(form));
+  const main = ConvertSchema.safeParse(Object.fromEntries(form));
+  if (!extra.success || !main.success) return { fieldErrors: { ...(extra.success ? {} : fieldErrors(extra.error)), ...(main.success ? {} : fieldErrors(main.error)) } };
+  const v = { ...main.data, ...extra.data };
+  const d = await db();
+  if (d.bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
+  const sales = await getUser(salesId);
+  if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };
+  const match = findCustomer(d.customers, { phone: v.phone, email: v.email });
+  const s = await sql();
+  let newCustomerId: string | undefined;
+  const requestId = await s.tx(async (q) => {
+    if (!match) newCustomerId = await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality });
+    const customerId = match?.id ?? newCustomerId;
+    return insertRow(q, "request", {
+      customerName: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality, source: v.source,
+      customerId, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
+      pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026", leadNotes: "Tạo trực tiếp từ Bookings (không qua request)",
+    });
+  });
+  await audit(user.id, "request", requestId, "create", { code: v.code, direct: true, returningCustomer: !!match });
+  // Chốt luôn bằng luồng chuẩn (lịch thanh toán, nối request ↔ booking…). Thành công → convertToBooking redirect sang chuyến đi;
+  // lỗi → xoá request (và khách) vừa tạo
+  const r = await convertToBooking(requestId, {}, form);
+  await s.query("DELETE FROM app.request WHERE id = $1", [requestId]);
+  if (newCustomerId) await s.query("DELETE FROM app.customer WHERE id = $1", [newCustomerId]);
+  return r;
+}
