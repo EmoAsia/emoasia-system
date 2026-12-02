@@ -140,6 +140,16 @@ export async function allBookingViews(today = todayISO()): Promise<BookingView[]
 
 /** Ghi lịch sử thay đổi */
 export async function audit(userId: ID | undefined, entity: string, entityId: ID | undefined, action: string, detail?: unknown) {
+  if (entity !== "impersonation") {
+    // Thao tác trong lúc quản trị "đăng nhập thay": ghi kèm id quản trị thật
+    try {
+      const { sessionInfo } = await import("../auth/session");
+      const by = (await sessionInfo())?.impersonatorId;
+      if (by) detail = { ...(detail && typeof detail === "object" ? detail : detail === undefined ? {} : { value: detail }), impersonatedBy: by };
+    } catch {
+      /* ngoài request (cron…) */
+    }
+  }
   const s = await sql();
   await insertRow(s.query, "audit_log", { userId, entity, entityId, action, detail: detail ?? undefined });
 }
