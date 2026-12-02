@@ -1,5 +1,6 @@
 import "server-only";
-import { insertRow, updateRow } from "../data/rows";
+import { randomUUID } from "node:crypto";
+import { insertMany, insertRow, updateRow } from "../data/rows";
 import { sql } from "../data/sql";
 import { PRICE_LIST_IMPORT_TAG, PRICE_LIST_VALID, type ExistingProduct, type ParsedPriceRow, type PriceListPlan } from "./price-list";
 import { CATALOG_IMPORT_TAG, type CatalogPlan, type ExistingCatalog, type ParsedTicket } from "./catalog";
@@ -32,13 +33,12 @@ export async function writeCatalogImport(plan: CatalogPlan): Promise<CatalogImpo
   const s = await sql();
   let prices = 0;
   await s.tx(async (q) => {
-    for (const x of plan.suppliers.insert) {
-      await insertRow(q, "supplier", { name: x.name, category: x.category, region: x.region, note: x.note, active: true, importTag: CATALOG_IMPORT_TAG });
-    }
+    // Thêm mới theo lô (vài trăm dòng / câu lệnh) để không vượt thời gian chạy của server
+    await insertMany(q, "supplier", plan.suppliers.insert.map((x) => ({ name: x.name, category: x.category, region: x.region, note: x.note, active: true, importTag: CATALOG_IMPORT_TAG })));
     for (const x of plan.suppliers.update) {
       await updateRow(q, "supplier", x.id, { name: x.name, category: x.category, region: x.region ?? null, note: x.note ?? null, active: true });
     }
-    for (const id of plan.suppliers.deactivate) await updateRow(q, "supplier", id, { active: false });
+    if (plan.suppliers.deactivate.length) await q("UPDATE app.supplier SET active = false WHERE id = ANY($1::uuid[])", [plan.suppliers.deactivate]);
 
     const putPrices = async (productId: string, t: ParsedTicket) => {
       await q("DELETE FROM app.product_price WHERE product_id = $1", [productId]);
@@ -47,23 +47,22 @@ export async function writeCatalogImport(plan: CatalogPlan): Promise<CatalogImpo
         prices++;
       }
     };
-    for (const t of plan.tickets.insert) {
-      const id = await insertRow(q, "product", { ...ticketRow(t), importTag: CATALOG_IMPORT_TAG });
-      await putPrices(id, t);
-    }
+    const newTickets = plan.tickets.insert.map((t) => ({ id: randomUUID(), t }));
+    await insertMany(q, "product", newTickets.map(({ id, t }) => ({ id, ...ticketRow(t), importTag: CATALOG_IMPORT_TAG })));
+    const newPrices = newTickets.flatMap(({ id, t }) => t.prices.map((p) => ({ productId: id, season: "NORMAL", validFrom: `${p.year}-01-01`, validTo: `${p.year}-12-31`, dayType: p.dayType, cost: p.cost, note: "Import file Tổng hợp báo giá" })));
+    await insertMany(q, "product_price", newPrices);
+    prices += newPrices.length;
     for (const t of plan.tickets.update) {
       await updateRow(q, "product", t.id, ticketRow(t));
       await putPrices(t.id, t);
     }
-    for (const id of plan.tickets.deactivate) await updateRow(q, "product", id, { active: false });
+    if (plan.tickets.deactivate.length) await q("UPDATE app.product SET active = false WHERE id = ANY($1::uuid[])", [plan.tickets.deactivate]);
 
-    for (const g of plan.guides.insert) {
-      await insertRow(q, "resource", { kind: "GUIDE", name: g.name, phone: g.phone, region: g.region, languages: g.languages, note: g.note, active: true, importTag: CATALOG_IMPORT_TAG });
-    }
+    await insertMany(q, "resource", plan.guides.insert.map((g) => ({ kind: "GUIDE", name: g.name, phone: g.phone, region: g.region, languages: g.languages, note: g.note, active: true, importTag: CATALOG_IMPORT_TAG })));
     for (const g of plan.guides.update) {
       await updateRow(q, "resource", g.id, { name: g.name, phone: g.phone ?? null, region: g.region, languages: g.languages ?? null, note: g.note ?? null, active: true });
     }
-    for (const id of plan.guides.deactivate) await updateRow(q, "resource", id, { active: false });
+    if (plan.guides.deactivate.length) await q("UPDATE app.resource SET active = false WHERE id = ANY($1::uuid[])", [plan.guides.deactivate]);
   });
   return {
     suppliers: { inserted: plan.suppliers.insert.length, updated: plan.suppliers.update.length, deactivated: plan.suppliers.deactivate.length },
@@ -103,12 +102,17 @@ export async function writePriceList(plan: PriceListPlan): Promise<PriceListResu
         note: `Bảng giá chuẩn${p.sheetLine ? ` · dòng ${p.sheetLine}` : ""}`,
       });
     };
-    for (const p of plan.insert) await price(await insertRow(q, "product", { ...productRow(p), importTag: PRICE_LIST_IMPORT_TAG }), p);
+    const fresh = plan.insert.map((p) => ({ id: randomUUID(), p }));
+    await insertMany(q, "product", fresh.map(({ id, p }) => ({ id, ...productRow(p), importTag: PRICE_LIST_IMPORT_TAG })));
+    await insertMany(q, "product_price", fresh.map(({ id, p }) => ({
+      productId: id, season: "NORMAL", dayType: "ALL", validFrom: PRICE_LIST_VALID.from, validTo: PRICE_LIST_VALID.to, cost: p.cost,
+      note: `Bảng giá chuẩn${p.sheetLine ? ` · dòng ${p.sheetLine}` : ""}`,
+    })));
     for (const p of plan.update) {
       await updateRow(q, "product", p.id, productRow(p));
       await price(p.id, p);
     }
-    for (const id of plan.deactivate) await updateRow(q, "product", id, { active: false });
+    if (plan.deactivate.length) await q("UPDATE app.product SET active = false WHERE id = ANY($1::uuid[])", [plan.deactivate]);
   });
   return { inserted: plan.insert.length, updated: plan.update.length, deactivated: plan.deactivate.length };
 }
