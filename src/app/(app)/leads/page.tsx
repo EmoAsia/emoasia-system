@@ -1,32 +1,27 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { PageHeader } from "@/components/page-header";
+import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { db } from "@/lib/data/repo";
 import { customerKindOf, phoneKey } from "@/lib/domain/customer";
 import { todayISO } from "@/lib/domain/dates";
+import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { messageVars, renderTemplate } from "@/lib/domain/message";
+import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
+import { chatConversations } from "@/lib/integrations/chat";
 import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
+import { findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { processChatEvents } from "@/lib/integrations/process";
-import { canManageChatLeads } from "@/lib/rbac";
+import { canManageChatLeads, canReplyChat } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { requestUrl } from "@/lib/trip-nav";
-import { cn } from "@/lib/utils";
-import { LeadsList, type LeadRow } from "./leads-list";
+import { LeadsInbox, type InboxItem, type LeadDetail } from "./leads-inbox";
 
 export const metadata = { title: "Lead từ Pancake" };
 export const dynamic = "force-dynamic";
 
-const STATUS_TABS: { key: ChatLeadStatus | "ALL"; label: string }[] = [
-  { key: "NEW", label: "Mới" },
-  { key: "LEAD", label: "Đã tạo request" },
-  { key: "LINKED", label: "Đã gắn request" },
-  { key: "IGNORED", label: "Đã bỏ qua" },
-  { key: "ALL", label: "Tất cả" },
-];
-const TYPE_TABS = [
-  { key: "ALL", label: "Tất cả" },
-  { key: "INBOX", label: "Inbox" },
-  { key: "COMMENT", label: "Comment" },
-];
+type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
+const STATUS_FILTERS: StatusFilter[] = ["NEW", "DONE", "IGNORED", "ALL"];
+const TYPE_FILTERS = ["ALL", "INBOX", "COMMENT"];
 
 /** Nguồn mặc định theo nền tảng của trang (lấy từ danh sách nguồn trong Cài đặt) */
 function defaultSource(sources: string[], platform?: string): string {
@@ -35,105 +30,153 @@ function defaultSource(sources: string[], platform?: string): string {
   return sources.find((s) => re.test(s)) ?? "";
 }
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; type?: string }> }) {
+/**
+ * Hộp thư Lead từ Pancake — 3 cột: danh sách hội thoại · chat · xử lý (tạo request / gắn / bỏ qua).
+ * Hội thoại đang mở nằm trên địa chỉ (?c=) để back / chia sẻ link được.
+ */
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; type?: string; c?: string }> }) {
   const user = await requireUser();
   if (!canManageChatLeads(user)) notFound();
   // Xử lý nốt sự kiện webhook chưa xử lý (sự kiện cũ / lỗi tạm thời)
   await processChatEvents({ limit: 500 }).catch(() => 0);
 
   const sp = await searchParams;
-  const status = (STATUS_TABS.find((t) => t.key === sp.status)?.key ?? "NEW") as ChatLeadStatus | "ALL";
-  const type = TYPE_TABS.find((t) => t.key === sp.type)?.key ?? "ALL";
+  const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;
+  const type = TYPE_FILTERS.find((t) => t === sp.type) ?? "ALL";
   const [leads, counts, hasChannel, d] = await Promise.all([listChatLeads({ status, type }), countChatLeads(), hasChatChannels(), db()]);
+  const now = Date.now();
 
-  const reqById = new Map(d.requests.map((r) => [r.id, r]));
-  const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
-  const rows: LeadRow[] = leads.map((l) => {
-    // Gợi ý chống trùng: khách có cùng SĐT / email → các request của khách đó
-    const pk = phoneKey(l.phone);
-    const em = l.email?.toLowerCase();
-    const customers = d.customers.filter((c) => (pk && (c.phoneKey ?? phoneKey(c.phone)) === pk) || (em && c.email?.toLowerCase() === em));
-    const ids = new Set(customers.map((c) => c.id));
-    const matches = d.requests
-      .filter((r) => r.customerId && ids.has(r.customerId))
-      .sort((a, b) => (b.receivedAt ?? "").localeCompare(a.receivedAt ?? ""))
-      .slice(0, 5)
-      .map((r) => ({ id: r.id, code: r.code ?? "", customerName: r.customerName, status: r.status, receivedAt: r.receivedAt, href: requestUrl(r) }));
-    const linked = l.requestId ? reqById.get(l.requestId) : undefined;
+  const href = (patch: { status?: string; type?: string; c?: string }) => {
+    const p = new URLSearchParams();
+    const st = patch.status ?? status;
+    const ty = patch.type ?? type;
+    const c = "c" in patch ? patch.c : sp.c;
+    if (st !== "NEW") p.set("status", st);
+    if (ty !== "ALL") p.set("type", ty);
+    if (c) p.set("c", c);
+    const q = p.toString();
+    return q ? `/leads?${q}` : "/leads";
+  };
+
+  const items: InboxItem[] = leads.map((l) => {
+    const last = l.messages.at(-1);
     return {
-      ...l,
-      pancakeUrl: pancakeConversationUrl(l.pageId, l.externalId),
-      defaultSource: defaultSource(d.settings.requestSources, l.platform),
-      customerMatch: customers[0]
-        ? {
-            name: customers[0].name,
-            kind: customers.some((c) => customerKindOf(c.id, d.requests, bookingById) === "CUSTOMER") ? "CUSTOMER" : "LEAD",
-            booked: d.requests.filter((r) => r.customerId && ids.has(r.customerId) && r.bookingId && bookingById.get(r.bookingId)?.status !== "CANCELLED").length,
-          }
-        : undefined,
-      matches,
-      linkedHref: linked ? requestUrl(linked) : undefined,
-      linkedLabel: linked ? `${linked.code ?? ""} — ${linked.customerName}` : l.requestCode,
+      id: l.id,
+      href: href({ c: l.id }),
+      name: l.customerName ?? "Khách chưa rõ tên",
+      initials: initials(l.customerName),
+      tone: avatarTone(l.id),
+      time: relTime(last?.sentAt ?? l.lastCustomerMessageAt, now),
+      snippet: last ? `${last.fromCustomer ? "" : "Trang: "}${last.body ?? (last.hasAttachment ? "📎 Tệp đính kèm" : "")}` : (l.snippet ?? ""),
+      awaiting: !!last?.fromCustomer,
+      type: l.type,
+      status: l.status,
+      requestCode: l.requestCode,
+      hasContact: !!(l.phone || l.email),
+      search: `${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
     };
   });
 
+  // ---------- Hội thoại đang mở ----------
+  const selectedId = sp.c;
+  let detail: LeadDetail | undefined;
+  if (selectedId && /^[0-9a-f-]{36}$/i.test(selectedId)) {
+    const [lead] = leads.find((l) => l.id === selectedId) ? [leads.find((l) => l.id === selectedId)!] : await listChatLeads({ id: selectedId, status: "ALL" });
+    const [conv] = await chatConversations({ ids: [selectedId] });
+    if (lead && conv) {
+      const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
+      // Gợi ý chống trùng: người có cùng SĐT / email → các request của người đó
+      const pk = phoneKey(lead.phone);
+      const em = lead.email?.toLowerCase();
+      const people = d.customers.filter((c) => (pk && (c.phoneKey ?? phoneKey(c.phone)) === pk) || (em && c.email?.toLowerCase() === em));
+      const ids = new Set(people.map((c) => c.id));
+      const theirRequests = d.requests.filter((r) => r.customerId && ids.has(r.customerId));
+      const linked = lead.requestId ? d.requests.find((r) => r.id === lead.requestId) : undefined;
+      const linkedBooking = linked?.bookingId ? bookingById.get(linked.bookingId) : undefined;
+      const customerTexts = conv.messages.filter((m) => m.fromCustomer && m.body).map((m) => m.body!);
+      const nb = neighbors(items.map((i) => i.id), selectedId);
+      const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
+      const canReply = canReplyChat(user, linked, linkedBooking);
+      const vars = messageVars({ customer: lead.customerName ?? "", code: linked?.code });
+      detail = {
+        id: lead.id,
+        status: lead.status as ChatLeadStatus,
+        type: lead.type,
+        channelName: lead.channelName,
+        customerName: lead.customerName ?? "",
+        phone: lead.phone ?? "",
+        email: lead.email ?? "",
+        phones: [...new Set(customerTexts.flatMap((t) => findPhones(t)))].slice(0, 5),
+        emails: [...new Set(customerTexts.flatMap((t) => findEmails(t)))].slice(0, 5),
+        defaultSource: defaultSource(d.settings.requestSources, lead.platform),
+        receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
+        customerNotes: customerTexts.join("\n").slice(0, 1500),
+        leadNotes: `Từ Pancake (${lead.channelName}, ${lead.type === "COMMENT" ? "comment" : "inbox"})`,
+        match: people.length
+          ? {
+              name: people[0].name,
+              kind: people.some((c) => customerKindOf(c.id, d.requests, bookingById) === "CUSTOMER") ? "CUSTOMER" : "LEAD",
+              booked: theirRequests.filter((r) => r.bookingId && bookingById.get(r.bookingId)?.status !== "CANCELLED").length,
+              requests: theirRequests
+                .sort((a, b) => (b.receivedAt ?? "").localeCompare(a.receivedAt ?? ""))
+                .slice(0, 4)
+                .map((r) => ({ id: r.id, code: r.code ?? "", name: r.customerName, status: REQUEST_STATUS_LABEL[r.status], date: r.receivedAt, href: requestUrl(r) })),
+            }
+          : undefined,
+        linked: linked
+          ? {
+              href: requestUrl(linked),
+              chatHref: requestUrl(linked, "chat"),
+              code: linked.code ?? "",
+              name: linked.customerName,
+              status: linkedBooking ? "Đã chốt booking" : REQUEST_STATUS_LABEL[linked.status],
+              salesName: d.users.find((u) => u.id === (linkedBooking?.salesId ?? linked.salesId))?.name,
+            }
+          : undefined,
+        handledBy: lead.handledByName,
+        handledAt: relTime(lead.handledAt, now),
+        conv,
+        pancakeUrl: pancakeConversationUrl(conv.pageId, conv.externalId),
+        canReply,
+        outside24h: w.outside24h,
+        hoursSince: w.hours,
+        templates: canReply ? d.messageTemplates.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, vars) })) : [],
+        prevHref: nb.prev ? href({ c: nb.prev }) : undefined,
+        nextHref: nb.next ? href({ c: nb.next }) : undefined,
+        afterHref: href({ c: nb.after }),
+        selfHref: href({ c: lead.id }),
+      };
+    }
+  }
+
+  // Sales để giao request: kèm số request đang mở (chưa chốt / chưa đóng) để chia việc đều
+  const openLoad = new Map<string, number>();
+  for (const r of d.requests) if (r.salesId && !r.bookingId && r.status !== "WON" && r.status !== "LOST") openLoad.set(r.salesId, (openLoad.get(r.salesId) ?? 0) + 1);
   const sales = d.users
     .filter((u) => u.active && (u.role === "SALES" || u.role === "SALES_MANAGER" || (u.teams ?? []).includes("SALES")))
-    .map((u) => ({ id: u.id, name: u.name }))
+    .map((u) => ({ id: u.id, name: u.name, load: openLoad.get(u.id) ?? 0 }))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"));
-
-  const qs = (patch: Record<string, string>) => {
-    const p = new URLSearchParams({ status, type, ...patch });
-    if (p.get("status") === "NEW") p.delete("status");
-    if (p.get("type") === "ALL") p.delete("type");
-    const s = p.toString();
-    return s ? `/leads?${s}` : "/leads";
-  };
-  const total = counts.NEW + counts.LEAD + counts.LINKED + counts.IGNORED;
 
   return (
     <>
       <PageHeader title="Lead từ Pancake" />
-      <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Hội thoại có tin nhắn của khách trên các trang đã nối Pancake. Tạo request để giao cho sales, gắn vào request có sẵn nếu là lead / khách hàng cũ, hoặc bỏ qua tin rác.
-        </p>
-        {!hasChannel && (
-          <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-            Chưa nối trang nào. Quản trị vào <b>Cài đặt › Tích hợp</b> để thêm trang Pancake và webhook.
-          </p>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <nav aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1">
-            {STATUS_TABS.map((t) => {
-              const n = t.key === "ALL" ? total : counts[t.key];
-              return (
-                <Link
-                  key={t.key}
-                  href={qs({ status: t.key })}
-                  aria-current={status === t.key ? "page" : undefined}
-                  className={cn("rounded-full border px-3 py-1 text-sm", status === t.key ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}
-                >
-                  {t.label} <b className="tabular-nums">{n}</b>
-                </Link>
-              );
-            })}
-          </nav>
-          <nav aria-label="Lọc theo loại" className="flex gap-1">
-            {TYPE_TABS.map((t) => (
-              <Link
-                key={t.key}
-                href={qs({ type: t.key })}
-                aria-current={type === t.key ? "page" : undefined}
-                className={cn("rounded-md border px-2.5 py-1 text-xs", type === t.key ? "border-foreground font-medium" : "text-muted-foreground hover:bg-muted")}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-        <LeadsList rows={rows} sales={sales} sources={d.settings.requestSources} today={todayISO()} emptyText={status === "NEW" ? "Không có hội thoại mới cần xử lý." : "Không có hội thoại nào."} />
-      </PageBody>
+      <NotesAutoRefresh intervalMs={20_000} />
+      <LeadsInbox
+        items={items}
+        detail={detail}
+        selectedId={selectedId}
+        hasChannel={hasChannel}
+        status={status}
+        type={type}
+        counts={{ NEW: counts.NEW, DONE: counts.LEAD + counts.LINKED, IGNORED: counts.IGNORED, ALL: counts.NEW + counts.LEAD + counts.LINKED + counts.IGNORED }}
+        filterHrefs={{
+          status: Object.fromEntries(STATUS_FILTERS.map((s) => [s, href({ status: s, c: "" })])) as Record<StatusFilter, string>,
+          type: Object.fromEntries(TYPE_FILTERS.map((t) => [t, href({ type: t, c: "" })])),
+        }}
+        closeHref={href({ c: "" })}
+        sales={sales}
+        sources={d.settings.requestSources}
+      />
     </>
   );
 }

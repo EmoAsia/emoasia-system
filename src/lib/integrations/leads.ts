@@ -38,12 +38,13 @@ const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:M
 const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
 
 /** Hội thoại có tin của khách, mới nhất trước (kèm tối đa 8 tin gần nhất) */
-export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL"; type?: string; id?: string; limit?: number } = {}): Promise<ChatLead[]> {
+export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE"; type?: string; id?: string; limit?: number } = {}): Promise<ChatLead[]> {
   const s = await sql();
   const where = ["c.customer_message_count > 0"];
   const args: unknown[] = [];
   if (f.id) where.push(`c.id = $${args.push(f.id)}::uuid`);
-  if (f.status && f.status !== "ALL") where.push(`c.status = $${args.push(f.status)}`);
+  if (f.status === "DONE") where.push("c.status IN ('LEAD','LINKED')");
+  else if (f.status && f.status !== "ALL") where.push(`c.status = $${args.push(f.status)}`);
   if (f.type && f.type !== "ALL") where.push(`c.type = $${args.push(f.type)}`);
   const limit = Math.min(Math.max(f.limit ?? 200, 1), 500);
   const rows = await s.query(
