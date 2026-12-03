@@ -237,7 +237,7 @@ export function LeadsInbox({
             hoursSince={detail.hoursSince}
             templates={detail.templates}
             pancakeUrl={detail.pancakeUrl}
-            readOnlyNote={detail.replyOff ? "Gửi tin từ app đang tắt — trả lời khách trên Pancake." : undefined}
+            sendDisabledReason={detail.replyOff ? "Gửi tin từ app đang tắt (Cài đặt › Thông số) — trả lời khách trên Pancake." : undefined}
             headerStart={
               <Button asChild size="icon" variant="ghost" className="md:hidden" aria-label="Về danh sách">
                 <Link href={closeHref} scroll={false}><ArrowLeft /></Link>

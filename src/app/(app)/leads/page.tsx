@@ -98,7 +98,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const nb = neighbors(items.map((i) => i.id), selectedId);
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
       const replyOn = chatReplyEnabled(d.settings);
-      const canReply = replyOn && canReplyChat(user, linked, linkedBooking);
+      const canReply = canReplyChat(user, linked, linkedBooking);
       const vars = messageVars({ customer: lead.customerName ?? "", code: linked?.code });
       detail = {
         id: lead.id,

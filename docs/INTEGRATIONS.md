@@ -59,7 +59,7 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 
 ## GĐ3 — Trả lời khách từ app
 
-- **Feature flag `features.chatReply`** (Cài đặt › Thông số › "Gửi tin trả lời khách qua Pancake từ app"). **Mặc định TẮT**: không hiện ô trả lời (ghi chú "trả lời khách trên Pancake"), server cũng chặn gửi. Xem chat, tải lịch sử, tạo request, gắn, bỏ qua vẫn dùng được.
+- **Feature flag `features.chatReply`** (Cài đặt › Thông số › "Gửi tin trả lời khách qua Pancake từ app"). **Mặc định TẮT**: ô trả lời vẫn hiện (soạn / chọn mẫu được) nhưng nút **Gửi qua Pancake** bị khoá, kèm ghi chú "trả lời khách trên Pancake"; server cũng chặn gửi. Xem chat, tải lịch sử, tạo request, gắn, bỏ qua vẫn dùng được.
 
 - Ô trả lời dưới khung chat (tab Chat của chuyến đi; trang `/leads/<id>` cho hội thoại chưa gắn để Sales Manager hỏi thêm thông tin).
 - Ai trả lời (`canReplyChat`): Quản trị, Quản lý, Sales Manager; Sales phụ trách request / booking hoặc sales hỗ trợ. Điều hành (kể cả Ops Manager), Kế toán, Marketing: không.
