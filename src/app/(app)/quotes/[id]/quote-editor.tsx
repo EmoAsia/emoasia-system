@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -440,17 +439,19 @@ function markupOf(marginPct: number): string {
 
 function Fld({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
   return (
-    <div className={cn("grid gap-1", className)}>
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+    // <label> bọc ô nhập → nhãn gắn với ô (trình đọc màn hình, bấm nhãn để nhập)
+    <label className={cn("grid gap-1", className)}>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       {children}
       {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
-    </div>
+    </label>
   );
 }
 
-function NumInput({ value, onChange, step = 1, min = 0, className, disabled }: { value: number; onChange: (v: number) => void; step?: number; min?: number; className?: string; disabled?: boolean }) {
+function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ariaLabel }: { value: number; onChange: (v: number) => void; step?: number; min?: number; className?: string; disabled?: boolean; ariaLabel?: string }) {
   return (
     <Input
+      aria-label={ariaLabel}
       type="number"
       inputMode="decimal"
       step={step}
@@ -546,8 +547,8 @@ function LinesTable({ lines, editable, onChange, onRemove }: { lines: Line[]; ed
               <td className="py-1.5 text-right">
                 {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums">{money(l.unitCost)}</span>}
               </td>
-              <td className="py-1.5 pl-2 text-right">{editable ? <NumInput value={l.quantity} step={1} onChange={(v) => onChange(l.key, { quantity: v })} className="h-8 text-right" /> : l.quantity}</td>
-              <td className="py-1.5 pl-2 text-right">{editable ? <NumInput value={l.times} step={1} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
+              <td className="py-1.5 pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lượng ${l.name}`} value={l.quantity} step={1} onChange={(v) => onChange(l.key, { quantity: v })} className="h-8 text-right" /> : l.quantity}</td>
+              <td className="py-1.5 pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={1} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
               <td className="py-1.5 pr-2 text-right font-medium tabular-nums">{money(lineAmount(l))}</td>
               {editable && (
                 <td className="pr-4 text-right">
@@ -710,7 +711,7 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt }: { qu
           <>
             <p className="text-muted-foreground">Gửi link này qua WhatsApp / email. Khách xem đẹp trên điện thoại và tải PDF được. Khách mở lần đầu, bạn sẽ nhận thông báo.</p>
             <div className="flex gap-2">
-              <Input readOnly value={url} className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <Input readOnly aria-label="Link chương trình cho khách" value={url} className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
               <Button
                 size="sm"
                 onClick={async () => {
