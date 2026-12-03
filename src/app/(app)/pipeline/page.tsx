@@ -56,13 +56,14 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   // Chuyến đi = request (+ booking); booking cũ không có request gốc cũng tính là 1 chuyến
   const orphan = d.bookings
     .filter((b) => !b.requestId || !d.requests.some((r) => r.id === b.requestId))
-    .map((b) => ({ r: { id: b.id, customerName: b.customerName, receivedAt: b.closedAt, status: "WON", bookingId: b.id, code: b.code } as Lead, b, href: `/bookings/${b.id}` }));
+    .map((b) => ({ r: { id: b.id, customerName: b.customerName, receivedAt: b.closedAt, status: "WON", bookingId: b.id, code: b.code } as Lead, b, href: `/bookings/${b.id}`, orphan: true }));
   const trips = [
-    ...d.requests.map((r) => ({ r, b: r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined, href: requestUrl(r) })),
+    ...d.requests.map((r) => ({ r, b: r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined, href: requestUrl(r), orphan: false })),
     ...orphan,
   ];
-  for (const { r, b, href } of trips) {
-    if (!canSeeTrip(user, b && href.startsWith("/bookings") ? undefined : r, b)) continue;
+  for (const { r, b, href, orphan } of trips) {
+    // Booking cũ không có request: `r` chỉ là bản giả từ booking → xét quyền theo booking
+    if (!canSeeTrip(user, orphan ? undefined : r, b)) continue;
     const salesId = b?.salesId ?? r.salesId;
     if (showSales && s && (s === "none" ? !!salesId : salesId !== s && b?.supportSalesId !== s)) continue;
     const stage = tripStage(r, b, today);
@@ -82,7 +83,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     }
     const start = b?.startDate ?? r.travelStart;
     // Nhãn báo giá cho chuyến chưa chốt (và chuyến vừa chốt từ báo giá)
-    const quote = (stage === "LEAD" || stage === "QUOTE" || stage === "WON") && href.startsWith("/trips") && quotesOn && canViewQuotes(user, r, b)
+    const quote = (stage === "LEAD" || stage === "QUOTE" || stage === "WON") && !orphan && quotesOn && canViewQuotes(user, r, b)
       ? quoteBadge(d.quotes.filter((x) => x.requestId === r.id))
       : null;
     cols.get(stage as (typeof TRIP_STAGES)[number])!.push({
