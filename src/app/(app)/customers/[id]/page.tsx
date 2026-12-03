@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
-import { ToneBadge } from "@/components/status-badge";
+import { CustomerKindBadge, ToneBadge } from "@/components/status-badge";
+import { customerKindOf } from "@/lib/domain/customer";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { computeView, db } from "@/lib/data/repo";
@@ -29,10 +30,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   });
   const revenue = rows.reduce((t, x) => t + x.price, 0);
   const booked = rows.filter((x) => x.b && x.b.status !== "CANCELLED").length;
+  const kind = customerKindOf(c.id, d.requests, new Map(d.bookings.map((b) => [b.id, b])));
 
   return (
     <>
-      <PageHeader title={c.name} crumbs={[{ href: "/customers", label: "Khách hàng" }]} />
+      <PageHeader title={c.name} crumbs={[{ href: "/customers", label: "Khách hàng" }]} actions={<CustomerKindBadge kind={kind} />} />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard label="Số chuyến (request)" value={trips.length} hint={trips.length > 1 ? "Khách quay lại" : "Khách mới"} />

@@ -35,3 +35,8 @@ export function FollowUpAlert({ date, today }: { date?: string; today: string })
   if (date === today) return <ToneBadge t="amber">Hôm nay</ToneBadge>;
   return <ToneBadge t="blue">Sắp tới</ToneBadge>;
 }
+
+/** Lead (chưa chốt booking) / Khách hàng (đã có booking không huỷ) */
+export function CustomerKindBadge({ kind, className }: { kind: "LEAD" | "CUSTOMER"; className?: string }) {
+  return <ToneBadge t={kind === "CUSTOMER" ? "green" : "amber"} className={className}>{kind === "CUSTOMER" ? "Khách hàng" : "Lead"}</ToneBadge>;
+}

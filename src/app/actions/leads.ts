@@ -94,7 +94,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
         actorId: user.id,
         kind: "LEAD_ASSIGNED",
         requestId,
-        text: `${user.name} giao bạn lead mới từ Pancake: ${v.customerName}${code ? ` (${code})` : ""}`,
+        text: `${user.name} giao bạn request mới từ Pancake: ${v.customerName}${code ? ` (${code})` : ""}`,
       });
     }
     return requestId;

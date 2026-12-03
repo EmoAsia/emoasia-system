@@ -20,7 +20,7 @@ import type { RequestStatus } from "@/lib/domain/types";
 export interface LeadRow extends ChatLead {
   pancakeUrl?: string;
   defaultSource: string;
-  customerMatch?: { name: string };
+  customerMatch?: { name: string; kind: "LEAD" | "CUSTOMER"; booked: number };
   matches: { id: string; code: string; customerName: string; status: RequestStatus; receivedAt?: string; href: string }[];
   linkedHref?: string;
   linkedLabel?: string;
@@ -28,7 +28,7 @@ export interface LeadRow extends ChatLead {
 
 const STATUS: Record<ChatLead["status"], { label: string; tone: "blue" | "green" | "violet" | "gray" }> = {
   NEW: { label: "Mới", tone: "blue" },
-  LEAD: { label: "Đã tạo lead", tone: "green" },
+  LEAD: { label: "Đã tạo request", tone: "green" },
   LINKED: { label: "Đã gắn request", tone: "violet" },
   IGNORED: { label: "Đã bỏ qua", tone: "gray" },
 };
@@ -84,7 +84,7 @@ function LeadCard({ r, onCreate, onLink }: { r: LeadRow; onCreate: () => void; o
           <div className="flex flex-wrap gap-1.5">
             {actionable && (
               <>
-                <Button size="sm" onClick={onCreate}><UserPlus /> Tạo lead</Button>
+                <Button size="sm" onClick={onCreate}><UserPlus /> Tạo request</Button>
                 <Button size="sm" variant="outline" onClick={onLink}><Link2 /> Gắn vào request</Button>
               </>
             )}
@@ -108,9 +108,10 @@ function LeadCard({ r, onCreate, onLink }: { r: LeadRow; onCreate: () => void; o
 
         {actionable && r.matches.length > 0 && (
           <div className="rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
-            Có thể là khách cũ <b>{r.customerMatch?.name}</b> (trùng SĐT / email): {r.matches.slice(0, 3).map((m, i) => (
+            Trùng SĐT / email với {r.customerMatch?.kind === "CUSTOMER" ? <><b>khách hàng</b> (đã đặt {r.customerMatch.booked} chuyến)</> : <b>lead</b>}{" "}
+            <b>{r.customerMatch?.name}</b>: {r.matches.slice(0, 3).map((m, i) => (
               <span key={m.id}>{i > 0 && ", "}<Link href={m.href} className="font-mono underline">{m.code || m.customerName}</Link> ({REQUEST_STATUS_LABEL[m.status]})</span>
-            ))}. Nên <b>gắn vào request</b> thay vì tạo mới.
+            ))}. Nếu cùng chuyến, nên <b>gắn vào request</b> thay vì tạo mới.
           </div>
         )}
         {(r.status === "LEAD" || r.status === "LINKED") && (
@@ -170,7 +171,7 @@ function CreateLeadDialog({ r, sales, sources, today, onClose }: { r: LeadRow; s
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Tạo lead từ Pancake</DialogTitle>
+          <DialogTitle>Tạo request từ Pancake</DialogTitle>
           <DialogDescription>Thông tin điền sẵn từ hội thoại — kiểm tra lại rồi chọn sales phụ trách. Sales được gán sẽ nhận thông báo.</DialogDescription>
         </DialogHeader>
         {state.error && (
@@ -178,7 +179,7 @@ function CreateLeadDialog({ r, sales, sources, today, onClose }: { r: LeadRow; s
         )}
         {r.matches.length > 0 && (
           <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
-            Khách cũ <b>{r.customerMatch?.name}</b> — request mới sẽ gắn vào hồ sơ khách này. Nếu là cùng chuyến, đóng form và chọn <b>Gắn vào request</b>.
+            {r.customerMatch?.kind === "CUSTOMER" ? "Khách hàng cũ" : "Lead cũ"} <b>{r.customerMatch?.name}</b> — request mới sẽ gắn vào hồ sơ này. Nếu là cùng chuyến, đóng form và chọn <b>Gắn vào request</b>.
           </div>
         )}
         {/* Gửi bằng onSubmit (không dùng form action) để form không bị xoá trắng khi có lỗi */}
@@ -236,7 +237,7 @@ function CreateLeadDialog({ r, sales, sources, today, onClose }: { r: LeadRow; s
           </Field>
           <DialogFooter className="sm:col-span-2">
             <Button type="button" variant="outline" onClick={onClose}>Huỷ</Button>
-            <Button type="submit" disabled={pending}>{pending ? "Đang tạo…" : "Tạo lead & giao sales"}</Button>
+            <Button type="submit" disabled={pending}>{pending ? "Đang tạo…" : "Tạo request & giao sales"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

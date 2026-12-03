@@ -526,3 +526,9 @@ Cần trước giai đoạn 7 (không chặn MVP):
 - Bộ nhận diện EmoAsia: logo (file gốc), màu, font nếu có; ảnh điểm đến/khách sạn công ty được phép dùng.
 
 > Lưu ý bảo mật: sheet `Manage Users` đang lưu mật khẩu email công ty dạng chữ thường. Nên đổi các mật khẩu đó và xoá cột Password.
+
+## D19 — Lead hay Khách hàng (tự tính, không nhập tay)
+
+- **Lead**: người chỉ có request, chưa chốt booking nào (kể cả request đã đóng hoặc booking đã huỷ).
+- **Khách hàng**: có ít nhất 1 booking không huỷ.
+- Tính bằng `customerKind` / `customerKindOf` (`src/lib/domain/customer.ts`, có test), hiện bằng `CustomerKindBadge`: trang Khách hàng (cột + bộ lọc "Loại"), hồ sơ khách, thẻ "Thông tin khách" của request / booking, gợi ý trùng ở trang Lead từ Pancake.
