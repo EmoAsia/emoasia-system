@@ -1,0 +1,69 @@
+# CLAUDE.md — hướng dẫn cho Claude Code trong repo này
+
+Webapp nội bộ EmoAsia Travel (thay bộ Google Sheets): request → báo giá → booking → điều hành → quyết toán, kèm nhân sự.
+Người dùng là developer, trao đổi bằng **tiếng Việt** (thuật ngữ kỹ thuật tiếng Anh vẫn được).
+Thiết kế & quyết định (D1–D18…): [`docs/DESIGN.md`](docs/DESIGN.md). Tài liệu theo mảng: `docs/SETTLEMENT.md`, `INVOICE.md`, `IMPORT.md`, `IMPORT-NCC.md`, `HR.md`, `OPS-RELEASE.md`.
+
+> ⚠️ Repo **public**: không ghi tên khách / nhân viên thật, lương, số liệu kinh doanh, secret hay mã project vào file trong repo.
+
+## Cách làm việc (bắt buộc)
+
+- **Hỏi trước khi làm** những gì ngoài yêu cầu (đổi UI, đổi luồng, thêm tính năng). Đề xuất ngắn kèm lựa chọn, chờ người dùng chọn.
+- Branch tính năng tạo từ **`develop`** (`feature/…`, `fix/…`, `docs/…`).
+- **Chỉ merge khi người dùng bảo.** Quy trình merge:
+  1. PR branch → `develop` (squash).
+  2. Khi được bảo lên production: PR `develop` → `main` (merge commit) — Vercel tự deploy production; chờ status Vercel = success.
+  3. Đồng bộ lại: PR `main` → `develop` (merge commit).
+  - **Không dùng nhánh `staging` nữa** (không merge vào đó).
+- PR / merge qua `gh api` (REST): `repos/EmoAsia/emoasia-system/pulls`, `PUT …/pulls/<n>/merge`. Merge đôi khi trả 405 "Base branch was modified" → đợi vài giây rồi thử lại.
+- Không force-push. Không tạo PR khi chưa được yêu cầu.
+- Commit / PR kết thúc bằng dòng attribution theo hướng dẫn của phiên.
+
+## Migration database (quan trọng)
+
+- Migration là file SQL trong `db/NNNN_ten.sql` (đánh số tăng dần), chạy tự động khi app local khởi động (PGlite).
+- **Bản preview trên Vercel dùng chung database production** → migration phải **chạy lên Supabase trước rồi mới merge** (dùng Supabase MCP `apply_migration`, project tên *emoasia* — tra bằng `list_projects`). Kiểm tra lại sau khi chạy.
+- Chỉ thay đổi dạng cộng thêm (thêm cột / bảng / constraint), tránh xoá dữ liệu. Thay đổi dữ liệu hàng loạt trên production: đếm trước, xin xác nhận, ghi `audit_log` để hoàn tác được.
+
+## Bảo mật & dữ liệu
+
+- Không in / commit secret (`DATABASE_URL`, `GOOGLE_CLIENT_SECRET`, `CRON_SECRET`…) — chỉ nằm trong biến môi trường Vercel. Cần secret thì người dùng nhập qua form bảo mật, không qua chat.
+- Không đưa dữ liệu thật (khách, nhân viên, lương, CCCD, hộ chiếu, tài khoản ngân hàng) vào repo hay môi trường làm việc; file tạm phải xoá sau khi dùng. Không import thông tin cá nhân của guide (CCCD / ngày sinh / địa chỉ / ngân hàng).
+- Truy vấn production: chỉ đếm / tổng hợp khi cần, không dump dữ liệu.
+- Không tạo phiên đăng nhập giả vào production. Quản trị có tính năng "Đăng nhập thay" (có nhật ký) — đó là cách duy nhất.
+- "Reset dữ liệu mẫu" chỉ chạy khi không có `DATABASE_URL` hoặc `DEMO_SEED=1`; production đặt `DEMO_SEED=0`.
+
+## Chạy & kiểm tra
+
+```bash
+npm install
+DATABASE_URL= npx next dev -p 3100   # local: Postgres nhúng (PGlite) + dữ liệu mẫu, đăng nhập nhanh "Admin EmoAsia"
+npm test                             # vitest
+npm run typecheck
+```
+
+- Dữ liệu mẫu (`src/lib/data/seed.ts`): chỉ tài khoản Quản trị (team IT + Sales + Ops) và 1 booking mẫu "Ms. Emma Carter" đi trọn quy trình; ngày tương đối so với hôm nay.
+- Kiểm tra giao diện bằng Playwright (`require('playwright')`, đã cài sẵn; chạy với `NODE_PATH=$(npm root -g)`), chụp ở 1440px và 390px; trước khi báo xong nên quét: lỗi JS, link hỏng, tràn ngang, nút / ô nhập thiếu nhãn.
+- CI GitHub Actions chỉ chạy typecheck + test; deploy do Vercel Git integration (`main` → production, branch khác → preview có SSO).
+
+## Kiến trúc ngắn
+
+- Next.js (App Router) + TypeScript + Tailwind + shadcn/ui; Postgres (Supabase, schema `app`), SQL thuần qua `src/lib/data/sql.ts` (pg trên Supabase / PGlite local).
+- Đọc dữ liệu: `db()` trong `src/lib/data/repo.ts` (cache theo request). Ghi: `insertRow` / `insertMany` / `updateRow` / `nullify` trong `src/lib/data/rows.ts` (mảng cho cột jsonb phải `JSON.stringify`). Cột timestamptz đọc ra dùng `to_char` để thành chuỗi.
+- Phân quyền: `src/lib/rbac.ts` (ma trận vai trò ADMIN, MANAGER, OPS_MANAGER, SALES_MANAGER, SALES, OPERATOR, MARKETING, ACCOUNTANT; `can()`; team Ops có quyền điều hành). Mọi kiểm tra quyền ở server.
+- Domain thuần + test: `src/lib/domain/*` (tài chính, hoa hồng, báo giá, invoice, quyết toán…), test trong `tests/`.
+- Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán) — bật / tắt ở **Cài đặt › Thông số**.
+- **Địa chỉ theo giai đoạn** (D18): lead `/requests/<id>` (+ `/quotes`, `/docs`); đã chốt `/bookings/<id>` (+ `/quotes`, `/payments`, `/invoices`, `/ops`, `/rooming`, `/settlement`, `/docs`). Dựng link bằng `requestUrl` / `bookingUrl` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx`; thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
+- Link công khai (không cần đăng nhập): `/p/<token>` chương trình, `/i/<token>` invoice, `/s/<token>` NCC xác nhận, `/v/<token>` voucher, `/g/<token>` phiếu guide.
+- Request ↔ booking là 2 bảng nối 1-1 (`request.booking_id` / `booking.request_id`); booking cũ import có thể không có request.
+
+## Việc còn chờ người dùng quyết (cập nhật khi xong)
+
+- Bật `features.settlement` trên production (dữ liệu đã sẵn sàng; chưa có tài khoản Kế toán).
+- OnePay (link thanh toán, duyệt trước, IPN tự ghi tiền) + MISA meInvoice (chỉ tạo nháp) — cần sandbox + quy tắc (thời điểm tạo nháp, VAT, USD/VND, mẫu / ký hiệu, người duyệt, hạn link, ai chịu phí).
+- Email tóm tắt mỗi sáng — cần chọn dịch vụ email + tên miền gửi.
+- Đóng thêm request không hoạt động theo ngưỡng 60 ngày (đã đóng theo 90 ngày, có `audit_log` action `bulk_lost` để hoàn tác).
+- Chặn cứng "Reset dữ liệu mẫu" khi trỏ vào database production.
+- Câu ghi chú cho ô team Ops trong form người dùng.
+- Database riêng cho preview (hiện dùng chung production).
+- Điền thông tin công ty + thông tin chuyển khoản trong Cài đặt (người dùng tự làm).
