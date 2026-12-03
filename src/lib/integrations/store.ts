@@ -56,8 +56,8 @@ export async function channelsForWebhook(secretHash: string): Promise<{ id: stri
   return rows.map((r) => ({ id: r.id, pageId: r.page_id, active: r.active }));
 }
 
-/** Lưu sự kiện thô (bỏ qua nếu trùng); true nếu là sự kiện mới */
-export async function recordEvent(channelId: string, info: PancakeEventInfo, payload: unknown): Promise<boolean> {
+/** Lưu sự kiện thô (bỏ qua nếu trùng); trả id nếu là sự kiện mới, null nếu trùng */
+export async function recordEvent(channelId: string, info: PancakeEventInfo, payload: unknown): Promise<string | null> {
   const s = await sql();
   const rows = await s.query<{ id: string }>(
     `INSERT INTO app.chat_event (channel_id, event_type, dedupe_key, payload) VALUES ($1, $2, $3, $4)
@@ -65,5 +65,5 @@ export async function recordEvent(channelId: string, info: PancakeEventInfo, pay
     [channelId, info.eventType, info.dedupeKey, JSON.stringify(payload)],
   );
   await s.query("UPDATE app.integration_channel SET last_event_at = now() WHERE id = $1", [channelId]);
-  return rows.length > 0;
+  return rows[0]?.id ?? null;
 }

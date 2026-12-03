@@ -161,3 +161,8 @@ export function canViewQuotes(user: User, r: Lead, b?: Booking): boolean {
 export function canLinkTrips(user: User): boolean {
   return can(user, "request.assign") && can(user, "booking.edit_any");
 }
+
+/** Lead từ kênh chat (Pancake): tạo request + gán sales, gắn hội thoại, bỏ qua — Sales Manager / Quản lý / Quản trị */
+export function canManageChatLeads(user: User): boolean {
+  return user.active && can(user, "request.assign") && user.role !== "MARKETING";
+}

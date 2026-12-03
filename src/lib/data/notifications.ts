@@ -6,7 +6,7 @@ export interface AppNotification {
   id: string;
   userId: string;
   actorId?: string;
-  kind: "MENTION" | "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY" | "BOOKING_CHANGED" | "SETTLEMENT" | "OPS_ASSIGNED";
+  kind: "MENTION" | "QUOTE_VIEWED" | "QUOTE_CONFIRMED" | "SUPPLIER_REPLY" | "BOOKING_CHANGED" | "SETTLEMENT" | "OPS_ASSIGNED" | "LEAD_ASSIGNED";
   text?: string;
   quoteId?: string;
   noteId?: string;

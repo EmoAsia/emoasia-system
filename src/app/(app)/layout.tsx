@@ -8,6 +8,8 @@ import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
+import { canManageChatLeads } from "@/lib/rbac";
+import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests } from "@/lib/rbac";
 import { settlementEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
@@ -26,6 +28,8 @@ async function navFor(user: User): Promise<NavGroup[]> {
   const sales: NavGroup = { label: "Bán hàng", items: [] };
   if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
+  if (canManageChatLeads(user) && (await hasChatChannels()))
+    sales.items.push({ href: "/leads", label: "Lead từ Pancake", icon: "message", badge: await countNewChatLeads() });
   if (user.role !== "MARKETING" && canViewRequests(user))
     sales.items.push({ href: "/follow-ups", label: "Follow-up hôm nay", icon: "phone", badge: myDue });
   // Người không làm bán hàng (điều hành, kế toán…): Bookings nằm trong nhóm Điều hành

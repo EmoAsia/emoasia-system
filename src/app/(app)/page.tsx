@@ -3,7 +3,7 @@ import { Receipt } from "lucide-react";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import {
-  AtSign, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
+  AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FileSpreadsheet } from "lucide-react";
@@ -17,6 +17,8 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
+import { canManageChatLeads } from "@/lib/rbac";
+import { countNewChatLeads } from "@/lib/integrations/leads";
 import { TASK_KIND_LABEL, dueLabel, todayTasks, type Task, type TaskKind } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { MarkAllReadButton } from "./notifications/mark-read-button";
@@ -44,6 +46,9 @@ const ICON: Record<TaskKind, LucideIcon> = {
   review: Star,
 };
 
+/** Thông báo nội bộ (đồng nghiệp làm gì đó với chuyến đi) — hiện người làm + nội dung */
+const INTERNAL_KINDS = new Map<string, string>([["BOOKING_CHANGED", "✏️"], ["OPS_ASSIGNED", "🧭"], ["SETTLEMENT", "🧾"], ["LEAD_ASSIGNED", "📥"]]);
+
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export default async function TodayPage() {
@@ -64,6 +69,7 @@ export default async function TodayPage() {
     settlement: settlementEnabled(d.settings),
   });
   const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });
+  const newChatLeads = canManageChatLeads(user) ? await countNewChatLeads() : 0;
   const users = new Map(d.users.map((u) => [u.id, u]));
   const people = d.users.map((u) => ({ id: u.id, name: u.name }));
 
@@ -99,7 +105,14 @@ export default async function TodayPage() {
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-4">
-            {tasks.length === 0 && (
+            {newChatLeads > 0 && (
+              <Link href="/leads" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-blue-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
+                <MessagesSquare className="size-5 shrink-0 text-blue-600" />
+                <span className="flex-1"><b>{newChatLeads} lead mới từ Pancake</b> — tạo lead và giao sales, hoặc bỏ qua tin rác</span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </Link>
+            )}
+            {tasks.length === 0 && newChatLeads === 0 && (
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
                   <PartyPopper className="size-8 text-primary" />
@@ -132,12 +145,12 @@ export default async function TodayPage() {
                 return (
                   <Link key={n.id} href={notificationHref(n)} className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50">
                     <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                      <span>{n.kind === "SUPPLIER_REPLY" ? <b className="text-foreground">Nhà cung cấp</b> : n.kind === "BOOKING_CHANGED" ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
+                      <span>{n.kind === "SUPPLIER_REPLY" ? <b className="text-foreground">Nhà cung cấp</b> : INTERNAL_KINDS.has(n.kind) ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
                       <time>{timeFmt.format(new Date(n.createdAt))}</time>
                     </div>
                     <div className="mt-0.5 text-xs font-medium">{bk?.customerName ?? trip?.customerName} <span className="font-mono text-muted-foreground">{bk?.code ?? trip?.code}</span></div>
-                    {n.kind === "BOOKING_CHANGED" ? (
-                      <p className="mt-1">✏️ {n.text}</p>
+                    {INTERNAL_KINDS.has(n.kind) ? (
+                      <p className="mt-1">{INTERNAL_KINDS.get(n.kind)} {n.text}</p>
                     ) : n.kind === "SUPPLIER_REPLY" ? (
                       <p className="mt-1">📦 Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour</p>
                     ) : n.kind === "QUOTE_CONFIRMED" ? (

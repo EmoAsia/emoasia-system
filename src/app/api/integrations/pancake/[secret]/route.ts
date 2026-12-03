@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { sha256 } from "@/lib/crypto";
 import { channelsForWebhook, recordEvent } from "@/lib/integrations/store";
+import { processChatEvents } from "@/lib/integrations/process";
 import { PANCAKE_WEBHOOK_IP, clientIp, parsePancakeEvent } from "@/lib/integrations/pancake";
 
 export const dynamic = "force-dynamic";
@@ -35,8 +36,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ secret:
   const ch = a.channels.find((c) => c.pageId === info.pageId) ?? (info.eventType === "subscription" ? a.channels[0] : undefined);
   if (!ch || !ch.active) return NextResponse.json({ ok: true, ignored: "page not enabled" });
   try {
-    const fresh = await recordEvent(ch.id, info, body);
-    return NextResponse.json({ ok: true, duplicate: !fresh });
+    const id = await recordEvent(ch.id, info, body);
+    // Dựng hội thoại ngay (vài câu lệnh, nhanh); lỗi thì để trang Lead xử lý lại sau, vẫn trả 200
+    if (id) await processChatEvents({ ids: [id] }).catch(() => {});
+    return NextResponse.json({ ok: true, duplicate: !id });
   } catch {
     // Lỗi DB: trả 500 để Pancake gửi lại sau
     return NextResponse.json({ ok: false }, { status: 500 });
