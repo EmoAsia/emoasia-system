@@ -21,13 +21,6 @@ export const bookingUrl = (b: { id: string }, section?: TripSection) => `/bookin
 export const requestUrl = (r: { id: string; bookingId?: string | null }, section?: TripSection) =>
   r.bookingId ? bookingUrl({ id: r.bookingId }, section) : `/requests/${r.id}${section === "quotes" || section === "docs" ? `/${section}` : ""}`;
 
-/** Mục cũ (?tab=…) → mục mới */
-export function sectionFromTab(tab?: string | null): TripSection | undefined {
-  if (tab === "quotes" || tab === "payments" || tab === "docs") return tab;
-  if (tab === "ops") return "ops";
-  return undefined;
-}
-
 export interface TripNavInput {
   requestId?: string;
   bookingId?: string;

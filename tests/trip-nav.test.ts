@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { requestUrl, sectionFromTab, tripNavItems } from "@/lib/trip-nav";
+import { requestUrl, tripNavItems } from "@/lib/trip-nav";
 
 describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   it("lead: /requests/<id>, chỉ tổng quan, báo giá, tài liệu", () => {
@@ -18,12 +18,9 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
     expect(it.map((x) => x.key)).toEqual(["overview", "payments", "invoices", "docs"]);
     expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b#docs");
   });
-  it("link request: đã chốt → booking; ?tab cũ → mục mới", () => {
+  it("link request: đã chốt → booking", () => {
     expect(requestUrl({ id: "r", bookingId: "b" })).toBe("/bookings/b");
     expect(requestUrl({ id: "r" }, "quotes")).toBe("/requests/r/quotes");
     expect(requestUrl({ id: "r" }, "payments")).toBe("/requests/r");
-    expect(sectionFromTab("payments")).toBe("payments");
-    expect(sectionFromTab("ops")).toBe("ops");
-    expect(sectionFromTab("overview")).toBeUndefined();
   });
 });
