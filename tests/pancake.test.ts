@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { canManageChatLeads } from "@/lib/rbac";
+import { canManageChatLeads, canReplyChat, canViewChat } from "@/lib/rbac";
 import type { Role, User } from "@/lib/domain/types";
-import { clientIp, pancakeCheckUrl, parsePancakeEvent, redactToken } from "@/lib/integrations/pancake";
+import { buildReplyBody, clientIp, pancakeCheckUrl, pancakeMessagesUrl, parseMessagesResponse, parsePancakeEvent, redactToken, replyWindow, stripHtml } from "@/lib/integrations/pancake";
 
 describe("webhook Pancake", () => {
   it("đọc sự kiện tin nhắn (theo ví dụ trong tài liệu)", () => {
@@ -68,5 +68,61 @@ describe("quyền xử lý lead từ Pancake", () => {
     for (const r of ["ADMIN", "MANAGER", "OPS_MANAGER", "SALES_MANAGER"] as Role[]) expect(canManageChatLeads(u(r))).toBe(true);
     for (const r of ["SALES", "MARKETING", "OPERATOR", "ACCOUNTANT"] as Role[]) expect(canManageChatLeads(u(r))).toBe(false);
     expect(canManageChatLeads(u("SALES_MANAGER", false))).toBe(false);
+  });
+});
+
+describe("GĐ2–3: lịch sử tin, trả lời, quy tắc 24h", () => {
+  it("đọc kết quả API Get messages: tách tin khách / trang, bỏ HTML", () => {
+    const list = parseMessagesResponse(
+      {
+        success: true,
+        messages: [
+          { id: "m2", page_id: "P", from: { id: "P", name: "Trang" }, message: "<div>Hello<br>there</div>", inserted_at: "2026-12-01T10:00:00" },
+          { id: "m1", from: { id: "U1", name: "Khách A" }, message: "Hi, call me +84 912 345 678", inserted_at: "2026-12-01T09:00:00" },
+          { from: { id: "U1" }, message: "không có id" },
+        ],
+      },
+      "P",
+    );
+    expect(list.map((m) => [m.externalId, m.fromCustomer])).toEqual([["m2", false], ["m1", true]]);
+    expect(list[0].body).toBe("Hello\nthere");
+    expect(list[1].phones).toEqual(["+84912345678"]);
+    expect(list[1].sentAt).toBe("2026-12-01T09:00:00.000Z");
+    expect(parseMessagesResponse({ success: false }, "P")).toEqual([]);
+    expect(stripHtml("a <3 b")).toBe("a <3 b");
+  });
+  it("URL tin của hội thoại + phân trang", () => {
+    expect(pancakeMessagesUrl("P 1", "c/1", "tok")).toBe("https://pages.fm/api/public_api/v1/pages/P%201/conversations/c%2F1/messages?page_access_token=tok");
+    expect(pancakeMessagesUrl("P", "c", "tok", 30)).toContain("current_count=30");
+  });
+  it("nội dung trả lời: inbox / comment", () => {
+    expect(buildReplyBody("INBOX", "hi")).toEqual({ action: "reply_inbox", message: "hi" });
+    expect(buildReplyBody("COMMENT", "hi", "cm1")).toEqual({ action: "reply_comment", message_id: "cm1", message: "hi" });
+    expect(() => buildReplyBody("COMMENT", "hi")).toThrow();
+  });
+  it("cảnh báo quá 24h chỉ cho inbox", () => {
+    const now = Date.parse("2026-12-03T12:00:00Z");
+    expect(replyWindow("INBOX", "2026-12-03T00:00:00Z", now)).toEqual({ hours: 12, outside24h: false });
+    expect(replyWindow("INBOX", "2026-12-01T12:00:00Z", now).outside24h).toBe(true);
+    expect(replyWindow("COMMENT", "2026-11-01T12:00:00Z", now).outside24h).toBe(false);
+    expect(replyWindow("INBOX", undefined, now).outside24h).toBe(false);
+  });
+});
+
+describe("quyền xem / trả lời chat", () => {
+  const u = (role: Role, id = "u") => ({ id, email: "u@x", name: "U", role, active: true, loginMethods: [] }) as unknown as User;
+  const r = { id: "r", salesId: "s1", status: "NEW" } as never;
+  const b = { id: "b", salesId: "s1", supportSalesId: "s2" } as never;
+  it("trả lời: quản trị / quản lý / sales manager; sales phụ trách hoặc hỗ trợ; điều hành, kế toán, marketing thì không", () => {
+    for (const role of ["ADMIN", "MANAGER", "SALES_MANAGER"] as Role[]) expect(canReplyChat(u(role))).toBe(true);
+    expect(canReplyChat(u("SALES", "s1"), r)).toBe(true);
+    expect(canReplyChat(u("SALES", "s2"), r, b)).toBe(true);
+    expect(canReplyChat(u("SALES", "s3"), r, b)).toBe(false);
+    expect(canReplyChat(u("SALES", "s1"))).toBe(false);
+    for (const role of ["OPS_MANAGER", "OPERATOR", "ACCOUNTANT", "MARKETING"] as Role[]) expect(canReplyChat(u(role), r, b)).toBe(false);
+  });
+  it("xem: ai xem được chuyến đi (điều hành chỉ xem), trừ Marketing", () => {
+    expect(canViewChat(u("OPERATOR"), r, b)).toBe(true);
+    expect(canViewChat(u("MARKETING"), r, b)).toBe(false);
   });
 });

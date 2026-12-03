@@ -148,20 +148,73 @@ export function parseChatEvent(body: unknown): { conversation: ParsedConversatio
     postText: str(post.message) ? str(post.message).slice(0, 300) : undefined,
   };
   if (!str(msg.id)) return { conversation };
+  const message = parseChatMessage(msg, pageId);
+  const fromCustomer = message.fromCustomer;
+  if (fromCustomer && !conversation.customerName && message.senderName) conversation.customerName = message.senderName;
+  return { conversation, message };
+}
+
+/** 1 tin nhắn Pancake (webhook hoặc API Get messages) → tin đã chuẩn hoá */
+export function parseChatMessage(raw: unknown, pageId: string): ParsedMessage {
+  const msg = obj(raw);
   const mFrom = obj(msg.from);
   // Tin của trang / nhân viên: from.id = page_id hoặc có admin_id (nhân viên trả lời trên Pancake)
   const fromCustomer = !!str(mFrom.id) && str(mFrom.id) !== pageId && !str(mFrom.admin_id);
   const text = str(msg.message) || str(msg.original_message);
-  const message: ParsedMessage = {
+  return {
     externalId: str(msg.id),
     fromCustomer,
     senderName: str(mFrom.name) || str(mFrom.admin_name) || undefined,
-    body: text || undefined,
+    body: text ? stripHtml(text) : undefined,
     attachments: Array.isArray(msg.attachments) && msg.attachments.length ? msg.attachments : undefined,
     sentAt: pancakeTime(msg.inserted_at),
     phones: fromCustomer ? [...new Set([...phonesFromInfo(msg.phone_info), ...findPhones(text)])] : [],
     emails: fromCustomer ? findEmails(text) : [],
   };
-  if (fromCustomer && !conversation.customerName && message.senderName) conversation.customerName = message.senderName;
-  return { conversation, message };
+}
+
+/** Pancake có thể trả nội dung dạng HTML (vd. <div></div> cho tin chỉ có ảnh) */
+export function stripHtml(s: string): string {
+  if (!/<[a-z/][^>]*>/i.test(s)) return s;
+  return s
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(div|p)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Kết quả API Get messages → danh sách tin (bỏ tin không có id) */
+export function parseMessagesResponse(body: unknown, pageId: string): ParsedMessage[] {
+  const list = obj(body).messages;
+  if (!Array.isArray(list)) return [];
+  return list.map((m) => parseChatMessage(m, pageId)).filter((m) => m.externalId);
+}
+
+const enc = encodeURIComponent;
+/** GET/POST tin của 1 hội thoại (API v1). currentCount: lấy 30 tin trước vị trí này */
+export function pancakeMessagesUrl(pageId: string, conversationId: string, token: string, currentCount?: number): string {
+  const q = new URLSearchParams({ page_access_token: token });
+  if (currentCount) q.set("current_count", String(currentCount));
+  return `${PANCAKE_API}/v1/pages/${enc(pageId)}/conversations/${enc(conversationId)}/messages?${q}`;
+}
+
+/** Nội dung gửi trả lời: inbox → reply_inbox; comment → trả lời công khai dưới comment gần nhất của khách */
+export function buildReplyBody(type: string, text: string, commentId?: string): Record<string, string> {
+  if (type === "COMMENT") {
+    if (!commentId) throw new Error("Không tìm thấy comment của khách để trả lời");
+    return { action: "reply_comment", message_id: commentId, message: text };
+  }
+  return { action: "reply_inbox", message: text };
+}
+
+/**
+ * Quy tắc 24h của Meta: inbox chỉ trả lời tự do trong 24h kể từ tin cuối của khách
+ * (ngoài 24h Facebook có thể từ chối). Comment không áp dụng.
+ */
+export function replyWindow(type: string, lastCustomerMessageAt: string | undefined, now = Date.now()): { hours?: number; outside24h: boolean } {
+  if (type === "COMMENT" || !lastCustomerMessageAt) return { outside24h: false };
+  const hours = (now - new Date(lastCustomerMessageAt).getTime()) / 3600_000;
+  return { hours, outside24h: hours > 24 };
 }

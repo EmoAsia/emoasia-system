@@ -166,3 +166,20 @@ export function canLinkTrips(user: User): boolean {
 export function canManageChatLeads(user: User): boolean {
   return user.active && can(user, "request.assign") && user.role !== "MARKETING";
 }
+
+/** Xem chat Pancake của chuyến đi: ai xem được chuyến đi (trừ Marketing) — điều hành chỉ xem */
+export function canViewChat(user: User, r: Lead | undefined, b: Booking | undefined): boolean {
+  return user.role !== "MARKETING" && canSeeTrip(user, r, b);
+}
+
+/**
+ * Trả lời khách qua Pancake từ app: chỉ sales / quản lý bán hàng (điều hành, kế toán, marketing: không).
+ * Hội thoại chưa gắn chuyến đi (trang Lead): Quản trị / Quản lý / Sales Manager.
+ * Đã gắn: thêm sales phụ trách (hoặc sales hỗ trợ của booking).
+ */
+export function canReplyChat(user: User, r?: Lead, b?: Booking): boolean {
+  if (!user.active) return false;
+  if (user.role === "ADMIN" || user.role === "MANAGER" || user.role === "SALES_MANAGER") return true;
+  if (user.role !== "SALES") return false;
+  return (!!r && r.salesId === user.id) || (!!b && (b.salesId === user.id || b.supportSalesId === user.id));
+}

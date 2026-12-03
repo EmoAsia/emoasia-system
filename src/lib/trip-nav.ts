@@ -1,11 +1,11 @@
 /**
  * Địa chỉ + thanh điều hướng của 1 chuyến đi, theo giai đoạn:
- * - chưa chốt (lead): /requests/<id request>[/quotes|/docs]
- * - đã có booking:    /bookings/<id booking>[/quotes|/payments|/invoices|/ops|/rooming|/settlement|/docs]
+ * - chưa chốt (lead): /requests/<id request>[/quotes|/chat|/docs]
+ * - đã có booking:    /bookings/<id booking>[/quotes|/payments|/invoices|/ops|/rooming|/settlement|/chat|/docs]
  * Booking cũ không có request: Thanh toán / Tài liệu là đoạn trong trang booking (#payments, #docs).
  * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
-export type TripSection = "quotes" | "payments" | "invoices" | "ops" | "rooming" | "settlement" | "docs";
+export type TripSection = "quotes" | "payments" | "invoices" | "ops" | "rooming" | "settlement" | "chat" | "docs";
 export type TripNavKey = "overview" | TripSection;
 
 export interface TripNavItem {
@@ -19,7 +19,7 @@ export const bookingUrl = (b: { id: string }, section?: TripSection) => `/bookin
 
 /** Địa chỉ của 1 request: đã chốt → sang booking, chưa chốt → trang request */
 export const requestUrl = (r: { id: string; bookingId?: string | null }, section?: TripSection) =>
-  r.bookingId ? bookingUrl({ id: r.bookingId }, section) : `/requests/${r.id}${section === "quotes" || section === "docs" ? `/${section}` : ""}`;
+  r.bookingId ? bookingUrl({ id: r.bookingId }, section) : `/requests/${r.id}${section === "quotes" || section === "docs" || section === "chat" ? `/${section}` : ""}`;
 
 export interface TripNavInput {
   requestId?: string;
@@ -31,6 +31,8 @@ export interface TripNavInput {
   docsCount?: number;
   /** Được xem trang Quyết toán (bật Kế toán + quyền) */
   canSettle?: boolean;
+  /** Số hội thoại Pancake gắn với chuyến đi (0 → ẩn mục Chat); cần có request */
+  chatCount?: number;
 }
 
 export function tripNavItems(i: TripNavInput): TripNavItem[] {
@@ -50,6 +52,7 @@ export function tripNavItems(i: TripNavInput): TripNavItem[] {
       if (i.canSettle) out.push({ key: "settlement", label: "Quyết toán", href: sec("settlement") });
     }
   }
+  if (i.requestId && i.chatCount) out.push({ key: "chat", label: `Chat${i.chatCount > 1 ? ` (${i.chatCount})` : ""}`, href: `${base}/chat` });
   out.push({ key: "docs", label: `Tài liệu${i.docsCount ? ` (${i.docsCount})` : ""}`, href: sec("docs") });
   return out;
 }
