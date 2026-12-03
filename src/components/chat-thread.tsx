@@ -34,6 +34,9 @@ export function ChatThread({
   templates = [],
   pancakeUrl,
   maxHeight = "60svh",
+  fill = false,
+  headerStart,
+  headerEnd,
 }: {
   conv: ChatConversationView;
   canReply: boolean;
@@ -44,10 +47,34 @@ export function ChatThread({
   templates?: ChatTemplateOption[];
   pancakeUrl?: string;
   maxHeight?: string;
+  /** Chiếm hết chiều cao khung chứa (hộp thư 3 cột), không viền */
+  fill?: boolean;
+  /** Nút đặt trước tên khách (vd. quay lại danh sách trên điện thoại) */
+  headerStart?: React.ReactNode;
+  /** Nút thêm ở đầu khung (vd. mở panel xử lý trên màn nhỏ) */
+  headerEnd?: React.ReactNode;
 }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
-  const [text, setText] = useState("");
+  const draftKey = `chat-draft:${conv.id}`;
+  const [text, setTextState] = useState("");
+  // Bản nháp theo hội thoại (chuyển qua lại không mất chữ đang gõ)
+  useEffect(() => {
+    try {
+      setTextState(localStorage.getItem(draftKey) ?? "");
+    } catch {
+      /* trình duyệt chặn lưu trữ */
+    }
+  }, [draftKey]);
+  const setText = (v: string) => {
+    setTextState(v);
+    try {
+      if (v) localStorage.setItem(draftKey, v);
+      else localStorage.removeItem(draftKey);
+    } catch {
+      /* bỏ qua */
+    }
+  };
   const [tplId, setTplId] = useState("");
   const [error, setError] = useState<string>();
   const [info, setInfo] = useState<string>();
@@ -66,6 +93,7 @@ export function ChatThread({
       else {
         setText("");
         setTplId("");
+        setInfo(undefined);
         router.refresh();
       }
     });
@@ -82,29 +110,42 @@ export function ChatThread({
 
   let lastDay = "";
   return (
-    <div className="flex min-w-0 flex-col rounded-lg border">
+    <div className={cn("flex min-w-0 flex-col", fill ? "h-full min-h-0" : "rounded-lg border")}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
-        <div className="min-w-0 text-sm">
-          <b>{conv.customerName ?? "Khách"}</b>{" "}
-          <ToneBadge t={conv.type === "COMMENT" ? "amber" : "gray"}>{conv.type === "COMMENT" ? "Comment" : "Inbox"}</ToneBadge>{" "}
-          <span className="text-xs text-muted-foreground">{conv.channelName}</span>
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          {headerStart}
+          <div className="min-w-0">
+            <b className="truncate">{conv.customerName ?? "Khách"}</b>{" "}
+            <ToneBadge t={conv.type === "COMMENT" ? "amber" : "gray"}>{conv.type === "COMMENT" ? "Comment" : "Inbox"}</ToneBadge>{" "}
+            <span className="text-xs text-muted-foreground">{conv.channelName}</span>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-1">
+          {headerEnd}
           {canSync && (
-            <Button size="sm" variant="ghost" onClick={sync} disabled={syncing} title="Lấy cả tin trước khi nối webhook">
-              <Download /> {syncing ? "Đang tải…" : conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake"}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={sync}
+              disabled={syncing}
+              title="Lấy cả tin trước khi nối webhook"
+              aria-label={conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake"}
+            >
+              <Download /> <span className={cn(fill && "hidden lg:inline")}>{syncing ? "Đang tải…" : conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake"}</span>
             </Button>
           )}
           {pancakeUrl && (
             <Button asChild size="sm" variant="ghost">
-              <a href={pancakeUrl} target="_blank" rel="noreferrer"><ExternalLink /> Pancake</a>
+              <a href={pancakeUrl} target="_blank" rel="noreferrer" aria-label="Mở trên Pancake" title="Mở trên Pancake">
+                <ExternalLink /> <span className={cn(fill && "hidden lg:inline")}>Pancake</span>
+              </a>
             </Button>
           )}
         </div>
       </div>
       {conv.type === "COMMENT" && conv.postText && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">Bài viết: {conv.postText}</p>}
 
-      <div ref={box} className="space-y-1.5 overflow-y-auto px-3 py-3" style={{ maxHeight }} role="log" aria-label={`Tin nhắn với ${conv.customerName ?? "khách"}`}>
+      <div ref={box} className={cn("space-y-1.5 overflow-y-auto px-3 py-3", fill && "min-h-0 flex-1")} style={fill ? undefined : { maxHeight }} role="log" aria-label={`Tin nhắn với ${conv.customerName ?? "khách"}`}>
         {conv.messages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Chưa có tin nào.</p>}
         {conv.messages.map((m) => {
           const day = dayFmt.format(new Date(m.sentAt));

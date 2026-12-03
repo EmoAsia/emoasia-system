@@ -1,0 +1,545 @@
+"use client";
+
+import { useEffect, useId, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import {
+  ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, MessageCircle, MessagesSquare, PartyPopper, Phone, RotateCcw, Search, SquarePen, X,
+} from "lucide-react";
+import { createLeadFromChat, linkChatToRequest, setChatIgnored } from "@/app/actions/leads";
+import { ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
+import { Field, NativeSelect } from "@/components/form-field";
+import { ToneBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import type { ChatConversationView } from "@/lib/integrations/chat";
+import type { ChatLeadStatus } from "@/lib/integrations/leads";
+import { cn } from "@/lib/utils";
+
+type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
+
+export interface InboxItem {
+  id: string;
+  href: string;
+  name: string;
+  initials: string;
+  tone: string;
+  time: string;
+  snippet: string;
+  /** Tin cuối là của khách (chưa ai trả lời) */
+  awaiting: boolean;
+  type: string;
+  status: ChatLeadStatus;
+  requestCode?: string;
+  hasContact: boolean;
+  search: string;
+}
+
+export interface LeadDetail {
+  id: string;
+  status: ChatLeadStatus;
+  type: string;
+  channelName: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  /** SĐT / email tìm thấy trong tin của khách (gợi ý điền) */
+  phones: string[];
+  emails: string[];
+  defaultSource: string;
+  receivedAt: string;
+  customerNotes: string;
+  leadNotes: string;
+  match?: {
+    name: string;
+    kind: "LEAD" | "CUSTOMER";
+    booked: number;
+    requests: { id: string; code: string; name: string; status: string; date?: string; href: string }[];
+  };
+  linked?: { href: string; chatHref: string; code: string; name: string; status: string; salesName?: string };
+  handledBy?: string;
+  handledAt?: string;
+  conv: ChatConversationView;
+  pancakeUrl?: string;
+  canReply: boolean;
+  outside24h: boolean;
+  hoursSince?: number;
+  templates: ChatTemplateOption[];
+  prevHref?: string;
+  nextHref?: string;
+  /** Mở tiếp sau khi xử lý xong hội thoại này */
+  afterHref: string;
+  /** Địa chỉ của chính hội thoại này (hoàn tác bỏ qua) */
+  selfHref: string;
+}
+
+interface SalesOpt {
+  id: string;
+  name: string;
+  load: number;
+}
+
+const STATUS_LABEL: Record<StatusFilter, string> = { NEW: "Mới", DONE: "Đã xử lý", IGNORED: "Bỏ qua", ALL: "Tất cả" };
+const TYPE_LABEL: Record<string, string> = { ALL: "Tất cả", INBOX: "Inbox", COMMENT: "Comment" };
+
+export function LeadsInbox({
+  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources,
+}: {
+  items: InboxItem[];
+  detail?: LeadDetail;
+  selectedId?: string;
+  hasChannel: boolean;
+  status: StatusFilter;
+  type: string;
+  counts: Record<StatusFilter, number>;
+  filterHrefs: { status: Record<StatusFilter, string>; type: Record<string, string> };
+  closeHref: string;
+  sales: SalesOpt[];
+  sources: string[];
+}) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t ? items.filter((i) => i.search.includes(t)) : items;
+  }, [items, q]);
+
+  // Phím tắt: J / K chuyển hội thoại (khi không gõ chữ)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || el.closest("input, textarea, select, [contenteditable=true], [role=dialog]")) return;
+      const k = e.key.toLowerCase();
+      const to = k === "j" ? (detail ? detail.nextHref : items[0]?.href) : k === "k" ? detail?.prevHref : undefined;
+      if (to) {
+        e.preventDefault();
+        router.push(to, { scroll: false });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail, items, router]);
+
+  const selected = !!selectedId;
+  const panel = detail && <LeadPanel key={detail.id} d={detail} sales={sales} sources={sources} />;
+  const actionLabel = detail?.status === "NEW" || detail?.status === "IGNORED" ? "Tạo request" : "Thông tin";
+
+  return (
+    <div className="grid h-[calc(100svh-3.5rem)] min-h-0 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_360px]">
+      {/* ---------- Cột 1: danh sách hội thoại ---------- */}
+      <aside aria-label="Danh sách hội thoại" className={cn("min-h-0 flex-col border-r", selected ? "hidden md:flex" : "flex")}>
+        <div className="space-y-2 border-b p-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, SĐT, nội dung…" aria-label="Tìm hội thoại" className="pl-8" />
+          </div>
+          <nav aria-label="Lọc theo trạng thái" className="grid grid-cols-4 gap-0.5 rounded-lg bg-muted p-0.5 text-xs">
+            {(Object.keys(STATUS_LABEL) as StatusFilter[]).map((s) => (
+              <Link
+                key={s}
+                href={filterHrefs.status[s]}
+                scroll={false}
+                aria-current={status === s ? "page" : undefined}
+                className={cn("rounded-md px-1 py-1 text-center whitespace-nowrap", status === s ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+              >
+                {STATUS_LABEL[s]} <span className="tabular-nums">{counts[s]}</span>
+              </Link>
+            ))}
+          </nav>
+          <nav aria-label="Lọc theo loại" className="flex gap-3 px-1 text-xs">
+            {Object.keys(TYPE_LABEL).map((t) => (
+              <Link
+                key={t}
+                href={filterHrefs.type[t]}
+                scroll={false}
+                aria-current={type === t ? "page" : undefined}
+                className={cn(type === t ? "font-medium text-foreground underline underline-offset-4" : "text-muted-foreground hover:text-foreground")}
+              >
+                {TYPE_LABEL[t]}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {shown.map((i) => (
+            <li key={i.id}>
+              <Link
+                href={i.href}
+                scroll={false}
+                aria-current={i.id === selectedId ? "true" : undefined}
+                className={cn(
+                  "flex gap-3 border-b px-3 py-2.5 transition-colors hover:bg-muted/60",
+                  i.id === selectedId && "bg-primary/10 hover:bg-primary/10",
+                )}
+              >
+                <span className={cn("relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i.tone)}>
+                  {i.initials}
+                  {i.type === "COMMENT" && (
+                    <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-background p-0.5" title="Comment">
+                      <MessageCircle className="size-3 text-amber-600" />
+                    </span>
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className={cn("truncate text-sm", i.awaiting && i.status === "NEW" ? "font-semibold" : "font-medium")}>{i.name}</span>
+                    <span className="shrink-0 text-[11px] text-muted-foreground">{i.time}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className={cn("line-clamp-1 flex-1 text-xs", i.awaiting && i.status === "NEW" ? "text-foreground" : "text-muted-foreground")}>{i.snippet}</span>
+                    {i.awaiting && i.status === "NEW" && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Chờ trả lời" />}
+                  </span>
+                  {(i.status !== "NEW" || i.hasContact) && (
+                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+                      {i.status === "LEAD" && <ToneBadge t="green" className="h-4 px-1.5 text-[10px]">Request {i.requestCode}</ToneBadge>}
+                      {i.status === "LINKED" && <ToneBadge t="violet" className="h-4 px-1.5 text-[10px]">Gắn {i.requestCode}</ToneBadge>}
+                      {i.status === "IGNORED" && <ToneBadge t="gray" className="h-4 px-1.5 text-[10px]">Đã bỏ qua</ToneBadge>}
+                      {i.hasContact && <span className="inline-flex items-center gap-0.5"><Phone className="size-3" /> có liên hệ</span>}
+                    </span>
+                  )}
+                </span>
+              </Link>
+            </li>
+          ))}
+          {shown.length === 0 && (
+            <li className="flex flex-col items-center gap-2 px-6 py-12 text-center text-sm text-muted-foreground">
+              {q ? (
+                <>Không thấy hội thoại khớp “{q}”.</>
+              ) : status === "NEW" && hasChannel ? (
+                <>
+                  <PartyPopper className="size-6 text-primary" />
+                  Không còn tin mới cần xử lý.
+                </>
+              ) : (
+                <>Không có hội thoại nào.</>
+              )}
+            </li>
+          )}
+        </ul>
+      </aside>
+
+      {/* ---------- Cột 2: chat ---------- */}
+      <section aria-label="Tin nhắn" className={cn("min-h-0 min-w-0 flex-col", selected ? "flex" : "hidden md:flex")}>
+        {detail ? (
+          <ChatThread
+            key={detail.id}
+            fill
+            conv={detail.conv}
+            canReply={detail.canReply}
+            canSync
+            outside24h={detail.outside24h}
+            hoursSince={detail.hoursSince}
+            templates={detail.templates}
+            pancakeUrl={detail.pancakeUrl}
+            headerStart={
+              <Button asChild size="icon" variant="ghost" className="md:hidden" aria-label="Về danh sách">
+                <Link href={closeHref} scroll={false}><ArrowLeft /></Link>
+              </Button>
+            }
+            headerEnd={
+              <Button size="sm" variant={actionLabel === "Tạo request" ? "default" : "outline"} className="xl:hidden" onClick={() => setPanelOpen(true)}>
+                <SquarePen /> {actionLabel}
+              </Button>
+            }
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
+            <MessagesSquare className="size-10 text-muted-foreground/60" />
+            {!hasChannel ? (
+              <p>Chưa nối trang Pancake nào. Quản trị vào <b className="text-foreground">Cài đặt › Tích hợp</b> để thêm trang và webhook.</p>
+            ) : selectedId ? (
+              <p>Không tìm thấy hội thoại này.</p>
+            ) : (
+              <>
+                <p className="max-w-sm">
+                  Chọn một hội thoại để đọc tin, trả lời khách và <b className="text-foreground">tạo request</b> giao cho sales — hoặc gắn vào request có sẵn, bỏ qua tin rác.
+                </p>
+                <p className="text-xs">Phím tắt: <kbd className="rounded border px-1">J</kbd> / <kbd className="rounded border px-1">K</kbd> hội thoại sau / trước</p>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* ---------- Cột 3: xử lý (màn rộng) / ngăn trượt (màn nhỏ) ---------- */}
+      <aside aria-label="Xử lý hội thoại" className="hidden min-h-0 flex-col border-l xl:flex">
+        {panel ?? (
+          <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
+            <span><Inbox className="mx-auto mb-2 size-8 text-muted-foreground/60" />Thông tin khách và nút tạo request hiện ở đây.</span>
+          </div>
+        )}
+      </aside>
+      {detail && (
+        <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
+          <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md xl:hidden" onOpenAutoFocus={(e) => e.preventDefault()}>
+            <SheetHeader className="sr-only">
+              <SheetTitle>Xử lý hội thoại</SheetTitle>
+              <SheetDescription>Tạo request, gắn vào request có sẵn hoặc bỏ qua</SheetDescription>
+            </SheetHeader>
+            {panelOpen && panel}
+          </SheetContent>
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+/* ================= Panel xử lý ================= */
+
+function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; sources: string[] }) {
+  const router = useRouter();
+  const uid = useId();
+  const id = (s: string) => `${uid}-${s}`;
+  const [pending, start] = useTransition();
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string>();
+  const [phone, setPhone] = useState(d.phone);
+  const [email, setEmail] = useState(d.email);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [ref, setRef] = useState("");
+  const open = d.status === "NEW" || d.status === "IGNORED";
+
+  const goNext = () => router.push(d.afterHref, { scroll: false });
+
+  const create = (fd: FormData) =>
+    start(async () => {
+      setError(undefined);
+      const res = await createLeadFromChat(d.id, {}, fd);
+      if (res.fieldErrors) return setErrors(res.fieldErrors);
+      if (res.error) return setError(res.error);
+      setErrors({});
+      const salesName = sales.find((s) => s.id === fd.get("salesId"))?.name;
+      toast.success(`Đã tạo request cho ${fd.get("customerName")}`, {
+        description: salesName ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
+        action: res.requestId ? { label: "Mở", onClick: () => router.push(`/requests/${res.requestId}`) } : undefined,
+      });
+      goNext();
+    });
+  const link = (value: string, label?: string) =>
+    start(async () => {
+      setError(undefined);
+      const res = await linkChatToRequest(d.id, value);
+      if (res.error) return setError(res.error);
+      toast.success(`Đã gắn vào request ${label ?? value}`);
+      goNext();
+    });
+  const ignore = () =>
+    start(async () => {
+      const res = await setChatIgnored(d.id, true);
+      if (res.error) return setError(res.error);
+      toast(`Đã bỏ qua hội thoại với ${d.customerName || "khách"}`, {
+        action: {
+          label: "Hoàn tác",
+          onClick: async () => {
+            await setChatIgnored(d.id, false);
+            router.push(d.selfHref, { scroll: false });
+          },
+        },
+      });
+      goNext();
+    });
+  const restore = () =>
+    start(async () => {
+      const res = await setChatIgnored(d.id, false);
+      if (res.error) return setError(res.error);
+      toast.success("Đã khôi phục — hội thoại về mục Mới");
+      router.refresh();
+    });
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="border-b py-3 pr-12 pl-4 xl:pr-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="truncate font-semibold">{d.customerName || "Khách chưa rõ tên"}</h2>
+          <StatusBadge s={d.status} />
+        </div>
+        <p className="text-xs text-muted-foreground">{d.channelName} · {d.type === "COMMENT" ? "Comment" : "Inbox"}</p>
+      </div>
+
+      {!open ? (
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 text-sm">
+          {d.linked && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-xs text-muted-foreground">{d.status === "LEAD" ? "Đã tạo request" : "Đã gắn vào request"}</p>
+              <Link href={d.linked.href} className="block font-mono font-medium hover:underline">{d.linked.code || "—"}</Link>
+              <p>{d.linked.name}</p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                <dt className="text-muted-foreground">Trạng thái</dt><dd>{d.linked.status}</dd>
+                <dt className="text-muted-foreground">Sales</dt><dd>{d.linked.salesName ?? "Chưa chia"}</dd>
+                {d.handledBy && (<><dt className="text-muted-foreground">Xử lý</dt><dd>{d.handledBy} · {d.handledAt}</dd></>)}
+              </dl>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button asChild size="sm"><Link href={d.linked.href}>Mở request</Link></Button>
+                <Button asChild size="sm" variant="outline"><Link href={d.linked.chatHref}>Chat trong chuyến đi</Link></Button>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">Khách nhắn thêm trong hội thoại này thì tin tự vào mục Chat của chuyến đi.</p>
+        </div>
+      ) : (
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          onSubmit={(e) => {
+            e.preventDefault();
+            create(new FormData(e.currentTarget));
+          }}
+        >
+          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+            {d.status === "IGNORED" && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
+                <span>Đã bỏ qua{d.handledBy && <> bởi {d.handledBy}</>} {d.handledAt}</span>
+                <Button type="button" size="sm" variant="outline" onClick={restore} disabled={pending}><RotateCcw /> Khôi phục</Button>
+              </div>
+            )}
+            {d.match && (
+              <div className="space-y-2 rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm text-violet-900 dark:border-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+                <p>
+                  Trùng SĐT / email với {d.match.kind === "CUSTOMER" ? <b>khách hàng</b> : <b>lead</b>} <b>{d.match.name}</b>
+                  {d.match.kind === "CUSTOMER" && <> (đã đặt {d.match.booked} chuyến)</>}.
+                </p>
+                <ul className="space-y-1">
+                  {d.match.requests.map((r) => (
+                    <li key={r.id} className="flex items-center justify-between gap-2 rounded-md bg-background/70 px-2 py-1 text-xs dark:bg-background/20">
+                      <Link href={r.href} className="min-w-0 truncate hover:underline">
+                        <span className="font-mono">{r.code || r.name}</span> · {r.status}
+                      </Link>
+                      <Button type="button" size="sm" variant="outline" className="h-7 shrink-0" disabled={pending} onClick={() => link(r.id, r.code || r.name)}>
+                        <Link2 /> Gắn
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs">Cùng chuyến → bấm <b>Gắn</b>. Chuyến mới → tạo request bên dưới (sẽ vào hồ sơ của người này).</p>
+              </div>
+            )}
+            {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+
+            <Field label="Tên khách *" htmlFor={id("name")} error={errors.customerName}>
+              <Input id={id("name")} name="customerName" defaultValue={d.customerName} />
+            </Field>
+            <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} hint="Số trong ngoặc: request đang mở của sales đó">
+              <NativeSelect id={id("sales")} name="salesId" defaultValue="">
+                <option value="">— Chọn sales —</option>
+                {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}
+              </NativeSelect>
+            </Field>
+            <Field label="Phone / WhatsApp" htmlFor={id("phone")}>
+              <Input id={id("phone")} name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Suggest values={d.phones} current={phone} onPick={setPhone} />
+            </Field>
+            <Field label="Email" htmlFor={id("email")} error={errors.email}>
+              <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Suggest values={d.emails} current={email} onPick={setEmail} />
+            </Field>
+            <Field label="Ngày đi (khách ghi)" htmlFor={id("when")}>
+              <Input id={id("when")} name="travelDateText" placeholder="April 19 to 25, mid-May…" />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Số khách" htmlFor={id("pax")} error={errors.pax}>
+                <Input id={id("pax")} name="pax" inputMode="numeric" />
+              </Field>
+              <Field label="Số ngày" htmlFor={id("days")} error={errors.days}>
+                <Input id={id("days")} name="days" inputMode="numeric" />
+              </Field>
+            </div>
+            <Field label="Notes của khách" htmlFor={id("cnotes")} hint="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
+              <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
+            </Field>
+            <details className="group rounded-lg border px-3 py-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
+                Thêm chi tiết <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-3 space-y-3">
+                <Field label="Nguồn" htmlFor={id("source")}>
+                  <NativeSelect id={id("source")} name="source" defaultValue={d.defaultSource}>
+                    <option value="">—</option>
+                    {sources.map((x) => <option key={x}>{x}</option>)}
+                  </NativeSelect>
+                </Field>
+                <Field label="Quốc tịch" htmlFor={id("nat")}>
+                  <Input id={id("nat")} name="nationality" />
+                </Field>
+                <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt}>
+                  <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />
+                </Field>
+                <Field label="Ghi chú nội bộ" htmlFor={id("lnotes")}>
+                  <Textarea id={id("lnotes")} name="leadNotes" rows={2} defaultValue={d.leadNotes} />
+                </Field>
+              </div>
+            </details>
+          </div>
+
+          <div className="space-y-2 border-t bg-background p-3">
+            <Button type="submit" className="w-full" disabled={pending}>
+              {pending ? "Đang xử lý…" : "Tạo request & giao sales"}
+            </Button>
+            {linkOpen ? (
+              <div className="flex gap-2">
+                <Input
+                  aria-label="Code request hoặc link request"
+                  placeholder="Code hoặc link request"
+                  value={ref}
+                  onChange={(e) => setRef(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      if (ref.trim()) link(ref);
+                    }
+                  }}
+                  className="font-mono"
+                  autoFocus
+                />
+                <Button type="button" variant="outline" disabled={pending || !ref.trim()} onClick={() => link(ref)}>Gắn</Button>
+                <Button type="button" size="icon" variant="ghost" aria-label="Đóng" onClick={() => setLinkOpen(false)}><X /></Button>
+              </div>
+            ) : (
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="flex-1" onClick={() => setLinkOpen(true)}>
+                  <Link2 /> Gắn vào request…
+                </Button>
+                {d.status === "NEW" && (
+                  <Button type="button" variant="ghost" className="flex-1 text-muted-foreground" disabled={pending} onClick={ignore}>
+                    <X /> Bỏ qua
+                  </Button>
+                )}
+              </div>
+            )}
+            {d.pancakeUrl && (
+              <a href={d.pancakeUrl} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <ExternalLink className="size-3" /> Mở trên Pancake
+              </a>
+            )}
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** Gợi ý SĐT / email tìm thấy trong tin nhắn (bấm để điền) */
+function Suggest({ values, current, onPick }: { values: string[]; current: string; onPick: (v: string) => void }) {
+  const key = (s: string) => (s.includes("@") ? s.trim().toLowerCase() : s.replace(/\D/g, ""));
+  const rest = values.filter((v) => key(v) !== key(current));
+  if (rest.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+      Trong tin nhắn:
+      {rest.map((v) => (
+        <button key={v} type="button" onClick={() => onPick(v)} className="rounded-full border px-2 py-0.5 font-mono text-foreground hover:bg-muted">
+          {v}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function StatusBadge({ s }: { s: ChatLeadStatus }) {
+  if (s === "LEAD") return <ToneBadge t="green">Đã tạo request</ToneBadge>;
+  if (s === "LINKED") return <ToneBadge t="violet">Đã gắn request</ToneBadge>;
+  if (s === "IGNORED") return <ToneBadge t="gray">Đã bỏ qua</ToneBadge>;
+  return <ToneBadge t="blue">Mới</ToneBadge>;
+}

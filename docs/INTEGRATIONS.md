@@ -32,6 +32,14 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 
 ## GĐ1 — Lead từ Pancake (`/leads`)
 
+**Giao diện hộp thư 3 cột** (`src/app/(app)/leads/leads-inbox.tsx`):
+
+- **Trái — danh sách**: tìm (tên, SĐT, nội dung), lọc Mới / Đã xử lý / Bỏ qua / Tất cả và Inbox / Comment. Mỗi dòng: avatar, tên, thời gian, tin cuối ("Trang: …" nếu là tin của trang), chấm xanh = khách đang chờ trả lời, nhãn request đã tạo / gắn, "có liên hệ" khi đã có SĐT / email.
+- **Giữa — chat**: toàn bộ tin, ô trả lời (bản nháp giữ riêng từng hội thoại), tải tin cũ từ Pancake.
+- **Phải — xử lý**: cảnh báo trùng lead / khách hàng kèm nút **Gắn** 1 click; form **Tạo request** điền sẵn (gợi ý SĐT / email tìm thấy trong tin, chọn sales kèm số request đang mở của từng người để chia đều; chi tiết ít dùng gom vào "Thêm chi tiết"); **Gắn vào request…** (code / link); **Bỏ qua** (có Hoàn tác). Hội thoại đã xử lý: tóm tắt request, sales, người xử lý.
+- Xử lý xong → tự mở hội thoại kế tiếp. Hội thoại đang mở nằm trên địa chỉ `?c=<id>` (back / chia sẻ được; `/leads/<id>` cũ chuyển về đây). Phím **J / K**: hội thoại sau / trước. Tự tải tin mới mỗi 20 giây.
+- Màn < 1280px: cột xử lý thành ngăn trượt (nút "Tạo request" trên đầu khung chat). Điện thoại: danh sách → chạm mở chat (nút ← về danh sách).
+
 - **Xử lý sự kiện** (`src/lib/integrations/process.ts`): webhook lưu `chat_event` rồi xử lý ngay; trang `/leads` xử lý nốt sự kiện còn tồn. Mỗi sự kiện → upsert `chat_conversation` (theo kênh + id hội thoại Pancake) và `chat_message` (theo id tin, không trùng). Tin của trang / nhân viên (`from.id` = page_id hoặc có `admin_id`) không tính là tin của khách.
 - **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones`, `findEmails` — bỏ qua chuỗi giống ngày tháng). Chỉ là gợi ý, người tạo request kiểm tra lại.
 - **Ai dùng**: Sales Manager / Quản lý / Quản trị (`canManageChatLeads`). Menu "Lead từ Pancake" (badge số mới) chỉ hiện khi đã nối ít nhất 1 trang; trang Hôm nay hiện "N lead mới từ Pancake".
