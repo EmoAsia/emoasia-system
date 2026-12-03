@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowRight } from "lucide-react";
+import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { MonthPicker } from "@/components/month-picker";
 import { StatCard } from "@/components/stat-card";
@@ -110,7 +111,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
                 {due.slice(0, 8).map((r) => (
                   <TableRow key={r.id}>
                     <TableCell className="px-6">
-                      <Link href={`/trips/${r.id}`} className="font-medium hover:underline">{r.customerName}</Link>
+                      <Link href={requestUrl(r)} className="font-medium hover:underline">{r.customerName}</Link>
                       <div className="text-xs text-muted-foreground">{r.code}</div>
                     </TableCell>
                     <TableCell className="hidden text-right sm:table-cell">{fmtDate(r.nextFollowUpAt)}</TableCell>

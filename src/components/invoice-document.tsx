@@ -25,7 +25,8 @@ export function InvoiceDocument({
 }) {
   const t = invoiceTotals(inv, received);
   const company = settings.companyName || "EMOASIA TRAVEL";
-  const row = "grid grid-cols-[1fr_5rem_7rem_8rem] gap-2";
+  // Điện thoại: cột hẹp hơn để không tràn ngang (khách thường mở invoice trên điện thoại)
+  const row = "grid grid-cols-[minmax(0,1fr)_2.5rem_4.5rem_5rem] gap-1.5 sm:grid-cols-[1fr_5rem_7rem_8rem] sm:gap-2";
   return (
     <article className="mx-auto w-full max-w-3xl space-y-6 bg-white p-6 text-[13px] text-[#1d2a2b] sm:p-10 print:p-0">
       <header className="space-y-0.5">
@@ -64,7 +65,7 @@ export function InvoiceDocument({
 
       <section>
         <div className={`${row} border-b bg-[#11656d] px-2 py-1.5 text-xs font-semibold text-white`}>
-          <span>Service</span><span className="text-right">No. of Pax</span><span className="text-right">Unit Price (USD)</span><span className="text-right">Total Amount (USD)</span>
+          <span>Service</span><span className="text-right"><span className="sm:hidden">Pax</span><span className="hidden sm:inline">No. of Pax</span></span><span className="text-right"><span className="sm:hidden">Unit</span><span className="hidden sm:inline">Unit Price (USD)</span></span><span className="text-right"><span className="sm:hidden">Total</span><span className="hidden sm:inline">Total Amount (USD)</span></span>
         </div>
         {INVOICE_GROUPS.map((g) => {
           const lines = inv.lines.filter((l) => l.group === g);
@@ -74,7 +75,7 @@ export function InvoiceDocument({
               <div className="border-b px-2 py-1 font-semibold">{INVOICE_GROUP_LABEL[g]}</div>
               {lines.map((l, i) => (
                 <div key={i} className={`${row} border-b px-2 py-1`}>
-                  <span>{l.description}</span>
+                  <span className="min-w-0 break-words">{l.description}</span>
                   <span className="text-right tabular-nums">{l.pax}</span>
                   <span className="text-right tabular-nums">{fmtUsd(l.unitPrice)}</span>
                   <span className="text-right tabular-nums">{fmtUsd(lineTotal(l))}</span>

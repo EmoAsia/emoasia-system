@@ -1,5 +1,6 @@
 import { quotesEnabled } from "@/lib/features";
 import { notFound } from "next/navigation";
+import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/data/repo";
 import { canEditQuotes, canViewQuotes } from "@/lib/rbac";
@@ -32,7 +33,7 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
     <>
       <PageHeader
         title={`Báo giá RV${q.revision} · ${r.customerName}`}
-        crumbs={[{ href: `/trips/${r.id}`, label: r.customerName }]}
+        crumbs={[{ href: requestUrl(r), label: r.customerName }]}
       />
       <PageBody>
         <QuoteEditor
@@ -47,12 +48,12 @@ export default async function QuotePage({ params }: { params: Promise<{ id: stri
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}
-          tripHref={`/trips/${r.id}?tab=quotes`}
+          tripHref={requestUrl(r, "quotes")}
           acceptSlot={
             canAccept ? (
               <ConvertDialog r={r} sales={salesList} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
             ) : b && q.status === "ACCEPTED" ? (
-              <Button asChild size="sm" variant="outline"><Link href={`/trips/${r.id}`}>Đã thành booking {b.code} →</Link></Button>
+              <Button asChild size="sm" variant="outline"><Link href={requestUrl(r)}>Đã thành booking {b.code} →</Link></Button>
             ) : null
           }
         />

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { FollowUpAlert, RequestStatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,7 +44,7 @@ export default async function FollowUpsPage() {
               <Card key={r.id}>
                 <CardHeader>
                   <CardTitle className="flex flex-wrap items-center gap-2">
-                    <Link href={`/trips/${r.id}`} className="hover:underline">{r.customerName}</Link>
+                    <Link href={requestUrl(r)} className="hover:underline">{r.customerName}</Link>
                     <RequestStatusBadge s={r.status} />
                     <FollowUpAlert date={r.nextFollowUpAt} today={today} />
                   </CardTitle>
@@ -76,7 +77,7 @@ export default async function FollowUpsPage() {
               <ul className="divide-y text-sm">
                 {[...unscheduled].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, UNSCHEDULED_LIMIT).map((r) => (
                   <li key={r.id} className="flex items-center justify-between py-2">
-                    <Link href={`/trips/${r.id}`} className="hover:underline">{r.customerName} <span className="font-mono text-xs text-muted-foreground">{r.code}</span></Link>
+                    <Link href={requestUrl(r)} className="hover:underline">{r.customerName} <span className="font-mono text-xs text-muted-foreground">{r.code}</span></Link>
                     <RequestStatusBadge s={r.status} />
                   </li>
                 ))}

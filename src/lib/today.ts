@@ -1,5 +1,6 @@
 import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays } from "./domain/dates";
+import { requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
@@ -83,7 +84,7 @@ export interface TodayInput {
 
 const fmtDay = (d: ISODate) => d.split("-").reverse().slice(0, 2).join("/");
 const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
-const tripHref = (b: Booking) => (b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`);
+const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
 export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], settlement = false }: TodayInput): Task[] {
@@ -112,7 +113,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     if (r.status !== "NEW" || !canSeeRequest(user, r)) continue;
     if (isSales ? r.salesId === user.id : can(user, "request.assign") && !r.salesId) {
       tasks.push({
-        key: `lead-${r.id}`, kind: "new_lead", urgency: 0, due: r.receivedAt, href: `/trips/${r.id}`,
+        key: `lead-${r.id}`, kind: "new_lead", urgency: 0, due: r.receivedAt, href: requestUrl(r),
         title: label(r.customerName, r.code),
         detail: r.salesId ? "Chưa liên hệ — liên hệ trong 1–2 giờ" : "Chưa chia cho sales",
       });
@@ -127,7 +128,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       const n = days(r.nextFollowUpAt);
       if (isSales ? n > 0 : n >= 0) continue;
       tasks.push({
-        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: `/trips/${r.id}#follow-up`,
+        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: `${requestUrl(r)}#follow-up`,
         title: label(r.customerName, r.code), detail: "Hẹn follow-up",
       });
     }

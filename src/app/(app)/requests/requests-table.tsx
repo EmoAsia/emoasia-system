@@ -11,6 +11,8 @@ import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
 
 export interface RequestRow {
   id: string;
+  /** Trang chuyến đi: lead → /requests/<id>, đã chốt → /bookings/<id> */
+  href: string;
   code: string;
   customerName: string;
   salesId: string;
@@ -86,7 +88,7 @@ export function RequestsTable({
       enableHiding: false,
       cell: ({ row }) => (
         <div className="min-w-48">
-          <Link href={`/trips/${row.original.id}`} className="font-medium hover:underline">
+          <Link href={row.original.href} className="font-medium hover:underline">
             {row.original.customerName}
           </Link>
           <div className="font-mono text-xs text-muted-foreground">{row.original.code || "—"}</div>
@@ -139,7 +141,7 @@ export function RequestsTable({
       sortingFn: (a, b) => a.original.bookingCode.localeCompare(b.original.bookingCode),
       cell: ({ row }) =>
         row.original.bookingId ? (
-          <Link href={`/trips/${row.original.id}`} className={`font-mono text-xs whitespace-nowrap hover:underline ${row.original.bookingCancelled ? "text-muted-foreground line-through" : ""}`}>
+          <Link href={row.original.href} className={`font-mono text-xs whitespace-nowrap hover:underline ${row.original.bookingCancelled ? "text-muted-foreground line-through" : ""}`}>
             {row.original.bookingCode}
           </Link>
         ) : null,
@@ -153,7 +155,7 @@ export function RequestsTable({
       storageKey="requests"
       columns={cols}
       data={rows}
-      rowHref={(r) => `/trips/${r.id}`}
+      rowHref={(r) => r.href}
       summary={(r) => <ConvertSummary rows={r} />}
       searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingCode}`}
       searchPlaceholder="Tìm tên, code, phone, email…"

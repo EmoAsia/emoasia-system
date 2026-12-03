@@ -2,9 +2,12 @@ import { settlementEnabled } from "@/lib/features";
 import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
+import { TripBar } from "@/components/trip-bar";
+import { TripView } from "../../_trip/trip-view";
+import { tripBarProps } from "@/lib/trip-bar-data";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,13 +25,15 @@ import { cn } from "@/lib/utils";
 import { AddDocumentForm } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog, BookingStatusDialog, DeletePaymentButton, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 
+export const dynamic = "force-dynamic";
+
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
-  // Booking có request gốc → hiển thị trong trang Chuyến đi
-  if (b.requestId) redirect(`/trips/${b.requestId}`);
+  // Booking có request gốc → trang chuyến đi (request + booking) ngay tại /bookings/<id>
+  if (b.requestId) return <TripView id={b.requestId} section="overview" />;
   const today = todayISO();
   const d = await db();
   const users = await usersMap();
@@ -67,15 +72,19 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
         }
       />
       <PageBody>
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-semibold">{b.customerName}</h1>
-          <BookingStatusBadge s={b.status} />
-          <OpsStatusBadge s={b.opsStatus} />
-          {b.opsStatus !== "NOT_SENT" && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Code & giá đã khoá từ {fmtDate(b.sentToOpsAt)}</span>
-          )}
-          {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
-        </div>
+        <TripBar
+          {...await tripBarProps(user, b, "overview")}
+          badges={
+            <>
+              <BookingStatusBadge s={b.status} />
+              <OpsStatusBadge s={b.opsStatus} />
+              {b.opsStatus !== "NOT_SENT" && (
+                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Code & giá đã khoá từ {fmtDate(b.sentToOpsAt)}</span>
+              )}
+              {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
+            </>
+          }
+        />
 
         {showProfit && f.marginFlag && (
           <Alert className={cn(f.marginFlag === "HIGH" ? "border-amber-300 text-amber-800" : "border-rose-300 text-rose-800")}>
@@ -145,7 +154,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="payments" className="scroll-mt-20">
             <CardHeader>
               <CardTitle>Thanh toán của khách</CardTitle>
               <CardDescription>
@@ -200,7 +209,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </Card>
           )}
 
-          <Card>
+          <Card id="docs" className="scroll-mt-20">
             <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>Bảng tính giá, chương trình, invoice</CardDescription></CardHeader>
             <CardContent className="space-y-3">
               <ul className="space-y-1.5 text-sm">

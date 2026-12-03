@@ -1,4 +1,8 @@
 import { settlementEnabled } from "@/lib/features";
+import { TripBar } from "@/components/trip-bar";
+import { bookingUrl } from "@/lib/trip-nav";
+import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
+import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { Receipt } from "lucide-react";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, knownSupplierNames } from "@/lib/domain/suppliers";
@@ -81,7 +85,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     <>
       <PageHeader
         title="Phiếu điều tour"
-        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: `/bookings/${b.id}`, label: b.code }]}
+        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]}
         actions={
           <>
             <PrintButton />
@@ -95,6 +99,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         }
       />
       <PageBody>
+        <TripBar {...await tripBarProps(user, b, "ops")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         {importCost && b.opsStatus !== "COMPLETED" && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
             <b>Chi phí đang là tổng lấy từ sheet</b> ({(importCost.unitPrice * importCost.quantity).toLocaleString("vi-VN")}đ — {IMPORT_COST_DESCRIPTION}), chưa có chi tiết dịch vụ.
@@ -102,7 +107,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {" "}Tour vẫn điều trên phiếu Google Sheets thì cứ để nguyên dòng này.
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Thanh chuyến đi ẩn khi in → giữ dòng tiêu đề này cho bản in */}
+        <div className="hidden flex-wrap items-center gap-3 print:flex">
           <h1 className="font-mono text-lg font-semibold">{b.code}</h1>
           <OpsStatusBadge s={b.opsStatus} />
           <span className="text-sm text-muted-foreground">
@@ -112,7 +118,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-600">Sales chưa gửi booking cho điều hành.</p>}
         {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã điều xong ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name}. Bấm “Mở lại” nếu cần sửa chi phí.</p>}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Tổng chi phí" value={money(f.cost)} hint="Không tính dịch vụ huỷ" />
           <StatCard label="Đã trả NCC" value={money(f.supplierPaid)} />
           <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />
@@ -390,7 +396,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
-        <Link href={b.requestId ? `/trips/${b.requestId}` : `/bookings/${b.id}`} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
+        <Link href={bookingUrl(b)} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
       </PageBody>
     </>
   );
