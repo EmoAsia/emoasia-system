@@ -92,6 +92,15 @@ export function SettingsForm({ s }: { s: Settings }) {
               </span>
             </span>
           </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureChatReply" className="mt-1" defaultChecked={s.features?.chatReply === true} />
+            <span>
+              <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: sales / quản lý trả lời khách ngay trong app (Lead từ Pancake, mục Chat của chuyến đi). Tắt: nút gửi bị khoá — trả lời trên Pancake; xem chat, tạo request, gắn, bỏ qua vẫn dùng được.
+              </span>
+            </span>
+          </label>
           <Field label="Tỉ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
           <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" hint="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />

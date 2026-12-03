@@ -9,6 +9,7 @@ import { upsertMessage } from "@/lib/integrations/process";
 import { channelToken } from "@/lib/integrations/store";
 import { canManageChatLeads, canReplyChat, canViewChat } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { chatReplyEnabled } from "@/lib/features";
 import type { User } from "@/lib/domain/types";
 
 type Result = { ok?: boolean; error?: string; added?: number };
@@ -67,6 +68,7 @@ export async function sendChatReply(conversationId: string, text: string, templa
   const user = await requireUser();
   const c = await loadConv(conversationId);
   if (!c) return { error: "Không tìm thấy hội thoại" };
+  if (!chatReplyEnabled((await db()).settings)) return { error: "Gửi tin từ app đang tắt (Cài đặt › Thông số) — trả lời khách trên Pancake" };
   if (!(await mayReply(user, c))) return { error: "Bạn không có quyền trả lời khách" };
   const body = text.trim();
   if (!body) return { error: "Tin trống" };
