@@ -1,6 +1,6 @@
 import "server-only";
-import { sql } from "../data/sql";
-import { parseChatEvent } from "./pancake";
+import { sql, type Query } from "../data/sql";
+import { parseChatEvent, type ParsedMessage } from "./pancake";
 
 /**
  * Dựng hội thoại + tin nhắn từ sự kiện webhook chưa xử lý (app.chat_event).
@@ -42,24 +42,7 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
             [ev.channel_id, c.externalId, c.type, c.customerExtId ?? null, c.pancakeCustomerId ?? null, c.customerName ?? null, c.email ?? null,
               c.snippet ?? null, c.postId ?? null, c.postText ?? null, m?.sentAt ?? null],
           );
-          if (m) {
-            const [ins] = await q<{ inserted: boolean }>(
-              `INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, body, attachments, sent_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7)
-               ON CONFLICT (conversation_id, external_id) DO UPDATE SET body = EXCLUDED.body, attachments = EXCLUDED.attachments
-               RETURNING (xmax = 0) AS inserted`,
-              [row.id, m.externalId, m.fromCustomer, m.senderName ?? null, m.body ?? null, m.attachments ? JSON.stringify(m.attachments) : null, m.sentAt],
-            );
-            if (ins?.inserted && m.fromCustomer) {
-              await q(
-                `UPDATE app.chat_conversation SET customer_message_count = customer_message_count + 1,
-                   last_customer_message_at = GREATEST(last_customer_message_at, $2::timestamptz),
-                   phone = COALESCE(phone, $3), email = COALESCE(email, $4), updated_at = now()
-                 WHERE id = $1`,
-                [row.id, m.sentAt, m.phones[0] ?? null, m.emails[0] ?? null],
-              );
-            }
-          }
+          if (m) await upsertMessage(q, row.id, m);
         });
       }
       await s.query("UPDATE app.chat_event SET processed_at = now(), error = NULL WHERE id = $1", [ev.id]);
@@ -69,4 +52,35 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
     }
   }
   return n;
+}
+
+/**
+ * Ghi 1 tin vào hội thoại (không trùng theo id tin). Tin mới của khách → tăng đếm, cập nhật
+ * thời điểm tin cuối của khách, SĐT / email phát hiện được. Trả về true nếu là tin mới.
+ */
+export async function upsertMessage(q: Query, conversationId: string, m: ParsedMessage, sentById?: string): Promise<boolean> {
+  const [ins] = await q<{ inserted: boolean }>(
+    `INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, body, attachments, sent_at, sent_by_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     ON CONFLICT (conversation_id, external_id) DO UPDATE SET
+       body = COALESCE(EXCLUDED.body, app.chat_message.body),
+       attachments = COALESCE(EXCLUDED.attachments, app.chat_message.attachments),
+       sent_by_id = COALESCE(app.chat_message.sent_by_id, EXCLUDED.sent_by_id)
+     RETURNING (xmax = 0) AS inserted`,
+    [conversationId, m.externalId, m.fromCustomer, m.senderName ?? null, m.body ?? null, m.attachments ? JSON.stringify(m.attachments) : null, m.sentAt, sentById ?? null],
+  );
+  const inserted = !!ins?.inserted;
+  if (inserted && m.fromCustomer) {
+    await q(
+      `UPDATE app.chat_conversation SET customer_message_count = customer_message_count + 1,
+         last_customer_message_at = GREATEST(last_customer_message_at, $2::timestamptz),
+         phone = COALESCE(phone, $3), email = COALESCE(email, $4), updated_at = now()
+       WHERE id = $1`,
+      [conversationId, m.sentAt, m.phones[0] ?? null, m.emails[0] ?? null],
+    );
+  }
+  if (inserted) {
+    await q("UPDATE app.chat_conversation SET last_message_at = GREATEST(last_message_at, $2::timestamptz), updated_at = now() WHERE id = $1", [conversationId, m.sentAt]);
+  }
+  return inserted;
 }

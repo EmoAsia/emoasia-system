@@ -28,7 +28,7 @@ import { TRIP_STAGE_LABEL, TRIP_STAGES, nextStep, tripStage, type TripStage } fr
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
-  can, canChangeCode, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  can, canChangeCode, canViewChat, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isOpsTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -42,12 +42,15 @@ import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { TripBar } from "@/components/trip-bar";
 import { tripNavItems } from "@/lib/trip-nav";
+import { renderTemplate } from "@/lib/domain/message";
+import { chatCountForRequest } from "@/lib/integrations/chat";
+import { ChatSection } from "./chat-section";
 import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, type ActivityKind } from "./trip-client";
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const DUE_TONE: Record<DueState, "green" | "amber" | "red" | "blue" | "gray"> = { PAID: "green", PARTIAL: "amber", OVERDUE: "red", DUE_SOON: "amber", UPCOMING: "gray" };
 
-export type TripViewSection = "overview" | "quotes" | "payments" | "docs";
+export type TripViewSection = "overview" | "quotes" | "payments" | "chat" | "docs";
 
 /**
  * Trang của 1 chuyến đi (request + booking nếu đã chốt): dùng cho /requests/<id>[/quotes|/docs]
@@ -97,6 +100,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
   const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
 
+  const chatCount = canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0;
   const editReq = canEditRequest(user, r);
   const quotes = d.quotes.filter((x) => x.requestId === r.id);
   const quotesOn = quotesEnabled(d.settings);
@@ -191,6 +195,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               quotesCount: quotes.length,
               docsCount: docs.length,
               canSettle: !!b && settleOn && (showProfit || can(user, "ops.edit")),
+              chatCount,
             })}
             badges={
               <>
@@ -429,6 +434,12 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                 </Card>
               </TabsContent>
             )}
+
+            <TabsContent value="chat">
+              {activeTab === "chat" && (
+                <ChatSection user={user} r={r} b={b} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} />
+              )}
+            </TabsContent>
 
             <TabsContent value="docs">
               <Card>

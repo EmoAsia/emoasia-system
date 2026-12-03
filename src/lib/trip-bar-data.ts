@@ -4,7 +4,8 @@ import type { TripBar } from "@/components/trip-bar";
 import { db, usersMap } from "@/lib/data/repo";
 import type { Booking, User } from "@/lib/domain/types";
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
-import { canPrepareSettlement, canSeeProfit, canViewQuotes } from "@/lib/rbac";
+import { canPrepareSettlement, canSeeProfit, canViewChat, canViewQuotes } from "@/lib/rbac";
+import { chatCountForRequest } from "@/lib/integrations/chat";
 import { tripNavItems, type TripNavKey } from "@/lib/trip-nav";
 
 /** Dữ liệu cho TripBar trên các trang con của booking */
@@ -31,6 +32,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
       quotesCount: r ? d.quotes.filter((q) => q.requestId === r.id).length : 0,
       docsCount: docs,
       canSettle: settlementEnabled(d.settings) && (canSeeProfit(user, b) || canPrepareSettlement(user)),
+      chatCount: r && canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
     }),
   };
 }
