@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/data/repo";
-import { phoneKey } from "@/lib/domain/customer";
+import { customerKindOf, phoneKey } from "@/lib/domain/customer";
 import { todayISO } from "@/lib/domain/dates";
 import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
 import { processChatEvents } from "@/lib/integrations/process";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const STATUS_TABS: { key: ChatLeadStatus | "ALL"; label: string }[] = [
   { key: "NEW", label: "Mới" },
-  { key: "LEAD", label: "Đã tạo lead" },
+  { key: "LEAD", label: "Đã tạo request" },
   { key: "LINKED", label: "Đã gắn request" },
   { key: "IGNORED", label: "Đã bỏ qua" },
   { key: "ALL", label: "Tất cả" },
@@ -47,6 +47,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const [leads, counts, hasChannel, d] = await Promise.all([listChatLeads({ status, type }), countChatLeads(), hasChatChannels(), db()]);
 
   const reqById = new Map(d.requests.map((r) => [r.id, r]));
+  const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   const rows: LeadRow[] = leads.map((l) => {
     // Gợi ý chống trùng: khách có cùng SĐT / email → các request của khách đó
     const pk = phoneKey(l.phone);
@@ -63,7 +64,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       ...l,
       pancakeUrl: pancakeConversationUrl(l.pageId, l.externalId),
       defaultSource: defaultSource(d.settings.requestSources, l.platform),
-      customerMatch: customers[0] ? { name: customers[0].name } : undefined,
+      customerMatch: customers[0]
+        ? {
+            name: customers[0].name,
+            kind: customers.some((c) => customerKindOf(c.id, d.requests, bookingById) === "CUSTOMER") ? "CUSTOMER" : "LEAD",
+            booked: d.requests.filter((r) => r.customerId && ids.has(r.customerId) && r.bookingId && bookingById.get(r.bookingId)?.status !== "CANCELLED").length,
+          }
+        : undefined,
       matches,
       linkedHref: linked ? requestUrl(linked) : undefined,
       linkedLabel: linked ? `${linked.code ?? ""} — ${linked.customerName}` : l.requestCode,
@@ -89,7 +96,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <PageHeader title="Lead từ Pancake" />
       <PageBody>
         <p className="text-sm text-muted-foreground">
-          Hội thoại có tin nhắn của khách trên các trang đã nối Pancake. Tạo lead để giao cho sales, gắn vào request có sẵn nếu là khách cũ, hoặc bỏ qua tin rác.
+          Hội thoại có tin nhắn của khách trên các trang đã nối Pancake. Tạo request để giao cho sales, gắn vào request có sẵn nếu là lead / khách hàng cũ, hoặc bỏ qua tin rác.
         </p>
         {!hasChannel && (
           <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">

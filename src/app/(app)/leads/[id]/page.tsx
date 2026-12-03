@@ -38,7 +38,7 @@ export default async function LeadChatPage({ params }: { params: Promise<{ id: s
         actions={<Button asChild size="sm" variant="outline"><Link href="/leads">Về danh sách</Link></Button>}
       />
       <PageBody>
-        <p className="text-sm text-muted-foreground">Hỏi thêm thông tin (email, ngày đi, số khách…) rồi quay lại danh sách để <b>Tạo lead</b> hoặc <b>Gắn vào request</b>.</p>
+        <p className="text-sm text-muted-foreground">Hỏi thêm thông tin (email, ngày đi, số khách…) rồi quay lại danh sách để <b>Tạo request</b> hoặc <b>Gắn vào request</b>.</p>
         <ChatThread
           conv={c}
           canReply={canReply}
