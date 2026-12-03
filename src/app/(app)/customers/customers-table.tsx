@@ -3,7 +3,8 @@
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
-import { ToneBadge } from "@/components/status-badge";
+import { CustomerKindBadge, ToneBadge } from "@/components/status-badge";
+import { CUSTOMER_KIND_LABEL, type CustomerKind } from "@/lib/domain/customer";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 
@@ -15,6 +16,7 @@ export interface CustomerRow {
   nationality: string;
   trips: number;
   booked: number;
+  kind: CustomerKind;
   revenue: number;
   lastAt: string;
 }
@@ -32,6 +34,12 @@ export function CustomersTable({ rows }: { rows: CustomerRow[] }) {
           <div className="text-xs text-muted-foreground">{[row.original.phone, row.original.email].filter(Boolean).join(" · ")}</div>
         </div>
       ),
+    },
+    {
+      accessorKey: "kind",
+      header: "Loại",
+      meta: { label: "Lead / Khách hàng" },
+      cell: ({ row }) => <CustomerKindBadge kind={row.original.kind} />,
     },
     { accessorKey: "nationality", header: "Quốc tịch", meta: { label: "Quốc tịch" } },
     {
@@ -53,6 +61,7 @@ export function CustomersTable({ rows }: { rows: CustomerRow[] }) {
       rowHref={(r) => `/customers/${r.id}`}
       searchText={(r) => `${r.name} ${r.phone} ${r.email} ${r.nationality}`}
       searchPlaceholder="Tìm tên, SĐT, email…"
+      facets={[{ columnId: "kind", label: "Loại", options: (Object.keys(CUSTOMER_KIND_LABEL) as CustomerKind[]).map((k) => ({ value: k, label: CUSTOMER_KIND_LABEL[k] })) }]}
       initialSorting={[{ id: "lastAt", desc: true }]}
     />
   );

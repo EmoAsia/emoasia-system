@@ -13,7 +13,7 @@ import { SendMessageDialog } from "@/components/send-message-dialog";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { BookingStatusBadge, FollowUpAlert, OpsStatusBadge, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
+import { CustomerKindBadge, BookingStatusBadge, FollowUpAlert, OpsStatusBadge, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,6 +43,7 @@ import { NewQuoteButton } from "./new-quote-button";
 import { TripBar } from "@/components/trip-bar";
 import { tripNavItems } from "@/lib/trip-nav";
 import { renderTemplate } from "@/lib/domain/message";
+import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { ChatSection } from "./chat-section";
 import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, type ActivityKind } from "./trip-client";
@@ -73,6 +74,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
   const step = nextStep(stage, { receivable: view?.finance.receivable, quoteSent: !!r.quoteSentAt });
   const customer = d.customers.find((c) => c.id === r.customerId);
   const otherTrips = customer ? d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id) : [];
+  const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = d.documents.filter((x) => x.requestId === r.id || (b && x.bookingId === b.id));
   const payments = b ? d.payments.filter((p) => p.bookingId === b.id) : [];
@@ -264,7 +266,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               <div className="grid gap-4 md:grid-cols-2">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Khách hàng</CardTitle>
+                    <CardTitle className="flex items-center gap-2">Thông tin khách <CustomerKindBadge kind={kind} /></CardTitle>
                     {customer && <CardAction><Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button></CardAction>}
                   </CardHeader>
                   <CardContent>

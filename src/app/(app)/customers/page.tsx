@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { computeView, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
+import { customerKindOf } from "@/lib/domain/customer";
 import { canSeeBooking, canSeeRequest, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { CustomersTable, type CustomerRow } from "./customers-table";
@@ -32,6 +33,7 @@ export default async function CustomersPage() {
       nationality: c.nationality ?? "",
       trips: trips.length,
       booked: bookings.length,
+      kind: customerKindOf(c.id, d.requests, bookingById),
       revenue,
       lastAt: last.receivedAt,
     });
@@ -41,7 +43,10 @@ export default async function CustomersPage() {
       <PageHeader title="Khách hàng" />
       <PageBody>
         <p className="text-sm text-muted-foreground">
-          Khách được gộp tự động theo số điện thoại (9 số cuối) hoặc email. <b className="text-foreground">{rows.filter((r) => r.trips > 1).length}</b> khách có từ 2 chuyến trở lên.
+          Khách được gộp tự động theo số điện thoại (9 số cuối) hoặc email. <b className="text-foreground">Lead</b> = chưa chốt booking nào;{" "}
+          <b className="text-foreground">Khách hàng</b> = đã có ít nhất 1 booking (không tính booking huỷ). Hiện có{" "}
+          <b className="text-foreground">{rows.filter((r) => r.kind === "CUSTOMER").length}</b> khách hàng,{" "}
+          <b className="text-foreground">{rows.filter((r) => r.kind === "LEAD").length}</b> lead; <b className="text-foreground">{rows.filter((r) => r.trips > 1).length}</b> người có từ 2 chuyến trở lên.
         </p>
         <CustomersTable rows={rows} />
       </PageBody>
