@@ -1,0 +1,141 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { audit, db, getUser } from "@/lib/data/repo";
+import { insertRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { buildTourCode, salesTag } from "@/lib/domain/code";
+import { findCustomer, phoneKey } from "@/lib/domain/customer";
+import { todayISO } from "@/lib/domain/dates";
+import { canManageChatLeads } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string };
+
+const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
+const optInt = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? Number(v) : undefined))
+  .refine((v) => v === undefined || (Number.isInteger(v) && v >= 0), "Phải là số nguyên ≥ 0");
+const optDate = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? v : undefined))
+  .refine((v) => v === undefined || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ");
+
+const LeadSchema = z.object({
+  customerName: z.string().trim().min(2, "Nhập tên khách"),
+  salesId: z.string().trim().min(1, "Chọn sales phụ trách"),
+  email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
+  phone: opt,
+  nationality: opt,
+  travelDateText: opt,
+  travelStart: optDate,
+  pax: optInt,
+  days: optInt,
+  source: opt,
+  customerNotes: opt,
+  leadNotes: opt,
+  receivedAt: optDate,
+});
+
+function fieldErrors(e: z.ZodError): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const i of e.issues) out[String(i.path[0])] ??= i.message;
+  return out;
+}
+
+function touch() {
+  revalidatePath("/", "layout");
+}
+
+/** Tạo request từ hội thoại Pancake, gán sales, báo cho sales được gán */
+export async function createLeadFromChat(conversationId: string, _: LeadFormState, form: FormData): Promise<LeadFormState> {
+  const user = await requireUser();
+  if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
+  const parsed = LeadSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const v = parsed.data;
+  const sales = await getUser(v.salesId);
+  if (!sales || !sales.active) return { fieldErrors: { salesId: "Sales không hợp lệ" } };
+  const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
+  const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
+  const s = await sql();
+  const result = await s.tx(async (q) => {
+    // Khoá hội thoại: chỉ tạo lead khi còn "mới" / "đã bỏ qua" (chống bấm 2 lần / 2 người cùng xử lý)
+    const [conv] = await q<{ id: string }>(
+      "SELECT id FROM app.chat_conversation WHERE id = $1::uuid AND status IN ('NEW','IGNORED') FOR UPDATE",
+      [conversationId],
+    );
+    if (!conv) return null;
+    const customerId =
+      match?.id ??
+      (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
+    const requestId = await insertRow(q, "request", {
+      ...v,
+      customerId,
+      salesId: sales.id,
+      code,
+      receivedAt: v.receivedAt ?? todayISO(),
+      status: "NEW",
+      legacySource: "2026",
+    });
+    await q(
+      "UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid",
+      [conversationId, requestId, user.id],
+    );
+    if (sales.id !== user.id) {
+      await insertRow(q, "notification", {
+        userId: sales.id,
+        actorId: user.id,
+        kind: "LEAD_ASSIGNED",
+        requestId,
+        text: `${user.name} giao bạn lead mới từ Pancake: ${v.customerName}${code ? ` (${code})` : ""}`,
+      });
+    }
+    return requestId;
+  });
+  if (!result) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
+  await audit(user.id, "request", result, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: !!match });
+  touch();
+  return { ok: true, requestId: result };
+}
+
+/** Gắn hội thoại vào request có sẵn (khách cũ nhắn lại / trùng) — nhập code request hoặc chọn từ gợi ý */
+export async function linkChatToRequest(conversationId: string, requestRef: string): Promise<{ error?: string; ok?: boolean; requestId?: string }> {
+  const user = await requireUser();
+  if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
+  const ref = requestRef.trim().replace(/^.*\/requests\//, "").replace(/[/?#].*$/, "");
+  if (!ref) return { error: "Nhập code request" };
+  const d = await db();
+  const r = d.requests.find((x) => x.id === ref) ?? d.requests.find((x) => (x.code ?? "").toLowerCase() === ref.toLowerCase());
+  if (!r) return { error: `Không tìm thấy request "${ref}"` };
+  const rows = await (await sql()).query(
+    "UPDATE app.chat_conversation SET status = 'LINKED', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status IN ('NEW','IGNORED') RETURNING id",
+    [conversationId, r.id, user.id],
+  );
+  if (rows.length === 0) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
+  await audit(user.id, "chat_conversation", conversationId, "link", { requestId: r.id, code: r.code });
+  touch();
+  return { ok: true, requestId: r.id };
+}
+
+/** Bỏ qua (spam, hỏi vu vơ…) hoặc khôi phục về "mới" */
+export async function setChatIgnored(conversationId: string, ignored: boolean): Promise<{ error?: string; ok?: boolean }> {
+  const user = await requireUser();
+  if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
+  const rows = await (await sql()).query(
+    ignored
+      ? "UPDATE app.chat_conversation SET status = 'IGNORED', handled_by_id = $2::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status = 'NEW' RETURNING id"
+      : "UPDATE app.chat_conversation SET status = 'NEW', handled_by_id = NULL, handled_at = NULL, updated_at = now() WHERE id = $1::uuid AND status = 'IGNORED' RETURNING id",
+    ignored ? [conversationId, user.id] : [conversationId],
+  );
+  if (rows.length === 0) return { error: "Hội thoại đã đổi trạng thái — tải lại trang" };
+  await audit(user.id, "chat_conversation", conversationId, ignored ? "ignore" : "restore");
+  touch();
+  return { ok: true };
+}

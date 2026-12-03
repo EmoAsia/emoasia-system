@@ -30,6 +30,18 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - `app.integration_channel`: trang, `token_enc` (mã hoá), `token_hint`, `webhook_secret_hash`, trạng thái kiểm tra, lần cuối nhận sự kiện.
 - `app.chat_event`: sự kiện webhook thô (`payload` jsonb), `processed_at` cho bước xử lý sau.
 
+## GĐ1 — Lead từ Pancake (`/leads`)
+
+- **Xử lý sự kiện** (`src/lib/integrations/process.ts`): webhook lưu `chat_event` rồi xử lý ngay; trang `/leads` xử lý nốt sự kiện còn tồn. Mỗi sự kiện → upsert `chat_conversation` (theo kênh + id hội thoại Pancake) và `chat_message` (theo id tin, không trùng). Tin của trang / nhân viên (`from.id` = page_id hoặc có `admin_id`) không tính là tin của khách.
+- **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones`, `findEmails` — bỏ qua chuỗi giống ngày tháng). Chỉ là gợi ý, người tạo lead kiểm tra lại.
+- **Ai dùng**: Sales Manager / Quản lý / Quản trị (`canManageChatLeads`). Menu "Lead từ Pancake" (badge số mới) chỉ hiện khi đã nối ít nhất 1 trang; trang Hôm nay hiện "N lead mới từ Pancake".
+- **Chỉ hiện hội thoại có tin của khách.** Lọc trạng thái Mới / Đã tạo lead / Đã gắn request / Đã bỏ qua / Tất cả, và loại Inbox / Comment.
+- **Tạo lead**: form điền sẵn tên, SĐT, email, nguồn (theo nền tảng, từ danh sách nguồn trong Cài đặt), ngày nhận = tin đầu của khách, notes = tin của khách. **Bắt buộc chọn sales**; sales được gán nhận thông báo `LEAD_ASSIGNED`. Tạo khách (hoặc dùng khách cũ trùng SĐT / email) + request `NEW` như form Request mới. Khoá hàng hội thoại để 2 người không tạo trùng.
+- **Chống trùng**: nếu SĐT / email trùng khách có sẵn → gợi ý các request của khách đó, nút **Gắn vào request** (chọn gợi ý hoặc nhập code / dán link request) → trạng thái `LINKED`.
+- **Bỏ qua** (tin rác) → `IGNORED`, khôi phục được. Mọi thao tác ghi `audit_log`.
+- Không tự tạo lead; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>` (cần kiểm tra lại định dạng).
+- Dữ liệu: `db/0109_chat.sql`. Dữ liệu mẫu local có 1 trang mẫu (`demo-fanpage`) + 3 hội thoại (1 trùng SĐT khách mẫu).
+
 ## Tiếp theo (chưa làm)
 
-GĐ1 tạo lead từ hội thoại mới (hộp thư lead cho Sales Manager), GĐ2 xem chat trong request / booking, GĐ3 trả lời từ app.
+GĐ2 xem chat trong request / booking (điều hành chỉ xem), GĐ3 trả lời từ app (chỉ sales / quản lý; mẫu tin, cảnh báo quy tắc 24h).

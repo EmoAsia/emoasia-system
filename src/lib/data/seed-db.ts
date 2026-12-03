@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { insertMany } from "./rows";
 import { createSeed } from "./seed";
-import type { Sql } from "./sql";
+import type { Query, Sql } from "./sql";
 
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
@@ -103,9 +103,52 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
+    await seedChatDemo(q, seed.customers[0]?.phone);
   });
   // Nhân sự mẫu (lương hư cấu) — tạo lại sau khi có tài khoản
   const { seedHr } = await import("../hr/seed");
   await seedHr(s);
   return true;
+}
+
+/** Trang Pancake mẫu + vài hội thoại để thử "Lead từ Pancake" (chỉ xoá / tạo lại trang mẫu, không đụng trang thật) */
+async function seedChatDemo(q: Query, knownPhone?: string) {
+  await q("DELETE FROM app.integration_channel WHERE page_id = 'demo-fanpage'");
+  const [ch] = await q<{ id: string }>(
+    "INSERT INTO app.integration_channel (page_id, name, platform, active) VALUES ('demo-fanpage', 'EmoAsia Travel (trang mẫu)', 'facebook', true) RETURNING id",
+  );
+  const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
+  const convs: { ext: string; type: string; name: string; phone?: string; email?: string; post?: string; msgs: [boolean, string, number][] }[] = [
+    {
+      ext: "demo_c1", type: "INBOX", name: "Liam Walker", phone: "+44 7700 900123", email: "liam.walker@example.com",
+      msgs: [
+        [true, "Hi! We are a family of 4 (2 kids) looking at 10 days in Vietnam next April — Hanoi, Halong, Hoi An.", 5],
+        [false, "Hello Liam, thanks for reaching out! Could you share your email or WhatsApp so our travel consultant can send a proposal?", 4.8],
+        [true, "Sure: liam.walker@example.com, WhatsApp +44 7700 900123", 4.5],
+      ],
+    },
+    {
+      ext: "demo_c2", type: "INBOX", name: "Emma Carter", phone: knownPhone,
+      msgs: [[true, `Hi again! Can we add one more night in Hoi An? My number is ${knownPhone ?? ""}`, 2]],
+    },
+    {
+      ext: "demo_c3", type: "COMMENT", name: "Sofia Rossi", post: "Halong Bay overnight cruise — 2D1N from Hanoi",
+      msgs: [[true, "How much for 2 people in May?", 1]],
+    },
+  ];
+  for (const c of convs) {
+    const cust = c.msgs.filter((m) => m[0]);
+    const [row] = await q<{ id: string }>(
+      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [ch.id, c.ext, c.type, c.name, c.phone ?? null, c.email ?? null, c.post ?? null, c.msgs.at(-1)![1], ago(c.msgs.at(-1)![2]), ago(cust.at(-1)![2]), cust.length],
+    );
+    let i = 0;
+    for (const [fromCustomer, body, h] of c.msgs) {
+      await q(
+        "INSERT INTO app.chat_message (conversation_id, external_id, from_customer, sender_name, body, sent_at) VALUES ($1, $2, $3, $4, $5, $6)",
+        [row.id, `${c.ext}_m${++i}`, fromCustomer, fromCustomer ? c.name : "EmoAsia Travel", body, ago(h)],
+      );
+    }
+  }
 }

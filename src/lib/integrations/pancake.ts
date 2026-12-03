@@ -51,3 +51,117 @@ export function pancakeCheckUrl(pageId: string, token: string, nowSec = Math.flo
 
 /** Che token trong chuỗi lỗi / log */
 export const redactToken = (s: string, token: string) => (token ? s.split(token).join("•••") : s);
+
+// ---------------- GĐ1: dựng hội thoại / tin nhắn từ sự kiện ----------------
+
+export interface ParsedConversation {
+  externalId: string;
+  type: string;
+  customerExtId?: string;
+  pancakeCustomerId?: string;
+  customerName?: string;
+  email?: string;
+  snippet?: string;
+  postId?: string;
+  postText?: string;
+}
+
+export interface ParsedMessage {
+  externalId: string;
+  fromCustomer: boolean;
+  senderName?: string;
+  body?: string;
+  attachments?: unknown[];
+  /** ISO UTC */
+  sentAt: string;
+  phones: string[];
+  emails: string[];
+}
+
+/** Thời gian Pancake ("2024-12-25T11:06:07.000000", UTC, thiếu Z) → ISO */
+export function pancakeTime(v: unknown, fallback = new Date().toISOString()): string {
+  const s = str(v);
+  if (!s) return fallback;
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`);
+  return Number.isNaN(d.getTime()) ? fallback : d.toISOString();
+}
+
+const PHONE_RE = /(?:\+?\d[\d\s.\-()]{7,16}\d)/g;
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+/** Chuẩn hoá SĐT: giữ + đầu, bỏ ký tự ngăn cách; 9–15 chữ số */
+export function normalizePhone(raw: string): string | null {
+  const plus = raw.trim().startsWith("+");
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 9 || digits.length > 15) return null;
+  return (plus ? "+" : "") + digits;
+}
+
+/** SĐT trong 1 đoạn chữ (bỏ chuỗi giống ngày tháng / mã code) */
+export function findPhones(text?: string | null): string[] {
+  if (!text) return [];
+  const out = new Set<string>();
+  for (const m of text.match(PHONE_RE) ?? []) {
+    if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(m.trim())) continue;
+    const p = normalizePhone(m);
+    if (p) out.add(p);
+  }
+  return [...out];
+}
+
+export const findEmails = (text?: string | null) => [...new Set((text ?? "").match(EMAIL_RE)?.map((e) => e.toLowerCase()) ?? [])];
+
+/** SĐT Pancake tự phát hiện (phone_info: mảng object, cấu trúc không cố định) */
+function phonesFromInfo(info: unknown): string[] {
+  if (!Array.isArray(info)) return [];
+  const out = new Set<string>();
+  const visit = (v: unknown) => {
+    if (typeof v === "string" || typeof v === "number") {
+      const p = normalizePhone(String(v));
+      if (p) out.add(p);
+    } else if (v && typeof v === "object") Object.values(v as Obj).forEach(visit);
+  };
+  info.forEach(visit);
+  return [...out];
+}
+
+/** Đọc hội thoại (+ tin nhắn nếu có) từ 1 sự kiện `messaging` / `conversation` */
+export function parseChatEvent(body: unknown): { conversation: ParsedConversation; message?: ParsedMessage } | null {
+  const b = obj(body);
+  const pageId = str(b.page_id);
+  const data = obj(b.data);
+  const conv = obj(data.conversation);
+  const msg = obj(data.message);
+  const post = obj(data.post);
+  const convId = str(conv.id) || str(msg.conversation_id);
+  if (!convId) return null;
+  const cFrom = obj(conv.from);
+  const conversation: ParsedConversation = {
+    externalId: convId,
+    type: str(conv.type) || str(msg.type) || "INBOX",
+    customerExtId: str(cFrom.id) || undefined,
+    pancakeCustomerId: str(conv.customer_id) || undefined,
+    customerName: str(cFrom.name) || undefined,
+    email: (str(cFrom.email) || "").toLowerCase() || undefined,
+    snippet: str(conv.snippet) || undefined,
+    postId: str(post.id) || undefined,
+    postText: str(post.message) ? str(post.message).slice(0, 300) : undefined,
+  };
+  if (!str(msg.id)) return { conversation };
+  const mFrom = obj(msg.from);
+  // Tin của trang / nhân viên: from.id = page_id hoặc có admin_id (nhân viên trả lời trên Pancake)
+  const fromCustomer = !!str(mFrom.id) && str(mFrom.id) !== pageId && !str(mFrom.admin_id);
+  const text = str(msg.message) || str(msg.original_message);
+  const message: ParsedMessage = {
+    externalId: str(msg.id),
+    fromCustomer,
+    senderName: str(mFrom.name) || str(mFrom.admin_name) || undefined,
+    body: text || undefined,
+    attachments: Array.isArray(msg.attachments) && msg.attachments.length ? msg.attachments : undefined,
+    sentAt: pancakeTime(msg.inserted_at),
+    phones: fromCustomer ? [...new Set([...phonesFromInfo(msg.phone_info), ...findPhones(text)])] : [],
+    emails: fromCustomer ? findEmails(text) : [],
+  };
+  if (fromCustomer && !conversation.customerName && message.senderName) conversation.customerName = message.senderName;
+  return { conversation, message };
+}

@@ -1,0 +1,129 @@
+import "server-only";
+import { sql } from "../data/sql";
+
+export type ChatLeadStatus = "NEW" | "LEAD" | "LINKED" | "IGNORED";
+
+export interface ChatLeadMessage {
+  fromCustomer: boolean;
+  senderName?: string;
+  body?: string;
+  sentAt: string;
+  hasAttachment: boolean;
+}
+
+export interface ChatLead {
+  id: string;
+  channelName: string;
+  platform?: string;
+  pageId?: string;
+  externalId: string;
+  type: string;
+  customerName?: string;
+  phone?: string;
+  email?: string;
+  snippet?: string;
+  postText?: string;
+  lastCustomerMessageAt?: string;
+  firstCustomerMessageAt?: string;
+  customerMessageCount: number;
+  status: ChatLeadStatus;
+  requestId?: string;
+  requestCode?: string;
+  handledByName?: string;
+  handledAt?: string;
+  messages: ChatLeadMessage[];
+}
+
+const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
+
+/** Hội thoại có tin của khách, mới nhất trước (kèm tối đa 8 tin gần nhất) */
+export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL"; type?: string; id?: string; limit?: number } = {}): Promise<ChatLead[]> {
+  const s = await sql();
+  const where = ["c.customer_message_count > 0"];
+  const args: unknown[] = [];
+  if (f.id) where.push(`c.id = $${args.push(f.id)}::uuid`);
+  if (f.status && f.status !== "ALL") where.push(`c.status = $${args.push(f.status)}`);
+  if (f.type && f.type !== "ALL") where.push(`c.type = $${args.push(f.type)}`);
+  const limit = Math.min(Math.max(f.limit ?? 200, 1), 500);
+  const rows = await s.query(
+    `SELECT c.id, c.external_id, ch.name AS channel_name, ch.platform, ch.page_id, c.type, c.customer_name, c.phone, c.email, c.snippet, c.post_text,
+            ${ts("c.last_customer_message_at")} AS last_cust, c.customer_message_count, c.status, c.request_id, r.code AS request_code,
+            u.name AS handled_by_name, ${ts("c.handled_at")} AS handled_at,
+            (SELECT ${ts("min(m.sent_at)")} FROM app.chat_message m WHERE m.conversation_id = c.id AND m.from_customer) AS first_cust
+       FROM app.chat_conversation c
+       JOIN app.integration_channel ch ON ch.id = c.channel_id
+       LEFT JOIN app.app_user u ON u.id = c.handled_by_id
+       LEFT JOIN app.request r ON r.id = c.request_id
+      WHERE ${where.join(" AND ")}
+      ORDER BY c.last_customer_message_at DESC NULLS LAST
+      LIMIT ${limit}`,
+    args,
+  );
+  if (rows.length === 0) return [];
+  const msgs = await s.query(
+    `SELECT conversation_id, from_customer, sender_name, body, (attachments IS NOT NULL AND attachments <> '[]'::jsonb) AS has_att, ${ts("sent_at")} AS sent_at
+       FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC) AS rn
+               FROM app.chat_message m WHERE m.conversation_id = ANY($1::uuid[])) x
+      WHERE rn <= 8 ORDER BY sent_at`,
+    [rows.map((r) => r.id)],
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    externalId: String(r.external_id),
+    channelName: String(r.channel_name),
+    platform: str(r.platform),
+    pageId: str(r.page_id),
+    type: String(r.type ?? "INBOX"),
+    customerName: str(r.customer_name),
+    phone: str(r.phone),
+    email: str(r.email),
+    snippet: str(r.snippet),
+    postText: str(r.post_text),
+    lastCustomerMessageAt: str(r.last_cust),
+    firstCustomerMessageAt: str(r.first_cust),
+    customerMessageCount: Number(r.customer_message_count ?? 0),
+    status: r.status as ChatLeadStatus,
+    requestId: str(r.request_id),
+    requestCode: str(r.request_code),
+    handledByName: str(r.handled_by_name),
+    handledAt: str(r.handled_at),
+    messages: msgs
+      .filter((m) => m.conversation_id === r.id)
+      .map((m) => ({ fromCustomer: !!m.from_customer, senderName: str(m.sender_name), body: str(m.body), sentAt: String(m.sent_at), hasAttachment: !!m.has_att })),
+  }));
+}
+
+/** Số hội thoại theo trạng thái (tab lọc) */
+export async function countChatLeads(): Promise<Record<ChatLeadStatus, number>> {
+  const out: Record<ChatLeadStatus, number> = { NEW: 0, LEAD: 0, LINKED: 0, IGNORED: 0 };
+  try {
+    const rows = await (await sql()).query<{ status: ChatLeadStatus; n: number }>(
+      "SELECT status, count(*)::int AS n FROM app.chat_conversation WHERE customer_message_count > 0 GROUP BY status",
+    );
+    for (const r of rows) out[r.status] = Number(r.n);
+  } catch {
+    /* chưa có bảng */
+  }
+  return out;
+}
+
+/** Số lead mới chưa xử lý (badge menu, trang Hôm nay); 0 nếu chưa có bảng */
+export async function countNewChatLeads(): Promise<number> {
+  return (await countChatLeads()).NEW;
+}
+
+export async function hasChatChannels(): Promise<boolean> {
+  try {
+    const [r] = await (await sql()).query<{ n: number }>("SELECT count(*)::int AS n FROM app.integration_channel");
+    return Number(r?.n ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Link mở hội thoại trên Pancake (để đọc đầy đủ / trả lời ở Pancake trong GĐ1) */
+export function pancakeConversationUrl(pageId: string | undefined, conversationId: string): string | undefined {
+  if (!pageId) return undefined;
+  return `https://pancake.vn/${encodeURIComponent(pageId)}?c_id=${encodeURIComponent(conversationId)}`;
+}
