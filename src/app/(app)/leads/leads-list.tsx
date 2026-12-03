@@ -127,6 +127,9 @@ function LeadCard({ r, onCreate, onLink }: { r: LeadRow; onCreate: () => void; o
           <button type="button" className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             <MessageSquareText className="size-3.5" /> {open ? "Ẩn" : "Xem"} {r.messages.length} tin gần nhất
           </button>
+          <Link href={r.linkedHref ? `${r.linkedHref}/chat` : `/leads/${r.id}`} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+            <MessageSquareText className="size-3.5" /> {r.linkedHref ? "Mở chat trong chuyến đi" : "Mở chat & trả lời"}
+          </Link>
           {r.pancakeUrl && (
             <a href={r.pancakeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
               <ExternalLink className="size-3.5" /> Mở trên Pancake

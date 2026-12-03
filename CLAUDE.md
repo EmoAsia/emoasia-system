@@ -62,7 +62,7 @@ npm run typecheck
 
 - Bật `features.settlement` trên production (dữ liệu đã sẵn sàng; chưa có tài khoản Kế toán).
 - OnePay (link thanh toán, duyệt trước, IPN tự ghi tiền) + MISA meInvoice (chỉ tạo nháp) — cần sandbox + quy tắc (thời điểm tạo nháp, VAT, USD/VND, mẫu / ký hiệu, người duyệt, hạn link, ai chịu phí).
-- **Pancake**: GĐ1 xong — trang `/leads` (Sales Manager tạo lead + gán sales, gắn request có sẵn, bỏ qua; [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)). Tiếp: GĐ2 xem chat trong request / booking (điều hành chỉ xem), GĐ3 trả lời từ app (chỉ sales / quản lý).
+- **Pancake**: GĐ1–3 xong — `/leads` (tạo lead + gán sales, gắn request, bỏ qua), mục Chat trong request / booking (điều hành chỉ xem, tải lịch sử), trả lời qua Pancake API (chỉ sales / quản lý, mẫu tin, cảnh báo 24h) — [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md). Có thể làm thêm: gửi ảnh, private reply, báo sales khi khách nhắn thêm.
 - Email tóm tắt mỗi sáng — cần chọn dịch vụ email + tên miền gửi.
 - Đóng thêm request không hoạt động theo ngưỡng 60 ngày (đã đóng theo 90 ngày, có `audit_log` action `bulk_lost` để hoàn tác).
 - Chặn cứng "Reset dữ liệu mẫu" khi trỏ vào database production.

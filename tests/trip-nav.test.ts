@@ -23,4 +23,14 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
     expect(requestUrl({ id: "r" }, "quotes")).toBe("/requests/r/quotes");
     expect(requestUrl({ id: "r" }, "payments")).toBe("/requests/r");
   });
+  it("mục Chat chỉ hiện khi có hội thoại Pancake gắn với request", () => {
+    expect(tripNavItems({ requestId: "r", chatCount: 0 }).some((x) => x.key === "chat")).toBe(false);
+    const lead = tripNavItems({ requestId: "r", chatCount: 1 });
+    expect(lead.map((x) => x.key)).toEqual(["overview", "chat", "docs"]);
+    expect(lead.find((x) => x.key === "chat")!.href).toBe("/requests/r/chat");
+    const bk = tripNavItems({ requestId: "r", bookingId: "b", chatCount: 2 });
+    expect(bk.find((x) => x.key === "chat")).toMatchObject({ label: "Chat (2)", href: "/bookings/b/chat" });
+    expect(tripNavItems({ bookingId: "b", chatCount: 3 }).some((x) => x.key === "chat")).toBe(false);
+    expect(requestUrl({ id: "r" }, "chat")).toBe("/requests/r/chat");
+  });
 });

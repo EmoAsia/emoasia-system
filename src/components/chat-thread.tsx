@@ -1,0 +1,191 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, Download, ExternalLink, Paperclip, Send } from "lucide-react";
+import { sendChatReply, syncChatHistory } from "@/app/actions/chat";
+import { NativeSelect } from "@/components/form-field";
+import { ToneBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import type { ChatConversationView } from "@/lib/integrations/chat";
+import { cn } from "@/lib/utils";
+
+const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit" });
+const dayFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" });
+
+export interface ChatTemplateOption {
+  id: string;
+  name: string;
+  /** Nội dung đã điền biến của chuyến đi */
+  body: string;
+}
+
+/**
+ * Khung chat 1 hội thoại Pancake: toàn bộ tin đã nhận, tải lịch sử cũ, và (nếu được phép) ô trả lời.
+ * Điều hành / người không có quyền trả lời chỉ xem.
+ */
+export function ChatThread({
+  conv,
+  canReply,
+  canSync,
+  outside24h,
+  hoursSince,
+  templates = [],
+  pancakeUrl,
+  maxHeight = "60svh",
+}: {
+  conv: ChatConversationView;
+  canReply: boolean;
+  canSync: boolean;
+  /** Đã quá 24h kể từ tin cuối của khách (inbox) — Facebook có thể từ chối tin */
+  outside24h: boolean;
+  hoursSince?: number;
+  templates?: ChatTemplateOption[];
+  pancakeUrl?: string;
+  maxHeight?: string;
+}) {
+  const router = useRouter();
+  const box = useRef<HTMLDivElement>(null);
+  const [text, setText] = useState("");
+  const [tplId, setTplId] = useState("");
+  const [error, setError] = useState<string>();
+  const [info, setInfo] = useState<string>();
+  const [sending, startSend] = useTransition();
+  const [syncing, startSync] = useTransition();
+
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [conv.messages.length]);
+
+  const send = () =>
+    startSend(async () => {
+      setError(undefined);
+      const res = await sendChatReply(conv.id, text, tplId || undefined);
+      if (res.error) setError(res.error);
+      else {
+        setText("");
+        setTplId("");
+        router.refresh();
+      }
+    });
+  const sync = () =>
+    startSync(async () => {
+      setError(undefined);
+      const res = await syncChatHistory(conv.id);
+      if (res.error) setError(res.error);
+      else {
+        setInfo(res.added ? `Đã tải thêm ${res.added} tin cũ` : "Không có tin mới hơn từ Pancake");
+        router.refresh();
+      }
+    });
+
+  let lastDay = "";
+  return (
+    <div className="flex min-w-0 flex-col rounded-lg border">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+        <div className="min-w-0 text-sm">
+          <b>{conv.customerName ?? "Khách"}</b>{" "}
+          <ToneBadge t={conv.type === "COMMENT" ? "amber" : "gray"}>{conv.type === "COMMENT" ? "Comment" : "Inbox"}</ToneBadge>{" "}
+          <span className="text-xs text-muted-foreground">{conv.channelName}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {canSync && (
+            <Button size="sm" variant="ghost" onClick={sync} disabled={syncing} title="Lấy cả tin trước khi nối webhook">
+              <Download /> {syncing ? "Đang tải…" : conv.historySyncedAt ? "Tải lại từ Pancake" : "Tải tin cũ từ Pancake"}
+            </Button>
+          )}
+          {pancakeUrl && (
+            <Button asChild size="sm" variant="ghost">
+              <a href={pancakeUrl} target="_blank" rel="noreferrer"><ExternalLink /> Pancake</a>
+            </Button>
+          )}
+        </div>
+      </div>
+      {conv.type === "COMMENT" && conv.postText && <p className="border-b px-3 py-1.5 text-xs text-muted-foreground">Bài viết: {conv.postText}</p>}
+
+      <div ref={box} className="space-y-1.5 overflow-y-auto px-3 py-3" style={{ maxHeight }} role="log" aria-label={`Tin nhắn với ${conv.customerName ?? "khách"}`}>
+        {conv.messages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Chưa có tin nào.</p>}
+        {conv.messages.map((m) => {
+          const day = dayFmt.format(new Date(m.sentAt));
+          const sep = day !== lastDay;
+          lastDay = day;
+          return (
+            <div key={m.id}>
+              {sep && <div className="my-2 text-center text-[11px] text-muted-foreground">{day}</div>}
+              <div className={cn("flex", m.fromCustomer ? "justify-start pr-10" : "justify-end pl-10")}>
+                <div className="max-w-full">
+                  <div className={cn("rounded-2xl px-3 py-1.5 text-sm whitespace-pre-wrap break-words", m.fromCustomer ? "rounded-bl-sm bg-muted" : "rounded-br-sm bg-primary/10")}>
+                    {m.body}
+                    {m.attachments.map((a, i) =>
+                      a.url && (a.type ?? "").match(/photo|image|sticker/i) ? (
+                        <a key={i} href={a.url} target="_blank" rel="noreferrer" className="mt-1 block">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={a.url} alt={a.name ?? "Ảnh khách gửi"} className="max-h-48 rounded-md" loading="lazy" referrerPolicy="no-referrer" />
+                        </a>
+                      ) : (
+                        <span key={i} className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+                          <Paperclip className="size-3" />
+                          {a.url ? <a href={a.url} target="_blank" rel="noreferrer" className="underline">{a.name ?? a.type ?? "Tệp"}</a> : a.name ?? a.type ?? "Tệp đính kèm"}
+                        </span>
+                      ),
+                    )}
+                  </div>
+                  <div className={cn("mt-0.5 text-[11px] text-muted-foreground", !m.fromCustomer && "text-right")}>
+                    {m.fromCustomer ? m.senderName ?? "Khách" : m.sentByName ? `${m.sentByName} (từ app)` : m.senderName ?? "Trang"} · {timeFmt.format(new Date(m.sentAt))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {(error || info) && <p className={cn("border-t px-3 py-1.5 text-sm", error ? "text-destructive" : "text-muted-foreground")}>{error ?? info}</p>}
+
+      {canReply ? (
+        <div className="space-y-2 border-t p-3">
+          {outside24h && (
+            <p className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+              Đã {!hoursSince ? "hơn 24 giờ" : hoursSince >= 48 ? `${Math.floor(hoursSince / 24)} ngày` : `${Math.floor(hoursSince)} giờ`} kể từ tin cuối của khách — quá 24h Facebook có thể từ chối tin. Nên liên hệ qua WhatsApp / email.
+            </p>
+          )}
+          {conv.type === "COMMENT" && <p className="text-xs text-muted-foreground">Trả lời <b>công khai</b> dưới comment gần nhất của khách.</p>}
+          {templates.length > 0 && (
+            <NativeSelect
+              aria-label="Mẫu tin"
+              value={tplId}
+              onChange={(e) => {
+                setTplId(e.target.value);
+                const t = templates.find((x) => x.id === e.target.value);
+                if (t) setText(t.body);
+              }}
+            >
+              <option value="">— Chọn mẫu tin —</option>
+              {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </NativeSelect>
+          )}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <Textarea
+              aria-label="Nội dung trả lời"
+              rows={3}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) send();
+              }}
+              placeholder="Nhập tin trả lời… (Ctrl + Enter để gửi)"
+            />
+            <Button onClick={send} disabled={sending || !text.trim()} className="self-end">
+              <Send /> {sending ? "Đang gửi…" : "Gửi qua Pancake"}
+            </Button>
+          </div>
+          {/\[[a-z_]+\]/.test(text) && <p className="text-xs text-amber-700">Còn chỗ trống chưa điền: {[...text.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]).join(", ")}</p>}
+        </div>
+      ) : (
+        <p className="border-t px-3 py-2 text-xs text-muted-foreground">Chỉ xem — sales phụ trách / quản lý bán hàng trả lời khách.</p>
+      )}
+    </div>
+  );
+}

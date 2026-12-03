@@ -42,6 +42,23 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - Không tự tạo lead; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>` (cần kiểm tra lại định dạng).
 - Dữ liệu: `db/0109_chat.sql`. Dữ liệu mẫu local có 1 trang mẫu (`demo-fanpage`) + 3 hội thoại (1 trùng SĐT khách mẫu).
 
+## GĐ2 — Chat trong request / booking (`/requests/<id>/chat`, `/bookings/<id>/chat`)
+
+- Mục **Chat** trên thanh chuyến đi chỉ hiện khi có hội thoại Pancake gắn với request (tạo lead hoặc gắn request ở trang Lead). Booking cũ không có request thì không có chat.
+- Hiện **toàn bộ tin đã nhận** (tối đa 1000 tin / hội thoại), chia theo ngày; ảnh khách gửi hiện thẳng, tệp khác là link.
+- **Tải tin cũ từ Pancake**: lấy lịch sử qua API Get messages (tối đa 300 tin gần nhất, 30 tin / lần, cách nhau 250ms vì giới hạn 5 lần/giây), không trùng theo id tin, tính lại số tin của khách. Cần token → chỉ chạy được trên production.
+- Ai xem: ai xem được chuyến đi, trừ Marketing (`canViewChat`). **Điều hành chỉ xem**.
+
+## GĐ3 — Trả lời khách từ app
+
+- Ô trả lời dưới khung chat (tab Chat của chuyến đi; trang `/leads/<id>` cho hội thoại chưa gắn để Sales Manager hỏi thêm thông tin).
+- Ai trả lời (`canReplyChat`): Quản trị, Quản lý, Sales Manager; Sales phụ trách request / booking hoặc sales hỗ trợ. Điều hành (kể cả Ops Manager), Kế toán, Marketing: không.
+- Gửi qua `POST /pages/<page_id>/conversations/<id>/messages`: inbox → `reply_inbox`; comment → `reply_comment` (trả lời **công khai** dưới comment gần nhất của khách). Pancake trả HTTP 200 vẫn có thể `success: false` → báo lỗi, ghi `audit_log` (`reply_failed`).
+- Gửi được → lưu tin vào `chat_message` (`sent_by_id` = người gửi, id tin Pancake trả về nên khi webhook báo lại tin này không bị trùng); `audit_log` action `reply`.
+- **Mẫu tin**: dùng mẫu ở *Mẫu tin nhắn*, điền sẵn biến của chuyến đi; còn biến trống thì cảnh báo.
+- **Quy tắc 24h** (inbox): quá 24h kể từ tin cuối của khách → cảnh báo (Facebook có thể từ chối), vẫn cho gửi; nên chuyển WhatsApp / email. Comment không áp dụng.
+- Dữ liệu: `db/0110_chat_reply.sql` (`chat_message.sent_by_id`, `chat_conversation.history_synced_at`).
+
 ## Tiếp theo (chưa làm)
 
-GĐ2 xem chat trong request / booking (điều hành chỉ xem), GĐ3 trả lời từ app (chỉ sales / quản lý; mẫu tin, cảnh báo quy tắc 24h).
+Gửi ảnh / tệp (cần API upload_contents), trả lời riêng (private reply) cho comment, thông báo cho sales khi khách nhắn thêm vào hội thoại đã gắn.
