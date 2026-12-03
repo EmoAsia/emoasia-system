@@ -118,7 +118,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-600">Sales chưa gửi booking cho điều hành.</p>}
         {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã điều xong ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name}. Bấm “Mở lại” nếu cần sửa chi phí.</p>}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Tổng chi phí" value={money(f.cost)} hint="Không tính dịch vụ huỷ" />
           <StatCard label="Đã trả NCC" value={money(f.supplierPaid)} />
           <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />

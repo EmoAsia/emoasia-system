@@ -16,7 +16,7 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+    <header className="sticky top-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:h-14 md:flex-nowrap md:py-0">
       <SidebarTrigger className="-ml-1" />
       <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
       <Breadcrumb className="min-w-0 flex-1">
@@ -36,7 +36,8 @@ export function PageHeader({
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {/* Điện thoại: nút thao tác xuống hàng riêng, tự xuống dòng (không đẩy tràn ngang) */}
+      {actions && <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto md:shrink-0 md:flex-nowrap">{actions}</div>}
     </header>
   );
 }
