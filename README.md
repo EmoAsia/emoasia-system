@@ -24,9 +24,12 @@ Thiết kế & các quyết định: [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Quy trình làm việc
 
-1. Làm trên branch riêng → mở Pull Request vào `main`.
+1. Làm trên branch riêng tạo từ `develop` → Pull Request vào `develop`.
 2. GitHub Actions chạy typecheck + test; Vercel tạo bản preview.
-3. Merge vào `main` → Vercel deploy production.
+3. Lên production: Pull Request `develop` → `main` → Vercel deploy production; sau đó đồng bộ `main` → `develop`.
+4. Migration (`db/`) chạy lên Supabase **trước** khi merge (preview dùng chung database production).
+
+Hướng dẫn chi tiết cho Claude Code: [`CLAUDE.md`](CLAUDE.md).
 
 ## Chạy
 
