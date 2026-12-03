@@ -12,6 +12,7 @@ import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl,
 import { findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { processChatEvents } from "@/lib/integrations/process";
 import { canManageChatLeads, canReplyChat } from "@/lib/rbac";
+import { chatReplyEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { requestUrl } from "@/lib/trip-nav";
 import { LeadsInbox, type InboxItem, type LeadDetail } from "./leads-inbox";
@@ -96,7 +97,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const customerTexts = conv.messages.filter((m) => m.fromCustomer && m.body).map((m) => m.body!);
       const nb = neighbors(items.map((i) => i.id), selectedId);
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
-      const canReply = canReplyChat(user, linked, linkedBooking);
+      const replyOn = chatReplyEnabled(d.settings);
+      const canReply = replyOn && canReplyChat(user, linked, linkedBooking);
       const vars = messageVars({ customer: lead.customerName ?? "", code: linked?.code });
       detail = {
         id: lead.id,
@@ -138,6 +140,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         conv,
         pancakeUrl: pancakeConversationUrl(conv.pageId, conv.externalId),
         canReply,
+        replyOff: !replyOn,
         outside24h: w.outside24h,
         hoursSince: w.hours,
         templates: canReply ? d.messageTemplates.filter((t) => t.active).map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, vars) })) : [],

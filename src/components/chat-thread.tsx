@@ -37,6 +37,7 @@ export function ChatThread({
   fill = false,
   headerStart,
   headerEnd,
+  readOnlyNote,
 }: {
   conv: ChatConversationView;
   canReply: boolean;
@@ -53,6 +54,8 @@ export function ChatThread({
   headerStart?: React.ReactNode;
   /** Nút thêm ở đầu khung (vd. mở panel xử lý trên màn nhỏ) */
   headerEnd?: React.ReactNode;
+  /** Ghi chú thay cho ô trả lời khi không được trả lời (mặc định: chỉ xem cho điều hành) */
+  readOnlyNote?: string;
 }) {
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -225,7 +228,7 @@ export function ChatThread({
           {/\[[a-z_]+\]/.test(text) && <p className="text-xs text-amber-700">Còn chỗ trống chưa điền: {[...text.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]).join(", ")}</p>}
         </div>
       ) : (
-        <p className="border-t px-3 py-2 text-xs text-muted-foreground">Chỉ xem — sales phụ trách / quản lý bán hàng trả lời khách.</p>
+        <p className="border-t px-3 py-2 text-xs text-muted-foreground">{readOnlyNote ?? "Chỉ xem — sales phụ trách / quản lý bán hàng trả lời khách."}</p>
       )}
     </div>
   );

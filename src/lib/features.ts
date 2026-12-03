@@ -8,3 +8,6 @@ export const quotesEnabled = (s: Pick<Settings, "features"> | undefined) => s?.f
 
 /** settlement: Kế toán & quyết toán tour (F1–F3). Mặc định TẮT — bật khi team sẵn sàng (docs/SETTLEMENT.md). */
 export const settlementEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.settlement === true;
+
+/** chatReply: gửi tin trả lời khách qua Pancake từ app (GĐ3). Mặc định TẮT — tắt thì chỉ xem chat, trả lời trên Pancake. */
+export const chatReplyEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.chatReply === true;

@@ -52,7 +52,7 @@ npm run typecheck
 - Đọc dữ liệu: `db()` trong `src/lib/data/repo.ts` (cache theo request). Ghi: `insertRow` / `insertMany` / `updateRow` / `nullify` trong `src/lib/data/rows.ts` (mảng cho cột jsonb phải `JSON.stringify`). Cột timestamptz đọc ra dùng `to_char` để thành chuỗi.
 - Phân quyền: `src/lib/rbac.ts` (ma trận vai trò ADMIN, MANAGER, OPS_MANAGER, SALES_MANAGER, SALES, OPERATOR, MARKETING, ACCOUNTANT; `can()`; team Ops có quyền điều hành). Mọi kiểm tra quyền ở server.
 - Domain thuần + test: `src/lib/domain/*` (tài chính, hoa hồng, báo giá, invoice, quyết toán…), test trong `tests/`.
-- Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán) — bật / tắt ở **Cài đặt › Thông số**.
+- Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán), `chatReply` (gửi tin trả lời khách qua Pancake từ app) — mặc định tắt, bật / tắt ở **Cài đặt › Thông số**.
 - **Địa chỉ theo giai đoạn** (D18): lead `/requests/<id>` (+ `/quotes`, `/docs`); đã chốt `/bookings/<id>` (+ `/quotes`, `/payments`, `/invoices`, `/ops`, `/rooming`, `/settlement`, `/docs`). Dựng link bằng `requestUrl` / `bookingUrl` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx`; thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
 - Bí mật lưu trong DB (token tích hợp) mã hoá bằng `src/lib/crypto.ts` (AES-256-GCM, khoá `APP_ENCRYPTION_KEY` chỉ ở Production). Webhook ngoài nằm dưới `/api/integrations/*` (không qua middleware đăng nhập).
 - Link công khai (không cần đăng nhập): `/p/<token>` chương trình, `/i/<token>` invoice, `/s/<token>` NCC xác nhận, `/v/<token>` voucher, `/g/<token>` phiếu guide.

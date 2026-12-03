@@ -65,6 +65,8 @@ export interface LeadDetail {
   conv: ChatConversationView;
   pancakeUrl?: string;
   canReply: boolean;
+  /** Feature flag chatReply đang tắt */
+  replyOff?: boolean;
   outside24h: boolean;
   hoursSince?: number;
   templates: ChatTemplateOption[];
@@ -235,6 +237,7 @@ export function LeadsInbox({
             hoursSince={detail.hoursSince}
             templates={detail.templates}
             pancakeUrl={detail.pancakeUrl}
+            readOnlyNote={detail.replyOff ? "Gửi tin từ app đang tắt — trả lời khách trên Pancake." : undefined}
             headerStart={
               <Button asChild size="icon" variant="ghost" className="md:hidden" aria-label="Về danh sách">
                 <Link href={closeHref} scroll={false}><ArrowLeft /></Link>
