@@ -303,6 +303,7 @@ export function DataTable<T>({
                       {h.isPlaceholder ? null : h.column.getCanSort() ? (
                         <button
                           type="button"
+                          aria-label={`Sắp xếp theo ${meta?.label ?? h.column.id}`}
                           onClick={h.column.getToggleSortingHandler()}
                           className={cn("inline-flex items-center gap-1 hover:text-foreground", meta?.align === "right" && "flex-row-reverse")}
                         >
