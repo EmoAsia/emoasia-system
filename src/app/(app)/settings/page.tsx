@@ -13,6 +13,9 @@ import { money, pct } from "@/lib/format";
 import { can } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonateButton, SettingsForm, TempPasswordButton, UserDialog } from "./settings-forms";
+import { ChannelDialog, IntegrationsPanel } from "./integrations";
+import { listChannels } from "@/lib/integrations/store";
+import { encryptionAvailable } from "@/lib/crypto";
 
 export const metadata = { title: "Cài đặt" };
 
@@ -20,6 +23,8 @@ export default async function SettingsPage() {
   const user = await requireUser();
   if (!can(user, "settings.manage")) notFound();
   const d = await db();
+  const channels = user.role === "ADMIN" ? await listChannels() : [];
+  const canStoreToken = encryptionAvailable();
   const canImpersonate = user.role === "ADMIN" && !(await impersonation());
   const impLog = canImpersonate ? await impersonationLog() : [];
   const nameOf = (id: string) => d.users.find((u) => u.id === id)?.name ?? "—";
@@ -35,6 +40,7 @@ export default async function SettingsPage() {
             <TabsTrigger value="users">Người dùng</TabsTrigger>
             <TabsTrigger value="params">Thông số</TabsTrigger>
             <TabsTrigger value="kpi">Bậc KPI</TabsTrigger>
+            {user.role === "ADMIN" && <TabsTrigger value="integrations">Tích hợp</TabsTrigger>}
           </TabsList>
 
           <TabsContent value="users">
@@ -157,6 +163,18 @@ export default async function SettingsPage() {
               </CardContent>
             </Card>
           </TabsContent>
+          {user.role === "ADMIN" && (
+            <TabsContent value="integrations">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Pancake (chat Facebook / Instagram…)</CardTitle>
+                  <CardDescription>Nối trang trên Pancake để nhận tin nhắn / comment mới qua webhook. Chỉ Quản trị thấy mục này; token được mã hoá.</CardDescription>
+                  <CardAction><ChannelDialog canStoreToken={canStoreToken} /></CardAction>
+                </CardHeader>
+                <CardContent><IntegrationsPanel channels={channels} canStoreToken={canStoreToken} /></CardContent>
+              </Card>
+            </TabsContent>
+          )}
         </Tabs>
       </PageBody>
     </>
