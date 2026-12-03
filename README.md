@@ -20,6 +20,7 @@ Thiết kế & các quyết định: [`docs/DESIGN.md`](docs/DESIGN.md).
 | `GOOGLE_HOSTED_DOMAIN` | (tuỳ chọn) `emoasiatravel.com` — gợi ý chọn tài khoản Workspace |
 | `DEMO_SEED` | `1` = nạp dữ liệu mẫu khi DB trống, cho phép "Reset dữ liệu mẫu" |
 | `CRON_SECRET` | Khoá để Vercel Cron gọi `/api/cron/daily` (tự chuyển booking sang Done sau tour). Chỉ đặt trên Vercel |
+| `APP_ENCRYPTION_KEY` | Khoá mã hoá bí mật lưu trong DB (token Pancake…), 32 byte base64. **Chỉ đặt ở Production** — xem [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) |
 | `DEMO_LOGIN` | `1` = hiện nút chọn nhanh vai trò (chỉ dùng khi demo) |
 
 ## Quy trình làm việc

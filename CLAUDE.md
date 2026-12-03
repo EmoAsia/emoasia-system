@@ -54,6 +54,7 @@ npm run typecheck
 - Domain thuần + test: `src/lib/domain/*` (tài chính, hoa hồng, báo giá, invoice, quyết toán…), test trong `tests/`.
 - Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán) — bật / tắt ở **Cài đặt › Thông số**.
 - **Địa chỉ theo giai đoạn** (D18): lead `/requests/<id>` (+ `/quotes`, `/docs`); đã chốt `/bookings/<id>` (+ `/quotes`, `/payments`, `/invoices`, `/ops`, `/rooming`, `/settlement`, `/docs`). Dựng link bằng `requestUrl` / `bookingUrl` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx`; thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
+- Bí mật lưu trong DB (token tích hợp) mã hoá bằng `src/lib/crypto.ts` (AES-256-GCM, khoá `APP_ENCRYPTION_KEY` chỉ ở Production). Webhook ngoài nằm dưới `/api/integrations/*` (không qua middleware đăng nhập).
 - Link công khai (không cần đăng nhập): `/p/<token>` chương trình, `/i/<token>` invoice, `/s/<token>` NCC xác nhận, `/v/<token>` voucher, `/g/<token>` phiếu guide.
 - Request ↔ booking là 2 bảng nối 1-1 (`request.booking_id` / `booking.request_id`); booking cũ import có thể không có request.
 
@@ -61,6 +62,7 @@ npm run typecheck
 
 - Bật `features.settlement` trên production (dữ liệu đã sẵn sàng; chưa có tài khoản Kế toán).
 - OnePay (link thanh toán, duyệt trước, IPN tự ghi tiền) + MISA meInvoice (chỉ tạo nháp) — cần sandbox + quy tắc (thời điểm tạo nháp, VAT, USD/VND, mẫu / ký hiệu, người duyệt, hạn link, ai chịu phí).
+- **Pancake** (đang làm): đã có cấu hình mã hoá + webhook lưu sự kiện ([`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md)). Cần người dùng: đặt `APP_ENCRYPTION_KEY` (Production), page_id + token trang, connection slot; chốt cách chia lead, comment có tạo lead không, điều hành có trả lời khách không → làm GĐ1 (lead), GĐ2 (chat trong request/booking), GĐ3 (trả lời từ app).
 - Email tóm tắt mỗi sáng — cần chọn dịch vụ email + tên miền gửi.
 - Đóng thêm request không hoạt động theo ngưỡng 60 ngày (đã đóng theo 90 ngày, có `audit_log` action `bulk_lost` để hoàn tác).
 - Chặn cứng "Reset dữ liệu mẫu" khi trỏ vào database production.
