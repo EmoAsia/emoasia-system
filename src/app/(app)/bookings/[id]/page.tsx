@@ -1,5 +1,4 @@
 import { settlementEnabled } from "@/lib/features";
-import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -24,7 +23,6 @@ import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { AddDocumentForm } from "../../requests/[id]/request-actions";
 import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
-import { PaymentsPanel } from "../../_trip/payments-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +44,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
   const settleOn = settlementEnabled(d.settings);
-  const payFin = paymentFinanceOptions(d, b.id);
-  const payLocked = settleOn && (b.settlementStatus === "APPROVED" || b.settlementStatus === "SUBMITTED");
 
   return (
     <>
@@ -64,7 +60,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>
               </Button>
             )}
-            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/invoices`}><FileText /> Invoice</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Thanh toán & invoice</Link></Button>
             {settleOn && b.opsStatus !== "NOT_SENT" && (
               <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
@@ -154,9 +150,22 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
 
-          <div id="payments" className="scroll-mt-20">
-            <PaymentsPanel d={d} b={b} finance={f} today={today} canPay={canRecordPayment(user, b)} locked={payLocked} payFin={payFin} />
-          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Thanh toán của khách</CardTitle>
+              <CardDescription>Invoice, đợt thanh toán và tiền đã nhận ở tab Thanh toán</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Table>
+                <TableBody>
+                  <Row k="Đã thu" v={money(f.paid)} />
+                  <Row k="Còn phải thu" v={<span className={cn(f.receivable > 0 && "text-amber-700")}>{money(f.receivable)}</span>} strong />
+                  {!f.ended && <Row k="Còn giữ của khách" v={money(f.holding)} />}
+                </TableBody>
+              </Table>
+              <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/payments`}>Mở Thanh toán →</Link></Button>
+            </CardContent>
+          </Card>
 
           {showProfit && (
             <Card>
