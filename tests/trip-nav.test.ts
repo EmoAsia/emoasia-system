@@ -18,13 +18,13 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   });
   it("booking đã gửi điều hành: mọi mục dưới /bookings/<id>", () => {
     const it = tripNavItems({ requestId: "r", bookingId: "b", sentToOps: true, showQuotes: true, canSettle: true, docsCount: 3 });
-    expect(it.map((x) => x.key)).toEqual(["overview", "quotes", "payments", "travellers", "rooming", "ops", "settlement", "docs"]);
+    expect(it.map((x) => x.key)).toEqual(["overview", "quotes", "payments", "travellers", "rooming", "services", "ops", "settlement", "docs"]);
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
   });
   it("booking cũ không có request: thanh toán / tài liệu là trang riêng; chưa gửi điều hành thì không có phiếu", () => {
     const it = tripNavItems({ bookingId: "b", sentToOps: false });
-    expect(it.map((x) => x.key)).toEqual(["overview", "payments", "travellers", "rooming", "docs"]);
+    expect(it.map((x) => x.key)).toEqual(["overview", "payments", "travellers", "rooming", "services", "docs"]);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
     expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b/docs");
   });

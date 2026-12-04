@@ -13,6 +13,8 @@ import { fmtDate } from "@/lib/domain/dates";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
+import { VISA_STATUS_LABEL } from "@/lib/domain/types";
+import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, TravellerDialog } from "./travellers-client";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +38,8 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
   const expiring = new Set(passportExpiring(travellers, b.startDate).map((t) => t.id));
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;
   const owner = b.opsOwnerId ? users.get(b.opsOwnerId)?.name : undefined;
+  const flights = d.flights.filter((f) => f.bookingId === b.id);
+  const noVisa = travellers.filter((t) => !t.visaStatus).length;
 
   return (
     <>
@@ -50,32 +54,13 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Chuyến bay · Visa · Ăn uống</CardTitle>
-            <CardDescription>Để điều hành sắp đón tiễn, đặt vé nội địa / tàu, báo nhà hàng</CardDescription>
-            {edit && <CardAction><GuestInfoDialog b={b} /></CardAction>}
-          </CardHeader>
-          <CardContent className="grid gap-3 text-sm sm:grid-cols-3">
-            {([
-              ["Chuyến bay", b.flightsInfo],
-              ["Visa", b.visaInfo],
-              ["Ăn uống, dị ứng, sức khoẻ", b.dietary],
-            ] as const).map(([k, v]) => (
-              <div key={k}>
-                <div className="text-xs font-medium text-muted-foreground uppercase">{k}</div>
-                <p className={v ? "whitespace-pre-line" : "text-amber-700 dark:text-amber-300"}>{v || "Chưa có"}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card className="gap-3">
-          <CardHeader>
             <CardTitle>Danh sách đoàn ({travellers.length}/{pax})</CardTitle>
             <CardDescription className="space-x-2">
               <span>Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</span>
               {travellers.length < pax && <span className="text-amber-700 dark:text-amber-300">Còn thiếu {pax - travellers.length} khách.</span>}
               {travellers.length > pax && <span className="text-amber-700 dark:text-amber-300">Nhiều hơn số khách của booking ({pax}) — kiểm tra lại số người lớn / trẻ em.</span>}
               {noPassport > 0 && <span className="text-amber-700 dark:text-amber-300">{noPassport} khách chưa có số hộ chiếu.</span>}
+              {noVisa > 0 && <span className="text-amber-700 dark:text-amber-300">{noVisa} khách chưa rõ visa.</span>}
               {expiring.size > 0 && <span className="text-rose-700 dark:text-rose-300">{expiring.size} hộ chiếu hết hạn trước {fmtDate(addMonths(b.startDate, PASSPORT_MIN_MONTHS))} (cần còn ≥ {PASSPORT_MIN_MONTHS} tháng từ ngày đến).</span>}
             </CardDescription>
             {edit && <CardAction><TravellerDialog bookingId={b.id} /></CardAction>}
@@ -88,7 +73,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
                 <TableHeader>
                   <TableRow>
                     <TableHead className="px-6">#</TableHead><TableHead>Họ tên</TableHead><TableHead>Giới tính</TableHead><TableHead>Ngày sinh</TableHead>
-                    <TableHead>Hộ chiếu</TableHead><TableHead>Hết hạn</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Phòng</TableHead><TableHead>Ghi chú</TableHead>
+                    <TableHead>Hộ chiếu</TableHead><TableHead>Hết hạn</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Visa</TableHead><TableHead>Phòng</TableHead><TableHead>Ghi chú</TableHead>
                     {edit && <TableHead className="pr-6"><span className="sr-only">Thao tác</span></TableHead>}
                   </TableRow>
                 </TableHeader>
@@ -102,6 +87,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
                       <TableCell className="font-mono text-xs">{t.passportNo}</TableCell>
                       <TableCell className={expiring.has(t.id) ? "font-medium text-rose-700 dark:text-rose-300" : undefined}>{fmtDate(t.passportExpiry)}{expiring.has(t.id) && " ⚠"}</TableCell>
                       <TableCell>{t.nationality}</TableCell>
+                      <TableCell className={t.visaStatus ? undefined : "text-amber-700 dark:text-amber-300"}>{t.visaStatus ? VISA_STATUS_LABEL[t.visaStatus] : "Chưa rõ"}</TableCell>
                       <TableCell>{t.room}</TableCell>
                       <TableCell>{t.note}</TableCell>
                       {edit && (
@@ -117,6 +103,29 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
             )}
           </CardContent>
         </Card>
+        <FlightsCard b={b} flights={flights} travellers={travellers} edit={edit} />
+
+        <Card className="gap-3">
+          <CardHeader>
+            <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
+            <CardDescription>Điều hành dùng để báo nhà hàng, khách sạn, guide</CardDescription>
+            {edit && <CardAction><GuestInfoDialog b={b} /></CardAction>}
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
+            {([
+              ["Ăn uống, dị ứng, sức khoẻ", b.dietary],
+              ["Lưu ý khác", b.otherNotes],
+              ["Ghi chú chuyến bay", b.flightsInfo],
+              ["Ghi chú visa", b.visaInfo],
+            ] as const).map(([k, v]) => (
+              <div key={k}>
+                <div className="text-xs font-medium text-muted-foreground uppercase">{k}</div>
+                <p className={v ? "whitespace-pre-line" : "text-muted-foreground"}>{v || "—"}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
         <p className="text-sm text-muted-foreground">
           Xếp phòng cho cả đoàn ở tab <Link href={bookingUrl(b, "rooming")} className="underline">Rooming</Link>.
         </p>

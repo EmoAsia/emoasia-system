@@ -5,6 +5,7 @@ import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
+import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
 import { can, canSeeBooking, canSeeRequest, isManagerRole, isOpsTeam } from "./rbac";
 
@@ -22,6 +23,7 @@ export type TaskKind =
   | "payment"
   | "send_to_ops"
   | "guest_info"
+  | "flight"
   | "ops_pending"
   | "ops_close"
   | "ops_unassigned"
@@ -42,6 +44,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   payment: "Thu tiền",
   send_to_ops: "Gửi điều hành",
   guest_info: "Thông tin đoàn",
+  flight: "Đón / tiễn bay",
   ops_pending: "Dịch vụ chưa xác nhận",
   ops_close: "Chốt phiếu điều tour",
   ops_unassigned: "Chưa phân công điều hành",
@@ -79,7 +82,9 @@ export interface TodayInput {
   quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName">[];
   /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
   services?: OpsService[];
-  travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry">[];
+  travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry" | "visaStatus">[];
+  /** Chuyến bay của đoàn (nhắc đón / tiễn, thiếu chuyến bay) */
+  flights?: Flight[];
   /** Bật Kế toán & quyết toán (features.settlement) */
   settlement?: boolean;
 }
@@ -91,7 +96,7 @@ const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETI
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], settlement = false }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [], settlement = false }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -197,12 +202,27 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       }
       if (b.opsStatus === "IN_PROGRESS" && checklistDue(b.startDate, today, 7)) {
         const f0 = finance.get(b.id);
-        const miss = departureChecklist({ booking: b, travellers: travellers.filter((t) => t.bookingId === b.id), services: svs, paid: f0?.paid ?? 0, today }).filter((c) => !c.ok);
+        const miss = departureChecklist({ booking: b, travellers: travellers.filter((t) => t.bookingId === b.id), flights: flights.filter((x) => x.bookingId === b.id), services: svs, paid: f0?.paid ?? 0, today }).filter((c) => !c.ok);
         if (miss.length) {
           tasks.push({
             key: `chk-${b.id}`, kind: "checklist", urgency: days(b.startDate) <= 3 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
             title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · còn thiếu: ${miss.map((m) => m.label.toLowerCase()).join(", ")}`,
           });
+        }
+      }
+      // Đón / tiễn bay hôm nay và ngày mai (giờ địa phương như trên vé)
+      if (b.opsStatus !== "NOT_SENT") {
+        const fs = flights.filter((x) => x.bookingId === b.id);
+        for (const [day, urg] of [[today, 0], [addDays(today, 1), 1]] as const) {
+          const { pickups, dropoffs } = flightsOnDay(fs, day);
+          const when = day === today ? "Hôm nay" : "Ngày mai";
+          for (const [x, kind] of [...pickups.map((x) => [x, "Đón"] as const), ...dropoffs.map((x) => [x, "Tiễn"] as const)]) {
+            tasks.push({
+              key: `flt-${x.id}-${kind}`, kind: "flight", urgency: urg, due: day, href: `/bookings/${b.id}/ops`,
+              title: label(b.customerName, b.code),
+              detail: kind === "Đón" ? `${when} đón bay ${x.flightNo} · hạ cánh ${x.arrAirport} ${x.arrTime}` : `${when} tiễn bay ${x.flightNo} · cất cánh ${x.depAirport} ${x.depTime}`,
+            });
+          }
         }
       }
       // Chưa nhập cut-off: booking đang điều, khởi hành trong 30 ngày
@@ -298,7 +318,8 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
           ts.length < pax && `danh sách khách ${ts.length}/${pax}`,
           ts.some((t) => !t.passportNo?.trim()) && "số hộ chiếu",
           passportExpiring(ts, b.startDate).length > 0 && "hộ chiếu sắp hết hạn",
-          !b.flightsInfo?.trim() && "chuyến bay",
+          !hasArrivalAndDeparture(flights.filter((x) => x.bookingId === b.id)) && "chuyến bay đến / về",
+          ts.some((t) => !t.visaStatus) && "visa",
         ].filter(Boolean);
         if (miss.length) {
           tasks.push({

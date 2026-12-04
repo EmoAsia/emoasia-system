@@ -6,6 +6,9 @@ import { bookingDocData, findByToken } from "@/lib/booking-docs";
 import { computeView, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 
+/** "9 Dec" */
+const dShort = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+
 export const dynamic = "force-dynamic";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
@@ -24,7 +27,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
   const d = await db();
   const b = findByToken(d, "voucher", (await params).token);
   if (!b) notFound();
-  const { days, hotels, travellers, owner, sales } = bookingDocData(d, b);
+  const { days, hotels, travellers, flights, owner, sales } = bookingDocData(d, b);
   const f = computeView(d, b, todayISO()).finance;
   const wa = owner?.whatsapp || d.settings.companyWhatsapp;
   return (
@@ -34,7 +37,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
         <h1 className="font-serif text-3xl">{b.customerName}</h1>
         <p className="opacity-90">{dFull(b.startDate)} – {dFull(b.endDate)} · {b.adults + b.children} traveller{b.adults + b.children > 1 ? "s" : ""} · Booking <span className="font-mono">{b.code}</span></p>
         {travellers.length > 0 && <p className="text-sm opacity-90">Guests: {travellers.map((t) => t.name).join(", ")}</p>}
-        {b.flightsInfo && <p className="text-sm opacity-90">Flights: {b.flightsInfo}</p>}
+        {flights.map((f) => <p key={f.id} className="text-sm opacity-90">✈ {f.flightNo} · {f.depAirport} {f.depTime} ({dShort(f.depDate)}) → {f.arrAirport} {f.arrTime} ({dShort(f.arrDate)})</p>)}
       </header>
 
       <section className="space-y-3">

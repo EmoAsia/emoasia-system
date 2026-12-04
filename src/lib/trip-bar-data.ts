@@ -36,6 +36,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
       followUpCount: r ? d.followUps.filter((f) => f.requestId === r.id).length : 0,
       docsCount: docs,
       travellersCount: d.travellers.filter((t) => t.bookingId === b.id).length,
+      servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
       canSettle: settlementEnabled(d.settings) && (canSeeProfit(user, b) || canPrepareSettlement(user)),
       chatCount: r && canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
     }),

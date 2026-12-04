@@ -202,6 +202,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               followUpCount: fus.length,
               docsCount: docs.length,
               travellersCount: b ? d.travellers.filter((t) => t.bookingId === b.id).length : 0,
+              servicesCount: b ? d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length : 0,
               canSettle: !!b && settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
             })}
