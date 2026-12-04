@@ -3,7 +3,7 @@ import type { DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, destinations, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
 import type { Quote } from "@/lib/domain/quote";
-import { programPriceRows } from "@/lib/domain/quote-price";
+import { programPriceTable } from "@/lib/domain/quote-tiers";
 import { cn } from "@/lib/utils";
 import { ConfirmBox, PrintButton } from "./program-client";
 
@@ -45,7 +45,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const hotelOf = (fromDay: number, nightsN: number) =>
     [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && l.dayNo && l.dayNo >= fromDay && l.dayNo < fromDay + nightsN).map((l) => l.name))];
   const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort);
-  const priceRows = programPriceRows(q, lines);
+  const priceRows = programPriceTable(q, lines);
   const manual = q.pricingMode === "MANUAL";
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
   const firstName = r.customerName.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "").split(/\s+/)[0];
@@ -126,13 +126,13 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
               <thead className="bg-[#0d4f56] text-left text-sm text-white">
                 <tr>
                   <th className="px-4 py-2.5 font-semibold">Package</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Price <span className="font-normal opacity-80">· {pax} traveller{pax > 1 ? "s" : ""}</span></th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Price{!priceRows.some((x) => x.highlight) && <span className="font-normal opacity-80"> · {pax} traveller{pax > 1 ? "s" : ""}</span>}</th>
                 </tr>
               </thead>
               <tbody>
                 {priceRows.map((row, i) => (
-                  <tr key={i} className={cn("border-t border-[#e7e2d8] align-top", row.total && "bg-[#f7f5f0]")}>
-                    <td className={cn("px-4 py-3 whitespace-pre-line", row.total && "font-semibold")}>{row.label}</td>
+                  <tr key={i} className={cn("border-t border-[#e7e2d8] align-top", row.total && "bg-[#f7f5f0]", row.highlight && "bg-[#e8f3f2]")}>
+                    <td className={cn("px-4 py-3 whitespace-pre-line", (row.total || row.highlight) && "font-semibold")}>{row.label}</td>
                     <td className="px-4 py-3 text-right">
                       <div className={cn("whitespace-nowrap tabular-nums", row.total ? "font-serif text-xl text-[#11656d] sm:text-2xl" : "font-medium")}>{row.value}</div>
                       {row.sub && <div className="whitespace-nowrap text-xs text-[#5b6b6c]">{row.sub}</div>}

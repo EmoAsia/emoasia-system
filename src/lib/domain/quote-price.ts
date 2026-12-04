@@ -95,6 +95,8 @@ export interface PriceRow {
   total?: boolean;
   /** Ghi chú nhỏ dưới giá, vd "3,672 USD for 4 pax" */
   sub?: string;
+  /** Nhóm đang báo trong bảng giá theo cỡ nhóm */
+  highlight?: boolean;
 }
 
 export const fmtMoney = (n: number, cur: QuoteCurrency) =>
