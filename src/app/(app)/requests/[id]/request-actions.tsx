@@ -164,6 +164,8 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
 export interface QuoteForBooking {
   id: string;
   revision: number;
+  /** Bản giá tay: không sinh dòng Phiếu điều tour */
+  manual?: boolean;
   startDate?: string;
   endDate?: string;
   adults: number;
@@ -171,21 +173,50 @@ export interface QuoteForBooking {
   landTourVN: number;
   landTourIntl: number;
   airfare: number;
+  /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
+  tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
 }
 
-export function ConvertDialog({ r, sales, today, fromQuote }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking }) {
-  const [vn, setVn] = useState(fromQuote ? String(fromQuote.landTourVN) : "");
-  const [intl, setIntl] = useState(fromQuote ? String(fromQuote.landTourIntl) : "");
-  const [air, setAir] = useState(fromQuote ? String(fromQuote.airfare) : "");
+/**
+ * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
+ * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
+ */
+export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking; variant?: "default" | "outline"; label?: string }) {
+  const [useQuote, setUseQuote] = useState(!!fromQuote);
+  const q = useQuote ? fromQuote : undefined;
+  const [vn, setVn] = useState(q ? String(q.landTourVN) : "");
+  const [intl, setIntl] = useState(q ? String(q.landTourIntl) : "");
+  const [air, setAir] = useState(q ? String(q.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
+  const [adults, setAdults] = useState(String(fromQuote?.adults ?? r.pax ?? 2));
+  const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
+  const paxNow = (Number(adults) || 0) + (Number(children) || 0);
+  // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
+  const quotePax = fromQuote ? fromQuote.adults + fromQuote.children : 0;
+  const options = fromQuote ? [{ pax: quotePax, landTourVN: fromQuote.landTourVN, landTourIntl: fromQuote.landTourIntl, airfare: fromQuote.airfare }, ...(fromQuote.tiers ?? [])] : [];
+  const match = q ? options.find((o) => o.pax === paxNow) : undefined;
+  const matchApplied = match && Number(vn) === match.landTourVN && Number(intl) === match.landTourIntl && Number(air) === match.airfare;
+  const applyTier = (o: (typeof options)[number]) => {
+    setVn(String(o.landTourVN));
+    setIntl(String(o.landTourIntl));
+    setAir(String(o.airfare));
+  };
+  const pick = (fromApp: boolean) => {
+    setUseQuote(fromApp);
+    setVn(fromApp && fromQuote ? String(fromQuote.landTourVN) : "");
+    setIntl(fromApp && fromQuote ? String(fromQuote.landTourIntl) : "");
+    setAir(fromApp && fromQuote ? String(fromQuote.airfare) : "");
+  };
   return (
     <ActionDialog
-      trigger={<Button size="sm"><ArrowRightLeft /> {fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chuyển thành booking"}</Button>}
-      title={fromQuote ? `Chốt booking từ báo giá RV${fromQuote.revision}` : "Chốt booking"}
+      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? (fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chốt booking")}</Button>}
+      title={q ? `Chốt booking từ báo giá RV${q.revision}` : "Chốt booking"}
       description={
-        fromQuote
-          ? "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
-          : "Request sẽ chuyển trạng thái Đã chốt; link tài liệu được chuyển sang booking."
+        q
+          ? q.manual
+            ? "Giá bán, ngày và số khách lấy từ báo giá giá tay (đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}
       submitLabel="Tạo booking"
@@ -194,7 +225,20 @@ export function ConvertDialog({ r, sales, today, fromQuote }: { r: Lead; sales: 
     >
       {(e) => (
         <>
-          {fromQuote && <input type="hidden" name="quoteId" value={fromQuote.id} />}
+          {fromQuote && (
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-2 text-sm font-medium">Giá bán lấy từ</legend>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="priceSource" checked={useQuote} onChange={() => pick(true)} /> Báo giá RV{fromQuote.revision} ({fromQuote.manual ? "giá tay" : "từ danh mục"})
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Không theo báo giá, tự nhập giá
+                </label>
+              </div>
+            </fieldset>
+          )}
+          {q && <input type="hidden" name="quoteId" value={q.id} />}
           <Field label="Code tour *" htmlFor="code" error={e.code} className="sm:col-span-2">
             <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
           </Field>
@@ -212,9 +256,26 @@ export function ConvertDialog({ r, sales, today, fromQuote }: { r: Lead; sales: 
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={fromQuote?.adults ?? r.pax ?? 2} /></Field>
-            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={fromQuote?.children ?? 0} /></Field>
+            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" value={adults} onChange={(ev) => setAdults(ev.target.value.replace(/\D/g, ""))} /></Field>
+            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" value={children} onChange={(ev) => setChildren(ev.target.value.replace(/\D/g, ""))} /></Field>
           </div>
+          {q && paxNow > 0 && (match ? (
+            !matchApplied && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
+                <span>
+                  Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {money(match.landTourVN + match.landTourIntl + match.airfare)}đ
+                  {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
+                </span>
+                <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
+              </div>
+            )
+          ) : (
+            paxNow !== quotePax && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-2 dark:bg-amber-500/10 dark:text-amber-100">
+                Báo giá RV{q.revision} tính cho {quotePax} khách{q.tiers?.length ? ` (và nhóm ${q.tiers.map((t) => t.pax).join(", ")} khách)` : ""}, đang chốt {paxNow} khách — kiểm tra lại giá bán.
+              </p>
+            )
+          ))}
           <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" value={air} onChange={(ev) => setAir(ev.target.value.replace(/\D/g, ""))} /></Field>

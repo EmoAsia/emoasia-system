@@ -2,6 +2,8 @@ import { addDays } from "./dates";
 import { minMarginFor } from "./finance";
 import type { ProductCategory, Unit } from "./catalog";
 import type { ISODate, Settings } from "./types";
+import type { ManualPriceLine, PricingMode, QuoteCurrency } from "./quote-price";
+import type { PaxTier } from "./quote-tiers";
 
 /**
  * Báo giá (D2): RV1, RV2… của 1 request. Giá vốn từng dòng là snapshot lúc báo.
@@ -49,6 +51,13 @@ export interface Quote {
   customerConfirmedAt?: string;
   customerConfirmName?: string;
   customerConfirmNote?: string;
+  // --- Giá tay (quote-price.ts) ---
+  /** Mặc định CATALOG (bản cũ) */
+  pricingMode?: PricingMode;
+  currency?: QuoteCurrency;
+  priceLines?: ManualPriceLine[];
+  /** Giá theo cỡ nhóm khác (quote-tiers.ts) */
+  paxTiers?: PaxTier[];
 }
 
 export interface QuoteDay {
