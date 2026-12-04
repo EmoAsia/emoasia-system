@@ -59,7 +59,7 @@ export const dayCount = (a: Pick<Assignment, "dateFrom" | "dateTo">) => diffDays
 export function describeBookingChanges(before: Record<string, unknown>, after: Record<string, unknown>): string[] {
   const vn = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join("/") : v === null || v === undefined || v === "" ? "—" : String(v));
   const LABEL: Record<string, string> = {
-    adults: "Người lớn", children: "Trẻ em", startDate: "Ngày đến", endDate: "Ngày đi", customerName: "Tên khách", phone: "SĐT", note: "Ghi chú",
+    adults: "Người lớn", children: "Trẻ em", startDate: "Ngày đến", endDate: "Ngày đi", customerName: "Tên khách", phone: "SĐT", email: "Email", nationality: "Quốc tịch", note: "Ghi chú",
   };
   return Object.keys(LABEL)
     .filter((k) => k in after && vn(before[k]) !== vn(after[k]))

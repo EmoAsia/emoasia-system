@@ -6,7 +6,7 @@ import {
   AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet, Users } from "lucide-react";
 import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
@@ -39,6 +39,7 @@ const ICON: Record<TaskKind, LucideIcon> = {
   follow_up: PhoneCall,
   payment: CircleDollarSign,
   send_to_ops: Send,
+  guest_info: Users,
   ops_pending: ClipboardList,
   ops_close: ClipboardCheck,
   margin: BadgeAlert,
@@ -145,14 +146,14 @@ export default async function TodayPage() {
                 return (
                   <Link key={n.id} href={notificationHref(n)} className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50">
                     <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                      <span>{n.kind === "SUPPLIER_REPLY" ? <b className="text-foreground">Nhà cung cấp</b> : INTERNAL_KINDS.has(n.kind) ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
+                      <span>{n.kind === "SUPPLIER_REPLY" && !n.actorId ? <b className="text-foreground">Nhà cung cấp</b> : n.kind === "SUPPLIER_REPLY" ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : INTERNAL_KINDS.has(n.kind) ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
                       <time>{timeFmt.format(new Date(n.createdAt))}</time>
                     </div>
                     <div className="mt-0.5 text-xs font-medium">{bk?.customerName ?? trip?.customerName} <span className="font-mono text-muted-foreground">{bk?.code ?? trip?.code}</span></div>
                     {INTERNAL_KINDS.has(n.kind) ? (
                       <p className="mt-1">{INTERNAL_KINDS.get(n.kind)} {n.text}</p>
                     ) : n.kind === "SUPPLIER_REPLY" ? (
-                      <p className="mt-1">📦 Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour</p>
+                      <p className="mt-1">📦 {n.text ?? "Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour"}</p>
                     ) : n.kind === "QUOTE_CONFIRMED" ? (
                       <p className="mt-1">✅ Khách đã <b>xác nhận</b> chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — liên hệ nhận cọc, chốt booking</p>
                     ) : n.kind === "QUOTE_VIEWED" ? (

@@ -11,6 +11,7 @@ import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import { canEditOps, canEditTravellers, canManageFinance } from "@/lib/rbac";
 import { periodLockError } from "@/lib/data/finance-guard";
+import { notifyOps } from "@/lib/data/trip-notify";
 import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 
@@ -24,13 +25,19 @@ export async function saveRooms(bookingId: string, rooms: Record<string, string>
   if (!b || !canEditTravellers(user, b)) return { error: "Bạn không có quyền" };
   const ts = (await db()).travellers.filter((t) => t.bookingId === bookingId);
   const s = await sql();
+  const changed: string[] = [];
   await s.tx(async (q) => {
     for (const t of ts) {
       if (!(t.id in rooms)) continue;
       const v = String(rooms[t.id] ?? "").trim().slice(0, 40);
-      if ((t.room ?? "") !== v) await updateRow(q, "traveller", t.id, { room: v || null });
+      if ((t.room ?? "") !== v) {
+        await updateRow(q, "traveller", t.id, { room: v || null });
+        changed.push(`${t.name} → ${v || "(chưa xếp)"}`);
+      }
     }
+    if (changed.length) await notifyOps(q, b, user, `${user.name} đổi phòng ${changed.length} khách (${changed.slice(0, 6).join(", ")}${changed.length > 6 ? "…" : ""})`, { group: "Danh sách khách", log: false });
   });
+  if (changed.length) await audit(user.id, "traveller", b.id, "rooms", { changed });
   touch();
   return { ok: true };
 }

@@ -6,7 +6,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Plus, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import {
-  addOpsLog, addTraveller, completeOps, deleteService, deleteTraveller, paySupplier, reopenOps, saveService, updateOpsInfo,
+  addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, saveService, updateOpsInfo,
 } from "@/app/actions/bookings";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -183,46 +183,13 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today }: { bookin
   );
 }
 
-export function TravellerDialog({ bookingId }: { bookingId: string }) {
-  return (
-    <ActionDialog trigger={<Button variant="outline" size="sm"><Plus /> Thêm khách</Button>} title="Thêm khách vào danh sách đoàn" action={addTraveller.bind(null, bookingId)} formClassName="sm:grid-cols-2" className="sm:max-w-xl">
-      {(e) => (
-        <>
-          <Field label="Họ tên (như hộ chiếu) *" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" /></Field>
-          <Field label="Giới tính" htmlFor="sex">
-            <NativeSelect id="sex" name="sex" defaultValue=""><option value="">—</option><option value="F">Nữ</option><option value="M">Nam</option></NativeSelect>
-          </Field>
-          <Field label="Ngày sinh" htmlFor="dob"><Input id="dob" name="dob" type="date" /></Field>
-          <Field label="Số hộ chiếu" htmlFor="passportNo"><Input id="passportNo" name="passportNo" /></Field>
-          <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry"><Input id="passportExpiry" name="passportExpiry" type="date" /></Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" /></Field>
-          <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" placeholder="Tour leader, sinh nhật…" /></Field>
-          <Field label="Phòng" htmlFor="room" hint="Khách cùng phòng ghi giống nhau, vd. R1 DBL"><Input id="room" name="room" /></Field>
-        </>
-      )}
-    </ActionDialog>
-  );
-}
-
-export function DeleteTravellerButton({ bookingId, travellerId }: { bookingId: string; travellerId: string }) {
-  const [pending, start] = useTransition();
-  return (
-    <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá khách này khỏi danh sách?") && start(() => deleteTraveller(bookingId, travellerId))}>
-      <Trash2 className="size-3.5" />
-    </Button>
-  );
-}
-
 export function OpsInfoDialog({ b }: { b: Booking }) {
   return (
-    <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>} title="Thông tin điều hành" action={updateOpsInfo.bind(null, b.id)} className="sm:max-w-2xl" formClassName="sm:grid-cols-2">
+    <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>} title="Thông tin điều hành" description="Chuyến bay / visa / ăn uống sửa ở tab Danh sách khách" action={updateOpsInfo.bind(null, b.id)} className="sm:max-w-2xl" formClassName="sm:grid-cols-2">
       {() => (
         <>
           <Field label="Trạng thái BKK" htmlFor="bkkStatus"><Input id="bkkStatus" name="bkkStatus" defaultValue={b.bkkStatus} placeholder="Booked" /></Field>
           <Field label="Cut-off date" htmlFor="cutOffDate"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
-          <Field label="Thông tin chuyến bay (QT + nội địa)" htmlFor="flightsInfo" className="sm:col-span-2"><Textarea id="flightsInfo" name="flightsInfo" rows={3} defaultValue={b.flightsInfo} placeholder="PR593 MNL 10:50 → HAN 13:15 08/12" /></Field>
-          <Field label="Visa" htmlFor="visaInfo"><Textarea id="visaInfo" name="visaInfo" rows={2} defaultValue={b.visaInfo} /></Field>
-          <Field label="Chế độ ăn uống" htmlFor="dietary"><Textarea id="dietary" name="dietary" rows={2} defaultValue={b.dietary} /></Field>
           <Field label="Lưu ý khác" htmlFor="otherNotes"><Textarea id="otherNotes" name="otherNotes" rows={2} defaultValue={b.otherNotes} /></Field>
           <Field label="VAT" htmlFor="vatNote"><Textarea id="vatNote" name="vatNote" rows={2} defaultValue={b.vatNote} /></Field>
         </>
@@ -272,15 +239,26 @@ export function ReopenDialog({ bookingId }: { bookingId: string }) {
   );
 }
 
-export function OpsLogForm({ bookingId }: { bookingId: string }) {
+export function OpsLogForm({ bookingId, sales }: { bookingId: string; sales?: boolean }) {
   return (
     <InlineActionForm action={addOpsLog.bind(null, bookingId)} submitLabel="Thêm ghi chú" successMessage="Đã thêm" className="print:hidden">
       {(e) => (
-        <Field label="Operation note" htmlFor="content" error={e.content}>
+        <Field label="Operation note" htmlFor="content" error={e.content} hint={sales ? "Chuyển yêu cầu / thay đổi của khách cho điều hành — người điều hành phụ trách được báo" : undefined}>
           <Textarea id="content" name="content" rows={2} />
         </Field>
       )}
     </InlineActionForm>
+  );
+}
+
+/** Đổi code sau khi gửi điều hành (Quản lý / điều hành) */
+export function ChangeCodeDialog({ bookingId, code }: { bookingId: string; code: string }) {
+  return (
+    <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Đổi code</Button>} title="Đổi code tour" description="Sales được báo. Nhớ báo lại nhà cung cấp nếu đã gửi code cũ." action={changeBookingCode.bind(null, bookingId)}>
+      {(e) => (
+        <Field label="Code mới" htmlFor="code" error={e.code}><Input id="code" name="code" className="font-mono" defaultValue={code} /></Field>
+      )}
+    </ActionDialog>
   );
 }
 

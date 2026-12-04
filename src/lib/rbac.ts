@@ -81,16 +81,25 @@ export function canSeeBooking(user: User, b: Booking): boolean {
   return can(user, "booking.view") && (b.salesId === user.id || b.supportSalesId === user.id);
 }
 
-/** Sửa thông tin bán (giá, khách, ngày). Sales: chỉ booking của mình và trước khi gửi điều hành. */
+/**
+ * Sửa thông tin booking (khách, ngày, số khách, liên hệ, ghi chú). Sales: booking của mình, kể cả sau khi gửi điều hành
+ * (điều hành phụ trách được báo phần thay đổi). Giá bán và code thì khoá sau khi gửi — xem canEditBookingPrice / canChangeCode.
+ */
 export function canEditBookingSales(user: User, b: Booking): boolean {
+  if (can(user, "booking.edit_any")) return true;
+  return user.role === "SALES" && b.salesId === user.id;
+}
+
+/** Sửa giá bán / ngày chốt: sales chỉ trước khi gửi điều hành (D11, mục 5.1); quản lý luôn được */
+export function canEditBookingPrice(user: User, b: Booking): boolean {
   if (can(user, "booking.edit_any")) return true;
   return user.role === "SALES" && b.salesId === user.id && b.opsStatus === "NOT_SENT";
 }
 
 /** Đổi code sau khi đã gửi điều hành: chỉ Quản lý / Điều hành (mục 5.1). */
 export function canChangeCode(user: User, b: Booking): boolean {
-  if (b.opsStatus === "NOT_SENT") return canEditBookingSales(user, b);
-  return user.role === "ADMIN" || isManagerRole(user.role) || user.role === "OPERATOR";
+  if (b.opsStatus === "NOT_SENT") return canEditBookingPrice(user, b);
+  return user.role === "ADMIN" || isManagerRole(user.role) || can(user, "ops.edit");
 }
 
 /** Xem lợi nhuận / hoa hồng của booking */
@@ -103,9 +112,19 @@ export function canEditOps(user: User): boolean {
   return can(user, "ops.edit");
 }
 
-/** Sales được thêm danh sách đoàn cho booking của mình */
+/** Danh sách khách, chuyến bay / visa / ăn uống: sales của booking (cả sales hỗ trợ), quản lý và điều hành */
 export function canEditTravellers(user: User, b: Booking): boolean {
-  return canEditOps(user) || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
+  return canEditOps(user) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
+}
+
+/** Gửi xác nhận cuối cho khách là việc của sales (điều hành không liên hệ khách) — quản lý cũng đánh dấu được */
+export function canMarkFinalConfirmation(user: User, b: Booking): boolean {
+  return can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
+}
+
+/** Ghi Nhật ký điều hành: điều hành + sales của booking (để chuyển yêu cầu của khách cho điều hành) */
+export function canWriteOpsLog(user: User, b: Booking): boolean {
+  return canEditOps(user) || canMarkFinalConfirmation(user, b);
 }
 
 export function canRecordPayment(user: User, b: Booking): boolean {
