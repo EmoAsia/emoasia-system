@@ -176,8 +176,8 @@ export interface QuoteForBooking {
 }
 
 /**
- * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá trong app (sinh dòng Phiếu điều tour)
- * hoặc nhập tay số từ Sheet (bỏ qua báo giá). Không có báo giá → nhập tay.
+ * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
+ * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
  */
 export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking; variant?: "default" | "outline"; label?: string }) {
   const [useQuote, setUseQuote] = useState(!!fromQuote);
@@ -215,10 +215,10 @@ export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { 
               <legend className="mb-2 text-sm font-medium">Giá bán lấy từ</legend>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <label className="flex items-center gap-2">
-                  <input type="radio" name="priceSource" checked={useQuote} onChange={() => pick(true)} /> Báo giá RV{fromQuote.revision} trong app
+                  <input type="radio" name="priceSource" checked={useQuote} onChange={() => pick(true)} /> Báo giá RV{fromQuote.revision} ({fromQuote.manual ? "giá tay" : "từ danh mục"})
                 </label>
                 <label className="flex items-center gap-2">
-                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Nhập tay (báo giá trên Sheet)
+                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Không theo báo giá, tự nhập giá
                 </label>
               </div>
             </fieldset>
