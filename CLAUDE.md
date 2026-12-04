@@ -21,6 +21,7 @@ Thiết kế & quyết định (D1–D18…): [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ## Migration database (quan trọng)
 
+- **Production hiện chỉ là môi trường thử, chưa đưa vào dùng thật** (người dùng xác nhận 12/2026): dữ liệu trên production có thể xoá / làm lại bất cứ lúc nào, không cần giữ tương thích với dữ liệu cũ khi thiết kế lại. Vẫn nói rõ sẽ xoá gì trước khi chạy. Khi đưa vào dùng thật, người dùng sẽ báo để bỏ dòng này.
 - Migration là file SQL trong `db/NNNN_ten.sql` (đánh số tăng dần), chạy tự động khi app local khởi động (PGlite).
 - **Bản preview trên Vercel dùng chung database production** → migration phải **chạy lên Supabase trước rồi mới merge** (dùng Supabase MCP `apply_migration`, project tên *emoasia* — tra bằng `list_projects`). Kiểm tra lại sau khi chạy.
 - Chỉ thay đổi dạng cộng thêm (thêm cột / bảng / constraint), tránh xoá dữ liệu. Thay đổi dữ liệu hàng loạt trên production: đếm trước, xin xác nhận, ghi `audit_log` để hoàn tác được.
