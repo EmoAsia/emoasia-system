@@ -19,6 +19,7 @@ import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Lead, User } from "@/lib/domain/types";
 import { canEditQuotes } from "@/lib/rbac";
+import { notifyOps } from "@/lib/data/trip-notify";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -239,6 +240,9 @@ export async function sendQuote(id: string) {
     if (Object.keys(patch).length) await updateRow(tx, "request", r!.id, patch);
   });
   await audit(user.id, "request", r!.id, "quote.send", { revision: q.revision, pricePerPax: q.pricePerPax, pricePerPaxUsd: q.pricePerPaxUsd });
+  // Đã chốt booking và gửi điều hành mà khách đổi chương trình → điều hành cần đối chiếu lại dịch vụ
+  const bk = r!.bookingId ? d.bookings.find((x) => x.id === r!.bookingId) : undefined;
+  if (bk && bk.status !== "CANCELLED") await notifyOps(s.query, bk, user, `${user.name} gửi khách chương trình mới RV${q.revision} (sau khi đã chốt) — chưa áp vào phiếu điều tour, chờ khách xác nhận`);
   touch();
   return { ok: true };
 }

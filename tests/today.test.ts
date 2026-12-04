@@ -69,6 +69,32 @@ describe("việc hôm nay", () => {
     // việc gấp lên trước
     expect(tasks[0].urgency).toBe(0);
   });
+  it("sales: xin thông tin đoàn (≤ 30 ngày) và gửi xác nhận cuối (≤ 7 ngày, đã gửi điều hành)", () => {
+    const me = user({});
+    const run = (b: Booking, travellers: { bookingId: string; name: string; passportNo?: string; passportExpiry?: string }[] = []) =>
+      todayTasks({ user: me, today, requests: [], bookings: [b], finance: new Map([[b.id, fin({ paid: 100, receivable: 0 })]]), paymentDues: [], travellers });
+    // Còn 20 ngày, chưa có khách / chuyến bay → nhắc, link sang tab Danh sách khách
+    const t1 = run(bk({ id: "g1" })).find((t) => t.kind === "guest_info")!;
+    expect(t1).toMatchObject({ key: "gi-g1", urgency: 1, href: "/bookings/g1/travellers" });
+    expect(t1.detail).toContain("danh sách khách 0/2");
+    expect(t1.detail).toContain("chuyến bay");
+    // Đủ khách + hộ chiếu + chuyến bay → không nhắc; hộ chiếu sắp hết hạn → nhắc
+    const ok = [{ bookingId: "g2", name: "A", passportNo: "P1", passportExpiry: "2028-01-01" }, { bookingId: "g2", name: "B", passportNo: "P2" }];
+    expect(run(bk({ id: "g2", flightsInfo: "VN1" }), ok).some((t) => t.kind === "guest_info")).toBe(false);
+    const soon = [{ ...ok[0], passportExpiry: "2027-03-01" }, ok[1]];
+    expect(run(bk({ id: "g2", flightsInfo: "VN1" }), soon).find((t) => t.kind === "guest_info")!.detail).toContain("hộ chiếu sắp hết hạn");
+    // Còn xa (> 30 ngày) → chưa nhắc
+    expect(run(bk({ id: "g3", startDate: "2027-02-10", endDate: "2027-02-15" })).some((t) => t.kind === "guest_info")).toBe(false);
+    // Sắp đi, đã gửi điều hành, chưa gửi xác nhận cuối → việc của sales, mở Phiếu điều tour
+    const dep = run(bk({ id: "g4", startDate: "2026-12-03", endDate: "2026-12-06", opsStatus: "IN_PROGRESS", flightsInfo: "VN1" }), ok.map((x) => ({ ...x, bookingId: "g4" }))).find((t) => t.kind === "departing")!;
+    expect(dep).toMatchObject({ urgency: 1, href: "/bookings/g4/ops" });
+    expect(dep.detail).toContain("xác nhận cuối");
+    const done = run(bk({ id: "g5", startDate: "2026-12-03", endDate: "2026-12-06", opsStatus: "IN_PROGRESS", finalConfirmationAt: "2026-11-29T00:00:00Z" })).find((t) => t.kind === "departing")!;
+    expect(done.urgency).toBe(2);
+    expect(done.detail).not.toContain("xác nhận cuối");
+    // Booking của sales khác → không nhắc
+    expect(run(bk({ id: "g6", salesId: "other" })).some((t) => t.kind === "guest_info")).toBe(false);
+  });
   it("điều hành: dịch vụ chờ xác nhận và tour xong chưa chốt phiếu", () => {
     const op = user({ id: "op", role: "OPERATOR" });
     const tasks = todayTasks({

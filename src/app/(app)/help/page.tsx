@@ -14,14 +14,17 @@ const SALES: Step[] = [
   { title: "Chương trình & báo giá", body: <>Trong chuyến đi, tab <b>Chương trình &amp; báo giá</b>: soạn giá theo danh mục hoặc giá tay, gửi link chương trình cho khách. App báo khi khách mở hoặc xác nhận.</> },
   { title: "Chốt booking", body: <>Khách đồng ý → bấm <b>Chuyển thành booking</b> (hoặc chốt từ báo giá). Khách quen / B2B không có request: vào <Link href="/bookings" className="underline">Bookings</Link> → <b>Tạo booking</b>, chọn nguồn.</> },
   { title: "Thu tiền & invoice", body: <>Tab <b>Thanh toán</b>: ghi cọc / thanh toán khi nhận tiền. Gửi invoice cho khách bằng <b>Invoice</b> → tạo link → gửi WhatsApp / email.</> },
-  { title: "Gửi điều hành", body: <>Nhận cọc và đủ thông tin đoàn → bấm <b>Gửi điều hành</b>, chọn 1 người team Ops phụ trách. Sau khi gửi, code và giá bán bị khoá; sửa thông tin khác (ngày, số khách…) thì điều hành tự nhận thông báo.</> },
+  { title: "Danh sách khách", body: <>Khách cọc xong → xin thông tin đoàn, nhập ở tab <b>Danh sách khách</b>: họ tên như hộ chiếu, ngày sinh, số + hạn hộ chiếu (còn ≥ 6 tháng từ ngày đến), chuyến bay, visa, ăn uống / dị ứng. Xếp phòng ở tab <b>Rooming</b>. Thiếu gì trang Hôm nay sẽ nhắc khi còn ≤ 30 ngày.</> },
+  { title: "Gửi điều hành", body: <>Bấm <b>Gửi điều hành</b>, chọn 1 người team Ops phụ trách; hộp thoại hiện thông tin bàn giao còn thiếu (vẫn gửi được). Sau khi gửi, <b>code và giá bán bị khoá</b> (nhờ Quản lý sửa); ngày, số khách, liên hệ, danh sách khách vẫn sửa được và điều hành tự nhận thông báo. Huỷ booking cũng báo điều hành để huỷ dịch vụ với NCC.</> },
+  { title: "Phối hợp với điều hành", body: <>Điều hành không liên hệ khách: khách đổi gì thì sales ghi vào <b>Operation notes</b> ở Phiếu điều tour (điều hành được báo). App báo sales khi NCC hết chỗ / chờ chỗ và khi đã đặt xong toàn bộ dịch vụ → sales gửi <b>xác nhận cuối</b> cho khách rồi đánh dấu ở checklist.</> },
   { title: "Nhắn đồng nghiệp", body: <>Ở khung <b>Hoạt động</b> của chuyến đi, gõ <b>@tên</b> để nhắc đồng nghiệp — người đó nhận thông báo.</> },
   { title: "Hoa hồng", body: <>Xem tại <Link href="/reports/commission" className="underline">Hoa hồng &amp; KPI</Link>: tạm tính khi chốt, chốt khi khách hoàn tất tour và thu đủ tiền.</> },
 ];
 
 const OPS: Step[] = [
   { title: "Nhận booking", body: <>Sales gửi điều hành và chọn bạn → bạn nhận thông báo. Danh sách ở <Link href="/operations" className="underline">Phiếu điều tour</Link>.</> },
-  { title: "Phiếu điều tour", body: <>Thêm dịch vụ (khách sạn, xe, guide, vé…), gửi yêu cầu cho NCC, cập nhật trạng thái xác nhận, nhập <b>ngày cut-off</b> và <b>Lưu ý khác</b> (hiện ở Bookings và Lịch tour).</> },
+  { title: "Phiếu điều tour", body: <>Thêm dịch vụ (khách sạn, xe, guide, vé…) theo <b>Chương trình đã chốt</b>, gửi yêu cầu cho NCC, cập nhật trạng thái xác nhận, nhập <b>ngày cut-off</b> và <b>Lưu ý khác</b> (hiện ở Bookings và Lịch tour). Danh sách khách, chuyến bay, visa do sales nhập ở tab <b>Danh sách khách</b> — bạn cũng sửa được, sales được báo.</> },
+  { title: "Khi có thay đổi", body: <>Sales sửa ngày / số khách / danh sách khách, gửi chương trình mới, huỷ booking → bạn nhận thông báo và dòng trong Operation notes. Cần hỏi khách thì nhờ sales (gõ <b>@tên</b> ở Hoạt động) — điều hành không liên hệ khách trực tiếp.</> },
   { title: "Theo dõi", body: <><Link href="/operations/board" className="underline">Điều hành hôm nay</Link> và <Link href="/operations/calendar" className="underline">Lịch tour</Link>; trang Hôm nay nhắc giữ chỗ / hạn cọc NCC, cut-off, dịch vụ chưa xác nhận.</> },
   { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế → <b>Điều xong</b>; khi bật Kế toán thì lập quyết toán và gửi kế toán duyệt.</> },
 ];

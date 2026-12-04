@@ -16,7 +16,8 @@ import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, pct } from "@/lib/format";
-import { canChangeCode, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam } from "@/lib/rbac";
+import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam } from "@/lib/rbac";
+import { handoffChecks } from "@/lib/data/handoff";
 import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -51,8 +52,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
         actions={
           <>
             {(editable || canRecordPayment(user, b)) && <BookingStatusDialog b={b} />}
-            {editable && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} />}
-            {b.opsStatus === "NOT_SENT" && editable && b.status !== "CANCELLED" && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} />}
+            {editable && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
+            {b.opsStatus === "NOT_SENT" && editable && b.status !== "CANCELLED" && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
             {b.opsStatus !== "NOT_SENT" && (
               <Button asChild size="sm">
                 <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>

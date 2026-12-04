@@ -18,15 +18,22 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   });
   it("booking đã gửi điều hành: mọi mục dưới /bookings/<id>", () => {
     const it = tripNavItems({ requestId: "r", bookingId: "b", sentToOps: true, showQuotes: true, canSettle: true, docsCount: 3 });
-    expect(it.map((x) => x.key)).toEqual(["overview", "quotes", "payments", "ops", "rooming", "settlement", "docs"]);
+    expect(it.map((x) => x.key)).toEqual(["overview", "quotes", "payments", "travellers", "rooming", "ops", "settlement", "docs"]);
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
   });
   it("booking cũ không có request: thanh toán / tài liệu là trang riêng; chưa gửi điều hành thì không có phiếu", () => {
     const it = tripNavItems({ bookingId: "b", sentToOps: false });
-    expect(it.map((x) => x.key)).toEqual(["overview", "payments", "docs"]);
+    expect(it.map((x) => x.key)).toEqual(["overview", "payments", "travellers", "rooming", "docs"]);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
     expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b/docs");
+  });
+  it("danh sách khách + rooming có ngay khi chốt (trước khi gửi điều hành), kèm số khách đã nhập", () => {
+    const it = tripNavItems({ requestId: "r", bookingId: "b", sentToOps: false, travellersCount: 3 });
+    expect(it.find((x) => x.key === "travellers")).toMatchObject({ label: "Danh sách khách", count: 3, href: "/bookings/b/travellers" });
+    expect(it.find((x) => x.key === "rooming")!.href).toBe("/bookings/b/rooming");
+    expect(it.some((x) => x.key === "ops" || x.key === "settlement")).toBe(false);
+    expect(tripNavItems({ requestId: "r" }).some((x) => x.key === "travellers")).toBe(false);
   });
   it("link request: đã chốt → booking", () => {
     expect(requestUrl({ id: "r", bookingId: "b" })).toBe("/bookings/b");

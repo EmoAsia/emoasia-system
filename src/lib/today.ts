@@ -1,10 +1,10 @@
 import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays } from "./domain/dates";
-import { quoteUrl, requestUrl } from "./trip-nav";
+import { bookingUrl, quoteUrl, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
-import { checklistDue, departureChecklist, holdExpiring } from "./domain/ops";
+import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import type { Quote } from "./domain/quote";
 import { can, canSeeBooking, canSeeRequest, isManagerRole, isOpsTeam } from "./rbac";
 
@@ -21,6 +21,7 @@ export type TaskKind =
   | "follow_up"
   | "payment"
   | "send_to_ops"
+  | "guest_info"
   | "ops_pending"
   | "ops_close"
   | "ops_unassigned"
@@ -40,6 +41,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   follow_up: "Follow-up",
   payment: "Thu tiền",
   send_to_ops: "Gửi điều hành",
+  guest_info: "Thông tin đoàn",
   ops_pending: "Dịch vụ chưa xác nhận",
   ops_close: "Chốt phiếu điều tour",
   ops_unassigned: "Chưa phân công điều hành",
@@ -77,11 +79,13 @@ export interface TodayInput {
   quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName">[];
   /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
   services?: OpsService[];
-  travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo">[];
+  travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry">[];
   /** Bật Kế toán & quyết toán (features.settlement) */
   settlement?: boolean;
 }
 
+/** Nhắc sales xin thông tin đoàn khi còn ≤ N ngày khởi hành */
+export const GUEST_INFO_DAYS = 30;
 const fmtDay = (d: ISODate) => d.split("-").reverse().slice(0, 2).join("/");
 const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
@@ -281,15 +285,33 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  // 7. Sales: nhắc khách trước khi đi (≤ 7 ngày) và xin review sau tour (≤ 3 ngày)
+  // 7. Sales (người liên hệ khách — điều hành không chat với khách):
+  //    xin thông tin đoàn (≤ 30 ngày), gửi xác nhận cuối + nhắc khách trước khi đi (≤ 7 ngày), xin review sau tour (≤ 3 ngày)
   if (isSales) {
     for (const b of live) {
       if (!mineB(b)) continue;
       const n = days(b.startDate);
+      if (n >= 0 && n <= GUEST_INFO_DAYS) {
+        const ts = travellers.filter((t) => t.bookingId === b.id);
+        const pax = b.adults + b.children;
+        const miss = [
+          ts.length < pax && `danh sách khách ${ts.length}/${pax}`,
+          ts.some((t) => !t.passportNo?.trim()) && "số hộ chiếu",
+          passportExpiring(ts, b.startDate).length > 0 && "hộ chiếu sắp hết hạn",
+          !b.flightsInfo?.trim() && "chuyến bay",
+        ].filter(Boolean);
+        if (miss.length) {
+          tasks.push({
+            key: `gi-${b.id}`, kind: "guest_info", urgency: n <= 7 ? 0 : 1, due: b.startDate, href: bookingUrl(b, "travellers"),
+            title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · xin khách: ${miss.join(", ")}`,
+          });
+        }
+      }
       if (n >= 0 && n <= 7) {
+        const final = !b.finalConfirmationAt && b.opsStatus !== "NOT_SENT";
         tasks.push({
-          key: `dep-${b.id}`, kind: "departing", urgency: 2, due: b.startDate, href: tripHref(b),
-          title: label(b.customerName, b.code), detail: `Khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`} — gửi final confirmation, nhắc khách`,
+          key: `dep-${b.id}`, kind: "departing", urgency: final ? 1 : 2, due: b.startDate, href: final ? `/bookings/${b.id}/ops` : tripHref(b),
+          title: label(b.customerName, b.code), detail: `Khởi hành ${n === 0 ? "hôm nay" : `sau ${n} ngày`} — ${final ? "gửi xác nhận cuối cho khách rồi đánh dấu ở Phiếu điều tour, nhắc khách" : "nhắc khách"}`,
         });
       }
       const after = diffDays(b.endDate, today);

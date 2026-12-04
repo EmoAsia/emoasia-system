@@ -8,6 +8,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { isExpired, quoteValidUntil } from "@/lib/domain/program";
+import { notifyOps } from "@/lib/data/trip-notify";
 
 const Schema = z.object({
   token: z.string().regex(/^[a-zA-Z2-9]{24}$/),
@@ -38,6 +39,11 @@ export async function confirmProgram(input: { token: string; name: string; note?
     await updateRow(tx, "quote", q.id, { customerConfirmedAt: new Date(), customerConfirmName: p.data.name, customerConfirmNote: p.data.note || null });
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
     if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });
+    // Khách xác nhận bản mới sau khi đã chốt booking → báo điều hành (sales vẫn là người cập nhật giá / dịch vụ)
+    const bk = r?.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+    if (bk && bk.status !== "CANCELLED" && bk.acceptedQuoteId !== q.id) {
+      await notifyOps(tx, bk, undefined, `Khách xác nhận chương trình mới RV${q.revision} (sau khi đã chốt booking) — đối chiếu và cập nhật dịch vụ`);
+    }
   });
   revalidatePath("/", "layout");
   return { ok: true };

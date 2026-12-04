@@ -1,11 +1,12 @@
 /**
  * Địa chỉ + thanh điều hướng của 1 chuyến đi, theo giai đoạn:
  * - chưa chốt (lead): /requests/<id request>[/quotes|/follow-up|/chat|/docs]
- * - đã có booking:    /bookings/<id booking>[/quotes|/follow-up|/payments|/ops|/rooming|/settlement|/chat|/docs]; trang soạn invoice /invoices/<id>
+ * - đã có booking:    /bookings/<id booking>[/quotes|/follow-up|/payments|/travellers|/rooming|/ops|/settlement|/chat|/docs]; trang soạn invoice /invoices/<id>
+ *   Danh sách khách + Rooming có ngay khi chốt (sales xin thông tin đoàn trước khi gửi điều hành); Phiếu điều tour sau khi gửi.
  * Booking cũ không có request: cũng có trang riêng Thanh toán / Tài liệu (không có báo giá, follow-up, chat).
  * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
-export type TripSection = "quotes" | "follow-up" | "payments" | "invoices" | "ops" | "rooming" | "settlement" | "chat" | "docs";
+export type TripSection = "quotes" | "follow-up" | "payments" | "invoices" | "travellers" | "ops" | "rooming" | "settlement" | "chat" | "docs";
 export type TripNavKey = "overview" | TripSection;
 
 export interface TripNavItem {
@@ -41,6 +42,8 @@ export interface TripNavInput {
   /** Số lần follow-up; booking đã chốt chỉ hiện mục Follow-up khi có lịch sử */
   followUpCount?: number;
   docsCount?: number;
+  /** Số khách đã nhập trong danh sách đoàn */
+  travellersCount?: number;
   /** Được xem trang Quyết toán (bật Kế toán + quyền) */
   canSettle?: boolean;
   /** Số hội thoại Pancake gắn với chuyến đi (0 → ẩn mục Chat); cần có request */
@@ -57,9 +60,10 @@ export function tripNavItems(i: TripNavInput): TripNavItem[] {
   if (i.bookingId) {
     // Invoice nằm trong mục Thanh toán (đợt thanh toán + tiền đã nhận); /invoices/<id> là trang soạn
     out.push({ key: "payments", label: "Thanh toán", href: sec("payments") });
+    out.push({ key: "travellers", label: "Danh sách khách", short: "Khách", count: i.travellersCount || undefined, href: sec("travellers") });
+    out.push({ key: "rooming", label: "Rooming", href: sec("rooming") });
     if (i.sentToOps) {
       out.push({ key: "ops", label: "Phiếu điều tour", short: "Điều tour", href: sec("ops") });
-      out.push({ key: "rooming", label: "Rooming", href: sec("rooming") });
       if (i.canSettle) out.push({ key: "settlement", label: "Quyết toán", href: sec("settlement") });
     }
   }
