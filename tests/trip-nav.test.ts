@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { requestUrl, tripNavItems } from "@/lib/trip-nav";
+import { quoteUrl, requestUrl, tripNavItems } from "@/lib/trip-nav";
 
 describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   it("lead: /requests/<id>, tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
@@ -41,5 +41,9 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
     expect(bk.find((x) => x.key === "chat")).toMatchObject({ label: "Chat", count: 2, href: "/bookings/b/chat" });
     expect(tripNavItems({ bookingId: "b", chatCount: 3 }).some((x) => x.key === "chat")).toBe(false);
     expect(requestUrl({ id: "r" }, "chat")).toBe("/requests/r/chat");
+  });
+  it("trang báo giá nằm trong chuyến đi: /requests|/bookings/<id>/quotes/<rv>", () => {
+    expect(quoteUrl({ id: "r" }, 2)).toBe("/requests/r/quotes/2");
+    expect(quoteUrl({ id: "r", bookingId: "b" }, 3)).toBe("/bookings/b/quotes/3");
   });
 });
