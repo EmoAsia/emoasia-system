@@ -12,6 +12,10 @@ export interface TripNavItem {
   key: TripNavKey;
   label: string;
   href: string;
+  /** Tên ngắn trên điện thoại */
+  short?: string;
+  /** Số đếm hiện dạng chấm nhỏ cạnh tên mục */
+  count?: number;
 }
 
 /** Địa chỉ booking (mục tuỳ chọn) */
@@ -44,18 +48,18 @@ export function tripNavItems(i: TripNavInput): TripNavItem[] {
   const inPage = !!i.bookingId && !i.requestId;
   const sec = (s: TripSection) => (inPage && (s === "payments" || s === "docs") ? `${base}#${s}` : `${base}/${s}`);
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: base }];
-  if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: `Chương trình & báo giá${i.quotesCount ? ` (${i.quotesCount})` : ""}`, href: sec("quotes") });
-  if (i.requestId && (!i.bookingId || i.followUpCount)) out.push({ key: "follow-up", label: `Follow-up${i.followUpCount ? ` (${i.followUpCount})` : ""}`, href: sec("follow-up") });
+  if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: "Chương trình & báo giá", short: "Báo giá", count: i.quotesCount || undefined, href: sec("quotes") });
+  if (i.requestId && (!i.bookingId || i.followUpCount)) out.push({ key: "follow-up", label: "Follow-up", count: i.followUpCount || undefined, href: sec("follow-up") });
   if (i.bookingId) {
     out.push({ key: "payments", label: "Thanh toán", href: sec("payments") });
     out.push({ key: "invoices", label: "Invoice", href: sec("invoices") });
     if (i.sentToOps) {
-      out.push({ key: "ops", label: "Phiếu điều tour", href: sec("ops") });
+      out.push({ key: "ops", label: "Phiếu điều tour", short: "Điều tour", href: sec("ops") });
       out.push({ key: "rooming", label: "Rooming", href: sec("rooming") });
       if (i.canSettle) out.push({ key: "settlement", label: "Quyết toán", href: sec("settlement") });
     }
   }
-  if (i.requestId && i.chatCount) out.push({ key: "chat", label: `Chat${i.chatCount > 1 ? ` (${i.chatCount})` : ""}`, href: `${base}/chat` });
-  out.push({ key: "docs", label: `Tài liệu${i.docsCount ? ` (${i.docsCount})` : ""}`, href: sec("docs") });
+  if (i.requestId && i.chatCount) out.push({ key: "chat", label: "Chat", count: i.chatCount > 1 ? i.chatCount : undefined, href: `${base}/chat` });
+  out.push({ key: "docs", label: "Tài liệu", count: i.docsCount || undefined, href: sec("docs") });
   return out;
 }

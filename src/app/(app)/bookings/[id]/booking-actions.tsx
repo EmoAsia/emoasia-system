@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Pencil, Send, Trash2 } from "lucide-react";
+import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
 import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -59,7 +59,7 @@ export function EditBookingDialog({ b, sales, codeLocked }: { b: Booking; sales:
 
 export function BookingStatusDialog({ b }: { b: Booking }) {
   return (
-    <ActionDialog trigger={<Button variant="outline" size="sm">Trạng thái</Button>} title="Trạng thái booking" action={setBookingStatus.bind(null, b.id)}>
+    <ActionDialog trigger={<Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>} title="Trạng thái booking" action={setBookingStatus.bind(null, b.id)}>
       {() => (
         <Field label="Trạng thái" htmlFor="status">
           <NativeSelect id="status" name="status" defaultValue={b.status}>

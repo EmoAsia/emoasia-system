@@ -7,6 +7,8 @@ import { quotesEnabled, settlementEnabled } from "@/lib/features";
 import { canPrepareSettlement, canSeeProfit, canViewChat, canViewQuotes } from "@/lib/rbac";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { tripNavItems, type TripNavKey } from "@/lib/trip-nav";
+import { bookingStage } from "@/lib/domain/trip";
+import { todayISO } from "@/lib/domain/dates";
 
 /** Dữ liệu cho TripBar trên các trang con của booking */
 export async function tripBarProps(user: User, b: Booking, active: TripNavKey): Promise<Omit<ComponentProps<typeof TripBar>, "badges">> {
@@ -24,6 +26,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
     pax: b.adults + b.children,
     people: [sales && `Sales: ${sales}`, owner && `Điều hành: ${owner}`].filter(Boolean).join(" · "),
     active,
+    stage: bookingStage(b, todayISO()),
     items: tripNavItems({
       requestId: r?.id,
       bookingId: b.id,

@@ -1,14 +1,17 @@
-import Link from "next/link";
+import { Check } from "lucide-react";
+import { ToneBadge } from "@/components/status-badge";
+import { TripTabs } from "@/components/trip-tabs";
 import { fmtDate } from "@/lib/domain/dates";
+import { TRIP_STAGE_LABEL, TRIP_STAGES, type TripStage } from "@/lib/domain/trip";
 import type { TripNavItem, TripNavKey } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 
 /**
- * Thanh chuyến đi dùng chung (trang Chuyến đi + trang con của booking): ai, khi nào, trạng thái + các mục.
- * Ẩn khi in.
+ * Đầu trang chuyến đi dùng chung (trang Chuyến đi + trang con của booking):
+ * ai · khi nào · trạng thái → giai đoạn → (bước tiếp theo, qua children) → các mục. Ẩn khi in.
  */
 export function TripBar({
-  code, customerName, startDate, endDate, pax, badges, people, items, active,
+  code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children,
 }: {
   code?: string;
   customerName: string;
@@ -19,36 +22,63 @@ export function TripBar({
   people?: string;
   items: TripNavItem[];
   active: TripNavKey;
+  stage?: TripStage;
+  /** Chèn giữa giai đoạn và hàng mục (vd. bước tiếp theo) */
+  children?: React.ReactNode;
 }) {
+  const when = startDate ? `${fmtDate(startDate)}${endDate && endDate !== startDate ? ` → ${fmtDate(endDate)}` : ""}` : undefined;
+  const meta = [when, pax ? `${pax} khách` : undefined, people].filter(Boolean).join(" · ");
   return (
-    <div className="space-y-2 print:hidden">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {code && <span className="font-mono text-sm font-medium">{code}</span>}
-        <span className="font-medium">{customerName}</span>
-        {startDate && (
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {fmtDate(startDate)}{endDate && endDate !== startDate ? ` → ${fmtDate(endDate)}` : ""}
-            {pax ? ` · ${pax} khách` : ""}
-          </span>
-        )}
-        {badges}
-        {people && <span className="text-xs text-muted-foreground">{people}</span>}
+    <div className="space-y-3 print:hidden">
+      <div className="space-y-0.5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          {code ? <span className="font-mono text-sm text-muted-foreground">{code}</span> : <ToneBadge t="gray">Chưa có code</ToneBadge>}
+          <h1 className="text-lg leading-tight font-semibold">{customerName}</h1>
+          {badges}
+        </div>
+        {meta && <p className="text-sm text-muted-foreground tabular-nums">{meta}</p>}
       </div>
-      <nav aria-label="Mục của chuyến đi" className="-mx-1 flex gap-1 overflow-x-auto border-b px-1">
-        {items.map((it) => (
-          <Link
-            key={it.key}
-            href={it.href}
-            aria-current={it.key === active ? "page" : undefined}
-            className={cn(
-              "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
-              it.key === active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {it.label}
-          </Link>
+      {stage && <StageSteps stage={stage} />}
+      {children}
+      <TripTabs items={items} active={active} />
+    </div>
+  );
+}
+
+/** Tiến trình giai đoạn: chỉ để xem (không phải nút) */
+export function StageSteps({ stage }: { stage: TripStage }) {
+  if (stage === "LOST" || stage === "CANCELLED") {
+    return <p className="text-xs text-muted-foreground">Giai đoạn: <ToneBadge t="gray">{TRIP_STAGE_LABEL[stage]}</ToneBadge></p>;
+  }
+  const idx = TRIP_STAGES.indexOf(stage);
+  return (
+    <div aria-label={`Giai đoạn ${idx + 1}/${TRIP_STAGES.length}: ${TRIP_STAGE_LABEL[stage]}`} role="group">
+      <ol className="hidden flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:flex">
+        {TRIP_STAGES.map((s, i) => (
+          <li key={s} className="flex items-center gap-2" aria-current={i === idx ? "step" : undefined}>
+            <span className={cn("inline-flex items-center gap-1.5", i < idx && "text-muted-foreground", i === idx && "font-semibold text-primary", i > idx && "text-muted-foreground/70")}>
+              {i < idx ? (
+                <Check className="size-3 text-primary/60" />
+              ) : (
+                <span className={cn("size-2 rounded-full", i === idx ? "bg-primary ring-3 ring-primary/20" : "border border-muted-foreground/40")} />
+              )}
+              {TRIP_STAGE_LABEL[s]}
+            </span>
+            {i < TRIP_STAGES.length - 1 && <span className="h-px w-4 bg-border" />}
+          </li>
         ))}
-      </nav>
+      </ol>
+      <div className="space-y-1 sm:hidden">
+        <p className="text-xs">
+          <span className="text-muted-foreground">Giai đoạn {idx + 1}/{TRIP_STAGES.length} · </span>
+          <span className="font-semibold text-primary">{TRIP_STAGE_LABEL[stage]}</span>
+        </p>
+        <div className="flex gap-1">
+          {TRIP_STAGES.map((s, i) => (
+            <span key={s} className={cn("h-1 flex-1 rounded-full", i < idx ? "bg-primary/40" : i === idx ? "bg-primary" : "bg-muted")} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

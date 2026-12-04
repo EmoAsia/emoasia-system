@@ -72,19 +72,22 @@ const FILTERS: { key: ActivityKind | "all"; label: string }[] = [
   { key: "system", label: "Hệ thống" },
 ];
 
-/** Bộ lọc dòng thời gian: các mục con có data-kind */
-export function ActivityFilter({ counts, children }: { counts: Record<string, number>; children: React.ReactNode }) {
+/** Bộ lọc dòng thời gian: các mục con có data-kind. Màn hẹp (< xl): mặc định chỉ hiện 3 mục mới nhất */
+export const ACTIVITY_PREVIEW = 3;
+export function ActivityFilter({ counts, total, children }: { counts: Record<string, number>; total: number; children: React.ReactNode }) {
   const [f, setF] = useState<ActivityKind | "all">("all");
+  const [expanded, setExpanded] = useState(false);
+  const collapsed = f === "all" && !expanded && total > ACTIVITY_PREVIEW;
   return (
-    <div data-filter={f} className="space-y-3">
-      <div className="flex flex-wrap gap-1.5">
+    <div data-filter={f} data-collapsed={collapsed || undefined} className="space-y-3">
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5 xl:flex-wrap">
         {FILTERS.filter((x) => x.key === "all" || counts[x.key]).map((x) => (
           <button
             key={x.key}
             type="button"
             onClick={() => setF(x.key)}
             className={cn(
-              "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+              "shrink-0 rounded-full border px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors",
               f === x.key ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted",
             )}
           >
@@ -93,9 +96,14 @@ export function ActivityFilter({ counts, children }: { counts: Record<string, nu
           </button>
         ))}
       </div>
-      <style>{`[data-filter]:not([data-filter="all"]) [data-kind] { display: none; }
-        ${FILTERS.slice(1).map((x) => `[data-filter="${x.key}"] [data-kind="${x.key}"] { display: flex; }`).join("\n")}`}</style>
+      <style>{`${FILTERS.slice(1).map((x) => `[data-filter="${x.key}"] [data-kind]:not([data-kind="${x.key}"]) { display: none; }`).join("\n")}
+        @media (max-width: 79.99rem) { [data-collapsed] [data-kind]:nth-child(n+${ACTIVITY_PREVIEW + 1}) { display: none; } }`}</style>
       {children}
+      {collapsed && (
+        <Button type="button" variant="outline" size="sm" className="w-full xl:hidden" onClick={() => setExpanded(true)}>
+          Xem tất cả ({total})
+        </Button>
+      )}
     </div>
   );
 }
