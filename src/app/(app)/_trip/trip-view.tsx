@@ -1,5 +1,6 @@
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
 import { paymentFinanceOptions } from "@/lib/data/finance-view";
+import { handoffChecks } from "@/lib/data/handoff";
 import { SETTLEMENT_STATUS_LABEL } from "@/lib/domain/labels";
 import { Receipt } from "lucide-react";
 import Link from "next/link";
@@ -28,7 +29,7 @@ import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
-  can, canChangeCode, canViewChat, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  can, canChangeCode, canViewChat, canEditBookingPrice, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isOpsTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -172,7 +173,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {!b && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
             {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
-            {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} />}
+            {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
             {b && settleOn && b.opsStatus !== "NOT_SENT" && (showProfit || can(user, "ops.edit")) && (
               <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
@@ -200,6 +201,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               quotesCount: quotes.length,
               followUpCount: fus.length,
               docsCount: docs.length,
+              travellersCount: b ? d.travellers.filter((t) => t.bookingId === b.id).length : 0,
               canSettle: !!b && settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
             })}
@@ -235,7 +237,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                     fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                   />
                 )}
-                {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} />}
+                {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, view!.finance.paid)} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
                 {step.kind === "payment" && b && payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}

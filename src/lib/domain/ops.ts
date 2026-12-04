@@ -99,7 +99,7 @@ export function departureChecklist(input: {
     { key: "services", label: "Mọi dịch vụ đã được NCC xác nhận", ok: live.length > 0 && open.length === 0, detail: open.length ? `còn ${open.length}` : undefined },
     { key: "holds", label: "Không có giữ chỗ / hạn cọc NCC sắp hết", ok: supplierDepositSoon.length === 0 && !live.some((s) => s.status === "ON_HOLD" && s.holdUntil && diffDays(today, s.holdUntil) <= 2), detail: supplierDepositSoon.length ? `${supplierDepositSoon.length} hạn cọc ≤ 3 ngày` : undefined },
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
-    { key: "final", label: "Đã gửi xác nhận cuối cho khách", ok: !!b.finalConfirmationAt },
+    { key: "final", label: "Sales đã gửi xác nhận cuối cho khách", ok: !!b.finalConfirmationAt },
   ];
 }
 
@@ -108,3 +108,59 @@ export const checklistDue = (startDate: ISODate, today: ISODate, days = 7) => di
 
 /** Giữ chỗ sắp hết hạn trong N ngày (để nhắc) */
 export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.status === "ON_HOLD" && !!s.holdUntil && s.holdUntil <= addDays(today, days);
+
+/**
+ * Kiểm tra lúc sales bấm "Gửi điều hành" — chỉ cảnh báo, vẫn cho gửi
+ * (danh sách khách / chuyến bay thường đến sau, bổ sung ở tab Danh sách khách).
+ */
+export function handoffChecklist(input: {
+  booking: Pick<Booking, "adults" | "children" | "flightsInfo">;
+  travellers: Pick<Traveller, "name">[];
+  services: Pick<OpsService, "status">[];
+  /** Chương trình đã chốt có lịch từng ngày (báo giá giá tay không sinh dòng dịch vụ) */
+  hasProgram?: boolean;
+  paid: number;
+}): CheckItem[] {
+  const { booking: b, travellers, services, hasProgram, paid } = input;
+  const pax = b.adults + b.children;
+  const live = services.filter((s) => s.status !== "CANCELLED").length;
+  return [
+    { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
+    { key: "services", label: "Có dịch vụ / chương trình đã chốt (khách sạn, xe, tour…)", ok: live > 0 || !!hasProgram, detail: live ? `${live} dịch vụ` : hasProgram ? "theo chương trình" : undefined },
+    { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
+    { key: "flights", label: "Có chuyến bay đến / về", ok: !!b.flightsInfo?.trim() },
+  ];
+}
+
+/** Hộ chiếu phải còn hạn ít nhất 6 tháng tính từ ngày đến (quy định nhập cảnh VN) */
+export const PASSPORT_MIN_MONTHS = 6;
+
+/** Ngày cộng N tháng (giữ ngày; tràn cuối tháng thì lùi về ngày cuối tháng) */
+export function addMonths(d: ISODate, n: number): ISODate {
+  const [y, m, day] = d.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1 + n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(day, last));
+  return t.toISOString().slice(0, 10);
+}
+
+/** Khách có hộ chiếu hết hạn trước (ngày đến + 6 tháng) */
+export function passportExpiring<T extends Pick<Traveller, "passportExpiry">>(travellers: T[], startDate: ISODate): T[] {
+  const min = addMonths(startDate, PASSPORT_MIN_MONTHS);
+  return travellers.filter((t) => /^\d{4}-\d{2}-\d{2}$/.test(t.passportExpiry ?? "") && t.passportExpiry! < min);
+}
+
+/** Mọi dịch vụ (không tính huỷ) đã được NCC xác nhận */
+export const allServicesBooked = (services: Pick<OpsService, "status">[]) => {
+  const live = services.filter((s) => s.status !== "CANCELLED");
+  return live.length > 0 && live.every((s) => s.status === "BOOKED");
+};
+
+/** Chuyến bay / visa / ăn uống: liệt kê phần thay đổi để báo bên kia */
+export const GUEST_INFO_LABEL = { flightsInfo: "Chuyến bay", visaInfo: "Visa", dietary: "Ăn uống" } as const;
+export function describeGuestInfoChanges(before: Partial<Record<keyof typeof GUEST_INFO_LABEL, string | null>>, after: Partial<Record<keyof typeof GUEST_INFO_LABEL, string | null>>): string[] {
+  const norm = (v?: string | null) => (v ?? "").trim();
+  return (Object.keys(GUEST_INFO_LABEL) as (keyof typeof GUEST_INFO_LABEL)[])
+    .filter((k) => k in after && norm(before[k]) !== norm(after[k]))
+    .map((k) => `${GUEST_INFO_LABEL[k]}: ${norm(after[k]) || "(xoá)"}`);
+}

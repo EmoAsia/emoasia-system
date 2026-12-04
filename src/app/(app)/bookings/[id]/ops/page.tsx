@@ -1,6 +1,6 @@
 import { settlementEnabled } from "@/lib/features";
 import { TripBar } from "@/components/trip-bar";
-import { bookingUrl } from "@/lib/trip-nav";
+import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { Receipt } from "lucide-react";
@@ -15,15 +15,16 @@ import { OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
-import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canEditOps, canEditTravellers, canSeeBooking, canSeeTrip, isOpsTeam } from "@/lib/rbac";
+import { canChangeCode, canEditOps, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
-import { departureChecklist, groupBySupplier } from "@/lib/domain/ops";
+import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
+import { GuestInfoDialog } from "../travellers/travellers-client";
 import { BookingLinkRow, InvoiceButton } from "./docs-client";
 import { Button } from "@/components/ui/button";
 
@@ -35,8 +36,8 @@ import { CostComparisonCard } from "@/components/cost-comparison";
 import { compareCosts } from "@/lib/domain/quote-ops";
 import { requireUser } from "@/lib/session";
 import {
-  CompleteOpsButton, DeleteServiceButton, DeleteTravellerButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
-  ReopenDialog, ServiceDialog, TravellerDialog,
+  ChangeCodeDialog, CompleteOpsButton, DeleteServiceButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
+  ReopenDialog, ServiceDialog,
 } from "./ops-actions";
 
 const REGIONS = ["Hà Nội", "Sapa", "Hạ Long", "Ninh Bình", "Hà Giang", "Đà Nẵng", "Hội An", "Huế", "HCM", "Mekong", "Phú Quốc"];
@@ -65,6 +66,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const knownSuppliers = knownSupplierNames([...d.suppliers.filter((x) => x.active).map((x) => x.name), ...d.services.map((s) => s.supplierName)]);
   const importCost = services.find(isImportCostLine);
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
+  // Chương trình đã chốt theo ngày (báo giá giá tay không sinh dòng dịch vụ → điều hành xem khách sạn / lịch ở đây)
+  const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
+  const newerQuote = acceptedQuote ? d.quotes.filter((q) => q.requestId === acceptedQuote.requestId && q.revision > acceptedQuote.revision && q.status !== "DRAFT").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
@@ -76,6 +80,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
   const checklist = departureChecklist({ booking: b, travellers, services, paid: f.paid, today });
+  const passportSoon = passportExpiring(travellers, b.startDate);
   const daysToGo = diffDays(today, b.startDate);
   const groups = groupBySupplier(services);
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
@@ -92,6 +97,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {settlementEnabled(d.settings) && (
               <Button asChild variant="outline" size="sm" className="print:hidden"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
+            {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} />}
             {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
@@ -141,7 +147,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     <span className={c.ok ? "text-emerald-600" : "text-amber-600"}>{c.ok ? "✓" : "○"}</span>
                     <span className={c.ok ? "text-muted-foreground" : ""}>{c.label}</span>
                     {c.detail && <span className="text-xs text-muted-foreground">({c.detail})</span>}
-                    {c.key === "final" && (ops || b.salesId === user.id) && <span className="ml-auto"><FinalConfirmationToggle bookingId={b.id} sent={!!b.finalConfirmationAt} /></span>}
+                    {c.key === "final" && canMarkFinalConfirmation(user, b) && <span className="ml-auto"><FinalConfirmationToggle bookingId={b.id} sent={!!b.finalConfirmationAt} /></span>}
                   </li>
                 ))}
               </ul>
@@ -244,7 +250,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
           <Card className="lg:col-span-2">
-            <CardHeader><CardTitle>Chuyến bay · Visa · Ăn uống · Lưu ý</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>Chuyến bay · Visa · Ăn uống · Lưu ý</CardTitle>
+              {canEditTravellers(user, b) && <CardAction className="print:hidden"><GuestInfoDialog b={b} /></CardAction>}
+            </CardHeader>
             <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
               {([
                 ["Chuyến bay", b.flightsInfo],
@@ -262,6 +271,36 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
+        {acceptedQuote && programDays.length > 0 && (
+          <Card className="gap-3">
+            <CardHeader>
+              <CardTitle>Chương trình đã chốt · RV{acceptedQuote.revision}</CardTitle>
+              <CardDescription>
+                Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}
+                {newerQuote && <span className="text-amber-700 dark:text-amber-300"> · Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — hỏi sales trước khi đặt</span>}
+              </CardDescription>
+              <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={quoteUrl({ id: acceptedQuote.requestId, bookingId: b.id }, acceptedQuote.revision)}>Mở báo giá</Link></Button></CardAction>
+            </CardHeader>
+            <CardContent className="px-0">
+              <Table>
+                <TableHeader>
+                  <TableRow><TableHead className="px-6">Ngày</TableHead><TableHead>Lịch trình</TableHead><TableHead>Bữa ăn</TableHead><TableHead className="pr-6">Nghỉ đêm</TableHead></TableRow>
+                </TableHeader>
+                <TableBody>
+                  {programDays.map((x) => (
+                    <TableRow key={x.dayNo}>
+                      <TableCell className="px-6 whitespace-nowrap">N{x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}</TableCell>
+                      <TableCell><div className="font-medium">{x.title}</div>{x.route && <div className="text-xs text-muted-foreground">{x.route}</div>}</TableCell>
+                      <TableCell>{x.meals}</TableCell>
+                      <TableCell className="pr-6">{x.overnight}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
+
         {acceptedQuote && (
           <CostComparisonCard
             c={compareCosts(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), services)}
@@ -273,14 +312,15 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <Card>
           <CardHeader>
             <CardTitle>Danh sách đoàn ({travellers.length}/{b.adults + b.children})</CardTitle>
-            {canEditTravellers(user, b) && <CardAction className="print:hidden"><TravellerDialog bookingId={b.id} /></CardAction>}
+            {passportSoon.length > 0 && <CardDescription className="text-amber-700 dark:text-amber-300">⚠ {passportSoon.length} hộ chiếu còn hạn dưới 6 tháng tính từ ngày đến</CardDescription>}
+            <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "travellers")}>{canEditTravellers(user, b) ? "Sửa danh sách" : "Xem danh sách"}</Link></Button></CardAction>
           </CardHeader>
           <CardContent className="px-0">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="px-6">#</TableHead><TableHead>Họ tên</TableHead><TableHead>Giới tính</TableHead><TableHead>Ngày sinh</TableHead>
-                  <TableHead>Hộ chiếu</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Ghi chú</TableHead><TableHead />
+                  <TableHead>Hộ chiếu</TableHead><TableHead>Quốc tịch</TableHead><TableHead className="pr-6">Ghi chú</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -292,8 +332,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     <TableCell>{fmtDate(t.dob)}</TableCell>
                     <TableCell>{t.passportNo}</TableCell>
                     <TableCell>{t.nationality}</TableCell>
-                    <TableCell>{t.note}</TableCell>
-                    <TableCell className="text-right">{canEditTravellers(user, b) && <DeleteTravellerButton bookingId={b.id} travellerId={t.id} />}</TableCell>
+                    <TableCell className="pr-6">{t.note}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -385,7 +424,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <Card>
           <CardHeader><CardTitle>Operation notes</CardTitle></CardHeader>
           <CardContent className="space-y-4">
-            {ops && <OpsLogForm bookingId={b.id} />}
+            {canWriteOpsLog(user, b) && b.opsStatus !== "NOT_SENT" && <OpsLogForm bookingId={b.id} sales={!ops} />}
             <ul className="space-y-2 text-sm">
               {logs.map((l) => (
                 <li key={l.id} className="flex gap-3">

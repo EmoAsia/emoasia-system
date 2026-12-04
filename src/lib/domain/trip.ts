@@ -50,9 +50,9 @@ export function nextStep(stage: TripStage, opts: { receivable?: number; quoteSen
     case "QUOTE":
       return { label: "Chốt booking", hint: opts.quoteSent ? "Follow-up đến khi khách xác nhận" : "Gửi báo giá & chương trình cho khách", kind: "convert" };
     case "WON":
-      return { label: "Gửi điều hành", hint: "Nhận cọc, xin thông tin đoàn, gửi điều hành đặt dịch vụ", kind: "send_to_ops" };
+      return { label: "Gửi điều hành", hint: "Nhận cọc, xin thông tin đoàn (tab Danh sách khách), gửi điều hành đặt dịch vụ", kind: "send_to_ops" };
     case "OPS":
-      return { label: "Mở phiếu điều tour", hint: "Điều hành đặt dịch vụ; gửi final confirmation; nhắc khách trước 7 ngày", kind: "open_ops" };
+      return { label: "Mở phiếu điều tour", hint: "Điều hành đặt dịch vụ; sales bổ sung thông tin đoàn, gửi xác nhận cuối và nhắc khách trước 7 ngày", kind: "open_ops" };
     case "TRAVELING":
       return (opts.receivable ?? 0) > 0
         ? { label: "Thu tiền còn lại", hint: "Khách thanh toán phần còn lại ngày đầu đến Việt Nam", kind: "payment" }

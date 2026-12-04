@@ -25,6 +25,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D16 | (12/2026) Thêm vai trò **Ops Manager** (`OPS_MANAGER`): tạm thời cùng quyền với Quản lý (kể cả được gán làm điều hành phụ trách, nhân sự, cài đặt); sẽ thu hẹp khi chốt phạm vi |
 | D17 | (12/2026) **Team** của người dùng (nhiều team / người: IT, Accounting, Sales, Ops, Marketing; `app_user.teams`). Team **Ops** = được gán điều hành phụ trách và có quyền điều hành (`ops.view`, `ops.edit`) dù vai trò chính khác. **Gửi điều hành bắt buộc chọn 1 người team Ops**; người được gán (khi gửi hoặc khi đổi người phụ trách) nhận thông báo `OPS_ASSIGNED` |
 | D18 | (12/2026) **Địa chỉ theo giai đoạn**: lead ở `/requests/<id>` (Tổng quan · `/quotes` Chương trình & báo giá · `/follow-up` · `/docs`); từ khi chốt, mọi thứ ở `/bookings/<id>` (Tổng quan · `/quotes` · `/follow-up` (chỉ khi có lịch sử, chỉ xem) · `/payments` (gồm invoice; trang soạn `/invoices/<id>`) · `/ops` · `/rooming` · `/settlement` · `/docs`). Trang soạn báo giá nằm trong chuyến đi: `…/quotes/<rv>` (thanh chuyến đi bản gọn + dải chọn RV); `/quotes/<id>` cũ tự chuyển. Request đã chốt tự chuyển sang booking. Địa chỉ cũ `/trips/<id>` đã bỏ (12/2026). Booking cũ không có request: Thanh toán / Tài liệu vẫn là trang riêng (`/payments`, `/docs`). Không gộp bảng request / booking |
+| D20 | (12/2026) **Phối hợp sales ↔ điều hành** (điều hành không liên hệ khách — sales là cầu nối): tab **Danh sách khách** `/bookings/<id>/travellers` (danh sách đoàn + chuyến bay / visa / ăn uống) và **Rooming** có ngay khi chốt, sales / quản lý / điều hành cùng sửa. Sau khi gửi điều hành: chỉ **code + giá bán + ngày chốt** khoá với sales (quản lý sửa; điều hành đổi code ở Phiếu điều tour); ngày, số khách, liên hệ, danh sách khách sales vẫn sửa và **điều hành phụ trách được báo** (thông báo danh sách khách gom trong 30 phút). Huỷ / khôi phục booking, chương trình mới gửi / được xác nhận sau khi chốt, sales ghi Operation notes → báo điều hành. NCC hết chỗ / chờ chỗ, đặt xong toàn bộ dịch vụ, Điều xong → báo sales; mở lại phiếu → báo Quản lý. **Xác nhận cuối** do sales gửi và đánh dấu. "Gửi điều hành" hiện danh sách bàn giao (cọc, dịch vụ / chương trình, khách, chuyến bay) — chỉ cảnh báo. Phiếu điều tour hiện **Chương trình đã chốt** theo ngày (báo giá giá tay không sinh dòng dịch vụ). Dùng lại loại thông báo có sẵn (`BOOKING_CHANGED`, `SUPPLIER_REPLY`), không đổi schema |
 
 ---
 
@@ -73,8 +74,8 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 |---|---|---|---|---|---|
 | Tạo request & chia sales | ✅ | ✅ | ✅ (của mình) | – | ✅ |
 | Xem request | Tất cả | Tất cả | Của mình | – | Tất cả (không xem tiền) |
-| Tạo / sửa booking | ✅ | Tất cả | Của mình; khoá giá & code sau khi gửi điều hành | Xem | – |
-| Phiếu điều tour (chi phí NCC) | ✅ | Xem | Xem; thêm danh sách đoàn | ✅ toàn quyền | – |
+| Tạo / sửa booking | ✅ | Tất cả | Của mình; khoá giá & code sau khi gửi điều hành (ngày, số khách… vẫn sửa, điều hành được báo — D20) | Xem; đổi code | – |
+| Phiếu điều tour (chi phí NCC) | ✅ | Xem | Xem; danh sách đoàn, chuyến bay / visa, Operation notes, đánh dấu xác nhận cuối | ✅ toàn quyền (trừ xác nhận cuối) | – |
 | Xem LN / hoa hồng | Tất cả | Cả team sales | Của mình | – | – |
 | Báo giá & chương trình *(sau MVP)* | ✅ | Tất cả; **duyệt** báo giá dưới mức LN tối thiểu | Của mình | Xem báo giá đã chốt | – |
 | **Danh mục sản phẩm, giá, mẫu tour, khối điều khoản** *(sau MVP)* | Xem | ✅ **duy nhất được sửa** | Xem | Xem | – |

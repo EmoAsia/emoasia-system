@@ -12,13 +12,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking } from "@/lib/domain/types";
+import type { CheckItem } from "@/lib/domain/ops";
 import { money } from "@/lib/format";
 
-export function EditBookingDialog({ b, sales, codeLocked }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean }) {
+export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean; priceLocked?: boolean }) {
+  const lockHint = priceLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined;
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>}
       title="Sửa booking"
+      description={b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành: thay đổi ngày, số khách, tên, liên hệ, ghi chú sẽ được báo cho điều hành phụ trách." : undefined}
       action={updateBooking.bind(null, b.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
@@ -34,14 +37,14 @@ export function EditBookingDialog({ b, sales, codeLocked }: { b: Booking; sales:
           <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
           <Field label="Ngày đến" htmlFor="startDate" error={e.startDate}><Input id="startDate" name="startDate" type="date" defaultValue={b.startDate} /></Field>
           <Field label="Ngày đi" htmlFor="endDate" error={e.endDate}><Input id="endDate" name="endDate" type="date" defaultValue={b.endDate} /></Field>
-          <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} /></Field>
+          <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={b.adults} /></Field>
             <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={b.children} /></Field>
           </div>
-          <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN}><Input id="landTourVN" name="landTourVN" inputMode="numeric" defaultValue={b.landTourVN} /></Field>
-          <Field label="Land tour nước ngoài" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" defaultValue={b.landTourIntl} /></Field>
-          <Field label="Vé máy bay (giá bán)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" defaultValue={b.airfare} /></Field>
+          <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><Input id="landTourVN" name="landTourVN" inputMode="numeric" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
+          <Field label="Land tour nước ngoài" htmlFor="landTourIntl" error={e.landTourIntl}><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
+          <Field label="Vé máy bay (giá bán)" htmlFor="airfare" error={e.airfare}><Input id="airfare" name="airfare" inputMode="numeric" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue={b.supportSalesId ?? ""}>
               <option value="">— Không —</option>
@@ -74,7 +77,8 @@ export function BookingStatusDialog({ b }: { b: Booking }) {
 }
 
 /** Gửi điều hành: bắt buộc chọn 1 người team Ops phụ trách (người đó nhận thông báo) */
-export function SendToOpsButton({ id, opsTeam, defaultOwnerId }: { id: string; opsTeam: { id: string; name: string }[]; defaultOwnerId?: string }) {
+export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { id: string; opsTeam: { id: string; name: string }[]; defaultOwnerId?: string; checks?: CheckItem[] }) {
+  const missing = checks.filter((c) => !c.ok).length;
   const [open, setOpen] = useState(false);
   const [owner, setOwner] = useState(defaultOwnerId && opsTeam.some((u) => u.id === defaultOwnerId) ? defaultOwnerId : "");
   const [pending, start] = useTransition();
@@ -88,8 +92,23 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId }: { id: string; o
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Gửi điều hành</DialogTitle>
-          <DialogDescription>Chọn người điều hành phụ trách — người này nhận thông báo. Sau khi gửi, code và giá bán sẽ bị khoá.</DialogDescription>
+          <DialogDescription>Chọn người điều hành phụ trách — người này nhận thông báo. Sau khi gửi, code và giá bán sẽ bị khoá; ngày, số khách, danh sách khách vẫn sửa được (điều hành được báo).</DialogDescription>
         </DialogHeader>
+        {checks.length > 0 && (
+          <div className="rounded-lg border px-3 py-2 text-sm">
+            <p className="mb-1 font-medium">Thông tin bàn giao{missing > 0 && <span className="font-normal text-muted-foreground"> · còn thiếu {missing} — vẫn gửi được, bổ sung sau ở tab Danh sách khách</span>}</p>
+            <ul className="space-y-1">
+              {checks.map((c) => (
+                <li key={c.key} className="flex items-center gap-2">
+                  <span className={c.ok ? "text-emerald-600" : "text-amber-600"} aria-hidden>{c.ok ? "✓" : "○"}</span>
+                  <span className={c.ok ? "text-muted-foreground" : ""}>{c.label}</span>
+                  {c.detail && <span className="text-xs text-muted-foreground">({c.detail})</span>}
+                  <span className="sr-only">{c.ok ? "— đã có" : "— còn thiếu"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <Field label="Điều hành phụ trách *" htmlFor="ops-owner">
           <NativeSelect id="ops-owner" value={owner} onChange={(e) => setOwner(e.target.value)}>
             <option value="">— Chọn người team Ops —</option>

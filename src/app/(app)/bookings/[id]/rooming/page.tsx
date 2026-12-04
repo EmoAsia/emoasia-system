@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { bookingUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
 import { TripBar } from "@/components/trip-bar";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
@@ -36,10 +38,10 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
             <CardDescription>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</CardDescription>
           </CardHeader>
           <CardContent>
-            {travellers.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có danh sách đoàn — thêm khách ở Phiếu điều tour.</p> : <RoomEditor bookingId={b.id} travellers={travellers} canEdit={edit} />}
+            {travellers.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có danh sách đoàn — thêm khách ở tab <Link href={bookingUrl(b, "travellers")} className="underline">Danh sách khách</Link>.</p> : <RoomEditor bookingId={b.id} travellers={travellers} canEdit={edit} />}
           </CardContent>
         </Card>
-        {hotels.length === 0 && <p className="text-sm text-muted-foreground">Booking chưa có dịch vụ khách sạn / tàu.</p>}
+        {hotels.length === 0 && <p className="text-sm text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Rooming list theo từng khách sạn có sau khi điều hành nhập dịch vụ khách sạn / tàu." : "Booking chưa có dịch vụ khách sạn / tàu."}</p>}
         {hotels.map((h) => (
           <Card key={h.id} className="gap-3 break-inside-avoid">
             <CardHeader>

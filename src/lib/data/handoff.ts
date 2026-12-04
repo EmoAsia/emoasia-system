@@ -1,0 +1,14 @@
+import { handoffChecklist, type CheckItem } from "@/lib/domain/ops";
+import type { Booking } from "@/lib/domain/types";
+import type { db } from "./repo";
+
+/** Danh sách kiểm tra cho hộp thoại "Gửi điều hành" (chỉ cảnh báo) */
+export function handoffChecks(d: Awaited<ReturnType<typeof db>>, b: Booking, paid: number): CheckItem[] {
+  return handoffChecklist({
+    booking: b,
+    travellers: d.travellers.filter((t) => t.bookingId === b.id),
+    services: d.services.filter((s) => s.bookingId === b.id),
+    hasProgram: !!b.acceptedQuoteId && d.quoteDays.some((x) => x.quoteId === b.acceptedQuoteId),
+    paid,
+  });
+}
