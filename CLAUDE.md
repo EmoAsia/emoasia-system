@@ -21,6 +21,7 @@ Thiết kế & quyết định (D1–D18…): [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ## Migration database (quan trọng)
 
+- **Production hiện chỉ là môi trường thử, chưa đưa vào dùng thật** (người dùng xác nhận 12/2026): dữ liệu trên production có thể xoá / làm lại bất cứ lúc nào, không cần giữ tương thích với dữ liệu cũ khi thiết kế lại. Vẫn nói rõ sẽ xoá gì trước khi chạy. Khi đưa vào dùng thật, người dùng sẽ báo để bỏ dòng này.
 - Migration là file SQL trong `db/NNNN_ten.sql` (đánh số tăng dần), chạy tự động khi app local khởi động (PGlite).
 - **Bản preview trên Vercel dùng chung database production** → migration phải **chạy lên Supabase trước rồi mới merge** (dùng Supabase MCP `apply_migration`, project tên *emoasia* — tra bằng `list_projects`). Kiểm tra lại sau khi chạy.
 - Chỉ thay đổi dạng cộng thêm (thêm cột / bảng / constraint), tránh xoá dữ liệu. Thay đổi dữ liệu hàng loạt trên production: đếm trước, xin xác nhận, ghi `audit_log` để hoàn tác được.
@@ -53,10 +54,11 @@ npm run typecheck
 - Phân quyền: `src/lib/rbac.ts` (ma trận vai trò ADMIN, MANAGER, OPS_MANAGER, SALES_MANAGER, SALES, OPERATOR, MARKETING, ACCOUNTANT; `can()`; team Ops có quyền điều hành). Mọi kiểm tra quyền ở server.
 - Domain thuần + test: `src/lib/domain/*` (tài chính, hoa hồng, báo giá, invoice, quyết toán…), test trong `tests/`.
 - Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán), `chatReply` (gửi tin trả lời khách qua Pancake từ app) — mặc định tắt, bật / tắt ở **Cài đặt › Thông số**.
-- **Địa chỉ theo giai đoạn** (D18): lead `/requests/<id>` (+ `/quotes`, `/follow-up`, `/docs`); đã chốt `/bookings/<id>` (+ `/quotes`, `/follow-up`, `/payments`, `/invoices`, `/ops`, `/rooming`, `/settlement`, `/docs`). Trang soạn báo giá `…/quotes/<rv>` (RV1, RV2…; `/quotes/<id>` cũ tự chuyển). Dựng link bằng `requestUrl` / `bookingUrl` / `quoteUrl` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx`; thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
+- **Địa chỉ theo giai đoạn** (D18): lead `/requests/<id>` (+ `/quotes`, `/follow-up`, `/docs`); đã chốt `/bookings/<id>` (+ `/quotes`, `/follow-up`, `/payments` (gồm invoice, soạn ở `/invoices/<id>`), `/ops`, `/rooming`, `/settlement`, `/docs`). Trang soạn báo giá `…/quotes/<rv>` (RV1, RV2…; `/quotes/<id>` cũ tự chuyển). Dựng link bằng `requestUrl` / `bookingUrl` / `quoteUrl` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx`; thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
 - Bí mật lưu trong DB (token tích hợp) mã hoá bằng `src/lib/crypto.ts` (AES-256-GCM, khoá `APP_ENCRYPTION_KEY` chỉ ở Production). Webhook ngoài nằm dưới `/api/integrations/*` (không qua middleware đăng nhập).
 - Link công khai (không cần đăng nhập): `/p/<token>` chương trình, `/i/<token>` invoice, `/s/<token>` NCC xác nhận, `/v/<token>` voucher, `/g/<token>` phiếu guide.
 - Báo giá có 2 cách tính giá (`quote.pricing_mode`): từ danh mục hoặc **giá tay** (bảng giá sales tự nhập, `src/lib/domain/quote-price.ts`); chương trình gửi khách dùng chung một bảng giá; giá theo nhiều cỡ nhóm (`quote.pax_tiers`, `quote-tiers.ts`, snapshot lúc lưu) — xem DESIGN.md "Ghi chú D2b".
+- **Invoice & thanh toán** ([`docs/INVOICE.md`](docs/INVOICE.md)): nhiều invoice / booking (USD / VND), đợt thanh toán trong invoice (tự tính, theo ngày đến) thay bảng `payment_due` cũ; lịch thu cho Hôm nay / công nợ sinh từ đó (`invoiceDues`). Tiền khách gán invoice qua `payment.invoice_id`.
 - Request ↔ booking là 2 bảng nối 1-1 (`request.booking_id` / `booking.request_id`); booking cũ import có thể không có request.
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)

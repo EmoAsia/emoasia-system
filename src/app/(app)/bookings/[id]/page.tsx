@@ -16,14 +16,15 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
+import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { canChangeCode, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam } from "@/lib/rbac";
 import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { AddDocumentForm } from "../../requests/[id]/request-actions";
-import { AddPaymentDialog, BookingStatusDialog, DeletePaymentButton, EditBookingDialog, SendToOpsButton } from "./booking-actions";
+import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
+import { PaymentsPanel } from "../../_trip/payments-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const d = await db();
   const users = await usersMap();
   const { finance: f, commission: c } = await bookingView(b, today);
-  const payments = d.payments.filter((p) => p.bookingId === b.id).sort((a, x) => (a.date < x.date ? -1 : 1));
   const docs = d.documents.filter((x) => x.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);
   const editable = canEditBookingSales(user, b);
@@ -154,38 +154,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
 
-          <Card id="payments" className="scroll-mt-20">
-            <CardHeader>
-              <CardTitle>Thanh toán của khách</CardTitle>
-              <CardDescription>
-                Đã thu <b className="text-foreground">{money(f.paid)}</b> · còn phải thu{" "}
-                <b className={cn(f.receivable > 0 ? "text-amber-700" : "text-foreground")}>{money(f.receivable)}</b>
-                {!f.ended && <> · còn giữ của khách {money(f.holding)}</>}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {payments.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}
-              <ul className="divide-y text-sm">
-                {payments.map((p) => (
-                  <li key={p.id} className="flex items-center justify-between gap-2 py-2">
-                    <div>
-                      <div className="font-medium">{PAYMENT_KIND_LABEL[p.kind]} · {fmtDate(p.date)}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {p.currency === "USD" && `${p.originalAmount} USD × ${money(p.fxRate)} · `}
-                        {p.method}
-                        {p.note && ` · ${p.note}`}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <span className={cn("tabular-nums", p.kind === "REFUND" && "text-rose-600")}>{p.kind === "REFUND" ? "−" : ""}{money(p.amount)}</span>
-                      {canRecordPayment(user, b) && <DeletePaymentButton bookingId={b.id} paymentId={p.id} />}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              {canRecordPayment(user, b) && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
-            </CardContent>
-          </Card>
+          <div id="payments" className="scroll-mt-20">
+            <PaymentsPanel d={d} b={b} finance={f} today={today} canPay={canRecordPayment(user, b)} locked={payLocked} payFin={payFin} />
+          </div>
 
           {showProfit && (
             <Card>

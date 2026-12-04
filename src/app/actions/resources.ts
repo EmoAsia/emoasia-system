@@ -118,8 +118,10 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
     for (const a of d.assignments.filter((x) => x.bookingId === bookingId)) {
       await updateRow(q, "resource_assignment", a.id, { dateFrom: addDays(a.dateFrom, delta), dateTo: addDays(a.dateTo, delta) });
     }
-    for (const due of d.paymentDues.filter((x) => x.bookingId === bookingId && x.dueDate === b.startDate)) {
-      await updateRow(q, "payment_due", due.id, { dueDate: p.data.newStart });
+    // Đợt thanh toán ghi đúng ngày đến cũ → theo ngày đến mới (đợt để trống ngày đã tự theo ngày đến)
+    for (const inv of d.customerInvoices.filter((x) => x.bookingId === bookingId && x.installments.some((i) => i.dueDate === b.startDate))) {
+      const installments = inv.installments.map((i) => (i.dueDate === b.startDate ? { ...i, dueDate: p.data.newStart } : i));
+      await updateRow(q, "customer_invoice", inv.id, { installments: JSON.stringify(installments) });
     }
     const text = `Dời tour ${delta > 0 ? "+" : ""}${delta} ngày: ${b.startDate.split("-").reverse().join("/")} → ${p.data.newStart.split("-").reverse().join("/")}; ${reconfirm} dịch vụ cần xác nhận lại với NCC`;
     await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: text, byId: user.id });

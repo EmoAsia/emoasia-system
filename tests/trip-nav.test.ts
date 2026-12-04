@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quoteUrl, requestUrl, tripNavItems } from "@/lib/trip-nav";
+import { paymentsUrl, quoteUrl, requestUrl, tripNavItems } from "@/lib/trip-nav";
 
 describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   it("lead: /requests/<id>, tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
@@ -18,13 +18,13 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   });
   it("booking đã gửi điều hành: mọi mục dưới /bookings/<id>", () => {
     const it = tripNavItems({ requestId: "r", bookingId: "b", sentToOps: true, showQuotes: true, canSettle: true, docsCount: 3 });
-    expect(it.map((x) => x.key)).toEqual(["overview", "quotes", "payments", "invoices", "ops", "rooming", "settlement", "docs"]);
+    expect(it.map((x) => x.key)).toEqual(["overview", "quotes", "payments", "ops", "rooming", "settlement", "docs"]);
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
   });
   it("booking cũ không có request: thanh toán / tài liệu là đoạn trong trang; chưa gửi điều hành thì không có phiếu", () => {
     const it = tripNavItems({ bookingId: "b", sentToOps: false });
-    expect(it.map((x) => x.key)).toEqual(["overview", "payments", "invoices", "docs"]);
+    expect(it.map((x) => x.key)).toEqual(["overview", "payments", "docs"]);
     expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b#docs");
   });
   it("link request: đã chốt → booking", () => {
@@ -45,5 +45,12 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   it("trang báo giá nằm trong chuyến đi: /requests|/bookings/<id>/quotes/<rv>", () => {
     expect(quoteUrl({ id: "r" }, 2)).toBe("/requests/r/quotes/2");
     expect(quoteUrl({ id: "r", bookingId: "b" }, 3)).toBe("/bookings/b/quotes/3");
+  });
+});
+
+describe("paymentsUrl", () => {
+  it("booking có request → mục riêng; booking cũ → đoạn trong trang", () => {
+    expect(paymentsUrl({ id: "b1", requestId: "r1" })).toBe("/bookings/b1/payments");
+    expect(paymentsUrl({ id: "b1" })).toBe("/bookings/b1#payments");
   });
 });
