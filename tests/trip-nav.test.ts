@@ -22,10 +22,11 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
   });
-  it("booking cũ không có request: thanh toán / tài liệu là đoạn trong trang; chưa gửi điều hành thì không có phiếu", () => {
+  it("booking cũ không có request: thanh toán / tài liệu là trang riêng; chưa gửi điều hành thì không có phiếu", () => {
     const it = tripNavItems({ bookingId: "b", sentToOps: false });
     expect(it.map((x) => x.key)).toEqual(["overview", "payments", "docs"]);
-    expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b#docs");
+    expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
+    expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b/docs");
   });
   it("link request: đã chốt → booking", () => {
     expect(requestUrl({ id: "r", bookingId: "b" })).toBe("/bookings/b");
@@ -49,8 +50,8 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
 });
 
 describe("paymentsUrl", () => {
-  it("booking có request → mục riêng; booking cũ → đoạn trong trang", () => {
-    expect(paymentsUrl({ id: "b1", requestId: "r1" })).toBe("/bookings/b1/payments");
-    expect(paymentsUrl({ id: "b1" })).toBe("/bookings/b1#payments");
+  it("booking có request hay booking cũ đều có trang Thanh toán riêng", () => {
+    expect(paymentsUrl({ id: "b1" })).toBe("/bookings/b1/payments");
+    expect(paymentsUrl({ id: "b1" })).toBe("/bookings/b1/payments");
   });
 });

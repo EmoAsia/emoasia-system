@@ -1,9 +1,8 @@
 import { settlementEnabled } from "@/lib/features";
-import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
+import { AlertTriangle, ClipboardList, Lock } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { TripBar } from "@/components/trip-bar";
 import { TripView } from "../../_trip/trip-view";
@@ -16,15 +15,12 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { canChangeCode, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam } from "@/lib/rbac";
 import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { AddDocumentForm } from "../../requests/[id]/request-actions";
 import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
-import { PaymentsPanel } from "../../_trip/payments-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +42,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
   const settleOn = settlementEnabled(d.settings);
-  const payFin = paymentFinanceOptions(d, b.id);
-  const payLocked = settleOn && (b.settlementStatus === "APPROVED" || b.settlementStatus === "SUBMITTED");
 
   return (
     <>
@@ -64,7 +58,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>
               </Button>
             )}
-            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/invoices`}><FileText /> Invoice</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Thanh toán & invoice</Link></Button>
             {settleOn && b.opsStatus !== "NOT_SENT" && (
               <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
@@ -154,9 +148,22 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
 
-          <div id="payments" className="scroll-mt-20">
-            <PaymentsPanel d={d} b={b} finance={f} today={today} canPay={canRecordPayment(user, b)} locked={payLocked} payFin={payFin} />
-          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Thanh toán của khách</CardTitle>
+              <CardDescription>Invoice, đợt thanh toán và tiền đã nhận ở tab Thanh toán</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Table>
+                <TableBody>
+                  <Row k="Đã thu" v={money(f.paid)} />
+                  <Row k="Còn phải thu" v={<span className={cn(f.receivable > 0 && "text-amber-700")}>{money(f.receivable)}</span>} strong />
+                  {!f.ended && <Row k="Còn giữ của khách" v={money(f.holding)} />}
+                </TableBody>
+              </Table>
+              <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/payments`}>Mở Thanh toán →</Link></Button>
+            </CardContent>
+          </Card>
 
           {showProfit && (
             <Card>
@@ -180,20 +187,10 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </Card>
           )}
 
-          <Card id="docs" className="scroll-mt-20">
-            <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>Bảng tính giá, chương trình, invoice</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              <ul className="space-y-1.5 text-sm">
-                {docs.map((doc) => (
-                  <li key={doc.id} className="flex items-center justify-between gap-2">
-                    <a href={doc.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
-                      <ExternalLink className="size-3.5" /> {DOCUMENT_KIND_LABEL[doc.kind]} {doc.label && <b>{doc.label}</b>}
-                    </a>
-                    <span className="text-xs text-muted-foreground">{fmtDate(doc.createdAt)}</span>
-                  </li>
-                ))}
-              </ul>
-              {(editable || canRecordPayment(user, b)) && <AddDocumentForm bookingId={b.id} />}
+          <Card>
+            <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>{docs.length ? `${docs.length} link tài liệu` : "Chưa có tài liệu"}</CardDescription></CardHeader>
+            <CardContent>
+              <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/docs`}>Mở Tài liệu →</Link></Button>
             </CardContent>
           </Card>
 
