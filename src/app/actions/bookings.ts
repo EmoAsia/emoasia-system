@@ -12,7 +12,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { canCompleteOps } from "@/lib/domain/finance";
 import {
-  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type OpsService, type User, VAT_OPTIONS,
+  BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
 import {
   canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
@@ -364,6 +364,7 @@ const TravellerSchema = z.object({
   passportExpiry: opt,
   note: opt,
   room: opt,
+  visaStatus: z.union([z.literal(""), z.enum(VISA_STATUSES)]).optional().transform((v) => (v ? v : undefined)),
 });
 
 const TRAVELLER_GROUP = "Danh sách khách";
@@ -391,14 +392,14 @@ export async function updateTraveller(bookingId: string, travellerId: string, _:
   const parsed = TravellerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = { ...parsed.data, name: parsed.data.name.toUpperCase() };
-  const keys = ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", ...(form.has("room") ? ["room"] : [])] as const;
+  const keys = ["name", "sex", "dob", "passportNo", "nationality", "passportExpiry", "note", "visaStatus", ...(form.has("room") ? ["room"] : [])] as const;
   const patch = nullify(Object.fromEntries(keys.map((k) => [k, v[k as keyof typeof v]])), keys.filter((k) => k !== "name") as never);
   const changed = keys.filter((k) => (old[k as keyof typeof old] ?? "") !== (v[k as keyof typeof v] ?? ""));
   if (changed.length === 0) return { ok: true };
   const query = await q();
   await updateRow(query, "traveller", travellerId, patch);
   await audit(user.id, "traveller", b.id, "update", { name: v.name, fields: changed });
-  const LABEL: Record<string, string> = { name: "họ tên", sex: "giới tính", dob: "ngày sinh", passportNo: "hộ chiếu", nationality: "quốc tịch", passportExpiry: "hạn hộ chiếu", note: "ghi chú", room: "phòng" };
+  const LABEL: Record<string, string> = { name: "họ tên", sex: "giới tính", dob: "ngày sinh", passportNo: "hộ chiếu", nationality: "quốc tịch", passportExpiry: "hạn hộ chiếu", note: "ghi chú", room: "phòng", visaStatus: "visa" };
   await notifyOps(query, b, user, `${user.name} sửa ${v.name} (${changed.map((k) => LABEL[k]).join(", ")})`, { group: TRAVELLER_GROUP, log: false });
   touch(b.id);
   return { ok: true };
@@ -415,7 +416,7 @@ export async function deleteTraveller(bookingId: string, travellerId: string) {
   touch(b.id);
 }
 
-const GuestInfoSchema = z.object({ flightsInfo: opt, visaInfo: opt, dietary: opt });
+const GuestInfoSchema = z.object({ flightsInfo: opt, visaInfo: opt, dietary: opt, otherNotes: opt });
 
 /** Chuyến bay / visa / ăn uống: sales (người lấy thông tin từ khách) và điều hành cùng sửa; báo bên còn lại */
 export async function updateGuestInfo(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
@@ -426,7 +427,7 @@ export async function updateGuestInfo(bookingId: string, _: FormState, form: For
   const diff = describeGuestInfoChanges(b, parsed.data);
   if (diff.length === 0) return { ok: true };
   const query = await q();
-  await updateRow(query, "booking", b.id, nullify(parsed.data, ["flightsInfo", "visaInfo", "dietary"]));
+  await updateRow(query, "booking", b.id, nullify(parsed.data, ["flightsInfo", "visaInfo", "dietary", "otherNotes"]));
   await audit(user.id, "booking", b.id, "guest_info", parsed.data);
   const text = `${user.name} cập nhật ${diff.join(" · ")}`;
   await notifyOps(query, b, user, text);
@@ -438,7 +439,6 @@ export async function updateGuestInfo(bookingId: string, _: FormState, form: For
 const OpsInfoSchema = z.object({
   bkkStatus: opt,
   cutOffDate: optDate,
-  otherNotes: opt,
   vatNote: opt,
 });
 
@@ -447,7 +447,7 @@ export async function updateOpsInfo(bookingId: string, _: FormState, form: FormD
   if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
   const parsed = OpsInfoSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  await updateRow(await q(), "booking", b.id, nullify(parsed.data, ["bkkStatus", "cutOffDate", "otherNotes", "vatNote"]));
+  await updateRow(await q(), "booking", b.id, nullify(parsed.data, ["bkkStatus", "cutOffDate", "vatNote"]));
   await audit(user.id, "booking", b.id, "ops_info", parsed.data);
   touch(b.id);
   return { ok: true };

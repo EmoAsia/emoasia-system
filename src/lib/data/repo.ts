@@ -11,6 +11,7 @@ import type { Product, ProductPrice, Supplier } from "../domain/catalog";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
+import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
 import { bookingInvoiceCalcs } from "../invoice-view";
@@ -42,7 +43,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -54,6 +55,7 @@ export const db = cache(async (): Promise<DB> => {
               FROM app.booking ORDER BY start_date`).then((r) => r.map((x) => fromRow<Booking>(x))),
       all<Payment>("payment", "ORDER BY date"),
       all<Traveller>("traveller"),
+      s.query(`SELECT *, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.booking_flight ORDER BY dep_date, dep_time`).then((r) => r.map((x) => fromRow<Flight>(x))),
       s.query(`SELECT *, to_char(requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS requested_at, to_char(confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS confirmed_at FROM app.ops_service ORDER BY date NULLS LAST`).then((r) => r.map((x) => fromRow<OpsService>(x))),
       all<SupplierPayment>("supplier_payment"),
       all<OpsLog>("ops_log", "ORDER BY date, created_at"),
@@ -92,7 +94,7 @@ export const db = cache(async (): Promise<DB> => {
   const payBy = group(payments);
   const paymentDues: PaymentDue[] = bookings.flatMap((b) => (invBy.has(b.id) ? bookingInvoiceCalcs(b, invBy.get(b.id)!, payBy.get(b.id) ?? [], today).flatMap((x) => x.dues) : []));
   return {
-    users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
+    users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
     finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };

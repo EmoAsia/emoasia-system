@@ -228,7 +228,13 @@ export interface Traveller {
   note?: string;
   /** Phòng (vd. "R1 DBL") cho rooming list */
   room?: string;
+  /** Visa của khách này (VISA_STATUS_LABEL) */
+  visaStatus?: VisaStatus;
 }
+
+export const VISA_STATUSES = ["EVISA_SELF", "COMPANY", "EXEMPT", "HAVE"] as const;
+export type VisaStatus = (typeof VISA_STATUSES)[number];
+export const VISA_STATUS_LABEL: Record<VisaStatus, string> = { EVISA_SELF: "Khách tự làm e-visa", COMPANY: "Công ty làm visa", EXEMPT: "Miễn visa", HAVE: "Đã có visa" };
 
 export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER", "CANCELLATION"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];

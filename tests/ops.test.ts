@@ -41,29 +41,34 @@ describe("điều hành với nhà cung cấp", () => {
   it("checklist trước khởi hành", () => {
     const today = "2027-03-05";
     const c = departureChecklist({
-      booking: { adults: 2, children: 0, flightsInfo: "", startDate: "2027-03-10" },
+      booking: { adults: 2, children: 0, startDate: "2027-03-10" },
       travellers: [{ name: "A", passportNo: "P1" }],
+      flights: [{ direction: "ARRIVAL" }],
       services: [S({ status: "BOOKED", description: "Lan Ha cruise" }), S({ status: "ON_HOLD", holdUntil: "2027-03-06" })],
       paid: 100,
       today,
     });
     const by = Object.fromEntries(c.map((x) => [x.key, x.ok]));
-    expect(by).toEqual({ travellers: false, passports: true, flights: false, services: false, holds: false, deposit: true, final: false });
+    expect(by).toEqual({ travellers: false, passports: true, visa: false, flights: false, services: false, holds: false, deposit: true, final: false });
     expect(holdExpiring(S({ status: "ON_HOLD", holdUntil: "2027-03-07" }), today)).toBe(true);
   });
 });
 
 describe("bàn giao sales → điều hành", () => {
-  const booking = { adults: 2, children: 1, flightsInfo: "" };
+  const booking = { adults: 2, children: 1 };
   it("danh sách kiểm tra lúc gửi điều hành (chỉ cảnh báo)", () => {
-    const c = handoffChecklist({ booking, travellers: [{ name: "A" }], services: [], paid: 0 });
-    expect(c.map((x) => `${x.key}:${x.ok}`)).toEqual(["deposit:false", "services:false", "travellers:false", "flights:false"]);
+    const c = handoffChecklist({ booking, travellers: [{ name: "A" }], flights: [], services: [], paid: 0 });
+    expect(c.map((x) => `${x.key}:${x.ok}`)).toEqual(["deposit:false", "services:false", "travellers:false", "visa:false", "flights:false"]);
+    expect(c.find((x) => x.key === "visa")!.detail).toBe("chưa rõ 1");
+    expect(c.find((x) => x.key === "flights")!.detail).toBe("chưa có");
+    expect(handoffChecklist({ booking, travellers: [], flights: [{ direction: "DEPARTURE" }], services: [], paid: 0 }).find((x) => x.key === "flights")!.detail).toBe("thiếu chuyến đến");
     expect(c.find((x) => x.key === "travellers")!.detail).toBe("1/3");
     // Báo giá giá tay: không có dòng dịch vụ nhưng có chương trình theo ngày → coi như đã có
-    expect(handoffChecklist({ booking, travellers: [], services: [], hasProgram: true, paid: 0 }).find((x) => x.key === "services")).toMatchObject({ ok: true, detail: "theo chương trình" });
+    expect(handoffChecklist({ booking, travellers: [], flights: [], services: [], hasProgram: true, paid: 0 }).find((x) => x.key === "services")).toMatchObject({ ok: true, detail: "theo chương trình" });
     const full = handoffChecklist({
-      booking: { ...booking, flightsInfo: "VN1" },
-      travellers: [{ name: "A" }, { name: "B" }, { name: "C" }],
+      booking,
+      travellers: [{ name: "A", visaStatus: "EXEMPT" }, { name: "B", visaStatus: "HAVE" }, { name: "C", visaStatus: "EVISA_SELF" }],
+      flights: [{ direction: "ARRIVAL" }, { direction: "DEPARTURE" }],
       services: [S({ status: "PENDING" }), S({ status: "CANCELLED" })],
       paid: 100,
     });
@@ -82,7 +87,8 @@ describe("bàn giao sales → điều hành", () => {
     expect(allServicesBooked([S({ status: "BOOKED" }), S({ status: "ON_HOLD" })])).toBe(false);
   });
   it("chuyến bay / visa / ăn uống: chỉ liệt kê phần đổi", () => {
-    expect(describeGuestInfoChanges({ flightsInfo: "VN1", visaInfo: null, dietary: "Chay" }, { flightsInfo: "VN1 ", visaInfo: "E-visa", dietary: undefined })).toEqual(["Visa: E-visa", "Ăn uống: (xoá)"]);
+    expect(describeGuestInfoChanges({ flightsInfo: "VN1", visaInfo: null, dietary: "Chay" }, { flightsInfo: "VN1 ", visaInfo: "E-visa", dietary: undefined })).toEqual(["Ghi chú visa: E-visa", "Ăn uống: (xoá)"]);
+    expect(describeGuestInfoChanges({ otherNotes: "" }, { otherNotes: "Sinh nhật ngày 3" })).toEqual(["Lưu ý khác: Sinh nhật ngày 3"]);
     expect(describeGuestInfoChanges({ flightsInfo: "A" }, { flightsInfo: "A" })).toEqual([]);
   });
 });

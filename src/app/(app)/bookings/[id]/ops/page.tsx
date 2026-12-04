@@ -25,6 +25,8 @@ import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
 import { GuestInfoDialog } from "../travellers/travellers-client";
+import { FlightsCard } from "../travellers/flights-card";
+import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow, InvoiceButton } from "./docs-client";
 import { Button } from "@/components/ui/button";
 
@@ -70,6 +72,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const newerQuote = acceptedQuote ? d.quotes.filter((q) => q.requestId === acceptedQuote.requestId && q.revision > acceptedQuote.revision && q.status !== "DRAFT").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
+  const flights = d.flights.filter((x) => x.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
@@ -79,7 +82,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const check = canCompleteOps(services);
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
-  const checklist = departureChecklist({ booking: b, travellers, services, paid: f.paid, today });
+  const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, today });
   const passportSoon = passportExpiring(travellers, b.startDate);
   const daysToGo = diffDays(today, b.startDate);
   const groups = groupBySupplier(services);
@@ -251,15 +254,15 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Chuyến bay · Visa · Ăn uống · Lưu ý</CardTitle>
+              <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
               {canEditTravellers(user, b) && <CardAction className="print:hidden"><GuestInfoDialog b={b} /></CardAction>}
             </CardHeader>
             <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
               {([
-                ["Chuyến bay", b.flightsInfo],
-                ["Visa", b.visaInfo],
                 ["Chế độ ăn uống", b.dietary],
                 ["Lưu ý khác", b.otherNotes],
+                ["Ghi chú chuyến bay", b.flightsInfo],
+                ["Ghi chú visa", b.visaInfo],
                 ["VAT", b.vatNote],
               ] as const).map(([k, v]) => (
                 <div key={k}>
@@ -270,6 +273,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
         </div>
+
+        <FlightsCard b={b} flights={flights} travellers={travellers} edit={canEditTravellers(user, b)} />
 
         {acceptedQuote && programDays.length > 0 && (
           <Card className="gap-3">
@@ -320,7 +325,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <TableHeader>
                 <TableRow>
                   <TableHead className="px-6">#</TableHead><TableHead>Họ tên</TableHead><TableHead>Giới tính</TableHead><TableHead>Ngày sinh</TableHead>
-                  <TableHead>Hộ chiếu</TableHead><TableHead>Quốc tịch</TableHead><TableHead className="pr-6">Ghi chú</TableHead>
+                  <TableHead>Hộ chiếu</TableHead><TableHead>Quốc tịch</TableHead><TableHead>Visa</TableHead><TableHead className="pr-6">Ghi chú</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -332,6 +337,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     <TableCell>{fmtDate(t.dob)}</TableCell>
                     <TableCell>{t.passportNo}</TableCell>
                     <TableCell>{t.nationality}</TableCell>
+                    <TableCell>{t.visaStatus ? VISA_STATUS_LABEL[t.visaStatus] : "Chưa rõ"}</TableCell>
                     <TableCell className="pr-6">{t.note}</TableCell>
                   </TableRow>
                 ))}

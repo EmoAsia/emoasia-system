@@ -36,6 +36,6 @@ describe("bảng điều hành theo ngày", () => {
     expect(e[0]).toMatchObject({ dayNo: 1, arriving: true, departing: false });
     expect(e[0].stay?.description).toBe("KS");
     expect(e[0].staff.map((x) => x.resource.name)).toEqual(["Bình"]);
-    expect(e[0].alerts).toEqual(["1 dịch vụ hôm nay chưa được NCC xác nhận", "Có xe nhưng chưa phân công tài xế", "Chưa có thông tin chuyến bay đến"]);
+    expect(e[0].alerts).toEqual(["1 dịch vụ hôm nay chưa được NCC xác nhận", "Có xe nhưng chưa phân công tài xế", "Chưa có chuyến bay đến"]);
   });
 });

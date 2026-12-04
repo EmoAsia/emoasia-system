@@ -17,6 +17,7 @@ import { DEMO_ACCOUNTS } from "./seed-finance";
 import { bookingPricesFromQuote, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
+import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
@@ -57,6 +58,7 @@ export interface DB {
   bookings: Booking[];
   payments: Payment[];
   travellers: Traveller[];
+  flights: Flight[];
   services: OpsService[];
   supplierPayments: SupplierPayment[];
   opsLogs: OpsLog[];
@@ -127,7 +129,7 @@ export function createSeed(today = todayISO()): DB {
   const id = (p: string) => `${p}_${(++n).toString(36).padStart(4, "0")}`;
   const db: DB = {
     users: [{ ...ADMIN }],
-    requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], services: [],
+    requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],
     kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS }, seedNotifications: [],
@@ -213,8 +215,8 @@ export function createSeed(today = todayISO()): DB {
     status: "RECEIVED", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
     note: "Hanoi - Ninh Binh - Lan Ha Bay", opsStatus: "IN_PROGRESS", sentToOpsAt: addDays(confirmed, 1), opsOwnerId: me, bkkStatus: "Booking",
     cutOffDate: addDays(today, 3),
-    flightsInfo: "Arrival VN 783 SGN–HAN 10:05 (day 1) · Departure VN 784 HAN–SGN 16:40 (day 4)",
-    visaInfo: "Australian passports — e-visa đã có (khách tự làm)",
+    flightsInfo: "Cả nhà đi chung 1 PNR, 4 kiện hành lý ký gửi",
+    visaInfo: "Hộ chiếu Úc — khách tự làm e-visa",
     dietary: "1 khách ăn chay (con gái 12 tuổi)",
     otherNotes: "Sinh nhật chồng khách ngày 3 — chuẩn bị bánh kem trên du thuyền",
   };
@@ -287,7 +289,12 @@ export function createSeed(today = todayISO()): DB {
   // Đoàn khách + xếp phòng
   const pp = [["CARTER EMMA", "F", "1985-04-12", "Tour leader"], ["CARTER JAMES", "M", "1983-09-03"], ["CARTER LILY", "F", "2014-06-21", "Ăn chay"], ["CARTER NOAH", "M", "2011-02-08"]];
   pp.forEach(([nm, sex, dob, note], i) =>
-    db.travellers.push({ id: id("tr"), bookingId: b.id, name: nm, sex, dob, nationality: "Australia", passportNo: `PA${5_123_400 + i}`, room: i < 2 ? "R1 DBL" : "R2 TWN", note } as Traveller),
+    db.travellers.push({ id: id("tr"), bookingId: b.id, name: nm, sex, dob, nationality: "Australia", passportNo: `PA${5_123_400 + i}`, room: i < 2 ? "R1 DBL" : "R2 TWN", note, visaStatus: "EVISA_SELF" } as Traveller),
+  );
+  // Chuyến bay (giờ địa phương, hư cấu)
+  db.flights.push(
+    { id: id("flt"), bookingId: b.id, direction: "ARRIVAL", flightNo: "VN782", depAirport: "SYD", arrAirport: "HAN", depDate: addDays(start, -1), depTime: "23:55", arrDate: start, arrTime: "06:55", travellerIds: [], bookedBy: "CUSTOMER", pnr: "DEMO7X" },
+    { id: id("flt"), bookingId: b.id, direction: "DEPARTURE", flightNo: "VN783", depAirport: "HAN", arrAirport: "SYD", depDate: b.endDate, depTime: "21:35", arrDate: addDays(b.endDate, 1), arrTime: "09:45", travellerIds: [], bookedBy: "CUSTOMER", pnr: "DEMO7X" },
   );
 
   // Guide + tài xế

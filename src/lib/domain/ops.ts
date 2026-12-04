@@ -1,5 +1,6 @@
 import { addDays, diffDays } from "./dates";
-import type { Booking, ISODate, OpsService, ServiceStatus, Traveller } from "./types";
+import type { Flight } from "./flights";
+import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
 /**
  * Quy trình điều hành với nhà cung cấp (O1):
@@ -79,13 +80,14 @@ export interface CheckItem {
 
 /** Danh sách kiểm tra trước khởi hành */
 export function departureChecklist(input: {
-  booking: Pick<Booking, "adults" | "children" | "flightsInfo" | "finalConfirmationAt" | "startDate">;
-  travellers: Pick<Traveller, "name" | "passportNo">[];
+  booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate">;
+  travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus">[];
+  flights: Pick<Flight, "direction">[];
   services: OpsService[];
   paid: number;
   today: ISODate;
 }): CheckItem[] {
-  const { booking: b, travellers, services, paid, today } = input;
+  const { booking: b, travellers, flights, services, paid, today } = input;
   const pax = b.adults + b.children;
   const live = services.filter((s) => s.status !== "CANCELLED");
   const open = live.filter(isOpenService);
@@ -95,7 +97,8 @@ export function departureChecklist(input: {
   return [
     { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
     ...(needPassport ? [{ key: "passports", label: "Đủ số hộ chiếu (có vé / tàu)", ok: travellers.length > 0 && noPassport === 0, detail: noPassport ? `thiếu ${noPassport}` : undefined }] : []),
-    { key: "flights", label: "Có thông tin chuyến bay đến / về", ok: !!b.flightsInfo?.trim() },
+    visaCheck(travellers),
+    flightCheck(flights),
     { key: "services", label: "Mọi dịch vụ đã được NCC xác nhận", ok: live.length > 0 && open.length === 0, detail: open.length ? `còn ${open.length}` : undefined },
     { key: "holds", label: "Không có giữ chỗ / hạn cọc NCC sắp hết", ok: supplierDepositSoon.length === 0 && !live.some((s) => s.status === "ON_HOLD" && s.holdUntil && diffDays(today, s.holdUntil) <= 2), detail: supplierDepositSoon.length ? `${supplierDepositSoon.length} hạn cọc ≤ 3 ngày` : undefined },
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
@@ -114,22 +117,35 @@ export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.statu
  * (danh sách khách / chuyến bay thường đến sau, bổ sung ở tab Danh sách khách).
  */
 export function handoffChecklist(input: {
-  booking: Pick<Booking, "adults" | "children" | "flightsInfo">;
-  travellers: Pick<Traveller, "name">[];
+  booking: Pick<Booking, "adults" | "children">;
+  travellers: Pick<Traveller, "name" | "visaStatus">[];
+  flights: Pick<Flight, "direction">[];
   services: Pick<OpsService, "status">[];
   /** Chương trình đã chốt có lịch từng ngày (báo giá giá tay không sinh dòng dịch vụ) */
   hasProgram?: boolean;
   paid: number;
 }): CheckItem[] {
-  const { booking: b, travellers, services, hasProgram, paid } = input;
+  const { booking: b, travellers, flights, services, hasProgram, paid } = input;
   const pax = b.adults + b.children;
   const live = services.filter((s) => s.status !== "CANCELLED").length;
   return [
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },
     { key: "services", label: "Có dịch vụ / chương trình đã chốt (khách sạn, xe, tour…)", ok: live > 0 || !!hasProgram, detail: live ? `${live} dịch vụ` : hasProgram ? "theo chương trình" : undefined },
     { key: "travellers", label: "Đủ danh sách khách", ok: travellers.length >= pax, detail: `${travellers.length}/${pax}` },
-    { key: "flights", label: "Có chuyến bay đến / về", ok: !!b.flightsInfo?.trim() },
+    visaCheck(travellers),
+    flightCheck(flights),
   ];
+}
+
+function flightCheck(flights: Pick<Flight, "direction">[]): CheckItem {
+  const arr = flights.some((f) => f.direction === "ARRIVAL");
+  const dep = flights.some((f) => f.direction === "DEPARTURE");
+  return { key: "flights", label: "Có chuyến bay đến / về", ok: arr && dep, detail: arr && dep ? undefined : !arr && !dep ? "chưa có" : !arr ? "thiếu chuyến đến" : "thiếu chuyến về" };
+}
+
+function visaCheck(travellers: Pick<Traveller, "visaStatus">[]): CheckItem {
+  const missing = travellers.filter((t) => !t.visaStatus).length;
+  return { key: "visa", label: "Rõ visa từng khách", ok: travellers.length > 0 && missing === 0, detail: travellers.length === 0 ? "chưa có khách" : missing ? `chưa rõ ${missing}` : undefined };
 }
 
 /** Hộ chiếu phải còn hạn ít nhất 6 tháng tính từ ngày đến (quy định nhập cảnh VN) */
@@ -156,11 +172,24 @@ export const allServicesBooked = (services: Pick<OpsService, "status">[]) => {
   return live.length > 0 && live.every((s) => s.status === "BOOKED");
 };
 
-/** Chuyến bay / visa / ăn uống: liệt kê phần thay đổi để báo bên kia */
-export const GUEST_INFO_LABEL = { flightsInfo: "Chuyến bay", visaInfo: "Visa", dietary: "Ăn uống" } as const;
+/** Ghi chú chuyến bay / visa / ăn uống / lưu ý khác: liệt kê phần thay đổi để báo bên kia */
+export const GUEST_INFO_LABEL = { flightsInfo: "Ghi chú chuyến bay", visaInfo: "Ghi chú visa", dietary: "Ăn uống", otherNotes: "Lưu ý khác" } as const;
 export function describeGuestInfoChanges(before: Partial<Record<keyof typeof GUEST_INFO_LABEL, string | null>>, after: Partial<Record<keyof typeof GUEST_INFO_LABEL, string | null>>): string[] {
   const norm = (v?: string | null) => (v ?? "").trim();
   return (Object.keys(GUEST_INFO_LABEL) as (keyof typeof GUEST_INFO_LABEL)[])
     .filter((k) => k in after && norm(before[k]) !== norm(after[k]))
     .map((k) => `${GUEST_INFO_LABEL[k]}: ${norm(after[k]) || "(xoá)"}`);
+}
+
+/** Loại dịch vụ sales ghi yêu cầu được (phí huỷ NCC là việc của điều hành) */
+export const SERVICE_REQUEST_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
+
+/**
+ * Sales chỉ sửa / bỏ yêu cầu khi dịch vụ chưa được điều hành xử lý (Chưa đặt, chưa gửi NCC, chưa trả tiền NCC).
+ * Trả về lý do khoá, hoặc undefined nếu được sửa.
+ */
+export function serviceRequestLock(s: Pick<OpsService, "id" | "status" | "requestedAt" | "supplierRequestId">, payments: Pick<SupplierPayment, "opsServiceId">[]): string | undefined {
+  if (s.status !== "PENDING" || s.requestedAt || s.supplierRequestId) return "Điều hành đã gửi / đặt với NCC — nhắn điều hành ở Operation notes để đổi";
+  if (payments.some((p) => p.opsServiceId === s.id)) return "Đã trả tiền NCC cho dịch vụ này — nhắn điều hành để đổi";
+  return undefined;
 }

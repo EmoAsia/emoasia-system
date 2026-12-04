@@ -1,6 +1,7 @@
 import { diffDays } from "./dates";
 import { isOpenService } from "./ops";
 import type { Assignment, Resource } from "./resources";
+import { flightsOnDay, type Flight } from "./flights";
 import type { Booking, ISODate, OpsService } from "./types";
 
 /** Một đoàn trên bảng điều hành của 1 ngày */
@@ -16,11 +17,14 @@ export interface BoardEntry {
   stay?: OpsService;
   checkOuts: OpsService[];
   staff: { resource: Resource; assignment: Assignment }[];
+  /** Đón (hạ cánh trong ngày) / tiễn (cất cánh trong ngày) */
+  pickups: Flight[];
+  dropoffs: Flight[];
   alerts: string[];
 }
 
 /** Bảng điều hành 1 ngày: mọi đoàn đang trong tour hôm đó, kèm việc trong ngày và cảnh báo */
-export function boardForDay(day: ISODate, bookings: Booking[], services: OpsService[], assignments: Assignment[], resources: Resource[]): BoardEntry[] {
+export function boardForDay(day: ISODate, bookings: Booking[], services: OpsService[], assignments: Assignment[], resources: Resource[], flights: Flight[] = []): BoardEntry[] {
   const res = new Map(resources.map((r) => [r.id, r]));
   return bookings
     .filter((b) => b.status !== "CANCELLED" && b.startDate <= day && day <= b.endDate)
@@ -39,10 +43,13 @@ export function boardForDay(day: ISODate, bookings: Booking[], services: OpsServ
       if (today.some((s) => s.category === "GUIDE") && !staff.some((x) => x.resource.kind === "GUIDE")) alerts.push("Có dịch vụ guide nhưng chưa phân công guide");
       if (today.some((s) => s.category === "TRANSPORT") && !staff.some((x) => x.resource.kind === "DRIVER")) alerts.push("Có xe nhưng chưa phân công tài xế");
       if (day < b.endDate && !stay) alerts.push("Chưa có nơi nghỉ đêm nay");
-      if (day === b.startDate && !b.flightsInfo?.trim()) alerts.push("Chưa có thông tin chuyến bay đến");
+      const fs = flights.filter((f) => f.bookingId === b.id);
+      const { pickups, dropoffs } = flightsOnDay(fs, day);
+      if (day === b.startDate && !fs.some((f) => f.direction === "ARRIVAL")) alerts.push("Chưa có chuyến bay đến");
+      if (day === b.endDate && !fs.some((f) => f.direction === "DEPARTURE")) alerts.push("Chưa có chuyến bay về");
       return {
         booking: b, dayNo: diffDays(b.startDate, day) + 1, arriving: day === b.startDate, departing: day === b.endDate,
-        services: today, stay, checkOuts, staff, alerts,
+        services: today, stay, checkOuts, staff, pickups, dropoffs, alerts,
       };
     })
     .sort((a, c) => Number(c.arriving) - Number(a.arriving) || c.alerts.length - a.alerts.length || a.booking.code.localeCompare(c.booking.code));

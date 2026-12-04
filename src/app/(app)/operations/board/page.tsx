@@ -45,7 +45,7 @@ export default async function OpsBoardPage({ searchParams }: { searchParams: Pro
         </div>
         <div className="grid gap-4 xl:grid-cols-2">
           {days.map((day, i) => {
-            const entries = boardForDay(day, bookings, d.services, d.assignments, d.resources);
+            const entries = boardForDay(day, bookings, d.services, d.assignments, d.resources, d.flights);
             const alerts = entries.reduce((t, e) => t + e.alerts.length, 0);
             return (
               <section key={day} className="space-y-3" aria-label={day}>
@@ -67,7 +67,8 @@ export default async function OpsBoardPage({ searchParams }: { searchParams: Pro
                         {e.departing && <ToneBadge t="violet"><PlaneTakeoff className="mr-1 inline size-3" />Về</ToneBadge>}
                         <span className="ml-auto text-xs text-muted-foreground">{e.booking.opsOwnerId ? `ĐH: ${users.get(e.booking.opsOwnerId)}` : <span className="text-amber-600">chưa phân công ĐH</span>}</span>
                       </div>
-                      {(e.arriving || e.departing) && e.booking.flightsInfo && <p className="text-xs text-muted-foreground">✈ {e.booking.flightsInfo}</p>}
+                      {e.pickups.map((f) => <p key={`p${f.id}`} className="text-xs"><PlaneLanding className="mr-1 inline size-3" />Đón <b className="font-mono">{f.flightNo}</b> · hạ cánh {f.arrAirport} {f.arrTime}{f.travellerIds.length > 0 && ` · ${f.travellerIds.length} khách`}</p>)}
+                      {e.dropoffs.map((f) => <p key={`d${f.id}`} className="text-xs"><PlaneTakeoff className="mr-1 inline size-3" />Tiễn <b className="font-mono">{f.flightNo}</b> · cất cánh {f.depAirport} {f.depTime}{f.travellerIds.length > 0 && ` · ${f.travellerIds.length} khách`}</p>)}
                       {e.services.length > 0 && (
                         <ul className="space-y-1">
                           {e.services.map((s) => (
