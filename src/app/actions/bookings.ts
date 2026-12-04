@@ -18,7 +18,7 @@ import {
   canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
   canWriteOpsLog, isOpsTeam,
 } from "@/lib/rbac";
-import { notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { notifyAllBooked, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { allServicesBooked, describeGuestInfoChanges } from "@/lib/domain/ops";
 import { requireUser } from "@/lib/session";
 
@@ -307,9 +307,8 @@ async function serviceStatusNotice(b: Booking, user: User, before: string | unde
   if (after === "DECLINED" || after === "WAITLIST") {
     await notifySales(query, b, user, `${description}: ${after === "DECLINED" ? "NCC hết chỗ / từ chối" : "NCC báo chờ chỗ"} — điều hành đang tìm phương án thay thế, sales báo khách nếu cần`, { kind: "SUPPLIER_REPLY" });
   }
-  if (after === "BOOKED" && allServicesBooked(services)) {
-    await notifySales(query, b, user, "Đã đặt xong toàn bộ dịch vụ — sales gửi xác nhận cuối cho khách", { kind: "SUPPLIER_REPLY" });
-  }
+  // Chỉ khi 1 dịch vụ có sẵn chuyển sang Đã đặt — tạo mới ở trạng thái Đã đặt thường là đang nhập dần (Điều xong vẫn báo sales)
+  if (before !== undefined && after === "BOOKED" && allServicesBooked(services)) await notifyAllBooked(query, b, user);
 }
 
 /** Đổi code sau khi gửi điều hành: Quản lý / điều hành (sales không đổi được) — điều hành không mở được form sửa booking */

@@ -2,10 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { sendNotice } from "@/lib/data/trip-notify";
+import { ALL_BOOKED_TEXT, notifyAllBooked, notifyManagers, opsRecipients, sendNotice } from "@/lib/data/trip-notify";
 
-// Chỉ thử phần ghi thông báo; repo (đọc dữ liệu cho người nhận) không cần ở đây
-vi.mock("@/lib/data/repo", () => ({ db: async () => ({ users: [] }) }));
+// Người nhận phải đọc qua chính kết nối truyền vào (không qua repo/db())
+vi.mock("@/lib/data/repo", () => ({ db: async () => { throw new Error("không được gọi db() khi gửi thông báo"); } }));
 import type { Booking } from "@/lib/domain/types";
 
 /** Thông báo phối hợp sales ↔ điều hành: gom thông báo danh sách khách (chạy trên Postgres nhúng với toàn bộ migration) */
@@ -48,5 +48,36 @@ describe("gom thông báo danh sách khách", () => {
       "Danh sách khách: S thêm C",
       "S sửa booking: Người lớn 2 → 3",
     ].sort());
+  });
+});
+
+describe("người nhận (đọc qua kết nối đang dùng, chạy được trong transaction)", () => {
+  it("chưa phân công điều hành → cả team Ops đang hoạt động", async () => {
+    const o2 = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o2@x', 'O2', 'OPERATOR', ARRAY['OPS']) RETURNING id"))[0].id;
+    await q("INSERT INTO app.app_user (email, name, role, teams, active) VALUES ('o3@x', 'O3', 'OPERATOR', ARRAY['OPS'], false)");
+    expect(await opsRecipients(q, { ...b, opsOwnerId: undefined })).toEqual([o2]);
+    expect(await opsRecipients(q, b)).toEqual([ops]);
+  });
+  it("notifyManagers trong transaction → Quản lý + Ops Manager đang hoạt động", async () => {
+    const m = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role) VALUES ('m@x', 'M', 'MANAGER') RETURNING id"))[0].id;
+    const om = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role) VALUES ('om@x', 'OM', 'OPS_MANAGER') RETURNING id"))[0].id;
+    await pg.transaction(async (tx) => {
+      const tq = async <T,>(text: string, params?: unknown[]) => (await tx.query<T>(text, params)).rows;
+      await notifyManagers(tq, b, { id: ops }, "Op mở lại phiếu điều tour: test");
+    });
+    const to = (await q<{ user_id: string }>("SELECT user_id FROM app.notification WHERE text LIKE 'Op mở lại%'")).map((r) => r.user_id).sort();
+    expect(to).toEqual([m, om].sort());
+  });
+});
+
+describe("báo đặt xong toàn bộ dịch vụ", () => {
+  it("không lặp lại khi sales chưa đọc tin trước; đã đọc thì báo lại", async () => {
+    const count = async () => (await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND text = $2", [sales, ALL_BOOKED_TEXT])).length;
+    await notifyAllBooked(q, b, { id: ops });
+    await notifyAllBooked(q, b, undefined);
+    expect(await count()).toBe(1);
+    await pg.query("UPDATE app.notification SET read_at = now() WHERE user_id = $1", [sales]);
+    await notifyAllBooked(q, b, { id: ops });
+    expect(await count()).toBe(2);
   });
 });

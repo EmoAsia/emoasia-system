@@ -9,7 +9,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
-import { notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { notifyAllBooked, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
 import { canEditOps, canMarkFinalConfirmation, isOpsTeam } from "@/lib/rbac";
@@ -149,9 +149,7 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
       await notifySales(q, b, undefined, `${req.supplierName} ${label}: ${sv.description} — điều hành đang tìm phương án thay thế, sales báo khách nếu cần`, { kind: "SUPPLIER_REPLY" });
     }
     const after = d.services.filter((x) => x.bookingId === b.id).map((x) => (x.id === sv.id ? { status } : x));
-    if (status === "BOOKED" && allServicesBooked(after)) {
-      await notifySales(q, b, undefined, "Đã đặt xong toàn bộ dịch vụ — sales gửi xác nhận cuối cho khách", { kind: "SUPPLIER_REPLY" });
-    }
+    if (status === "BOOKED" && allServicesBooked(after)) await notifyAllBooked(q, b, undefined);
   });
   revalidatePath("/", "layout");
   return { ok: true };

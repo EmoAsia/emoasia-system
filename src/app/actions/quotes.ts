@@ -58,8 +58,10 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
   await s.tx(async (q) => {
     if (src) {
       const {
-        id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu, ...rest
+        id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu,
+        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, ...rest
       } = src;
+      // Bản mới chưa gửi → chưa có xác nhận của khách (xác nhận thuộc về bản cũ)
       // Mảng cho cột jsonb phải JSON.stringify
       // Chọn cách tính giá khi tạo RV mới → đổi cách tính, giữ nguyên ngày / dịch vụ / bảng giá đã có
       const pricingMode = mode ?? rest.pricingMode ?? "CATALOG";
