@@ -12,7 +12,10 @@ import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
 import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
+import { dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
+import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
+import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
+import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Lead, User } from "@/lib/domain/types";
 import { canEditQuotes } from "@/lib/rbac";
@@ -61,7 +64,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       const pricingMode = mode ?? rest.pricingMode ?? "CATALOG";
       const pax = Math.max(1, rest.adults + rest.children);
       const priceLines = rest.priceLines?.length ? rest.priceLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
-      const nid = await insertRow(q, "quote", { ...rest, pricingMode, priceLines: JSON.stringify(priceLines), revision, status: "DRAFT", createdById: user.id });
+      const nid = await insertRow(q, "quote", { ...rest, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(rest.paxTiers ?? []), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       await insertMany(q, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null })));
@@ -119,6 +122,7 @@ const PriceLineSchema = z.object({
   per: z.enum(PRICE_PER),
   quantity: z.number().min(0).max(10_000),
 });
+const TierSchema = z.object({ pax: z.number().int().min(1).max(500), price: z.number().min(0).max(1e12), auto: z.boolean().optional() });
 const httpUrl = z.string().trim().max(1000).refine((v) => v === "" || /^https:\/\//i.test(v), "Link ảnh phải bắt đầu bằng https://");
 const SaveSchema = z.object({
   updatedAt: z.string(),
@@ -143,6 +147,7 @@ const SaveSchema = z.object({
   pricingMode: z.enum(PRICING_MODES).optional(),
   currency: z.enum(QUOTE_CURRENCIES).optional(),
   priceLines: z.array(PriceLineSchema).max(50).optional(),
+  paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
 });
 export type SaveQuoteInput = z.input<typeof SaveSchema>;
 
@@ -167,6 +172,20 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
   const currency = v.currency ?? q.currency ?? "USD";
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
   const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals(v, lines as never);
+  // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
+  const pricesBy = new Map<string, ProductPrice[]>();
+  for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
+  const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
+    if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
+    const r = catalogTier(v, lines as never, tier.pax, {
+      repick: (l, n) => {
+        const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
+        return date ? priceFor(pricesBy.get(l.productId!) ?? [], l.unit, date, n)?.cost : undefined;
+      },
+      minMargin: (n) => minMarginFor(n, d.settings),
+    });
+    return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
+  });
   const s = await sql();
   const now = new Date().toISOString();
   await s.tx(async (tx) => {
@@ -176,7 +195,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
       singleSupplement: v.singleSupplement ?? null, note: v.note || null,
       introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
-      pricingMode: mode, currency, priceLines: JSON.stringify(priceLines),
+      pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),
     });
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);

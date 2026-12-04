@@ -1,6 +1,7 @@
 import { addDays } from "./domain/dates";
 import { bookingPricesFromQuote, type Quote, type QuoteDay, type QuoteLine } from "./domain/quote";
 import { bookingPricesFromManual } from "./domain/quote-price";
+import { tierBookingPrices } from "./domain/quote-tiers";
 
 /** Dữ liệu điền sẵn cho hộp thoại "Chốt booking" từ 1 báo giá */
 export function quoteForBooking(q: Quote, days: QuoteDay[], lines: QuoteLine[]) {
@@ -18,5 +19,7 @@ export function quoteForBooking(q: Quote, days: QuoteDay[], lines: QuoteLine[]) 
     landTourVN: p.landTourVN,
     landTourIntl: p.landTourIntl,
     airfare: p.airfare,
+    /** Giá điền sẵn cho các cỡ nhóm khác (khi số khách lúc chốt khớp 1 cỡ nhóm) */
+    tiers: tierBookingPrices(q, p),
   };
 }

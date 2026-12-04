@@ -173,6 +173,8 @@ export interface QuoteForBooking {
   landTourVN: number;
   landTourIntl: number;
   airfare: number;
+  /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
+  tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
 }
 
 /**
@@ -186,6 +188,19 @@ export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { 
   const [intl, setIntl] = useState(q ? String(q.landTourIntl) : "");
   const [air, setAir] = useState(q ? String(q.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
+  const [adults, setAdults] = useState(String(fromQuote?.adults ?? r.pax ?? 2));
+  const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
+  const paxNow = (Number(adults) || 0) + (Number(children) || 0);
+  // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
+  const quotePax = fromQuote ? fromQuote.adults + fromQuote.children : 0;
+  const options = fromQuote ? [{ pax: quotePax, landTourVN: fromQuote.landTourVN, landTourIntl: fromQuote.landTourIntl, airfare: fromQuote.airfare }, ...(fromQuote.tiers ?? [])] : [];
+  const match = q ? options.find((o) => o.pax === paxNow) : undefined;
+  const matchApplied = match && Number(vn) === match.landTourVN && Number(intl) === match.landTourIntl && Number(air) === match.airfare;
+  const applyTier = (o: (typeof options)[number]) => {
+    setVn(String(o.landTourVN));
+    setIntl(String(o.landTourIntl));
+    setAir(String(o.airfare));
+  };
   const pick = (fromApp: boolean) => {
     setUseQuote(fromApp);
     setVn(fromApp && fromQuote ? String(fromQuote.landTourVN) : "");
@@ -241,9 +256,26 @@ export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { 
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={fromQuote?.adults ?? r.pax ?? 2} /></Field>
-            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={fromQuote?.children ?? 0} /></Field>
+            <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" value={adults} onChange={(ev) => setAdults(ev.target.value.replace(/\D/g, ""))} /></Field>
+            <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" value={children} onChange={(ev) => setChildren(ev.target.value.replace(/\D/g, ""))} /></Field>
           </div>
+          {q && paxNow > 0 && (match ? (
+            !matchApplied && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
+                <span>
+                  Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {money(match.landTourVN + match.landTourIntl + match.airfare)}đ
+                  {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
+                </span>
+                <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
+              </div>
+            )
+          ) : (
+            paxNow !== quotePax && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-2 dark:bg-amber-500/10 dark:text-amber-100">
+                Báo giá RV{q.revision} tính cho {quotePax} khách{q.tiers?.length ? ` (và nhóm ${q.tiers.map((t) => t.pax).join(", ")} khách)` : ""}, đang chốt {paxNow} khách — kiểm tra lại giá bán.
+              </p>
+            )
+          ))}
           <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" value={air} onChange={(ev) => setAir(ev.target.value.replace(/\D/g, ""))} /></Field>

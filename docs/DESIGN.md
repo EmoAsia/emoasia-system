@@ -480,7 +480,12 @@ Ghi chú D2b (giá tay):
 - Hạng mục giá tay → ô giá bán booking khi chốt: Land tour VN, Land tour nước ngoài, Vé máy bay; **Khác gộp vào Land tour VN**. USD quy VND theo tỉ giá của báo giá; sales sửa được mọi ô trước khi bấm "Tạo booking".
 - Chốt từ bản giá tay **không sinh dòng Phiếu điều tour** (không có dịch vụ danh mục) — điều hành tự thêm. Bản giá tay không có giá vốn; `quote.total_price / price_per_pax` lưu số quy đổi VND để danh sách / báo cáo dùng chung.
 - Bảng giá trên chương trình: giá tay hiện đúng các dòng + dòng Total (/ khách nếu mọi dòng tính / khách cho cả đoàn, ngược lại tổng đoàn); từ danh mục gộp land tour / tour nước ngoài / vé máy bay theo USD / khách, không lộ giá vốn, chỉ 1 nhóm thì chỉ hiện Total.
-- Đợt 2 (chưa làm): giá theo nhiều cỡ nhóm (2 / 4 / 6 / 8 khách) cho cả 2 cách tính.
+- **Giá theo cỡ nhóm** (đợt 2): ngoài nhóm đang báo, thêm tối đa 8 cỡ nhóm (gợi ý 2 / 4 / 6 / 8 / 10…). Giá trong bảng là **land tour / khách**; vé máy bay tính / khách nên không đổi theo cỡ nhóm.
+  - Từ danh mục: app **tự tính lại lúc lưu** (snapshot, bản đã gửi không đổi khi danh mục đổi giá): dòng theo khách / vé / bữa có SL = số khách đang báo → SL mới; phòng/đêm có SL = số phòng → ceil(n / 2); SL sửa tay giữ nguyên; giá vốn chọn lại theo khoảng khách của danh mục; % LN land = % đang báo + chênh mức tối thiểu theo cỡ nhóm. Sales "Sửa tay" được (hiện % LN tương ứng), "Tự tính" để quay lại.
+  - Giá tay: sales nhập giá land tour / khách từng cỡ nhóm (đơn vị của báo giá). Đổi cách tính giá thì giá cỡ nhóm tính / nhập lại.
+  - Chương trình: mỗi cỡ nhóm 1 dòng "Land tour – group of n" (nhóm đang báo tô đậm, "your group"), vé máy bay 1 dòng, dòng "Total package – group of n" cho nhóm đang báo.
+  - Chốt booking: số khách nhập khớp 1 cỡ nhóm → gợi ý "Dùng giá nhóm n khách" (land = giá × n × tỉ giá; tour nước ngoài, vé máy bay giữ mức / khách của nhóm đang báo); không khớp → cảnh báo kiểm tra lại giá. Từ danh mục: dòng Phiếu điều tour vẫn theo SL của nhóm đang báo.
+  - Migration 0112: `quote.pax_tiers` (jsonb `[{ pax, price, auto }]`). Domain: `src/lib/domain/quote-tiers.ts`.
 - Migration 0111: `quote.pricing_mode` (CATALOG / MANUAL), `currency` (USD / VND), `price_lines` (jsonb). Domain: `src/lib/domain/quote-price.ts`.
 
 Ghi chú D4:

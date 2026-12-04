@@ -29,11 +29,13 @@ import {
   PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, fmtMoney, lineTotal, manualTotals, newPriceLine,
   type ManualPriceLine, type PricingMode, type QuoteCurrency,
 } from "@/lib/domain/quote-price";
+import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Line = QuoteLine & { key: string };
 type PLine = ManualPriceLine & { key: string };
+type Tier = PaxTier & { key: string };
 type Header = Pick<
   Quote,
   "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil"
@@ -73,6 +75,7 @@ export function QuoteEditor({
     pricingMode: quote.pricingMode ?? "CATALOG", currency: quote.currency ?? "USD",
   });
   const [priceLines, setPriceLines] = useState<PLine[]>((quote.priceLines ?? []).map((l) => ({ ...l, key: newKey() })));
+  const [tiers, setTiers] = useState<Tier[]>((quote.paxTiers ?? []).map((t) => ({ ...t, key: newKey() })));
   const [days, setDays] = useState<QuoteDay[]>(initialDays.length ? initialDays : [{ dayNo: 1 }]);
   const [blocks, setBlocks] = useState<Block[]>(initialBlocks.map((b) => ({ ...b, key: b.id ?? newKey() })));
   const [shareToken, setShareToken] = useState(quote.shareToken);
@@ -91,9 +94,34 @@ export function QuoteEditor({
   const totals = useMemo(() => quoteTotals(h, lines, minMargin), [h, lines, minMargin]);
   const manual = h.pricingMode === "MANUAL";
   const mTotals = useMemo(() => manualTotals(h, priceLines), [h, priceLines]);
+  const tierCalc = useMemo(() => {
+    const m = new Map<number, CatalogTierResult>();
+    if (manual) return m;
+    for (const t of tiers) {
+      if (!(t.pax >= 1) || m.has(t.pax)) continue;
+      m.set(
+        t.pax,
+        catalogTier(h, lines, t.pax, {
+          repick: (l, n) => {
+            const date = l.dayNo ? dayDate(h.startDate, l.dayNo) : h.startDate;
+            const p = products.find((x) => x.id === l.productId);
+            return p && date ? priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost : undefined;
+          },
+          minMargin: (n) => minMarginFor(n, margins),
+        }),
+      );
+    }
+    return m;
+  }, [manual, tiers, h, lines, products, pricesBy, margins]);
+  const main = useMemo(
+    () => mainSplit({ ...h, pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),
+    [h, totals.pricePerPaxUsd, priceLines, lines],
+  );
   const setPriceLine = (key: string, patch: Partial<ManualPriceLine>) => edit<PLine[]>((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)), setPriceLines);
   const setMode = (m: PricingMode) => {
     setHeader({ pricingMode: m });
+    // Đổi cách tính: từ danh mục → app tự tính lại; giá tay → sales nhập lại giá từng cỡ nhóm
+    setTiers((ts) => ts.map((t) => (m === "CATALOG" ? { ...t, auto: true } : { ...t, auto: false, price: 0 })));
     if (m === "MANUAL" && priceLines.length === 0) setPriceLines([{ ...newPriceLine(h), key: newKey() }]);
   };
 
@@ -162,8 +190,9 @@ export function QuoteEditor({
       blocks: blocks.filter((b) => b.title.trim() && b.bodyEn.trim()).map(({ key: _k, id: _i, quoteId: _q, ...b }, i) => ({ ...b, sort: i })),
       lines: lines.map(({ key: _k, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
       priceLines: priceLines.map(({ key: _k, ...l }) => ({ ...l, label: l.label ?? "" })),
+      paxTiers: tiers.filter((t) => t.pax >= 1).map(({ key: _k, ...t }) => ({ pax: t.pax, price: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, auto: !manual && !!t.auto })),
     }),
-    [updatedAt, h, days, lines, blocks, priceLines],
+    [updatedAt, h, days, lines, blocks, priceLines, tiers, tierCalc, manual],
   );
 
   const save = useCallback(
@@ -345,6 +374,19 @@ export function QuoteEditor({
               hiddenCatalogLines={lines.length}
             />
           )}
+          {manual && (<PaxTiersCard
+            tiers={tiers}
+            mainPax={pax}
+            main={main}
+            mainMargin={manual ? null : totals.marginPct}
+            manual={manual}
+            usdRate={h.usdRate}
+            calc={tierCalc}
+            editable={editable}
+            onChange={(key, patch) => edit<Tier[]>((ts) => ts.map((t) => (t.key === key ? { ...t, ...patch } : t)), setTiers)}
+            onAdd={(n) => edit<Tier[]>((ts) => [...ts, { key: newKey(), pax: n, price: 0, auto: !manual }], setTiers)}
+            onRemove={(key) => edit<Tier[]>((ts) => ts.filter((t) => t.key !== key), setTiers)}
+          />)}
 
           {/* Lịch trình từng ngày */}
           {days.map((d) => {
@@ -432,6 +474,20 @@ export function QuoteEditor({
               <Plus /> Thêm ngày cuối
             </Button>
           )}
+
+          {!manual && (<PaxTiersCard
+            tiers={tiers}
+            mainPax={pax}
+            main={main}
+            mainMargin={manual ? null : totals.marginPct}
+            manual={manual}
+            usdRate={h.usdRate}
+            calc={tierCalc}
+            editable={editable}
+            onChange={(key, patch) => edit<Tier[]>((ts) => ts.map((t) => (t.key === key ? { ...t, ...patch } : t)), setTiers)}
+            onAdd={(n) => edit<Tier[]>((ts) => [...ts, { key: newKey(), pax: n, price: 0, auto: !manual }], setTiers)}
+            onRemove={(key) => edit<Tier[]>((ts) => ts.filter((t) => t.key !== key), setTiers)}
+          />)}
 
           <ProgramCard
             h={h}
@@ -627,6 +683,114 @@ function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<t
           </tbody>
         </table>
         <p className="text-xs text-muted-foreground">Giá tay không có giá vốn — lợi nhuận theo dõi ở booking sau khi chốt.</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------- Giá theo cỡ nhóm ----------------
+
+function PaxTiersCard({
+  tiers, mainPax, main, mainMargin, manual, usdRate, calc, editable, onChange, onAdd, onRemove,
+}: {
+  tiers: Tier[];
+  mainPax: number;
+  main: ReturnType<typeof mainSplit>;
+  mainMargin: number | null;
+  manual: boolean;
+  usdRate: number;
+  calc: Map<number, CatalogTierResult>;
+  editable: boolean;
+  onChange: (key: string, p: Partial<PaxTier>) => void;
+  onAdd: (pax: number) => void;
+  onRemove: (key: string) => void;
+}) {
+  const cur = main.currency;
+  const used = new Set([mainPax, ...tiers.map((t) => t.pax)]);
+  const suggest = COMMON_GROUP_SIZES.filter((n) => !used.has(n)).slice(0, 5);
+  const dup = new Set(cleanTiers(tiers, mainPax).map((t) => t.pax));
+  const pct = (m: number | null | undefined) => (m === null || m === undefined ? "–" : `${m.toFixed(1)}%`);
+  const rows = [...tiers].sort((a, b) => (a.pax || 0) - (b.pax || 0));
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <CardTitle>Giá theo cỡ nhóm</CardTitle>
+        <CardDescription>
+          {manual
+            ? `Tuỳ chọn: giá land tour / khách (${cur}) cho các cỡ nhóm khác. Vé máy bay không đổi theo cỡ nhóm.`
+            : "Tuỳ chọn: app tự tính lại giá land tour / khách (USD) theo danh mục cho từng cỡ nhóm — giá theo khoảng khách, số lượng, số phòng, % lợi nhuận tối thiểu. Sửa tay được."}{" "}
+          Chương trình gửi khách hiện mỗi cỡ nhóm 1 dòng; khi chốt booking với số khách khớp 1 cỡ nhóm, app gợi ý giá của cỡ đó.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="px-0">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[34rem] text-sm">
+            <thead className="text-xs text-muted-foreground">
+              <tr className="border-b">
+                <th className="w-44 py-1.5 pl-6 text-left font-normal">Cỡ nhóm</th>
+                <th className="text-right font-normal">Land tour / khách ({cur})</th>
+                {!manual && <th className="w-24 text-right font-normal">% LN</th>}
+                <th className="w-40 pr-6" />
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b bg-primary/5">
+                <td className="py-2 pl-6 font-medium whitespace-nowrap">{mainPax} khách <span className="text-xs font-normal text-muted-foreground">· đang báo</span></td>
+                <td className="text-right font-medium tabular-nums">{fmtMoney(main.landPerPax, cur)}</td>
+                {!manual && <td className="text-right tabular-nums">{pct(mainMargin)}</td>}
+                <td className="pr-6 text-right text-xs text-muted-foreground">{main.flightPerPax > 0 ? `+ vé MB ${fmtMoney(main.flightPerPax, cur)}` : ""}</td>
+              </tr>
+              {rows.map((t) => {
+                const r = calc.get(t.pax);
+                const price = !manual && t.auto ? r?.landPerPaxUsd ?? 0 : t.price;
+                const margin = manual ? undefined : t.auto ? r?.marginPct : r ? overrideMargin(r, t.price, usdRate) : null;
+                const bad = !dup.has(t.pax);
+                return (
+                  <tr key={t.key} className="border-b last:border-0">
+                    <td className="py-1.5 pl-6">
+                      <div className="flex items-center gap-1.5">
+                        <NumInput ariaLabel="Số khách của cỡ nhóm" value={t.pax} min={1} disabled={!editable} onChange={(v) => onChange(t.key, { pax: Math.round(v) })} className={cn("h-8 w-16 text-right", bad && "border-amber-500")} />
+                        <span className="text-xs text-muted-foreground">khách</span>
+                      </div>
+                      {bad && <div className="text-[11px] text-amber-700 dark:text-amber-300">Trùng cỡ nhóm khác</div>}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right">
+                      {!manual && t.auto ? (
+                        <span className="tabular-nums">{fmtMoney(price, cur)} <span className="text-xs text-muted-foreground">tự tính</span></span>
+                      ) : cur === "VND" ? (
+                        <MoneyInput ariaLabel={`Giá land tour / khách nhóm ${t.pax}`} value={t.price} disabled={!editable} onChange={(v) => onChange(t.key, { price: v })} className={cn("ml-auto h-8 w-36", !t.price && "border-amber-500")} />
+                      ) : (
+                        <NumInput ariaLabel={`Giá land tour / khách nhóm ${t.pax}`} value={t.price} disabled={!editable} onChange={(v) => onChange(t.key, { price: v })} className={cn("ml-auto h-8 w-28 text-right", !t.price && "border-amber-500")} />
+                      )}
+                    </td>
+                    {!manual && (
+                      <td className={cn("text-right tabular-nums", margin !== null && margin !== undefined && r && margin < r.marginLand - 0.5 && "text-amber-700 dark:text-amber-300")}>{pct(margin)}</td>
+                    )}
+                    <td className="pr-6 text-right">
+                      <div className="flex justify-end gap-1">
+                        {editable && !manual && (t.auto ? (
+                          <Button variant="ghost" size="sm" onClick={() => onChange(t.key, { auto: false, price: r?.landPerPaxUsd ?? 0 })}>Sửa tay</Button>
+                        ) : (
+                          <Button variant="ghost" size="sm" onClick={() => onChange(t.key, { auto: true })} title="Bỏ giá sửa tay, để app tự tính theo danh mục">Tự tính</Button>
+                        ))}
+                        {editable && <Button variant="ghost" size="icon" className="size-8" aria-label={`Xoá cỡ nhóm ${t.pax} khách`} onClick={() => onRemove(t.key)}><X className="size-3.5" /></Button>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {editable && tiers.length < MAX_TIERS && (
+          <div className="flex flex-wrap items-center gap-1.5 px-6 pt-2">
+            <span className="text-xs text-muted-foreground">Thêm cỡ nhóm:</span>
+            {suggest.map((n) => (
+              <Button key={n} variant="outline" size="sm" className="h-7 px-2" onClick={() => onAdd(n)}>+ {n} khách</Button>
+            ))}
+            <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => onAdd(Math.max(...used) + 2)}><Plus /> Khác</Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
