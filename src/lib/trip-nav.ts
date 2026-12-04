@@ -2,7 +2,7 @@
  * Địa chỉ + thanh điều hướng của 1 chuyến đi, theo giai đoạn:
  * - chưa chốt (lead): /requests/<id request>[/quotes|/follow-up|/chat|/docs]
  * - đã có booking:    /bookings/<id booking>[/quotes|/follow-up|/payments|/ops|/rooming|/settlement|/chat|/docs]; trang soạn invoice /invoices/<id>
- * Booking cũ không có request: Tài liệu là đoạn trong trang booking (#docs); Thanh toán vẫn là trang riêng.
+ * Booking cũ không có request: cũng có trang riêng Thanh toán / Tài liệu (không có báo giá, follow-up, chat).
  * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
 export type TripSection = "quotes" | "follow-up" | "payments" | "invoices" | "ops" | "rooming" | "settlement" | "chat" | "docs";
@@ -50,9 +50,7 @@ export interface TripNavInput {
 export function tripNavItems(i: TripNavInput): TripNavItem[] {
   if (!i.requestId && !i.bookingId) return [];
   const base = i.bookingId ? `/bookings/${i.bookingId}` : `/requests/${i.requestId}`;
-  // Booking cũ không có request: Tài liệu nằm trong trang booking
-  const inPage = !!i.bookingId && !i.requestId;
-  const sec = (s: TripSection) => (inPage && s === "docs" ? `${base}#${s}` : `${base}/${s}`);
+  const sec = (s: TripSection) => `${base}/${s}`;
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: base }];
   if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: "Chương trình & báo giá", short: "Báo giá", count: i.quotesCount || undefined, href: sec("quotes") });
   if (i.requestId && (!i.bookingId || i.followUpCount)) out.push({ key: "follow-up", label: "Follow-up", count: i.followUpCount || undefined, href: sec("follow-up") });

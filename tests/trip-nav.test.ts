@@ -22,11 +22,11 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
   });
-  it("booking cũ không có request: thanh toán là trang riêng, tài liệu là đoạn trong trang; chưa gửi điều hành thì không có phiếu", () => {
+  it("booking cũ không có request: thanh toán / tài liệu là trang riêng; chưa gửi điều hành thì không có phiếu", () => {
     const it = tripNavItems({ bookingId: "b", sentToOps: false });
     expect(it.map((x) => x.key)).toEqual(["overview", "payments", "docs"]);
     expect(it.find((x) => x.key === "payments")!.href).toBe("/bookings/b/payments");
-    expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b#docs");
+    expect(it.find((x) => x.key === "docs")!.href).toBe("/bookings/b/docs");
   });
   it("link request: đã chốt → booking", () => {
     expect(requestUrl({ id: "r", bookingId: "b" })).toBe("/bookings/b");

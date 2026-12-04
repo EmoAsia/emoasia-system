@@ -2,7 +2,7 @@ import { settlementEnabled } from "@/lib/features";
 import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ClipboardList, ExternalLink, Lock } from "lucide-react";
+import { AlertTriangle, ClipboardList, Lock } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { TripBar } from "@/components/trip-bar";
 import { TripView } from "../../_trip/trip-view";
@@ -15,13 +15,11 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
 import { canChangeCode, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam } from "@/lib/rbac";
 import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { AddDocumentForm } from "../../requests/[id]/request-actions";
 import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 
 export const dynamic = "force-dynamic";
@@ -189,20 +187,10 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </Card>
           )}
 
-          <Card id="docs" className="scroll-mt-20">
-            <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>Bảng tính giá, chương trình, invoice</CardDescription></CardHeader>
-            <CardContent className="space-y-3">
-              <ul className="space-y-1.5 text-sm">
-                {docs.map((doc) => (
-                  <li key={doc.id} className="flex items-center justify-between gap-2">
-                    <a href={doc.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 hover:underline">
-                      <ExternalLink className="size-3.5" /> {DOCUMENT_KIND_LABEL[doc.kind]} {doc.label && <b>{doc.label}</b>}
-                    </a>
-                    <span className="text-xs text-muted-foreground">{fmtDate(doc.createdAt)}</span>
-                  </li>
-                ))}
-              </ul>
-              {(editable || canRecordPayment(user, b)) && <AddDocumentForm bookingId={b.id} />}
+          <Card>
+            <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>{docs.length ? `${docs.length} link tài liệu` : "Chưa có tài liệu"}</CardDescription></CardHeader>
+            <CardContent>
+              <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/docs`}>Mở Tài liệu →</Link></Button>
             </CardContent>
           </Card>
 
