@@ -1,7 +1,7 @@
 import { diffDays } from "./dates";
 import type { ISODate } from "./types";
 
-/** Lịch thanh toán dự kiến: so với tiền thực thu (phân bổ lần lượt theo hạn) */
+/** Lịch thu dự kiến (VND) của booking — sinh từ các đợt trong invoice (invoiceDues); so với tiền thực thu (phân bổ lần lượt theo hạn) */
 export interface PaymentDue {
   id: string;
   bookingId: string;
@@ -42,19 +42,4 @@ export function scheduleStatus(dues: PaymentDue[], paid: number, today: ISODate,
       else state = covered > 0 ? "PARTIAL" : "UPCOMING";
       return { ...d, covered, remaining, state };
     });
-}
-
-/** Gợi ý lịch mặc định: cọc X% land + 100% vé MB (3 ngày sau chốt), còn lại vào ngày đến */
-export function suggestSchedule(
-  b: { landTourVN: number; landTourIntl: number; airfare: number; closedAt: ISODate; startDate: ISODate },
-  depositPercent: number,
-  addDays: (d: ISODate, n: number) => ISODate,
-): { label: string; dueDate: ISODate; amount: number }[] {
-  const land = (b.landTourVN || 0) + (b.landTourIntl || 0);
-  const total = land + (b.airfare || 0);
-  const deposit = Math.round((land * depositPercent) / 100 / 1000) * 1000 + (b.airfare || 0);
-  const depositDue = addDays(b.closedAt, 3) < b.startDate ? addDays(b.closedAt, 3) : b.startDate;
-  const rows = [{ label: "Cọc", dueDate: depositDue, amount: Math.min(deposit, total) }];
-  if (total - deposit > 0) rows.push({ label: "Còn lại", dueDate: b.startDate, amount: total - deposit });
-  return rows.filter((r) => r.amount > 0);
 }

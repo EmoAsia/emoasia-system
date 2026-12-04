@@ -125,14 +125,35 @@ export interface PaymentFinanceOptions {
   guides: { id: string; name: string }[];
 }
 
-export function AddPaymentDialog({ id, methods, usdRate, today, finance }: { id: string; methods: string[]; usdRate: number; today: string; finance?: PaymentFinanceOptions }) {
+/** Điền sẵn khi ghi tiền từ 1 đợt thanh toán của invoice */
+export interface PaymentPreset {
+  kind?: "DEPOSIT" | "BALANCE";
+  currency?: "VND" | "USD";
+  amount?: number;
+  invoiceId?: string;
+  note?: string;
+}
+
+export function AddPaymentDialog({
+  id, methods, usdRate, today, finance, invoices, preset, trigger,
+}: {
+  id: string;
+  methods: string[];
+  usdRate: number;
+  today: string;
+  finance?: PaymentFinanceOptions;
+  /** Invoice còn hiệu lực của booking (≥ 2 thì chọn khoản này trả cho invoice nào) */
+  invoices?: { id: string; label: string }[];
+  preset?: PaymentPreset;
+  trigger?: React.ReactNode;
+}) {
   const [collector, setCollector] = useState("");
-  const [cur, setCur] = useState<"VND" | "USD">("USD");
-  const [amt, setAmt] = useState("");
+  const [cur, setCur] = useState<"VND" | "USD">(preset?.currency ?? "USD");
+  const [amt, setAmt] = useState(preset?.amount ? String(preset.amount) : "");
   const [fx, setFx] = useState(String(usdRate));
   return (
     <ActionDialog
-      trigger={<Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
+      trigger={trigger ?? <Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
       title="Ghi thanh toán của khách"
       description="Nhập số tiền khách thực trả (cọc hoặc phần còn lại)"
       action={addPayment.bind(null, id)}
@@ -141,8 +162,17 @@ export function AddPaymentDialog({ id, methods, usdRate, today, finance }: { id:
     >
       {(e) => (
         <>
+          {invoices && invoices.length > 1 && (
+            <Field label="Trả cho invoice" htmlFor="invoiceId" className="col-span-2">
+              <NativeSelect id="invoiceId" name="invoiceId" defaultValue={preset?.invoiceId ?? ""}>
+                <option value="">— Chưa gán —</option>
+                {invoices.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {invoices && invoices.length <= 1 && preset?.invoiceId && <input type="hidden" name="invoiceId" value={preset.invoiceId} />}
           <Field label="Loại" htmlFor="kind">
-            <NativeSelect id="kind" name="kind" defaultValue="DEPOSIT">
+            <NativeSelect id="kind" name="kind" defaultValue={preset?.kind ?? "DEPOSIT"}>
               {PAYMENT_KINDS.map((k) => (
                 <option key={k} value={k}>{PAYMENT_KIND_LABEL[k]}</option>
               ))}
@@ -191,7 +221,7 @@ export function AddPaymentDialog({ id, methods, usdRate, today, finance }: { id:
               </NativeSelect>
             </Field>
           )}
-          <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
+          <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset?.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
           {cur === "USD" && Number(amt) > 0 && (
             <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(fx) || usdRate))}đ</p>
           )}

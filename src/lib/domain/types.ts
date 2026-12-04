@@ -211,6 +211,8 @@ export interface Payment {
   collectedByResourceId?: ID;
   /** Nhân viên văn phòng thu */
   collectedByUserId?: ID;
+  /** Invoice mà khoản này trả cho (booking có nhiều invoice) */
+  invoiceId?: ID;
   createdAt?: string;
 }
 

@@ -1,34 +1,130 @@
 import { describe, expect, it } from "vitest";
-import { defaultInvoiceLines, fmtUsd, invoiceNumber, invoiceTotals, receivedUsd } from "@/lib/domain/invoice";
+import {
+  computeInvoice, defaultInvoiceLines, fmtInv, fmtUsd, invoiceDues, invoiceNumber, invoicePayments, invoiceTotals, nextInvoiceNumber, priceGap, receivedUsd,
+  type Installment, type InvoiceLine,
+} from "@/lib/domain/invoice";
 
-describe("invoice khách", () => {
+const base = { depositLandPct: 15, depositOtherPct: 100, adjustments: [], currency: "USD" as const, fxRate: 25_500, issuedDate: "2026-11-01" };
+const lines: InvoiceLine[] = [
+  { group: "PACKAGE", description: "6-day tour Vietnam", pax: 7, unitPrice: 299 },
+  { group: "OTHER", description: "International flight: Manila - Hanoi round-trip", pax: 7, unitPrice: 605 },
+  { group: "OTHER", description: "20kg Check-in Baggage", pax: 3, unitPrice: 50 },
+];
+const ctx = (payments: { date: string; amount: number; kind?: "DEPOSIT" | "BALANCE" | "REFUND" }[] = [], today = "2026-11-20") => ({
+  payments: payments.map((p) => ({ date: p.date, kind: p.kind ?? "DEPOSIT", currency: "USD" as const, originalAmount: p.amount, amount: p.amount * 25_500 })),
+  arrival: "2026-12-22",
+  today,
+});
+
+describe("invoice khách — tổng", () => {
   it("khớp mẫu: package + other, cọc 15% land + 100% vé, tổng cọc, còn lại", () => {
-    const t = invoiceTotals({
-      depositLandPct: 15, depositOtherPct: 100,
-      lines: [
-        { group: "PACKAGE", description: "6-day tour Vietnam", pax: 7, unitPrice: 299 },
-        { group: "OTHER", description: "International flight: Manila - Hanoi round-trip", pax: 7, unitPrice: 605 },
-        { group: "OTHER", description: "20kg Check-in Baggage", pax: 3, unitPrice: 50 },
-      ],
-    });
-    expect(t).toMatchObject({ package: 2093, other: 4385, total: 6478, depositLand: 314, depositOther: 4385, totalDeposit: 4699, remaining: 1779 });
+    const t = invoiceTotals({ ...base, lines });
+    expect(t).toMatchObject({ package: 2093, other: 4385, subtotal: 6478, total: 6478, depositLand: 314, depositOther: 4385, totalDeposit: 4699, remaining: 1779, totalRemaining: 1779 });
     expect(fmtUsd(t.total)).toBe("$6,478");
   });
-  it("đã nhận / còn phải trả: khoản USD lấy số USD, khoản VND chia tỉ giá, trừ hoàn tiền", () => {
-    const r = receivedUsd([
+  it("FOC: 14 khách, 1 FOC → tính 13", () => {
+    const t = invoiceTotals({ ...base, depositLandPct: 20, lines: [{ group: "PACKAGE", description: "Tour", pax: 14, foc: 1, unitPrice: 1000 }] });
+    expect(t.package).toBe(13_000);
+    expect(t.depositLand).toBe(2600);
+  });
+  it("giảm trừ sau Remaining balance → Total remaining balance", () => {
+    const t = invoiceTotals({ ...base, lines, adjustments: [{ label: "Offered bank fee", amount: -50 }] });
+    expect(t).toMatchObject({ subtotal: 6478, adjustments: -50, total: 6428, remaining: 1779, totalRemaining: 1729 });
+  });
+});
+
+describe("invoice khách — đợt thanh toán", () => {
+  it("mặc định: 1 đợt cọc + phần còn lại vào ngày đến", () => {
+    const c = computeInvoice({ ...base, lines, installments: [] }, ctx());
+    expect(c.installments.map((x) => [x.part, x.amount, x.dueDate, x.state])).toEqual([
+      ["DEPOSIT", 4699, "2026-11-04", "OVERDUE"],
+      ["BALANCE", 1779, "2026-12-22", "UPCOMING"],
+    ]);
+    expect(c.scheduled).toBe(c.total);
+  });
+  it("nhiều đợt cọc: đợt cuối tự tính phần cọc còn thiếu; trả dần → đã trả ngày …, một phần", () => {
+    const inst: Installment[] = [
+      { id: "a", part: "DEPOSIT", label: "1st deposit", dueDate: "2026-11-10", amount: 2000 },
+      { id: "b", part: "DEPOSIT", label: "The rest deposit", dueDate: "2026-11-25", amount: null },
+      { id: "c", part: "BALANCE", label: "Remaining balance", dueDate: null, amount: null },
+    ];
+    const c = computeInvoice({ ...base, lines, installments: inst }, ctx([{ date: "2026-11-09", amount: 1500 }, { date: "2026-11-12", amount: 1000 }]));
+    expect(c.installments.map((x) => [x.amount, x.covered, x.state, x.paidOn])).toEqual([
+      [2000, 2000, "PAID", "2026-11-12"],
+      [2699, 500, "PARTIAL", undefined],
+      [1779, 0, "UPCOMING", undefined],
+    ]);
+    expect(c).toMatchObject({ received: 2500, balanceDue: 3978, overpaid: 0 });
+  });
+  it("chốt theo số đã nhận: đợt 1 trả thiếu → phần thiếu dồn vào 'The rest deposit'", () => {
+    const inst: Installment[] = [
+      { id: "a", part: "DEPOSIT", label: "1st deposit", dueDate: "2026-11-10", amount: 2000, settle: true },
+      { id: "b", part: "DEPOSIT", label: "The rest deposit", dueDate: "2026-11-25", amount: null },
+      { id: "c", part: "BALANCE", label: "Remaining balance", amount: null },
+    ];
+    const c = computeInvoice({ ...base, lines, installments: inst }, ctx([{ date: "2026-11-10", amount: 1980 }]));
+    expect(c.installments.map((x) => [x.amount, x.state, x.settled])).toEqual([
+      [1980, "PAID", true],
+      [2719, "DUE_SOON", false],
+      [1779, "UPCOMING", false],
+    ]);
+    expect(c.installments[0].paidOn).toBe("2026-11-10");
+  });
+  it("hoàn tiền trừ vào đã nhận; trả thừa", () => {
+    const c = computeInvoice({ ...base, lines: [{ group: "PACKAGE", description: "x", pax: 1, unitPrice: 1000 }], depositLandPct: 20, installments: [] },
+      ctx([{ date: "2026-11-02", amount: 1200 }, { date: "2026-11-03", amount: 100, kind: "REFUND" }]));
+    expect(c.received).toBe(1100);
+    expect(c.overpaid).toBe(100);
+    expect(c.installments.every((x) => x.state === "PAID")).toBe(true);
+    expect(c.receipts.map((r) => [r.amount, r.refund])).toEqual([[1200, false], [100, true]]);
+  });
+  it("invoice VND: khoản USD quy theo tỉ giá đã ghi (amount VND)", () => {
+    const c = computeInvoice(
+      { ...base, currency: "VND", lines: [{ group: "PACKAGE", description: "Tour", pax: 2, unitPrice: 10_000_000 }], depositLandPct: 30, installments: [] },
+      { payments: [{ date: "2026-11-02", kind: "DEPOSIT", currency: "USD", originalAmount: 240, amount: 6_000_000 }], arrival: "2026-12-22", today: "2026-11-05" },
+    );
+    expect(c.installments[0]).toMatchObject({ amount: 6_000_000, state: "PAID" });
+    expect(fmtInv("VND", c.total)).toBe("20,000,000 VND");
+  });
+});
+
+describe("invoice khách — liên kết", () => {
+  it("tiền thuộc invoice: gán đúng invoice; 1 invoice thì nhận cả khoản chưa gán", () => {
+    const ps = [{ id: "1", invoiceId: "A" }, { id: "2" }, { id: "3", invoiceId: "B" }];
+    expect(invoicePayments({ id: "A" }, ps, 1).map((p) => p.id)).toEqual(["1", "2"]);
+    expect(invoicePayments({ id: "A" }, ps, 2).map((p) => p.id)).toEqual(["1"]);
+  });
+  it("lịch thu VND cho Hôm nay / công nợ; invoice huỷ không tính", () => {
+    const inv = { id: "A", bookingId: "b", invoiceNo: "X-INV1", status: "SENT" as const, currency: "USD" as const, fxRate: 25_000 };
+    const calc = computeInvoice({ ...base, fxRate: 25_000, lines: [{ group: "PACKAGE", description: "x", pax: 1, unitPrice: 1000 }], depositLandPct: 20, installments: [] }, ctx());
+    expect(invoiceDues(inv, calc, false)).toEqual([
+      { id: "A:dep1", bookingId: "b", label: "Deposit", dueDate: "2026-11-04", amount: 5_000_000 },
+      { id: "A:bal", bookingId: "b", label: "Remaining balance", dueDate: "2026-12-22", amount: 20_000_000 },
+    ]);
+    expect(invoiceDues({ ...inv, status: "VOID" }, calc, false)).toEqual([]);
+    expect(invoiceDues(inv, calc, true)[0].label).toBe("Deposit · X-INV1");
+  });
+  it("đã nhận USD (tương thích)", () => {
+    expect(receivedUsd([
       { kind: "DEPOSIT", amount: 119_824_500, currency: "USD", originalAmount: 4699 },
       { kind: "BALANCE", amount: 2_550_000, currency: "VND" },
       { kind: "REFUND", amount: 1_275_000, currency: "VND" },
-    ], 25_500);
-    expect(r).toBe(4699 + 100 - 50);
-    expect(invoiceTotals({ depositLandPct: 20, depositOtherPct: 100, lines: [{ group: "PACKAGE", description: "x", pax: 2, unitPrice: 1000 }] }, 500).balanceDue).toBe(1500);
+    ], 25_500)).toBe(4699 + 100 - 50);
   });
-  it("dòng mặc định từ booking (VND → USD)", () => {
-    const lines = defaultInvoiceLines({ adults: 6, children: 1, startDate: "2026-12-22", endDate: "2026-12-26", landTourVN: 53_371_500, landTourIntl: 0, airfare: 107_992_500 }, 25_500);
-    expect(lines).toEqual([
+  it("dòng mặc định từ booking (VND → USD / VND), số invoice", () => {
+    const b = { adults: 6, children: 1, startDate: "2026-12-22", endDate: "2026-12-26", landTourVN: 53_371_500, landTourIntl: 0, airfare: 107_992_500 };
+    expect(defaultInvoiceLines(b, 25_500)).toEqual([
       { group: "PACKAGE", description: "5-day tour Vietnam", pax: 7, unitPrice: 299 },
       { group: "OTHER", description: "International flight", pax: 7, unitPrice: 605 },
     ]);
+    expect(defaultInvoiceLines(b, 25_500, "VND")[0].unitPrice).toBe(7_624_500);
     expect(invoiceNumber("221226-S7-DENA-5D-7P", 1)).toBe("221226-S7-DENA-5D-7P-INV1");
+    expect(nextInvoiceNumber("C", ["C-INV1", "C-INV3"])).toBe("C-INV4");
+    expect(nextInvoiceNumber("C", ["C-INV2"])).toBe("C-INV3");
+  });
+  it("cảnh báo lệch giá booking", () => {
+    expect(priceGap(100_000_000, 100_000_000)).toBeUndefined();
+    expect(priceGap(100_300_000, 100_000_000)).toBeUndefined();
+    expect(priceGap(98_000_000, 100_000_000)).toBe(-2_000_000);
   });
 });

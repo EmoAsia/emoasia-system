@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
-import { addDays } from "@/lib/domain/dates";
-import { scheduleStatus, suggestSchedule } from "@/lib/domain/schedule";
+import { scheduleStatus } from "@/lib/domain/schedule";
 import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { Booking, Lead } from "@/lib/domain/types";
 
@@ -65,12 +64,5 @@ describe("lịch thanh toán", () => {
   it("quá hạn / sắp đến hạn", () => {
     expect(scheduleStatus(dues, 0, "2026-11-30")[0].state).toBe("OVERDUE");
     expect(scheduleStatus(dues, 30, "2026-12-05")[1].state).toBe("DUE_SOON");
-  });
-  it("gợi ý lịch: cọc 30% land + 100% vé MB, còn lại ngày đến", () => {
-    const s = suggestSchedule({ landTourVN: 40_000_000, landTourIntl: 0, airfare: 20_000_000, closedAt: "2026-11-30", startDate: "2026-12-20" }, 30, addDays);
-    expect(s).toEqual([
-      { label: "Cọc", dueDate: "2026-12-03", amount: 32_000_000 },
-      { label: "Còn lại", dueDate: "2026-12-20", amount: 28_000_000 },
-    ]);
   });
 });

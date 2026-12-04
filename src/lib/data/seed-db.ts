@@ -71,7 +71,6 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
     }
-    await insertMany(q, "payment_due", seed.paymentDues.map(remap));
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
     await insertMany(q, "quote", seed.quotes.map((x) => remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true })));
@@ -85,6 +84,9 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
              SELECT qt.id, b.kind, b.title, b.body_en, b.sort FROM app.quote qt CROSS JOIN app.content_block b WHERE b.is_default AND b.active`);
     await insertMany(q, "follow_up", seed.followUps.map(remap));
     await insertMany(q, "document_link", seed.documents.map(remap));
+    await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({
+      ...remap(x), billTo: x.billTo ?? undefined, lines: JSON.stringify(x.lines), installments: JSON.stringify(x.installments), adjustments: JSON.stringify(x.adjustments), versions: JSON.stringify(x.versions),
+    })));
     await insertMany(q, "payment", seed.payments.map((p) => ({ ...remap(p), fee: p.fee ?? 0 })));
     await insertMany(q, "traveller", seed.travellers.map(remap));
     await insertMany(q, "ops_service", seed.services.map(remap));
@@ -99,7 +101,6 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "sales_invoice", seed.salesInvoices.map(remap));
     await insertMany(q, "fin_entry", seed.finEntries.map(remap));
     await insertMany(q, "fin_period", seed.finPeriods.map(remap));
-    await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({ ...remap(x), lines: JSON.stringify(x.lines) })));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
