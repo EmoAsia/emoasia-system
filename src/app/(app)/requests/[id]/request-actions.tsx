@@ -164,6 +164,8 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
 export interface QuoteForBooking {
   id: string;
   revision: number;
+  /** Bản giá tay: không sinh dòng Phiếu điều tour */
+  manual?: boolean;
   startDate?: string;
   endDate?: string;
   adults: number;
@@ -196,7 +198,9 @@ export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { 
       title={q ? `Chốt booking từ báo giá RV${q.revision}` : "Chốt booking"}
       description={
         q
-          ? "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          ? q.manual
+            ? "Giá bán, ngày và số khách lấy từ báo giá giá tay (đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
           : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}

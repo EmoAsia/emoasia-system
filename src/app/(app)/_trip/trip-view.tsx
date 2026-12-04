@@ -403,7 +403,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                   </CardHeader>
                   <CardContent className="px-0">
                     {quotes.length === 0 ? (
-                      <p className="px-6 text-sm text-muted-foreground">Chưa có báo giá trong app. {canQuote && "Bấm “Tạo báo giá” — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
+                      <p className="px-6 text-sm text-muted-foreground">Chưa có báo giá trong app. {canQuote && "Bấm “Tạo báo giá” rồi chọn tính giá từ danh mục hoặc giá tay — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
                     ) : (
                       <Table>
                         <TableHeader>
@@ -420,6 +420,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                             <TableRow key={x.id}>
                               <TableCell className="pl-6">
                                 <Link href={`/quotes/${x.id}`} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
+                                {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                                 {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
                               </TableCell>
                               <TableCell>
