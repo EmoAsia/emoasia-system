@@ -41,7 +41,7 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { TripBar } from "@/components/trip-bar";
-import { tripNavItems } from "@/lib/trip-nav";
+import { requestUrl, tripNavItems } from "@/lib/trip-nav";
 import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
@@ -51,7 +51,7 @@ import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, t
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const DUE_TONE: Record<DueState, "green" | "amber" | "red" | "blue" | "gray"> = { PAID: "green", PARTIAL: "amber", OVERDUE: "red", DUE_SOON: "amber", UPCOMING: "gray" };
 
-export type TripViewSection = "overview" | "quotes" | "payments" | "chat" | "docs";
+export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "chat" | "docs";
 
 /**
  * Trang của 1 chuyến đi (request + booking nếu đã chốt): dùng cho /requests/<id>[/quotes|/docs]
@@ -195,6 +195,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               sentToOps: !!b && b.opsStatus !== "NOT_SENT",
               showQuotes,
               quotesCount: quotes.length,
+              followUpCount: fus.length,
               docsCount: docs.length,
               canSettle: !!b && settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
@@ -226,7 +227,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               <div className="flex flex-wrap gap-2">
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
                 {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
-                {step.kind === "follow_up" && editReq && <Button asChild size="sm"><a href="#follow-up"><PhoneCall /> {step.label}</a></Button>}
+                {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={requestUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
                 {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
                 {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                   <ConvertDialog
@@ -260,7 +261,8 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
           <Tabs value={activeTab} className="min-w-0">
             <TabsList className="hidden">
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
-              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Báo giá ({quotes.length})</TabsTrigger>}
+              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Chương trình & báo giá ({quotes.length})</TabsTrigger>}
+              <TabsTrigger value="follow-up"><PhoneCall /> Follow-up ({fus.length})</TabsTrigger>
               {b && <TabsTrigger value="payments"><CircleDollarSign /> Thanh toán</TabsTrigger>}
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
             </TabsList>
@@ -320,15 +322,50 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                 </div>
               )}
 
+            </TabsContent>
+
+            <TabsContent value="follow-up" className="space-y-4">
               {!closedLead && editReq && (
-                <Card id="follow-up">
+                <Card>
                   <CardHeader>
                     <CardTitle>Ghi follow-up</CardTitle>
-                    <CardDescription>{r.nextFollowUpAt ? `Hẹn hiện tại: ${fmtDate(r.nextFollowUpAt)}` : "Chưa đặt lịch follow-up"}</CardDescription>
+                    <CardDescription className="flex flex-wrap items-center gap-2">
+                      {r.nextFollowUpAt ? `Hẹn lần tiếp theo: ${fmtDate(r.nextFollowUpAt)}` : "Chưa đặt lịch follow-up"}
+                      <FollowUpAlert date={r.nextFollowUpAt} today={today} />
+                    </CardDescription>
                   </CardHeader>
                   <CardContent><AddFollowUpForm requestId={r.id} today={today} /></CardContent>
                 </Card>
               )}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Lịch sử follow-up</CardTitle>
+                  <CardDescription>
+                    {r.quoteSentAt ? `Gửi báo giá ngày ${fmtDate(r.quoteSentAt)}` : "Chưa ghi ngày gửi báo giá"}
+                    {closedLead && (b ? " · đã chốt booking" : " · không chốt")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {fus.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Chưa có lần follow-up nào.</p>
+                  ) : (
+                    <ol className="space-y-3">
+                      {fus
+                        .map((f, i) => ({ f, n: i + 1 }))
+                        .reverse()
+                        .map(({ f, n }) => (
+                          <li key={f.id} className="rounded-lg border p-3 text-sm">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
+                              <span><b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}</span>
+                              {f.byId && <span>{users.get(f.byId)?.name}</span>}
+                            </div>
+                            <p className="mt-1 whitespace-pre-wrap">{f.feedback}</p>
+                          </li>
+                        ))}
+                    </ol>
+                  )}
+                </CardContent>
+              </Card>
             </TabsContent>
 
             {b && view && (
@@ -397,7 +434,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               <TabsContent value="quotes">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Báo giá</CardTitle>
+                    <CardTitle>Chương trình & báo giá</CardTitle>
                     <CardDescription>Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo.</CardDescription>
                     {canQuote && <CardAction><NewQuoteButton requestId={r.id} label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo báo giá"} /></CardAction>}
                   </CardHeader>

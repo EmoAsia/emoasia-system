@@ -2,10 +2,18 @@ import { describe, expect, it } from "vitest";
 import { requestUrl, tripNavItems } from "@/lib/trip-nav";
 
 describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
-  it("lead: /requests/<id>, chỉ tổng quan, báo giá, tài liệu", () => {
-    const it = tripNavItems({ requestId: "r", showQuotes: true, quotesCount: 2 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Báo giá (2)", "Tài liệu"]);
-    expect(it.map((x) => x.href)).toEqual(["/requests/r", "/requests/r/quotes", "/requests/r/docs"]);
+  it("lead: /requests/<id>, tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
+    const it = tripNavItems({ requestId: "r", showQuotes: true, quotesCount: 2, followUpCount: 3 });
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Chương trình & báo giá (2)", "Follow-up (3)", "Tài liệu"]);
+    expect(it.map((x) => x.href)).toEqual(["/requests/r", "/requests/r/quotes", "/requests/r/follow-up", "/requests/r/docs"]);
+    expect(tripNavItems({ requestId: "r" }).find((x) => x.key === "follow-up")!.label).toBe("Follow-up");
+  });
+  it("follow-up: booking đã chốt chỉ hiện khi có lịch sử; booking cũ không có request thì không có", () => {
+    expect(tripNavItems({ requestId: "r", bookingId: "b" }).some((x) => x.key === "follow-up")).toBe(false);
+    expect(tripNavItems({ requestId: "r", bookingId: "b", followUpCount: 2 }).find((x) => x.key === "follow-up")).toMatchObject({ label: "Follow-up (2)", href: "/bookings/b/follow-up" });
+    expect(tripNavItems({ bookingId: "b", followUpCount: 2 }).some((x) => x.key === "follow-up")).toBe(false);
+    expect(requestUrl({ id: "r" }, "follow-up")).toBe("/requests/r/follow-up");
+    expect(requestUrl({ id: "r", bookingId: "b" }, "follow-up")).toBe("/bookings/b/follow-up");
   });
   it("booking đã gửi điều hành: mọi mục dưới /bookings/<id>", () => {
     const it = tripNavItems({ requestId: "r", bookingId: "b", sentToOps: true, showQuotes: true, canSettle: true, docsCount: 3 });
@@ -26,7 +34,7 @@ describe("địa chỉ + thanh chuyến đi theo giai đoạn", () => {
   it("mục Chat chỉ hiện khi có hội thoại Pancake gắn với request", () => {
     expect(tripNavItems({ requestId: "r", chatCount: 0 }).some((x) => x.key === "chat")).toBe(false);
     const lead = tripNavItems({ requestId: "r", chatCount: 1 });
-    expect(lead.map((x) => x.key)).toEqual(["overview", "chat", "docs"]);
+    expect(lead.map((x) => x.key)).toEqual(["overview", "follow-up", "chat", "docs"]);
     expect(lead.find((x) => x.key === "chat")!.href).toBe("/requests/r/chat");
     const bk = tripNavItems({ requestId: "r", bookingId: "b", chatCount: 2 });
     expect(bk.find((x) => x.key === "chat")).toMatchObject({ label: "Chat (2)", href: "/bookings/b/chat" });

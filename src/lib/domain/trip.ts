@@ -10,7 +10,7 @@ export type TripStage = (typeof TRIP_STAGES)[number] | "LOST" | "CANCELLED";
 
 export const TRIP_STAGE_LABEL: Record<TripStage, string> = {
   LEAD: "Lead",
-  QUOTE: "Báo giá & follow-up",
+  QUOTE: "Chương trình & báo giá",
   WON: "Đã chốt",
   OPS: "Điều hành",
   TRAVELING: "Đang đi",

@@ -30,6 +30,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
       sentToOps: b.opsStatus !== "NOT_SENT",
       showQuotes: !!r && quotesEnabled(d.settings) && canViewQuotes(user, r, b),
       quotesCount: r ? d.quotes.filter((q) => q.requestId === r.id).length : 0,
+      followUpCount: r ? d.followUps.filter((f) => f.requestId === r.id).length : 0,
       docsCount: docs,
       canSettle: settlementEnabled(d.settings) && (canSeeProfit(user, b) || canPrepareSettlement(user)),
       chatCount: r && canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
