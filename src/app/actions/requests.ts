@@ -238,6 +238,9 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       // Báo giá được chốt; các bản đã gửi khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND id <> $2 AND status = 'SENT'", [r.id, quote.id]);
+    }
+    // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
+    if (quote && quote.pricingMode !== "MANUAL") {
       const services = opsServicesFromQuote(
         d.quoteLines.filter((l) => l.quoteId === quote.id),
         v.startDate,

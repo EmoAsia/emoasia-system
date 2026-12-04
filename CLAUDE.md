@@ -56,6 +56,7 @@ npm run typecheck
 - **Địa chỉ theo giai đoạn** (D18): lead `/requests/<id>` (+ `/quotes`, `/docs`); đã chốt `/bookings/<id>` (+ `/quotes`, `/payments`, `/invoices`, `/ops`, `/rooming`, `/settlement`, `/docs`). Dựng link bằng `requestUrl` / `bookingUrl` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx`; thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
 - Bí mật lưu trong DB (token tích hợp) mã hoá bằng `src/lib/crypto.ts` (AES-256-GCM, khoá `APP_ENCRYPTION_KEY` chỉ ở Production). Webhook ngoài nằm dưới `/api/integrations/*` (không qua middleware đăng nhập).
 - Link công khai (không cần đăng nhập): `/p/<token>` chương trình, `/i/<token>` invoice, `/s/<token>` NCC xác nhận, `/v/<token>` voucher, `/g/<token>` phiếu guide.
+- Báo giá có 2 cách tính giá (`quote.pricing_mode`): từ danh mục hoặc **giá tay** (bảng giá sales tự nhập, `src/lib/domain/quote-price.ts`); chương trình gửi khách dùng chung một bảng giá — xem DESIGN.md "Ghi chú D2b".
 - Request ↔ booking là 2 bảng nối 1-1 (`request.booking_id` / `booking.request_id`); booking cũ import có thể không có request.
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)

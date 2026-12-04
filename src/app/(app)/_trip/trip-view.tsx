@@ -223,13 +223,16 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                 <div className="text-xs font-medium tracking-wide text-primary uppercase">Bước tiếp theo · {TRIP_STAGE_LABEL[stage]}</div>
                 <div className="text-sm">{step.hint}</div>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
                 {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><a href="#follow-up"><PhoneCall /> {step.label}</a></Button>}
-                {step.kind === "convert" && editReq && user.role !== "MARKETING" && (
+                {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
+                {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                   <ConvertDialog
                     r={r}
+                    label="Chốt booking"
+                    variant={step.kind === "convert" ? "default" : "outline"}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
                     today={today}
                     fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
@@ -400,7 +403,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                   </CardHeader>
                   <CardContent className="px-0">
                     {quotes.length === 0 ? (
-                      <p className="px-6 text-sm text-muted-foreground">Chưa có báo giá trong app. {canQuote && "Bấm “Tạo báo giá” — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
+                      <p className="px-6 text-sm text-muted-foreground">Chưa có báo giá trong app. {canQuote && "Bấm “Tạo báo giá” rồi chọn tính giá từ danh mục hoặc giá tay — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
                     ) : (
                       <Table>
                         <TableHeader>
@@ -417,6 +420,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                             <TableRow key={x.id}>
                               <TableCell className="pl-6">
                                 <Link href={`/quotes/${x.id}`} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
+                                {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                                 {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
                               </TableCell>
                               <TableCell>

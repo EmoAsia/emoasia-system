@@ -164,6 +164,8 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
 export interface QuoteForBooking {
   id: string;
   revision: number;
+  /** Bản giá tay: không sinh dòng Phiếu điều tour */
+  manual?: boolean;
   startDate?: string;
   endDate?: string;
   adults: number;
@@ -173,19 +175,33 @@ export interface QuoteForBooking {
   airfare: number;
 }
 
-export function ConvertDialog({ r, sales, today, fromQuote }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking }) {
-  const [vn, setVn] = useState(fromQuote ? String(fromQuote.landTourVN) : "");
-  const [intl, setIntl] = useState(fromQuote ? String(fromQuote.landTourIntl) : "");
-  const [air, setAir] = useState(fromQuote ? String(fromQuote.airfare) : "");
+/**
+ * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
+ * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
+ */
+export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking; variant?: "default" | "outline"; label?: string }) {
+  const [useQuote, setUseQuote] = useState(!!fromQuote);
+  const q = useQuote ? fromQuote : undefined;
+  const [vn, setVn] = useState(q ? String(q.landTourVN) : "");
+  const [intl, setIntl] = useState(q ? String(q.landTourIntl) : "");
+  const [air, setAir] = useState(q ? String(q.airfare) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
+  const pick = (fromApp: boolean) => {
+    setUseQuote(fromApp);
+    setVn(fromApp && fromQuote ? String(fromQuote.landTourVN) : "");
+    setIntl(fromApp && fromQuote ? String(fromQuote.landTourIntl) : "");
+    setAir(fromApp && fromQuote ? String(fromQuote.airfare) : "");
+  };
   return (
     <ActionDialog
-      trigger={<Button size="sm"><ArrowRightLeft /> {fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chuyển thành booking"}</Button>}
-      title={fromQuote ? `Chốt booking từ báo giá RV${fromQuote.revision}` : "Chốt booking"}
+      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? (fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chốt booking")}</Button>}
+      title={q ? `Chốt booking từ báo giá RV${q.revision}` : "Chốt booking"}
       description={
-        fromQuote
-          ? "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
-          : "Request sẽ chuyển trạng thái Đã chốt; link tài liệu được chuyển sang booking."
+        q
+          ? q.manual
+            ? "Giá bán, ngày và số khách lấy từ báo giá giá tay (đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}
       submitLabel="Tạo booking"
@@ -194,7 +210,20 @@ export function ConvertDialog({ r, sales, today, fromQuote }: { r: Lead; sales: 
     >
       {(e) => (
         <>
-          {fromQuote && <input type="hidden" name="quoteId" value={fromQuote.id} />}
+          {fromQuote && (
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-2 text-sm font-medium">Giá bán lấy từ</legend>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="priceSource" checked={useQuote} onChange={() => pick(true)} /> Báo giá RV{fromQuote.revision} ({fromQuote.manual ? "giá tay" : "từ danh mục"})
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Không theo báo giá, tự nhập giá
+                </label>
+              </div>
+            </fieldset>
+          )}
+          {q && <input type="hidden" name="quoteId" value={q.id} />}
           <Field label="Code tour *" htmlFor="code" error={e.code} className="sm:col-span-2">
             <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
           </Field>

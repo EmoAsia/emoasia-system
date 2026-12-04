@@ -1,26 +1,38 @@
 "use client";
 
 import { useTransition } from "react";
-import { Calculator } from "lucide-react";
+import { Calculator, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { createQuote } from "@/app/actions/quotes";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import type { PricingMode } from "@/lib/domain/quote-price";
 
+/** Tạo báo giá mới: chọn cách tính giá (từ danh mục hoặc giá tay); chương trình soạn trong app như nhau */
 export function NewQuoteButton({ requestId, label, variant = "default" }: { requestId: string; label: string; variant?: "default" | "outline" }) {
   const [pending, start] = useTransition();
+  const create = (mode: PricingMode) =>
+    start(async () => {
+      const r = await createQuote(requestId, undefined, mode);
+      if (r?.error) toast.error(r.error);
+    });
   return (
-    <Button
-      size="sm"
-      variant={variant}
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          const r = await createQuote(requestId);
-          if (r?.error) toast.error(r.error);
-        })
-      }
-    >
-      <Calculator /> {pending ? "Đang tạo…" : label}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant={variant} disabled={pending}>
+          <Calculator /> {pending ? "Đang tạo…" : label} <ChevronDown className="opacity-60" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuItem onSelect={() => create("CATALOG")} className="flex-col items-start gap-0.5">
+          <span className="font-medium">Tính giá từ danh mục</span>
+          <span className="text-xs text-muted-foreground">Chọn dịch vụ theo ngày, app tính giá vốn + lợi nhuận</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => create("MANUAL")} className="flex-col items-start gap-0.5">
+          <span className="font-medium">Giá tay</span>
+          <span className="text-xs text-muted-foreground">Soạn chương trình trong app, tự nhập bảng giá (vd. tính trên Sheet)</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
