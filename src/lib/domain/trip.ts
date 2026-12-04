@@ -10,7 +10,7 @@ export type TripStage = (typeof TRIP_STAGES)[number] | "LOST" | "CANCELLED";
 
 export const TRIP_STAGE_LABEL: Record<TripStage, string> = {
   LEAD: "Lead",
-  QUOTE: "Báo giá & follow-up",
+  QUOTE: "Chương trình & báo giá",
   WON: "Đã chốt",
   OPS: "Điều hành",
   TRAVELING: "Đang đi",
@@ -19,14 +19,17 @@ export const TRIP_STAGE_LABEL: Record<TripStage, string> = {
   CANCELLED: "Đã huỷ",
 };
 
+/** Giai đoạn của booking (đã chốt) */
+export function bookingStage(b: Booking, today: ISODate): TripStage {
+  if (b.status === "CANCELLED") return "CANCELLED";
+  if (diffDays(b.endDate, today) > 0) return "DONE";
+  if (b.startDate <= today) return "TRAVELING";
+  if (b.opsStatus !== "NOT_SENT") return "OPS";
+  return "WON";
+}
+
 export function tripStage(r: Lead, b: Booking | undefined, today: ISODate): TripStage {
-  if (b) {
-    if (b.status === "CANCELLED") return "CANCELLED";
-    if (diffDays(b.endDate, today) > 0) return "DONE";
-    if (b.startDate <= today) return "TRAVELING";
-    if (b.opsStatus !== "NOT_SENT") return "OPS";
-    return "WON";
-  }
+  if (b) return bookingStage(b, today);
   if (r.status === "LOST") return "LOST";
   if (r.status === "NEW" || r.status === "CONTACTED") return "LEAD";
   return "QUOTE";

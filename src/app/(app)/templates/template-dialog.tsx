@@ -14,7 +14,7 @@ import { MESSAGE_VARS, type MessageTemplate } from "@/lib/domain/message";
 const STAGES = [
   ["", "Mọi lúc"],
   ["LEAD", "Lead"],
-  ["QUOTE", "Báo giá & follow-up"],
+  ["QUOTE", "Chương trình & báo giá"],
   ["WON", "Đã chốt"],
   ["OPS", "Điều hành"],
   ["TRAVELING", "Đang đi"],

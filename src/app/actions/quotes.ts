@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requestUrl } from "@/lib/trip-nav";
+import { quoteUrl, requestUrl } from "@/lib/trip-nav";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -54,7 +54,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
   const src = fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
   const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
   const s = await sql();
-  const id = await s.tx(async (q) => {
+  await s.tx(async (q) => {
     if (src) {
       const {
         id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu, ...rest
@@ -85,7 +85,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
   });
   await audit(user.id, "request", requestId, "quote.create", { revision, from: src?.revision, manual: (src?.pricingMode ?? mode) === "MANUAL" || undefined });
   touch();
-  redirect(`/quotes/${id}`);
+  redirect(quoteUrl(r!, revision));
 }
 
 const LineSchema = z.object({

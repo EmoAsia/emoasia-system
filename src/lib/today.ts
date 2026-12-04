@@ -1,6 +1,6 @@
 import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays } from "./domain/dates";
-import { requestUrl } from "./trip-nav";
+import { quoteUrl, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
@@ -103,7 +103,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
     if (isSales ? r.salesId !== user.id : !mgr) continue;
     tasks.push({
-      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: `/quotes/${q.id}`,
+      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteUrl(r, q.revision),
       title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
     });
   }
@@ -128,7 +128,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       const n = days(r.nextFollowUpAt);
       if (isSales ? n > 0 : n >= 0) continue;
       tasks.push({
-        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: `${requestUrl(r)}#follow-up`,
+        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: requestUrl(r, "follow-up"),
         title: label(r.customerName, r.code), detail: "Hẹn follow-up",
       });
     }

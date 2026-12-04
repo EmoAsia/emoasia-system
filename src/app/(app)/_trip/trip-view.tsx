@@ -5,7 +5,7 @@ import { Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, Check, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, UserRound,
+  ArrowRight, Calculator, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, UserRound,
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
@@ -24,7 +24,7 @@ import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import { DUE_STATE_LABEL, scheduleStatus, type DueState } from "@/lib/domain/schedule";
-import { TRIP_STAGE_LABEL, TRIP_STAGES, nextStep, tripStage, type TripStage } from "@/lib/domain/trip";
+import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
@@ -41,7 +41,7 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { TripBar } from "@/components/trip-bar";
-import { tripNavItems } from "@/lib/trip-nav";
+import { quoteUrl, requestUrl, tripNavItems } from "@/lib/trip-nav";
 import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
@@ -51,7 +51,7 @@ import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, t
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const DUE_TONE: Record<DueState, "green" | "amber" | "red" | "blue" | "gray"> = { PAID: "green", PARTIAL: "amber", OVERDUE: "red", DUE_SOON: "amber", UPCOMING: "gray" };
 
-export type TripViewSection = "overview" | "quotes" | "payments" | "chat" | "docs";
+export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "chat" | "docs";
 
 /**
  * Trang của 1 chuyến đi (request + booking nếu đã chốt): dùng cho /requests/<id>[/quotes|/docs]
@@ -119,7 +119,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
   const payOk = b ? canRecordPayment(user, b) : false;
   const closedLead = r.status === "LOST" || !!b;
   const issues = b ? checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children }) : [];
-  const code = b?.code ?? r.code ?? "Chưa có code";
+  const code = b?.code ?? r.code ?? undefined;
 
   // ---------- Dòng thời gian Hoạt động ----------
   type Ev = { at: string; kind: ActivityKind; who?: string; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean };
@@ -167,6 +167,8 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {canMessage && templates.length > 0 && (
               <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={b?.phone ?? r.phone} email={b?.email ?? r.email} target={b ? { bookingId: b.id } : { requestId: r.id }} />
             )}
+            {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
+            <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
             {!b && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
             {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
@@ -174,14 +176,14 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {b && settleOn && b.opsStatus !== "NOT_SENT" && (showProfit || can(user, "ops.edit")) && (
               <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
+            </span>
           </>
         }
       />
       <PageBody>
         <NotesAutoRefresh />
-        {/* Tiêu đề + giai đoạn */}
-        <div className="space-y-3">
-          <TripBar
+        {/* Đầu trang: ai · khi nào · giai đoạn · bước tiếp theo · mục */}
+        <TripBar
             code={code}
             customerName={r.customerName}
             startDate={b?.startDate ?? r.travelStart}
@@ -189,12 +191,14 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             pax={b ? b.adults + b.children : r.pax}
             people={[users.get(b?.salesId ?? r.salesId ?? "")?.name && `Sales: ${users.get(b?.salesId ?? r.salesId ?? "")!.name}`, b?.opsOwnerId && users.get(b.opsOwnerId) && `Điều hành: ${users.get(b.opsOwnerId)!.name}`].filter(Boolean).join(" · ")}
             active={activeTab}
+            stage={stage}
             items={tripNavItems({
               requestId: r.id,
               bookingId: b?.id,
               sentToOps: !!b && b.opsStatus !== "NOT_SENT",
               showQuotes,
               quotesCount: quotes.length,
+              followUpCount: fus.length,
               docsCount: docs.length,
               canSettle: !!b && settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
@@ -211,22 +215,15 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
               </>
             }
-          />
-          <StageBar stage={stage} />
-        </div>
-
-        {/* Bước tiếp theo */}
-        {step.kind !== "none" && (
-          <Card className="border-primary/30 bg-primary/5 py-4">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
-              <div>
-                <div className="text-xs font-medium tracking-wide text-primary uppercase">Bước tiếp theo · {TRIP_STAGE_LABEL[stage]}</div>
-                <div className="text-sm">{step.hint}</div>
-              </div>
-              <div className="flex flex-wrap gap-2">
+          >
+            {/* Bước tiếp theo: một dải mảnh ngay trên hàng mục */}
+            {step.kind !== "none" && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2">
+                <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium text-primary">Tiếp theo:</span> {step.hint}</p>
+                <div className="flex flex-wrap gap-2">
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
-                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
-                {step.kind === "follow_up" && editReq && <Button asChild size="sm"><a href="#follow-up"><PhoneCall /> {step.label}</a></Button>}
+                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={quoteUrl(r, quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
+                {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={requestUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
                 {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
                 {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                   <ConvertDialog
@@ -242,10 +239,11 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
                 {step.kind === "payment" && b && payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}
+                </div>
               </div>
-            </CardContent>
-          </Card>
-        )}
+            )}
+          </TripBar>
+
 
         {b && showProfit && view!.finance.marginFlag && (
           <Alert className={cn(view!.finance.marginFlag === "HIGH" ? "border-amber-300 text-amber-800" : "border-rose-300 text-rose-800")}>
@@ -260,75 +258,114 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
           <Tabs value={activeTab} className="min-w-0">
             <TabsList className="hidden">
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
-              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Báo giá ({quotes.length})</TabsTrigger>}
+              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Chương trình & báo giá ({quotes.length})</TabsTrigger>}
+              <TabsTrigger value="follow-up"><PhoneCall /> Follow-up ({fus.length})</TabsTrigger>
               {b && <TabsTrigger value="payments"><CircleDollarSign /> Thanh toán</TabsTrigger>}
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
             </TabsList>
 
             <TabsContent value="overview" className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">Thông tin khách <CustomerKindBadge kind={kind} /></CardTitle>
-                    {customer && <CardAction><Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button></CardAction>}
-                  </CardHeader>
-                  <CardContent>
+              <Card className="gap-0 py-0">
+                <CardContent className="grid p-0 md:grid-cols-2 md:divide-x max-md:divide-y">
+                  <section className="space-y-3 p-4 md:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="flex items-center gap-2 font-semibold">Khách <CustomerKindBadge kind={kind} /></h2>
+                      {customer && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+                    </div>
                     <Dl rows={[
                       ["Tên", r.customerName],
-                      ["Phone", r.phone ?? b?.phone ?? "—"],
-                      ["Email", r.email ?? b?.email ?? "—"],
+                      ["Phone", <Contact key="p" kind="phone" value={r.phone ?? b?.phone} />],
+                      ["Email", <Contact key="e" kind="email" value={r.email ?? b?.email} />],
                       ["Quốc tịch", b?.nationality ?? r.nationality ?? "—"],
                       ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
                     ]} />
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader><CardTitle>Chuyến đi</CardTitle></CardHeader>
-                  <CardContent>
+                  </section>
+                  <section className="space-y-3 p-4 md:p-5">
+                    <h2 className="font-semibold">Chuyến đi</h2>
                     <Dl rows={b ? [
-                      ["Ngày đến → đi", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} (${diffDays(b.startDate, b.endDate) + 1} ngày)`],
+                      ["Ngày", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} · ${diffDays(b.startDate, b.endDate) + 1} ngày`],
                       ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
                       ["Sales", <>{users.get(b.salesId)?.name}{b.supportSalesId && <> + {users.get(b.supportSalesId)?.name}</>}</>],
                       ["Ngày chốt", fmtDate(b.closedAt)],
                       ["Hành trình", b.note ?? r.customerNotes ?? "—"],
                     ] : [
                       ["Ngày đi", r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"],
-                      ["Số khách · ngày", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
+                      ["Số khách", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
                       ["Sales", users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
-                      ["Nguồn · nhận", `${r.source ?? "—"} · ${fmtDate(r.receivedAt)}`],
+                      ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
-                    {r.leadNotes && <p className="mt-3 border-t pt-3 text-sm"><span className="text-muted-foreground">Notes lead: </span>{r.leadNotes}</p>}
-                    {r.lostReason && <p className="mt-3 text-sm text-rose-600">Lý do không chốt: {r.lostReason}</p>}
-                  </CardContent>
-                </Card>
-              </div>
+                  </section>
+                  {(r.leadNotes || r.lostReason) && (
+                    <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
+                      {r.leadNotes && <p><span className="text-muted-foreground">Notes lead: </span>{r.leadNotes}</p>}
+                      {r.lostReason && <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
               {b && view && (
-                <div className="grid gap-4 md:grid-cols-3">
-                  <Mini label="Giá bán" value={money(view.finance.price)} hint={`Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}`} />
-                  <Mini label="Đã thu / còn phải thu" value={`${money(view.finance.paid)}`} hint={<span className={cn(view.finance.receivable > 0 && "text-amber-700")}>còn {money(view.finance.receivable)}</span>} />
-                  {showProfit ? (
-                    <Mini
-                      label={`Lợi nhuận · HH tháng ${fmtMonth(view.commission.month)}`}
-                      value={<>{money(view.finance.profit)} <span className="text-sm font-normal text-muted-foreground">({pct(view.finance.marginPct)})</span></>}
-                      hint={<>HH {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "Đã chốt" : "Tạm tính"}</>}
-                    />
-                  ) : (
-                    <Mini label="Chi phí (phiếu điều tour)" value={money(view.finance.cost)} />
-                  )}
-                </div>
+                <Card className="py-0">
+                  <CardContent className="grid grid-cols-3 divide-x p-0">
+                    <Stat label="Giá bán" value={money(view.finance.price)} hint={`Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}`} />
+                    <Stat label="Đã thu" value={money(view.finance.paid)} hint={<span className={cn(view.finance.receivable > 0 && "text-amber-700")}>còn {money(view.finance.receivable)}</span>} />
+                    {showProfit ? (
+                      <Stat
+                        label="Lợi nhuận"
+                        value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
+                        hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
+                      />
+                    ) : (
+                      <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
+                    )}
+                  </CardContent>
+                </Card>
               )}
+            </TabsContent>
 
+            <TabsContent value="follow-up" className="space-y-4">
               {!closedLead && editReq && (
-                <Card id="follow-up">
+                <Card>
                   <CardHeader>
                     <CardTitle>Ghi follow-up</CardTitle>
-                    <CardDescription>{r.nextFollowUpAt ? `Hẹn hiện tại: ${fmtDate(r.nextFollowUpAt)}` : "Chưa đặt lịch follow-up"}</CardDescription>
+                    <CardDescription className="flex flex-wrap items-center gap-2">
+                      {r.nextFollowUpAt ? `Hẹn lần tiếp theo: ${fmtDate(r.nextFollowUpAt)}` : "Chưa đặt lịch follow-up"}
+                      <FollowUpAlert date={r.nextFollowUpAt} today={today} />
+                    </CardDescription>
                   </CardHeader>
                   <CardContent><AddFollowUpForm requestId={r.id} today={today} /></CardContent>
                 </Card>
               )}
+              <Card>
+                <CardHeader>
+                  <CardTitle>Lịch sử follow-up</CardTitle>
+                  <CardDescription>
+                    {r.quoteSentAt ? `Gửi báo giá ngày ${fmtDate(r.quoteSentAt)}` : "Chưa ghi ngày gửi báo giá"}
+                    {closedLead && (b ? " · đã chốt booking" : " · không chốt")}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {fus.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Chưa có lần follow-up nào.</p>
+                  ) : (
+                    <ol className="space-y-3">
+                      {fus
+                        .map((f, i) => ({ f, n: i + 1 }))
+                        .reverse()
+                        .map(({ f, n }) => (
+                          <li key={f.id} className="rounded-lg border p-3 text-sm">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
+                              <span><b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}</span>
+                              {f.byId && <span>{users.get(f.byId)?.name}</span>}
+                            </div>
+                            <p className="mt-1 whitespace-pre-wrap">{f.feedback}</p>
+                          </li>
+                        ))}
+                    </ol>
+                  )}
+                </CardContent>
+              </Card>
             </TabsContent>
 
             {b && view && (
@@ -397,7 +434,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
               <TabsContent value="quotes">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Báo giá</CardTitle>
+                    <CardTitle>Chương trình & báo giá</CardTitle>
                     <CardDescription>Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo.</CardDescription>
                     {canQuote && <CardAction><NewQuoteButton requestId={r.id} label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo báo giá"} /></CardAction>}
                   </CardHeader>
@@ -419,7 +456,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                           {[...quotes].reverse().map((x) => (
                             <TableRow key={x.id}>
                               <TableCell className="pl-6">
-                                <Link href={`/quotes/${x.id}`} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
+                                <Link href={quoteUrl(r, x.revision)} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
                                 {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                                 {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
                               </TableCell>
@@ -474,7 +511,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             </CardHeader>
             <CardContent className="space-y-3">
               <NoteComposer target={b ? { bookingId: b.id } : { requestId: r.id }} mentionables={mentionables} />
-              <ActivityFilter counts={counts}>
+              <ActivityFilter counts={counts} total={evs.length}>
                 <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
                   {evs.map((e, i) => (
                     <Event key={i} e={e} users={users} />
@@ -547,28 +584,6 @@ function auditText(a: AuditEntry): React.ReactNode | null {
   }
 }
 
-function StageBar({ stage }: { stage: TripStage }) {
-  if (stage === "LOST" || stage === "CANCELLED") return <ToneBadge t="gray">{TRIP_STAGE_LABEL[stage]}</ToneBadge>;
-  const idx = TRIP_STAGES.indexOf(stage);
-  return (
-    <ol className="flex flex-wrap items-center gap-1 text-xs">
-      {TRIP_STAGES.map((s, i) => (
-        <li key={s} className="flex items-center gap-1">
-          <span className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1",
-            i < idx && "border-primary/30 bg-primary/10 text-primary",
-            i === idx && "border-primary bg-primary text-primary-foreground font-medium",
-            i > idx && "text-muted-foreground",
-          )}>
-            {i < idx && <Check className="size-3" />}{TRIP_STAGE_LABEL[s]}
-          </span>
-          {i < TRIP_STAGES.length - 1 && <span className="h-px w-3 bg-border" />}
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -579,12 +594,26 @@ function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-function Mini({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
+function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <Card className="gap-1 py-4">
-      <CardHeader className="px-4"><CardDescription>{label}</CardDescription><CardTitle className="text-xl tabular-nums">{value}</CardTitle></CardHeader>
-      {hint && <CardContent className="px-4 text-xs text-muted-foreground">{hint}</CardContent>}
-    </Card>
+    <div className="min-w-0 space-y-0.5 px-3 py-3 sm:px-5 sm:py-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-base font-semibold tabular-nums sm:text-xl">{value}</div>
+      {hint && <div className="text-[11px] text-muted-foreground sm:text-xs">{hint}</div>}
+    </div>
+  );
+}
+
+/** Phone / email bấm được: gọi, WhatsApp, gửi email */
+function Contact({ kind, value }: { kind: "phone" | "email"; value?: string | null }) {
+  if (!value) return <>—</>;
+  if (kind === "email") return <a href={`mailto:${value}`} className="break-all hover:underline">{value}</a>;
+  const digits = value.replace(/[^\d]/g, "");
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      <a href={`tel:${value.replace(/[^\d+]/g, "")}`} className="hover:underline">{value}</a>
+      {digits.length >= 8 && <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">WhatsApp</a>}
+    </span>
   );
 }
 
