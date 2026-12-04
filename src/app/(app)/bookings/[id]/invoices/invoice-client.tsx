@@ -3,80 +3,138 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Copy, ExternalLink, FilePlus2, Link2, Plus, Save, Send, Trash2 } from "lucide-react";
-import { createInvoice, deleteInvoice, markInvoiceSent, saveInvoice, shareInvoice } from "@/app/actions/invoice";
-import { InvoiceDocument, type InvoiceParty } from "@/components/invoice-document";
+import { Ban, ChevronDown, Copy, ExternalLink, FilePlus2, Link2, Plus, RotateCcw, Save, Send, Trash2, TriangleAlert } from "lucide-react";
+import { createInvoice, deleteInvoice, markInvoiceSent, saveInvoice, shareInvoice, voidInvoice } from "@/app/actions/invoice";
+import { InvoiceDocument } from "@/components/invoice-document";
 import { SendMessageDialog } from "@/components/send-message-dialog";
+import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { INVOICE_GROUPS, INVOICE_GROUP_LABEL, fmtUsd, invoiceTotals, lineTotal, type CustomerInvoice, type InvoiceLine } from "@/lib/domain/invoice";
-import type { Settings } from "@/lib/domain/types";
+import { fmtDate } from "@/lib/domain/dates";
+import {
+  DOC_MODES, DOC_MODE_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
+  computeInvoice, fmtInv, lineTotal, newInstallmentId, priceGap, toVnd,
+  type CustomerInvoice, type Installment, type InstallmentPart, type InvoiceDocData, type InvoiceLine,
+} from "@/lib/domain/invoice";
+import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
+import type { ISODate, Payment, Settings } from "@/lib/domain/types";
+import { invoiceDocData } from "@/lib/invoice-view";
+import { cn } from "@/lib/utils";
 
-export function NewInvoiceButton({ bookingId, hasPrevious }: { bookingId: string; hasPrevious: boolean }) {
+const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
+
+/** Tạo invoice mới (USD mặc định, hoặc VND) rồi mở trình soạn */
+export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "sm", variant = "outline" }: { bookingId: string; label?: string; size?: "sm" | "default"; variant?: "outline" | "default" }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const go = (cur: "USD" | "VND") =>
+    start(async () => {
+      const r = await createInvoice(bookingId, cur);
+      if (r.error || !r.id) return void toast.error(r.error ?? "Không tạo được invoice");
+      router.push(`/bookings/${bookingId}/invoices/${r.id}`);
+    });
   return (
-    <Button
-      size="sm"
-      disabled={pending}
-      onClick={() =>
-        start(async () => {
-          const r = await createInvoice(bookingId);
-          if (r.error || !r.id) return void toast.error(r.error ?? "Không tạo được invoice");
-          router.push(`/bookings/${bookingId}/invoices/${r.id}`);
-        })
-      }
-    >
-      <FilePlus2 /> {hasPrevious ? "Tạo invoice mới (đòi phần còn lại)" : "Tạo invoice"}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size={size} variant={variant} disabled={pending}><FilePlus2 /> {label} <ChevronDown className="size-3.5" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => go("USD")}>Invoice USD</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => go("VND")}>Invoice VND</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
-type Draft = Pick<CustomerInvoice, "issuedDate" | "fxRate" | "lines" | "depositLandPct" | "depositOtherPct" | "showReceived" | "notes">;
+type Draft = Pick<CustomerInvoice, "title" | "issuedDate" | "currency" | "fxRate" | "billTo" | "lines" | "depositLandPct" | "depositOtherPct" | "adjustments" | "installments" | "docMode" | "notes">;
 
 const num = (v: string) => {
   const n = Number(v.replace(/[^\d.]/g, ""));
   return Number.isFinite(n) ? n : 0;
 };
+const signed = (v: string) => (v.trim().startsWith("-") ? -num(v) : num(v));
+
+export interface InvoiceBookingInfo {
+  id: string;
+  code: string;
+  customerName: string;
+  email?: string;
+  phone?: string;
+  nationality?: string;
+  startDate: ISODate;
+  /** Giá bán booking (VND) */
+  price: number;
+}
 
 export function InvoiceEditor({
-  inv, bookingId, code, customer, settings, received, phone, email, firstName, sales, canEdit,
+  inv, booking, otherInvoicesVnd, payments, settings, today, firstName, sales, canEdit, backHref,
 }: {
   inv: CustomerInvoice;
-  bookingId: string;
-  code: string;
-  customer: InvoiceParty;
+  /** Về mục Thanh toán (sau khi xoá) */
+  backHref: string;
+  booking: InvoiceBookingInfo;
+  /** Tổng (VND) các invoice khác còn hiệu lực của booking — để so với giá bán */
+  otherInvoicesVnd: number;
+  /** Các khoản khách trả tính cho invoice này */
+  payments: Pick<Payment, "date" | "kind" | "amount" | "currency" | "originalAmount">[];
   settings: Settings;
-  /** USD khách đã trả (theo tỉ giá đã lưu) */
-  received: number;
-  phone?: string;
-  email?: string;
+  today: ISODate;
   firstName: string;
   sales: string;
   canEdit: boolean;
 }) {
   const router = useRouter();
   const [d, setD] = useState<Draft>({
-    issuedDate: inv.issuedDate, fxRate: inv.fxRate, lines: inv.lines, depositLandPct: inv.depositLandPct,
-    depositOtherPct: inv.depositOtherPct, showReceived: inv.showReceived, notes: inv.notes ?? "",
+    title: inv.title ?? "", issuedDate: inv.issuedDate, currency: inv.currency, fxRate: inv.fxRate, billTo: inv.billTo,
+    lines: inv.lines, depositLandPct: inv.depositLandPct, depositOtherPct: inv.depositOtherPct, adjustments: inv.adjustments,
+    installments: inv.installments.length ? inv.installments : computeInvoice(inv, { payments: [], arrival: booking.startDate, today }).installments.map((x) => ({
+      id: x.id, part: x.part, label: x.label, dueDate: x.dueDate === booking.startDate ? null : x.dueDate, amount: null,
+    })),
+    docMode: inv.docMode, notes: inv.notes ?? "",
   });
   const [dirty, setDirty] = useState(false);
   const [token, setToken] = useState(inv.token);
   const [pending, start] = useTransition();
-  const t = invoiceTotals(d, received);
+  const editable = canEdit && inv.status !== "VOID";
+  const calc = useMemo(() => computeInvoice(d, { payments, arrival: booking.startDate, today }), [d, payments, booking.startDate, today]);
+  const byId = new Map(calc.installments.map((x) => [x.id, x]));
+  const f = (n: number) => fmtInv(d.currency, n);
   const set = (patch: Partial<Draft>) => {
     setD((x) => ({ ...x, ...patch }));
     setDirty(true);
   };
   const setLine = (i: number, patch: Partial<InvoiceLine>) => set({ lines: d.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) });
+  const setInst = (id: string, patch: Partial<Installment>) => set({ installments: d.installments.map((x) => (x.id === id ? { ...x, ...patch } : x)) });
+  const addInst = (part: InstallmentPart) => {
+    const n = d.installments.filter((x) => x.part === part).length + 1;
+    const hasAuto = d.installments.some((x) => x.part === part && (x.amount === null || x.amount === undefined));
+    set({
+      installments: [...d.installments, {
+        id: newInstallmentId(), part,
+        label: part === "DEPOSIT" ? (n === 1 ? "Deposit" : `${["1st", "2nd", "3rd"][n - 1] ?? `${n}th`} deposit`) : n === 1 ? "Remaining balance" : `Balance ${n}`,
+        dueDate: part === "DEPOSIT" ? today : null,
+        amount: hasAuto ? 0 : null,
+      }],
+    });
+  };
   const url = token && typeof window !== "undefined" ? `${window.location.origin}/i/${token}` : token ? `/i/${token}` : "";
+  const docData: InvoiceDocData = invoiceDocData({ inv: { ...inv, ...d, title: d.title || undefined, billTo: d.billTo?.name ? d.billTo : undefined }, calc }, booking, today, d.docMode);
+  const gap = priceGap(otherInvoicesVnd + (inv.status === "VOID" ? 0 : toVnd(d, calc.total)), booking.price);
+  const schedGap = Math.abs(calc.scheduled - calc.total) > 0.5;
 
   const save = () =>
     start(async () => {
-      const r = await saveInvoice(inv.id, { ...d, notes: d.notes || undefined });
+      const r = await saveInvoice(inv.id, {
+        ...d,
+        title: d.title || undefined,
+        billTo: d.billTo?.name ? d.billTo : null,
+        notes: d.notes || undefined,
+        installments: d.installments.map((x) => ({ ...x, dueDate: x.dueDate || null, amount: x.amount ?? null })),
+      });
       if (r.error) return void toast.error(r.error);
       setDirty(false);
       toast.success("Đã lưu invoice");
@@ -84,83 +142,209 @@ export function InvoiceEditor({
     });
 
   const template = useMemo(() => {
+    const next = calc.installments.find((x) => x.state !== "PAID" && x.amount > 0);
+    const receipt = d.docMode === "RECEIPT";
     const lines = [
       `Dear ${firstName},`,
       "",
-      `Please find below your invoice ${inv.invoiceNo} for booking ${code}:`,
+      receipt
+        ? `Thank you for your payment. Please find your receipt for booking ${booking.code} (${inv.invoiceNo}):`
+        : `Please find below your invoice ${inv.invoiceNo} for booking ${booking.code}:`,
       url,
       "",
-      `Total cost: ${fmtUsd(t.total)}`,
-      d.showReceived ? `Amount received: ${fmtUsd(t.received)}` : `Deposit due: ${fmtUsd(t.totalDeposit)}`,
-      d.showReceived ? `Balance due: ${fmtUsd(t.balanceDue)}` : `Remaining balance: ${fmtUsd(t.remaining)}`,
+      `Total: ${f(calc.total)}`,
+      calc.received ? `Amount received: ${f(calc.received)}` : "",
+      next ? `Next payment: ${next.label} — ${f(next.remaining)} due ${new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" }).format(new Date(`${next.dueDate}T00:00:00Z`))}` : calc.balanceDue <= 0.5 ? "Your booking is paid in full." : "",
       "",
-      settings.invoicePaymentInfo ? `Payment details:\n${settings.invoicePaymentInfo}\n` : "",
-      "Please let us know once the payment is made. Thank you!",
+      !receipt && settings.invoicePaymentInfo ? `Payment details:\n${settings.invoicePaymentInfo}\n` : "",
+      receipt ? "" : "Please let us know once the payment is made. Thank you!",
       "",
       "Best regards,",
       sales,
       settings.companyName || "EmoAsia Travel",
-    ];
-    return { id: "", name: "Gửi invoice", subject: `Invoice ${inv.invoiceNo} - ${code}`, body: lines.join("\n"), stage: "BOOKING", sort: 0, active: true } as never;
-  }, [firstName, inv.invoiceNo, code, url, t, d.showReceived, settings.invoicePaymentInfo, settings.companyName, sales]);
+    ].filter((x, i, a) => x !== "" || a[i - 1] !== "");
+    return { id: `inv-${d.docMode}`, name: receipt ? "Gửi receipt" : "Gửi invoice", subject: `${receipt ? "Receipt" : "Invoice"} ${inv.invoiceNo} - ${booking.code}`, body: lines.join("\n"), stage: "BOOKING", sort: 0, active: true } as never;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstName, inv.invoiceNo, booking.code, url, calc, d.docMode, d.currency, settings.invoicePaymentInfo, settings.companyName, sales]);
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,34rem)_1fr]">
-      <div className="space-y-4">
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,36rem)_1fr]">
+      <div className="min-w-0 space-y-4">
         <Card>
           <CardHeader>
             <CardTitle className="font-mono text-base">{inv.invoiceNo}</CardTitle>
-            <CardDescription>Giá USD theo khách. Package (1) = land tour; Other (2) = vé máy bay, hành lý, dịch vụ khác.</CardDescription>
+            <CardDescription>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ. Giá theo tiền tệ của invoice; tiền khách trả (USD / VND) tự quy đổi.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5"><Label htmlFor="inv-date">Ngày xuất</Label><Input id="inv-date" type="date" value={d.issuedDate} disabled={!canEdit} onChange={(e) => set({ issuedDate: e.target.value })} /></div>
-              <div className="grid gap-1.5"><Label htmlFor="inv-fx">Tỉ giá (VND/USD)</Label><Input id="inv-fx" inputMode="numeric" value={String(d.fxRate)} disabled={!canEdit} onChange={(e) => set({ fxRate: num(e.target.value) })} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="inv-title">Tiêu đề (tuỳ chọn, khách thấy)</Label><Input id="inv-title" value={d.title ?? ""} disabled={!editable} placeholder="Land tour / Airfare – Mr. B…" onChange={(e) => set({ title: e.target.value })} /></div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="grid gap-1.5"><Label htmlFor="inv-date">Ngày xuất</Label><Input id="inv-date" type="date" value={d.issuedDate} disabled={!editable} onChange={(e) => set({ issuedDate: e.target.value })} /></div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="inv-cur">Tiền tệ</Label>
+                <select id="inv-cur" className="h-9 rounded-md border bg-transparent px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => set({ currency: e.target.value as Draft["currency"] })}>
+                  {INVOICE_CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </div>
+              <div className="grid gap-1.5"><Label htmlFor="inv-fx">Tỉ giá (VND/USD)</Label><Input id="inv-fx" inputMode="numeric" value={String(d.fxRate)} disabled={!editable} onChange={(e) => set({ fxRate: num(e.target.value) })} /></div>
             </div>
+
+            <div className="space-y-2">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={!!d.billTo} disabled={!editable} onChange={(e) => set({ billTo: e.target.checked ? { name: "" } : undefined })} />
+                Người thanh toán khác khách chính ({booking.customerName})
+              </label>
+              {d.billTo && (
+                <div className="grid grid-cols-2 gap-2">
+                  {(["name", "email", "phone", "address"] as const).map((k) => (
+                    <Input key={k} aria-label={{ name: "Tên người thanh toán", email: "Email", phone: "Điện thoại", address: "Địa chỉ" }[k]} placeholder={{ name: "Tên (bắt buộc)", email: "Email", phone: "Điện thoại", address: "Địa chỉ / quốc gia" }[k]} value={d.billTo?.[k] ?? ""} disabled={!editable} onChange={(e) => set({ billTo: { ...d.billTo!, [k]: e.target.value } })} />
+                  ))}
+                </div>
+              )}
+            </div>
+
             {INVOICE_GROUPS.map((g) => (
               <div key={g} className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">{INVOICE_GROUP_LABEL[g]}</span>
-                  {canEdit && (
+                  {editable && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => set({ lines: [...d.lines, { group: g, description: "", pax: d.lines[0]?.pax ?? 1, unitPrice: 0 }] })}>
                       <Plus /> Thêm dòng
                     </Button>
                   )}
                 </div>
+                {d.lines.some((l) => l.group === g) && (
+                  <div className="grid grid-cols-[1fr_3rem_3rem_5.5rem_auto] gap-2 text-[11px] text-muted-foreground"><span>Dịch vụ</span><span>Khách</span><span>FOC</span><span>Đơn giá</span><span className="w-[6.5rem]" /></div>
+                )}
                 {d.lines.map((l, i) =>
                   l.group !== g ? null : (
-                    <div key={i} className="grid grid-cols-[1fr_4rem_5.5rem_auto] items-center gap-2">
-                      <Input aria-label="Dịch vụ" value={l.description} disabled={!canEdit} placeholder="6-day tour Vietnam / International flight…" onChange={(e) => setLine(i, { description: e.target.value })} />
-                      <Input aria-label="Số khách" inputMode="numeric" value={String(l.pax)} disabled={!canEdit} onChange={(e) => setLine(i, { pax: num(e.target.value) })} />
-                      <Input aria-label="Đơn giá USD" inputMode="decimal" value={String(l.unitPrice)} disabled={!canEdit} onChange={(e) => setLine(i, { unitPrice: num(e.target.value) })} />
-                      <div className="flex items-center gap-1">
-                        <span className="w-16 text-right text-xs tabular-nums text-muted-foreground">{fmtUsd(lineTotal(l))}</span>
-                        {canEdit && <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Xoá dòng" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
+                    <div key={i} className="grid grid-cols-[1fr_3rem_3rem_5.5rem_auto] items-center gap-2">
+                      <Input aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / International flight…" onChange={(e) => setLine(i, { description: e.target.value })} />
+                      <Input aria-label="Số khách" inputMode="numeric" value={String(l.pax)} disabled={!editable} onChange={(e) => setLine(i, { pax: num(e.target.value) })} />
+                      <Input aria-label="Số khách FOC (miễn phí)" inputMode="numeric" value={l.foc ? String(l.foc) : ""} placeholder="0" disabled={!editable} onChange={(e) => setLine(i, { foc: num(e.target.value) || undefined })} />
+                      <Input aria-label={`Đơn giá ${d.currency}`} inputMode="decimal" value={String(l.unitPrice)} disabled={!editable} onChange={(e) => setLine(i, { unitPrice: num(e.target.value) })} />
+                      <div className="flex w-[6.5rem] items-center justify-end gap-1">
+                        <span className="truncate text-right text-xs tabular-nums text-muted-foreground">{f(lineTotal(l))}</span>
+                        {editable && <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Xoá dòng" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
                       </div>
                     </div>
                   ),
                 )}
               </div>
             ))}
+
             <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5"><Label htmlFor="inv-dl">Cọc land tour (%)</Label><Input id="inv-dl" inputMode="numeric" value={String(d.depositLandPct)} disabled={!canEdit} onChange={(e) => set({ depositLandPct: Math.min(100, num(e.target.value)) })} /></div>
-              <div className="grid gap-1.5"><Label htmlFor="inv-do">Cọc dịch vụ khác / vé (%)</Label><Input id="inv-do" inputMode="numeric" value={String(d.depositOtherPct)} disabled={!canEdit} onChange={(e) => set({ depositOtherPct: Math.min(100, num(e.target.value)) })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="inv-dl">Cọc land tour (%)</Label><Input id="inv-dl" inputMode="numeric" value={String(d.depositLandPct)} disabled={!editable} onChange={(e) => set({ depositLandPct: Math.min(100, num(e.target.value)) })} /></div>
+              <div className="grid gap-1.5"><Label htmlFor="inv-do">Cọc dịch vụ khác / vé (%)</Label><Input id="inv-do" inputMode="numeric" value={String(d.depositOtherPct)} disabled={!editable} onChange={(e) => set({ depositOtherPct: Math.min(100, num(e.target.value)) })} /></div>
             </div>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={d.showReceived} disabled={!canEdit} onChange={(e) => set({ showReceived: e.target.checked })} />
-              <span>Hiện &quot;Amount received&quot; + &quot;Balance due&quot; (đã thu {fmtUsd(received)} theo thanh toán đã ghi)</span>
-            </label>
-            <div className="grid gap-1.5"><Label htmlFor="inv-notes">Notes (tiếng Anh, khách đọc)</Label><Textarea id="inv-notes" rows={3} value={d.notes ?? ""} disabled={!canEdit} onChange={(e) => set({ notes: e.target.value })} /></div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Giảm trừ / phụ thu <span className="font-normal text-muted-foreground">(sau Remaining balance)</span></span>
+                {editable && <Button type="button" variant="ghost" size="sm" onClick={() => set({ adjustments: [...d.adjustments, { label: "", amount: 0 }] })}><Plus /> Thêm</Button>}
+              </div>
+              {d.adjustments.map((a, i) => (
+                <div key={i} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
+                  <Input aria-label="Tên khoản" value={a.label} disabled={!editable} placeholder="Offered bank fee" onChange={(e) => set({ adjustments: d.adjustments.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} />
+                  <Input aria-label={`Số tiền ${d.currency} (âm = giảm trừ)`} inputMode="decimal" value={String(a.amount)} disabled={!editable} onChange={(e) => set({ adjustments: d.adjustments.map((x, j) => (j === i ? { ...x, amount: signed(e.target.value) } : x)) })} />
+                  {editable && <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Xoá khoản" onClick={() => set({ adjustments: d.adjustments.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
+                </div>
+              ))}
+              {d.adjustments.length > 0 && <p className="text-xs text-muted-foreground">Số âm là giảm trừ (vd. -50), số dương là phụ thu.</p>}
+            </div>
+
             <div className="rounded-md bg-muted/50 p-3 text-sm tabular-nums">
-              Tổng {fmtUsd(t.total)} · Cọc {fmtUsd(t.totalDeposit)} · Còn lại {fmtUsd(t.remaining)}
-              <span className="block text-xs text-muted-foreground">≈ {(t.total * d.fxRate).toLocaleString("vi-VN")}đ theo tỉ giá {d.fxRate.toLocaleString("vi-VN")}</span>
+              Tổng {f(calc.total)} · Cọc {f(calc.totalDeposit)} · Còn lại {f(calc.totalRemaining)}
+              {d.currency === "USD" && <span className="block text-xs text-muted-foreground">≈ {money(calc.total * d.fxRate)}đ theo tỉ giá {money(d.fxRate)}</span>}
             </div>
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Đợt thanh toán</CardTitle>
+            <CardDescription>Để trống số tiền = tự tính phần còn thiếu (cọc: tổng cọc − các đợt cọc trước; còn lại: tổng − các đợt trước). Để trống hạn = ngày đến. Tiền khách trả được khớp lần lượt từ đợt đầu.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {(["DEPOSIT", "BALANCE"] as const).map((part) => (
+              <div key={part} className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">{part === "DEPOSIT" ? "Đợt cọc" : "Đợt còn lại"}</span>
+                  {editable && <Button type="button" variant="ghost" size="sm" onClick={() => addInst(part)}><Plus /> Thêm đợt</Button>}
+                </div>
+                {d.installments.filter((x) => x.part === part).map((x) => {
+                  const s = byId.get(x.id);
+                  const auto = x.amount === null || x.amount === undefined;
+                  return (
+                    <div key={x.id} className="space-y-2 rounded-lg border p-2.5">
+                      <div className="grid grid-cols-[1fr_auto] items-center gap-2">
+                        <Input aria-label={`Tên đợt ${INSTALLMENT_PART_LABEL[part].toLowerCase()}`} value={x.label} disabled={!editable} onChange={(e) => setInst(x.id, { label: e.target.value })} />
+                        <div className="flex items-center gap-1">
+                          {s && s.amount > 0 && <ToneBadge t={DUE_TONE[s.state]}>{installmentBadge(s, f)}</ToneBadge>}
+                          {editable && d.installments.length > 1 && <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Xoá đợt" onClick={() => set({ installments: d.installments.filter((y) => y.id !== x.id) })}><Trash2 className="size-3.5" /></Button>}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="grid gap-1">
+                          <span className="text-[11px] text-muted-foreground">Hạn</span>
+                          <div className="flex items-center gap-2">
+                            <Input aria-label="Hạn thanh toán" type="date" value={x.dueDate ?? ""} disabled={!editable || !x.dueDate} onChange={(e) => setInst(x.id, { dueDate: e.target.value || null })} className={cn(!x.dueDate && "hidden")} />
+                            {!x.dueDate && <span className="text-sm">Ngày đến ({fmtDate(booking.startDate)})</span>}
+                          </div>
+                          {editable && (
+                            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                              <input type="checkbox" checked={!x.dueDate} onChange={(e) => setInst(x.id, { dueDate: e.target.checked ? null : booking.startDate })} /> Theo ngày đến
+                            </label>
+                          )}
+                        </div>
+                        <div className="grid gap-1">
+                          <span className="text-[11px] text-muted-foreground">Số tiền ({d.currency})</span>
+                          <Input aria-label="Số tiền của đợt (trống = tự tính)" inputMode="decimal" value={auto ? "" : String(x.amount)} placeholder={`Tự tính: ${s ? f(s.amount) : ""}`} disabled={!editable} onChange={(e) => setInst(x.id, { amount: e.target.value.trim() === "" ? null : num(e.target.value) })} />
+                          {!auto && s?.settled && <span className="text-xs text-muted-foreground">Chốt theo số đã nhận: {f(s.amount)}</span>}
+                          {!auto && editable && (
+                            <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Khách trả thiếu đợt này thì coi như xong, phần thiếu dồn sang đợt tự tính sau (vd. The rest deposit)">
+                              <input type="checkbox" checked={!!x.settle} onChange={(e) => setInst(x.id, { settle: e.target.checked || undefined })} /> Chốt theo số đã nhận
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+            {schedGap && <p className="flex items-start gap-1.5 text-xs text-amber-700"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> Tổng các đợt ({f(calc.scheduled)}) khác tổng phải trả ({f(calc.total)}) — để 1 đợt “tự tính” để khớp.</p>}
+            <div className="rounded-md bg-muted/50 p-3 text-sm tabular-nums">
+              Đã nhận {f(calc.received)} · Còn phải trả {f(Math.max(0, calc.balanceDue))}
+              {calc.overpaid > 0.5 && <span className="text-amber-700"> · Trả thừa {f(calc.overpaid)}</span>}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="space-y-3 pt-6">
+            <div className="grid gap-1.5"><Label htmlFor="inv-notes">Notes (tiếng Anh, khách đọc)</Label><Textarea id="inv-notes" rows={3} value={d.notes ?? ""} disabled={!editable} onChange={(e) => set({ notes: e.target.value })} /></div>
+            {gap !== undefined && (
+              <p className="flex items-start gap-1.5 text-xs text-amber-700">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+                Tổng các invoice của booking ≈ {money(otherInvoicesVnd + toVnd(d, calc.total))}đ, giá bán booking {money(booking.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ).
+              </p>
+            )}
+          </CardContent>
+        </Card>
+
         {canEdit && (
-          <div className="flex flex-wrap gap-2">
-            <Button disabled={pending || !dirty} onClick={save}><Save /> Lưu</Button>
-            {!token ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {editable && <Button disabled={pending || !dirty} onClick={save}><Save /> Lưu</Button>}
+            {editable && (
+              <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Dạng gửi khách">
+                {DOC_MODES.map((m) => (
+                  <button key={m} type="button" aria-pressed={d.docMode === m} className={cn("rounded px-2.5 py-1 text-sm", d.docMode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")} onClick={() => set({ docMode: m })}>
+                    {DOC_MODE_LABEL[m]}
+                  </button>
+                ))}
+              </div>
+            )}
+            {editable && !token && (
               <Button variant="outline" disabled={pending} onClick={() => start(async () => {
                 if (dirty) return void toast.error("Lưu thay đổi trước khi tạo link");
                 const r = await shareInvoice(inv.id);
@@ -170,34 +354,54 @@ export function InvoiceEditor({
               })}>
                 <Link2 /> Tạo link cho khách
               </Button>
-            ) : (
+            )}
+            {editable && token && (
+              <SendMessageDialog
+                templates={[template]}
+                vars={{}}
+                stage="BOOKING"
+                phone={d.billTo?.phone || booking.phone}
+                email={d.billTo?.email || booking.email}
+                target={{ bookingId: booking.id }}
+                onSent={() => start(async () => {
+                  const r = await markInvoiceSent(inv.id, d.docMode);
+                  if (r.error) return void toast.error(r.error);
+                  toast.success(`Đã lưu bản gửi v${r.n}`);
+                  router.refresh();
+                })}
+                trigger={<Button variant="outline" disabled={dirty} title={dirty ? "Lưu trước khi gửi" : undefined}><Send /> Gửi {DOC_MODE_LABEL[d.docMode].toLowerCase()}</Button>}
+              />
+            )}
+            {token && (
               <>
-                <SendMessageDialog
-                  templates={[template]}
-                  vars={{}}
-                  stage="BOOKING"
-                  phone={phone}
-                  email={email}
-                  target={{ bookingId }}
-                  onSent={() => start(async () => { await markInvoiceSent(inv.id); router.refresh(); })}
-                  trigger={<Button variant="outline" disabled={dirty} title={dirty ? "Lưu trước khi gửi" : undefined}><Send /> Gửi khách</Button>}
-                />
                 <Button variant="ghost" onClick={() => { void navigator.clipboard?.writeText(url); toast.success("Đã sao chép link"); }}><Copy /> Sao chép link</Button>
                 <Button asChild variant="ghost"><a href={`/i/${token}`} target="_blank" rel="noreferrer"><ExternalLink /> Mở như khách</a></Button>
               </>
             )}
-            <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm(inv.status === "SENT" ? "Invoice đã gửi khách — vẫn xoá? Link khách sẽ không mở được nữa." : "Xoá invoice nháp?") && start(async () => {
-              const r = await deleteInvoice(inv.id);
-              if (r.error) return void toast.error(r.error);
-              router.push(`/bookings/${bookingId}/invoices`);
-            })}>
-              <Trash2 /> Xoá
-            </Button>
+            {inv.status === "VOID" ? (
+              <Button variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await voidInvoice(inv.id, false); if (r.error) toast.error(r.error); else router.refresh(); })}><RotateCcw /> Khôi phục</Button>
+            ) : inv.versions.length ? (
+              <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu.") && start(async () => {
+                const r = await voidInvoice(inv.id, true);
+                if (r.error) return void toast.error(r.error);
+                router.refresh();
+              })}>
+                <Ban /> Huỷ invoice
+              </Button>
+            ) : (
+              <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Xoá invoice nháp này?") && start(async () => {
+                const r = await deleteInvoice(inv.id);
+                if (r.error) return void toast.error(r.error);
+                router.push(backHref);
+              })}>
+                <Trash2 /> Xoá
+              </Button>
+            )}
           </div>
         )}
       </div>
-      <div className="rounded-xl border bg-white shadow-sm">
-        <InvoiceDocument inv={{ ...d, invoiceNo: inv.invoiceNo }} settings={settings} customer={customer} code={code} received={received} />
+      <div className="min-w-0 overflow-hidden rounded-xl border bg-white shadow-sm">
+        <InvoiceDocument data={docData} settings={settings} />
       </div>
     </div>
   );

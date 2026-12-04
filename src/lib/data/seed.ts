@@ -19,8 +19,7 @@ import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
-import { suggestSchedule } from "../domain/schedule";
-import { defaultInvoiceLines, invoiceNumber, type CustomerInvoice } from "../domain/invoice";
+import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
 import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
@@ -63,6 +62,7 @@ export interface DB {
   opsLogs: OpsLog[];
   internalNotes: InternalNote[];
   customers: Customer[];
+  /** Sinh từ invoice khi đọc (repo) — seed để trống */
   paymentDues: PaymentDue[];
   messageTemplates: MessageTemplate[];
   messageLogs: MessageLog[];
@@ -223,22 +223,25 @@ export function createSeed(today = todayISO()): DB {
   db.documents.push({ id: id("doc"), bookingId: b.id, kind: "OTHER", label: "Vé máy bay khách gửi", url: "https://drive.google.com/file/d/demo", createdAt: addDays(confirmed, 2) });
   db.seedNotifications!.push({ id: id("ntf"), userId: me, actorId: me, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: lead.id, text: `Booking mới gửi điều hành: ${code} — ${name}, khởi hành ${start.split("-").reverse().join("/")}`, createdAt: at(b.sentToOpsAt!, "03:00") });
 
-  // Lịch thanh toán + đã nhận cọc (Wise, USD)
-  for (const due of suggestSchedule(b, 30, addDays)) db.paymentDues.push({ id: id("due"), bookingId: b.id, ...due });
-  const total = b.landTourVN + b.landTourIntl + b.airfare;
-  const deposit = Math.round((total * 0.3) / 1000) * 1000;
-  db.payments.push({
-    id: id("pay"), bookingId: b.id, date: addDays(confirmed, 1), amount: deposit, currency: "USD", originalAmount: Math.round(deposit / SETTINGS.usdRate), fxRate: SETTINGS.usdRate,
-    method: "Wise", kind: "DEPOSIT", accountId: acc("Wise"), fee: Math.round(deposit * 0.006), note: "Cọc 30% theo invoice INV1",
-  });
-
-  // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở
-  db.customerInvoices.push({
+  // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở; đợt cọc tự tính, phần còn lại vào ngày đến
+  const inv1: CustomerInvoice = {
     id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(code, 1), issuedDate: confirmed, currency: "USD", fxRate: SETTINGS.usdRate,
-    lines: defaultInvoiceLines(b, SETTINGS.usdRate), depositLandPct: 30, depositOtherPct: 100, showReceived: false,
+    lines: defaultInvoiceLines(b, SETTINGS.usdRate), depositLandPct: 30, depositOtherPct: 100,
+    installments: defaultInstallments(confirmed, start), adjustments: [], docMode: "INVOICE", versions: [],
     notes: "Prices include all services as per the confirmed program (RV2).", status: "SENT", token: DEMO_TOKENS.invoice, sentAt: at(confirmed, "04:00"),
     viewCount: 2, firstViewedAt: at(confirmed, "11:10"), lastViewedAt: at(addDays(confirmed, 1), "06:20"), createdById: me,
+  };
+  db.customerInvoices.push(inv1);
+
+  // Đã nhận đủ cọc (Wise, USD) theo invoice INV1
+  const total = b.landTourVN + b.landTourIntl + b.airfare;
+  const depositUsd = invoiceTotals(inv1).totalDeposit;
+  const deposit = depositUsd * SETTINGS.usdRate;
+  db.payments.push({
+    id: id("pay"), bookingId: b.id, invoiceId: inv1.id, date: addDays(confirmed, 1), amount: deposit, currency: "USD", originalAmount: depositUsd, fxRate: SETTINGS.usdRate,
+    method: "Wise", kind: "DEPOSIT", accountId: acc("Wise"), fee: Math.round(deposit * 0.006), note: "Cọc theo invoice INV1",
   });
+
   db.messageLogs.push(
     { id: id("msg"), requestId: lead.id, bookingId: b.id, userId: me, channel: "WHATSAPP", body: `Dear Emma, please find your invoice ${invoiceNumber(code, 1)} for booking ${code}. Deposit due: 30% of the land tour.`, createdAt: at(confirmed, "04:01") },
     { id: id("msg"), requestId: lead.id, userId: me, channel: "EMAIL", body: "Dear Emma, here is the updated itinerary RV2 without the Ninh Binh join-in tour.", createdAt: at(rv2Sent, "02:10") },

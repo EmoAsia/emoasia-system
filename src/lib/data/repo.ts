@@ -13,6 +13,7 @@ import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
+import { bookingInvoiceCalcs } from "../invoice-view";
 import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
@@ -41,7 +42,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -60,7 +61,6 @@ export const db = cache(async (): Promise<DB> => {
       s.query<{ value: Settings }>("SELECT value FROM app.setting WHERE id = 1"),
       s.query(`SELECT id, request_id, booking_id, author_id, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.internal_note ORDER BY created_at`).then((r) => r.map((x) => fromRow<InternalNote>(x))),
       all<Customer>("customer", "ORDER BY name"),
-      all<PaymentDue>("payment_due", "ORDER BY due_date"),
       all<MessageTemplate>("message_template", "ORDER BY sort, name"),
       s.query(`SELECT id, request_id, booking_id, user_id, template_id, channel, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.message_log ORDER BY created_at`).then((r) => r.map((x) => fromRow<MessageLog>(x))),
       all<Supplier>("supplier", "ORDER BY name"),
@@ -85,6 +85,12 @@ export const db = cache(async (): Promise<DB> => {
       s.query(`SELECT *, ${["sent_at", "first_viewed_at", "last_viewed_at", "created_at", "updated_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
                FROM app.customer_invoice ORDER BY app.customer_invoice.created_at`).then((r) => r.map((x) => fromRow<CustomerInvoice>(x))),
     ]);
+  const today = todayISO();
+  // Lịch thu dự kiến sinh từ các đợt trong invoice (không còn bảng payment_due)
+  const group = <T extends { bookingId: ID }>(xs: T[]) => xs.reduce((m, x) => m.set(x.bookingId, [...(m.get(x.bookingId) ?? []), x]), new Map<ID, T[]>());
+  const invBy = group(customerInvoices);
+  const payBy = group(payments);
+  const paymentDues: PaymentDue[] = bookings.flatMap((b) => (invBy.has(b.id) ? bookingInvoiceCalcs(b, invBy.get(b.id)!, payBy.get(b.id) ?? [], today).flatMap((x) => x.dues) : []));
   return {
     users, requests, followUps, documents, bookings, payments, travellers, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
     finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices,

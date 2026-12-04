@@ -10,7 +10,7 @@ import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
-import { suggestSchedule } from "@/lib/domain/schedule";
+import { insertDefaultInvoice } from "@/lib/invoice-create";
 import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { can, canEditRequest, canLinkTrips, canSeeRequest } from "@/lib/rbac";
@@ -232,8 +232,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     });
     await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
-    // Lịch thanh toán gợi ý (sửa được trên trang chuyến đi)
-    for (const due of suggestSchedule(v, settings.depositPercent ?? 30, addDays)) await insertRow(q, "payment_due", { bookingId: id, ...due });
+    // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
+    await insertDefaultInvoice(q, { ...v, id }, settings, { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
     if (quote) {
       // Báo giá được chốt; các bản đã gửi khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });

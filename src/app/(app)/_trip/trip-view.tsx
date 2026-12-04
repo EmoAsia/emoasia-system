@@ -23,7 +23,7 @@ import { auditFor, computeView, db, type AuditEntry } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
-import { DUE_STATE_LABEL, scheduleStatus, type DueState } from "@/lib/domain/schedule";
+import { scheduleStatus } from "@/lib/domain/schedule";
 import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
@@ -34,7 +34,7 @@ import {
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
-  AddPaymentDialog, BookingStatusDialog, DeletePaymentButton, EditBookingDialog, SendToOpsButton,
+  AddPaymentDialog, BookingStatusDialog, EditBookingDialog, SendToOpsButton,
 } from "../bookings/[id]/booking-actions";
 import { AddDocumentForm, AddFollowUpForm, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
@@ -46,10 +46,10 @@ import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { ChatSection } from "./chat-section";
-import { ActivityFilter, AddDueDialog, DeleteDueButton, SuggestScheduleButton, type ActivityKind } from "./trip-client";
+import { ActivityFilter, type ActivityKind } from "./trip-client";
+import { PaymentsPanel } from "./payments-panel";
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const DUE_TONE: Record<DueState, "green" | "amber" | "red" | "blue" | "gray"> = { PAID: "green", PARTIAL: "amber", OVERDUE: "red", DUE_SOON: "amber", UPCOMING: "gray" };
 
 export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "chat" | "docs";
 
@@ -152,7 +152,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
   notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true }));
   audit.forEach((a) => {
     const t = auditText(a);
-    if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
+    if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
   });
   evs.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
   const counts = evs.reduce<Record<string, number>>((m, e) => ((m[e.kind] = (m[e.kind] ?? 0) + 1), m), {});
@@ -369,64 +369,8 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             </TabsContent>
 
             {b && view && (
-              <TabsContent value="payments" className="space-y-4">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Lịch thanh toán</CardTitle>
-                    <CardDescription>Dự kiến so với thực thu (tiền thu được phân bổ lần lượt theo hạn)</CardDescription>
-                    {payOk && <CardAction className="flex gap-1"><SuggestScheduleButton bookingId={b.id} hasDues={dues.length > 0} /><AddDueDialog bookingId={b.id} defaultDate={b.startDate} /></CardAction>}
-                  </CardHeader>
-                  <CardContent className="px-0">
-                    <Table>
-                      <TableHeader>
-                        <TableRow><TableHead className="px-6">Đợt</TableHead><TableHead>Hạn</TableHead><TableHead className="text-right">Dự kiến</TableHead><TableHead className="text-right">Đã thu</TableHead><TableHead>Trạng thái</TableHead><TableHead /></TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {dues.length === 0 && <TableRow><TableCell colSpan={6} className="px-6 text-muted-foreground">Chưa có lịch thanh toán. Bấm “Lịch gợi ý” để tạo nhanh.</TableCell></TableRow>}
-                        {dues.map((x) => (
-                          <TableRow key={x.id}>
-                            <TableCell className="px-6 font-medium">{x.label}</TableCell>
-                            <TableCell>{fmtDate(x.dueDate)}</TableCell>
-                            <TableCell className="text-right tabular-nums">{money(x.amount)}</TableCell>
-                            <TableCell className="text-right tabular-nums">{money(x.covered)}</TableCell>
-                            <TableCell><ToneBadge t={DUE_TONE[x.state]}>{DUE_STATE_LABEL[x.state]}</ToneBadge></TableCell>
-                            <TableCell className="pr-4 text-right">{payOk && <DeleteDueButton bookingId={b.id} dueId={x.id} />}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                    {dues.length > 0 && Math.abs(dues.reduce((t, x) => t + x.amount, 0) - view.finance.price) > 1000 && (
-                      <p className="px-6 pt-3 text-xs text-amber-600">Tổng lịch ({money(dues.reduce((t, x) => t + x.amount, 0))}) khác giá bán ({money(view.finance.price)}).</p>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Tiền khách đã trả</CardTitle>
-                    <CardDescription>Đã thu {money(view.finance.paid)} · còn phải thu {money(view.finance.receivable)}{!view.finance.ended && <> · còn giữ của khách {money(view.finance.holding)}</>}</CardDescription>
-                    <CardAction className="flex gap-2">
-                      <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/invoices`}><FileText /> Invoice{d.customerInvoices.some((x) => x.bookingId === b.id) ? ` (${d.customerInvoices.filter((x) => x.bookingId === b.id).length})` : ""}</Link></Button>
-                      {payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
-                    </CardAction>
-                  </CardHeader>
-                  <CardContent>
-                    {payments.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}
-                    <ul className="divide-y text-sm">
-                      {payments.map((p) => (
-                        <li key={p.id} className="flex items-center justify-between gap-2 py-2">
-                          <div>
-                            <div className="font-medium">{PAYMENT_KIND_LABEL[p.kind]} · {fmtDate(p.date)}</div>
-                            <div className="text-xs text-muted-foreground">{p.currency === "USD" && `${p.originalAmount} USD × ${money(p.fxRate)} · `}{p.method}{p.note && ` · ${p.note}`}</div>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <span className={cn("tabular-nums", p.kind === "REFUND" && "text-rose-600")}>{p.kind === "REFUND" ? "−" : ""}{money(p.amount)}</span>
-                            {payOk && <DeletePaymentButton bookingId={b.id} paymentId={p.id} />}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </CardContent>
-                </Card>
+              <TabsContent value="payments">
+                <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} locked={payLocked} payFin={payFin} />
               </TabsContent>
             )}
 
@@ -574,8 +518,11 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
     case "booking.ops_completed": return <>Điều hành xác nhận <b>Điều xong</b></>;
     case "booking.ops_reopened": return <>Mở lại phiếu điều tour: {String(dt.reason ?? "")}</>;
-    case "payment_due.create": return <>Thêm đợt thanh toán {String(dt.label)} · {money(Number(dt.amount))}</>;
-    case "payment_due.apply_suggested": return "Tạo lịch thanh toán gợi ý";
+    case "booking.invoice.create": return <>Tạo invoice <b className="font-mono">{String(dt.invoiceNo)}</b></>;
+    case "booking.invoice.sent": return <>Gửi khách {dt.mode === "RECEIPT" ? "receipt" : "invoice"} <b className="font-mono">{String(dt.invoiceNo)}</b>{dt.n ? ` (v${String(dt.n)})` : ""}</>;
+    case "booking.invoice.void": return <>Huỷ invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
+    case "booking.invoice.restore": return <>Khôi phục invoice <span className="font-mono">{String(dt.invoiceNo)}</span></>;
+    case "booking.invoice.delete": return <>Xoá invoice nháp <span className="font-mono">{String(dt.invoiceNo)}</span></>;
     case "payment.delete": return "Xoá một khoản thanh toán";
     case "ops_service.create": return <>Thêm dịch vụ: {String(dt.description)} ({money(Number(dt.amount))})</>;
     case "ops_service.update": return <>Sửa dịch vụ: {String(dt.description)} ({money(Number(dt.amount))})</>;
