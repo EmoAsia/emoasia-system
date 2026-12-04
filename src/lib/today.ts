@@ -128,7 +128,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       const n = days(r.nextFollowUpAt);
       if (isSales ? n > 0 : n >= 0) continue;
       tasks.push({
-        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: `${requestUrl(r)}#follow-up`,
+        key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: requestUrl(r, "follow-up"),
         title: label(r.customerName, r.code), detail: "Hẹn follow-up",
       });
     }
