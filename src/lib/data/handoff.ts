@@ -7,6 +7,7 @@ export function handoffChecks(d: Awaited<ReturnType<typeof db>>, b: Booking, pai
   return handoffChecklist({
     booking: b,
     travellers: d.travellers.filter((t) => t.bookingId === b.id),
+    flights: d.flights.filter((f) => f.bookingId === b.id),
     services: d.services.filter((s) => s.bookingId === b.id),
     hasProgram: !!b.acceptedQuoteId && d.quoteDays.some((x) => x.quoteId === b.acceptedQuoteId),
     paid,

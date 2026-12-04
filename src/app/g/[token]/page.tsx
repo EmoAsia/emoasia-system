@@ -1,3 +1,4 @@
+import { FLIGHT_DIRECTION_LABEL, flightLabel, flightTravellers } from "@/lib/domain/flights";
 import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { bookingDocData, findByToken } from "@/lib/booking-docs";
@@ -14,7 +15,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
   const d = await db();
   const b = findByToken(d, "guide", (await params).token);
   if (!b) notFound();
-  const { days, travellers, owner } = bookingDocData(d, b);
+  const { days, travellers, flights, owner } = bookingDocData(d, b);
   const supplierPhone = (id?: string) => (id ? d.suppliers.find((x) => x.id === id)?.phone : undefined);
   return (
     <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 text-sm">
@@ -26,7 +27,8 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
         <p>Khách: {b.phone ? tel(b.phone) : "—"}</p>
       </header>
       <section className="space-y-1 rounded-xl border bg-background p-4">
-        {b.flightsInfo && <p>✈ <b>Chuyến bay:</b> {b.flightsInfo}</p>}
+        {flights.map((f) => <p key={f.id}>✈ <b>{FLIGHT_DIRECTION_LABEL[f.direction]}:</b> {flightLabel(f)}{f.travellerIds.length > 0 && ` · ${flightTravellers(f, travellers).length} khách`}</p>)}
+        {b.flightsInfo && <p>✈ <b>Ghi chú chuyến bay:</b> {b.flightsInfo}</p>}
         {b.dietary && <p>🍽 <b>Ăn uống:</b> {b.dietary}</p>}
         {b.otherNotes && <p>📌 <b>Lưu ý:</b> {b.otherNotes}</p>}
         {b.visaInfo && <p>🛂 <b>Visa:</b> {b.visaInfo}</p>}

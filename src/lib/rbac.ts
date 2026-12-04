@@ -117,6 +117,11 @@ export function canEditTravellers(user: User, b: Booking): boolean {
   return canEditOps(user) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
 }
 
+/** Ghi yêu cầu dịch vụ cho điều hành (cần đặt gì): sales của booking, quản lý, điều hành */
+export function canRequestServices(user: User, b: Booking): boolean {
+  return canEditTravellers(user, b);
+}
+
 /** Gửi xác nhận cuối cho khách là việc của sales (điều hành không liên hệ khách) — quản lý cũng đánh dấu được */
 export function canMarkFinalConfirmation(user: User, b: Booking): boolean {
   return can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));

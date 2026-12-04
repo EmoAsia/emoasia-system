@@ -40,6 +40,7 @@ const ICON: Record<TaskKind, LucideIcon> = {
   payment: CircleDollarSign,
   send_to_ops: Send,
   guest_info: Users,
+  flight: Plane,
   ops_pending: ClipboardList,
   ops_close: ClipboardCheck,
   margin: BadgeAlert,
@@ -67,6 +68,7 @@ export default async function TodayPage() {
     quotes: quotesEnabled(d.settings) ? d.quotes : [],
     services: d.services,
     travellers: d.travellers,
+    flights: d.flights,
     settlement: settlementEnabled(d.settings),
   });
   const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });

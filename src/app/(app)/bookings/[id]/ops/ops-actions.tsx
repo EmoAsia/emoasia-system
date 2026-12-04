@@ -190,7 +190,6 @@ export function OpsInfoDialog({ b }: { b: Booking }) {
         <>
           <Field label="Trạng thái BKK" htmlFor="bkkStatus"><Input id="bkkStatus" name="bkkStatus" defaultValue={b.bkkStatus} placeholder="Booked" /></Field>
           <Field label="Cut-off date" htmlFor="cutOffDate"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
-          <Field label="Lưu ý khác" htmlFor="otherNotes"><Textarea id="otherNotes" name="otherNotes" rows={2} defaultValue={b.otherNotes} /></Field>
           <Field label="VAT" htmlFor="vatNote"><Textarea id="vatNote" name="vatNote" rows={2} defaultValue={b.vatNote} /></Field>
         </>
       )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,16 @@ import {
 import { cn } from "@/lib/utils";
 
 export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
+
+/**
+ * Gửi form qua onSubmit thay vì `action=`: React 19 tự xoá trắng form sau mỗi lần gửi kiểu `action=`,
+ * nên khi server báo lỗi người dùng mất hết dữ liệu đã nhập. Lưu thành công thì form vẫn được làm mới (đóng dialog / đổi key).
+ */
+const keepValues = (formAction: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget);
+  startTransition(() => formAction(data));
+};
 
 /**
  * Dialog chứa form gửi server action. Đóng + toast khi action trả { ok: true }.
@@ -88,7 +98,7 @@ function InnerForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
-    <form action={formAction} className={cn("grid gap-4", className)}>
+    <form onSubmit={keepValues(formAction)} className={cn("grid gap-4", className)}>
       {children(state.fieldErrors ?? {})}
       {state.error && (
         <Alert variant="destructive" className="col-span-full">
@@ -154,7 +164,7 @@ function InlineInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
-    <form action={formAction} className={cn("grid gap-3", className)}>
+    <form onSubmit={keepValues(formAction)} className={cn("grid gap-3", className)}>
       {children(state.fieldErrors ?? {})}
       {state.error && (
         <Alert variant="destructive" className="col-span-full">

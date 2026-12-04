@@ -1,3 +1,4 @@
+import type { Flight } from "@/lib/domain/flights";
 import { describe, expect, it } from "vitest";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { findMentions, mentionQuery, mentionedIds } from "@/lib/domain/mention";
@@ -71,15 +72,20 @@ describe("việc hôm nay", () => {
   });
   it("sales: xin thông tin đoàn (≤ 30 ngày) và gửi xác nhận cuối (≤ 7 ngày, đã gửi điều hành)", () => {
     const me = user({});
-    const run = (b: Booking, travellers: { bookingId: string; name: string; passportNo?: string; passportExpiry?: string }[] = []) =>
-      todayTasks({ user: me, today, requests: [], bookings: [b], finance: new Map([[b.id, fin({ paid: 100, receivable: 0 })]]), paymentDues: [], travellers });
+    // Đủ chuyến đến + về cho mọi booking có "VN1" trong ghi chú (dựng chuyến bay có cấu trúc)
+    const flightsOf = (b: Booking): Flight[] => (b.flightsInfo ? (["ARRIVAL", "DEPARTURE"] as const).map((direction, i) => ({
+      id: `${b.id}-${i}`, bookingId: b.id, direction, flightNo: "VN1", depAirport: "SYD", arrAirport: "HAN", depDate: b.startDate, depTime: "10:00", arrDate: b.startDate, arrTime: "12:00", travellerIds: [], bookedBy: "CUSTOMER",
+    })) : []);
+    const run = (b: Booking, travellers: { bookingId: string; name: string; passportNo?: string; passportExpiry?: string; visaStatus?: "EXEMPT" }[] = []) =>
+      todayTasks({ user: me, today, requests: [], bookings: [b], finance: new Map([[b.id, fin({ paid: 100, receivable: 0 })]]), paymentDues: [], travellers, flights: flightsOf(b) });
     // Còn 20 ngày, chưa có khách / chuyến bay → nhắc, link sang tab Danh sách khách
     const t1 = run(bk({ id: "g1" })).find((t) => t.kind === "guest_info")!;
     expect(t1).toMatchObject({ key: "gi-g1", urgency: 1, href: "/bookings/g1/travellers" });
     expect(t1.detail).toContain("danh sách khách 0/2");
     expect(t1.detail).toContain("chuyến bay");
     // Đủ khách + hộ chiếu + chuyến bay → không nhắc; hộ chiếu sắp hết hạn → nhắc
-    const ok = [{ bookingId: "g2", name: "A", passportNo: "P1", passportExpiry: "2028-01-01" }, { bookingId: "g2", name: "B", passportNo: "P2" }];
+    const ok = [{ bookingId: "g2", name: "A", passportNo: "P1", passportExpiry: "2028-01-01", visaStatus: "EXEMPT" as const }, { bookingId: "g2", name: "B", passportNo: "P2", visaStatus: "EXEMPT" as const }];
+    expect(run(bk({ id: "g2", flightsInfo: "VN1" }), ok.map((x) => ({ ...x, visaStatus: undefined }))).find((t) => t.kind === "guest_info")!.detail).toContain("visa");
     expect(run(bk({ id: "g2", flightsInfo: "VN1" }), ok).some((t) => t.kind === "guest_info")).toBe(false);
     const soon = [{ ...ok[0], passportExpiry: "2027-03-01" }, ok[1]];
     expect(run(bk({ id: "g2", flightsInfo: "VN1" }), soon).find((t) => t.kind === "guest_info")!.detail).toContain("hộ chiếu sắp hết hạn");
@@ -146,6 +152,19 @@ describe("việc hôm nay", () => {
     expect(keys).not.toContain("nocod-c1");
   });
 
+  it("điều hành: đón / tiễn bay hôm nay (gấp) và ngày mai", () => {
+    const op = user({ id: "op", role: "OPERATOR" });
+    const b = bk({ id: "fb", startDate: "2026-11-30", endDate: "2026-12-01", opsStatus: "IN_PROGRESS", opsOwnerId: "op" });
+    const f = (p: Partial<Flight>): Flight => ({ id: "x", bookingId: "fb", direction: "ARRIVAL", flightNo: "VN782", depAirport: "SYD", arrAirport: "HAN", depDate: "2026-11-29", depTime: "23:55", arrDate: "2026-11-30", arrTime: "06:55", travellerIds: [], bookedBy: "CUSTOMER", ...p });
+    const flights = [f({ id: "a" }), f({ id: "d", direction: "DEPARTURE", flightNo: "VN783", depAirport: "HAN", arrAirport: "SYD", depDate: "2026-12-01", depTime: "21:35", arrDate: "2026-12-02" })];
+    const tasks = todayTasks({ user: op, today, requests: [], bookings: [b], finance: new Map([[b.id, fin({})]]), paymentDues: [], flights }).filter((t) => t.kind === "flight");
+    expect(tasks.map((t) => [t.urgency, t.detail])).toEqual([
+      [0, "Hôm nay đón bay VN782 · hạ cánh HAN 06:55"],
+      [1, "Ngày mai tiễn bay VN783 · cất cánh HAN 21:35"],
+    ]);
+    // Chưa gửi điều hành → không nhắc điều hành
+    expect(todayTasks({ user: op, today, requests: [], bookings: [{ ...b, opsStatus: "NOT_SENT" }], finance: new Map(), paymentDues: [], flights }).some((t) => t.kind === "flight")).toBe(false);
+  });
   it("hẹn follow-up sau khi gửi báo giá", () => {
     expect(followUpAfterQuote(undefined, "2026-12-02")).toBe("2026-12-05");
     expect(followUpAfterQuote("2026-11-20", "2026-12-02")).toBe("2026-12-05");
