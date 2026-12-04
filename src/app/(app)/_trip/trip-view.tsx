@@ -5,7 +5,7 @@ import { Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, Check, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, UserRound,
+  ArrowRight, Calculator, CircleDollarSign, ClipboardList, ExternalLink, FileText, Lock, MessageSquare, PhoneCall, UserRound,
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
@@ -24,7 +24,7 @@ import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import { DUE_STATE_LABEL, scheduleStatus, type DueState } from "@/lib/domain/schedule";
-import { TRIP_STAGE_LABEL, TRIP_STAGES, nextStep, tripStage, type TripStage } from "@/lib/domain/trip";
+import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
@@ -119,7 +119,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
   const payOk = b ? canRecordPayment(user, b) : false;
   const closedLead = r.status === "LOST" || !!b;
   const issues = b ? checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children }) : [];
-  const code = b?.code ?? r.code ?? "Chưa có code";
+  const code = b?.code ?? r.code ?? undefined;
 
   // ---------- Dòng thời gian Hoạt động ----------
   type Ev = { at: string; kind: ActivityKind; who?: string; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean };
@@ -167,6 +167,8 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {canMessage && templates.length > 0 && (
               <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={b?.phone ?? r.phone} email={b?.email ?? r.email} target={b ? { bookingId: b.id } : { requestId: r.id }} />
             )}
+            {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
+            <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
             {!b && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
             {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
@@ -174,14 +176,14 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {b && settleOn && b.opsStatus !== "NOT_SENT" && (showProfit || can(user, "ops.edit")) && (
               <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
             )}
+            </span>
           </>
         }
       />
       <PageBody>
         <NotesAutoRefresh />
-        {/* Tiêu đề + giai đoạn */}
-        <div className="space-y-3">
-          <TripBar
+        {/* Đầu trang: ai · khi nào · giai đoạn · bước tiếp theo · mục */}
+        <TripBar
             code={code}
             customerName={r.customerName}
             startDate={b?.startDate ?? r.travelStart}
@@ -189,6 +191,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             pax={b ? b.adults + b.children : r.pax}
             people={[users.get(b?.salesId ?? r.salesId ?? "")?.name && `Sales: ${users.get(b?.salesId ?? r.salesId ?? "")!.name}`, b?.opsOwnerId && users.get(b.opsOwnerId) && `Điều hành: ${users.get(b.opsOwnerId)!.name}`].filter(Boolean).join(" · ")}
             active={activeTab}
+            stage={stage}
             items={tripNavItems({
               requestId: r.id,
               bookingId: b?.id,
@@ -212,19 +215,12 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
               </>
             }
-          />
-          <StageBar stage={stage} />
-        </div>
-
-        {/* Bước tiếp theo */}
-        {step.kind !== "none" && (
-          <Card className="border-primary/30 bg-primary/5 py-4">
-            <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
-              <div>
-                <div className="text-xs font-medium tracking-wide text-primary uppercase">Bước tiếp theo · {TRIP_STAGE_LABEL[stage]}</div>
-                <div className="text-sm">{step.hint}</div>
-              </div>
-              <div className="flex flex-wrap gap-2">
+          >
+            {/* Bước tiếp theo: một dải mảnh ngay trên hàng mục */}
+            {step.kind !== "none" && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2">
+                <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium text-primary">Tiếp theo:</span> {step.hint}</p>
+                <div className="flex flex-wrap gap-2">
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
                 {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={requestUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
@@ -243,10 +239,11 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
                 {step.kind === "payment" && b && payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}
+                </div>
               </div>
-            </CardContent>
-          </Card>
-        )}
+            )}
+          </TripBar>
+
 
         {b && showProfit && view!.finance.marginFlag && (
           <Alert className={cn(view!.finance.marginFlag === "HIGH" ? "border-amber-300 text-amber-800" : "border-rose-300 text-rose-800")}>
@@ -582,28 +579,6 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "ops_service.delete": return "Xoá một dịch vụ điều hành";
     default: return null;
   }
-}
-
-function StageBar({ stage }: { stage: TripStage }) {
-  if (stage === "LOST" || stage === "CANCELLED") return <ToneBadge t="gray">{TRIP_STAGE_LABEL[stage]}</ToneBadge>;
-  const idx = TRIP_STAGES.indexOf(stage);
-  return (
-    <ol className="flex flex-wrap items-center gap-1 text-xs">
-      {TRIP_STAGES.map((s, i) => (
-        <li key={s} className="flex items-center gap-1">
-          <span className={cn(
-            "inline-flex items-center gap-1 rounded-full border px-2.5 py-1",
-            i < idx && "border-primary/30 bg-primary/10 text-primary",
-            i === idx && "border-primary bg-primary text-primary-foreground font-medium",
-            i > idx && "text-muted-foreground",
-          )}>
-            {i < idx && <Check className="size-3" />}{TRIP_STAGE_LABEL[s]}
-          </span>
-          {i < TRIP_STAGES.length - 1 && <span className="h-px w-3 bg-border" />}
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
