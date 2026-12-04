@@ -41,7 +41,7 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { TripBar } from "@/components/trip-bar";
-import { requestUrl, tripNavItems } from "@/lib/trip-nav";
+import { quoteUrl, requestUrl, tripNavItems } from "@/lib/trip-nav";
 import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
@@ -222,7 +222,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                 <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium text-primary">Tiếp theo:</span> {step.hint}</p>
                 <div className="flex flex-wrap gap-2">
                 {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
-                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={`/quotes/${quotes.filter((x) => x.status === "DRAFT").at(-1)!.id}`}><Calculator /> Mở báo giá nháp</Link></Button>}
+                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={quoteUrl(r, quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={requestUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
                 {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
                 {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
@@ -456,7 +456,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
                           {[...quotes].reverse().map((x) => (
                             <TableRow key={x.id}>
                               <TableCell className="pl-6">
-                                <Link href={`/quotes/${x.id}`} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
+                                <Link href={quoteUrl(r, x.revision)} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
                                 {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                                 {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
                               </TableCell>

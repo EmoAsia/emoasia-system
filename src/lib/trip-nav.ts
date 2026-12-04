@@ -25,6 +25,9 @@ export const bookingUrl = (b: { id: string }, section?: TripSection) => `/bookin
 export const requestUrl = (r: { id: string; bookingId?: string | null }, section?: TripSection) =>
   r.bookingId ? bookingUrl({ id: r.bookingId }, section) : `/requests/${r.id}${section === "quotes" || section === "follow-up" || section === "docs" || section === "chat" ? `/${section}` : ""}`;
 
+/** Trang soạn 1 bản báo giá (RVn) trong chuyến đi */
+export const quoteUrl = (r: { id: string; bookingId?: string | null }, revision: number) => `${requestUrl(r, "quotes")}/${revision}`;
+
 export interface TripNavInput {
   requestId?: string;
   bookingId?: string;
