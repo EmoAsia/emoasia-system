@@ -265,60 +265,63 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             </TabsList>
 
             <TabsContent value="overview" className="space-y-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">Thông tin khách <CustomerKindBadge kind={kind} /></CardTitle>
-                    {customer && <CardAction><Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button></CardAction>}
-                  </CardHeader>
-                  <CardContent>
+              <Card className="gap-0 py-0">
+                <CardContent className="grid p-0 md:grid-cols-2 md:divide-x max-md:divide-y">
+                  <section className="space-y-3 p-4 md:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h2 className="flex items-center gap-2 font-semibold">Khách <CustomerKindBadge kind={kind} /></h2>
+                      {customer && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+                    </div>
                     <Dl rows={[
                       ["Tên", r.customerName],
-                      ["Phone", r.phone ?? b?.phone ?? "—"],
-                      ["Email", r.email ?? b?.email ?? "—"],
+                      ["Phone", <Contact key="p" kind="phone" value={r.phone ?? b?.phone} />],
+                      ["Email", <Contact key="e" kind="email" value={r.email ?? b?.email} />],
                       ["Quốc tịch", b?.nationality ?? r.nationality ?? "—"],
                       ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
                     ]} />
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader><CardTitle>Chuyến đi</CardTitle></CardHeader>
-                  <CardContent>
+                  </section>
+                  <section className="space-y-3 p-4 md:p-5">
+                    <h2 className="font-semibold">Chuyến đi</h2>
                     <Dl rows={b ? [
-                      ["Ngày đến → đi", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} (${diffDays(b.startDate, b.endDate) + 1} ngày)`],
+                      ["Ngày", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} · ${diffDays(b.startDate, b.endDate) + 1} ngày`],
                       ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
                       ["Sales", <>{users.get(b.salesId)?.name}{b.supportSalesId && <> + {users.get(b.supportSalesId)?.name}</>}</>],
                       ["Ngày chốt", fmtDate(b.closedAt)],
                       ["Hành trình", b.note ?? r.customerNotes ?? "—"],
                     ] : [
                       ["Ngày đi", r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"],
-                      ["Số khách · ngày", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
+                      ["Số khách", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
                       ["Sales", users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
-                      ["Nguồn · nhận", `${r.source ?? "—"} · ${fmtDate(r.receivedAt)}`],
+                      ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
-                    {r.leadNotes && <p className="mt-3 border-t pt-3 text-sm"><span className="text-muted-foreground">Notes lead: </span>{r.leadNotes}</p>}
-                    {r.lostReason && <p className="mt-3 text-sm text-rose-600">Lý do không chốt: {r.lostReason}</p>}
-                  </CardContent>
-                </Card>
-              </div>
+                  </section>
+                  {(r.leadNotes || r.lostReason) && (
+                    <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
+                      {r.leadNotes && <p><span className="text-muted-foreground">Notes lead: </span>{r.leadNotes}</p>}
+                      {r.lostReason && <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
 
               {b && view && (
-                <div className="grid gap-4 md:grid-cols-3">
-                  <Mini label="Giá bán" value={money(view.finance.price)} hint={`Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}`} />
-                  <Mini label="Đã thu / còn phải thu" value={`${money(view.finance.paid)}`} hint={<span className={cn(view.finance.receivable > 0 && "text-amber-700")}>còn {money(view.finance.receivable)}</span>} />
-                  {showProfit ? (
-                    <Mini
-                      label={`Lợi nhuận · HH tháng ${fmtMonth(view.commission.month)}`}
-                      value={<>{money(view.finance.profit)} <span className="text-sm font-normal text-muted-foreground">({pct(view.finance.marginPct)})</span></>}
-                      hint={<>HH {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "Đã chốt" : "Tạm tính"}</>}
-                    />
-                  ) : (
-                    <Mini label="Chi phí (phiếu điều tour)" value={money(view.finance.cost)} />
-                  )}
-                </div>
+                <Card className="py-0">
+                  <CardContent className="grid grid-cols-3 divide-x p-0">
+                    <Stat label="Giá bán" value={money(view.finance.price)} hint={`Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}`} />
+                    <Stat label="Đã thu" value={money(view.finance.paid)} hint={<span className={cn(view.finance.receivable > 0 && "text-amber-700")}>còn {money(view.finance.receivable)}</span>} />
+                    {showProfit ? (
+                      <Stat
+                        label="Lợi nhuận"
+                        value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
+                        hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
+                      />
+                    ) : (
+                      <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
+                    )}
+                  </CardContent>
+                </Card>
               )}
-
             </TabsContent>
 
             <TabsContent value="follow-up" className="space-y-4">
@@ -508,7 +511,7 @@ export async function TripView({ id, section }: { id: string; section: TripViewS
             </CardHeader>
             <CardContent className="space-y-3">
               <NoteComposer target={b ? { bookingId: b.id } : { requestId: r.id }} mentionables={mentionables} />
-              <ActivityFilter counts={counts}>
+              <ActivityFilter counts={counts} total={evs.length}>
                 <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
                   {evs.map((e, i) => (
                     <Event key={i} e={e} users={users} />
@@ -591,12 +594,26 @@ function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
   );
 }
 
-function Mini({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
+function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <Card className="gap-1 py-4">
-      <CardHeader className="px-4"><CardDescription>{label}</CardDescription><CardTitle className="text-xl tabular-nums">{value}</CardTitle></CardHeader>
-      {hint && <CardContent className="px-4 text-xs text-muted-foreground">{hint}</CardContent>}
-    </Card>
+    <div className="min-w-0 space-y-0.5 px-3 py-3 sm:px-5 sm:py-4">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-base font-semibold tabular-nums sm:text-xl">{value}</div>
+      {hint && <div className="text-[11px] text-muted-foreground sm:text-xs">{hint}</div>}
+    </div>
+  );
+}
+
+/** Phone / email bấm được: gọi, WhatsApp, gửi email */
+function Contact({ kind, value }: { kind: "phone" | "email"; value?: string | null }) {
+  if (!value) return <>—</>;
+  if (kind === "email") return <a href={`mailto:${value}`} className="break-all hover:underline">{value}</a>;
+  const digits = value.replace(/[^\d]/g, "");
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2">
+      <a href={`tel:${value.replace(/[^\d+]/g, "")}`} className="hover:underline">{value}</a>
+      {digits.length >= 8 && <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">WhatsApp</a>}
+    </span>
   );
 }
 
