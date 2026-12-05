@@ -1,4 +1,4 @@
-import type { ProductCategory, Region, Unit } from "./catalog";
+import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import type { BlockKind, QuoteBlock } from "./program";
 import { quoteTotals, type QuoteDay, type QuoteLine } from "./quote";
 import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup } from "./quote-auto";
@@ -14,7 +14,8 @@ export interface TourProduct {
   name: string;
   /** 0.5 = nửa ngày */
   durationDays: number;
-  region?: Region;
+  /** Các miền tour đi qua (cột region cũ không dùng nữa) */
+  regions?: Region[];
   introEn?: string;
   coverImageUrl?: string;
   note?: string;
@@ -257,3 +258,18 @@ export function tourPriceGrid(
     };
   });
 }
+
+/** Các miền theo thứ tự chuẩn (REGIONS), bỏ trùng / giá trị lạ */
+export function normRegions(rs: readonly (string | undefined | null)[] | undefined): Region[] {
+  const set = new Set((rs ?? []).filter(Boolean));
+  return REGIONS.filter((r) => set.has(r));
+}
+
+/** Các miền mà dịch vụ danh mục của tour / báo giá đi qua */
+export function regionsOfLines(lines: Pick<TourLine, "productId">[], regionOf: (productId: string) => Region | undefined): Region[] {
+  return normRegions(lines.map((l) => (l.productId ? regionOf(l.productId) : undefined)));
+}
+
+/** "Bắc · Trung · Nam" */
+export const regionsLabel = (rs: readonly Region[] | undefined, short = true) =>
+  (rs ?? []).map((r) => (short ? REGION_LABEL[r].replace(/^Miền /, "") : REGION_LABEL[r])).join(" · ");

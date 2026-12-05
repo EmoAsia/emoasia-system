@@ -479,13 +479,14 @@ Ghi chú O1:
 - Migration 0011.
 
 Ghi chú D21 (tour mẫu — 12/2026):
-- Bảng `tour_product` (mã tuỳ chọn, tên, `duration_days` — 0.5 = nửa ngày, miền, giới thiệu, ảnh bìa, ghi chú nội bộ, đang dùng), `tour_product_day`, `tour_product_line` (`quantity` / `times` NULL = tự tính theo `quote-auto.ts` lúc tạo báo giá), `tour_product_block` (migration 0115). Domain: `src/lib/domain/tour.ts`; đọc: `src/lib/data/tours.ts` (tách khỏi `db()`).
+- Bảng `tour_product` (mã tuỳ chọn, tên, `duration_days` — 0.5 = nửa ngày, **nhiều miền** `regions TEXT[]` (migration 0117; cột `region` cũ bỏ không dùng), giới thiệu, ảnh bìa, ghi chú nội bộ, đang dùng), `tour_product_day`, `tour_product_line` (`quantity` / `times` NULL = tự tính theo `quote-auto.ts` lúc tạo báo giá), `tour_product_block` (migration 0115). Domain: `src/lib/domain/tour.ts`; đọc: `src/lib/data/tours.ts` (tách khỏi `db()`).
 - Trang sửa tour dùng lại màn soạn báo giá (chế độ tour mẫu): Theo ngày / Bảng tick, nội dung chương trình; "Giá tham khảo" xem thử với số khách + ngày đến (không lưu). Lưu: số lượng đang đúng số tự tính → NULL. Ngưng dùng thay vì xoá. "Chép tour" để làm biến thể. Tour mới tạo chép sẵn các đoạn mặc định của thư viện nội dung (như báo giá mới).
 - Soạn báo giá đầu tiên của request có tour: số ngày = số ngày tour, chép ngày / nội dung (thay khối mặc định của thư viện) / dịch vụ; giá vốn theo ngày đến + số khách của request, xe "N chỗ" đổi loại theo số khách. Bản RV sau vẫn chép từ RV trước. Giá tay: chép ngày + nội dung, không chép dịch vụ.
 - "Chèn tour ngày" (trong từng ngày): tiêu đề / tuyến / nơi nghỉ điền nếu đang trống, bữa gộp, mô tả nối thêm, dịch vụ ngày 1 + dịch vụ chung của tour thêm vào ngày đó.
 - "Lưu thành tour mẫu" trên báo giá (từ danh mục): tạo tour mới từ lịch trình, nội dung, dịch vụ rồi mở trang sửa tour.
 - **Cách tính số lượng từng dòng** (báo giá và tour): *Tự tính* (theo nhóm / đơn vị, `quote-auto.ts`), *Cố định* (sửa tay), hoặc **1 đơn vị / N khách** (`per_pax`, migration 0116: số lượng = ceil(khách / N), vd. thuyền Tràng An 3 khách / thuyền) — đổi số khách thì tự tính lại.
 - **Giá từ** trên trang tour: giá / khách cho đoàn 2 / 4 / 6 / 10 khách (phòng đôi, % LN land tối thiểu theo cỡ đoàn, ngày đến xem thử), tính trực tiếp từ danh mục, không lưu; danh sách `/tours` hiện "USD (10 khách) – (2 khách)" theo ngày đến = hôm nay + 30, dấu * khi còn dịch vụ chưa có giá.
+- **Miền**: chọn nhiều (nút bật / tắt) + gợi ý "Theo dịch vụ" (các miền mà dịch vụ danh mục đi qua); "Lưu thành tour mẫu" lấy tất cả các miền của dịch vụ; `/tours` lọc theo miền (`?mien=NORTH,CENTRAL`, tour có ít nhất 1 miền đã chọn).
 - **Phụ thu phòng đơn** = Σ giá phòng ÷ 2 × số đêm của các dòng khách sạn (phòng/đêm), cộng % LN land, làm tròn lên 10.000đ (`singleSupplementSell`). Báo giá soạn từ tour điền sẵn; ô phụ thu trong báo giá có gợi ý "Theo khách sạn" + nút Dùng.
 
 Ghi chú D2c (bảng tick — 12/2026):
