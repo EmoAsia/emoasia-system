@@ -193,3 +193,44 @@ export function serviceRequestLock(s: Pick<OpsService, "id" | "status" | "reques
   if (payments.some((p) => p.opsServiceId === s.id)) return "Đã trả tiền NCC cho dịch vụ này — nhắn điều hành để đổi";
   return undefined;
 }
+
+/**
+ * Số lượng của 1 yêu cầu dịch vụ (sales ghi) — để điều hành không phải tự tính:
+ * khách sạn = số phòng × số đêm (check-in → check-out, thiếu check-out tính 1 đêm); loại khác = số nhập (số khách / xe / ngày).
+ */
+export const REQUEST_UNIT: Record<(typeof SERVICE_REQUEST_CATEGORIES)[number], { label: string; perPax: boolean }> = {
+  HOTEL: { label: "Số phòng", perPax: false },
+  TRANSPORT: { label: "Số xe", perPax: false },
+  GUIDE: { label: "Số ngày", perPax: false },
+  JOIN_TOUR: { label: "Số khách", perPax: true },
+  FLIGHT: { label: "Số khách", perPax: true },
+  TICKET: { label: "Số khách", perPax: true },
+  OTHER: { label: "Số lượng", perPax: false },
+};
+
+export function hotelNights(checkIn?: string, checkOut?: string): number {
+  if (!checkIn || !checkOut || checkOut <= checkIn) return 1;
+  return Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / 86_400_000);
+}
+
+/** Số lượng lưu vào dòng dịch vụ từ số sales nhập */
+export function requestQuantity(category: string, units: number, checkIn?: string, checkOut?: string): number {
+  const n = Math.max(1, Math.round(units) || 1);
+  return category === "HOTEL" ? n * hotelNights(checkIn, checkOut) : n;
+}
+
+/** Ngược lại: số hiện trong form khi sửa yêu cầu (khách sạn: số phòng = số lượng / số đêm) */
+export function requestUnits(category: string, quantity: number, checkIn?: string, checkOut?: string): number {
+  const q = Math.max(1, Math.round(quantity) || 1);
+  return category === "HOTEL" ? Math.max(1, Math.round(q / hotelNights(checkIn, checkOut))) : q;
+}
+
+/** Hiển thị số lượng của yêu cầu: "2 phòng × 3 đêm", "4 khách"… */
+export function requestQuantityText(category: string, quantity: number, checkIn?: string, checkOut?: string): string {
+  if (category === "HOTEL") {
+    const nights = hotelNights(checkIn, checkOut);
+    return `${requestUnits(category, quantity, checkIn, checkOut)} phòng × ${nights} đêm`;
+  }
+  const unit = { TRANSPORT: "xe", GUIDE: "ngày", JOIN_TOUR: "khách", FLIGHT: "khách", TICKET: "khách" }[category];
+  return unit ? `${quantity} ${unit}` : `SL ${quantity}`;
+}
