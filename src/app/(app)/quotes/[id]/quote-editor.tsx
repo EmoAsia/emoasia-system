@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
+  AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, Map as MapIcon, MapPinned, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
+import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
+import { durationLabel, insertDayTour, tourLinesFromQuote, type TourDay, type TourLine, type TourProduct } from "@/lib/domain/tour";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -44,6 +46,11 @@ type Header = Pick<
   "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
+export interface DayTourData {
+  tour: TourProduct;
+  days: TourDay[];
+  lines: TourLine[];
+}
 
 const weekday = new Intl.DateTimeFormat("vi-VN", { weekday: "short", timeZone: "UTC" });
 const dayLabel = (iso?: string) => (iso ? `${weekday.format(new Date(`${iso}T00:00:00Z`))}, ${fmtDate(iso)}` : "Chưa có ngày");
@@ -52,7 +59,7 @@ let seq = 0;
 const newKey = () => `n${++seq}`;
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref, acceptSlot,
+  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -68,6 +75,12 @@ export function QuoteEditor({
   tripHref: string;
   /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
   acceptSlot?: React.ReactNode;
+  /** Sửa tour / chương trình mẫu bằng chính màn soạn này (quote là bản xem thử dựng từ tour) */
+  tourMode?: { tour: TourProduct };
+  /** Tour ½ ngày / 1 ngày để chèn vào 1 ngày */
+  dayTours?: DayTourData[];
+  /** Hiện nút "Lưu thành tour mẫu" */
+  canSaveAsTour?: boolean;
 }) {
   const router = useRouter();
   const [h, setH] = useState<Header>({
@@ -271,19 +284,51 @@ export function QuoteEditor({
     [updatedAt, h, days, lines, blocks, priceLines, tiers, tierCalc, manual],
   );
 
+  // --- Chế độ tour mẫu ---
+  const [tm, setTm] = useState(() => ({
+    code: tourMode?.tour.code ?? "", region: tourMode?.tour.region ?? "", active: tourMode?.tour.active ?? true, half: (tourMode?.tour.durationDays ?? 1) < 1,
+  }));
+  const setTour = (patch: Partial<typeof tm>) => {
+    setTm((x) => ({ ...x, ...patch }));
+    setDirty(true);
+  };
+  const tourPayload = () => {
+    const p = payload();
+    return {
+      updatedAt, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
+      region: (tm.region || null) as Region | null, introEn: p.introEn, coverImageUrl: p.coverImageUrl, note: h.note ?? "", active: tm.active,
+      days: p.days, blocks: p.blocks,
+      lines: tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
+    };
+  };
+  /** Chèn tour ½ ngày / 1 ngày vào 1 ngày */
+  const insertTour = (dayNo: number, t: DayTourData) => {
+    const day = days.find((x) => x.dayNo === dayNo);
+    if (!day) return;
+    const r = insertDayTour(day, t.tour, t.days, t.lines, days.length, {
+      pax, rooms: Math.max(1, h.rooms),
+      priceOf: (pid, _u, dn) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn) : undefined; },
+      groupOf,
+    });
+    edit<QuoteDay[]>((ds) => ds.map((x) => (x.dayNo === dayNo ? r.day : x)), setDays);
+    edit<Line[]>((ls) => [...ls, ...r.lines.map((l, i) => ({ ...l, key: newKey(), sort: ls.length + i }))], setLines);
+    toast.success(`Đã chèn “${t.tour.name}” vào ngày ${dayNo}${r.lines.length ? ` · ${r.lines.length} dịch vụ` : ""}`);
+  };
+
   const save = useCallback(
     async (silent = false) => {
-      const r = await saveQuote(quote.id, payload());
+      const r = tourMode ? await saveTour(tourMode.tour.id, tourPayload()) : await saveQuote(quote.id, payload());
       if (r.error) {
         toast.error(r.error);
         return false;
       }
       if (r.updatedAt) setUpdatedAt(r.updatedAt);
       setDirty(false);
-      if (!silent) toast.success("Đã lưu báo giá");
+      if (!silent) toast.success(tourMode ? "Đã lưu tour" : "Đã lưu báo giá");
       return true;
     },
-    [quote.id, payload],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [quote.id, payload, tourMode, tm, ctx],
   );
 
   // Ctrl+S để lưu; cảnh báo khi rời trang chưa lưu
@@ -314,6 +359,29 @@ export function QuoteEditor({
   return (
     <div className="space-y-4">
       {/* Thanh công cụ */}
+      {tourMode ? (
+        <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
+          <span className="rounded-md bg-primary px-2 py-0.5 text-sm font-semibold text-primary-foreground">Tour mẫu</span>
+          {!tm.active && <ToneBadge t="gray">Ngưng dùng</ToneBadge>}
+          {!editable && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Chỉ xem</span>}
+          {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{dirty ? "● Chưa lưu (Ctrl+S)" : "Đã lưu"}</span>}
+          <div className="ml-auto flex flex-wrap gap-2">
+            {editable && (
+              <>
+                <Button variant="outline" size="sm" onClick={refreshPrices} disabled={pending} title="Lấy lại giá vốn theo ngày và số khách xem thử">
+                  <RefreshCw /> Cập nhật giá danh mục
+                </Button>
+                <Button size="sm" variant={dirty ? "default" : "outline"} disabled={pending || !dirty} onClick={() => run(() => save())}>
+                  <Save /> Lưu
+                </Button>
+                <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { if (dirty && !(await save(true))) return; const r = await duplicateTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}>
+                  <Copy /> Chép tour
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
       <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
         <span className="rounded-md bg-primary px-2 py-0.5 font-mono text-sm font-semibold text-primary-foreground">RV{quote.revision}</span>
         <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[quote.status]}</ToneBadge>
@@ -357,6 +425,25 @@ export function QuoteEditor({
             <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem chương trình</a>
           </Button>
           {canRevise && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} />}
+          {canSaveAsTour && !manual && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              title="Lưu lịch trình, nội dung và dịch vụ của bản này thành tour / chương trình mẫu để dùng lại"
+              onClick={() =>
+                run(async () => {
+                  const name = prompt("Tên tour mẫu:", h.title ?? "");
+                  if (name === null) return;
+                  if (dirty && editable && !(await save(true))) return;
+                  const r = await saveQuoteAsTour(quote.id, name);
+                  if (r?.error) toast.error(r.error);
+                })
+              }
+            >
+              <MapIcon /> Lưu thành tour mẫu
+            </Button>
+          )}
           {canRevise && (
             <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { const r = await createQuote(quote.requestId, quote.id); if (r?.error) toast.error(r.error); })}>
               <CopyPlus /> Tạo RV mới từ bản này
@@ -374,6 +461,7 @@ export function QuoteEditor({
           )}
         </div>
       </div>
+      )}
 
       {quote.customerConfirmedAt && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-100">
@@ -385,6 +473,25 @@ export function QuoteEditor({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
           {/* Thông tin chung */}
+          {tourMode ? (
+            <TourHeaderCard
+              h={h}
+              setHeader={setHeader}
+              tm={tm}
+              setTour={setTour}
+              days={days.length}
+              onDays={(n) => {
+                const r = resizeDays(days, lines, n);
+                if (r.days.length === days.length) return true;
+                if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
+                setDays(r.days);
+                setLines(r.lines as Line[]);
+                setDirty(true);
+                return true;
+              }}
+              editable={editable}
+            />
+          ) : (
           <Card className="gap-4">
             <CardHeader>
               <CardTitle>Thông tin báo giá</CardTitle>
@@ -463,6 +570,7 @@ export function QuoteEditor({
               <Fld label="Ghi chú nội bộ" className="sm:col-span-2"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} /></Fld>
             </CardContent>
           </Card>
+          )}
 
           {manual && (
             <PriceLinesCard
@@ -569,6 +677,7 @@ export function QuoteEditor({
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
                         <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} onPick={(p) => addProduct(p, d.dayNo)} />
+                        {dayTours && dayTours.length > 0 && <DayTourPicker tours={dayTours} onPick={(t) => insertTour(d.dayNo, t)} />}
                         <Button variant="ghost" size="sm" onClick={() => addManual(d.dayNo)}><Plus /> Dòng tự nhập</Button>
                       </div>
                     )}
@@ -599,7 +708,7 @@ export function QuoteEditor({
             </Button>
           )}
 
-          {!manual && (<PaxTiersCard
+          {!manual && !tourMode && (<PaxTiersCard
             tiers={tiers}
             mainPax={pax}
             main={main}
@@ -614,6 +723,7 @@ export function QuoteEditor({
           />)}
 
           <ProgramCard
+            isTour={!!tourMode}
             h={h}
             setHeader={setHeader}
             blocks={blocks}
@@ -630,8 +740,8 @@ export function QuoteEditor({
           ) : (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Giá báo khách</CardTitle>
-              <CardDescription>{pax} khách · {days.length} ngày</CardDescription>
+              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}</CardTitle>
+              <CardDescription>{tourMode ? `Xem thử với ${pax} khách, ngày đến ${h.startDate ? fmtDate(h.startDate) : "—"} · ${days.length} ngày` : `${pax} khách · ${days.length} ngày`}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
               <div className="rounded-lg bg-primary/5 p-3">
@@ -670,7 +780,7 @@ export function QuoteEditor({
             </CardContent>
           </Card>
           )}
-          <Link href={tripHref} className="block text-sm text-muted-foreground hover:underline">← Về chuyến đi</Link>
+          <Link href={tripHref} className="block text-sm text-muted-foreground hover:underline">{tourMode ? "← Danh sách tour mẫu" : "← Về chuyến đi"}</Link>
         </aside>
       </div>
     </div>
@@ -1162,8 +1272,9 @@ function ProductPicker({
 // ---------------- Chương trình gửi khách ----------------
 
 function ProgramCard({
-  h, setHeader, blocks, setBlocks, library, editable,
+  h, setHeader, blocks, setBlocks, library, editable, isTour,
 }: {
+  isTour?: boolean;
   h: Header;
   setHeader: (p: Partial<Header>) => void;
   blocks: Block[];
@@ -1175,7 +1286,11 @@ function ProgramCard({
     <Card className="gap-4">
       <CardHeader>
         <CardTitle>Chương trình gửi khách</CardTitle>
-        <CardDescription>Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies. Lấy từ thư viện rồi sửa riêng cho khách này được.</CardDescription>
+        <CardDescription>
+          {isTour
+            ? "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies của tour — báo giá soạn từ tour sẽ chép sẵn, sales sửa riêng cho từng khách."
+            : "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies. Lấy từ thư viện rồi sửa riêng cho khách này được."}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1185,13 +1300,17 @@ function ProgramCard({
           <Fld label="Ảnh bìa (link https://)">
             <Input value={h.coverImageUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ coverImageUrl: e.target.value })} placeholder="https://…" />
           </Fld>
-          <Fld label="Báo giá có hiệu lực đến" hint="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
-            <Input type="date" value={h.validUntil ?? ""} disabled={!editable} onChange={(e) => setHeader({ validUntil: e.target.value || undefined })} />
-          </Fld>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" className="size-4" checked={h.showPrice ?? true} disabled={!editable} onChange={(e) => setHeader({ showPrice: e.target.checked })} />
-            Hiện giá trên chương trình
-          </label>
+          {!isTour && (
+            <>
+              <Fld label="Báo giá có hiệu lực đến" hint="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
+                <Input type="date" value={h.validUntil ?? ""} disabled={!editable} onChange={(e) => setHeader({ validUntil: e.target.value || undefined })} />
+              </Fld>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4" checked={h.showPrice ?? true} disabled={!editable} onChange={(e) => setHeader({ showPrice: e.target.checked })} />
+                Hiện giá trên chương trình
+              </label>
+            </>
+          )}
         </div>
         {BLOCK_KINDS.map((k) => {
           const list = blocks.filter((b) => b.kind === k);
@@ -1602,5 +1721,103 @@ function TickLineRow({
         )}
       </td>
     </tr>
+  );
+}
+
+// ---------------- Tour mẫu ----------------
+
+function TourHeaderCard({
+  h, setHeader, tm, setTour, days, onDays, editable,
+}: {
+  h: Header;
+  setHeader: (p: Partial<Header>) => void;
+  tm: { code: string; region: string; active: boolean; half: boolean };
+  setTour: (p: Partial<{ code: string; region: string; active: boolean; half: boolean }>) => void;
+  days: number;
+  onDays: (n: number) => boolean;
+  editable: boolean;
+}) {
+  return (
+    <Card className="gap-4">
+      <CardHeader>
+        <CardTitle>Thông tin tour</CardTitle>
+        <CardDescription>
+          Tour / chương trình mẫu: request chọn ở ô Ref package, báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Số lượng dịch vụ tự tính lại theo số khách của request; tour ½ ngày / 1 ngày chèn được vào 1 ngày của báo giá.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3 sm:grid-cols-4">
+        <Fld label="Tên tour" className="sm:col-span-3">
+          <Input value={h.title ?? ""} disabled={!editable} onChange={(e) => setHeader({ title: e.target.value })} placeholder="Best of the North Vietnam in 5 days" />
+        </Fld>
+        <Fld label="Mã (tuỳ chọn)">
+          <Input value={tm.code} disabled={!editable} onChange={(e) => setTour({ code: e.target.value })} placeholder="NORTH-5D" />
+        </Fld>
+        <Fld label="Số ngày" hint={days === 1 ? (tm.half ? "½ ngày — chèn được vào 1 ngày của báo giá" : "1 ngày — chèn được vào 1 ngày của báo giá") : `${days}N${days - 1}Đ`}>
+          <DaysInput value={days} disabled={!editable} onCommit={onDays} />
+        </Fld>
+        {days === 1 && (
+          <label className="flex items-center gap-2 self-center text-sm">
+            <input type="checkbox" className="size-4" checked={tm.half} disabled={!editable} onChange={(e) => setTour({ half: e.target.checked })} />
+            Nửa ngày
+          </label>
+        )}
+        <Fld label="Miền">
+          <select value={tm.region} disabled={!editable} onChange={(e) => setTour({ region: e.target.value })} className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
+            <option value="">—</option>
+            {REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
+          </select>
+        </Fld>
+        <label className="flex items-center gap-2 self-center text-sm">
+          <input type="checkbox" className="size-4" checked={tm.active} disabled={!editable} onChange={(e) => setTour({ active: e.target.checked })} />
+          Đang dùng (hiện ở ô Ref package)
+        </label>
+        <div className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:col-span-4 sm:grid-cols-4">
+          <p className="text-xs text-muted-foreground sm:col-span-4">Xem thử giá (không lưu vào tour): số lượng và giá vốn tính theo ngày đến + số khách dưới đây.</p>
+          <Fld label="Ngày đến (xem thử)"><Input type="date" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} /></Fld>
+          <Fld label="Số khách (xem thử)"><NumInput value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v), rooms: Math.max(1, Math.ceil(Math.max(1, v) / 2)) })} /></Fld>
+          <Fld label="Số phòng (xem thử)"><NumInput value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: v })} /></Fld>
+        </div>
+        <Fld label="Ghi chú nội bộ" className="sm:col-span-4"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} placeholder="Mùa đẹp, lưu ý khi bán…" /></Fld>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Chèn tour ½ ngày / 1 ngày vào 1 ngày của lịch trình */
+function DayTourPicker({ tours, onPick }: { tours: DayTourData[]; onPick: (t: DayTourData) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" title="Chèn lịch trình + dịch vụ của tour ½ ngày / 1 ngày vào ngày này"><MapPinned /> Chèn tour ngày</Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[24rem] p-0" align="start">
+        <Command filter={(value, search) => (fold(search).split(/\s+/).filter(Boolean).every((t) => fold(value).includes(t)) ? 1 : 0)}>
+          <CommandInput placeholder="Tìm tour ngày (gõ không dấu được)" />
+          <CommandList className="max-h-80">
+            <CommandEmpty>Chưa có tour ½ ngày / 1 ngày. Tạo ở Tour mẫu.</CommandEmpty>
+            <CommandGroup>
+              {tours.map((t) => (
+                <CommandItem
+                  key={t.tour.id}
+                  value={`${t.tour.id} ${t.tour.name} ${t.tour.code ?? ""} ${t.tour.region ? REGION_LABEL[t.tour.region] : ""}`}
+                  onSelect={() => {
+                    onPick(t);
+                    setOpen(false);
+                  }}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{t.tour.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {durationLabel(t.tour.durationDays)}{t.tour.region ? ` · ${REGION_LABEL[t.tour.region]}` : ""}{t.lines.length ? ` · ${t.lines.length} dịch vụ` : ""}
+                    </div>
+                  </div>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }

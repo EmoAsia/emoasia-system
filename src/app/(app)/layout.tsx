@@ -10,8 +10,8 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { canManageChatLeads } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, isAdmin } from "@/lib/rbac";
-import { settlementEnabled } from "@/lib/features";
+import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, isAdmin } from "@/lib/rbac";
+import { quotesEnabled, settlementEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 
@@ -36,6 +36,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   const bookingsInOps = !canViewRequests(user) && can(user, "ops.view");
   if (can(user, "booking.view") && !bookingsInOps) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
   if (canViewRequests(user) && user.role !== "MARKETING") sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
+  if (canViewTours(user) && quotesEnabled((await db()).settings)) sales.items.push({ href: "/tours", label: "Tour mẫu", icon: "map" });
 
   const ops: NavGroup = { label: "Điều hành", items: [] };
   if (can(user, "ops.view") && user.role !== "SALES") {

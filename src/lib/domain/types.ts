@@ -54,6 +54,8 @@ export interface Lead {
   phone?: string;
   nationality?: string;
   refPackage?: string;
+  /** Tour / chương trình mẫu khách quan tâm (ô Ref package) */
+  tourProductId?: string;
   /** Ngày đi khách ghi tự do: "dec", "April 19 to 25" */
   travelDateText?: string;
   travelStart?: ISODate;

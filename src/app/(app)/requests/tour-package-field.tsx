@@ -1,0 +1,70 @@
+"use client";
+
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { durationCode, durationLabel, tourDayCount } from "@/lib/domain/tour";
+
+export interface TourOption {
+  id: string;
+  name: string;
+  code?: string;
+  durationDays: number;
+  active: boolean;
+}
+
+/**
+ * Ô "Ref package": chọn tour / chương trình mẫu (soạn báo giá sẽ chép lịch trình từ tour này),
+ * kèm ô chữ tự do như cũ (dữ liệu cũ kiểu "5D4N"). Chọn tour khi ô chữ trống → điền mã số ngày.
+ * Tour cùng số ngày với request lên đầu.
+ */
+export function TourPackageField({
+  tours, defaultTourId, defaultRef, days, error,
+}: {
+  tours: TourOption[];
+  defaultTourId?: string;
+  defaultRef?: string;
+  /** Số ngày của request (để gợi ý tour cùng số ngày) */
+  days?: number;
+  error?: string;
+}) {
+  const [tourId, setTourId] = useState(defaultTourId ?? "");
+  const [ref, setRef] = useState(defaultRef ?? "");
+  const usable = tours.filter((t) => t.active || t.id === defaultTourId);
+  const match = days ? usable.filter((t) => tourDayCount(t.durationDays) === days) : [];
+  const rest = usable.filter((t) => !match.includes(t));
+  const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.active ? "" : " — ngưng dùng"}`;
+  return (
+    <div className="grid gap-1.5 sm:col-span-2">
+      <label htmlFor="tourProductId" className="text-sm font-medium">Ref package — tour / chương trình mẫu</label>
+      <div className="grid gap-2 sm:grid-cols-[1fr_9rem]">
+        <select
+          id="tourProductId"
+          name="tourProductId"
+          value={tourId}
+          onChange={(e) => {
+            const id = e.target.value;
+            setTourId(id);
+            const t = tours.find((x) => x.id === id);
+            if (t && !ref.trim()) setRef(durationCode(t.durationDays));
+          }}
+          className="h-9 rounded-md border bg-transparent px-2 text-sm"
+        >
+          <option value="">— Chưa chọn tour —</option>
+          {match.length > 0 && (
+            <optgroup label={`Cùng số ngày (${days} ngày)`}>
+              {match.map((t) => <option key={t.id} value={t.id}>{label(t)}</option>)}
+            </optgroup>
+          )}
+          {rest.length > 0 && (
+            <optgroup label={match.length ? "Tour khác" : "Tour / chương trình mẫu"}>
+              {rest.map((t) => <option key={t.id} value={t.id}>{label(t)}</option>)}
+            </optgroup>
+          )}
+        </select>
+        <Input id="refPackage" name="refPackage" aria-label="Ref package (chữ tự do)" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="5D4N" />
+      </div>
+      <span className="text-xs text-muted-foreground">Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour.</span>
+      {error && <span className="text-xs text-destructive">{error}</span>}
+    </div>
+  );
+}

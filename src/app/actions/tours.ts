@@ -1,0 +1,187 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { audit, db } from "@/lib/data/repo";
+import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
+import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { toursData } from "@/lib/data/tours";
+import { PRODUCT_CATEGORIES, REGIONS, UNITS, type Region } from "@/lib/domain/catalog";
+import { BLOCK_KINDS } from "@/lib/domain/program";
+import { autoCtx } from "@/lib/domain/quote-auto";
+import { tourLinesFromQuote } from "@/lib/domain/tour";
+import { canEditQuotes, canManageTours } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+const touch = () => revalidatePath("/", "layout");
+const httpUrl = z.string().trim().max(1000).refine((v) => v === "" || /^https:\/\//i.test(v), "Link ảnh phải bắt đầu bằng https://");
+
+const LineSchema = z.object({
+  dayNo: z.number().int().min(1).max(60).nullable().optional(),
+  sort: z.number().int().min(0).max(10_000),
+  productId: z.string().uuid().nullable().optional(),
+  category: z.enum(PRODUCT_CATEGORIES),
+  name: z.string().trim().min(1, "Dịch vụ chưa có tên").max(300),
+  unit: z.enum(UNITS),
+  unitCost: z.number().min(0).max(1e12),
+  quantity: z.number().min(0).max(100_000).nullable().optional(),
+  times: z.number().min(0).max(1_000).nullable().optional(),
+  note: z.string().max(1000).optional(),
+});
+const DaySchema = z.object({
+  dayNo: z.number().int().min(1).max(60),
+  title: z.string().max(300).optional(),
+  meals: z.string().max(50).optional(),
+  overnight: z.string().max(300).optional(),
+  descriptionEn: z.string().max(10_000).optional(),
+  route: z.string().max(300).optional(),
+  imageUrl: z.string().max(1000).optional(),
+});
+const BlockSchema = z.object({
+  kind: z.enum(BLOCK_KINDS),
+  title: z.string().trim().min(1).max(200),
+  bodyEn: z.string().trim().min(1).max(10_000),
+  sort: z.number().int().min(0).max(10_000),
+});
+const SaveSchema = z.object({
+  updatedAt: z.string(),
+  code: z.string().trim().max(50).optional(),
+  name: z.string().trim().min(1, "Nhập tên tour").max(300),
+  durationDays: z.number().min(0.5).max(60).refine((v) => Number.isInteger(v * 2), "Số ngày là số nguyên hoặc ½"),
+  region: z.enum(REGIONS).nullable().optional(),
+  introEn: z.string().max(5000).optional(),
+  coverImageUrl: httpUrl.optional(),
+  note: z.string().max(5000).optional(),
+  active: z.boolean(),
+  days: z.array(DaySchema).min(1).max(60),
+  lines: z.array(LineSchema).max(500),
+  blocks: z.array(BlockSchema).max(100),
+});
+export type SaveTourInput = z.input<typeof SaveSchema>;
+
+async function guard() {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const user = await requireUser();
+  if (!canManageTours(user)) return { error: "Bạn không có quyền sửa tour / chương trình mẫu" };
+  return { user };
+}
+
+/** Tạo tour trống rồi mở trang sửa */
+export async function createTour() {
+  const g = await guard();
+  if ("error" in g) return g;
+  const s = await sql();
+  const id = await s.tx(async (q) => {
+    const nid = await insertRow(q, "tour_product", { name: "Tour mới", durationDays: 1, active: true, createdById: g.user.id });
+    await insertRow(q, "tour_product_day", { tourProductId: nid, dayNo: 1 });
+    return nid;
+  });
+  await audit(g.user.id, "tour_product", id, "create", {});
+  touch();
+  redirect(`/tours/${id}`);
+}
+
+/** Lưu toàn bộ tour. Chặn lưu đè khi người khác vừa lưu. */
+export async function saveTour(id: string, input: SaveTourInput): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
+  const g = await guard();
+  if ("error" in g) return g;
+  const p = SaveSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
+  const t = (await toursData()).tours.find((x) => x.id === id);
+  if (!t) return { error: "Không tìm thấy tour" };
+  if (p.data.updatedAt !== t.updatedAt) return { error: "Tour vừa được người khác lưu. Tải lại trang để xem bản mới nhất." };
+  const v = p.data;
+  const code = v.code || null;
+  if (code && (await toursData()).tours.some((x) => x.id !== id && x.code?.toLowerCase() === code.toLowerCase())) return { error: `Mã "${code}" đã dùng cho tour khác` };
+  const dayNos = new Set(v.days.map((x) => x.dayNo));
+  if (dayNos.size !== v.days.length) return { error: "Trùng số ngày" };
+  const d = await db();
+  const productIds = new Set(d.products.map((x) => x.id));
+  const s = await sql();
+  const now = new Date().toISOString();
+  await s.tx(async (q) => {
+    await updateRow(q, "tour_product", id, {
+      code, name: v.name, durationDays: v.durationDays, region: v.region ?? null, introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null,
+      note: v.note || null, active: v.active, updatedAt: now,
+    });
+    await q("DELETE FROM app.tour_product_day WHERE tour_product_id = $1", [id]);
+    await q("DELETE FROM app.tour_product_line WHERE tour_product_id = $1", [id]);
+    await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
+    await insertMany(q, "tour_product_day", v.days.map((x) => ({
+      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, overnight: x.overnight || null, route: x.route || null,
+      descriptionEn: x.descriptionEn || null, imageUrl: x.imageUrl && /^https:\/\//i.test(x.imageUrl) ? x.imageUrl : null,
+    })));
+    await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({
+      ...x, sort: i, tourProductId: id, dayNo: x.dayNo && dayNos.has(x.dayNo) ? x.dayNo : null,
+      productId: x.productId && productIds.has(x.productId) ? x.productId : null, quantity: x.quantity ?? null, times: x.times ?? null, note: x.note || null,
+    })));
+    await insertMany(q, "tour_product_block", v.blocks.map((b, i) => ({ ...b, sort: i, tourProductId: id })));
+  });
+  await audit(g.user.id, "tour_product", id, "update", { name: v.name, active: v.active });
+  touch();
+  const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.tour_product WHERE id = $1`, [id]);
+  return { ok: true, updatedAt: fresh[0]?.u };
+}
+
+/** Chép tour (để làm biến thể) */
+export async function duplicateTour(id: string) {
+  const g = await guard();
+  if ("error" in g) return g;
+  const all = await toursData();
+  const t = all.tours.find((x) => x.id === id);
+  if (!t) return { error: "Không tìm thấy tour" };
+  const s = await sql();
+  const nid = await s.tx(async (q) => {
+    const { id: _i, createdAt: _c, updatedAt: _u, code: _code, createdById: _b, ...rest } = t;
+    const n = await insertRow(q, "tour_product", { ...rest, name: `${t.name} (bản sao)`, createdById: g.user.id });
+    await insertMany(q, "tour_product_day", all.days.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n })));
+    await insertMany(q, "tour_product_line", all.lines.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n, dayNo: x.dayNo ?? null, productId: x.productId ?? null, quantity: x.quantity ?? null, times: x.times ?? null })));
+    await insertMany(q, "tour_product_block", all.blocks.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n })));
+    return n;
+  });
+  await audit(g.user.id, "tour_product", nid, "create", { from: id });
+  touch();
+  redirect(`/tours/${nid}`);
+}
+
+/**
+ * Lưu báo giá thành tour mới: lịch trình, nội dung, dịch vụ (số lượng đúng số tự tính → để tự tính lại khi dùng).
+ * Người soạn được báo giá (và có quyền sửa tour) mới làm được.
+ */
+export async function saveQuoteAsTour(quoteId: string, name: string) {
+  const g = await guard();
+  if ("error" in g) return g;
+  const d = await db();
+  const qt = d.quotes.find((x) => x.id === quoteId);
+  const r = qt ? d.requests.find((x) => x.id === qt.requestId) : undefined;
+  if (!qt || !r) return { error: "Không tìm thấy báo giá" };
+  if (!canEditQuotes(g.user, r)) return { error: "Bạn không có quyền với báo giá này" };
+  const title = name.trim().slice(0, 300) || qt.title || "Tour mới";
+  const days = d.quoteDays.filter((x) => x.quoteId === quoteId);
+  const lines = d.quoteLines.filter((x) => x.quoteId === quoteId);
+  const blocks = d.quoteBlocks.filter((x) => x.quoteId === quoteId);
+  const ctx = autoCtx(qt, days.length, lines);
+  // Miền hay dùng nhất trong các dịch vụ danh mục
+  const count = new Map<Region, number>();
+  for (const l of lines) {
+    const reg = d.products.find((p) => p.id === l.productId)?.region;
+    if (reg) count.set(reg, (count.get(reg) ?? 0) + 1);
+  }
+  const region = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const s = await sql();
+  const nid = await s.tx(async (q) => {
+    const n = await insertRow(q, "tour_product", {
+      name: title, durationDays: Math.max(1, days.length), region: region ?? null, introEn: qt.introEn || null, coverImageUrl: qt.coverImageUrl || null,
+      active: true, createdById: g.user.id,
+    });
+    await insertMany(q, "tour_product_day", days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
+    await insertMany(q, "tour_product_line", tourLinesFromQuote(lines, ctx).map((x) => ({ ...x, tourProductId: n, note: x.note || null })));
+    await insertMany(q, "tour_product_block", blocks.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
+    return n;
+  });
+  await audit(g.user.id, "tour_product", nid, "create", { fromQuote: quoteId });
+  touch();
+  redirect(`/tours/${nid}`);
+}
