@@ -73,10 +73,13 @@ async function guard() {
 export async function createTour() {
   const g = await guard();
   if ("error" in g) return g;
+  const d = await db();
   const s = await sql();
   const id = await s.tx(async (q) => {
     const nid = await insertRow(q, "tour_product", { name: "Tour mới", durationDays: 1, active: true, createdById: g.user.id });
     await insertRow(q, "tour_product_day", { tourProductId: nid, dayNo: 1 });
+    // Chép sẵn các đoạn mặc định của thư viện (Bao gồm / Không bao gồm / Chuẩn bị / Chính sách) như báo giá mới
+    await insertMany(q, "tour_product_block", d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ tourProductId: nid, kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort })));
     return nid;
   });
   await audit(g.user.id, "tour_product", id, "create", {});

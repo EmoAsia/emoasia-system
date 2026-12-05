@@ -480,7 +480,7 @@ Ghi chú O1:
 
 Ghi chú D21 (tour mẫu — 12/2026):
 - Bảng `tour_product` (mã tuỳ chọn, tên, `duration_days` — 0.5 = nửa ngày, miền, giới thiệu, ảnh bìa, ghi chú nội bộ, đang dùng), `tour_product_day`, `tour_product_line` (`quantity` / `times` NULL = tự tính theo `quote-auto.ts` lúc tạo báo giá), `tour_product_block` (migration 0115). Domain: `src/lib/domain/tour.ts`; đọc: `src/lib/data/tours.ts` (tách khỏi `db()`).
-- Trang sửa tour dùng lại màn soạn báo giá (chế độ tour mẫu): Theo ngày / Bảng tick, nội dung chương trình; "Giá tham khảo" xem thử với số khách + ngày đến (không lưu). Lưu: số lượng đang đúng số tự tính → NULL. Ngưng dùng thay vì xoá. "Chép tour" để làm biến thể.
+- Trang sửa tour dùng lại màn soạn báo giá (chế độ tour mẫu): Theo ngày / Bảng tick, nội dung chương trình; "Giá tham khảo" xem thử với số khách + ngày đến (không lưu). Lưu: số lượng đang đúng số tự tính → NULL. Ngưng dùng thay vì xoá. "Chép tour" để làm biến thể. Tour mới tạo chép sẵn các đoạn mặc định của thư viện nội dung (như báo giá mới).
 - Soạn báo giá đầu tiên của request có tour: số ngày = số ngày tour, chép ngày / nội dung (thay khối mặc định của thư viện) / dịch vụ; giá vốn theo ngày đến + số khách của request, xe "N chỗ" đổi loại theo số khách. Bản RV sau vẫn chép từ RV trước. Giá tay: chép ngày + nội dung, không chép dịch vụ.
 - "Chèn tour ngày" (trong từng ngày): tiêu đề / tuyến / nơi nghỉ điền nếu đang trống, bữa gộp, mô tả nối thêm, dịch vụ ngày 1 + dịch vụ chung của tour thêm vào ngày đó.
 - "Lưu thành tour mẫu" trên báo giá (từ danh mục): tạo tour mới từ lịch trình, nội dung, dịch vụ rồi mở trang sửa tour.
