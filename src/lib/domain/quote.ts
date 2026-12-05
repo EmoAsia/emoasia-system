@@ -58,6 +58,8 @@ export interface Quote {
   priceLines?: ManualPriceLine[];
   /** Giá theo cỡ nhóm khác (quote-tiers.ts) */
   paxTiers?: PaxTier[];
+  /** Soạn từ tour / chương trình mẫu nào */
+  sourceTourProductId?: string;
 }
 
 export interface QuoteDay {
@@ -87,6 +89,8 @@ export interface QuoteLine {
   quantity: number;
   /** Số lần / số đêm / số ngày */
   times: number;
+  /** 1 đơn vị cho mỗi N khách (thuyền, cano…): số lượng = ceil(số khách / N); không có = tự tính theo nhóm / số cố định */
+  perPax?: number | null;
   note?: string;
 }
 

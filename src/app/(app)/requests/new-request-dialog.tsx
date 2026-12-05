@@ -1,5 +1,6 @@
 "use client";
 
+import { TourPackageField, type TourOption } from "./tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useState } from "react";
 import { MessageSquare, Plus, X } from "lucide-react";
@@ -34,6 +35,7 @@ export function NewRequestDialog({
   sources,
   today,
   hasChat = false,
+  tours,
 }: {
   canAssign: boolean;
   sales: SalesOpt[];
@@ -42,6 +44,8 @@ export function NewRequestDialog({
   today: string;
   /** Đã nối Pancake → có ô chọn hội thoại */
   hasChat?: boolean;
+  /** Tour / chương trình mẫu (khi bật báo giá) → ô Ref package chọn tour */
+  tours?: TourOption[];
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createRequest, {});
   const [name, setName] = useState("");
@@ -193,9 +197,13 @@ export function NewRequestDialog({
               <Input id="days" name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value)} />
             </Field>
           </div>
-          <Field label="Ref package" htmlFor="refPackage">
-            <Input id="refPackage" name="refPackage" placeholder="5D4N" />
-          </Field>
+          {tours ? (
+            <TourPackageField tours={tours} days={Number(days) || undefined} error={e.tourProductId} />
+          ) : (
+            <Field label="Ref package" htmlFor="refPackage">
+              <Input id="refPackage" name="refPackage" placeholder="5D4N" />
+            </Field>
+          )}
           <TourCodeField code={code} />
           <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2">
             <Textarea id="customerNotes" name="customerNotes" rows={2} placeholder="Hanoi - Sapa - Halong…" value={notes} onChange={(ev) => setNotes(ev.target.value)} />

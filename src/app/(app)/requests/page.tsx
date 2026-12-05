@@ -1,4 +1,5 @@
 import { quotesEnabled } from "@/lib/features";
+import { tourOptions } from "@/lib/data/tours";
 import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -85,6 +86,7 @@ export default async function RequestsPage() {
               me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
               sources={d.settings.requestSources}
               today={today}
+              tours={await tourOptions()}
             />
           ) : null}
           </>

@@ -1,5 +1,6 @@
 "use client";
 
+import { TourPackageField, type TourOption } from "../tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useState } from "react";
 import { ArrowRightLeft, CalendarClock, Pencil } from "lucide-react";
@@ -54,12 +55,15 @@ export function EditRequestDialog({
   canAssign,
   sales,
   sources,
+  tours,
 }: {
   r: Lead;
   canAssign: boolean;
   /** Danh sách sales (kèm tag để gợi ý code) */
   sales: SalesWithTag[];
   sources: string[];
+  /** Tour / chương trình mẫu (khi bật báo giá) */
+  tours?: TourOption[];
 }) {
   return (
     <ActionDialog
@@ -69,13 +73,13 @@ export function EditRequestDialog({
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
-      {(e) => <EditRequestFields e={e} r={r} canAssign={canAssign} sales={sales} sources={sources} />}
+      {(e) => <EditRequestFields e={e} r={r} canAssign={canAssign} sales={sales} sources={sources} tours={tours} />}
     </ActionDialog>
   );
 }
 
 /** Ô nhập của form sửa request: code tour chạy theo tên / sales / ngày đến / số ngày / số khách nếu code hiện tại chưa sửa tay */
-function EditRequestFields({ e, r, canAssign, sales, sources }: { e: Record<string, string | undefined>; r: Lead; canAssign: boolean; sales: SalesWithTag[]; sources: string[] }) {
+function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Record<string, string | undefined>; r: Lead; canAssign: boolean; sales: SalesWithTag[]; sources: string[]; tours?: TourOption[] }) {
   const [name, setName] = useState(r.customerName);
   const [salesId, setSalesId] = useState(r.salesId ?? "");
   const [start, setStart] = useState(r.travelStart ?? "");
@@ -122,7 +126,11 @@ function EditRequestFields({ e, r, canAssign, sales, sources }: { e: Record<stri
           <Field label="Ngày đi (tự do)" htmlFor="travelDateText"><Input id="travelDateText" name="travelDateText" defaultValue={r.travelDateText} /></Field>
           <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} /></Field>
           <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value)} /></Field>
-          <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
+          {tours ? (
+            <TourPackageField tours={tours} defaultTourId={r.tourProductId} defaultRef={r.refPackage} days={Number(days) || undefined} error={e.tourProductId} />
+          ) : (
+            <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
+          )}
           <Field label="Notes khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
         </>
   );

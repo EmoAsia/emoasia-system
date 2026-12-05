@@ -1,4 +1,5 @@
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
+import { tourOptions, toursData } from "@/lib/data/tours";
 import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { handoffChecks } from "@/lib/data/handoff";
 import { SETTLEMENT_STATUS_LABEL } from "@/lib/domain/labels";
@@ -78,6 +79,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
 
   const today = todayISO();
   const users = new Map(d.users.map((u) => [u.id, u]));
+  const reqTour = r?.tourProductId ? (await toursData()).tours.find((t) => t.id === r.tourProductId) : undefined;
   const view = b ? computeView(d, b, today) : undefined;
   const stage = tripStage(r, bk, today);
   const step = nextStep(stage, { receivable: view?.finance.receivable, quoteSent: !!r.quoteSentAt });
@@ -198,7 +200,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
             <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
             {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
-            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} />}
+            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
             {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
             </span>
@@ -336,6 +338,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     ] : [
                       ["Ngày đi", r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"],
                       ["Số khách", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
+                      ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
                       ["Sales", users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
                       ["Notes khách", r.customerNotes ?? "—"],

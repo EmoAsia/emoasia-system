@@ -1,5 +1,7 @@
 "use server";
 
+import { toursData } from "@/lib/data/tours";
+
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -41,6 +43,7 @@ const RequestSchema = z.object({
   phone: opt,
   nationality: nationalityField,
   refPackage: opt,
+  tourProductId: opt.refine((v) => v === undefined || /^[0-9a-f-]{36}$/i.test(v), "Tour không hợp lệ"),
   travelDateText: opt,
   travelStart: optDate,
   pax: optInt,
@@ -60,7 +63,7 @@ function touch(_id?: string) {
   revalidatePath("/", "layout");
 }
 
-const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes"] as const;
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes"] as const;
 
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -68,6 +71,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
+  if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
   const sales = await getUser(salesId);
   const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
@@ -125,7 +129,10 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   // Request chưa có code (tạo lúc chưa chia sales) → có sales thì tự sinh code
   const sales = !v.code && salesId ? await getUser(salesId) : undefined;
   const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   const patch = nullify({ ...v, code, salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
+  // Form không có ô chọn tour (báo giá đang tắt) → giữ tour đã chọn
+  if (!form.has("tourProductId")) delete (patch as Record<string, unknown>).tourProductId;
   await updateRow((await sql()).query, "request", id, patch);
   await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);
