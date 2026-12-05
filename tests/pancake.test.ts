@@ -126,3 +126,20 @@ describe("quyền xem / trả lời chat", () => {
     expect(canViewChat(u("MARKETING"), r, b)).toBe(false);
   });
 });
+
+describe("email giả của Facebook / Instagram", () => {
+  it("bỏ qua <số>@facebook.com ở hội thoại và trong tin", async () => {
+    const { parseChatEvent, isPlaceholderEmail, realEmail, findEmails } = await import("@/lib/integrations/pancake");
+    expect(isPlaceholderEmail("40511269441854403@facebook.com")).toBe(true);
+    expect(isPlaceholderEmail("123@instagram.com")).toBe(true);
+    expect(isPlaceholderEmail("anna@facebook.com")).toBe(false);
+    expect(realEmail("40511269441854403@facebook.com")).toBeUndefined();
+    expect(realEmail(" Anna@Example.com ")).toBe("anna@example.com");
+    expect(findEmails("mail tôi 40511269441854403@facebook.com hoặc anna@example.com")).toEqual(["anna@example.com"]);
+    const r = parseChatEvent({
+      page_id: "P1", event_type: "messaging",
+      data: { conversation: { id: "C9", type: "INBOX", from: { id: "U9", name: "Ben", email: "40511269441854403@facebook.com" } } },
+    });
+    expect(r?.conversation.email).toBeUndefined();
+  });
+});

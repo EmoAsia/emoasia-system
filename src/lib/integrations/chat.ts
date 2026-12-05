@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "../data/sql";
+import { realEmail } from "./pancake";
 
 export interface ChatMessageView {
   id: string;
@@ -87,7 +88,7 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
     pageId: String(r.page_id),
     customerName: str(r.customer_name),
     phone: str(r.phone),
-    email: str(r.email),
+    email: realEmail(str(r.email)),
     postText: str(r.post_text),
     status: String(r.status),
     requestId: str(r.request_id),

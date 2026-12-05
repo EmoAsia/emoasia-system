@@ -2,6 +2,9 @@ import "server-only";
 import { sql, type Query } from "../data/sql";
 import { parseChatEvent, type ParsedMessage } from "./pancake";
 
+/** Email đã lưu, coi email giả của Facebook / Instagram ("<số>@facebook.com", xem isPlaceholderEmail) như trống */
+const REAL_EMAIL = (col: string) => `NULLIF(${col}, CASE WHEN ${col} ~* '^[0-9]+@(facebook|instagram|messenger)\\.com$' THEN ${col} END)`;
+
 /**
  * Dựng hội thoại + tin nhắn từ sự kiện webhook chưa xử lý (app.chat_event).
  * Gọi ngay sau khi nhận webhook (1 sự kiện) và khi mở trang Lead (xử lý phần tồn).
@@ -32,7 +35,7 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
                customer_ext_id = COALESCE(app.chat_conversation.customer_ext_id, EXCLUDED.customer_ext_id),
                pancake_customer_id = COALESCE(EXCLUDED.pancake_customer_id, app.chat_conversation.pancake_customer_id),
                customer_name = COALESCE(EXCLUDED.customer_name, app.chat_conversation.customer_name),
-               email = COALESCE(app.chat_conversation.email, EXCLUDED.email),
+               email = COALESCE(${REAL_EMAIL("app.chat_conversation.email")}, EXCLUDED.email),
                snippet = COALESCE(EXCLUDED.snippet, app.chat_conversation.snippet),
                post_id = COALESCE(app.chat_conversation.post_id, EXCLUDED.post_id),
                post_text = COALESCE(app.chat_conversation.post_text, EXCLUDED.post_text),
@@ -74,7 +77,7 @@ export async function upsertMessage(q: Query, conversationId: string, m: ParsedM
     await q(
       `UPDATE app.chat_conversation SET customer_message_count = customer_message_count + 1,
          last_customer_message_at = GREATEST(last_customer_message_at, $2::timestamptz),
-         phone = COALESCE(phone, $3), email = COALESCE(email, $4), updated_at = now()
+         phone = COALESCE(phone, $3), email = COALESCE(${REAL_EMAIL("email")}, $4), updated_at = now()
        WHERE id = $1`,
       [conversationId, m.sentAt, m.phones[0] ?? null, m.emails[0] ?? null],
     );
