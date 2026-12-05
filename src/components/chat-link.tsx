@@ -32,11 +32,11 @@ export function useChatSearch<T>(fn: (q: string) => Promise<T[]>, enabled: boole
 }
 
 /** 1 dòng hội thoại trong danh sách chọn */
-export function ChatRow({ c, action }: { c: LinkableChat; action: React.ReactNode }) {
+export function ChatRow({ c, action, muted }: { c: LinkableChat; action: React.ReactNode; /** Làm mờ (không chọn được) */ muted?: boolean }) {
   return (
-    <li className={cn("flex items-start gap-3 px-3 py-2.5", c.matched && "bg-primary/5")}>
+    <li className={cn("flex items-start gap-3 px-3 py-2.5", c.matched && !muted && "bg-primary/5", muted && "bg-muted/40")}>
       <MessageSquare className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className={cn("min-w-0 flex-1 space-y-0.5", muted && "opacity-70")}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="font-medium">{c.customerName ?? "Khách chưa rõ tên"}</span>
           {c.matched && <ToneBadge t="green">Trùng SĐT / email</ToneBadge>}
@@ -44,6 +44,11 @@ export function ChatRow({ c, action }: { c: LinkableChat; action: React.ReactNod
           {c.status === "IGNORED" && <ToneBadge t="gray">Đã bỏ qua</ToneBadge>}
           {(c.status === "LEAD" || c.status === "LINKED") && <ToneBadge t="amber">Đang gắn {c.requestCode || c.requestName}</ToneBadge>}
         </div>
+        {c.requestId && (c.requestStatus || c.requestSales) && (
+          <div className="text-xs text-amber-800 dark:text-amber-200">
+            Request {c.requestCode || c.requestName}{c.requestStatus && ` · ${c.requestStatus}`}{c.requestSales && ` · sales ${c.requestSales}`}
+          </div>
+        )}
         <div className="text-xs text-muted-foreground">
           {c.channelName} · {c.type === "COMMENT" ? "comment" : "inbox"}
           {[c.phone, c.email].filter(Boolean).map((x) => ` · ${x}`)}

@@ -17,6 +17,10 @@ export interface LinkableChat {
   requestId?: string;
   requestCode?: string;
   requestName?: string;
+  /** Hội thoại đã gắn: request đó (để xem trước khi tạo trùng) */
+  requestHref?: string;
+  requestSales?: string;
+  requestStatus?: string;
   /** Trùng SĐT / email với khách đang xét */
   matched: boolean;
 }
