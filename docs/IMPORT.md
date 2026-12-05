@@ -1,10 +1,10 @@
 # Import dữ liệu thật từ Google Sheets (Phase B — đợt 1)
 
-Trang **Cài đặt › Import từ Google Sheets** (`/settings/import`, chỉ Quản trị). Dữ liệu đi thẳng từ file CSV
+Trang **Quản trị › Import dữ liệu** (`/admin/import`, chỉ Quản trị). Dữ liệu đi thẳng từ file CSV
 trên máy người dùng lên server production; **không** qua repo, không lưu file.
 
 ## Chuẩn bị (1 lần)
-1. **Tài khoản thật**: Cài đặt › Người dùng — tạo từng người với **Mã sales** đúng như trên sheet
+1. **Tài khoản thật**: Quản trị › Người dùng — tạo từng người với **Mã sales** đúng như trên sheet
    (`sales_1`, `sales_2`, `sales_3_QAnh`, `sales_4_NamPhuong`, `sales_5`, `sales_ani`…), vai trò và tỉ lệ hoa hồng.
    Mã nào chưa có tài khoản sẽ được tạo **tài khoản tạm đã khoá** (`sales_x (import)`) để giữ người phụ trách — sửa sau được.
 2. **Tắt `DEMO_SEED`** trên Vercel (Production) rồi deploy lại: mất nút "Reset dữ liệu demo", trang Nhân sự không tự tạo hồ sơ mẫu.

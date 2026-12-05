@@ -118,7 +118,7 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
             ))}
           </NativeSelect>
         </Field>
-        {opsTeam.length === 0 && <p className="text-sm text-destructive">Chưa có ai trong team Ops — Quản trị vào Cài đặt › Người dùng để gán team.</p>}
+        {opsTeam.length === 0 && <p className="text-sm text-destructive">Chưa có ai trong team Ops — Quản trị vào Quản trị › Người dùng để gán team.</p>}
         <DialogFooter>
           <Button
             disabled={pending || !owner}

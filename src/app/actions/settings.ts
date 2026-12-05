@@ -6,7 +6,7 @@ import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { ROLES, TEAMS } from "@/lib/domain/types";
-import { can } from "@/lib/rbac";
+import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
@@ -42,7 +42,7 @@ const UserSchema = z
 
 export async function saveUser(userId: string | null, _: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();
-  if (!can(me, "settings.manage")) return { error: "Chỉ Quản trị / Quản lý được sửa người dùng" };
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được sửa người dùng" };
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
   const parsed = UserSchema.safeParse(Object.fromEntries(form));
@@ -76,7 +76,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     const id = await insertRow((await sql()).query, "app_user", data);
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
   }
-  revalidatePath("/settings");
+  revalidatePath("/admin/users");
   return { ok: true };
 }
 
@@ -98,27 +98,46 @@ const SettingsSchema = z.object({
   companyBranch: z.string().trim().max(200).optional(),
   companyPhone: z.string().trim().max(50).optional(),
   invoicePaymentInfo: z.string().trim().max(2000).optional(),
-  featureQuotes: z.string().optional(),
-  featureSettlement: z.string().optional(),
-  featureChatReply: z.string().optional(),
 });
 
+/** Đọc thông số đang lưu (gộp khi ghi để không mất phần không có trên form) */
+async function currentSettings(): Promise<Record<string, unknown>> {
+  return (await (await sql()).query<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1"))[0]?.value ?? {};
+}
+async function writeSettings(value: Record<string, unknown>) {
+  await (await sql()).query("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(value)]);
+}
+
+/** Thông số kinh doanh (Quản trị + Quản lý) — không đụng feature flag */
 export async function saveSettings(_: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();
-  if (!can(me, "settings.manage")) return { error: "Bạn không có quyền" };
+  if (!canManageBusinessSettings(me)) return { error: "Chỉ Quản trị / Quản lý được sửa thông số kinh doanh" };
   const blockedS = await forbidWhileImpersonating();
   if (blockedS) return { error: blockedS };
   const parsed = SettingsSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
   const list = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
-  // Gộp với giá trị cũ để không mất các thông số không có trên form
-  const old = (await (await sql()).query<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1"))[0]?.value ?? {};
-  const { featureQuotes, featureSettlement, featureChatReply, ...rest } = v;
-  const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
-  const value = { ...old, ...rest, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods), features: { ...oldFeatures, quotes: !!featureQuotes, settlement: !!featureSettlement, chatReply: !!featureChatReply } };
-  await (await sql()).query("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(value)]);
+  // Gộp với giá trị cũ để không mất các thông số không có trên form (gồm features)
+  const old = await currentSettings();
+  const value = { ...old, ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods), features: old.features };
+  await writeSettings(value);
   await audit(me.id, "setting", undefined, "update", value);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Bật / tắt tính năng (feature flag) — chỉ Quản trị */
+export async function saveFeatures(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được bật / tắt tính năng" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  const old = await currentSettings();
+  const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
+  const features = { ...oldFeatures, quotes: !!form.get("featureQuotes"), settlement: !!form.get("featureSettlement"), chatReply: !!form.get("featureChatReply") };
+  await writeSettings({ ...old, features });
+  await audit(me.id, "setting", undefined, "features", { from: oldFeatures, to: features });
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -128,7 +147,7 @@ export type TempPasswordState = { error?: string; tempPassword?: string };
 /** Quản trị đặt mật khẩu tạm: người dùng phải đổi ở lần đăng nhập đầu; mọi phiên cũ bị thu hồi */
 export async function setTempPassword(userId: string): Promise<TempPasswordState> {
   const me = await requireUser();
-  if (!can(me, "settings.manage")) return { error: "Bạn không có quyền" };
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được đặt mật khẩu tạm" };
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
   const u = await getUser(userId);
@@ -141,6 +160,6 @@ export async function setTempPassword(userId: string): Promise<TempPasswordState
   );
   await revokeUserSessions(u.id);
   await audit(me.id, "app_user", u.id, "temp_password_set");
-  revalidatePath("/settings");
+  revalidatePath("/admin/users");
   return { tempPassword: temp };
 }

@@ -1,0 +1,30 @@
+import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { db } from "@/lib/data/repo";
+import { isAdmin } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+import { FeaturesForm } from "./features-form";
+
+export const metadata = { title: "Tính năng" };
+
+/** Quản trị › Tính năng: bật / tắt feature flag (chỉ Quản trị) */
+export default async function AdminFeaturesPage() {
+  const user = await requireUser();
+  if (!isAdmin(user)) notFound();
+  const d = await db();
+  return (
+    <>
+      <PageHeader title="Tính năng" crumbs={[{ href: "/admin/users", label: "Quản trị" }]} />
+      <PageBody>
+        <Card>
+          <CardHeader>
+            <CardTitle>Bật / tắt tính năng</CardTitle>
+            <CardDescription>Áp dụng ngay cho mọi người dùng. Tắt không xoá dữ liệu đã có — bật lại là dùng tiếp.</CardDescription>
+          </CardHeader>
+          <CardContent><FeaturesForm s={d.settings} /></CardContent>
+        </Card>
+      </PageBody>
+    </>
+  );
+}

@@ -29,5 +29,5 @@ export async function stopImpersonation() {
   const user = imp ? await currentUser() : null;
   const back = await endImpersonationSession();
   if (imp && user) await audit(imp.admin.id, "impersonation", user.id, "stop", { name: user.name });
-  redirect(back ? "/settings" : "/login");
+  redirect(back ? "/admin/users" : "/login");
 }
