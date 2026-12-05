@@ -15,6 +15,7 @@ import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
+import { groupProducts } from "@/lib/domain/quote-auto";
 import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Lead, User } from "@/lib/domain/types";
@@ -178,6 +179,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
   const pricesBy = new Map<string, ProductPrice[]>();
   for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
+  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
   const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
     if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
     const r = catalogTier(v, lines as never, tier.pax, {
@@ -186,6 +188,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
         return date ? priceFor(pricesBy.get(l.productId!) ?? [], l.unit, date, n)?.cost : undefined;
       },
       minMargin: (n) => minMarginFor(n, d.settings),
+      groupOf: (pid) => groupIndex.get(pid),
     });
     return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
   });

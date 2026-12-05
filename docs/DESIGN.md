@@ -477,6 +477,13 @@ Ghi chú O1:
 - Checklist: đủ tên khách; đủ hộ chiếu nếu có vé / tàu; có chuyến bay; mọi dịch vụ đã xác nhận; không có giữ chỗ / hạn cọc NCC sắp hết; đã nhận cọc; đã gửi xác nhận cuối (đánh dấu tay).
 - Migration 0011.
 
+Ghi chú D2c (bảng tick — 12/2026):
+- Báo giá từ danh mục có 2 cách xem cùng một danh sách dòng dịch vụ: **Theo ngày** (như D2) và **Bảng tick** (như "Bảng tính giá template" trên sheet). Chỉ đổi cách xem, không đổi dữ liệu; lựa chọn cách xem nhớ trên trình duyệt (`localStorage.quoteView`).
+- Bảng tick: nhóm như sheet (Vận chuyển + tour ghép, Khách sạn, Guide, Bữa ăn, Vé, Nước / bảo hiểm / eVisa / tips / phụ thu, Vé MB, Tour nước ngoài), lọc miền, tìm không dấu, "Chỉ hiện đã chọn". Sản phẩm cùng loại + miền + tên gộp thành 1 dịch vụ, lựa chọn = loại xe hoặc phần sau " — " của tên (cách import Bảng giá chuẩn). Tick → dòng **không gắn ngày** (cả tour, giá lấy theo ngày đến); cột Ngày tuỳ chọn — đổi ngày thì giá đang đúng danh mục lấy lại theo ngày mới. Khách sạn: dòng tự nhập (tên – hạng phòng, phòng, đêm, giá phòng) vì danh mục chưa có giá khách sạn.
+- **Số lượng tự tính** (`src/lib/domain/quote-auto.ts`, dùng cho cả 2 cách xem và giá theo cỡ nhóm): xe theo số khách (≤3: 7 chỗ, ≤9: 16, ≤17: 29, ≤28: 35, ≤40: 45; 41–50: 2 xe 35; 51–89: 2 xe 45; ≥90: 3 xe 45); guide 1 / 2 / 3 theo mốc 40 / 90 khách; tour ghép / vé / bữa / bảo hiểm / eVisa = số khách; phòng/đêm = số phòng; nước = khách × số ngày tour; tips = khách × số ngày có guide (đón/tiễn bay ½ ngày, ngủ qua đêm / phụ thu 0). Đổi số khách / phòng / ngày → dòng đang đúng số tự tính cũ đổi theo, dòng sửa tay giữ nguyên; xe đang dùng đúng loại gợi ý thì đổi sang loại gợi ý mới (Limousine chọn tay giữ nguyên).
+- Kiểm tra: tổng số đêm khách sạn phải = số ngày − 1; dòng có giá vốn khác giá danh mục hiện tại hiện "Danh mục: …" bấm để dùng. Các cảnh báo hiện ở khung Giá báo khách và nhắc lại khi bấm Gửi khách (không chặn).
+- % lợi nhuận giữ cách tính trên giá bán (D15) — người dùng chốt 12/2026; sheet cộng lời trên vốn nên cùng con số % app báo cao hơn sheet ~3%.
+
 Ghi chú D2b (giá tay):
 - Bấm "Soạn báo giá" / "Tạo báo giá" chọn *Tính giá từ danh mục* hoặc *Giá tay*; bản nháp đổi được cách tính. Giá tay ẩn % lợi nhuận và dòng dịch vụ danh mục (dòng cũ giữ lại, không tính giá).
 - Hạng mục giá tay → ô giá bán booking khi chốt: Land tour VN, Land tour nước ngoài, Vé máy bay; **Khác gộp vào Land tour VN**. USD quy VND theo tỉ giá của báo giá; sales sửa được mọi ô trước khi bấm "Tạo booking".
