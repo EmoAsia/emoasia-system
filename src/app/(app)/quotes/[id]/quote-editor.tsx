@@ -22,7 +22,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, markupFromMargin, defaultQuantity, insertDay, lineAmount, quoteTotals, removeDay,
+  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, markupFromMargin, defaultQuantity, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, syncRoomLines, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
@@ -338,9 +338,37 @@ export function QuoteEditor({
                 <Input value={h.title ?? ""} disabled={!editable} onChange={(e) => setHeader({ title: e.target.value })} placeholder="7D Northern Vietnam Highlights" />
               </Fld>
               <Fld label="Ngày đến"><Input type="date" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} /></Fld>
+              <Fld label="Số ngày" hint={h.startDate ? `Về ${dayLabel(dayDate(h.startDate, days.length))}` : "Nhập rồi Enter / bấm ra ngoài"}>
+                <DaysInput
+                  value={days.length}
+                  disabled={!editable}
+                  onCommit={(n) => {
+                    const r = resizeDays(days, lines, n);
+                    if (r.days.length === days.length) return true;
+                    if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
+                    setDays(r.days);
+                    setLines(r.lines as Line[]);
+                    setDirty(true);
+                    return true;
+                  }}
+                />
+              </Fld>
               <Fld label="Người lớn"><NumInput value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v) })} /></Fld>
               <Fld label="Trẻ em"><NumInput value={h.children} disabled={!editable} onChange={(v) => setHeader({ children: v })} /></Fld>
-              <Fld label="Số phòng"><NumInput value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: v })} /></Fld>
+              {/* Số phòng chỉ dùng cho tính giá từ danh mục (số lượng dòng phòng/đêm) — giá tay không cần */}
+              {!manual && (
+                <Fld label="Số phòng" hint="Dòng khách sạn theo phòng/đêm đổi theo">
+                  <NumInput
+                    value={h.rooms}
+                    disabled={!editable}
+                    onChange={(v) => {
+                      const next = syncRoomLines(lines, h.rooms, v);
+                      if (next !== lines) setLines(next);
+                      setHeader({ rooms: v });
+                    }}
+                  />
+                </Fld>
+              )}
               {manual ? (
                 <Fld label="Đơn vị giá">
                   <select value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
@@ -801,6 +829,32 @@ function PaxTiersCard({
 function markupOf(marginPct: number): string {
   const k = markupFromMargin(marginPct);
   return k === null ? "–" : `${k.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`;
+}
+
+/** Ô số ngày: chỉ áp dụng khi Enter / rời ô (gõ "12" không đi qua "1" làm mất ngày); huỷ thì trả về số cũ */
+function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: boolean; onCommit: (n: number) => boolean }) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const n = Number(text);
+    if (!text.trim() || !Number.isFinite(n) || n < 1) return setText(String(value));
+    if (!onCommit(Math.min(MAX_QUOTE_DAYS, Math.round(n)))) setText(String(value));
+  };
+  return (
+    <Input
+      inputMode="numeric"
+      value={text}
+      disabled={disabled}
+      onChange={(e) => setText(e.target.value.replace(/\D/g, ""))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        }
+      }}
+    />
+  );
 }
 
 function Fld({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {

@@ -179,6 +179,36 @@ export function insertDay(days: QuoteDay[], lines: QuoteLine[], after: number): 
   };
 }
 
+/**
+ * Đổi số phòng của báo giá: dòng tính theo phòng/đêm đang dùng đúng số phòng cũ thì đổi theo;
+ * dòng đã sửa tay thành số khác giữ nguyên. Trả về chính mảng cũ nếu không có gì đổi.
+ */
+export function syncRoomLines<L extends Pick<QuoteLine, "unit" | "quantity">>(lines: L[], oldRooms: number, newRooms: number): L[] {
+  const from = Math.max(1, oldRooms);
+  const to = Math.max(1, newRooms);
+  if (from === to || !lines.some((l) => l.unit === "ROOM_NIGHT" && l.quantity === from)) return lines;
+  return lines.map((l) => (l.unit === "ROOM_NIGHT" && l.quantity === from ? { ...l, quantity: to } : l));
+}
+
+/** Số ngày tối đa của 1 báo giá (giống lúc tạo báo giá) */
+export const MAX_QUOTE_DAYS = 60;
+
+/**
+ * Đặt số ngày của báo giá: thêm ngày trống ở cuối, hoặc bớt các ngày cuối (kèm dịch vụ của các ngày đó).
+ * removedLines: số dịch vụ sẽ mất (để hỏi lại trước khi áp dụng). Dịch vụ không theo ngày (dayNo null) giữ nguyên.
+ */
+export function resizeDays<D extends QuoteDay, L extends Pick<QuoteLine, "dayNo">>(days: D[], lines: L[], n: number): { days: (D | QuoteDay)[]; lines: L[]; removedDays: number; removedLines: number } {
+  const target = Math.min(MAX_QUOTE_DAYS, Math.max(1, Math.round(n) || 1));
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  if (target >= sorted.length) {
+    const extra = Array.from({ length: target - sorted.length }, (_, k) => ({ dayNo: sorted.length + k + 1 }) as QuoteDay);
+    return { days: [...sorted, ...extra], lines, removedDays: 0, removedLines: 0 };
+  }
+  const keep = sorted.slice(0, target);
+  const keptLines = lines.filter((l) => !l.dayNo || l.dayNo <= target);
+  return { days: keep, lines: keptLines, removedDays: sorted.length - target, removedLines: lines.length - keptLines.length };
+}
+
 /** % lợi nhuận trên giá bán → % cộng lời tương ứng trên giá vốn: k = m / (1 − m). Ví dụ 17% → 20,48% */
 export function markupFromMargin(marginPct: number): number | null {
   return marginPct < 100 ? (marginPct / (100 - marginPct)) * 100 : null;
