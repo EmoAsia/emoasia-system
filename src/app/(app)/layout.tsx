@@ -10,7 +10,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { canManageChatLeads } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, isAdmin } from "@/lib/rbac";
 import { settlementEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -53,7 +53,16 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canViewCatalog(user)) mgmt.items.push({ href: "/catalog", label: "Danh mục & giá", icon: "package" });
   if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
   if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
-  if (can(user, "settings.manage")) mgmt.items.push({ href: "/settings", label: "Cài đặt", icon: "settings" });
+  if (canManageBusinessSettings(user)) mgmt.items.push({ href: "/settings", label: "Thông số kinh doanh", icon: "sliders" });
+
+  // Quản trị hệ thống (chỉ Quản trị)
+  const admin: NavGroup = { label: "Quản trị", items: [] };
+  if (isAdmin(user)) {
+    admin.items.push({ href: "/admin/users", label: "Người dùng & phân quyền", icon: "shield" });
+    admin.items.push({ href: "/admin/features", label: "Tính năng", icon: "toggle" });
+    admin.items.push({ href: "/admin/integrations", label: "Tích hợp", icon: "plug" });
+    admin.items.push({ href: "/admin/import", label: "Import dữ liệu", icon: "upload" });
+  }
 
   // Kế toán (F1–F3, bật bằng features.settlement)
   const acc: NavGroup = { label: "Kế toán", items: [] };
@@ -91,7 +100,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
       { href: "/overview", label: "Tổng quan", icon: "dashboard" },
     ],
   };
-  return [home, sales, ops, mgmt, acc, hr].filter(
+  return [home, sales, ops, mgmt, acc, hr, admin].filter(
     (g) => g.items.length > 0,
   );
 }

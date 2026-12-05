@@ -52,8 +52,9 @@ npm run typecheck
 - Next.js (App Router) + TypeScript + Tailwind + shadcn/ui; Postgres (Supabase, schema `app`), SQL thuần qua `src/lib/data/sql.ts` (pg trên Supabase / PGlite local).
 - Đọc dữ liệu: `db()` trong `src/lib/data/repo.ts` (cache theo request). Ghi: `insertRow` / `insertMany` / `updateRow` / `nullify` trong `src/lib/data/rows.ts` (mảng cho cột jsonb phải `JSON.stringify`). Cột timestamptz đọc ra dùng `to_char` để thành chuỗi.
 - Phân quyền: `src/lib/rbac.ts` (ma trận vai trò ADMIN, MANAGER, OPS_MANAGER, SALES_MANAGER, SALES, OPERATOR, MARKETING, ACCOUNTANT; `can()`; team Ops có quyền điều hành). Mọi kiểm tra quyền ở server.
+- **Cài đặt chia 2 nhóm**: *Quản trị* (`/admin/*`, chỉ Quản trị — `isAdmin`): Người dùng & phân quyền, Tính năng (feature flag), Tích hợp, Import dữ liệu; *Quản lý › Thông số kinh doanh* (`/settings`, Quản trị + Quản lý — `canManageBusinessSettings`): giá & margin, công ty / invoice, nguồn request, phương thức thanh toán, bậc KPI.
 - Domain thuần + test: `src/lib/domain/*` (tài chính, hoa hồng, báo giá, invoice, quyết toán…), test trong `tests/`.
-- Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán), `chatReply` (gửi tin trả lời khách qua Pancake từ app) — mặc định tắt, bật / tắt ở **Cài đặt › Thông số**.
+- Feature flag trong `app.setting.value.features`: `quotes` (báo giá & chương trình), `settlement` (kế toán & quyết toán), `chatReply` (gửi tin trả lời khách qua Pancake từ app) — mặc định tắt, bật / tắt ở **Quản trị › Tính năng** (chỉ Quản trị).
 - **Request và booking tách trang** (D18): request `/requests/<id>` là hồ sơ lead (+ `/quotes`, `/follow-up`, `/chat`, `/docs`), vẫn mở / sửa được sau khi chốt; booking `/bookings/<id>` chỉ có nghiệp vụ sau chốt, gom nhóm: Tổng quan (nguồn gốc + tài liệu) · Chương trình `/quotes` (bản chốt + bản sửa sau chốt) · Khách & phòng (`/travellers`, `/rooming`) · Điều hành (`/services`, `/ops`) · Tài chính (`/payments`, soạn invoice ở `/invoices/<id>`; `/settlement`) · Chat. Nhật ký tách riêng. Phối hợp sales ↔ điều hành (ai sửa gì sau khi gửi, ai được báo): DESIGN.md D20, helper `src/lib/data/trip-notify.ts`. Dựng link bằng `requestUrl` (nơi đang làm việc) / `leadUrl` (hồ sơ request) / `bookingUrl` / `quoteUrl` / `leadQuoteUrl`, thanh mục `requestNavItems` / `bookingNavItems` (`src/lib/trip-nav.ts`); trang dùng chung `src/app/(app)/_trip/trip-view.tsx` (`scope` request | booking); thanh chuyến đi `src/components/trip-bar.tsx`. Không còn `/trips`.
 - Bí mật lưu trong DB (token tích hợp) mã hoá bằng `src/lib/crypto.ts` (AES-256-GCM, khoá `APP_ENCRYPTION_KEY` chỉ ở Production). Webhook ngoài nằm dưới `/api/integrations/*` (không qua middleware đăng nhập).
 - Link công khai (không cần đăng nhập): `/p/<token>` chương trình, `/i/<token>` invoice, `/s/<token>` NCC xác nhận, `/v/<token>` voucher, `/g/<token>` phiếu guide.
@@ -70,4 +71,4 @@ npm run typecheck
 - Chặn cứng "Reset dữ liệu mẫu" khi trỏ vào database production.
 - Câu ghi chú cho ô team Ops trong form người dùng.
 - Database riêng cho preview (hiện dùng chung production).
-- Điền thông tin công ty + thông tin chuyển khoản trong Cài đặt (người dùng tự làm).
+- Điền thông tin công ty + thông tin chuyển khoản ở Quản lý › Thông số kinh doanh (người dùng tự làm).

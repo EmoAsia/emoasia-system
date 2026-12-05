@@ -152,6 +152,16 @@ export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefin
   return (!!r && canSeeRequest(user, r)) || (!!b && canSeeBooking(user, b));
 }
 
+/** Nhóm Quản trị (người dùng & phân quyền, tính năng, tích hợp, import): chỉ Quản trị */
+export function isAdmin(user: User): boolean {
+  return user.active && user.role === "ADMIN";
+}
+
+/** Thông số kinh doanh (tỉ giá, margin, cọc, thông tin công ty / invoice, nguồn request, bậc KPI): Quản trị + Quản lý */
+export function canManageBusinessSettings(user: User): boolean {
+  return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
+}
+
 /** Quản lý mẫu tin gửi khách */
 export function canManageTemplates(user: User): boolean {
   return can(user, "settings.manage") || user.role === "SALES_MANAGER";

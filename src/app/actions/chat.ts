@@ -54,7 +54,7 @@ async function mayReply(user: User, c: ConvRow): Promise<boolean> {
 async function tokenFor(c: ConvRow): Promise<{ pageId: string; token: string } | { error: string }> {
   try {
     const ch = await channelToken(c.channel_id);
-    return ch ?? { error: "Trang Pancake chưa có token — Quản trị nhập ở Cài đặt › Tích hợp" };
+    return ch ?? { error: "Trang Pancake chưa có token — Quản trị nhập ở Quản trị › Tích hợp" };
   } catch {
     return { error: "Không giải mã được token ở môi trường này (chỉ bản production có khoá)" };
   }
@@ -69,7 +69,7 @@ export async function sendChatReply(conversationId: string, text: string, templa
   const user = await requireUser();
   const c = await loadConv(conversationId);
   if (!c) return { error: "Không tìm thấy hội thoại" };
-  if (!chatReplyEnabled((await db()).settings)) return { error: "Gửi tin từ app đang tắt (Cài đặt › Thông số) — trả lời khách trên Pancake" };
+  if (!chatReplyEnabled((await db()).settings)) return { error: "Gửi tin từ app đang tắt (Quản trị › Tính năng) — trả lời khách trên Pancake" };
   if (!(await mayReply(user, c))) return { error: "Bạn không có quyền trả lời khách" };
   const body = text.trim();
   if (!body) return { error: "Tin trống" };

@@ -122,7 +122,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
           <AlertTitle>Đã nhập xong</AlertTitle>
           <AlertDescription>
             {result.requests} request · {result.followUps} follow-up · {result.bookings} booking · {result.customers} khách hàng.
-            {result.placeholderUsers.length > 0 && ` Đã tạo tài khoản tạm (đã khoá) cho: ${result.placeholderUsers.join(", ")} — vào Cài đặt › Người dùng để sửa tên/email và mở khoá.`}
+            {result.placeholderUsers.length > 0 && ` Đã tạo tài khoản tạm (đã khoá) cho: ${result.placeholderUsers.join(", ")} — vào Quản trị › Người dùng để sửa tên/email và mở khoá.`}
           </AlertDescription>
         </Alert>
       )}
@@ -160,7 +160,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
             <Card>
               <CardHeader>
                 <CardTitle>2. Mã sales → tài khoản</CardTitle>
-                <CardDescription>Gắn qua &quot;Mã sales&quot; trong Cài đặt › Người dùng. Mã chưa gắn sẽ có tài khoản tạm đã khoá.</CardDescription>
+                <CardDescription>Gắn qua &quot;Mã sales&quot; trong Quản trị › Người dùng. Mã chưa gắn sẽ có tài khoản tạm đã khoá.</CardDescription>
               </CardHeader>
               <CardContent className="px-0">
                 <Table>

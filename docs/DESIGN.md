@@ -94,7 +94,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 - Admin chọn cho từng user cách đăng nhập được phép (Google / mật khẩu / cả hai).
 - Chỉ email có trong bảng `app_user` và đang *active* mới vào được; email lạ bị từ chối dù cùng domain.
 - Nghỉ việc: bỏ tick *active* → mọi phiên đăng nhập của người đó hết hiệu lực ngay (kiểm tra mỗi request).
-- **Đăng nhập thay (12/2026):** Quản trị bấm "Đăng nhập thay" ở Cài đặt › Người dùng để vào app với đúng quyền của người dùng, không cần mật khẩu (kể cả tài khoản chỉ dùng Google). Không áp dụng cho Quản trị khác; phiên hết hạn sau 1 giờ (`app.session.impersonator_id`, phiên gốc của quản trị giữ trong cookie riêng); luôn có thanh cảnh báo + nút Thoát; không đổi được mật khẩu / người dùng / cài đặt trong lúc đăng nhập thay. Người dùng không nhận thông báo; audit_log ghi bắt đầu / kết thúc / từng server action (kèm id quản trị), các bản ghi audit khác thêm `impersonatedBy`; Cài đặt có bảng "Nhật ký đăng nhập thay".
+- **Đăng nhập thay (12/2026):** Quản trị bấm "Đăng nhập thay" ở Quản trị › Người dùng để vào app với đúng quyền của người dùng, không cần mật khẩu (kể cả tài khoản chỉ dùng Google). Không áp dụng cho Quản trị khác; phiên hết hạn sau 1 giờ (`app.session.impersonator_id`, phiên gốc của quản trị giữ trong cookie riêng); luôn có thanh cảnh báo + nút Thoát; không đổi được mật khẩu / người dùng / cài đặt trong lúc đăng nhập thay. Người dùng không nhận thông báo; audit_log ghi bắt đầu / kết thúc / từng server action (kèm id quản trị), các bản ghi audit khác thêm `impersonatedBy`; Cài đặt có bảng "Nhật ký đăng nhập thay".
 - Tài khoản theo vị trí (sales5@ bàn giao người kế tiếp) vẫn dùng được; khuyến nghị cấp theo người để lịch sử ghi đúng người.
 - Ghi log đăng nhập (thời điểm, cách đăng nhập, IP) vào `audit_log`.
 - Phân quyền kiểm tra ở **server** cho mọi truy vấn; Supabase bật RLS "deny all" cho client làm lớp bảo vệ thứ hai.
@@ -278,7 +278,7 @@ flowchart LR
 | **Bookings** | Bảng có dòng tổng; chi tiết: tài chính, thanh toán, link tài liệu, hoa hồng, ghi chú |
 | **Điều hành** | Danh sách tour theo trạng thái điều hành / BKK; **lịch tháng dạng Gantt**; **Phiếu điều tour** theo đúng các khối của template; in Rooming list / Phiếu điều tour PDF |
 | **Hoa hồng & KPI** | Bảng tháng × sales, mỗi dòng có nhãn Tạm tính / Chốt và trạng thái điều hành; xác nhận điều kiện; xuất Excel cho kế toán |
-| **Cài đặt** | Người dùng & tỷ lệ, bậc KPI, thông số, danh bạ NCC, import |
+| **Quản trị** (chỉ Quản trị) · **Thông số kinh doanh** (Quản trị + Quản lý) | Quản trị: người dùng & tỷ lệ, tính năng, tích hợp, import · Thông số kinh doanh: giá & margin, công ty / invoice, danh mục chọn, bậc KPI |
 
 Giao diện tiếng Việt, dùng tốt trên laptop và điện thoại.
 
@@ -364,7 +364,8 @@ src/app/(app)/requests        request + follow-up
 src/app/(app)/bookings        booking + thanh toán
 src/app/(app)/operations      lịch tour + phiếu điều tour
 src/app/(app)/reports         hoa hồng & KPI
-src/app/(app)/settings        người dùng, KPI, NCC, import
+src/app/(app)/settings        thông số kinh doanh (giá & margin, công ty / invoice, danh mục chọn, bậc KPI)
+src/app/(app)/admin           quản trị: người dùng & phân quyền, tính năng, tích hợp, import
 scripts/import/               import từ Google Sheets
 tests/                        test công thức với dữ liệu mẫu
 ```
@@ -499,15 +500,15 @@ Ghi chú D3:
 - Link khách: `/p/{mã 24 ký tự}` — không cần đăng nhập, có `noindex`; tắt link thì mã cũ hết hiệu lực. Bản cũ hiện thông báo "đã có bản mới" khi có RV mới đã gửi.
 - PDF: nút "Download PDF" in trang (A4, bìa riêng 1 trang, mỗi ngày không bị cắt) — cùng một mẫu với link nên luôn giống nhau. Tên file mặc định theo tiêu đề trang "EmoAsia Travel - {Tour} - {Code} - RV{n}".
 - Lượt xem chỉ tính khi người mở **không** đăng nhập app; lần đầu: ghi Hoạt động "Khách mở chương trình" + thông báo cho sales phụ trách.
-- Hạn báo giá: đặt tay, hoặc ngày gửi + `quoteValidDays` (Cài đặt, mặc định 14). Quá hạn thì chương trình nhắc khách xác nhận lại giá.
-- WhatsApp trên chương trình: số của sales (Cài đặt → người dùng) hoặc số công ty. Tên hiển thị bỏ phần ghi chú trong ngoặc.
+- Hạn báo giá: đặt tay, hoặc ngày gửi + `quoteValidDays` (Thông số kinh doanh, mặc định 14). Quá hạn thì chương trình nhắc khách xác nhận lại giá.
+- WhatsApp trên chương trình: số của sales (Quản trị › Người dùng) hoặc số công ty. Tên hiển thị bỏ phần ghi chú trong ngoặc.
 - Ảnh: hiện dùng link ảnh https (bìa, từng ngày); thư viện ảnh để sau.
 - Bảng `content_block`, `quote_block`; cột mới trên `quote`, `quote_day`, `app_user.whatsapp`; thông báo loại `QUOTE_VIEWED` (migration 0009).
 
 Ghi chú D2:
 - Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD.
 - **Đã chốt (D15): dùng % trên giá bán (cách A) ở mọi nơi** — khớp cột % của Manage Bookings và cảnh báo 17/15/12%. Ô nhập ghi rõ "(trên giá bán)" và hiện số quy đổi "≈ cộng lời k% trên vốn" (k = m / (1 − m)) để so với bảng tính giá cũ: muốn bằng "vốn × 1,15" thì nhập ≈ 13,04%.
-- Mặc định % lợi nhuận land theo số khách (17 / 15 / 12), vé MB 8%, tour nước ngoài 10%, tỉ giá lấy từ Cài đặt; cảnh báo khi land thấp hơn mức tối thiểu hoặc có dòng chưa có giá.
+- Mặc định % lợi nhuận land theo số khách (17 / 15 / 12), vé MB 8%, tour nước ngoài 10%, tỉ giá lấy từ Thông số kinh doanh; cảnh báo khi land thấp hơn mức tối thiểu hoặc có dòng chưa có giá.
 - Lưu cả báo giá một lần (Ctrl+S), chặn lưu đè khi người khác vừa lưu. Gửi khách: khoá bản đó, ghi ngày gửi báo giá vào request và chuyển request sang "Đã gửi báo giá".
 - Quyền: sales phụ trách request, Sales Manager, Quản lý, Admin soạn; điều hành xem khi chuyến đi đã có booking; Marketing không thấy.
 - Bảng `quote`, `quote_day`, `quote_line` (migration 0008); khoá ngoại `booking.accepted_quote_id`.

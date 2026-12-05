@@ -3,7 +3,7 @@
 Đưa O1–O3 (quy trình NCC, bảng điều hành, chứng từ) lên production; phần báo giá trong app (D2–D4) **tắt bằng feature flag**.
 
 ## Feature flag `features.quotes`
-- Lưu trong `app.setting.value.features.quotes`. Bật/tắt ở **Cài đặt › Thông số** (Quản trị), có hiệu lực ngay, không cần deploy.
+- Lưu trong `app.setting.value.features.quotes`. Bật/tắt ở **Quản trị › Tính năng** (Quản trị), có hiệu lực ngay, không cần deploy.
 - Mặc định **tắt** trên production (setting chưa có key → off). Seed demo/local bật `true`.
 - Khi tắt:
   - Ẩn: tab/nút báo giá trên trang chuyến đi, cột + bộ lọc "Báo giá" ở Requests, nhãn báo giá ở Pipeline, option "Chốt từ báo giá", việc "Khách xác nhận" ở Hôm nay.

@@ -170,7 +170,7 @@ export async function importChatToRequest(requestId: string, input: string): Pro
   const s = await sql();
   const channels = await s.query<{ id: string; page_id: string; name: string }>("SELECT id, page_id, name FROM app.integration_channel WHERE active");
   const ch = ref.pageId ? channels.find((x) => x.page_id === ref.pageId) : channels.length === 1 ? channels[0] : undefined;
-  if (!ch) return { error: ref.pageId ? `Trang Pancake ${ref.pageId} chưa được nối (Cài đặt › Tích hợp)` : "Không biết hội thoại thuộc trang nào — dán link đầy đủ từ Pancake" };
+  if (!ch) return { error: ref.pageId ? `Trang Pancake ${ref.pageId} chưa được nối (Quản trị › Tích hợp)` : "Không biết hội thoại thuộc trang nào — dán link đầy đủ từ Pancake" };
 
   const [existing] = await s.query<{ id: string }>("SELECT id FROM app.chat_conversation WHERE channel_id = $1::uuid AND external_id = $2", [ch.id, ref.conversationId]);
   if (existing) return linkChat(existing.id, r.id);
@@ -181,7 +181,7 @@ export async function importChatToRequest(requestId: string, input: string): Pro
   } catch {
     return { error: "Không giải mã được token ở môi trường này (chỉ bản production có khoá)" };
   }
-  if (!tok) return { error: "Trang Pancake chưa có token — Quản trị nhập ở Cài đặt › Tích hợp" };
+  if (!tok) return { error: "Trang Pancake chưa có token — Quản trị nhập ở Quản trị › Tích hợp" };
   const got = await fetchPancakeMessages(tok, ref.conversationId);
   if ("error" in got) return { error: got.status === 404 || got.status === 400 ? "Pancake không tìm thấy hội thoại này" : got.error };
   if (got.messages.length === 0) return { error: "Pancake không trả tin nào cho hội thoại này — kiểm tra lại link" };
