@@ -1,5 +1,6 @@
 import "server-only";
 import { sql } from "../data/sql";
+import { realEmail } from "./pancake";
 
 export type ChatLeadStatus = "NEW" | "LEAD" | "LINKED" | "IGNORED";
 
@@ -78,7 +79,7 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
     type: String(r.type ?? "INBOX"),
     customerName: str(r.customer_name),
     phone: str(r.phone),
-    email: str(r.email),
+    email: realEmail(str(r.email)),
     snippet: str(r.snippet),
     postText: str(r.post_text),
     lastCustomerMessageAt: str(r.last_cust),

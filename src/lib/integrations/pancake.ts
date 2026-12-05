@@ -109,7 +109,21 @@ export function findPhones(text?: string | null): string[] {
   return [...out];
 }
 
-export const findEmails = (text?: string | null) => [...new Set((text ?? "").match(EMAIL_RE)?.map((e) => e.toLowerCase()) ?? [])];
+/**
+ * Email giả Pancake tự đặt cho khách Facebook / Instagram (nền tảng không cho biết email thật): "<mã người dùng>@facebook.com".
+ * Không phải email của khách → bỏ qua (không lưu, không điền form, không dùng để ghép khách).
+ */
+export function isPlaceholderEmail(email?: string | null): boolean {
+  return /^[0-9]+@(facebook|instagram|messenger)\.com$/i.test((email ?? "").trim());
+}
+
+/** Email thật (bỏ email giả của nền tảng); rỗng → undefined */
+export const realEmail = (email?: string | null): string | undefined => {
+  const e = (email ?? "").trim().toLowerCase();
+  return e && !isPlaceholderEmail(e) ? e : undefined;
+};
+
+export const findEmails = (text?: string | null) => [...new Set((text ?? "").match(EMAIL_RE)?.map((e) => e.toLowerCase()).filter((e) => !isPlaceholderEmail(e)) ?? [])];
 
 /** SĐT Pancake tự phát hiện (phone_info: mảng object, cấu trúc không cố định) */
 function phonesFromInfo(info: unknown): string[] {
@@ -142,7 +156,7 @@ export function parseChatEvent(body: unknown): { conversation: ParsedConversatio
     customerExtId: str(cFrom.id) || undefined,
     pancakeCustomerId: str(conv.customer_id) || undefined,
     customerName: str(cFrom.name) || undefined,
-    email: (str(cFrom.email) || "").toLowerCase() || undefined,
+    email: realEmail(str(cFrom.email)),
     snippet: str(conv.snippet) || undefined,
     postId: str(post.id) || undefined,
     postText: str(post.message) ? str(post.message).slice(0, 300) : undefined,

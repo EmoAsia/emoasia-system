@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
 import { phoneKey } from "../domain/customer";
+import { realEmail } from "./pancake";
 
 /** 1 hội thoại trong ô chọn "Gắn chat Pancake" */
 export interface LinkableChat {
@@ -72,7 +73,7 @@ export async function findLinkableChats(f: { q?: string; phones?: (string | unde
     type: String(r.type ?? "INBOX"),
     customerName: str(r.customer_name),
     phone: str(r.phone),
-    email: str(r.email),
+    email: realEmail(str(r.email)),
     snippet: str(r.snippet),
     lastCustomerMessageAt: str(r.last_cust),
     status: r.status as LinkableChat["status"],
@@ -115,7 +116,7 @@ export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
     id: String(c.id),
     customerName: str(c.customer_name) ?? "",
     phone: str(c.phone) ?? "",
-    email: str(c.email) ?? "",
+    email: realEmail(str(c.email)) ?? "",
     platform: str(c.platform),
     channelName: String(c.channel_name),
     customerNotes: msgs.map((m) => m.body).join("\n").slice(0, 1500),
