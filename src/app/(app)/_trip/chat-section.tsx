@@ -8,7 +8,7 @@ import { ChatLinkDialog, ChatThreadMenu } from "@/components/chat-link";
 import { chatReplyEnabled } from "@/lib/features";
 import { db } from "@/lib/data/repo";
 
-const REPLY_OFF = "Gửi tin từ app đang tắt (Cài đặt › Thông số) — trả lời khách trên Pancake.";
+const REPLY_OFF = "Gửi tin từ app đang tắt (Quản trị › Tính năng) — trả lời khách trên Pancake.";
 
 /** Mục Chat của chuyến đi: các hội thoại Pancake gắn với request (GĐ2 xem, GĐ3 trả lời) */
 export async function ChatSection({ user, r, b, templates }: { user: User; r: Lead; b?: Booking; templates: ChatTemplateOption[] }) {

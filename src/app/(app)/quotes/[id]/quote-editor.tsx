@@ -1007,7 +1007,7 @@ function ProgramCard({
           <Fld label="Ảnh bìa (link https://)">
             <Input value={h.coverImageUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ coverImageUrl: e.target.value })} placeholder="https://…" />
           </Fld>
-          <Fld label="Báo giá có hiệu lực đến" hint="Để trống = ngày gửi + số ngày trong Cài đặt">
+          <Fld label="Báo giá có hiệu lực đến" hint="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
             <Input type="date" value={h.validUntil ?? ""} disabled={!editable} onChange={(e) => setHeader({ validUntil: e.target.value || undefined })} />
           </Fld>
           <label className="flex items-center gap-2 text-sm">

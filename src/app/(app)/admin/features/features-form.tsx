@@ -1,0 +1,44 @@
+"use client";
+
+import { saveFeatures } from "@/app/actions/settings";
+import { InlineActionForm } from "@/components/action-dialog";
+import type { Settings } from "@/lib/domain/types";
+
+/** Bật / tắt tính năng (feature flag) — chỉ Quản trị */
+export function FeaturesForm({ s }: { s: Settings }) {
+  return (
+    <InlineActionForm action={saveFeatures} submitLabel="Lưu tính năng" successMessage="Đã lưu tính năng" className="max-w-3xl">
+      {() => (
+        <>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureQuotes" className="mt-1" defaultChecked={s.features?.quotes === true} />
+            <span>
+              <b>Báo giá & chương trình trong app</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Tắt: ẩn soạn báo giá, link chương trình cho khách, khách xác nhận online — sales dùng link Google Docs/Sheets ở tab Tài liệu. Dữ liệu báo giá cũ (nếu có) vẫn giữ.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureSettlement" className="mt-1" defaultChecked={s.features?.settlement === true} />
+            <span>
+              <b>Kế toán & quyết toán tour</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: quỹ tiền, phí thu tiền, guide thu hộ / tạm ứng, quyết toán (gửi · duyệt · khoá), khoá sổ tháng, sổ quỹ, hoá đơn, xuất MISA. Tắt: mọi thứ như cũ, không khoá gì.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureChatReply" className="mt-1" defaultChecked={s.features?.chatReply === true} />
+            <span>
+              <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: sales / quản lý trả lời khách ngay trong app (Lead từ Pancake, mục Chat của chuyến đi). Tắt: nút gửi bị khoá — trả lời trên Pancake; xem chat, tạo request, gắn, bỏ qua vẫn dùng được.
+              </span>
+            </span>
+          </label>
+        </>
+      )}
+    </InlineActionForm>
+  );
+}

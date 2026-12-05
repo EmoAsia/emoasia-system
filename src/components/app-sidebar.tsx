@@ -7,7 +7,7 @@ import {
   Plane, RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Banknote, BookText, CalendarOff, FileText, IdCard, Landmark, LineChart, Receipt, Scale } from "lucide-react";
+import { Banknote, BookText, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
@@ -56,6 +56,11 @@ const ICONS = {
   scale: Scale,
   invoice: FileText,
   bank: Landmark,
+  shield: ShieldCheck,
+  toggle: ToggleRight,
+  plug: Plug,
+  upload: Upload,
+  sliders: SlidersHorizontal,
 } satisfies Record<string, LucideIcon>;
 
 export function AppSidebar({

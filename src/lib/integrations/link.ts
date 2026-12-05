@@ -124,7 +124,7 @@ export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
   };
 }
 
-/** Nguồn request mặc định theo nền tảng của trang (lấy từ danh sách nguồn trong Cài đặt) */
+/** Nguồn request mặc định theo nền tảng của trang (lấy từ danh sách nguồn ở Thông số kinh doanh) */
 export function defaultChatSource(sources: string[], platform?: string): string {
   const p = (platform ?? "facebook").toLowerCase();
   const re = p.includes("insta") ? /insta/i : p.includes("zalo") ? /zalo/i : p.includes("tiktok") ? /tiktok/i : /fanpage|facebook|fb page|messenger/i;

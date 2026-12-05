@@ -50,7 +50,7 @@ export async function saveChannel(id: string | null, _: Result, form: FormData):
     throw e;
   }
   await audit(a.me.id, "integration", id, v.token ? "save_with_token" : "save", { name: v.name, pageId: v.pageId, active: !!v.active });
-  revalidatePath("/settings");
+  revalidatePath("/admin/integrations");
   return { ok: true };
 }
 
@@ -77,7 +77,7 @@ export async function checkChannel(id: string): Promise<Result> {
   }
   await (await sql()).query("UPDATE app.integration_channel SET last_check_at = now(), last_check_ok = $2, last_check_error = $3 WHERE id = $1", [id, ok, err ?? null]);
   await audit(a.me.id, "integration", id, "check", { ok });
-  revalidatePath("/settings");
+  revalidatePath("/admin/integrations");
   return ok ? { ok: true } : { error: err ?? "Không kết nối được" };
 }
 
@@ -91,7 +91,7 @@ export async function rotateWebhook(id: string): Promise<{ url?: string; error?:
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  revalidatePath("/settings");
+  revalidatePath("/admin/integrations");
   return { url: `${proto}://${host}/api/integrations/pancake/${secret}` };
 }
 
@@ -100,6 +100,6 @@ export async function deleteChannel(id: string): Promise<Result> {
   if ("error" in a) return { error: a.error };
   await (await sql()).query("DELETE FROM app.integration_channel WHERE id = $1", [id]);
   await audit(a.me.id, "integration", id, "delete");
-  revalidatePath("/settings");
+  revalidatePath("/admin/integrations");
   return { ok: true };
 }

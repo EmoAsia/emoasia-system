@@ -3,7 +3,7 @@
 Nhận tin nhắn / comment mới từ các trang đang chạy trên Pancake (pages.fm) qua **webhook**, gọi **API Pancake** bằng token trang.
 Tài liệu Pancake: <https://developer.pancake.biz> (REST `openapi/openapi.yaml`, webhook `openapi/webhook.yaml`).
 
-## Cấu hình (Quản trị) — Cài đặt › Tích hợp
+## Cấu hình (Quản trị) — Quản trị › Tích hợp
 
 1. **Khoá mã hoá (1 lần):** biến `APP_ENCRYPTION_KEY` trên Vercel, **chỉ môi trường Production** (32 byte ngẫu nhiên, base64 —
    tạo bằng `openssl rand -base64 32`). Bản preview / local dùng chung database nhưng **không có khoá** nên không giải mã được token.
@@ -44,7 +44,7 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones`, `findEmails` — bỏ qua chuỗi giống ngày tháng). Chỉ là gợi ý, người tạo request kiểm tra lại.
 - **Ai dùng**: Sales Manager / Quản lý / Quản trị (`canManageChatLeads`). Menu "Lead từ Pancake" (badge số mới) chỉ hiện khi đã nối ít nhất 1 trang; trang Hôm nay hiện "N lead mới từ Pancake".
 - **Chỉ hiện hội thoại có tin của khách.** Lọc trạng thái Mới / Đã tạo request / Đã gắn request / Đã bỏ qua / Tất cả, và loại Inbox / Comment.
-- **Tạo request** (trước gọi là "Tạo lead" — chính là tạo request `NEW`): form điền sẵn tên, SĐT, email, nguồn (theo nền tảng, từ danh sách nguồn trong Cài đặt), ngày nhận = tin đầu của khách, notes = tin của khách. **Bắt buộc chọn sales**; sales được gán nhận thông báo `LEAD_ASSIGNED`. Tạo khách (hoặc dùng khách cũ trùng SĐT / email) + request `NEW` như form Request mới. Khoá hàng hội thoại để 2 người không tạo trùng.
+- **Tạo request** (trước gọi là "Tạo lead" — chính là tạo request `NEW`): form điền sẵn tên, SĐT, email, nguồn (theo nền tảng, từ danh sách nguồn ở Thông số kinh doanh), ngày nhận = tin đầu của khách, notes = tin của khách. **Bắt buộc chọn sales**; sales được gán nhận thông báo `LEAD_ASSIGNED`. Tạo khách (hoặc dùng khách cũ trùng SĐT / email) + request `NEW` như form Request mới. Khoá hàng hội thoại để 2 người không tạo trùng.
 - **Chống trùng**: nếu SĐT / email trùng người có sẵn → ghi rõ là **lead** hay **khách hàng** (đã đặt N chuyến), gợi ý các request của người đó, nút **Gắn vào request** (chọn gợi ý hoặc nhập code / dán link request) → trạng thái `LINKED`.
 - **Bỏ qua** (tin rác) → `IGNORED`, khôi phục được. Mọi thao tác ghi `audit_log`.
 - Không tự tạo request; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>` (cần kiểm tra lại định dạng).
@@ -68,7 +68,7 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 
 ## GĐ3 — Trả lời khách từ app
 
-- **Feature flag `features.chatReply`** (Cài đặt › Thông số › "Gửi tin trả lời khách qua Pancake từ app"). **Mặc định TẮT**: ô trả lời vẫn hiện (soạn / chọn mẫu được) nhưng nút **Gửi qua Pancake** bị khoá, kèm ghi chú "trả lời khách trên Pancake"; server cũng chặn gửi. Xem chat, tải lịch sử, tạo request, gắn, bỏ qua vẫn dùng được.
+- **Feature flag `features.chatReply`** (Quản trị › Tính năng › "Gửi tin trả lời khách qua Pancake từ app"). **Mặc định TẮT**: ô trả lời vẫn hiện (soạn / chọn mẫu được) nhưng nút **Gửi qua Pancake** bị khoá, kèm ghi chú "trả lời khách trên Pancake"; server cũng chặn gửi. Xem chat, tải lịch sử, tạo request, gắn, bỏ qua vẫn dùng được.
 
 - Ô trả lời dưới khung chat (tab Chat của chuyến đi; trang `/leads/<id>` cho hội thoại chưa gắn để Sales Manager hỏi thêm thông tin).
 - Ai trả lời (`canReplyChat`): Quản trị, Quản lý, Sales Manager; Sales phụ trách request / booking hoặc sales hỗ trợ. Điều hành (kể cả Ops Manager), Kế toán, Marketing: không.

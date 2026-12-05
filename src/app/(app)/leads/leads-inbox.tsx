@@ -237,7 +237,7 @@ export function LeadsInbox({
             hoursSince={detail.hoursSince}
             templates={detail.templates}
             pancakeUrl={detail.pancakeUrl}
-            sendDisabledReason={detail.replyOff ? "Gửi tin từ app đang tắt (Cài đặt › Thông số) — trả lời khách trên Pancake." : undefined}
+            sendDisabledReason={detail.replyOff ? "Gửi tin từ app đang tắt (Quản trị › Tính năng) — trả lời khách trên Pancake." : undefined}
             headerStart={
               <Button asChild size="icon" variant="ghost" className="md:hidden" aria-label="Về danh sách">
                 <Link href={closeHref} scroll={false}><ArrowLeft /></Link>
@@ -253,7 +253,7 @@ export function LeadsInbox({
           <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground">
             <MessagesSquare className="size-10 text-muted-foreground/60" />
             {!hasChannel ? (
-              <p>Chưa nối trang Pancake nào. Quản trị vào <b className="text-foreground">Cài đặt › Tích hợp</b> để thêm trang và webhook.</p>
+              <p>Chưa nối trang Pancake nào. Quản trị vào <b className="text-foreground">Quản trị › Tích hợp</b> để thêm trang và webhook.</p>
             ) : selectedId ? (
               <p>Không tìm thấy hội thoại này.</p>
             ) : (
