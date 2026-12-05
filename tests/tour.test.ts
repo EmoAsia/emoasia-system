@@ -3,7 +3,7 @@ import type { Product } from "../src/lib/domain/catalog";
 import type { QuoteLine } from "../src/lib/domain/quote";
 import { groupProducts } from "../src/lib/domain/quote-auto";
 import {
-  durationCode, durationLabel, insertDayTour, isDayTour, linesFromTour, quoteFromTour, tourDayCount, tourLinesFromQuote, type TourDay, type TourLine,
+  durationCode, durationLabel, insertDayTour, isDayTour, linesFromTour, quoteFromTour, singleSupplementCost, singleSupplementSell, tourDayCount, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine,
 } from "../src/lib/domain/tour";
 
 const T = (p: Partial<TourLine>): TourLine => ({ sort: 0, category: "TICKET", name: "Vé", unit: "TICKET", unitCost: 0, ...p });
@@ -90,5 +90,37 @@ describe("lưu báo giá thành tour", () => {
       { pax: 4, rooms: 2, days: 5, guideDays: 3 },
     );
     expect(out.map((l) => [l.quantity, l.times])).toEqual([[null, null], [2, null], [null, null], [null, 3]]);
+  });
+});
+
+describe("tour: 1 đơn vị / N khách", () => {
+  it("lưu perPax, số lượng để NULL; dùng lại tính theo số khách mới", () => {
+    const saved = tourLinesFromQuote([{ sort: 0, category: "TICKET", name: "Thuyền", unit: "TICKET", unitCost: 1, quantity: 2, times: 1, perPax: 3 }], { pax: 6, rooms: 3, days: 1, guideDays: 0 });
+    expect(saved[0]).toMatchObject({ quantity: null, perPax: 3 });
+    expect(linesFromTour(saved, 1, { pax: 10, rooms: 5 })[0]).toMatchObject({ quantity: 4, perPax: 3 });
+  });
+});
+
+describe("giá từ & phụ thu phòng đơn", () => {
+  it("phụ thu phòng đơn = giá phòng ÷ 2 × số đêm, cộng % LN trên giá bán", () => {
+    const hotels = [
+      { category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, unitCost: 1_000_000, times: 2 },
+      { category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, unitCost: 800_000, times: 1 },
+      { category: "TICKET" as const, unit: "TICKET" as const, unitCost: 999, times: 1 },
+    ];
+    expect(singleSupplementCost(hotels)).toBe(1_400_000);
+    expect(singleSupplementSell(1_400_000, 17)).toBe(1_690_000); // 1.686.747 → làm tròn lên
+    expect(singleSupplementSell(0, 17)).toBe(0);
+  });
+  it("bảng giá theo cỡ đoàn: xe chia đều, giá / khách giảm khi đoàn lớn", () => {
+    const lines: TourLine[] = [
+      T({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", unitCost: 1_200_000, dayNo: 1 }),
+      T({ category: "HOTEL", unit: "ROOM_NIGHT", name: "KS", unitCost: 1_000_000, times: 1, dayNo: 1 }),
+      T({ name: "Vé", dayNo: 1 }), // chưa có giá
+    ];
+    const g = tourPriceGrid(lines, 2, { paxList: [2, 4], margins: () => ({ marginLand: 20, marginFlight: 8, marginOverseas: 10 }), usdRate: 25_000 });
+    // 2 khách: (1.2tr + 1 phòng × 1tr) / 0.8 / 2 = 1.375.000; 4 khách: (1.2tr + 2tr) / 0.8 / 4 = 1.000.000
+    expect(g.map((r) => [r.pax, r.pricePerPax, r.pricePerPaxUsd, r.missing])).toEqual([[2, 1_380_000, 56, 1], [4, 1_000_000, 40, 1]]);
+    expect(g[0].singleSupplement).toBe(630_000);
   });
 });

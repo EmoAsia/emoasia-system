@@ -125,3 +125,12 @@ describe("kiểm tra", () => {
     expect(staleLines(lines, (l) => cur[l.productId!]).map((x) => [x.line.productId, x.catalog])).toEqual([["b", 120]]);
   });
 });
+
+describe("1 đơn vị / N khách", () => {
+  it("số lượng = ceil(khách / N), đổi theo số khách; nước giữ số lần theo ngày", () => {
+    expect(autoQty({ category: "TICKET", unit: "TICKET", perPax: 3 }, ctx({ pax: 7 })).quantity).toBe(3);
+    expect(autoQty({ category: "WATER", unit: "DAY", perPax: 2 }, ctx({ pax: 5, days: 4 }))).toEqual({ quantity: 3, times: 4 });
+    const lines = [L({ category: "TICKET", unit: "TICKET", perPax: 3, quantity: 2 })];
+    expect(syncAuto(lines, ctx({ pax: 6 }), ctx({ pax: 10 }))[0].quantity).toBe(4);
+  });
+});

@@ -1,6 +1,6 @@
 import type { ProductCategory, Region, Unit } from "./catalog";
 import type { BlockKind, QuoteBlock } from "./program";
-import type { QuoteDay, QuoteLine } from "./quote";
+import { quoteTotals, type QuoteDay, type QuoteLine } from "./quote";
 import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup } from "./quote-auto";
 
 /**
@@ -41,6 +41,8 @@ export interface TourLine {
   quantity?: number | null;
   /** null = tự tính (nước, tips) hoặc 1 */
   times?: number | null;
+  /** 1 đơn vị / N khách */
+  perPax?: number | null;
   note?: string;
 }
 
@@ -123,8 +125,9 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
       return {
         dayNo, sort: i, productId, category: l.category, name, unit: l.unit,
         unitCost: cost ?? l.unitCost ?? 0,
-        quantity: l.quantity ?? a.quantity,
+        quantity: l.perPax ? a.quantity : l.quantity ?? a.quantity,
         times: l.times ?? a.times ?? 1,
+        perPax: l.perPax ?? null,
         note: l.note,
       };
     });
@@ -188,9 +191,69 @@ export function tourLinesFromQuote(lines: QuoteLine[], ctx: AutoCtx): TourLine[]
     const a = autoQty(l, ctx);
     return {
       dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit, unitCost: l.unitCost,
-      quantity: l.quantity === a.quantity ? null : l.quantity,
+      quantity: l.perPax || l.quantity === a.quantity ? null : l.quantity,
+      perPax: l.perPax ?? null,
       times: a.times !== undefined ? (l.times === a.times ? null : l.times) : l.times === 1 ? null : l.times,
       note: l.note,
+    };
+  });
+}
+
+// ---------------- Giá từ (theo số khách) & phụ thu phòng đơn ----------------
+
+/** Các cỡ đoàn hiện ở bảng "Giá từ" của tour */
+export const PRICE_GRID_PAX = [2, 4, 6, 10] as const;
+
+/** Giá vốn phụ thu phòng đơn / khách: các dòng khách sạn theo phòng/đêm — giá phòng ÷ 2 × số đêm (như sheet) */
+export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "times">[]): number {
+  return lines.filter((l) => l.category === "HOTEL" && l.unit === "ROOM_NIGHT").reduce((t, l) => t + ((l.unitCost || 0) / 2) * (l.times || 0), 0);
+}
+
+/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn lên 10.000đ */
+export function singleSupplementSell(cost: number, marginLand: number): number {
+  if (!(cost > 0)) return 0;
+  const sell = marginLand < 100 ? cost / (1 - marginLand / 100) : cost;
+  return Math.ceil(sell / 10_000 - 1e-9) * 10_000;
+}
+
+export interface PriceGridRow {
+  pax: number;
+  /** Giá / khách (VND, làm tròn lên 10.000đ) */
+  pricePerPax: number;
+  pricePerPaxUsd: number;
+  marginLand: number;
+  /** Phụ thu phòng đơn / khách (VND) */
+  singleSupplement: number;
+  /** Số dòng chưa có giá vốn */
+  missing: number;
+}
+
+/**
+ * Bảng "Giá từ" của tour: mỗi cỡ đoàn tính lại số lượng (quote-auto), giá vốn theo ngày đến + số khách,
+ * % lợi nhuận land tối thiểu theo cỡ đoàn; phòng đôi (số phòng = ceil(khách / 2)).
+ */
+export function tourPriceGrid(
+  tourLines: TourLine[],
+  days: number,
+  o: {
+    paxList?: readonly number[];
+    priceOf?: (productId: string, unit: Unit, dayNo: number | null, pax: number) => number | undefined;
+    groupOf?: (productId: string) => ProductGroup | undefined;
+    margins: (pax: number) => { marginLand: number; marginFlight: number; marginOverseas: number };
+    usdRate: number;
+  },
+): PriceGridRow[] {
+  return (o.paxList ?? PRICE_GRID_PAX).map((n) => {
+    const lines = linesFromTour(tourLines, days, {
+      pax: n, rooms: Math.ceil(n / 2), groupOf: o.groupOf,
+      priceOf: o.priceOf ? (pid, unit, dayNo) => o.priceOf!(pid, unit, dayNo, n) : undefined,
+    });
+    const m = o.margins(n);
+    const t = quoteTotals({ adults: n, children: 0, ...m, usdRate: o.usdRate }, lines);
+    return {
+      pax: n, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, marginLand: m.marginLand,
+      singleSupplement: singleSupplementSell(singleSupplementCost(lines), m.marginLand),
+      missing: lines.filter((l) => !l.unitCost).length,
     };
   });
 }

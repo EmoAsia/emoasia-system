@@ -9,7 +9,9 @@ import {
 import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
-import { durationLabel, insertDayTour, tourLinesFromQuote, type TourDay, type TourLine, type TourProduct } from "@/lib/domain/tour";
+import {
+  durationLabel, insertDayTour, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine, type TourProduct,
+} from "@/lib/domain/tour";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -237,6 +239,19 @@ export function QuoteEditor({
   };
   const stale = useMemo(() => (manual ? [] : staleLines(lines, catalogOf)), [manual, lines, catalogOf]);
   const nightsWarning = manual ? null : hotelNightsWarning(lines, days.length);
+  /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
+  const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand);
+  /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
+  const grid = useMemo(() => {
+    if (!tourMode) return [];
+    const tl = tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx);
+    return tourPriceGrid(tl, days.length, {
+      priceOf: (pid, _u, dayNo, n) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dayNo, n) : undefined; },
+      groupOf,
+      margins: (n) => ({ marginLand: minMarginFor(n, margins), marginFlight: h.marginFlight, marginOverseas: h.marginOverseas }),
+      usdRate: h.usdRate,
+    });
+  }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const extraWarnings = [
     ...(nightsWarning ? [nightsWarning] : []),
     ...(stale.length ? [`${stale.length} dòng có giá vốn khác giá danh mục hiện tại — bấm “Cập nhật giá danh mục” hoặc giá gợi ý ở từng dòng`] : []),
@@ -566,7 +581,18 @@ export function QuoteEditor({
                 </>
               )}
               <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
-              <Fld label="Phụ thu phòng đơn / khách (VND)" className="sm:col-span-2"><MoneyInput value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} /></Fld>
+              <Fld
+                label="Phụ thu phòng đơn / khách (VND)"
+                className="sm:col-span-2"
+                hint={!manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement ? `Theo khách sạn: ${money(ssSuggest)}đ (giá phòng ÷ 2 × số đêm, cộng % LN land)` : undefined}
+              >
+                <div className="flex gap-2">
+                  <MoneyInput value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="min-w-0 flex-1" />
+                  {editable && !manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement && (
+                    <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</Button>
+                  )}
+                </div>
+              </Fld>
               <Fld label="Ghi chú nội bộ" className="sm:col-span-2"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} /></Fld>
             </CardContent>
           </Card>
@@ -601,6 +627,7 @@ export function QuoteEditor({
           {!manual && <ViewSwitch view={view} onChange={setView} />}
           {!manual && view === "tick" && (
             <TickBoard
+              ctx={ctx}
               groups={groups}
               groupOf={groupOf}
               lines={lines}
@@ -673,7 +700,7 @@ export function QuoteEditor({
                 </CardHeader>
                 {!manual && (
                   <CardContent className="px-0">
-                    <LinesTable lines={ls} editable={editable} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
+                    <LinesTable lines={ls} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
                         <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} onPick={(p) => addProduct(p, d.dayNo)} />
@@ -693,7 +720,7 @@ export function QuoteEditor({
               <CardDescription>Không gắn với ngày cụ thể: vé máy bay, bảo hiểm, eVisa, nước uống, tips…</CardDescription>
             </CardHeader>
             <CardContent className="px-0">
-              <LinesTable lines={dayLines(null)} editable={editable} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
+              <LinesTable lines={dayLines(null)} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
               {editable && (
                 <div className="flex flex-wrap gap-2 px-6 pt-2">
                   <ProductPicker products={products} pricesBy={pricesBy} date={h.startDate} pax={pax} defaultRegion={regionOf(null)} onPick={(p) => addProduct(p, null)} />
@@ -780,6 +807,7 @@ export function QuoteEditor({
             </CardContent>
           </Card>
           )}
+          {tourMode && <PriceGridCard rows={grid} startDate={h.startDate} />}
           <Link href={tripHref} className="block text-sm text-muted-foreground hover:underline">{tourMode ? "← Danh sách tour mẫu" : "← Về chuyến đi"}</Link>
         </aside>
       </div>
@@ -1138,10 +1166,11 @@ function Meals({ value, onChange, disabled }: { value?: string; onChange: (v: st
 }
 
 function LinesTable({
-  lines, editable, catalogOf, onChange, onRemove,
+  lines, editable, ctx, catalogOf, onChange, onRemove,
 }: {
   lines: Line[];
   editable: boolean;
+  ctx: AutoCtx;
   catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo">) => number | undefined;
   onChange: (key: string, p: Partial<QuoteLine>) => void;
   onRemove: (key: string) => void;
@@ -1154,7 +1183,7 @@ function LinesTable({
           <tr className="border-b">
             <th className="py-1.5 pl-6 text-left font-normal">Dịch vụ</th>
             <th className="w-36 text-right font-normal">Giá vốn</th>
-            <th className="w-20 text-right font-normal">SL</th>
+            <th className="w-24 text-right font-normal">SL</th>
             <th className="w-20 text-right font-normal" title="Số lần / số đêm / số ngày">× lần</th>
             <th className="w-32 pr-2 text-right font-normal">Thành tiền</th>
             {editable && <th className="w-10 pr-4" />}
@@ -1166,7 +1195,7 @@ function LinesTable({
               <td className="py-1.5 pl-6">
                 {editable && !l.productId ? (
                   <div className="flex gap-1.5">
-                    <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, { category: e.target.value as QuoteLine["category"] })} className="h-8 w-28 rounded-md border bg-transparent px-1 text-xs">
+                    <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-28 rounded-md border bg-transparent px-1 text-xs">
                       {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{PRODUCT_CATEGORY_LABEL[c]}</option>)}
                     </select>
                     <Input aria-label="Tên dịch vụ" value={l.name} onChange={(e) => onChange(l.key, { name: e.target.value })} placeholder="Tên dịch vụ" className="h-8" />
@@ -1182,7 +1211,7 @@ function LinesTable({
                 {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums">{money(l.unitCost)}</span>}
                 <StaleHint line={l} catalog={catalogOf(l)} editable={editable} onUse={(c) => onChange(l.key, { unitCost: c })} />
               </td>
-              <td className="py-1.5 pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lượng ${l.name}`} value={l.quantity} step={1} onChange={(v) => onChange(l.key, { quantity: v })} className="h-8 text-right" /> : l.quantity}</td>
+              <td className="py-1.5 pl-2 text-right align-top"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
               <td className="py-1.5 pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={1} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
               <td className="py-1.5 pr-2 text-right font-medium tabular-nums">{money(lineAmount(l))}</td>
               {editable && (
@@ -1490,8 +1519,9 @@ const TICK_SECTIONS: { title: string; cats: ProductCategory[]; add: ProductCateg
 ];
 
 function TickBoard({
-  groups, groupOf, lines, days, startDate, pax, editable, priceOf, catalogOf, nightsWarning, onAdd, onAddManual, onSwap, onMove, onChange, onRemove,
+  ctx, groups, groupOf, lines, days, startDate, pax, editable, priceOf, catalogOf, nightsWarning, onAdd, onAddManual, onSwap, onMove, onChange, onRemove,
 }: {
+  ctx: AutoCtx;
   groups: ProductGroup[];
   groupOf: (id: string) => ProductGroup | undefined;
   lines: Line[];
@@ -1572,14 +1602,14 @@ function TickBoard({
               </button>
               {isOpen && (
                 <div className="overflow-x-auto pb-2">
-                  <table className="w-full min-w-[48rem] table-fixed text-sm">
+                  <table className="w-full min-w-[52rem] table-fixed text-sm">
                     <thead className="text-xs text-muted-foreground">
                       <tr className="border-b">
                         <th className="w-11 pl-6 font-normal"><span className="sr-only">Chọn</span></th>
                         <th className="py-1.5 text-left font-normal">Dịch vụ</th>
                         <th className="w-32 text-left font-normal">Lựa chọn</th>
                         <th className="w-28 text-left font-normal">Ngày</th>
-                        <th className="w-16 text-right font-normal">{sec.add === "HOTEL" ? "Phòng" : "SL"}</th>
+                        <th className="w-24 text-right font-normal">{sec.add === "HOTEL" ? "Phòng" : "SL"}</th>
                         <th className="w-16 text-right font-normal">{sec.add === "HOTEL" ? "Đêm" : "× lần"}</th>
                         <th className="w-32 text-right font-normal">Giá vốn</th>
                         <th className="w-28 pr-2 text-right font-normal">Thành tiền</th>
@@ -1613,12 +1643,12 @@ function TickBoard({
                             </tr>,
                           );
                         } else {
-                          for (const l of ls) rows.push(<TickLineRow key={l.key} l={l} group={g} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} onAgain={(p) => onAdd(p, null)} />);
+                          for (const l of ls) rows.push(<TickLineRow key={l.key} l={l} group={g} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} onAgain={(p) => onAdd(p, null)} />);
                         }
                         return rows;
                       })}
                       {extra.map((l) => (
-                        <TickLineRow key={l.key} l={l} cats={sec.cats} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} />
+                        <TickLineRow key={l.key} l={l} cats={sec.cats} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} />
                       ))}
                       {gs.length === 0 && extra.length === 0 && (
                         <tr><td colSpan={9} className="py-1.5 pl-6 text-muted-foreground">Danh mục chưa có dịch vụ nhóm này — thêm dòng tự nhập.</td></tr>
@@ -1644,9 +1674,10 @@ function TickBoard({
 }
 
 function TickLineRow({
-  l, group, cats, days, startDate, editable, catalog, onSwap, onMove, onChange, onRemove, onAgain,
+  l, group, cats, days, startDate, editable, catalog, ctx, onSwap, onMove, onChange, onRemove, onAgain,
 }: {
   l: Line;
+  ctx: AutoCtx;
   group?: ProductGroup;
   /** Dòng tự nhập: các nhóm được chọn trong mục này */
   cats?: ProductCategory[];
@@ -1669,7 +1700,7 @@ function TickLineRow({
         {manualLine && editable ? (
           <div className="flex gap-1.5">
             {cats && cats.length > 1 && (
-              <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, { category: e.target.value as ProductCategory })} className="h-8 w-24 rounded-md border bg-transparent px-1 text-xs">
+              <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-24 rounded-md border bg-transparent px-1 text-xs">
                 {cats.map((c) => <option key={c} value={c}>{PRODUCT_CATEGORY_LABEL[c]}</option>)}
               </select>
             )}
@@ -1706,7 +1737,7 @@ function TickLineRow({
           {Array.from({ length: days }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{dayText(n)}</option>)}
         </select>
       </td>
-      <td className="pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lượng ${l.name}`} value={l.quantity} onChange={(v) => onChange(l.key, { quantity: v })} className="h-8 text-right" /> : l.quantity}</td>
+      <td className="pl-2 text-right align-top"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
       <td className="pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={0.5} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
       <td className="pl-2 text-right">
         {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums">{money(l.unitCost)}</span>}
@@ -1820,4 +1851,86 @@ function DayTourPicker({ tours, onPick }: { tours: DayTourData[]; onPick: (t: Da
       </PopoverContent>
     </Popover>
   );
+}
+
+// ---------------- Cách tính số lượng ----------------
+
+/** "1 đơn vị / N khách": các mức hay dùng (thuyền 3 khách, cano 18 chỗ, xe điện…) */
+const PER_PAX_CHOICES = [2, 3, 4, 5, 6, 8, 10, 12, 14, 15, 18, 20, 25, 30, 35, 40, 45];
+
+/** Ô số lượng + cách tính: tự tính (theo nhóm / đơn vị), cố định (sửa tay), hoặc 1 đơn vị cho mỗi N khách */
+function QtyCell({ l, ctx, editable, onChange }: { l: Line; ctx: AutoCtx; editable: boolean; onChange: (p: Partial<QuoteLine>) => void }) {
+  const auto = autoQty({ ...l, perPax: null }, ctx).quantity;
+  const mode = l.perPax ? `p${l.perPax}` : l.quantity === auto ? "auto" : "fixed";
+  const label = l.perPax ? `1 / ${l.perPax} khách` : mode === "auto" ? "tự tính" : "cố định";
+  if (!editable) return <div className="tabular-nums">{l.quantity}<div className="text-[11px] text-muted-foreground">{label}</div></div>;
+  return (
+    <div className="grid gap-0.5">
+      <NumInput ariaLabel={`Số lượng ${l.name}`} value={l.quantity} step={1} disabled={!!l.perPax} onChange={(v) => onChange({ quantity: v })} className="h-8 text-right" />
+      <select
+        aria-label={`Cách tính số lượng ${l.name}`}
+        value={mode}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === "auto") onChange({ perPax: null, quantity: auto });
+          else if (v === "fixed") onChange({ perPax: null });
+          else {
+            const n = Number(v.slice(1));
+            onChange({ perPax: n, quantity: Math.ceil(ctx.pax / n) });
+          }
+        }}
+        className="h-6 w-full rounded border bg-transparent px-0.5 text-[11px] text-muted-foreground"
+        title="Cách tính số lượng khi đổi số khách"
+      >
+        <option value="auto">Tự tính ({auto})</option>
+        <option value="fixed">Cố định</option>
+        {PER_PAX_CHOICES.map((n) => <option key={n} value={`p${n}`}>1 / {n} khách</option>)}
+        {l.perPax && !PER_PAX_CHOICES.includes(l.perPax) && <option value={`p${l.perPax}`}>1 / {l.perPax} khách</option>}
+      </select>
+    </div>
+  );
+}
+
+/** Tour mẫu: giá / khách theo cỡ đoàn + phụ thu phòng đơn */
+function PriceGridCard({ rows, startDate }: { rows: { pax: number; pricePerPax: number; pricePerPaxUsd: number; marginLand: number; singleSupplement: number; missing: number }[]; startDate?: string }) {
+  const missing = Math.max(0, ...rows.map((r) => r.missing));
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <CardTitle>Giá từ</CardTitle>
+        <CardDescription>Giá / khách theo cỡ đoàn, ở phòng đôi, ngày đến {startDate ? fmtDate(startDate) : "—"}. % lợi nhuận land theo mức tối thiểu của cỡ đoàn.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <table className="w-full tabular-nums">
+          <thead className="text-xs text-muted-foreground">
+            <tr><th className="text-left font-normal">Khách</th><th className="text-right font-normal">VND / khách</th><th className="text-right font-normal">USD</th><th className="text-right font-normal">% LN</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.pax} className="border-t">
+                <td className="py-1">{r.pax}</td>
+                <td className="text-right">{money(r.pricePerPax)}</td>
+                <td className="text-right font-medium">{r.pricePerPaxUsd}</td>
+                <td className="text-right text-muted-foreground">{r.marginLand}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows[0]?.singleSupplement ? (
+          <p className="text-xs text-muted-foreground">Phụ thu phòng đơn: {money(rows[0].singleSupplement)}đ / khách (giá phòng ÷ 2 × số đêm, cộng % LN land của đoàn 2 khách)</p>
+        ) : (
+          <p className="text-xs text-muted-foreground">Chưa có dòng khách sạn để tính phụ thu phòng đơn.</p>
+        )}
+        {missing > 0 && (
+          <p className="flex gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="size-3.5 shrink-0" />{missing} dịch vụ chưa có giá vốn — giá trên đang thiếu</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Đổi nhóm dòng tự nhập: khách sạn tính theo phòng/đêm; rời khách sạn thì về "lần" */
+function categoryPatch(l: Pick<QuoteLine, "unit">, category: ProductCategory): Partial<QuoteLine> {
+  if (category === "HOTEL") return { category, unit: "ROOM_NIGHT" };
+  return { category, unit: l.unit === "ROOM_NIGHT" ? "ITEM" : l.unit };
 }

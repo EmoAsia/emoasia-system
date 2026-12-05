@@ -7,7 +7,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { db } from "@/lib/data/repo";
 import { toursData } from "@/lib/data/tours";
 import { REGION_LABEL } from "@/lib/domain/catalog";
-import { durationLabel, isDayTour, type TourProduct } from "@/lib/domain/tour";
+import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
+import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { defaultMargins } from "@/lib/domain/quote";
+import { groupProducts } from "@/lib/domain/quote-auto";
+import { durationLabel, isDayTour, tourDayCount, tourPriceGrid, type TourProduct } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
 import { canManageTours, canViewTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -27,18 +31,38 @@ export default async function ToursPage() {
   const quotesBy = new Map<string, number>();
   for (const q of d.quotes) if (q.sourceTourProductId) quotesBy.set(q.sourceTourProductId, (quotesBy.get(q.sourceTourProductId) ?? 0) + 1);
 
+  // "Giá từ": tính trực tiếp từ danh mục (không lưu), ngày đến = hôm nay + 30
+  const start = addDays(todayISO(), 30);
+  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+  const pricesBy = new Map<string, ProductPrice[]>();
+  for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
+  const priceRange = (x: TourProduct) => {
+    const lines = t.lines.filter((l) => l.tourProductId === x.id);
+    if (lines.length === 0) return "—";
+    const g = tourPriceGrid(lines, tourDayCount(x.durationDays), {
+      paxList: [2, 10],
+      priceOf: (pid, unit, dayNo, n) => priceFor(pricesBy.get(pid) ?? [], unit, dayNo ? addDays(start, dayNo - 1) : start, n)?.cost,
+      groupOf: (pid) => groupIndex.get(pid),
+      margins: (n) => defaultMargins(n, d.settings),
+      usdRate: d.settings.usdRate,
+    });
+    const warn = g.some((r) => r.missing > 0) ? " *" : "";
+    return <span title={warn ? "Có dịch vụ chưa có giá vốn" : undefined}>USD {g[1].pricePerPaxUsd} – {g[0].pricePerPaxUsd}{warn}</span>;
+  };
+
   const table = (list: TourProduct[], empty: string) =>
     list.length === 0 ? (
       <p className="px-6 text-sm text-muted-foreground">{empty}</p>
     ) : (
       <div className="overflow-x-auto">
-        <Table className="min-w-[44rem]">
+        <Table className="min-w-[50rem]">
           <TableHeader>
             <TableRow>
               <TableHead className="pl-6">Tour</TableHead>
               <TableHead>Số ngày</TableHead>
               <TableHead>Miền</TableHead>
               <TableHead className="text-right">Dịch vụ</TableHead>
+              <TableHead className="text-right" title={`Giá / khách (USD) đoàn 10 → 2 khách, phòng đôi, ngày đến ${fmtDate(start)}`}>Giá / khách</TableHead>
               <TableHead className="text-right" title="Số request chọn tour này ở ô Ref package">Request</TableHead>
               <TableHead className="pr-6 text-right" title="Số báo giá soạn từ tour này">Báo giá</TableHead>
             </TableRow>
@@ -54,6 +78,7 @@ export default async function ToursPage() {
                 <TableCell>{durationLabel(x.durationDays)}</TableCell>
                 <TableCell>{x.region ? REGION_LABEL[x.region] : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{count(x.id, t.lines) || "—"}</TableCell>
+                <TableCell className="text-right tabular-nums">{priceRange(x)}</TableCell>
                 <TableCell className="text-right tabular-nums">{requestsBy.get(x.id) ?? 0}</TableCell>
                 <TableCell className="pr-6 text-right tabular-nums">{quotesBy.get(x.id) ?? 0}</TableCell>
               </TableRow>

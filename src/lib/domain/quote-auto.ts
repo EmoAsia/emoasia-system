@@ -51,7 +51,12 @@ export function autoCtx(q: { adults: number; children: number; rooms: number }, 
 }
 
 /** Số lượng (và số lần, nếu có quy tắc) tự tính cho 1 dòng */
-export function autoQty(l: Pick<QuoteLine, "category" | "unit">, c: AutoCtx): { quantity: number; times?: number } {
+export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax">, c: AutoCtx): { quantity: number; times?: number } {
+  // "1 đơn vị / N khách": số lượng theo số khách, số lần vẫn theo quy tắc của nhóm (nước, tips)
+  if (l.perPax && l.perPax >= 1) {
+    const base = l.category === "WATER" || l.category === "TIPS" ? autoQty({ ...l, perPax: null }, c).times : undefined;
+    return { quantity: Math.ceil(c.pax / l.perPax), times: base };
+  }
   switch (l.category) {
     case "TRANSPORT":
       return { quantity: l.unit === "VEHICLE_TRIP" ? vehicleFor(c.pax).count : 1 };
@@ -68,7 +73,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit">, c: AutoCtx): { 
 }
 
 /** Áp lại số tự tính khi ngữ cảnh đổi. Trả về chính mảng cũ nếu không có gì đổi. */
-export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quantity" | "times">>(lines: L[], before: AutoCtx, after: AutoCtx): L[] {
+export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quantity" | "times" | "perPax">>(lines: L[], before: AutoCtx, after: AutoCtx): L[] {
   let changed = false;
   const out = lines.map((l) => {
     const a0 = autoQty(l, before);
