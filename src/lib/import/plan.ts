@@ -12,8 +12,17 @@
 import { phoneKey } from "../domain/customer";
 import { checkTourCode, CODE_ISSUE_LABEL } from "../domain/code";
 import { addDays } from "../domain/dates";
+import { normalizeNationality } from "../domain/countries";
 import type { BookingStatus, CommissionSnapshot, ISODate, OpsStatus, RequestStatus } from "../domain/types";
 import { codeKey, parseBool, parseDate, parseIntLoose, parseMoney, readTable } from "./parse";
+
+/** Quốc tịch trên Sheet → tên chuẩn; không nhận ra → giữ chữ gốc + cảnh báo (sửa tay trong app sau) */
+function nat(raw: string, warn: (m: string) => void): string | undefined {
+  if (!raw?.trim()) return undefined;
+  const n = normalizeNationality(raw);
+  if (!n) warn(`Quốc tịch "${raw}" chưa nhận ra — giữ nguyên chữ gốc, chọn lại trong app`);
+  return n ?? raw.trim();
+}
 
 export interface ImportFiles {
   requests?: string;
@@ -234,7 +243,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       }
       const b: PlanBooking = {
         key: `b${r.line}`, line: r.line, code: code.trim(), salesCode, supportSalesCode,
-        customerName: name || code, phone: r.get("Phone") || undefined, email: r.get("Email") || undefined, nationality: r.get("Quốc tịch") || undefined,
+        customerName: name || code, phone: r.get("Phone") || undefined, email: r.get("Email") || undefined, nationality: nat(r.get("Quốc tịch"), warn),
         adults: pax, closedAt, startDate, endDate, status, landTourVN, landTourIntl: intl, airfare: air, note: notes || undefined,
         opsStatus: status === "CANCELLED" ? "NOT_SENT" : ended ? "COMPLETED" : rawStatus === "operating" || rawStatus === "booked" ? "IN_PROGRESS" : "NOT_SENT",
         sentToOpsAt: ended || rawStatus === "operating" || rawStatus === "booked" ? closedAt : undefined,

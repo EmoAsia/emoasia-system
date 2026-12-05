@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { createDirectBooking } from "@/app/actions/requests";
@@ -70,7 +71,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today }: { 
           </Field>
           <Field label="Phone" htmlFor="nb-phone"><Input id="nb-phone" name="phone" /></Field>
           <Field label="Email" htmlFor="nb-email" error={e.email}><Input id="nb-email" name="email" type="email" /></Field>
-          <Field label="Quốc tịch" htmlFor="nb-nat"><Input id="nb-nat" name="nationality" /></Field>
+          <Field label="Quốc tịch" htmlFor="nb-nat" error={e.nationality}><NationalitySelect id="nb-nat" /></Field>
           {canAssign ? (
             <Field label="Sales phụ trách" htmlFor="nb-sales" error={e.salesId}>
               <NativeSelect id="nb-sales" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>

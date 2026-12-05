@@ -1,5 +1,6 @@
 "use client";
 
+import { nationalityOptions } from "@/lib/domain/countries";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
@@ -409,6 +410,7 @@ export function BookingsTable({
             })),
           },
           ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
+          { columnId: "nationality", label: "Quốc tịch", options: nationalityOptions(rows.map((r) => r.nationality)) },
           {
             columnId: "opsOwnerId",
             label: "Người điều hành",

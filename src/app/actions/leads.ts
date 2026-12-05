@@ -1,5 +1,6 @@
 "use server";
 
+import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
@@ -32,14 +33,15 @@ const LeadSchema = z.object({
   salesId: z.string().trim().min(1, "Chọn sales phụ trách"),
   email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
   phone: opt,
-  nationality: opt,
+  nationality: nationalityField,
   travelDateText: opt,
   travelStart: optDate,
   pax: optInt,
   days: optInt,
   source: opt,
   customerNotes: opt,
-  leadNotes: opt,
+  /** Ghi chú nội bộ đầu tiên của request (không lưu vào request) */
+  note: opt.refine((v) => !v || v.length <= 5000, "Ghi chú tối đa 5000 ký tự"),
   receivedAt: optDate,
 });
 
@@ -59,7 +61,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const v = parsed.data;
+  const { note, ...v } = parsed.data;
   const sales = await getUser(v.salesId);
   if (!sales || !sales.active) return { fieldErrors: { salesId: "Sales không hợp lệ" } };
   const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
@@ -84,6 +86,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
       status: "NEW",
       legacySource: "2026",
     });
+    if (note) await insertRow(q, "internal_note", { requestId, authorId: user.id, body: note });
     await q(
       "UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid",
       [conversationId, requestId, user.id],

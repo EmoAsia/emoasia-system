@@ -1,5 +1,6 @@
 "use server";
 
+import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
@@ -58,7 +59,7 @@ const BookingSchema = z
     customerName: z.string().trim().min(2, "Nhập tên khách"),
     phone: opt,
     email: opt,
-    nationality: opt,
+    nationality: nationalityField,
     startDate: date,
     endDate: date,
     closedAt: date,
@@ -360,7 +361,7 @@ const TravellerSchema = z.object({
   sex: opt,
   dob: opt,
   passportNo: opt,
-  nationality: opt,
+  nationality: nationalityField,
   passportExpiry: opt,
   note: opt,
   room: opt,

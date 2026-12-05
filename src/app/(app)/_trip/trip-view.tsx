@@ -335,10 +335,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
                   </section>
-                  {!b && (r.leadNotes || r.lostReason) && (
+                  {!b && r.lostReason && (
                     <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
-                      {r.leadNotes && <p><span className="text-muted-foreground">Notes lead: </span>{r.leadNotes}</p>}
-                      {r.lostReason && <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+                      <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>
                     </div>
                   )}
                 </CardContent>
@@ -563,6 +562,8 @@ function auditText(a: AuditEntry): React.ReactNode | null {
   const dt = a.detail ?? {};
   switch (`${a.entity}.${a.action}`) {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
+    case "request.create": return dt.direct ? "Tạo request khi tạo booking trực tiếp (không qua request)" : null;
+    case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>;

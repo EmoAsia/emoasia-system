@@ -59,6 +59,9 @@ export async function writeImport(plan: ImportPlan, opt: { wipeDemo: boolean; ac
 
   return s.tx(async (q) => {
     // 1. Xoá phần import cũ (con xoá theo ON DELETE CASCADE: thanh toán, dịch vụ, follow-up, link…)
+    //    Ghi chú nội bộ khoá RESTRICT → xoá trước (gồm ghi chú "Notes của Lead" do import tạo; trang Import báo trước số lượng)
+    await q(`DELETE FROM app.internal_note WHERE request_id IN (SELECT id FROM app.request WHERE import_tag IS NOT NULL)
+             OR booking_id IN (SELECT id FROM app.booking WHERE import_tag IS NOT NULL)`);
     await q("UPDATE app.request SET booking_id = NULL WHERE import_tag IS NOT NULL");
     await q("DELETE FROM app.booking WHERE import_tag IS NOT NULL");
     await q("DELETE FROM app.request WHERE import_tag IS NOT NULL");
@@ -114,7 +117,7 @@ export async function writeImport(plan: ImportPlan, opt: { wipeDemo: boolean; ac
     await insertMany(q, "request", plan.requests.map((r) => ({
       id: uid(r.key), code: r.code, salesId: u(r.salesCode), customerId: uid(r.customerKey), customerName: r.customerName, email: r.email, phone: r.phone,
       nationality: r.nationality, refPackage: r.refPackage, travelDateText: r.travelDateText, travelStart: r.travelStart, customerType: r.customerType,
-      receivedAt: r.receivedAt, pax: r.pax, days: r.days, star: r.star, customerNotes: r.customerNotes, leadNotes: r.leadNotes, source: r.source,
+      receivedAt: r.receivedAt, pax: r.pax, days: r.days, star: r.star, customerNotes: r.customerNotes, source: r.source,
       quoteSentAt: r.quoteSentAt, status: r.status, lostReason: r.lostReason, legacySource: "2026", importTag: IMPORT_TAG,
     })));
     await insertMany(q, "booking", plan.bookings.map((b) => ({
@@ -127,6 +130,11 @@ export async function writeImport(plan: ImportPlan, opt: { wipeDemo: boolean; ac
     for (const r of plan.requests.filter((x) => x.bookingKey)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uid(r.bookingKey!), uid(r.key)]);
     }
+    // "Notes của Lead" trên Sheet → ghi chú nội bộ của request (người viết: sales của request, không có thì người import)
+    await insertMany(q, "internal_note", plan.requests.filter((r) => r.leadNotes?.trim()).map((r) => ({
+      id: randomUUID(), requestId: uid(r.key), authorId: u(r.salesCode) ?? opt.actorId,
+      body: `Notes của Lead (Sheet): ${r.leadNotes!.trim()}`.slice(0, 5000), createdAt: `${r.receivedAt}T09:00:00+07:00`,
+    })));
     await insertMany(q, "follow_up", plan.followUps.map((f) => ({ id: randomUUID(), requestId: uid(f.requestKey), date: f.date, feedback: f.feedback, byId: u(f.salesCode) })));
     await insertMany(q, "payment", plan.bookings.flatMap((b) => b.payments.map((p) => ({
       id: randomUUID(), bookingId: uid(b.key), date: p.date, amount: p.amount, currency: "VND", method: p.method, kind: p.kind, note: p.note,

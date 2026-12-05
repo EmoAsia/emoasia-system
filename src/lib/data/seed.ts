@@ -159,7 +159,7 @@ export function createSeed(today = todayISO()): DB {
   const lead: Lead = {
     id: id("req"), code, salesId: me, customerId: customer.id, customerName: name, phone: customer.phone, email: customer.email, nationality: "Australia",
     refPackage: "4D3N", travelStart: start, receivedAt: received, pax, days: 4, customerNotes: "Hanoi - Ninh Binh - Lan Ha Bay",
-    leadNotes: "Gia đình 2 người lớn + 2 con (12 và 15 tuổi), muốn ngủ du thuyền 1 đêm", source: "Website",
+    source: "Website",
     status: "WON", quoteSentAt: addDays(received, 1), legacySource: "2026",
   };
   db.requests.push(lead);
@@ -310,6 +310,7 @@ export function createSeed(today = todayISO()): DB {
     { id: id("log"), bookingId: b.id, date: addDays(today, -2), content: "Gửi yêu cầu đặt du thuyền + guide cho NCC", byId: me },
   );
   db.internalNotes.push(
+    { id: id("note"), requestId: lead.id, authorId: me, body: "Gia đình 2 người lớn + 2 con (12 và 15 tuổi), muốn ngủ du thuyền 1 đêm", createdAt: at(received, "02:30") },
     { id: id("note"), requestId: lead.id, authorId: me, body: "Khách đi gia đình, ưu tiên du thuyền có phòng thông nhau cho 2 bé.", createdAt: at(addDays(received, 2), "03:15") },
     { id: id("note"), bookingId: b.id, requestId: lead.id, authorId: me, body: "Nhớ đặt bánh kem sinh nhật trên du thuyền ngày 3 và báo bếp 1 suất chay.", createdAt: at(addDays(today, -1), "02:40") },
   );
