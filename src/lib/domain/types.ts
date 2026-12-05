@@ -63,7 +63,6 @@ export interface Lead {
   days?: number;
   star?: string;
   customerNotes?: string;
-  leadNotes?: string;
   source?: string;
   quoteSentAt?: ISODate;
   status: RequestStatus;

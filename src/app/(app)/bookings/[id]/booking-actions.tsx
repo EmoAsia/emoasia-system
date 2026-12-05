@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
@@ -32,7 +33,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
             <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked} />
           </Field>
           <Field label="Tên khách" htmlFor="customerName" error={e.customerName}><Input id="customerName" name="customerName" defaultValue={b.customerName} /></Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={b.nationality} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={b.nationality} /></Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={b.phone} /></Field>
           <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
           <Field label="Ngày đến" htmlFor="startDate" error={e.startDate}><Input id="startDate" name="startDate" type="date" defaultValue={b.startDate} /></Field>

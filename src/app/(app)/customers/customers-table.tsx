@@ -1,5 +1,6 @@
 "use client";
 
+import { nationalityOptions } from "@/lib/domain/countries";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
@@ -61,7 +62,10 @@ export function CustomersTable({ rows }: { rows: CustomerRow[] }) {
       rowHref={(r) => `/customers/${r.id}`}
       searchText={(r) => `${r.name} ${r.phone} ${r.email} ${r.nationality}`}
       searchPlaceholder="Tìm tên, SĐT, email…"
-      facets={[{ columnId: "kind", label: "Loại", options: (Object.keys(CUSTOMER_KIND_LABEL) as CustomerKind[]).map((k) => ({ value: k, label: CUSTOMER_KIND_LABEL[k] })) }]}
+      facets={[
+        { columnId: "kind", label: "Loại", options: (Object.keys(CUSTOMER_KIND_LABEL) as CustomerKind[]).map((k) => ({ value: k, label: CUSTOMER_KIND_LABEL[k] })) },
+        { columnId: "nationality", label: "Quốc tịch", options: nationalityOptions(rows.map((r) => r.nationality)) },
+      ]}
       initialSorting={[{ id: "lastAt", desc: true }]}
     />
   );

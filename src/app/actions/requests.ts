@@ -1,5 +1,6 @@
 "use server";
 
+import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -38,7 +39,7 @@ const RequestSchema = z.object({
   code: opt,
   email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
   phone: opt,
-  nationality: opt,
+  nationality: nationalityField,
   refPackage: opt,
   travelDateText: opt,
   travelStart: optDate,
@@ -46,7 +47,6 @@ const RequestSchema = z.object({
   days: optInt,
   source: opt,
   customerNotes: opt,
-  leadNotes: opt,
   receivedAt: optDate,
 });
 
@@ -60,7 +60,7 @@ function touch(_id?: string) {
   revalidatePath("/", "layout");
 }
 
-const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes", "leadNotes"] as const;
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes"] as const;
 
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -197,7 +197,7 @@ const ConvertSchema = z
     landTourIntl: z.coerce.number().min(0),
     airfare: z.coerce.number().min(0),
     supportSalesId: opt,
-    nationality: opt,
+    nationality: nationalityField,
     /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
     quoteId: opt,
   })
@@ -322,7 +322,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
     return insertRow(q, "request", {
       customerName: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality, source: v.source,
       customerId, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
-      pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026", leadNotes: "Tạo trực tiếp từ Bookings (không qua request)",
+      pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026",
     });
   });
   await audit(user.id, "request", requestId, "create", { code: v.code, direct: true, returningCustomer: !!match });

@@ -113,7 +113,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         defaultSource: defaultSource(d.settings.requestSources, lead.platform),
         receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
         customerNotes: customerTexts.join("\n").slice(0, 1500),
-        leadNotes: `Từ Pancake (${lead.channelName}, ${lead.type === "COMMENT" ? "comment" : "inbox"})`,
         match: people.length
           ? {
               name: people[0].name,

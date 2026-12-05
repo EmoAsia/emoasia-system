@@ -40,6 +40,9 @@ trên máy người dùng lên server production; **không** qua repo, không l�
 - Thanh toán: cọc (số tiền / ngày / phương thức); tour đã kết thúc coi như đã thu đủ phần còn lại.
 - Tour đã kết thúc: điều hành = *Điều xong*, **hoa hồng chốt đúng số trên sheet** (không tính lại theo tỉ lệ hiện tại).
 - Khách hàng gộp theo 9 số cuối SĐT, rồi email.
+- **Quốc tịch** map về tên quốc gia tiếng Anh chuẩn (`src/lib/domain/countries.ts` — nhận tên tiếng Việt, cách gọi khác, demonym: *Úc*, *USA*, *British*, *Filipino*…). Không nhận ra → giữ chữ gốc + cảnh báo trong báo cáo, chọn lại trong app.
+- **Notes của Lead** → ghi chú nội bộ của request (người viết: sales của request, không có thì người import; ngày = ngày nhận). App không còn field "Notes của lead".
+- Nhập lại xoá cả ghi chú nội bộ trên phần đã import lần trước (trang Import báo trước số lượng).
 - Dòng import được đánh dấu `import_tag` (migration `0102_import.sql`).
 
 ## Để sau (đợt 2)

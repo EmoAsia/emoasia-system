@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useState } from "react";
 import { Plus } from "lucide-react";
 import { createRequest, lookupCustomer, type FormState } from "@/app/actions/requests";
@@ -95,8 +96,8 @@ export function NewRequestDialog({
               Khách cũ: <b>{returning.name}</b> — đã có {returning.trips} chuyến. Request mới sẽ được gắn vào hồ sơ khách này.
             </div>
           )}
-          <Field label="Quốc tịch" htmlFor="nationality">
-            <Input id="nationality" name="nationality" placeholder="Philippines" />
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}>
+            <NationalitySelect id="nationality" />
           </Field>
           <Field label="Ngày nhận" htmlFor="receivedAt">
             <Input id="receivedAt" name="receivedAt" type="date" defaultValue={today} />
@@ -121,9 +122,6 @@ export function NewRequestDialog({
           <TourCodeField code={code} />
           <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2">
             <Textarea id="customerNotes" name="customerNotes" rows={2} placeholder="Hanoi - Sapa - Halong…" />
-          </Field>
-          <Field label="Notes của lead" htmlFor="leadNotes" className="sm:col-span-2">
-            <Textarea id="leadNotes" name="leadNotes" rows={2} />
           </Field>
           {state.error && (
             <Alert variant="destructive" className="sm:col-span-2">

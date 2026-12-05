@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useState } from "react";
 import { ArrowRightLeft, CalendarClock, Pencil } from "lucide-react";
 import { addDocument, addFollowUp, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
@@ -115,7 +116,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources }: { e: Record<stri
           </Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={r.phone} /></Field>
           <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày nhận" htmlFor="receivedAt"><Input id="receivedAt" name="receivedAt" type="date" defaultValue={r.receivedAt} /></Field>
           <Field label="Ngày đến" htmlFor="travelStart"><Input id="travelStart" name="travelStart" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} /></Field>
           <Field label="Ngày đi (tự do)" htmlFor="travelDateText"><Input id="travelDateText" name="travelDateText" defaultValue={r.travelDateText} /></Field>
@@ -123,7 +124,6 @@ function EditRequestFields({ e, r, canAssign, sales, sources }: { e: Record<stri
           <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value)} /></Field>
           <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
           <Field label="Notes khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
-          <Field label="Notes lead" htmlFor="leadNotes" className="sm:col-span-2"><Textarea id="leadNotes" name="leadNotes" rows={2} defaultValue={r.leadNotes} /></Field>
         </>
   );
 }
@@ -271,7 +271,7 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName}>
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày đến *" htmlFor="startDate" error={e.startDate}>
             <Input id="startDate" name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
           </Field>
