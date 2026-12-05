@@ -8,10 +8,10 @@ import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { toursData } from "@/lib/data/tours";
-import { PRODUCT_CATEGORIES, REGIONS, UNITS, type Region } from "@/lib/domain/catalog";
+import { PRODUCT_CATEGORIES, REGIONS, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS } from "@/lib/domain/program";
 import { autoCtx } from "@/lib/domain/quote-auto";
-import { tourLinesFromQuote } from "@/lib/domain/tour";
+import { normRegions, regionsOfLines, tourLinesFromQuote } from "@/lib/domain/tour";
 import { canEditQuotes, canManageTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -51,7 +51,7 @@ const SaveSchema = z.object({
   code: z.string().trim().max(50).optional(),
   name: z.string().trim().min(1, "Nhập tên tour").max(300),
   durationDays: z.number().min(0.5).max(60).refine((v) => Number.isInteger(v * 2), "Số ngày là số nguyên hoặc ½"),
-  region: z.enum(REGIONS).nullable().optional(),
+  regions: z.array(z.enum(REGIONS)).max(REGIONS.length).optional(),
   introEn: z.string().max(5000).optional(),
   coverImageUrl: httpUrl.optional(),
   note: z.string().max(5000).optional(),
@@ -107,7 +107,7 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
   const now = new Date().toISOString();
   await s.tx(async (q) => {
     await updateRow(q, "tour_product", id, {
-      code, name: v.name, durationDays: v.durationDays, region: v.region ?? null, introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null,
+      code, name: v.name, durationDays: v.durationDays, regions: normRegions(v.regions), introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null,
       note: v.note || null, active: v.active, updatedAt: now,
     });
     await q("DELETE FROM app.tour_product_day WHERE tour_product_id = $1", [id]);
@@ -167,17 +167,12 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
   const lines = d.quoteLines.filter((x) => x.quoteId === quoteId);
   const blocks = d.quoteBlocks.filter((x) => x.quoteId === quoteId);
   const ctx = autoCtx(qt, days.length, lines);
-  // Miền hay dùng nhất trong các dịch vụ danh mục
-  const count = new Map<Region, number>();
-  for (const l of lines) {
-    const reg = d.products.find((p) => p.id === l.productId)?.region;
-    if (reg) count.set(reg, (count.get(reg) ?? 0) + 1);
-  }
-  const region = [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  // Các miền mà dịch vụ danh mục đi qua
+  const regions = regionsOfLines(lines, (pid) => d.products.find((p) => p.id === pid)?.region);
   const s = await sql();
   const nid = await s.tx(async (q) => {
     const n = await insertRow(q, "tour_product", {
-      name: title, durationDays: Math.max(1, days.length), region: region ?? null, introEn: qt.introEn || null, coverImageUrl: qt.coverImageUrl || null,
+      name: title, durationDays: Math.max(1, days.length), regions, introEn: qt.introEn || null, coverImageUrl: qt.coverImageUrl || null,
       active: true, createdById: g.user.id,
     });
     await insertMany(q, "tour_product_day", days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
