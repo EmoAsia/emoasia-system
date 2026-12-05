@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
-import { Plus, RotateCcw } from "lucide-react";
+import { useActionState, useState } from "react";
+import { Plus } from "lucide-react";
 import { createRequest, lookupCustomer, type FormState } from "@/app/actions/requests";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { buildTourCode, salesTag } from "@/lib/domain/code";
+import { TourCodeField, useTourCode } from "@/components/tour-code-field";
 
 interface SalesOpt {
   id: string;
@@ -39,8 +39,6 @@ export function NewRequestDialog({
   const [start, setStart] = useState("");
   const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
-  const [code, setCode] = useState("");
-  const [codeTouched, setCodeTouched] = useState(false);
   const [returning, setReturning] = useState<{ name: string; trips: number } | null>(null);
   const check = async (form: HTMLFormElement | null) => {
     if (!form) return;
@@ -50,13 +48,7 @@ export function NewRequestDialog({
   const e = state.fieldErrors ?? {};
 
   const s = canAssign ? sales.find((x) => x.id === salesId) : me;
-  // Code chạy theo tên / sales / ngày đến / số ngày / số khách; chưa chọn sales → xem trước với tag XX (không gửi đi, server sinh khi chia sales)
-  const preview = useMemo(
-    () => (name.trim() ? buildTourCode({ start: start || undefined, tag: s ? salesTag({ codeTag: s.tag, salesCode: s.salesCode }) : "XX", name, days: Number(days) || 0, pax: Number(pax) || 0 }) : ""),
-    [s, name, start, days, pax],
-  );
-  const suggested = s ? preview : "";
-  const manual = codeTouched && code.trim() !== "";
+  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 });
 
   return (
     <Dialog>
@@ -126,37 +118,7 @@ export function NewRequestDialog({
           <Field label="Ref package" htmlFor="refPackage">
             <Input id="refPackage" name="refPackage" placeholder="5D4N" />
           </Field>
-          <Field
-            label="Code tour"
-            htmlFor="code"
-            hint={
-              manual
-                ? "Đã sửa tay — xoá trắng hoặc bấm “Theo gợi ý” để code tự chạy theo các ô trên"
-                : !s && preview
-                  ? "Chọn sales để có tag sales trong code (chưa chia thì code được tạo khi chia sales)"
-                  : "Tự chạy theo tên khách, sales, ngày đến, số ngày, số khách — sửa tay được"
-            }
-            className="sm:col-span-2"
-          >
-            <div className="flex gap-2">
-              <Input
-                id="code"
-                name="code"
-                className="font-mono"
-                value={manual ? code : suggested}
-                placeholder={preview || "Nhập tên khách để có code"}
-                onChange={(ev) => {
-                  setCodeTouched(true);
-                  setCode(ev.target.value);
-                }}
-              />
-              {manual && suggested && code !== suggested && (
-                <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={() => { setCodeTouched(false); setCode(""); }}>
-                  <RotateCcw /> Theo gợi ý
-                </Button>
-              )}
-            </div>
-          </Field>
+          <TourCodeField code={code} />
           <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2">
             <Textarea id="customerNotes" name="customerNotes" rows={2} placeholder="Hanoi - Sapa - Halong…" />
           </Field>

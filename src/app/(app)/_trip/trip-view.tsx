@@ -114,7 +114,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const mentionables = d.users
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b))
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
-  const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
+  const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
+  const owner = users.get(r.salesId ?? "");
+  const ownerTag = owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined;
 
   const chatCount = canViewChat(user, r, bk) ? await chatCountForRequest(r.id) : 0;
   const editReq = canEditRequest(user, r);
@@ -192,7 +194,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
             <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
             {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
-            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
+            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
             {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
             </span>
@@ -267,6 +269,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     label="Chốt booking"
                     variant={step.kind === "convert" ? "default" : "outline"}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
+                    owner={ownerTag}
                     today={today}
                     fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                   />

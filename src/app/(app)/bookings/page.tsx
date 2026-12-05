@@ -71,8 +71,9 @@ export default async function BookingsPage() {
           can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               sources={(await db()).settings.requestSources}
-              sales={(await db()).users.filter((u) => u.active && (u.role === "SALES" || u.role === "SALES_MANAGER")).map((u) => ({ id: u.id, name: u.name }))}
+              sales={(await db()).users.filter((u) => u.active && (u.role === "SALES" || u.role === "SALES_MANAGER")).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={user.id}
+              meTag={{ tag: user.codeTag, salesCode: user.salesCode }}
               canAssign={can(user, "request.assign")}
               today={today}
             />
