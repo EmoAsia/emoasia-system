@@ -27,7 +27,7 @@ export function NewQuoteButton({ requestId, label, variant = "default", fromId }
       <DropdownMenuContent align="end" className="w-72">
         <DropdownMenuItem onSelect={() => create("CATALOG")} className="flex-col items-start gap-0.5">
           <span className="font-medium">Tính giá từ danh mục</span>
-          <span className="text-xs text-muted-foreground">Chọn dịch vụ theo ngày, app tính giá vốn + lợi nhuận</span>
+          <span className="text-xs text-muted-foreground">Chọn dịch vụ theo ngày hoặc tick như bảng tính, app tính giá vốn + lợi nhuận</span>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => create("MANUAL")} className="flex-col items-start gap-0.5">
           <span className="font-medium">Giá tay</span>
