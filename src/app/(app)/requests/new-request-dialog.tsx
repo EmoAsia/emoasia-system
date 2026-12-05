@@ -4,7 +4,7 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { useActionState, useState } from "react";
 import { MessageSquare, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { getChatPrefill, matchFreeChats } from "@/app/actions/chat-link";
+import { getChatPrefill, matchChatsByContact } from "@/app/actions/chat-link";
 import { ChatPickerDialog } from "./chat-picker";
 import type { LinkableChat } from "@/lib/integrations/link";
 import { createRequest, lookupCustomer, type FormState } from "@/app/actions/requests";
@@ -24,6 +24,8 @@ interface SalesOpt {
   tag?: string;
   salesCode?: string;
 }
+
+const chatWhere = (c: LinkableChat) => `${c.channelName}${c.lastCustomerMessageAt ? `, ${new Date(c.lastCustomerMessageAt).toLocaleDateString("vi-VN")}` : ""}`;
 
 export function NewRequestDialog({
   canAssign,
@@ -58,7 +60,7 @@ export function NewRequestDialog({
   const [chatMatch, setChatMatch] = useState<LinkableChat[]>([]);
   const check = async () => {
     setReturning(await lookupCustomer(phone, email));
-    if (hasChat) setChatMatch(await matchFreeChats(phone, email));
+    if (hasChat) setChatMatch(await matchChatsByContact(phone, email));
   };
   /** Chọn hội thoại: điền các ô còn trống (tên, SĐT, email, nguồn, notes) + ngày khách nhắn đầu tiên */
   const pickChat = async (id: string) => {
@@ -136,14 +138,32 @@ export function NewRequestDialog({
           <Field label="Email" htmlFor="email" error={e.email}>
             <Input id="email" name="email" type="email" value={email} onChange={(ev) => setEmail(ev.target.value)} onBlur={check} />
           </Field>
-          {!chat && chatMatch.length > 0 && (
+          {/* Khách đang nhắn trên Pancake: chat chưa gắn → gắn luôn; chat đã gắn request khác → cảnh báo tạo trùng */}
+          {!chat && chatMatch.some((c) => !c.requestId) && (
             <div className="space-y-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
-              {chatMatch.map((c) => (
+              {chatMatch.filter((c) => !c.requestId).map((c) => (
                 <div key={c.id} className="flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Khách này đang nhắn trên Pancake: <b>{c.customerName ?? "khách"}</b> ({c.channelName}{c.lastCustomerMessageAt ? `, ${new Date(c.lastCustomerMessageAt).toLocaleDateString("vi-VN")}` : ""}) — chưa gắn request nào
+                    Khách này đang nhắn trên Pancake: <b>{c.customerName ?? "khách"}</b> ({chatWhere(c)}) — chưa gắn request nào
                   </span>
                   <Button type="button" size="sm" variant="outline" onClick={() => pickChat(c.id)}>Gắn vào request này</Button>
+                </div>
+              ))}
+            </div>
+          )}
+          {chatMatch.some((c) => c.requestId) && (
+            <div className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-2 dark:bg-amber-500/10 dark:text-amber-100">
+              {chatMatch.filter((c) => c.requestId).map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    ⚠ Khách này đang nhắn trên Pancake (<b>{c.customerName ?? "khách"}</b>, {chatWhere(c)}) và chat <b>đã gắn với request {c.requestCode || c.requestName}</b>
+                    {c.requestStatus && ` · ${c.requestStatus}`}{c.requestSales && ` · sales ${c.requestSales}`} — kiểm tra trước khi tạo trùng
+                  </span>
+                  {c.requestHref && (
+                    <Button asChild size="sm" variant="outline">
+                      <a href={c.requestHref} target="_blank" rel="noreferrer">Mở request đó</a>
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>

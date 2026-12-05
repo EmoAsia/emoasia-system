@@ -10,6 +10,8 @@ import { parsePancakeConversationRef } from "@/lib/integrations/pancake";
 import { channelToken } from "@/lib/integrations/store";
 import { can, canLinkChat } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { requestUrl } from "@/lib/trip-nav";
 
 type Result = { ok?: boolean; error?: string };
 
@@ -52,22 +54,42 @@ export async function searchChatsForRequest(requestId: string, q: string): Promi
   if (!r || !canLinkChat(user, r, b)) return { error: "Bạn không có quyền gắn chat cho chuyến đi này" };
   const d = await db();
   const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
-  const items = await findLinkableChats({ q, phones: [r.phone, b?.phone, cus?.phone], emails: [r.email, b?.email, cus?.email], excludeRequestId: r.id });
+  const items = await withRequestInfo(await findLinkableChats({ q, phones: [r.phone, b?.phone, cus?.phone], emails: [r.email, b?.email, cus?.email], excludeRequestId: r.id }));
   return { items };
 }
 
-/** Ô chọn chat trong form "Request mới": chỉ hội thoại chưa gắn request */
-export async function searchFreeChats(q: string, phone?: string, email?: string): Promise<LinkableChat[]> {
-  const user = await requireUser();
-  if (!mayPickForNewRequest(user)) return [];
-  return findLinkableChats({ q, phones: [phone], emails: [email], onlyFree: true });
+/** Hội thoại đã gắn: thêm code / sales / trạng thái / link của request đang gắn */
+async function withRequestInfo(items: LinkableChat[]): Promise<LinkableChat[]> {
+  if (!items.some((c) => c.requestId)) return items;
+  const d = await db();
+  return items.map((c) => {
+    const r = c.requestId ? d.requests.find((x) => x.id === c.requestId) : undefined;
+    if (!r) return c;
+    const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+    return {
+      ...c,
+      requestCode: b?.code ?? c.requestCode,
+      requestHref: requestUrl(r),
+      requestSales: d.users.find((u) => u.id === (b?.salesId ?? r.salesId))?.name,
+      requestStatus: b ? (b.status === "CANCELLED" ? "Booking đã huỷ" : "Đã chốt booking") : REQUEST_STATUS_LABEL[r.status],
+    };
+  });
 }
 
-/** Form "Request mới": khách đang nhắn trên Pancake (trùng SĐT / email, chưa gắn request)? */
-export async function matchFreeChats(phone: string, email: string): Promise<LinkableChat[]> {
+/**
+ * Ô chọn chat trong form "Request mới": hội thoại chưa gắn (chọn được) + đã gắn request khác (chỉ xem, để tránh tạo trùng).
+ */
+export async function searchChatsForNewRequest(q: string, phone?: string, email?: string): Promise<LinkableChat[]> {
+  const user = await requireUser();
+  if (!mayPickForNewRequest(user)) return [];
+  return withRequestInfo(await findLinkableChats({ q, phones: [phone], emails: [email] }));
+}
+
+/** Form "Request mới": khách đang nhắn trên Pancake (trùng SĐT / email)? — kể cả chat đã gắn request khác */
+export async function matchChatsByContact(phone: string, email: string): Promise<LinkableChat[]> {
   const user = await requireUser();
   if (!mayPickForNewRequest(user) || (!phone.trim() && !email.trim())) return [];
-  return (await findLinkableChats({ phones: [phone], emails: [email], onlyFree: true, limit: 5 })).filter((c) => c.matched);
+  return withRequestInfo((await findLinkableChats({ phones: [phone], emails: [email], limit: 5 })).filter((c) => c.matched));
 }
 
 /** Dữ liệu điền sẵn form "Request mới" khi chọn 1 hội thoại */
