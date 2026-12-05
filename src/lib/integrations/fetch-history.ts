@@ -1,0 +1,43 @@
+import "server-only";
+import { sql } from "../data/sql";
+import { pancakeMessagesUrl, parseMessagesResponse, redactToken, type ParsedMessage } from "./pancake";
+import { upsertMessage } from "./process";
+
+/** Tải tin của 1 hội thoại từ API Pancake (tối đa 10 trang × 30 tin, mới → cũ); lỗi → { error } */
+export async function fetchPancakeMessages(ch: { pageId: string; token: string }, externalId: string): Promise<{ messages: ParsedMessage[] } | { error: string; status?: number }> {
+  const all = new Map<string, ParsedMessage>();
+  try {
+    for (let page = 0; page < 10; page++) {
+      const res = await fetch(pancakeMessagesUrl(ch.pageId, externalId, ch.token, all.size || undefined), {
+        signal: AbortSignal.timeout(15_000),
+        cache: "no-store",
+      });
+      if (!res.ok) return { error: `Pancake trả lỗi HTTP ${res.status}`, status: res.status };
+      const list = parseMessagesResponse(await res.json(), ch.pageId);
+      const before = all.size;
+      for (const m of list) all.set(m.externalId, m);
+      if (list.length < 30 || all.size === before) break;
+      await new Promise((r) => setTimeout(r, 250)); // giới hạn 5 lần / giây / trang
+    }
+  } catch (e) {
+    return { error: `Không tải được: ${redactToken(String(e).slice(0, 200), ch.token)}` };
+  }
+  return { messages: [...all.values()] };
+}
+
+/** Ghi tin vào hội thoại + tính lại số tin / thời điểm tin cuối; trả về số tin mới */
+export async function storeMessages(conversationId: string, messages: ParsedMessage[]): Promise<number> {
+  return (await sql()).tx(async (q) => {
+    let n = 0;
+    for (const m of messages) if (await upsertMessage(q, conversationId, m)) n++;
+    await q(
+      `UPDATE app.chat_conversation SET history_synced_at = now(), updated_at = now(),
+         customer_message_count = (SELECT count(*) FROM app.chat_message WHERE conversation_id = $1 AND from_customer),
+         last_customer_message_at = (SELECT max(sent_at) FROM app.chat_message WHERE conversation_id = $1 AND from_customer),
+         last_message_at = (SELECT max(sent_at) FROM app.chat_message WHERE conversation_id = $1)
+       WHERE id = $1`,
+      [conversationId],
+    );
+    return n;
+  });
+}

@@ -74,11 +74,15 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const s = await sql();
   // Gắn khách hàng: trùng SĐT/email → dùng khách cũ, ngược lại tạo mới
   const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
+  // Chọn hội thoại Pancake trong form → gắn luôn (chỉ hội thoại chưa gắn request)
+  const chatId = String(form.get("chatId") ?? "").trim();
+  if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || user.role === "OPERATOR" || user.role === "ACCOUNTANT")) return { error: "Hội thoại Pancake không hợp lệ" };
+  let chatTaken = false;
   const id = await s.tx(async (q) => {
     const customerId =
       match?.id ??
       (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
-    return insertRow(q, "request", {
+    const rid = await insertRow(q, "request", {
       ...v,
       customerId,
       salesId: sales?.id,
@@ -87,8 +91,25 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
       status: "NEW",
       legacySource: "2026",
     });
+    if (chatId) {
+      const rows = await q(
+        `UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
+          WHERE id = $1::uuid AND status IN ('NEW','IGNORED') RETURNING id`,
+        [chatId, rid, user.id],
+      );
+      // Người khác vừa xử lý hội thoại → huỷ cả request (không tạo trùng)
+      if (rows.length === 0) {
+        chatTaken = true;
+        throw new Error("chat_taken");
+      }
+    }
+    return rid;
+  }).catch((e) => {
+    if (chatTaken) return null;
+    throw e;
   });
-  await audit(user.id, "request", id, "create", { code, returningCustomer: !!match });
+  if (!id) return { error: "Hội thoại Pancake vừa được gắn vào request khác — bỏ chọn hoặc chọn hội thoại khác" };
+  await audit(user.id, "request", id, "create", { code, returningCustomer: !!match, fromChat: chatId || undefined });
   touch();
   redirect(`/requests/${id}`);
 }

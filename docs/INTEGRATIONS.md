@@ -52,10 +52,19 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 
 ## GĐ2 — Chat trong request / booking (`/requests/<id>/chat`, `/bookings/<id>/chat`)
 
-- Mục **Chat** trên thanh chuyến đi chỉ hiện khi có hội thoại Pancake gắn với request (tạo lead hoặc gắn request ở trang Lead). Booking cũ không có request thì không có chat.
+- Mục **Chat** hiện khi có hội thoại gắn với request, hoặc khi đã nối Pancake và người xem gắn chat được (khi đó mục trống có nút gắn). Booking cũ không có request thì không có chat.
 - Hiện **toàn bộ tin đã nhận** (tối đa 1000 tin / hội thoại), chia theo ngày; ảnh khách gửi hiện thẳng, tệp khác là link.
 - **Tải tin cũ từ Pancake**: lấy lịch sử qua API Get messages (tối đa 300 tin gần nhất, 30 tin / lần, cách nhau 250ms vì giới hạn 5 lần/giây), không trùng theo id tin, tính lại số tin của khách. Cần token → chỉ chạy được trên production.
 - Ai xem: ai xem được chuyến đi, trừ Marketing (`canViewChat`). **Điều hành chỉ xem**.
+
+## Gắn / gỡ / chuyển chat (`src/app/actions/chat-link.ts`, `src/lib/integrations/link.ts`)
+
+- **Ai** (`canLinkChat`): Sales Manager / Quản lý / Quản trị, hoặc sales phụ trách request / booking (kể cả sales hỗ trợ). Điều hành, kế toán, marketing: không.
+- **Gắn từ chuyến đi**: mục Chat › *Gắn chat Pancake* → danh sách hội thoại: trùng SĐT (9 số cuối) / email của khách lên đầu, rồi chưa xử lý, rồi mới nhất; tìm theo tên / SĐT / email / code request / nội dung tin. Hội thoại đang gắn request khác → *Chuyển về đây* (cần quyền ở cả request cũ).
+- **Dán link / mã hội thoại Pancake** (`https://pancake.vn/<page_id>?c_id=<mã>` hoặc mã `<page_id>_<id>`): đã có trong app → gắn; chưa có (chat cũ trước khi nối webhook) → tải tin qua API Get messages bằng token trang rồi tạo hội thoại (inbox nếu mã bắt đầu bằng `<page_id>_`, khác → comment). Cần token → chỉ chạy trên production.
+- **Menu từng hội thoại** (⋯): *Chuyển sang request khác…* (nhập code / link request hoặc booking), *Gỡ khỏi chuyến đi* (về "Mới" ở `/leads`).
+- **Form "Request mới"** (khi đã nối Pancake): *Chọn hội thoại…* (chỉ hội thoại chưa gắn) → điền các ô còn trống (tên, SĐT, email, nguồn theo kênh, notes = tin của khách) + ngày nhận = ngày khách nhắn đầu tiên; tạo xong hội thoại thành *LEAD* của request (cùng transaction — người khác vừa xử lý thì không tạo request). Gõ SĐT / email trùng hội thoại chưa gắn → gợi ý "Khách này đang nhắn trên Pancake → Gắn vào request này".
+- Nhật ký: `audit_log` entity `request`, action `chat.link` / `chat.unlink` (hiện trong Hoạt động; sau khi chốt → nhật ký booking).
 
 ## GĐ3 — Trả lời khách từ app
 
