@@ -1,8 +1,7 @@
 import type { QuoteDay, QuoteLine } from "./quote";
 
 /**
- * Nơi nghỉ đêm (ô "Nghỉ đêm" của từng ngày): vẫn lưu chữ (hiện "Overnight: …" trên chương trình, gom đêm ở Accommodation),
- * nhưng nhập bằng ô chọn có gợi ý — theo dòng khách sạn phủ đêm đó + các nơi đã dùng — để ghi thống nhất.
+ * Nơi nghỉ đêm: dòng khách sạn phủ đêm nào (gợi ý cho ô Điểm đến) và cảnh báo lệch giữa điểm đến của ngày với dòng khách sạn.
  */
 
 type HotelLine = Pick<QuoteLine, "category" | "unit" | "dayNo" | "times" | "name">;
@@ -38,30 +37,6 @@ export function staysForNight(dayNo: number, lines: HotelLine[]): StayOption[] {
   return out;
 }
 
-/** Các nơi đã dùng (gom khác hoa / thường / dấu cách), nơi dùng nhiều xếp trước; mỗi nhóm lấy cách viết hay dùng nhất */
-export function usedPlaces(values: (string | undefined | null)[], limit = 300): string[] {
-  const groups = new Map<string, { n: number; spell: Map<string, number> }>();
-  for (const v of values) {
-    const t = v?.trim().replace(/\s+/g, " ");
-    if (!t) continue;
-    const k = fold(t);
-    const g = groups.get(k) ?? { n: 0, spell: new Map() };
-    g.n++;
-    g.spell.set(t, (g.spell.get(t) ?? 0) + 1);
-    groups.set(k, g);
-  }
-  return [...groups.values()]
-    .sort((a, b) => b.n - a.n)
-    .slice(0, limit)
-    .map((g) => [...g.spell.entries()].sort((a, b) => b[1] - a[1])[0][0]);
-}
-
-/** Cách viết đã có của cùng một nơi (khác hoa / thường / dấu cách) — để ghi thống nhất */
-export function canonicalPlace(text: string, places: string[]): string {
-  const k = fold(text);
-  return places.find((p) => fold(p) === k) ?? text.trim().replace(/\s+/g, " ");
-}
-
 /**
  * Cảnh báo lệch giữa nơi nghỉ và dòng khách sạn (chỉ khi báo giá có ít nhất 1 dòng khách sạn có ngày):
  * đêm có khách sạn mà chưa ghi nơi nghỉ / có nơi nghỉ mà không có khách sạn phủ. Ngày cuối không tính (không nghỉ đêm).
@@ -79,7 +54,7 @@ export function overnightWarnings(days: Pick<QuoteDay, "dayNo" | "overnight">[],
     if (!has && set) orphan.push(d.dayNo);
   }
   const out: string[] = [];
-  if (missing.length) out.push(`Ngày ${missing.join(", ")}: có khách sạn nhưng chưa ghi nơi nghỉ đêm`);
-  if (orphan.length) out.push(`Ngày ${orphan.join(", ")}: có nơi nghỉ đêm nhưng không có dòng khách sạn phủ đêm đó`);
+  if (missing.length) out.push(`Ngày ${missing.join(", ")}: có khách sạn nhưng chưa chọn điểm đến (nơi nghỉ đêm)`);
+  if (orphan.length) out.push(`Ngày ${orphan.join(", ")}: có điểm đến (nơi nghỉ đêm) nhưng không có dòng khách sạn phủ đêm đó`);
   return out;
 }

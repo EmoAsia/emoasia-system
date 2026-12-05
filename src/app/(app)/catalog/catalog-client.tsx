@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { copyPricesToNextYear, deletePrice, saveContentBlock, savePrice, saveProduct, saveSupplier } from "@/app/actions/catalog";
+import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, saveContentBlock, savePrice, saveProduct, saveSupplier } from "@/app/actions/catalog";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, type ContentBlock } from "@/lib/domain/program";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
@@ -18,14 +18,22 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DAY_TYPES, DAY_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
-  priceFor, type Product, type ProductPrice, type Supplier,
+  priceFor, type Product, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 
 // ---------------- Sản phẩm ----------------
 
-export function ProductDialog({ p, suppliers }: { p?: Product; suppliers: Supplier[] }) {
+export interface CityOpt {
+  id: string;
+  nameEn: string;
+  nameVi: string;
+  region?: Region;
+  active: boolean;
+}
+
+export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; suppliers: Supplier[]; cities?: CityOpt[] }) {
   return (
     <ActionDialog
       trigger={p ? <Button variant="outline" size="sm"><Pencil /> Sửa</Button> : <Button size="sm"><Plus /> Thêm sản phẩm</Button>}
@@ -70,6 +78,27 @@ export function ProductDialog({ p, suppliers }: { p?: Product; suppliers: Suppli
           <Field label="Km" htmlFor="km" error={e.km}>
             <Input id="km" name="km" inputMode="numeric" defaultValue={p?.km} />
           </Field>
+          {cities.length > 0 && (
+            <fieldset className="grid gap-1.5 sm:col-span-2">
+              <input type="hidden" name="cityForm" value="1" />
+              <legend className="text-sm font-medium">Thành phố <span className="font-normal text-muted-foreground">(chọn nhiều; xe chuyển tuyến chọn cả điểm đi và điểm đến; để trống = dịch vụ chung / lọc theo vùng)</span></legend>
+              <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-2">
+                {REGIONS.filter((r) => cities.some((c) => c.region === r)).map((r) => (
+                  <div key={r}>
+                    <div className="mb-1 text-xs font-medium text-muted-foreground">{REGION_LABEL[r]}</div>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1">
+                      {cities.filter((c) => c.region === r && (c.active || p?.cityIds?.includes(c.id))).map((c) => (
+                        <label key={c.id} className="flex items-center gap-1.5 text-sm">
+                          <input type="checkbox" name="cityIds" value={c.id} defaultChecked={p?.cityIds?.includes(c.id)} className="size-4" />
+                          {c.nameEn}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </fieldset>
+          )}
           <Field label="Quy tắc / lưu ý nội bộ" htmlFor="ruleNote" className="sm:col-span-2">
             <Input id="ruleNote" name="ruleNote" defaultValue={p?.ruleNote} placeholder="Sapa chỉ đi xe ≤ 16 chỗ" />
           </Field>
@@ -185,6 +214,8 @@ export interface ProductRow {
   vehicle?: string;
   category: string;
   region: string;
+  /** Tên các thành phố đã gắn */
+  cities: string;
   unit: string;
   supplier: string;
   current: number | null;
@@ -210,6 +241,7 @@ export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; supplie
     },
     { accessorKey: "category", header: "Nhóm", meta: { label: "Nhóm" }, cell: ({ getValue }) => PRODUCT_CATEGORY_LABEL[getValue() as keyof typeof PRODUCT_CATEGORY_LABEL] },
     { accessorKey: "region", header: "Vùng", meta: { label: "Vùng" }, cell: ({ getValue }) => REGION_LABEL[getValue() as keyof typeof REGION_LABEL] ?? "—" },
+    { accessorKey: "cities", header: "Thành phố", meta: { label: "Thành phố" }, cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
     { accessorKey: "supplier", header: "Nhà cung cấp", meta: { label: "Nhà cung cấp" } },
     { accessorKey: "unit", header: "Đơn vị", meta: { label: "Đơn vị" }, cell: ({ getValue }) => UNIT_LABEL[getValue() as keyof typeof UNIT_LABEL] },
     {
@@ -233,7 +265,7 @@ export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; supplie
       columns={columns}
       data={rows}
       rowHref={(r) => `/catalog/${r.id}`}
-      searchText={(r) => `${r.name} ${r.vehicle ?? ""} ${r.supplier}`}
+      searchText={(r) => `${r.name} ${r.vehicle ?? ""} ${r.supplier} ${r.cities}`}
       searchPlaceholder="Tìm sản phẩm, NCC…"
       initialHidden={{ active: false, prices: false }}
       facets={[
@@ -387,5 +419,67 @@ export function ContentBlockDialog({ b }: { b?: ContentBlock }) {
         </>
       )}
     </ActionDialog>
+  );
+}
+
+// ---------------- Thành phố ----------------
+
+export function CityDialog({ c }: { c?: CityOpt & { code: string; aliases: string[]; sort: number } }) {
+  return (
+    <ActionDialog
+      trigger={c ? <Button variant="ghost" size="icon" aria-label={`Sửa ${c.nameEn}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm thành phố</Button>}
+      title={c ? `Sửa: ${c.nameEn}` : "Thêm thành phố"}
+      description="Tên tiếng Anh hiện cho khách (Overnight: …). Cách viết khác dùng để tự gắn sản phẩm theo tên và khớp chữ cũ."
+      action={saveCity.bind(null, c?.id)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên tiếng Anh *" htmlFor="nameEn" error={e.nameEn}><Input id="nameEn" name="nameEn" defaultValue={c?.nameEn} placeholder="Ha Long Bay" /></Field>
+          <Field label="Tên tiếng Việt *" htmlFor="nameVi" error={e.nameVi}><Input id="nameVi" name="nameVi" defaultValue={c?.nameVi} placeholder="Vịnh Hạ Long" /></Field>
+          <Field label="Mã *" htmlFor="code" error={e.code}><Input id="code" name="code" defaultValue={c?.code} placeholder="HA_LONG" /></Field>
+          <Field label="Vùng" htmlFor="region">
+            <NativeSelect id="region" name="region" defaultValue={c?.region ?? ""}>
+              <option value="">—</option>
+              {REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Cách viết khác / địa danh (cách nhau bằng dấu phẩy)" htmlFor="aliases" className="sm:col-span-2">
+            <Textarea id="aliases" name="aliases" rows={2} defaultValue={c?.aliases.join(", ")} placeholder="Ha Long, Hạ Long, Halong" />
+          </Field>
+          <Field label="Thứ tự" htmlFor="sort" error={e.sort}><Input id="sort" name="sort" inputMode="numeric" defaultValue={c?.sort ?? ""} /></Field>
+          <div className="flex items-center gap-2 self-end pb-2">
+            <Checkbox id="city-active" name="active" defaultChecked={c?.active ?? true} />
+            <Label htmlFor="city-active">Đang dùng</Label>
+          </div>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+/** Tự gắn thành phố cho sản phẩm chưa gắn: xem trước số lượng + ví dụ, xác nhận rồi mới ghi (có nhật ký) */
+export function AutoTagCitiesButton() {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={() =>
+        start(async () => {
+          const r = await autoTagProductCities(false);
+          if (r.error) return void toast.error(r.error);
+          if (!r.matched) return void toast.info(`${r.untagged} sản phẩm chưa gắn thành phố — không nhận ra thành phố nào trong tên`);
+          const ok = confirm(`Gắn thành phố cho ${r.matched} / ${r.untagged} sản phẩm chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nSản phẩm đã gắn giữ nguyên. Tiếp tục?`);
+          if (!ok) return;
+          const a = await autoTagProductCities(true);
+          if (a.error) toast.error(a.error);
+          else toast.success(`Đã gắn thành phố cho ${a.applied} sản phẩm`);
+        })
+      }
+    >
+      {pending ? "Đang xử lý…" : "Tự gắn thành phố theo tên"}
+    </Button>
   );
 }

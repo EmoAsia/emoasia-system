@@ -7,6 +7,8 @@ import type { ActionState } from "@/components/action-dialog";
 import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { citiesData } from "@/lib/data/cities";
+import { suggestProductCities } from "@/lib/domain/city";
 import { DAY_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "@/lib/domain/catalog";
 import { canEditSuppliers, canManageCatalog, canManageContentBlocks } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -64,7 +66,10 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
   if (!p.success) return errors(p.error);
   const d = await db();
   if (p.data.supplierId && !d.suppliers.some((s) => s.id === p.data.supplierId)) return { fieldErrors: { supplierId: "Nhà cung cấp không hợp lệ" } };
-  const v = { ...p.data, active: p.data.active === "on" };
+  // Thành phố (nhiều): ô tick name="cityIds"
+  const cityIdsAll = new Set((await citiesData()).map((c) => c.id));
+  const cityIds = [...new Set(form.getAll("cityIds").map(String))].filter((x) => cityIdsAll.has(x));
+  const v = { ...p.data, active: p.data.active === "on", ...(form.has("cityForm") ? { cityIds } : {}) };
   const q = (await sql()).query;
   let pid = id;
   if (id) {
@@ -185,4 +190,60 @@ export async function saveContentBlock(id: string | undefined, _: ActionState, f
   }
   touch();
   return { ok: true };
+}
+
+// ---------------- Thành phố (điểm đến) ----------------
+
+const CitySchema = z.object({
+  code: z.string().trim().min(2, "Nhập mã").max(40).regex(/^[A-Za-z0-9_]+$/, "Mã chỉ gồm chữ, số, _").transform((v) => v.toUpperCase()),
+  nameEn: z.string().trim().min(1, "Nhập tên tiếng Anh").max(100),
+  nameVi: z.string().trim().min(1, "Nhập tên tiếng Việt").max(100),
+  region: z.union([z.literal("").transform(() => null), z.enum(REGIONS)]),
+  aliases: z.string().max(2000).transform((v) => [...new Set(v.split(/[,\n;]/).map((x) => x.trim()).filter(Boolean))]),
+  sort: optInt,
+  active: z.enum(["on"]).optional(),
+});
+
+/** Thêm / sửa thành phố (Quản lý, Admin) */
+export async function saveCity(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };
+  const p = CitySchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return errors(p.error);
+  const all = await citiesData();
+  if (all.some((c) => c.id !== id && c.code.toUpperCase() === p.data.code)) return { fieldErrors: { code: "Mã đã dùng" } };
+  const v = { ...p.data, sort: p.data.sort ?? 0, active: p.data.active === "on" };
+  const q = (await sql()).query;
+  if (id) {
+    if (!all.some((c) => c.id === id)) return { error: "Không tìm thấy" };
+    await updateRow(q, "city", id, v);
+    await audit(user.id, "city", id, "update", { code: v.code });
+  } else {
+    const nid = await insertRow(q, "city", v);
+    await audit(user.id, "city", nid, "create", { code: v.code });
+  }
+  touch();
+  return { ok: true };
+}
+
+/**
+ * Tự gắn thành phố cho sản phẩm CHƯA gắn, theo tên + ghi chú (vd. "Thành phố: Hội An" của file NCC).
+ * preview: chỉ đếm; apply: ghi + audit_log (lưu danh sách id để hoàn tác: đặt lại city_ids rỗng).
+ */
+export async function autoTagProductCities(apply: boolean): Promise<{ error?: string; untagged?: number; matched?: number; samples?: string[]; applied?: number }> {
+  const user = await requireUser();
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };
+  const [d, cities] = await Promise.all([db(), citiesData()]);
+  const name = new Map(cities.map((c) => [c.id, c.nameEn]));
+  const untagged = d.products.filter((p) => !p.cityIds?.length);
+  const plan = untagged.map((p) => ({ p, ids: suggestProductCities(p, cities) })).filter((x) => x.ids.length);
+  const samples = plan.slice(0, 8).map((x) => `${x.p.name}${x.p.vehicle ? ` · ${x.p.vehicle}` : ""} → ${x.ids.map((i) => name.get(i)).join(", ")}`);
+  if (!apply) return { untagged: untagged.length, matched: plan.length, samples };
+  const s = await sql();
+  await s.tx(async (q) => {
+    for (const x of plan) await q("UPDATE app.product SET city_ids = $2::uuid[] WHERE id = $1 AND cardinality(city_ids) = 0", [x.p.id, x.ids]);
+  });
+  await audit(user.id, "product", undefined, "auto_tag_cities", { count: plan.length, productIds: plan.map((x) => x.p.id) });
+  touch();
+  return { applied: plan.length, untagged: untagged.length, matched: plan.length };
 }

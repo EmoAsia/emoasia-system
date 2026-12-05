@@ -7,6 +7,7 @@ import { audit, db } from "@/lib/data/repo";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { citiesData, dayCity } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { PRODUCT_CATEGORIES, REGIONS, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS } from "@/lib/domain/program";
@@ -36,6 +37,7 @@ const DaySchema = z.object({
   title: z.string().max(300).optional(),
   meals: z.string().max(50).optional(),
   overnight: z.string().max(300).optional(),
+  cityId: z.string().uuid().nullable().optional(),
   descriptionEn: z.string().max(10_000).optional(),
   route: z.string().max(300).optional(),
   imageUrl: z.string().max(1000).optional(),
@@ -103,6 +105,8 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
   if (dayNos.size !== v.days.length) return { error: "Trùng số ngày" };
   const d = await db();
   const productIds = new Set(d.products.map((x) => x.id));
+  const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
+  const lastDay = Math.max(...v.days.map((x) => x.dayNo));
   const s = await sql();
   const now = new Date().toISOString();
   await s.tx(async (q) => {
@@ -114,7 +118,7 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
     await q("DELETE FROM app.tour_product_line WHERE tour_product_id = $1", [id]);
     await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
     await insertMany(q, "tour_product_day", v.days.map((x) => ({
-      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, overnight: x.overnight || null, route: x.route || null,
+      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, lastDay, cityById), route: x.route || null,
       descriptionEn: x.descriptionEn || null, imageUrl: x.imageUrl && /^https:\/\//i.test(x.imageUrl) ? x.imageUrl : null,
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({

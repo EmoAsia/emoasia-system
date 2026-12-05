@@ -14,7 +14,8 @@ import { canEditSuppliers, canManageCatalog, canManageContentBlocks, canViewCata
 import { requireUser } from "@/lib/session";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL } from "@/lib/domain/program";
 import { cn } from "@/lib/utils";
-import { ContentBlockDialog, CopyYearButton, PriceLookup, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
+import { AutoTagCitiesButton, CityDialog, ContentBlockDialog, CopyYearButton, PriceLookup, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
+import { citiesData } from "@/lib/data/cities";
 
 export const metadata = { title: "Danh mục & giá" };
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export default async function CatalogPage() {
   const user = await requireUser();
   if (!canViewCatalog(user)) notFound();
   const d = await db();
+  const cities = await citiesData();
+  const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
   const today = todayISO();
   const manage = canManageCatalog(user);
   const manageBlocks = canManageContentBlocks(user);
@@ -42,10 +45,13 @@ export default async function CatalogPage() {
     if (gaps.length) warns.push(ps.length ? `Thiếu giá từ ${gaps[0][0].split("-").reverse().join("/")}` : "Chưa có giá");
     return {
       id: p.id, name: p.name, vehicle: p.vehicle, category: p.category, region: p.region ?? "", unit: p.unit,
+      cities: (p.cityIds ?? []).map((id) => cityName.get(id)).filter(Boolean).join(", "),
       supplier: p.supplierId ? sup.get(p.supplierId) ?? "" : "", current: cur?.cost ?? null, prices: ps.length,
       warn: p.active ? warns.join(" · ") : "", active: p.active ? "yes" : "no",
     };
   });
+  // Sản phẩm chưa gắn thành phố (trừ dịch vụ chung không có vùng)
+  const untagged = d.products.filter((p) => p.active && p.region && !p.cityIds?.length).length;
   const usedBy = new Map<string, number>();
   for (const p of d.products) if (p.supplierId) usedBy.set(p.supplierId, (usedBy.get(p.supplierId) ?? 0) + 1);
   const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
@@ -55,7 +61,7 @@ export default async function CatalogPage() {
     <>
       <PageHeader
         title="Danh mục & giá"
-        actions={manage ? <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} /></> : undefined}
+        actions={manage ? <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></> : undefined}
       />
       <PageBody>
         <p className="text-sm text-muted-foreground">
@@ -65,6 +71,7 @@ export default async function CatalogPage() {
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
             <TabsTrigger value="lookup">Tra giá theo ngày</TabsTrigger>
+            <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
             <TabsTrigger value="suppliers">Nhà cung cấp ({d.suppliers.length})</TabsTrigger>
             <TabsTrigger value="content">Nội dung chương trình ({d.contentBlocks.length})</TabsTrigger>
           </TabsList>
@@ -103,6 +110,41 @@ export default async function CatalogPage() {
                       </TableRow>
                     ))}
                     {d.suppliers.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Chưa có nhà cung cấp</TableCell></TableRow>}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </TabsContent>
+          <TabsContent value="cities" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                Điểm đến dùng chung: mỗi ngày của báo giá / tour chọn 1 thành phố (nơi nghỉ đêm), dịch vụ lọc theo thành phố đó.
+                {untagged > 0 && <> Còn <b>{untagged}</b> sản phẩm (trừ dịch vụ chung) chưa gắn thành phố — đang lọc theo vùng.</>}
+              </p>
+              {manage && <div className="flex gap-2"><AutoTagCitiesButton /><CityDialog /></div>}
+            </div>
+            <Card className="py-0">
+              <CardContent className="overflow-x-auto p-0">
+                <Table className="min-w-[44rem]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-4">Thành phố</TableHead>
+                      <TableHead>Vùng</TableHead>
+                      <TableHead>Cách viết khác</TableHead>
+                      <TableHead className="text-right">Sản phẩm</TableHead>
+                      <TableHead className="w-12 pr-4" />
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {cities.map((c) => (
+                      <TableRow key={c.id} className={cn(!c.active && "opacity-50")}>
+                        <TableCell className="pl-4"><div className="font-medium">{c.nameEn}</div><div className="text-xs text-muted-foreground">{c.nameVi} · {c.code}</div></TableCell>
+                        <TableCell>{c.region ? REGION_LABEL[c.region] : "—"}</TableCell>
+                        <TableCell className="max-w-80 truncate text-sm text-muted-foreground" title={c.aliases.join(", ")}>{c.aliases.join(", ") || "—"}</TableCell>
+                        <TableCell className="text-right tabular-nums">{d.products.filter((p) => p.cityIds?.includes(c.id)).length}</TableCell>
+                        <TableCell className="pr-4">{manage && <CityDialog c={c} />}</TableCell>
+                      </TableRow>
+                    ))}
                   </TableBody>
                 </Table>
               </CardContent>
