@@ -12,7 +12,7 @@ import {
   type Flight, type FlightInput,
 } from "@/lib/domain/flights";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
-import { serviceRequestLock, SERVICE_REQUEST_CATEGORIES } from "@/lib/domain/ops";
+import { serviceRequestLock, SERVICE_REQUEST_CATEGORIES, requestQuantity, requestQuantityText } from "@/lib/domain/ops";
 import type { Booking, User } from "@/lib/domain/types";
 import { canEditOps, canEditTravellers, canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -112,6 +112,8 @@ const ServiceRequestSchema = z.object({
   checkOut: optDate,
   detail: opt,
   note: opt,
+  /** Khách sạn: số phòng; tour ghép / vé: số khách; xe: số xe; guide: số ngày */
+  units: z.coerce.number().int("Nhập số nguyên").min(1, "Tối thiểu 1").max(999).optional(),
 }).refine((v) => !v.date || !v.checkOut || v.checkOut > v.date, { path: ["checkOut"], message: "Check-out phải sau check-in" });
 
 const REQUEST_GROUP = "Yêu cầu dịch vụ";
@@ -127,7 +129,9 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
     for (const i of parsed.error.issues) out[String(i.path[0])] ??= i.message;
     return { fieldErrors: out };
   }
-  const v = parsed.data;
+  const { units, ...v } = parsed.data;
+  const quantity = requestQuantity(v.category, units ?? 1, v.date, v.checkOut);
+  const qty = ` · ${requestQuantityText(v.category, quantity, v.date, v.checkOut)}`;
   if (v.date && (v.date < b.startDate || v.date > b.endDate)) return { fieldErrors: { date: `Ngày nằm ngoài tour (${fmtDate(b.startDate)} – ${fmtDate(b.endDate)})` } };
   const d = await db();
   const q = (await sql()).query;
@@ -138,14 +142,14 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
     if (!old) return { error: "Không tìm thấy dịch vụ" };
     const lock = serviceRequestLock(old, d.supplierPayments);
     if (lock) return { error: lock };
-    const patch = nullify({ ...v }, ["region", "date", "checkOut", "detail", "note"]);
+    const patch = nullify({ ...v, quantity }, ["region", "date", "checkOut", "detail", "note"]);
     await updateRow(q, "ops_service", old.id, patch);
-    await audit(user.id, "ops_service", b.id, "request_update", v);
-    await notifyOps(q, b, user, `${user.name} sửa yêu cầu: ${cat} — ${v.description}${when}${v.detail ? ` (${v.detail})` : ""}`, { group: REQUEST_GROUP });
+    await audit(user.id, "ops_service", b.id, "request_update", { ...v, quantity });
+    await notifyOps(q, b, user, `${user.name} sửa yêu cầu: ${cat} — ${v.description}${when}${qty}${v.detail ? ` (${v.detail})` : ""}`, { group: REQUEST_GROUP });
   } else {
-    await insertRow(q, "ops_service", { bookingId: b.id, ...v, status: "PENDING", unitPrice: 0, quantity: 1 });
-    await audit(user.id, "ops_service", b.id, "request_create", v);
-    await notifyOps(q, b, user, `${user.name} thêm yêu cầu: ${cat} — ${v.description}${when}${v.detail ? ` (${v.detail})` : ""}`, { group: REQUEST_GROUP });
+    await insertRow(q, "ops_service", { bookingId: b.id, ...v, status: "PENDING", unitPrice: 0, quantity });
+    await audit(user.id, "ops_service", b.id, "request_create", { ...v, quantity });
+    await notifyOps(q, b, user, `${user.name} thêm yêu cầu: ${cat} — ${v.description}${when}${qty}${v.detail ? ` (${v.detail})` : ""}`, { group: REQUEST_GROUP });
   }
   revalidatePath("/", "layout");
   return { ok: true };

@@ -10,7 +10,7 @@ import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
 import { addDays, fmtDate } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
-import { serviceRequestLock } from "@/lib/domain/ops";
+import { requestQuantityText, serviceRequestLock } from "@/lib/domain/ops";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
@@ -38,7 +38,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
   const owner = b.opsOwnerId ? users.get(b.opsOwnerId)?.name : undefined;
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
-  const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: REGIONS };
+  const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: REGIONS, pax: b.adults + b.children };
 
   return (
     <>
@@ -64,7 +64,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="px-6">Ngày</TableHead><TableHead>Vùng</TableHead><TableHead>Nội dung</TableHead><TableHead>Chi tiết</TableHead>
+                      <TableHead className="px-6">Ngày</TableHead><TableHead>Vùng</TableHead><TableHead>Nội dung</TableHead><TableHead>Số lượng</TableHead><TableHead>Chi tiết</TableHead>
                       <TableHead>Ghi chú</TableHead><TableHead>Tình trạng</TableHead>
                       {edit && <TableHead className="pr-6"><span className="sr-only">Thao tác</span></TableHead>}
                     </TableRow>
@@ -77,6 +77,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
                           <TableCell className="px-6 whitespace-nowrap">{fmtDate(s.date) || "—"}{s.checkOut && ` → ${fmtDate(s.checkOut)}`}</TableCell>
                           <TableCell>{s.region}</TableCell>
                           <TableCell className="font-medium">{s.description}</TableCell>
+                          <TableCell className="whitespace-nowrap">{requestQuantityText(s.category, s.quantity, s.date, s.checkOut)}</TableCell>
                           <TableCell>{s.detail}</TableCell>
                           <TableCell className="max-w-64 whitespace-pre-line">{s.note}</TableCell>
                           <TableCell className="whitespace-nowrap"><ServiceStatusBadge s={s.status} />{s.supplierName && <div className="text-xs text-muted-foreground">{s.supplierName}</div>}</TableCell>
@@ -106,7 +107,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
           <CardHeader>
             <CardTitle>{services.length === 0 ? "Chưa có yêu cầu dịch vụ" : "Thêm yêu cầu"}</CardTitle>
             <CardDescription>
-              Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (ghi check-in, check-out, số phòng + hạng). Xe / tour: 1 dòng / ngày hoặc chặng.
+              Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (check-in, check-out, số phòng, hạng phòng) — điều hành nhận sẵn số lượng phòng × đêm. Xe / tour: 1 dòng / ngày hoặc chặng.
             </CardDescription>
             {edit && <CardAction><ServiceRequestDialog {...dialog} /></CardAction>}
           </CardHeader>

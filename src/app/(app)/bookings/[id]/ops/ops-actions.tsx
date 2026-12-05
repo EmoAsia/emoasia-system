@@ -301,14 +301,22 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
             if (i) i.value = v;
           };
           set("productId", p.id);
+          // Không xoá chữ sales đã ghi: nội dung cũ chuyển vào ghi chú, chi tiết cũ giữ nguyên
+          const oldDesc = el("description")?.value.trim() ?? "";
+          if (oldDesc && oldDesc !== p.name) {
+            const note = el("note")?.value.trim() ?? "";
+            const line = `Yêu cầu: ${oldDesc}`;
+            if (!note.includes(line)) set("note", note ? `${line} · ${note}` : line);
+          }
           set("description", p.name);
-          if (p.vehicle) set("detail", p.vehicle);
+          if (p.vehicle && !el("detail")?.value.trim()) set("detail", p.vehicle);
           if (sup) {
             set("supplierName", sup.name);
             set("supplierId", sup.id);
           }
           if (price) set("unitPrice", String(price.cost));
-          if (p.unit === "PAX" || p.unit === "TICKET") set("quantity", String(catalog.pax));
+          // Số lượng: chỉ điền khi đang trống / 1 (giữ số đã tính từ yêu cầu của sales)
+          if ((p.unit === "PAX" || p.unit === "TICKET") && Number(el("quantity")?.value || 0) <= 1) set("quantity", String(catalog.pax));
           setHint(price ? `Giá ${SEASON_LABEL[price.season].toLowerCase()} ngày ${date.split("-").reverse().join("/")}: ${price.cost.toLocaleString("vi-VN")}đ/${UNIT_LABEL[p.unit]}` : `Không có giá cho ngày ${date.split("-").reverse().join("/")} — nhập tay`);
         }}
       >
