@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Product } from "../src/lib/domain/catalog";
-import type { QuoteLine } from "../src/lib/domain/quote";
+import type { QuoteDay, QuoteLine } from "../src/lib/domain/quote";
 import { groupProducts } from "../src/lib/domain/quote-auto";
 import {
   durationCode, durationLabel, insertDayTour, isDayTour, linesFromTour, quoteFromTour, singleSupplementCost, singleSupplementSell, tourDayCount, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine,
@@ -133,5 +133,17 @@ describe("nhiều miền", () => {
     expect(regionsOfLines([{ productId: "a" }, { productId: null }, { productId: "b" }, { productId: "zz" }], (id) => reg[id])).toEqual(["NORTH", "CENTRAL"]);
     expect(regionsLabel(["NORTH", "CENTRAL"])).toBe("Bắc · Trung");
     expect(regionsLabel(["PHU_QUOC"])).toBe("Phú Quốc");
+  });
+});
+
+describe("điểm đến khi chép / chèn tour", () => {
+  it("chép cityId; chèn tour ngày chỉ điền khi ngày chưa có", () => {
+    const q = quoteFromTour({ durationDays: 2 }, [{ dayNo: 1, cityId: "hn", overnight: "Hanoi" }], [], [], { pax: 2, rooms: 1 });
+    expect(q.days.map((d) => d.cityId)).toEqual(["hn", undefined]);
+    const a = insertDayTour<QuoteDay>({ dayNo: 2 }, { name: "X" }, [{ dayNo: 1, cityId: "nb" }], [], 3, { pax: 2, rooms: 1 });
+    expect(a.day.cityId).toBe("nb");
+    const b = insertDayTour<QuoteDay>({ dayNo: 2, cityId: "hn" }, { name: "X" }, [{ dayNo: 1, cityId: "nb", overnight: "Ninh Binh" }], [], 3, { pax: 2, rooms: 1 });
+    expect(b.day).toMatchObject({ cityId: "hn" });
+    expect(b.day.overnight).toBeUndefined();
   });
 });

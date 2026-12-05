@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { insertMany } from "./rows";
+import { fromRow, insertMany } from "./rows";
+import { suggestProductCities, type City } from "../domain/city";
 import { seedTours } from "./seed-tours";
 import { createSeed } from "./seed";
 import type { Query, Sql } from "./sql";
@@ -88,6 +89,17 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       const p = seed.products.find((x) => x.name === name);
       return p ? { id: uuid(p.id)!, category: p.category, unit: p.unit, name: p.vehicle ? `${p.name} · ${p.vehicle}` : p.name } : undefined;
     });
+    // Điểm đến: gắn thành phố cho sản phẩm demo theo tên, ngày có nơi nghỉ trùng tên thành phố
+    const cities = (await q("SELECT * FROM app.city")).map((x) => fromRow<City>(x));
+    for (const p of seed.products) {
+      const ids = suggestProductCities(p, cities.map((c) => ({ ...c, aliases: c.aliases ?? [] })));
+      if (ids.length) await q("UPDATE app.product SET city_ids = $2::uuid[] WHERE id = $1", [uuid(p.id), ids]);
+    }
+    for (const t of ["quote_day", "tour_product_day"]) {
+      await q(`UPDATE app.${t} d SET city_id = c.id FROM app.city c
+                WHERE d.city_id IS NULL AND d.overnight IS NOT NULL
+                  AND (lower(trim(d.overnight)) IN (lower(c.name_en), lower(c.name_vi)) OR EXISTS (SELECT 1 FROM unnest(c.aliases) a WHERE lower(a) = lower(trim(d.overnight))))`);
+    }
     await insertMany(q, "follow_up", seed.followUps.map(remap));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({

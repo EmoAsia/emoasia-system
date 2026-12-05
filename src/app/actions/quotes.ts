@@ -8,6 +8,7 @@ import { z } from "zod";
 import { audit, db, getRequest } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { citiesData, dayCity } from "@/lib/data/cities";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
@@ -135,6 +136,7 @@ const DaySchema = z.object({
   title: z.string().max(300).optional(),
   meals: z.string().max(50).optional(),
   overnight: z.string().max(300).optional(),
+  cityId: z.string().uuid().nullable().optional(),
   descriptionEn: z.string().max(10_000).optional(),
   route: z.string().max(300).optional(),
   imageUrl: z.string().max(1000).optional(),
@@ -218,6 +220,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
     });
     return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
   });
+  const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
+  const lastDay = Math.max(...v.days.map((x) => x.dayNo));
   const s = await sql();
   const now = new Date().toISOString();
   await s.tx(async (tx) => {
@@ -232,7 +236,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);
     await insertMany(tx, "quote_day", v.days.map((x) => ({
-      ...x, quoteId: id, title: x.title || null, meals: x.meals || null, overnight: x.overnight || null, descriptionEn: x.descriptionEn || null,
+      ...x, quoteId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, lastDay, cityById), descriptionEn: x.descriptionEn || null,
       route: x.route || null, imageUrl: x.imageUrl && /^https:\/\//i.test(x.imageUrl) ? x.imageUrl : null,
     })));
     if (v.blocks) {

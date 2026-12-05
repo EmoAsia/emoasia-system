@@ -489,9 +489,13 @@ Ghi chú D21 (tour mẫu — 12/2026):
 - **Miền**: chọn nhiều (nút bật / tắt) + gợi ý "Theo dịch vụ" (các miền mà dịch vụ danh mục đi qua); "Lưu thành tour mẫu" lấy tất cả các miền của dịch vụ; `/tours` lọc theo miền (`?mien=NORTH,CENTRAL`, tour có ít nhất 1 miền đã chọn).
 - **Phụ thu phòng đơn** = Σ giá phòng ÷ 2 × số đêm của các dòng khách sạn (phòng/đêm), cộng % LN land, làm tròn lên 10.000đ (`singleSupplementSell`). Báo giá soạn từ tour điền sẵn; ô phụ thu trong báo giá có gợi ý "Theo khách sạn" + nút Dùng.
 
-Ghi chú nơi nghỉ đêm (12/2026):
-- Ô "Nghỉ đêm" của từng ngày (báo giá + tour mẫu) vẫn lưu chữ (`quote_day.overnight` / `tour_product_day.overnight`, hiện "Overnight: …" và gom đêm ở Accommodation) nhưng nhập bằng **ô chọn có gợi ý**: *Theo khách sạn của đêm này* (dòng Khách sạn / Du thuyền theo phòng/đêm có ngày, phủ các đêm ngày → ngày + số đêm − 1; tên bỏ hạng phòng sau " – "), *Nơi đã dùng* (gom mọi báo giá + tour, so khớp bỏ dấu / hoa thường / dấu cách: "Ha Noi" = "Hanoi"), gõ nơi mới, "Không nghỉ đêm". Chưa ghi mà có khách sạn → nút ✓ dùng nhanh gợi ý. Chọn / gõ trùng nơi đã có thì lấy đúng cách viết đã dùng.
-- Cảnh báo (khung giá + khi Gửi khách, không chặn; chỉ khi có ít nhất 1 dòng khách sạn có ngày, bỏ ngày cuối): đêm có khách sạn mà chưa ghi nơi nghỉ / có nơi nghỉ mà không có khách sạn phủ. Domain: `src/lib/domain/overnight.ts`.
+Ghi chú điểm đến (thành phố) — đợt 1 (12/2026):
+- Theo cách các TMS khác làm (Tourplan, Tourwriter…): danh mục **thành phố dùng chung** `app.city` (mã, tên EN hiện cho khách, tên VI, miền, cách viết khác / địa danh) — migration 0118 nạp sẵn ~22 nơi; sửa ở Danh mục & giá › Thành phố (Quản lý / Admin).
+- **Sản phẩm gắn thành phố** `product.city_ids` (nhiều — xe chuyển tuyến chọn cả điểm đi và đến; tour ngày gắn nơi khởi hành). Nút "Tự gắn thành phố theo tên" (xem trước số lượng + ví dụ, chỉ sản phẩm chưa gắn, có `audit_log` action `auto_tag_cities` kèm danh sách id để hoàn tác). Chưa gắn → lọc theo miền; không có miền = dịch vụ chung, luôn hiện.
+- **Mỗi ngày chọn 1 điểm đến** (`quote_day.city_id`, `tour_product_day.city_id`) = nơi nghỉ đêm: ô "Điểm đến" (chọn từ danh sách, thành phố đã dùng trong lịch trình lên đầu). Lưu thì `overnight` = tên tiếng Anh của thành phố (ngày cuối để trống) — chương trình / Accommodation không đổi. Ngày cũ chỉ có chữ nơi nghỉ: giữ chữ, gợi ý thành phố khớp (migration 0118 đã tự gắn những ngày có chữ trùng tên).
+- **Lọc dịch vụ theo điểm đến**: "Thêm từ danh mục" của ngày mặc định chỉ hiện dịch vụ của thành phố đó (+ dịch vụ chung), nút chuyển sang cả miền / tất cả; Bảng tick có nút lọc theo các điểm đến trong lịch trình. Domain: `src/lib/domain/city.ts`.
+- Đợt 2 (chưa làm): nhập lộ trình theo điểm dừng (thành phố + số đêm), khách sạn theo điểm dừng, gợi ý xe chuyển tuyến (cần tách điểm đi / đến của xe).
+- Cảnh báo lệch giữa điểm đến và dòng khách sạn (`src/lib/domain/overnight.ts`): đêm có khách sạn mà chưa chọn điểm đến / có điểm đến mà không có khách sạn phủ (chỉ khi có ít nhất 1 dòng khách sạn có ngày, bỏ ngày cuối).
 
 Ghi chú D2c (bảng tick — 12/2026):
 - Báo giá từ danh mục có 2 cách xem cùng một danh sách dòng dịch vụ: **Theo ngày** (như D2) và **Bảng tick** (như "Bảng tính giá template" trên sheet). Chỉ đổi cách xem, không đổi dữ liệu; lựa chọn cách xem nhớ trên trình duyệt (`localStorage.quoteView`).
