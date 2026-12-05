@@ -22,7 +22,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, markupFromMargin, defaultQuantity, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, markupFromMargin, defaultQuantity, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, syncRoomLines, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
@@ -355,7 +355,20 @@ export function QuoteEditor({
               </Fld>
               <Fld label="Người lớn"><NumInput value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v) })} /></Fld>
               <Fld label="Trẻ em"><NumInput value={h.children} disabled={!editable} onChange={(v) => setHeader({ children: v })} /></Fld>
-              <Fld label="Số phòng"><NumInput value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: v })} /></Fld>
+              {/* Số phòng chỉ dùng cho tính giá từ danh mục (số lượng dòng phòng/đêm) — giá tay không cần */}
+              {!manual && (
+                <Fld label="Số phòng" hint="Dòng khách sạn theo phòng/đêm đổi theo">
+                  <NumInput
+                    value={h.rooms}
+                    disabled={!editable}
+                    onChange={(v) => {
+                      const next = syncRoomLines(lines, h.rooms, v);
+                      if (next !== lines) setLines(next);
+                      setHeader({ rooms: v });
+                    }}
+                  />
+                </Fld>
+              )}
               {manual ? (
                 <Fld label="Đơn vị giá">
                   <select value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">

@@ -179,6 +179,17 @@ export function insertDay(days: QuoteDay[], lines: QuoteLine[], after: number): 
   };
 }
 
+/**
+ * Đổi số phòng của báo giá: dòng tính theo phòng/đêm đang dùng đúng số phòng cũ thì đổi theo;
+ * dòng đã sửa tay thành số khác giữ nguyên. Trả về chính mảng cũ nếu không có gì đổi.
+ */
+export function syncRoomLines<L extends Pick<QuoteLine, "unit" | "quantity">>(lines: L[], oldRooms: number, newRooms: number): L[] {
+  const from = Math.max(1, oldRooms);
+  const to = Math.max(1, newRooms);
+  if (from === to || !lines.some((l) => l.unit === "ROOM_NIGHT" && l.quantity === from)) return lines;
+  return lines.map((l) => (l.unit === "ROOM_NIGHT" && l.quantity === from ? { ...l, quantity: to } : l));
+}
+
 /** Số ngày tối đa của 1 báo giá (giống lúc tạo báo giá) */
 export const MAX_QUOTE_DAYS = 60;
 

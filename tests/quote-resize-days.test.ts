@@ -24,3 +24,22 @@ describe("đặt số ngày báo giá", () => {
     expect(resizeDays(days, lines, 99).days).toHaveLength(60);
   });
 });
+
+describe("đổi số phòng → dòng phòng/đêm đổi theo", async () => {
+  const { syncRoomLines } = await import("@/lib/domain/quote");
+  const lines = [
+    { unit: "ROOM_NIGHT" as const, quantity: 2 },
+    { unit: "ROOM_NIGHT" as const, quantity: 1 },
+    { unit: "PAX" as const, quantity: 2 },
+  ];
+  it("dòng đang dùng số phòng cũ đổi theo; dòng sửa tay / loại khác giữ", () => {
+    expect(syncRoomLines(lines, 2, 3).map((l) => l.quantity)).toEqual([3, 1, 2]);
+  });
+  it("không đổi gì → trả về mảng cũ", () => {
+    expect(syncRoomLines(lines, 2, 2)).toBe(lines);
+    expect(syncRoomLines(lines, 5, 6)).toBe(lines);
+  });
+  it("số phòng 0 coi như 1", () => {
+    expect(syncRoomLines(lines, 0, 2).map((l) => l.quantity)).toEqual([2, 2, 2]);
+  });
+});
