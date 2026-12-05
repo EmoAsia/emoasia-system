@@ -16,6 +16,9 @@ import { dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/q
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
 import { groupProducts } from "@/lib/domain/quote-auto";
+import { quoteFromTour } from "@/lib/domain/tour";
+import { tourDetail } from "@/lib/data/tours";
+import { addDays } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Lead, User } from "@/lib/domain/types";
@@ -55,6 +58,8 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
   const existing = d.quotes.filter((x) => x.requestId === requestId);
   const src = fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
   const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
+  const tourSrc = !src && r!.tourProductId ? await tourDetail(r!.tourProductId) : undefined;
+  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
   const s = await sql();
   await s.tx(async (q) => {
     if (src) {
@@ -75,19 +80,37 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       return nid;
     }
     const pax = Math.max(1, r!.pax ?? 2);
-    const days = Math.min(60, Math.max(1, r!.days ?? 1));
+    const rooms = Math.max(1, Math.ceil(pax / 2));
+    // Request đã chọn tour / chương trình mẫu → chép lịch trình, nội dung, dịch vụ (snapshot, giá theo ngày đến + số khách)
+    const tour = tourSrc?.tour;
+    const draft = tourSrc
+      ? quoteFromTour(tourSrc.tour, tourSrc.days, tourSrc.lines, tourSrc.blocks, {
+          pax, rooms,
+          priceOf: (pid, unit, dayNo) => {
+            const date = r!.travelStart ? (dayNo ? addDays(r!.travelStart, dayNo - 1) : r!.travelStart) : undefined;
+            return date ? priceFor(d.productPrices.filter((x) => x.productId === pid), unit, date, pax)?.cost : undefined;
+          },
+          groupOf: (pid) => groupIndex.get(pid),
+        })
+      : undefined;
+    const days = draft ? draft.days.length : Math.min(60, Math.max(1, r!.days ?? 1));
     const nid = await insertRow(q, "quote", {
-      requestId, revision, status: "DRAFT", title: r!.refPackage || r!.customerNotes?.split("\n")[0]?.slice(0, 120) || undefined,
-      startDate: r!.travelStart, adults: pax, children: 0, rooms: Math.max(1, Math.ceil(pax / 2)),
+      requestId, revision, status: "DRAFT", title: tour?.name || r!.refPackage || r!.customerNotes?.split("\n")[0]?.slice(0, 120) || undefined,
+      startDate: r!.travelStart, adults: pax, children: 0, rooms,
       ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id,
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
+      introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
     });
-    await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
-    await insertMany(q, "quote_block", d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ quoteId: nid, kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort })));
+    if (draft) {
+      await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
+      if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, note: x.note || null })));
+    } else await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
+    const blocks = draft?.blocks.length ? draft.blocks : d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort }));
+    await insertMany(q, "quote_block", blocks.map((b) => ({ ...b, quoteId: nid })));
     return nid;
   });
-  await audit(user.id, "request", requestId, "quote.create", { revision, from: src?.revision, manual: (src?.pricingMode ?? mode) === "MANUAL" || undefined });
+  await audit(user.id, "request", requestId, "quote.create", { revision, from: src?.revision, tour: tourSrc?.tour.id, manual: (src?.pricingMode ?? mode) === "MANUAL" || undefined });
   touch();
   redirect(quoteUrl(r!, revision));
 }

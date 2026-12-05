@@ -182,6 +182,14 @@ export function canManageContentBlocks(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "SALES_MANAGER");
 }
 
+/** Tour / chương trình mẫu: mọi vai trò xem (trừ Marketing, vì có giá vốn); Sales trở lên sửa */
+export function canViewTours(user: User): boolean {
+  return canViewCatalog(user);
+}
+export function canManageTours(user: User): boolean {
+  return user.active && (user.role === "ADMIN" || isManagerRole(user.role) || user.role === "SALES_MANAGER" || user.role === "SALES");
+}
+
 /** Báo giá: sales phụ trách request + quản lý / Sales Manager / Admin soạn; ai xem được chuyến đi (trừ Marketing) thì xem */
 export function canEditQuotes(user: User, r: Lead): boolean {
   if (!user.active || user.role === "MARKETING" || user.role === "OPERATOR") return false;

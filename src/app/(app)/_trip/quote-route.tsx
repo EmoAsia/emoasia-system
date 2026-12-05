@@ -10,7 +10,8 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import type { Lead } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canEditQuotes, canViewQuotes } from "@/lib/rbac";
+import { canEditQuotes, canManageTours, canViewQuotes } from "@/lib/rbac";
+import { dayTourData } from "@/lib/data/tours";
 import { bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl, quoteUrl } from "@/lib/trip-nav";
 import { requestTripBarProps, tripBarProps } from "@/lib/trip-bar-data";
 import { requireUser } from "@/lib/session";
@@ -104,6 +105,8 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
           canRevise={canEdit}
           margins={d.settings}
           tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r, "quotes")}
+          dayTours={editable ? await dayTourData() : undefined}
+          canSaveAsTour={canManageTours(user) && canEdit}
           acceptSlot={
             canAccept ? (
               <ConvertDialog r={r} sales={salesList} owner={owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />

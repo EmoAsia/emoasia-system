@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { insertMany } from "./rows";
+import { seedTours } from "./seed-tours";
 import { createSeed } from "./seed";
 import type { Query, Sql } from "./sql";
 
@@ -47,6 +48,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.request");
     await q("DELETE FROM app.customer");
     await q("DELETE FROM app.quote");
+    await q("DELETE FROM app.tour_product");
     await q("DELETE FROM app.product_price");
     await q("DELETE FROM app.product");
     await q("DELETE FROM app.supplier");
@@ -82,6 +84,10 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     // Báo giá mẫu: gắn các đoạn nội dung mặc định
     await q(`INSERT INTO app.quote_block (quote_id, kind, title, body_en, sort)
              SELECT qt.id, b.kind, b.title, b.body_en, b.sort FROM app.quote qt CROSS JOIN app.content_block b WHERE b.is_default AND b.active`);
+    await seedTours(q, (name) => {
+      const p = seed.products.find((x) => x.name === name);
+      return p ? { id: uuid(p.id)!, category: p.category, unit: p.unit, name: p.vehicle ? `${p.name} · ${p.vehicle}` : p.name } : undefined;
+    });
     await insertMany(q, "follow_up", seed.followUps.map(remap));
     await insertMany(q, "document_link", seed.documents.map(remap));
     await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({
