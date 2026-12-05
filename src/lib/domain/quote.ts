@@ -89,6 +89,8 @@ export interface QuoteLine {
   quantity: number;
   /** Số lần / số đêm / số ngày */
   times: number;
+  /** 1 đơn vị cho mỗi N khách (thuyền, cano…): số lượng = ceil(số khách / N); không có = tự tính theo nhóm / số cố định */
+  perPax?: number | null;
   note?: string;
 }
 

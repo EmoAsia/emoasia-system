@@ -16,7 +16,7 @@ import { dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/q
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
 import { groupProducts } from "@/lib/domain/quote-auto";
-import { quoteFromTour } from "@/lib/domain/tour";
+import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import { tourDetail } from "@/lib/data/tours";
 import { addDays } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
@@ -76,7 +76,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       const nid = await insertRow(q, "quote", { ...rest, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(rest.paxTiers ?? []), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       await insertMany(q, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
-      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null })));
+      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null })));
       return nid;
     }
     const pax = Math.max(1, r!.pax ?? 2);
@@ -101,10 +101,12 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
       introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
+      // Phụ thu phòng đơn gợi ý từ các dòng khách sạn của tour
+      singleSupplement: draft ? singleSupplementSell(singleSupplementCost(draft.lines), defaultMargins(pax, d.settings).marginLand) || undefined : undefined,
     });
     if (draft) {
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
-      if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, note: x.note || null })));
+      if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, note: x.note || null })));
     } else await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
     const blocks = draft?.blocks.length ? draft.blocks : d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort }));
     await insertMany(q, "quote_block", blocks.map((b) => ({ ...b, quoteId: nid })));
@@ -126,6 +128,7 @@ const LineSchema = z.object({
   quantity: z.number().min(0).max(100_000),
   times: z.number().min(0).max(1_000),
   note: z.string().max(1000).optional(),
+  perPax: z.number().int().min(1).max(500).nullable().optional(),
 });
 const DaySchema = z.object({
   dayNo: z.number().int().min(1).max(60),
@@ -236,7 +239,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
       await tx("DELETE FROM app.quote_block WHERE quote_id = $1", [id]);
       await insertMany(tx, "quote_block", v.blocks.map((b, i) => ({ ...b, sort: i, quoteId: id })));
     }
-    await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, note: x.note || null })));
+    await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, perPax: x.perPax ?? null, note: x.note || null })));
   });
   touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1`, [id]);

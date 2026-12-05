@@ -484,6 +484,9 @@ Ghi chú D21 (tour mẫu — 12/2026):
 - Soạn báo giá đầu tiên của request có tour: số ngày = số ngày tour, chép ngày / nội dung (thay khối mặc định của thư viện) / dịch vụ; giá vốn theo ngày đến + số khách của request, xe "N chỗ" đổi loại theo số khách. Bản RV sau vẫn chép từ RV trước. Giá tay: chép ngày + nội dung, không chép dịch vụ.
 - "Chèn tour ngày" (trong từng ngày): tiêu đề / tuyến / nơi nghỉ điền nếu đang trống, bữa gộp, mô tả nối thêm, dịch vụ ngày 1 + dịch vụ chung của tour thêm vào ngày đó.
 - "Lưu thành tour mẫu" trên báo giá (từ danh mục): tạo tour mới từ lịch trình, nội dung, dịch vụ rồi mở trang sửa tour.
+- **Cách tính số lượng từng dòng** (báo giá và tour): *Tự tính* (theo nhóm / đơn vị, `quote-auto.ts`), *Cố định* (sửa tay), hoặc **1 đơn vị / N khách** (`per_pax`, migration 0116: số lượng = ceil(khách / N), vd. thuyền Tràng An 3 khách / thuyền) — đổi số khách thì tự tính lại.
+- **Giá từ** trên trang tour: giá / khách cho đoàn 2 / 4 / 6 / 10 khách (phòng đôi, % LN land tối thiểu theo cỡ đoàn, ngày đến xem thử), tính trực tiếp từ danh mục, không lưu; danh sách `/tours` hiện "USD (10 khách) – (2 khách)" theo ngày đến = hôm nay + 30, dấu * khi còn dịch vụ chưa có giá.
+- **Phụ thu phòng đơn** = Σ giá phòng ÷ 2 × số đêm của các dòng khách sạn (phòng/đêm), cộng % LN land, làm tròn lên 10.000đ (`singleSupplementSell`). Báo giá soạn từ tour điền sẵn; ô phụ thu trong báo giá có gợi ý "Theo khách sạn" + nút Dùng.
 
 Ghi chú D2c (bảng tick — 12/2026):
 - Báo giá từ danh mục có 2 cách xem cùng một danh sách dòng dịch vụ: **Theo ngày** (như D2) và **Bảng tick** (như "Bảng tính giá template" trên sheet). Chỉ đổi cách xem, không đổi dữ liệu; lựa chọn cách xem nhớ trên trình duyệt (`localStorage.quoteView`).
