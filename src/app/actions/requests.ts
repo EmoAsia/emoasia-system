@@ -100,9 +100,13 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  const patch = nullify({ ...v, salesId: can(user, "request.assign") ? v.salesId : r.salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
+  const salesId = can(user, "request.assign") ? v.salesId : r.salesId;
+  // Request chưa có code (tạo lúc chưa chia sales) → có sales thì tự sinh code
+  const sales = !v.code && salesId ? await getUser(salesId) : undefined;
+  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const patch = nullify({ ...v, code, salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
   await updateRow((await sql()).query, "request", id, patch);
-  await audit(user.id, "request", id, "update", r.code !== v.code ? { code: [r.code, v.code] } : undefined);
+  await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);
   return { ok: true };
 }
