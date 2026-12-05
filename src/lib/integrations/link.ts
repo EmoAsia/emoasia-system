@@ -1,0 +1,128 @@
+import "server-only";
+import { sql } from "../data/sql";
+import { phoneKey } from "../domain/customer";
+
+/** 1 hội thoại trong ô chọn "Gắn chat Pancake" */
+export interface LinkableChat {
+  id: string;
+  channelName: string;
+  platform?: string;
+  type: string;
+  customerName?: string;
+  phone?: string;
+  email?: string;
+  snippet?: string;
+  lastCustomerMessageAt?: string;
+  status: "NEW" | "LEAD" | "LINKED" | "IGNORED";
+  requestId?: string;
+  requestCode?: string;
+  requestName?: string;
+  /** Trùng SĐT / email với khách đang xét */
+  matched: boolean;
+}
+
+const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
+
+/**
+ * Tìm hội thoại để gắn vào request: trùng SĐT / email lên đầu, rồi chưa xử lý, rồi mới nhất.
+ * q: tìm trong tên / SĐT / email / nội dung tin (không phân biệt hoa thường).
+ * onlyFree: chỉ hội thoại chưa gắn request (Mới / Đã bỏ qua).
+ */
+export async function findLinkableChats(f: { q?: string; phones?: (string | undefined | null)[]; emails?: (string | undefined | null)[]; excludeRequestId?: string; onlyFree?: boolean; limit?: number }): Promise<LinkableChat[]> {
+  const keys = [...new Set(f.phones?.map((p) => phoneKey(p)).filter((k): k is string => !!k))];
+  const emails = [...new Set(f.emails?.map((e) => e?.trim().toLowerCase()).filter((e): e is string => !!e))];
+  const q = (f.q ?? "").trim();
+  const args: unknown[] = [keys, emails];
+  const where = ["c.customer_message_count > 0"];
+  if (f.excludeRequestId) where.push(`c.request_id IS DISTINCT FROM $${args.push(f.excludeRequestId)}::uuid`);
+  if (f.onlyFree) where.push("c.status IN ('NEW','IGNORED')");
+  if (q) {
+    const i = args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
+    where.push(`(c.customer_name ILIKE $${i} OR c.phone ILIKE $${i} OR c.email ILIKE $${i} OR c.snippet ILIKE $${i} OR r.code ILIKE $${i}
+      OR EXISTS (SELECT 1 FROM app.chat_message m WHERE m.conversation_id = c.id AND m.body ILIKE $${i}))`);
+  }
+  const limit = Math.min(Math.max(f.limit ?? 20, 1), 50);
+  let rows: Record<string, unknown>[];
+  try {
+    rows = await (await sql()).query(
+      `SELECT c.id, ch.name AS channel_name, ch.platform, c.type, c.customer_name, c.phone, c.email, c.snippet,
+              ${ts("c.last_customer_message_at")} AS last_cust, c.status, c.request_id, r.code AS request_code, r.customer_name AS request_name,
+              COALESCE((cardinality($1::text[]) > 0 AND right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 9) = ANY($1::text[]))
+                OR (cardinality($2::text[]) > 0 AND lower(coalesce(c.email, '')) = ANY($2::text[])), false) AS matched
+         FROM app.chat_conversation c
+         JOIN app.integration_channel ch ON ch.id = c.channel_id
+         LEFT JOIN app.request r ON r.id = c.request_id
+        WHERE ${where.join(" AND ")}
+        ORDER BY matched DESC NULLS LAST, (c.status IN ('NEW','IGNORED')) DESC, c.last_customer_message_at DESC NULLS LAST
+        LIMIT ${limit}`,
+      args,
+    );
+  } catch {
+    return [];
+  }
+  return rows.map((r) => ({
+    id: String(r.id),
+    channelName: String(r.channel_name),
+    platform: str(r.platform),
+    type: String(r.type ?? "INBOX"),
+    customerName: str(r.customer_name),
+    phone: str(r.phone),
+    email: str(r.email),
+    snippet: str(r.snippet),
+    lastCustomerMessageAt: str(r.last_cust),
+    status: r.status as LinkableChat["status"],
+    requestId: str(r.request_id),
+    requestCode: str(r.request_code),
+    requestName: str(r.request_name),
+    matched: !!r.matched,
+  }));
+}
+
+/** Dữ liệu điền sẵn form tạo request từ 1 hội thoại */
+export interface ChatPrefill {
+  id: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  platform?: string;
+  channelName: string;
+  /** Tin của khách (gộp, tối đa 1500 ký tự) */
+  customerNotes: string;
+  /** Ngày khách nhắn đầu tiên (giờ VN) */
+  receivedAt?: string;
+  status: LinkableChat["status"];
+}
+
+export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
+  const s = await sql();
+  const [c] = await s.query(
+    `SELECT c.id, c.customer_name, c.phone, c.email, c.status, ch.platform, ch.name AS channel_name,
+            (SELECT to_char(min(m.sent_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') FROM app.chat_message m WHERE m.conversation_id = c.id AND m.from_customer) AS first_day
+       FROM app.chat_conversation c JOIN app.integration_channel ch ON ch.id = c.channel_id WHERE c.id = $1::uuid`,
+    [id],
+  );
+  if (!c) return null;
+  const msgs = await s.query<{ body: string }>(
+    "SELECT body FROM app.chat_message WHERE conversation_id = $1::uuid AND from_customer AND body IS NOT NULL ORDER BY sent_at LIMIT 200",
+    [id],
+  );
+  return {
+    id: String(c.id),
+    customerName: str(c.customer_name) ?? "",
+    phone: str(c.phone) ?? "",
+    email: str(c.email) ?? "",
+    platform: str(c.platform),
+    channelName: String(c.channel_name),
+    customerNotes: msgs.map((m) => m.body).join("\n").slice(0, 1500),
+    receivedAt: str(c.first_day),
+    status: c.status as LinkableChat["status"],
+  };
+}
+
+/** Nguồn request mặc định theo nền tảng của trang (lấy từ danh sách nguồn trong Cài đặt) */
+export function defaultChatSource(sources: string[], platform?: string): string {
+  const p = (platform ?? "facebook").toLowerCase();
+  const re = p.includes("insta") ? /insta/i : p.includes("zalo") ? /zalo/i : p.includes("tiktok") ? /tiktok/i : /fanpage|facebook|fb page|messenger/i;
+  return sources.find((s) => re.test(s)) ?? "";
+}

@@ -8,6 +8,7 @@ import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { messageVars, renderTemplate } from "@/lib/domain/message";
 import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
+import { defaultChatSource } from "@/lib/integrations/link";
 import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
 import { findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { processChatEvents } from "@/lib/integrations/process";
@@ -24,12 +25,6 @@ type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
 const STATUS_FILTERS: StatusFilter[] = ["NEW", "DONE", "IGNORED", "ALL"];
 const TYPE_FILTERS = ["ALL", "INBOX", "COMMENT"];
 
-/** Nguồn mặc định theo nền tảng của trang (lấy từ danh sách nguồn trong Cài đặt) */
-function defaultSource(sources: string[], platform?: string): string {
-  const p = (platform ?? "facebook").toLowerCase();
-  const re = p.includes("insta") ? /insta/i : p.includes("zalo") ? /zalo/i : p.includes("tiktok") ? /tiktok/i : /fanpage|facebook|fb page|messenger/i;
-  return sources.find((s) => re.test(s)) ?? "";
-}
 
 /**
  * Hộp thư Lead từ Pancake — 3 cột: danh sách hội thoại · chat · xử lý (tạo request / gắn / bỏ qua).
@@ -110,7 +105,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         email: lead.email ?? "",
         phones: [...new Set(customerTexts.flatMap((t) => findPhones(t)))].slice(0, 5),
         emails: [...new Set(customerTexts.flatMap((t) => findEmails(t)))].slice(0, 5),
-        defaultSource: defaultSource(d.settings.requestSources, lead.platform),
+        defaultSource: defaultChatSource(d.settings.requestSources, lead.platform),
         receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
         customerNotes: customerTexts.join("\n").slice(0, 1500),
         match: people.length

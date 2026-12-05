@@ -218,3 +218,30 @@ export function replyWindow(type: string, lastCustomerMessageAt: string | undefi
   const hours = (now - new Date(lastCustomerMessageAt).getTime()) / 3600_000;
   return { hours, outside24h: hours > 24 };
 }
+
+/**
+ * Link / mã hội thoại Pancake người dùng dán vào → { pageId, conversationId }.
+ * Nhận: https://pancake.vn/<page_id>?c_id=<mã> · …/conversations/<mã> · mã trần "<page_id>_<psid>".
+ * Không đọc được → null. pageId có thể thiếu (mã không có tiền tố trang) → chọn trang theo mã sau.
+ */
+export function parsePancakeConversationRef(input: string): { pageId?: string; conversationId: string } | null {
+  const s = input.trim();
+  if (!s) return null;
+  const ok = (v: string | null | undefined) => !!v && /^[A-Za-z0-9_.:-]{3,200}$/.test(v);
+  const pageOf = (conv: string) => (/^(\d{5,})_/.exec(conv)?.[1]);
+  if (/^https?:\/\//i.test(s)) {
+    let u: URL;
+    try {
+      u = new URL(s);
+    } catch {
+      return null;
+    }
+    const parts = u.pathname.split("/").filter(Boolean);
+    const cid = u.searchParams.get("c_id") ?? u.searchParams.get("conversation_id") ?? (parts.includes("conversations") ? parts[parts.indexOf("conversations") + 1] : undefined);
+    if (!ok(cid)) return null;
+    const pagePart = parts.find((p) => /^\d{5,}$/.test(p) || /^[a-z]+_\d{5,}$/i.test(p));
+    return { pageId: pagePart ?? pageOf(cid!), conversationId: cid! };
+  }
+  if (!ok(s)) return null;
+  return { pageId: pageOf(s), conversationId: s };
+}

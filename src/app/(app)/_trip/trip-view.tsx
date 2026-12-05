@@ -28,7 +28,7 @@ import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
-  can, canChangeCode, canViewChat, canEditBookingPrice, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  can, canChangeCode, canLinkChat, canViewChat, canEditBookingPrice, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isOpsTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -46,6 +46,7 @@ import { bookingNavItems, bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl,
 import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
+import { hasChatChannels } from "@/lib/integrations/leads";
 import { ChatSection } from "./chat-section";
 import { ActivityFilter, type ActivityKind } from "./trip-client";
 import { PaymentsPanel } from "./payments-panel";
@@ -92,8 +93,10 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const allAudit = await auditFor([r.id, bk?.id ?? ""]);
   const closedMark = bk ? (allAudit.find((a) => a.entityId === bk.id && a.action === "create")?.createdAt ?? `${bk.closedAt}T00:00:00.000Z`) : undefined;
   const afterClose = (a: AuditEntry) => !!closedMark && a.createdAt >= closedMark;
+  // Báo giá / chat gắn sau khi chốt → nhật ký booking
+  const bookingPhaseAction = (a: AuditEntry) => (a.action.startsWith("quote.") || a.action.startsWith("chat.")) && afterClose(a);
   const audit = allAudit.filter((a) =>
-    b ? a.entityId === b.id || (a.entityId === r.id && a.action.startsWith("quote.") && afterClose(a)) : a.entityId === r.id && !(a.action.startsWith("quote.") && afterClose(a)),
+    b ? a.entityId === b.id || (a.entityId === r.id && bookingPhaseAction(a)) : a.entityId === r.id && !bookingPhaseAction(a),
   );
   const nextDue = dues.find((x) => x.state !== "PAID");
   const msgVars = messageVars({
@@ -119,6 +122,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const ownerTag = owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined;
 
   const chatCount = canViewChat(user, r, bk) ? await chatCountForRequest(r.id) : 0;
+  const chatAlways = canLinkChat(user, r, bk) && (await hasChatChannels());
   const editReq = canEditRequest(user, r);
   const allQuotes = d.quotes.filter((x) => x.requestId === r.id);
   // Trang booking chỉ có bản đã chốt + bản sửa sau chốt; trang request có toàn bộ lịch sử chào giá
@@ -224,6 +228,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
               canSettle: settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
+              chatAlways,
             }) : requestNavItems({
               requestId: r.id,
               showQuotes,
@@ -231,6 +236,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               followUpCount: fus.length,
               docsCount: docs.length,
               chatCount,
+              chatAlways,
             })}
             badges={
               <>
@@ -499,7 +505,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
 
             <TabsContent value="chat">
               {activeTab === "chat" && (
-                <ChatSection user={user} r={r} b={b} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} />
+                <ChatSection user={user} r={r} b={bk} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} />
               )}
             </TabsContent>
 
@@ -562,7 +568,9 @@ function auditText(a: AuditEntry): React.ReactNode | null {
   const dt = a.detail ?? {};
   switch (`${a.entity}.${a.action}`) {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
-    case "request.create": return dt.direct ? "Tạo request khi tạo booking trực tiếp (không qua request)" : null;
+    case "request.create": return dt.direct ? "Tạo request khi tạo booking trực tiếp (không qua request)" : dt.fromChat ? "Tạo request từ hội thoại Pancake" : null;
+    case "request.chat.link": return <>Gắn chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.from ? <> — chuyển từ {String(dt.from)}</> : null}{dt.imported != null ? <> — tải {String(dt.imported)} tin từ Pancake</> : null}</>;
+    case "request.chat.unlink": return <>Gỡ chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.to ? <> — chuyển sang {String(dt.to)}</> : null}</>;
     case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;

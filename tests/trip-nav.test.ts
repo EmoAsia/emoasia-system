@@ -14,6 +14,11 @@ describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt
     expect(it.map((x) => x.key)).toEqual(["overview", "follow-up", "chat", "docs"]);
     expect(it.find((x) => x.key === "chat")!.href).toBe("/requests/r/chat");
   });
+  it("Chat luôn hiện khi được gắn chat (chưa có hội thoại → không có số đếm)", () => {
+    expect(requestNavItems({ requestId: "r", chatAlways: true }).find((x) => x.key === "chat")).toMatchObject({ label: "Chat", count: undefined });
+    expect(bookingNavItems({ bookingId: "b", requestId: "r", chatAlways: true }).some((x) => x.key === "chat")).toBe(true);
+    expect(bookingNavItems({ bookingId: "b", chatAlways: true }).some((x) => x.key === "chat")).toBe(false);
+  });
 });
 
 describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {

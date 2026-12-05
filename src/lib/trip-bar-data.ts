@@ -4,7 +4,8 @@ import type { TripBar } from "@/components/trip-bar";
 import { db, usersMap } from "@/lib/data/repo";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
-import { canPrepareSettlement, canSeeProfit, canViewChat, canViewQuotes } from "@/lib/rbac";
+import { canLinkChat, canPrepareSettlement, canSeeProfit, canViewChat, canViewQuotes } from "@/lib/rbac";
+import { hasChatChannels } from "@/lib/integrations/leads";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { bookingNavItems, bookingPhaseQuotes, bookingUrl, leadUrl, requestNavItems, type TripNavKey } from "@/lib/trip-nav";
 import { bookingStage, tripStage } from "@/lib/domain/trip";
@@ -37,6 +38,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
       servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
       canSettle: settlementEnabled(d.settings) && (canSeeProfit(user, b) || canPrepareSettlement(user)),
       chatCount: r && canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
+      chatAlways: !!r && canLinkChat(user, r, b) && (await hasChatChannels()),
     }),
   };
 }
@@ -63,6 +65,7 @@ export async function requestTripBarProps(user: User, r: Lead, active: TripNavKe
       followUpCount: d.followUps.filter((f) => f.requestId === r.id).length,
       docsCount: d.documents.filter((x) => x.requestId === r.id).length,
       chatCount: canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
+      chatAlways: canLinkChat(user, r, b) && (await hasChatChannels()),
     }),
   };
 }

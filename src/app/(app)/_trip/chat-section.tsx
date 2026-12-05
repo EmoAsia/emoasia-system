@@ -3,7 +3,8 @@ import type { Booking, Lead, User } from "@/lib/domain/types";
 import { chatConversations } from "@/lib/integrations/chat";
 import { pancakeConversationUrl } from "@/lib/integrations/leads";
 import { replyWindow } from "@/lib/integrations/pancake";
-import { canReplyChat, canViewChat } from "@/lib/rbac";
+import { canLinkChat, canReplyChat, canViewChat } from "@/lib/rbac";
+import { ChatLinkDialog, ChatThreadMenu } from "@/components/chat-link";
 import { chatReplyEnabled } from "@/lib/features";
 import { db } from "@/lib/data/repo";
 
@@ -13,12 +14,25 @@ const REPLY_OFF = "Gửi tin từ app đang tắt (Cài đặt › Thông số) 
 export async function ChatSection({ user, r, b, templates }: { user: User; r: Lead; b?: Booking; templates: ChatTemplateOption[] }) {
   if (!canViewChat(user, r, b)) return <p className="text-sm text-muted-foreground">Bạn không xem được chat của chuyến đi này.</p>;
   const convs = await chatConversations({ requestId: r.id });
-  if (convs.length === 0) return <p className="rounded-lg border p-8 text-center text-sm text-muted-foreground">Chưa có hội thoại Pancake nào gắn với chuyến đi này.</p>;
+  const canLink = canLinkChat(user, r, b);
+  if (convs.length === 0) {
+    return (
+      <div className="space-y-3 rounded-lg border p-8 text-center text-sm text-muted-foreground">
+        <p>Chưa có hội thoại Pancake nào gắn với chuyến đi này.</p>
+        {canLink && <ChatLinkDialog requestId={r.id} variant="default" />}
+      </div>
+    );
+  }
   const replyOn = chatReplyEnabled((await db()).settings);
   const canReply = canReplyChat(user, r, b);
   const now = Date.now();
   return (
     <div className="space-y-4">
+      {canLink && (
+        <div className="flex justify-end">
+          <ChatLinkDialog requestId={r.id} />
+        </div>
+      )}
       {convs.map((c) => {
         const w = replyWindow(c.type, c.lastCustomerMessageAt, now);
         return (
@@ -32,6 +46,7 @@ export async function ChatSection({ user, r, b, templates }: { user: User; r: Le
             templates={canReply ? templates : []}
             pancakeUrl={pancakeConversationUrl(c.pageId, c.externalId)}
             sendDisabledReason={replyOn ? undefined : REPLY_OFF}
+            headerEnd={canLink ? <ChatThreadMenu key={`menu-${c.id}`} conversationId={c.id} name={c.customerName} /> : undefined}
           />
         );
       })}
