@@ -10,7 +10,7 @@ import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
-  durationLabel, insertDayTour, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine, type TourProduct,
+  durationLabel, insertDayTour, normRegions, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine, type TourProduct,
 } from "@/lib/domain/tour";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
@@ -301,7 +301,7 @@ export function QuoteEditor({
 
   // --- Chế độ tour mẫu ---
   const [tm, setTm] = useState(() => ({
-    code: tourMode?.tour.code ?? "", region: tourMode?.tour.region ?? "", active: tourMode?.tour.active ?? true, half: (tourMode?.tour.durationDays ?? 1) < 1,
+    code: tourMode?.tour.code ?? "", regions: tourMode?.tour.regions ?? ([] as Region[]), active: tourMode?.tour.active ?? true, half: (tourMode?.tour.durationDays ?? 1) < 1,
   }));
   const setTour = (patch: Partial<typeof tm>) => {
     setTm((x) => ({ ...x, ...patch }));
@@ -311,7 +311,7 @@ export function QuoteEditor({
     const p = payload();
     return {
       updatedAt, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
-      region: (tm.region || null) as Region | null, introEn: p.introEn, coverImageUrl: p.coverImageUrl, note: h.note ?? "", active: tm.active,
+      regions: tm.regions, introEn: p.introEn, coverImageUrl: p.coverImageUrl, note: h.note ?? "", active: tm.active,
       days: p.days, blocks: p.blocks,
       lines: tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
     };
@@ -490,6 +490,7 @@ export function QuoteEditor({
           {/* Thông tin chung */}
           {tourMode ? (
             <TourHeaderCard
+              lineRegions={regionsOfLines(lines, (pid) => productsById.get(pid)?.region)}
               h={h}
               setHeader={setHeader}
               tm={tm}
@@ -1757,13 +1758,17 @@ function TickLineRow({
 
 // ---------------- Tour mẫu ----------------
 
+type TourMeta = { code: string; regions: Region[]; active: boolean; half: boolean };
+
 function TourHeaderCard({
-  h, setHeader, tm, setTour, days, onDays, editable,
+  h, setHeader, tm, setTour, lineRegions, days, onDays, editable,
 }: {
   h: Header;
   setHeader: (p: Partial<Header>) => void;
-  tm: { code: string; region: string; active: boolean; half: boolean };
-  setTour: (p: Partial<{ code: string; region: string; active: boolean; half: boolean }>) => void;
+  tm: TourMeta;
+  setTour: (p: Partial<TourMeta>) => void;
+  /** Các miền mà dịch vụ đang soạn đi qua (nút "Theo dịch vụ") */
+  lineRegions: Region[];
   days: number;
   onDays: (n: number) => boolean;
   editable: boolean;
@@ -1792,12 +1797,31 @@ function TourHeaderCard({
             Nửa ngày
           </label>
         )}
-        <Fld label="Miền">
-          <select value={tm.region} disabled={!editable} onChange={(e) => setTour({ region: e.target.value })} className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
-            <option value="">—</option>
-            {REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
-          </select>
-        </Fld>
+        <div className="grid gap-1 sm:col-span-4">
+          <span className="text-xs font-medium text-muted-foreground">Miền (chọn nhiều)</span>
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Miền của tour">
+            {REGIONS.map((r) => {
+              const on = tm.regions.includes(r);
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!editable}
+                  onClick={() => setTour({ regions: normRegions(on ? tm.regions.filter((x) => x !== r) : [...tm.regions, r]) })}
+                  className={cn("h-8 rounded-full border px-3 text-sm transition-colors disabled:opacity-60", on ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
+                >
+                  {REGION_LABEL[r]}
+                </button>
+              );
+            })}
+            {editable && lineRegions.length > 0 && lineRegions.join() !== tm.regions.join() && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setTour({ regions: lineRegions })} title="Chọn các miền mà dịch vụ của tour đi qua">
+                <Sparkles /> Theo dịch vụ: {regionsLabel(lineRegions)}
+              </Button>
+            )}
+          </div>
+        </div>
         <label className="flex items-center gap-2 self-center text-sm">
           <input type="checkbox" className="size-4" checked={tm.active} disabled={!editable} onChange={(e) => setTour({ active: e.target.checked })} />
           Đang dùng (hiện ở ô Ref package)
@@ -1831,7 +1855,7 @@ function DayTourPicker({ tours, onPick }: { tours: DayTourData[]; onPick: (t: Da
               {tours.map((t) => (
                 <CommandItem
                   key={t.tour.id}
-                  value={`${t.tour.id} ${t.tour.name} ${t.tour.code ?? ""} ${t.tour.region ? REGION_LABEL[t.tour.region] : ""}`}
+                  value={`${t.tour.id} ${t.tour.name} ${t.tour.code ?? ""} ${(t.tour.regions ?? []).map((r) => REGION_LABEL[r]).join(" ")}`}
                   onSelect={() => {
                     onPick(t);
                     setOpen(false);
@@ -1840,7 +1864,7 @@ function DayTourPicker({ tours, onPick }: { tours: DayTourData[]; onPick: (t: Da
                   <div className="min-w-0 flex-1">
                     <div className="truncate">{t.tour.name}</div>
                     <div className="text-xs text-muted-foreground">
-                      {durationLabel(t.tour.durationDays)}{t.tour.region ? ` · ${REGION_LABEL[t.tour.region]}` : ""}{t.lines.length ? ` · ${t.lines.length} dịch vụ` : ""}
+                      {durationLabel(t.tour.durationDays)}{t.tour.regions?.length ? ` · ${regionsLabel(t.tour.regions)}` : ""}{t.lines.length ? ` · ${t.lines.length} dịch vụ` : ""}
                     </div>
                   </div>
                 </CommandItem>

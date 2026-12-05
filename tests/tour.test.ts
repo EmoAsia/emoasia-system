@@ -124,3 +124,14 @@ describe("giá từ & phụ thu phòng đơn", () => {
     expect(g[0].singleSupplement).toBe(630_000);
   });
 });
+
+describe("nhiều miền", () => {
+  it("chuẩn hoá thứ tự, bỏ trùng; lấy miền từ dịch vụ; nhãn ngắn", async () => {
+    const { normRegions, regionsOfLines, regionsLabel } = await import("../src/lib/domain/tour");
+    expect(normRegions(["SOUTH", "NORTH", "SOUTH", "XX", null])).toEqual(["NORTH", "SOUTH"]);
+    const reg: Record<string, "NORTH" | "CENTRAL"> = { a: "CENTRAL", b: "NORTH" };
+    expect(regionsOfLines([{ productId: "a" }, { productId: null }, { productId: "b" }, { productId: "zz" }], (id) => reg[id])).toEqual(["NORTH", "CENTRAL"]);
+    expect(regionsLabel(["NORTH", "CENTRAL"])).toBe("Bắc · Trung");
+    expect(regionsLabel(["PHU_QUOC"])).toBe("Phú Quốc");
+  });
+});

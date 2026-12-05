@@ -6,12 +6,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/data/repo";
 import { toursData } from "@/lib/data/tours";
-import { REGION_LABEL } from "@/lib/domain/catalog";
+import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { defaultMargins } from "@/lib/domain/quote";
 import { groupProducts } from "@/lib/domain/quote-auto";
-import { durationLabel, isDayTour, tourDayCount, tourPriceGrid, type TourProduct } from "@/lib/domain/tour";
+import { durationLabel, isDayTour, normRegions, regionsLabel, tourDayCount, tourPriceGrid, type TourProduct } from "@/lib/domain/tour";
+import { cn } from "@/lib/utils";
 import { quotesEnabled } from "@/lib/features";
 import { canManageTours, canViewTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -20,7 +21,8 @@ import { CreateTourButton } from "./create-tour-button";
 export const metadata = { title: "Tour mẫu" };
 export const dynamic = "force-dynamic";
 
-export default async function ToursPage() {
+export default async function ToursPage({ searchParams }: { searchParams: Promise<{ mien?: string }> }) {
+  const sel = normRegions(((await searchParams).mien ?? "").split(","));
   const user = await requireUser();
   const d = await db();
   if (!quotesEnabled(d.settings) || !canViewTours(user)) notFound();
@@ -76,7 +78,7 @@ export default async function ToursPage() {
                   {!x.active && <span className="ml-2"><ToneBadge t="gray">Ngưng dùng</ToneBadge></span>}
                 </TableCell>
                 <TableCell>{durationLabel(x.durationDays)}</TableCell>
-                <TableCell>{x.region ? REGION_LABEL[x.region] : "—"}</TableCell>
+                <TableCell>{x.regions?.length ? regionsLabel(x.regions) : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{count(x.id, t.lines) || "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{priceRange(x)}</TableCell>
                 <TableCell className="text-right tabular-nums">{requestsBy.get(x.id) ?? 0}</TableCell>
@@ -88,12 +90,28 @@ export default async function ToursPage() {
       </div>
     );
 
-  const multi = t.tours.filter((x) => !isDayTour(x));
-  const single = t.tours.filter((x) => isDayTour(x));
+  // Lọc theo miền: tour có ít nhất 1 miền đang chọn
+  const shown = sel.length ? t.tours.filter((x) => (x.regions ?? []).some((r) => sel.includes(r))) : t.tours;
+  const multi = shown.filter((x) => !isDayTour(x));
+  const single = shown.filter((x) => isDayTour(x));
+  const present = REGIONS.filter((r) => t.tours.some((x) => x.regions?.includes(r)));
+  const href = (r: Region) => {
+    const next = sel.includes(r) ? sel.filter((x) => x !== r) : normRegions([...sel, r]);
+    return next.length ? `/tours?mien=${next.join(",")}` : "/tours";
+  };
   return (
     <>
       <PageHeader title="Tour mẫu" actions={canManageTours(user) ? <CreateTourButton /> : undefined} />
       <PageBody>
+        {present.length > 1 && (
+          <nav aria-label="Lọc theo miền" className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sm text-muted-foreground">Miền:</span>
+            <Link href="/tours" aria-current={sel.length === 0 ? "page" : undefined} className={chip(sel.length === 0)}>Tất cả</Link>
+            {present.map((r) => (
+              <Link key={r} href={href(r)} aria-current={sel.includes(r) ? "page" : undefined} className={chip(sel.includes(r))}>{REGION_LABEL[r]}</Link>
+            ))}
+          </nav>
+        )}
         <Card className="gap-3">
           <CardHeader>
             <CardTitle>Tour / chương trình nhiều ngày</CardTitle>
@@ -112,3 +130,6 @@ export default async function ToursPage() {
     </>
   );
 }
+
+const chip = (on: boolean) =>
+  cn("inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted");
