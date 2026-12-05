@@ -55,6 +55,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
   const canAccept = canEdit && q.status === "SENT" && !r.bookingId && !!r.salesId && user.role !== "MARKETING";
   const today = todayISO();
   const salesList = d.users.filter((u) => u.role === "SALES" && u.active && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name }));
+  const owner = d.users.find((u) => u.id === r.salesId);
   const bar = inBooking ? await tripBarProps(user, b!, "quotes") : await requestTripBarProps(user, r, "quotes");
 
   return (
@@ -105,7 +106,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
           tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r, "quotes")}
           acceptSlot={
             canAccept ? (
-              <ConvertDialog r={r} sales={salesList} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
+              <ConvertDialog r={r} sales={salesList} owner={owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
             ) : b && q.status === "ACCEPTED" ? (
               <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b)}>Đã thành booking {b.code} →</Link></Button>
             ) : null

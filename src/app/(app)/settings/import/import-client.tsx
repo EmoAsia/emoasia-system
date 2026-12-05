@@ -104,7 +104,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
                   <input type="checkbox" name="confirm" className="mt-1" />
                   <span>
                     Tôi đã xem báo cáo lỗi và bảng đối chiếu. Dòng lỗi sẽ bị bỏ qua.
-                    {state.importedRequests + state.importedBookings > 0 && ` Phần đã import lần trước (${state.importedRequests} request, ${state.importedBookings} booking) sẽ được xoá và nhập lại.`}
+                    {state.importedRequests + state.importedBookings > 0 && ` Phần đã import lần trước (${state.importedRequests} request, ${state.importedBookings} booking${state.notesOnImported ? `, kèm ${state.notesOnImported} ghi chú nội bộ trên đó` : ""}) sẽ được xoá và nhập lại.`}
                   </span>
                 </label>
                 <Button type="button" disabled={pending} onClick={() => confirm("Nhập dữ liệu vào database?") && run("import")}>

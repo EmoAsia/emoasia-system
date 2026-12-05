@@ -28,7 +28,7 @@ import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { User } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import {
-  can, canChangeCode, canViewChat, canEditBookingPrice, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  can, canChangeCode, canLinkChat, canViewChat, canEditBookingPrice, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isOpsTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -46,6 +46,7 @@ import { bookingNavItems, bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl,
 import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
+import { hasChatChannels } from "@/lib/integrations/leads";
 import { ChatSection } from "./chat-section";
 import { ActivityFilter, type ActivityKind } from "./trip-client";
 import { PaymentsPanel } from "./payments-panel";
@@ -92,8 +93,10 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const allAudit = await auditFor([r.id, bk?.id ?? ""]);
   const closedMark = bk ? (allAudit.find((a) => a.entityId === bk.id && a.action === "create")?.createdAt ?? `${bk.closedAt}T00:00:00.000Z`) : undefined;
   const afterClose = (a: AuditEntry) => !!closedMark && a.createdAt >= closedMark;
+  // Báo giá / chat gắn sau khi chốt → nhật ký booking
+  const bookingPhaseAction = (a: AuditEntry) => (a.action.startsWith("quote.") || a.action.startsWith("chat.")) && afterClose(a);
   const audit = allAudit.filter((a) =>
-    b ? a.entityId === b.id || (a.entityId === r.id && a.action.startsWith("quote.") && afterClose(a)) : a.entityId === r.id && !(a.action.startsWith("quote.") && afterClose(a)),
+    b ? a.entityId === b.id || (a.entityId === r.id && bookingPhaseAction(a)) : a.entityId === r.id && !bookingPhaseAction(a),
   );
   const nextDue = dues.find((x) => x.state !== "PAID");
   const msgVars = messageVars({
@@ -114,9 +117,12 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const mentionables = d.users
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b))
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
-  const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
+  const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
+  const owner = users.get(r.salesId ?? "");
+  const ownerTag = owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined;
 
   const chatCount = canViewChat(user, r, bk) ? await chatCountForRequest(r.id) : 0;
+  const chatAlways = canLinkChat(user, r, bk) && (await hasChatChannels());
   const editReq = canEditRequest(user, r);
   const allQuotes = d.quotes.filter((x) => x.requestId === r.id);
   // Trang booking chỉ có bản đã chốt + bản sửa sau chốt; trang request có toàn bộ lịch sử chào giá
@@ -192,7 +198,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
             <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
             {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
-            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={salesList} sources={d.settings.requestSources} />}
+            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
             {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
             </span>
@@ -222,6 +228,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
               canSettle: settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
+              chatAlways,
             }) : requestNavItems({
               requestId: r.id,
               showQuotes,
@@ -229,6 +236,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               followUpCount: fus.length,
               docsCount: docs.length,
               chatCount,
+              chatAlways,
             })}
             badges={
               <>
@@ -267,6 +275,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     label="Chốt booking"
                     variant={step.kind === "convert" ? "default" : "outline"}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
+                    owner={ownerTag}
                     today={today}
                     fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                   />
@@ -332,10 +341,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
                   </section>
-                  {!b && (r.leadNotes || r.lostReason) && (
+                  {!b && r.lostReason && (
                     <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
-                      {r.leadNotes && <p><span className="text-muted-foreground">Notes lead: </span>{r.leadNotes}</p>}
-                      {r.lostReason && <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+                      <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>
                     </div>
                   )}
                 </CardContent>
@@ -497,7 +505,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
 
             <TabsContent value="chat">
               {activeTab === "chat" && (
-                <ChatSection user={user} r={r} b={b} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} />
+                <ChatSection user={user} r={r} b={bk} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} />
               )}
             </TabsContent>
 
@@ -560,6 +568,10 @@ function auditText(a: AuditEntry): React.ReactNode | null {
   const dt = a.detail ?? {};
   switch (`${a.entity}.${a.action}`) {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
+    case "request.create": return dt.direct ? "Tạo request khi tạo booking trực tiếp (không qua request)" : dt.fromChat ? "Tạo request từ hội thoại Pancake" : null;
+    case "request.chat.link": return <>Gắn chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.from ? <> — chuyển từ {String(dt.from)}</> : null}{dt.imported != null ? <> — tải {String(dt.imported)} tin từ Pancake</> : null}</>;
+    case "request.chat.unlink": return <>Gỡ chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.to ? <> — chuyển sang {String(dt.to)}</> : null}</>;
+    case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>;

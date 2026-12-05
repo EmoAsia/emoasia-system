@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,7 +53,6 @@ export interface LeadDetail {
   defaultSource: string;
   receivedAt: string;
   customerNotes: string;
-  leadNotes: string;
   match?: {
     name: string;
     kind: "LEAD" | "CUSTOMER";
@@ -463,14 +463,14 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
                     {sources.map((x) => <option key={x}>{x}</option>)}
                   </NativeSelect>
                 </Field>
-                <Field label="Quốc tịch" htmlFor={id("nat")}>
-                  <Input id={id("nat")} name="nationality" />
+                <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
+                  <NationalitySelect id={id("nat")} />
                 </Field>
                 <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt}>
                   <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />
                 </Field>
                 <Field label="Ghi chú nội bộ" htmlFor={id("lnotes")}>
-                  <Textarea id={id("lnotes")} name="leadNotes" rows={2} defaultValue={d.leadNotes} />
+                  <Textarea id={id("lnotes")} name="note" rows={2} placeholder="Lưu thành ghi chú nội bộ đầu tiên của request" />
                 </Field>
               </div>
             </details>

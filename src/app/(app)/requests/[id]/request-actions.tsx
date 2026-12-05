@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useState } from "react";
 import { ArrowRightLeft, CalendarClock, Pencil } from "lucide-react";
 import { addDocument, addFollowUp, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
@@ -8,7 +9,8 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays } from "@/lib/domain/dates";
+import { addDays, diffDays } from "@/lib/domain/dates";
+import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money } from "@/lib/format";
@@ -45,6 +47,8 @@ export function StatusDialog({ id, status, nextFollowUpAt }: { id: string; statu
   );
 }
 
+type SalesWithTag = { id: string; name: string } & CodeSales;
+
 export function EditRequestDialog({
   r,
   canAssign,
@@ -53,7 +57,8 @@ export function EditRequestDialog({
 }: {
   r: Lead;
   canAssign: boolean;
-  sales: { id: string; name: string }[];
+  /** Danh sách sales (kèm tag để gợi ý code) */
+  sales: SalesWithTag[];
   sources: string[];
 }) {
   return (
@@ -64,17 +69,34 @@ export function EditRequestDialog({
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
-      {(e) => (
+      {(e) => <EditRequestFields e={e} r={r} canAssign={canAssign} sales={sales} sources={sources} />}
+    </ActionDialog>
+  );
+}
+
+/** Ô nhập của form sửa request: code tour chạy theo tên / sales / ngày đến / số ngày / số khách nếu code hiện tại chưa sửa tay */
+function EditRequestFields({ e, r, canAssign, sales, sources }: { e: Record<string, string | undefined>; r: Lead; canAssign: boolean; sales: SalesWithTag[]; sources: string[] }) {
+  const [name, setName] = useState(r.customerName);
+  const [salesId, setSalesId] = useState(r.salesId ?? "");
+  const [start, setStart] = useState(r.travelStart ?? "");
+  const [pax, setPax] = useState(r.pax ? String(r.pax) : "");
+  const [days, setDays] = useState(r.days ? String(r.days) : "");
+  const s = sales.find((x) => x.id === salesId);
+  const owner = sales.find((x) => x.id === r.salesId);
+  const code = useTourCode(
+    { name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 },
+    r.code,
+    suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
+  );
+  return (
         <>
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
-            <Input id="customerName" name="customerName" defaultValue={r.customerName} />
+            <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
-          <Field label="Code tour" htmlFor="code" className="sm:col-span-2">
-            <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
-          </Field>
+          <TourCodeField code={code} />
           {canAssign ? (
             <Field label="Sales" htmlFor="salesId">
-              <NativeSelect id="salesId" name="salesId" defaultValue={r.salesId ?? ""}>
+              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -94,18 +116,15 @@ export function EditRequestDialog({
           </Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={r.phone} /></Field>
           <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày nhận" htmlFor="receivedAt"><Input id="receivedAt" name="receivedAt" type="date" defaultValue={r.receivedAt} /></Field>
-          <Field label="Ngày đến" htmlFor="travelStart"><Input id="travelStart" name="travelStart" type="date" defaultValue={r.travelStart} /></Field>
+          <Field label="Ngày đến" htmlFor="travelStart"><Input id="travelStart" name="travelStart" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} /></Field>
           <Field label="Ngày đi (tự do)" htmlFor="travelDateText"><Input id="travelDateText" name="travelDateText" defaultValue={r.travelDateText} /></Field>
-          <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" inputMode="numeric" defaultValue={r.pax} /></Field>
-          <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="numeric" defaultValue={r.days} /></Field>
+          <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} /></Field>
+          <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value)} /></Field>
           <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
           <Field label="Notes khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
-          <Field label="Notes lead" htmlFor="leadNotes" className="sm:col-span-2"><Textarea id="leadNotes" name="leadNotes" rows={2} defaultValue={r.leadNotes} /></Field>
         </>
-      )}
-    </ActionDialog>
   );
 }
 
@@ -181,7 +200,7 @@ export interface QuoteForBooking {
  * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
  * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
  */
-export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { r: Lead; sales: { id: string; name: string }[]; today: string; fromQuote?: QuoteForBooking; variant?: "default" | "outline"; label?: string }) {
+export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, label }: { r: Lead; sales: { id: string; name: string }[]; /** Sales phụ trách (tag trong code) */ owner?: CodeSales; today: string; fromQuote?: QuoteForBooking; variant?: "default" | "outline"; label?: string }) {
   const [useQuote, setUseQuote] = useState(!!fromQuote);
   const q = useQuote ? fromQuote : undefined;
   const [vn, setVn] = useState(q ? String(q.landTourVN) : "");
@@ -191,6 +210,15 @@ export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { 
   const [adults, setAdults] = useState(String(fromQuote?.adults ?? r.pax ?? 2));
   const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
   const paxNow = (Number(adults) || 0) + (Number(children) || 0);
+  const [name, setName] = useState(r.customerName);
+  const [start, setStart] = useState(fromQuote?.startDate ?? r.travelStart ?? "");
+  const [end, setEnd] = useState(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
+  // Code của request chưa sửa tay → tính lại theo ngày / số khách lúc chốt; đã sửa tay → giữ, chỉ gợi ý
+  const code = useTourCode(
+    { name, sales: owner, start, days: start && end && end >= start ? diffDays(start, end) + 1 : 0, pax: paxNow },
+    r.code,
+    suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
+  );
   // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
   const quotePax = fromQuote ? fromQuote.adults + fromQuote.children : 0;
   const options = fromQuote ? [{ pax: quotePax, landTourVN: fromQuote.landTourVN, landTourIntl: fromQuote.landTourIntl, airfare: fromQuote.airfare }, ...(fromQuote.tiers ?? [])] : [];
@@ -239,18 +267,16 @@ export function ConvertDialog({ r, sales, today, fromQuote, variant, label }: { 
             </fieldset>
           )}
           {q && <input type="hidden" name="quoteId" value={q.id} />}
-          <Field label="Code tour *" htmlFor="code" error={e.code} className="sm:col-span-2">
-            <Input id="code" name="code" className="font-mono" defaultValue={r.code} />
-          </Field>
+          <TourCodeField code={code} label="Code tour *" error={e.code} />
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName}>
-            <Input id="customerName" name="customerName" defaultValue={r.customerName} />
+            <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={r.nationality} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày đến *" htmlFor="startDate" error={e.startDate}>
-            <Input id="startDate" name="startDate" type="date" defaultValue={fromQuote?.startDate ?? r.travelStart} />
+            <Input id="startDate" name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
           </Field>
           <Field label="Ngày đi *" htmlFor="endDate" error={e.endDate}>
-            <Input id="endDate" name="endDate" type="date" defaultValue={fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : undefined)} />
+            <Input id="endDate" name="endDate" type="date" value={end} onChange={(ev) => setEnd(ev.target.value)} />
           </Field>
           <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} hint="Dùng để tính doanh thu KPI">
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />

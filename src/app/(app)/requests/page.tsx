@@ -12,6 +12,7 @@ import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
+import { hasChatChannels } from "@/lib/integrations/leads";
 import { RequestsTable, type RequestRow } from "./requests-table";
 
 export const metadata = { title: "Requests" };
@@ -78,6 +79,7 @@ export default async function RequestsPage() {
           )}
           {can(user, "request.create") ? (
             <NewRequestDialog
+              hasChat={await hasChatChannels()}
               canAssign={can(user, "request.assign")}
               sales={d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}

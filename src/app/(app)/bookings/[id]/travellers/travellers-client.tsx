@@ -1,5 +1,6 @@
 "use client";
 
+import { NationalitySelect } from "@/components/nationality-select";
 import { useTransition } from "react";
 import { Pencil, Plane, Plus, Trash2 } from "lucide-react";
 import { addTraveller, deleteTraveller, updateGuestInfo, updateTraveller } from "@/app/actions/bookings";
@@ -32,7 +33,7 @@ export function TravellerDialog({ bookingId, t }: { bookingId: string; t?: Trave
           <Field label="Ngày sinh" htmlFor="dob" hint="Trẻ em: cần cho giá phòng / vé"><Input id="dob" name="dob" type="date" defaultValue={t?.dob} /></Field>
           <Field label="Số hộ chiếu" htmlFor="passportNo"><Input id="passportNo" name="passportNo" defaultValue={t?.passportNo} /></Field>
           <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry" hint="Phải còn ≥ 6 tháng tính từ ngày đến"><Input id="passportExpiry" name="passportExpiry" type="date" defaultValue={t?.passportExpiry} /></Field>
-          <Field label="Quốc tịch" htmlFor="nationality"><Input id="nationality" name="nationality" defaultValue={t?.nationality} /></Field>
+          <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={t?.nationality} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={t?.note} placeholder="Tour leader, sinh nhật, dị ứng…" /></Field>
           <Field label="Phòng" htmlFor="room" hint="Khách cùng phòng ghi giống nhau, vd. R1 DBL"><Input id="room" name="room" defaultValue={t?.room} /></Field>
           <Field label="Visa" htmlFor="visaStatus">

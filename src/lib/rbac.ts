@@ -201,6 +201,17 @@ export function canViewChat(user: User, r: Lead | undefined, b: Booking | undefi
  * Hội thoại chưa gắn chuyến đi (trang Lead): Quản trị / Quản lý / Sales Manager.
  * Đã gắn: thêm sales phụ trách (hoặc sales hỗ trợ của booking).
  */
+/**
+ * Gắn / gỡ hội thoại Pancake với 1 chuyến đi: người xử lý lead (Sales Manager / Quản lý / Quản trị)
+ * hoặc sales phụ trách request / booking (kể cả sales hỗ trợ). Điều hành, kế toán, marketing: không.
+ */
+export function canLinkChat(user: User, r?: Lead, b?: Booking): boolean {
+  if (!user.active || !r) return false;
+  if (canManageChatLeads(user)) return true;
+  if (user.role !== "SALES") return false;
+  return r.salesId === user.id || (!!b && (b.salesId === user.id || b.supportSalesId === user.id));
+}
+
 export function canReplyChat(user: User, r?: Lead, b?: Booking): boolean {
   if (!user.active) return false;
   if (user.role === "ADMIN" || user.role === "MANAGER" || user.role === "SALES_MANAGER") return true;

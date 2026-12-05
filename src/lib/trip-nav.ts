@@ -66,8 +66,10 @@ export interface RequestNavInput {
   quotesCount?: number;
   followUpCount?: number;
   docsCount?: number;
-  /** Số hội thoại Pancake gắn với request (0 → ẩn mục Chat) */
+  /** Số hội thoại Pancake gắn với request (0 → ẩn mục Chat, trừ khi chatAlways) */
   chatCount?: number;
+  /** Hiện mục Chat kể cả khi chưa có hội thoại (đã nối Pancake + người xem gắn chat được) */
+  chatAlways?: boolean;
 }
 
 /** Thanh mục của hồ sơ request (trước hay sau khi chốt đều như nhau) */
@@ -75,7 +77,7 @@ export function requestNavItems(i: RequestNavInput): TripNavItem[] {
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: leadUrl({ id: i.requestId }) }];
   if (i.showQuotes) out.push({ key: "quotes", label: "Chương trình & báo giá", short: "Báo giá", count: i.quotesCount || undefined, href: leadUrl({ id: i.requestId }, "quotes") });
   out.push({ key: "follow-up", label: "Follow-up", count: i.followUpCount || undefined, href: leadUrl({ id: i.requestId }, "follow-up") });
-  if (i.chatCount) out.push({ key: "chat", label: "Chat", count: i.chatCount > 1 ? i.chatCount : undefined, href: leadUrl({ id: i.requestId }, "chat") });
+  if (i.chatCount || i.chatAlways) out.push({ key: "chat", label: "Chat", count: i.chatCount && i.chatCount > 1 ? i.chatCount : undefined, href: leadUrl({ id: i.requestId }, "chat") });
   out.push({ key: "docs", label: "Tài liệu", count: i.docsCount || undefined, href: leadUrl({ id: i.requestId }, "docs") });
   return out;
 }
@@ -97,6 +99,8 @@ export interface BookingNavInput {
   canSettle?: boolean;
   /** Số hội thoại Pancake gắn với request gốc */
   chatCount?: number;
+  /** Hiện mục Chat kể cả khi chưa có hội thoại */
+  chatAlways?: boolean;
 }
 
 /** Thanh mục của booking: nhóm theo công việc, nhóm nhiều trang có hàng mục con */
@@ -119,7 +123,7 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
   const finChildren: TripNavItem[] = [{ key: "payments", label: "Thanh toán & invoice", short: "Thanh toán", href: sec("payments") }];
   if (i.sentToOps && i.canSettle) finChildren.push({ key: "settlement", label: "Quyết toán", href: sec("settlement") });
   out.push(group({ key: "payments", label: "Tài chính" }, finChildren));
-  if (i.requestId && i.chatCount) out.push({ key: "chat", label: "Chat", count: i.chatCount > 1 ? i.chatCount : undefined, href: sec("chat") });
+  if (i.requestId && (i.chatCount || i.chatAlways)) out.push({ key: "chat", label: "Chat", count: i.chatCount && i.chatCount > 1 ? i.chatCount : undefined, href: sec("chat") });
   return out;
 }
 

@@ -1,5 +1,6 @@
 "use server";
 
+import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -38,7 +39,7 @@ const RequestSchema = z.object({
   code: opt,
   email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
   phone: opt,
-  nationality: opt,
+  nationality: nationalityField,
   refPackage: opt,
   travelDateText: opt,
   travelStart: optDate,
@@ -46,7 +47,6 @@ const RequestSchema = z.object({
   days: optInt,
   source: opt,
   customerNotes: opt,
-  leadNotes: opt,
   receivedAt: optDate,
 });
 
@@ -60,7 +60,7 @@ function touch(_id?: string) {
   revalidatePath("/", "layout");
 }
 
-const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes", "leadNotes"] as const;
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes"] as const;
 
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -74,11 +74,15 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   const s = await sql();
   // Gắn khách hàng: trùng SĐT/email → dùng khách cũ, ngược lại tạo mới
   const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
+  // Chọn hội thoại Pancake trong form → gắn luôn (chỉ hội thoại chưa gắn request)
+  const chatId = String(form.get("chatId") ?? "").trim();
+  if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || user.role === "OPERATOR" || user.role === "ACCOUNTANT")) return { error: "Hội thoại Pancake không hợp lệ" };
+  let chatTaken = false;
   const id = await s.tx(async (q) => {
     const customerId =
       match?.id ??
       (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
-    return insertRow(q, "request", {
+    const rid = await insertRow(q, "request", {
       ...v,
       customerId,
       salesId: sales?.id,
@@ -87,8 +91,25 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
       status: "NEW",
       legacySource: "2026",
     });
+    if (chatId) {
+      const rows = await q(
+        `UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
+          WHERE id = $1::uuid AND status IN ('NEW','IGNORED') RETURNING id`,
+        [chatId, rid, user.id],
+      );
+      // Người khác vừa xử lý hội thoại → huỷ cả request (không tạo trùng)
+      if (rows.length === 0) {
+        chatTaken = true;
+        throw new Error("chat_taken");
+      }
+    }
+    return rid;
+  }).catch((e) => {
+    if (chatTaken) return null;
+    throw e;
   });
-  await audit(user.id, "request", id, "create", { code, returningCustomer: !!match });
+  if (!id) return { error: "Hội thoại Pancake vừa được gắn vào request khác — bỏ chọn hoặc chọn hội thoại khác" };
+  await audit(user.id, "request", id, "create", { code, returningCustomer: !!match, fromChat: chatId || undefined });
   touch();
   redirect(`/requests/${id}`);
 }
@@ -100,9 +121,13 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  const patch = nullify({ ...v, salesId: can(user, "request.assign") ? v.salesId : r.salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
+  const salesId = can(user, "request.assign") ? v.salesId : r.salesId;
+  // Request chưa có code (tạo lúc chưa chia sales) → có sales thì tự sinh code
+  const sales = !v.code && salesId ? await getUser(salesId) : undefined;
+  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const patch = nullify({ ...v, code, salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
   await updateRow((await sql()).query, "request", id, patch);
-  await audit(user.id, "request", id, "update", r.code !== v.code ? { code: [r.code, v.code] } : undefined);
+  await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);
   return { ok: true };
 }
@@ -193,7 +218,7 @@ const ConvertSchema = z
     landTourIntl: z.coerce.number().min(0),
     airfare: z.coerce.number().min(0),
     supportSalesId: opt,
-    nationality: opt,
+    nationality: nationalityField,
     /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
     quoteId: opt,
   })
@@ -318,7 +343,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
     return insertRow(q, "request", {
       customerName: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality, source: v.source,
       customerId, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
-      pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026", leadNotes: "Tạo trực tiếp từ Bookings (không qua request)",
+      pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026",
     });
   });
   await audit(user.id, "request", requestId, "create", { code: v.code, direct: true, returningCustomer: !!match });

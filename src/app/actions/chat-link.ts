@@ -1,0 +1,203 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { audit, db } from "@/lib/data/repo";
+import { sql } from "@/lib/data/sql";
+import type { Booking, Lead, User } from "@/lib/domain/types";
+import { fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
+import { chatPrefill, defaultChatSource, findLinkableChats, type ChatPrefill, type LinkableChat } from "@/lib/integrations/link";
+import { parsePancakeConversationRef } from "@/lib/integrations/pancake";
+import { channelToken } from "@/lib/integrations/store";
+import { can, canLinkChat } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { requestUrl } from "@/lib/trip-nav";
+
+type Result = { ok?: boolean; error?: string };
+
+function touch() {
+  revalidatePath("/", "layout");
+}
+
+async function trip(requestId: string | null | undefined): Promise<{ r?: Lead; b?: Booking }> {
+  if (!requestId) return {};
+  const d = await db();
+  const r = d.requests.find((x) => x.id === requestId);
+  const b = r?.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  return { r, b };
+}
+
+/** Tạo request từ chat: ai tạo được request (trừ điều hành / kế toán) */
+const mayPickForNewRequest = (u: User) => can(u, "request.create") && u.role !== "OPERATOR" && u.role !== "ACCOUNTANT";
+
+interface ConvRow {
+  id: string;
+  status: string;
+  request_id: string | null;
+  customer_name: string | null;
+  channel_name: string;
+}
+async function loadConv(id: string): Promise<ConvRow | undefined> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+  const [c] = await (await sql()).query<ConvRow>(
+    `SELECT c.id, c.status, c.request_id, c.customer_name, ch.name AS channel_name
+       FROM app.chat_conversation c JOIN app.integration_channel ch ON ch.id = c.channel_id WHERE c.id = $1::uuid`,
+    [id],
+  );
+  return c;
+}
+
+/** Ô "Gắn chat Pancake" của 1 chuyến đi: gợi ý theo SĐT / email của khách + tìm */
+export async function searchChatsForRequest(requestId: string, q: string): Promise<{ items?: LinkableChat[]; error?: string }> {
+  const user = await requireUser();
+  const { r, b } = await trip(requestId);
+  if (!r || !canLinkChat(user, r, b)) return { error: "Bạn không có quyền gắn chat cho chuyến đi này" };
+  const d = await db();
+  const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
+  const items = await withRequestInfo(await findLinkableChats({ q, phones: [r.phone, b?.phone, cus?.phone], emails: [r.email, b?.email, cus?.email], excludeRequestId: r.id }));
+  return { items };
+}
+
+/** Hội thoại đã gắn: thêm code / sales / trạng thái / link của request đang gắn */
+async function withRequestInfo(items: LinkableChat[]): Promise<LinkableChat[]> {
+  if (!items.some((c) => c.requestId)) return items;
+  const d = await db();
+  return items.map((c) => {
+    const r = c.requestId ? d.requests.find((x) => x.id === c.requestId) : undefined;
+    if (!r) return c;
+    const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+    return {
+      ...c,
+      requestCode: b?.code ?? c.requestCode,
+      requestHref: requestUrl(r),
+      requestSales: d.users.find((u) => u.id === (b?.salesId ?? r.salesId))?.name,
+      requestStatus: b ? (b.status === "CANCELLED" ? "Booking đã huỷ" : "Đã chốt booking") : REQUEST_STATUS_LABEL[r.status],
+    };
+  });
+}
+
+/**
+ * Ô chọn chat trong form "Request mới": hội thoại chưa gắn (chọn được) + đã gắn request khác (chỉ xem, để tránh tạo trùng).
+ */
+export async function searchChatsForNewRequest(q: string, phone?: string, email?: string): Promise<LinkableChat[]> {
+  const user = await requireUser();
+  if (!mayPickForNewRequest(user)) return [];
+  return withRequestInfo(await findLinkableChats({ q, phones: [phone], emails: [email] }));
+}
+
+/** Form "Request mới": khách đang nhắn trên Pancake (trùng SĐT / email)? — kể cả chat đã gắn request khác */
+export async function matchChatsByContact(phone: string, email: string): Promise<LinkableChat[]> {
+  const user = await requireUser();
+  if (!mayPickForNewRequest(user) || (!phone.trim() && !email.trim())) return [];
+  return withRequestInfo((await findLinkableChats({ phones: [phone], emails: [email], limit: 5 })).filter((c) => c.matched));
+}
+
+/** Dữ liệu điền sẵn form "Request mới" khi chọn 1 hội thoại */
+export async function getChatPrefill(id: string): Promise<{ prefill?: ChatPrefill & { source: string }; error?: string }> {
+  const user = await requireUser();
+  if (!mayPickForNewRequest(user)) return { error: "Bạn không có quyền" };
+  const p = await chatPrefill(id);
+  if (!p) return { error: "Không tìm thấy hội thoại" };
+  if (p.status !== "NEW" && p.status !== "IGNORED") return { error: "Hội thoại này đã gắn với request khác" };
+  return { prefill: { ...p, source: defaultChatSource((await db()).settings.requestSources, p.platform) } };
+}
+
+/**
+ * Gắn hội thoại vào request. Hội thoại đang gắn request khác → chuyển (cần quyền ở cả request cũ).
+ * Ghi nhật ký vào cả 2 request (hiện trong Hoạt động).
+ */
+export async function linkChat(conversationId: string, requestId: string): Promise<Result> {
+  const user = await requireUser();
+  const c = await loadConv(conversationId);
+  if (!c) return { error: "Không tìm thấy hội thoại" };
+  const { r, b } = await trip(requestId);
+  if (!r || !canLinkChat(user, r, b)) return { error: "Bạn không có quyền gắn chat cho chuyến đi này" };
+  if (c.request_id === r.id) return { ok: true };
+  const from = await trip(c.request_id);
+  if (from.r && !canLinkChat(user, from.r, from.b)) return { error: `Hội thoại đang gắn với request ${from.r.code ?? from.r.customerName} — chỉ sales phụ trách hoặc quản lý chuyển được` };
+  const rows = await (await sql()).query(
+    `UPDATE app.chat_conversation SET status = 'LINKED', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
+      WHERE id = $1::uuid AND request_id IS NOT DISTINCT FROM $4::uuid RETURNING id`,
+    [c.id, r.id, user.id, c.request_id],
+  );
+  if (rows.length === 0) return { error: "Hội thoại vừa được người khác xử lý — tải lại trang" };
+  const info = { conversationId: c.id, name: c.customer_name ?? undefined, channel: c.channel_name };
+  await audit(user.id, "request", r.id, "chat.link", { ...info, from: from.r ? from.r.code ?? from.r.customerName : undefined });
+  if (from.r) await audit(user.id, "request", from.r.id, "chat.unlink", { ...info, to: r.code ?? r.customerName });
+  touch();
+  return { ok: true };
+}
+
+/** Chuyển hội thoại sang request khác: nhập code / link request */
+export async function moveChat(conversationId: string, requestRef: string): Promise<Result> {
+  const ref = requestRef.trim().replace(/^.*\/(requests|bookings)\//, "").replace(/[/?#].*$/, "");
+  if (!ref) return { error: "Nhập code hoặc link request" };
+  const d = await db();
+  const r =
+    d.requests.find((x) => x.id === ref) ??
+    d.requests.find((x) => (x.code ?? "").toLowerCase() === ref.toLowerCase()) ??
+    d.requests.find((x) => x.bookingId && d.bookings.find((b) => b.id === x.bookingId && (b.id === ref || b.code.toLowerCase() === ref.toLowerCase())));
+  if (!r) return { error: `Không tìm thấy request "${ref}"` };
+  return linkChat(conversationId, r.id);
+}
+
+/** Gỡ hội thoại khỏi chuyến đi → quay về "Mới" ở Lead từ Pancake */
+export async function unlinkChat(conversationId: string): Promise<Result> {
+  const user = await requireUser();
+  const c = await loadConv(conversationId);
+  if (!c) return { error: "Không tìm thấy hội thoại" };
+  const { r, b } = await trip(c.request_id);
+  if (!r) return { error: "Hội thoại chưa gắn chuyến đi nào" };
+  if (!canLinkChat(user, r, b)) return { error: "Bạn không có quyền gỡ chat của chuyến đi này" };
+  await (await sql()).query(
+    "UPDATE app.chat_conversation SET status = 'NEW', request_id = NULL, handled_by_id = NULL, handled_at = NULL, updated_at = now() WHERE id = $1::uuid",
+    [c.id],
+  );
+  await audit(user.id, "request", r.id, "chat.unlink", { conversationId: c.id, name: c.customer_name ?? undefined, channel: c.channel_name });
+  touch();
+  return { ok: true };
+}
+
+/**
+ * Dán link / mã hội thoại Pancake: đã có trong app → gắn; chưa có (chat cũ trước khi nối webhook) → tải từ API Pancake rồi gắn.
+ */
+export async function importChatToRequest(requestId: string, input: string): Promise<Result & { added?: number }> {
+  const user = await requireUser();
+  const { r, b } = await trip(requestId);
+  if (!r || !canLinkChat(user, r, b)) return { error: "Bạn không có quyền gắn chat cho chuyến đi này" };
+  const ref = parsePancakeConversationRef(input);
+  if (!ref) return { error: "Không đọc được link / mã hội thoại Pancake" };
+  const s = await sql();
+  const channels = await s.query<{ id: string; page_id: string; name: string }>("SELECT id, page_id, name FROM app.integration_channel WHERE active");
+  const ch = ref.pageId ? channels.find((x) => x.page_id === ref.pageId) : channels.length === 1 ? channels[0] : undefined;
+  if (!ch) return { error: ref.pageId ? `Trang Pancake ${ref.pageId} chưa được nối (Cài đặt › Tích hợp)` : "Không biết hội thoại thuộc trang nào — dán link đầy đủ từ Pancake" };
+
+  const [existing] = await s.query<{ id: string }>("SELECT id FROM app.chat_conversation WHERE channel_id = $1::uuid AND external_id = $2", [ch.id, ref.conversationId]);
+  if (existing) return linkChat(existing.id, r.id);
+
+  let tok: { pageId: string; token: string } | null;
+  try {
+    tok = await channelToken(ch.id);
+  } catch {
+    return { error: "Không giải mã được token ở môi trường này (chỉ bản production có khoá)" };
+  }
+  if (!tok) return { error: "Trang Pancake chưa có token — Quản trị nhập ở Cài đặt › Tích hợp" };
+  const got = await fetchPancakeMessages(tok, ref.conversationId);
+  if ("error" in got) return { error: got.status === 404 || got.status === 400 ? "Pancake không tìm thấy hội thoại này" : got.error };
+  if (got.messages.length === 0) return { error: "Pancake không trả tin nào cho hội thoại này — kiểm tra lại link" };
+
+  const firstCustomer = got.messages.filter((m) => m.fromCustomer).sort((a, c) => a.sentAt.localeCompare(c.sentAt))[0];
+  // Hội thoại inbox: mã = <page_id>_<id khách>; khác → comment
+  const type = ref.conversationId.startsWith(`${ch.page_id}_`) ? "INBOX" : "COMMENT";
+  const [row] = await s.query<{ id: string }>(
+    `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, status, request_id, handled_by_id, handled_at)
+     VALUES ($1::uuid, $2, $3, $4, 'LINKED', $5::uuid, $6::uuid, now())
+     ON CONFLICT (channel_id, external_id) DO NOTHING RETURNING id`,
+    [ch.id, ref.conversationId, type, firstCustomer?.senderName ?? null, r.id, user.id],
+  );
+  if (!row) return { error: "Hội thoại vừa được thêm — thử lại" };
+  const added = await storeMessages(row.id, got.messages);
+  await audit(user.id, "request", r.id, "chat.link", { conversationId: row.id, name: firstCustomer?.senderName, channel: ch.name, imported: added });
+  touch();
+  return { ok: true, added };
+}
