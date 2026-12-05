@@ -127,7 +127,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
         </Card>
 
         <p className="text-sm text-muted-foreground">
-          Xếp phòng cho cả đoàn ở tab <Link href={bookingUrl(b, "rooming")} className="underline">Rooming</Link>.
+          Xếp phòng cho cả đoàn ở mục <Link href={bookingUrl(b, "rooming")} className="underline">Rooming</Link>.
         </p>
       </PageBody>
     </>
