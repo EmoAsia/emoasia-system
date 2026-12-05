@@ -30,8 +30,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
-  // Booking có request gốc → trang chuyến đi (request + booking) ngay tại /bookings/<id>
-  if (b.requestId) return <TripView id={b.requestId} section="overview" />;
+  // Booking có request gốc → trang booking (TripView, phần booking); request gốc mở qua link
+  if (b.requestId) return <TripView id={b.requestId} section="overview" scope="booking" />;
   const today = todayISO();
   const d = await db();
   const users = await usersMap();

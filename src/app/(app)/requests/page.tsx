@@ -1,6 +1,6 @@
 import { quotesEnabled } from "@/lib/features";
 import { notFound } from "next/navigation";
-import { requestUrl } from "@/lib/trip-nav";
+import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
@@ -35,7 +35,7 @@ export default async function RequestsPage() {
       const qb = quotesOn && canViewQuotes(user, r, b) ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
       return {
       id: r.id,
-      href: requestUrl(r),
+      href: leadUrl(r),
       code: r.code ?? "",
       customerName: r.customerName,
       salesId: r.salesId ?? "",

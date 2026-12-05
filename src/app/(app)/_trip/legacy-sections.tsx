@@ -48,7 +48,7 @@ export async function LegacyDocsPage({ id }: { id: string }) {
     <>
       <PageHeader title="Tài liệu" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: `/bookings/${b.id}`, label: b.code }]} />
       <PageBody>
-        <TripBar {...await tripBarProps(user, b, "docs")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
+        <TripBar {...await tripBarProps(user, b, "overview")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
         <Card className="max-w-3xl">
           <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>Bảng tính giá, chương trình, invoice… (link Google Drive)</CardDescription></CardHeader>
           <CardContent className="space-y-3">

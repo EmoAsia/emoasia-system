@@ -1,6 +1,7 @@
-import { Check } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
+import Link from "next/link";
 import { ToneBadge } from "@/components/status-badge";
-import { TripTabs } from "@/components/trip-tabs";
+import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { fmtDate } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, TRIP_STAGES, type TripStage } from "@/lib/domain/trip";
 import type { TripNavItem, TripNavKey } from "@/lib/trip-nav";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
  * ai · khi nào · trạng thái → giai đoạn → (bước tiếp theo, qua children) → các mục. Ẩn khi in.
  */
 export function TripBar({
-  code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children,
+  code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children, link,
 }: {
   code?: string;
   customerName: string;
@@ -25,6 +26,8 @@ export function TripBar({
   stage?: TripStage;
   /** Chèn giữa giai đoạn và hàng mục (vd. bước tiếp theo) */
   children?: React.ReactNode;
+  /** Link sang phía bên kia: booking → request gốc, request đã chốt → booking */
+  link?: { href: string; label: string };
 }) {
   const when = startDate ? `${fmtDate(startDate)}${endDate && endDate !== startDate ? ` → ${fmtDate(endDate)}` : ""}` : undefined;
   const meta = [when, pax ? `${pax} khách` : undefined, people].filter(Boolean).join(" · ");
@@ -36,11 +39,17 @@ export function TripBar({
           <h1 className="text-lg leading-tight font-semibold">{customerName}</h1>
           {badges}
         </div>
-        {meta && <p className="text-sm text-muted-foreground tabular-nums">{meta}</p>}
+        {(meta || link) && (
+          <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground tabular-nums">
+            {meta && <span>{meta}</span>}
+            {link && <Link href={link.href} className="inline-flex items-center gap-0.5 text-primary hover:underline">{link.label} <ArrowUpRight className="size-3.5" /></Link>}
+          </p>
+        )}
       </div>
       {stage && <StageSteps stage={stage} />}
       {children}
       <TripTabs items={items} active={active} />
+      <TripSubTabs items={items} active={active} />
     </div>
   );
 }

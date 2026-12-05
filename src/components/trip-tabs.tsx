@@ -4,7 +4,7 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import type { TripNavItem, TripNavKey } from "@/lib/trip-nav";
+import { activeNav, type TripNavItem, type TripNavKey } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 
 const tabCls = "-mb-px inline-flex shrink-0 items-center border-b-2 px-2.5 py-2 sm:px-3 text-sm whitespace-nowrap transition-colors";
@@ -28,7 +28,9 @@ function Count({ n }: { n?: number }) {
  * Hàng mục của chuyến đi: mục nào không vừa chiều ngang thì vào menu "Thêm ▾" (mục đang mở luôn hiện).
  * Trước khi đo (SSR) hiện đủ mục, cuộn ngang được.
  */
-export function TripTabs({ items, active }: { items: TripNavItem[]; active: TripNavKey }) {
+export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active: TripNavKey }) {
+  // Mục con đang mở → tô nhóm chứa nó
+  const active = activeNav(items, leaf).top?.key ?? leaf;
   const navRef = useRef<HTMLElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<TripNavKey[] | null>(null);
@@ -108,5 +110,29 @@ export function TripTabs({ items, active }: { items: TripNavItem[]; active: Trip
         <span className={tabCls}>Thêm <ChevronDown className="ml-1 size-3.5" /></span>
       </div>
     </div>
+  );
+}
+
+/** Hàng mục con của nhóm đang mở (vd. Danh sách khách · Rooming) */
+export function TripSubTabs({ items, active }: { items: TripNavItem[]; active: TripNavKey }) {
+  const { sub } = activeNav(items, active);
+  if (!sub || sub.length < 2) return null;
+  return (
+    <nav aria-label="Mục con" className="-mt-1 flex flex-wrap gap-1.5">
+      {sub.map((it) => (
+        <Link
+          key={it.key}
+          href={it.href}
+          aria-current={it.key === active ? "page" : undefined}
+          className={cn(
+            "inline-flex items-center rounded-md border px-2.5 py-1 text-xs transition-colors",
+            it.key === active ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          <Label it={it} />
+          <Count n={it.count} />
+        </Link>
+      ))}
+    </nav>
   );
 }

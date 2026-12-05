@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requestUrl } from "@/lib/trip-nav";
+import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,7 +60,7 @@ export default async function LinkPage() {
                     const r = reqById.get(m.requestId)!;
                     return (
                       <li key={m.requestId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                        <Link href={requestUrl(r)} className="min-w-0 font-medium hover:underline">{r.customerName}</Link>
+                        <Link href={leadUrl(r)} className="min-w-0 font-medium hover:underline">{r.customerName}</Link>
                         <span className="font-mono text-xs text-muted-foreground">{r.code || "—"}</span>
                         <span className="text-xs text-muted-foreground">nhận {fmtDate(r.receivedAt)} · {sales(r.salesId)}{r.source ? ` · ${r.source}` : ""}</span>
                         <RequestStatusBadge s={r.status} />
@@ -85,7 +85,7 @@ export default async function LinkPage() {
             {wonSugg.map(({ r, m }) => (
               <div key={r.id} className="rounded-lg border p-3">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <Link href={requestUrl(r)} className="font-medium hover:underline">{r.customerName}</Link>
+                  <Link href={leadUrl(r)} className="font-medium hover:underline">{r.customerName}</Link>
                   <span className="font-mono text-xs text-muted-foreground">{r.code || "—"}</span>
                   <span className="text-xs text-muted-foreground">nhận {fmtDate(r.receivedAt)} · {sales(r.salesId)}</span>
                 </div>
