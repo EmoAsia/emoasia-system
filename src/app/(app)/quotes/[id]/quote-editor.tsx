@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, Map as MapIcon, MapPinned, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
+  AlertTriangle, Ban, BedDouble, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, Map as MapIcon, MapPinned, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
@@ -37,6 +37,7 @@ import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, over
 import {
   autoCtx, autoQty, defaultOption, groupProducts, hotelNightsWarning, lineName, staleLines, swapVehicles, syncAuto, vehicleFor, type AutoCtx, type ProductGroup,
 } from "@/lib/domain/quote-auto";
+import { canonicalPlace, overnightWarnings, placeKey, staysForNight, type StayOption } from "@/lib/domain/overnight";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +62,7 @@ let seq = 0;
 const newKey = () => `n${++seq}`;
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour,
+  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour, places,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -83,6 +84,8 @@ export function QuoteEditor({
   dayTours?: DayTourData[];
   /** Hiện nút "Lưu thành tour mẫu" */
   canSaveAsTour?: boolean;
+  /** Các nơi nghỉ đêm đã dùng (gợi ý cho ô Nghỉ đêm) */
+  places?: string[];
 }) {
   const router = useRouter();
   const [h, setH] = useState<Header>({
@@ -254,6 +257,7 @@ export function QuoteEditor({
   }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const extraWarnings = [
     ...(nightsWarning ? [nightsWarning] : []),
+    ...(manual ? [] : overnightWarnings(days, lines)),
     ...(stale.length ? [`${stale.length} dòng có giá vốn khác giá danh mục hiện tại — bấm “Cập nhật giá danh mục” hoặc giá gợi ý ở từng dòng`] : []),
   ];
   /** Cách xem dịch vụ (báo giá từ danh mục): theo ngày hoặc bảng tick như sheet — nhớ trên trình duyệt */
@@ -673,7 +677,15 @@ export function QuoteEditor({
                   <div className="grid gap-2 sm:grid-cols-[1fr_auto_14rem]">
                     <Input aria-label={`Tiêu đề ngày ${d.dayNo}`} value={d.title ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { title: e.target.value })} placeholder="Tiêu đề ngày (tiếng Anh), vd: Hanoi Arrival" />
                     <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
-                    <Input aria-label={`Nơi nghỉ ngày ${d.dayNo}`} value={d.overnight ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { overnight: e.target.value })} placeholder="Nghỉ đêm tại…" />
+                    <OvernightCombo
+                      dayNo={d.dayNo}
+                      value={d.overnight ?? ""}
+                      disabled={!editable}
+                      stays={staysForNight(d.dayNo, lines)}
+                      places={places ?? []}
+                      lastDay={d.dayNo === days.length}
+                      onChange={(v) => setDay(d.dayNo, { overnight: v || undefined })}
+                    />
                   </div>
                   <details className="group rounded-md border bg-muted/20 px-3 py-2" open={!!d.descriptionEn}>
                     <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
@@ -1957,4 +1969,95 @@ function PriceGridCard({ rows, startDate }: { rows: { pax: number; pricePerPax: 
 function categoryPatch(l: Pick<QuoteLine, "unit">, category: ProductCategory): Partial<QuoteLine> {
   if (category === "HOTEL") return { category, unit: "ROOM_NIGHT" };
   return { category, unit: l.unit === "ROOM_NIGHT" ? "ITEM" : l.unit };
+}
+
+// ---------------- Nghỉ đêm ----------------
+
+/**
+ * Ô "Nghỉ đêm": chọn từ khách sạn phủ đêm này / các nơi đã dùng, hoặc gõ nơi mới.
+ * Chưa có nơi nghỉ mà có khách sạn → nút ✓ dùng nhanh gợi ý.
+ */
+function OvernightCombo({
+  dayNo, value, onChange, disabled, stays, places, lastDay,
+}: {
+  dayNo: number;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  stays: StayOption[];
+  places: string[];
+  lastDay?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const suggestion = !value && stays[0]?.value;
+  const t = placeKey(q);
+  const match = (x: string) => !t || placeKey(x).includes(t);
+  const stayOpts = stays.filter((x) => match(x.value) || match(x.label));
+  const placeOpts = places.filter((x) => match(x) && !stays.some((st) => placeKey(st.value) === placeKey(x))).slice(0, 30);
+  const exact = [...stays.map((x) => x.value), ...places].some((x) => placeKey(x) === t);
+  const pick = (v: string) => {
+    onChange(v ? canonicalPlace(v, places) : "");
+    setOpen(false);
+    setQ("");
+  };
+  return (
+    <div className="flex min-w-0 gap-1">
+      <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ(""); }}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disabled}
+            aria-label={`Nơi nghỉ ngày ${dayNo}`}
+            className={cn("h-9 min-w-0 flex-1 justify-start px-3 font-normal", !value && "text-muted-foreground")}
+          >
+            <BedDouble className="shrink-0 opacity-60" />
+            <span className="truncate">{value || (suggestion ? `Gợi ý: ${suggestion}` : lastDay ? "Không nghỉ đêm" : "Nghỉ đêm tại…")}</span>
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[22rem] p-0" align="end">
+          <Command shouldFilter={false}>
+            <CommandInput placeholder="Tìm / gõ nơi nghỉ (Hanoi, Ha Long Bay…)" value={q} onValueChange={setQ} />
+            <CommandList className="max-h-80">
+              {stayOpts.length > 0 && (
+                <CommandGroup heading="Theo khách sạn của đêm này">
+                  {stayOpts.map((x) => (
+                    <CommandItem key={`s-${x.label}`} value={`s-${x.label}`} onSelect={() => pick(x.value)}>
+                      <div className="min-w-0 flex-1"><div className="truncate">{x.value}</div><div className="truncate text-xs text-muted-foreground">{x.label}</div></div>
+                      {placeKey(value) === placeKey(x.value) && <Check className="size-4" />}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {placeOpts.length > 0 && (
+                <CommandGroup heading="Nơi đã dùng">
+                  {placeOpts.map((x) => (
+                    <CommandItem key={`p-${x}`} value={`p-${x}`} onSelect={() => pick(x)}>
+                      <span className="flex-1 truncate">{x}</span>
+                      {placeKey(value) === placeKey(x) && <Check className="size-4" />}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              )}
+              {(q.trim() && !exact) || value ? (
+                <CommandGroup heading="Khác">
+                  {q.trim() && !exact && <CommandItem value="new" onSelect={() => pick(q)}>Dùng: “{q.trim()}”</CommandItem>}
+                  {value && <CommandItem value="none" onSelect={() => pick("")}>Không nghỉ đêm (xoá)</CommandItem>}
+                </CommandGroup>
+              ) : null}
+              {stayOpts.length === 0 && placeOpts.length === 0 && !q.trim() && !value && (
+                <p className="p-3 text-sm text-muted-foreground">Chưa có gợi ý — gõ tên nơi nghỉ để dùng.</p>
+              )}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      {suggestion && !disabled && (
+        <Button type="button" variant="outline" size="icon" className="size-9 shrink-0" title={`Dùng gợi ý: ${suggestion}`} aria-label={`Dùng gợi ý nơi nghỉ ngày ${dayNo}: ${suggestion}`} onClick={() => onChange(canonicalPlace(suggestion, places))}>
+          <Check />
+        </Button>
+      )}
+    </div>
+  );
 }

@@ -1,7 +1,9 @@
 import "server-only";
 import { cache } from "react";
 import { isDayTour, type TourBlock, type TourDay, type TourLine, type TourProduct } from "../domain/tour";
+import { usedPlaces } from "../domain/overnight";
 import { quotesOn } from "./features";
+import { db } from "./repo";
 import { fromRow } from "./rows";
 import { sql } from "./sql";
 
@@ -52,4 +54,10 @@ export async function dayTourData() {
   return d.tours
     .filter((t) => t.active && isDayTour(t))
     .map((tour) => ({ tour, days: d.days.filter((x) => x.tourProductId === tour.id), lines: d.lines.filter((x) => x.tourProductId === tour.id) }));
+}
+
+/** Các nơi nghỉ đêm đã dùng ở báo giá + tour mẫu (gợi ý cho ô Nghỉ đêm) */
+export async function overnightPlaces(): Promise<string[]> {
+  const [d, t] = await Promise.all([db(), toursData()]);
+  return usedPlaces([...t.days.map((x) => x.overnight), ...d.quoteDays.map((x) => x.overnight)]);
 }
