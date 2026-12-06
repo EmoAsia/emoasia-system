@@ -82,3 +82,20 @@ export function newShareToken(randomBytes: (n: number) => Uint8Array): string {
   const abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from(randomBytes(24), (b) => abc[b % abc.length]).join("");
 }
+
+/**
+ * Đoạn nội dung cho báo giá soạn từ tour: xét từng loại — tour có đoạn loại đó thì dùng của tour,
+ * không có thì lấy các đoạn mặc định (đang dùng) của thư viện cho loại đó. Thứ tự theo loại rồi theo sort.
+ */
+export function blocksForQuote(
+  tourBlocks: Pick<QuoteBlock, "kind" | "title" | "bodyEn" | "sort">[],
+  library: Pick<ContentBlock, "kind" | "title" | "bodyEn" | "sort" | "isDefault" | "active">[],
+): Omit<QuoteBlock, "id" | "quoteId">[] {
+  const out: Omit<QuoteBlock, "id" | "quoteId">[] = [];
+  for (const k of BLOCK_KINDS) {
+    const own = tourBlocks.filter((b) => b.kind === k);
+    const src = own.length ? own : library.filter((b) => b.kind === k && b.isDefault && b.active);
+    for (const b of [...src].sort((a, c) => a.sort - c.sort)) out.push({ kind: k, title: b.title, bodyEn: b.bodyEn, sort: out.length });
+  }
+  return out;
+}

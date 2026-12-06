@@ -33,3 +33,27 @@ describe("chương trình", () => {
     expect(t).toMatch(/^[a-zA-Z2-9]+$/);
   });
 });
+
+describe("đoạn nội dung cho báo giá soạn từ tour", () => {
+  it("từng loại: tour có thì dùng của tour, không có thì lấy mặc định của thư viện", async () => {
+    const { blocksForQuote } = await import("../src/lib/domain/program");
+    const lib = [
+      { kind: "INCLUDED" as const, title: "Lib inc", bodyEn: "x", sort: 0, isDefault: true, active: true },
+      { kind: "POLICY" as const, title: "Lib policy B", bodyEn: "x", sort: 2, isDefault: true, active: true },
+      { kind: "POLICY" as const, title: "Lib policy A", bodyEn: "x", sort: 1, isDefault: true, active: true },
+      { kind: "POLICY" as const, title: "Không mặc định", bodyEn: "x", sort: 0, isDefault: false, active: true },
+      { kind: "BEFORE_YOU_GO" as const, title: "Ngưng", bodyEn: "x", sort: 0, isDefault: true, active: false },
+    ];
+    const tour = [
+      { kind: "EXCLUDED" as const, title: "Tour exc", bodyEn: "y", sort: 0 },
+      { kind: "INCLUDED" as const, title: "Tour inc", bodyEn: "y", sort: 0 },
+    ];
+    expect(blocksForQuote(tour, lib).map((b) => [b.kind, b.title, b.sort])).toEqual([
+      ["INCLUDED", "Tour inc", 0],
+      ["EXCLUDED", "Tour exc", 1],
+      ["POLICY", "Lib policy A", 2],
+      ["POLICY", "Lib policy B", 3],
+    ]);
+    expect(blocksForQuote([], lib).map((b) => b.title)).toEqual(["Lib inc", "Lib policy A", "Lib policy B"]);
+  });
+});
