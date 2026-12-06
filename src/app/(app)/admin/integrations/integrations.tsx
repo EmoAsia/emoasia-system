@@ -20,7 +20,7 @@ export function ChannelDialog({ c, canStoreToken }: { c?: IntegrationChannel; ca
     <ActionDialog
       trigger={c ? <Button variant="ghost" size="icon" className="size-8" aria-label={`Sửa ${c.name}`}><Pencil className="size-4" /></Button> : <Button size="sm"><Plus /> Thêm trang</Button>}
       title={c ? `Sửa ${c.name}` : "Thêm trang Pancake"}
-      description="Token trang lấy ở Pancake › Cài đặt trang › Công cụ › Public API access token. Token được mã hoá khi lưu và không xem lại được."
+      info="Token trang lấy ở Pancake › Cài đặt trang › Công cụ › Public API access token. Token được mã hoá khi lưu và không xem lại được."
       action={saveChannel.bind(null, c?.id ?? null)}
       formClassName="sm:grid-cols-2"
     >

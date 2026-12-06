@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FIN_ACCOUNT_KIND_LABEL } from "@/lib/domain/labels";
 import { requireFinancePage } from "../guard";
@@ -20,8 +21,7 @@ export default async function AccountsPage() {
       <PageBody>
         <Card>
           <CardHeader>
-            <CardTitle>Quỹ / tài khoản nhận & chi tiền</CardTitle>
-            <CardDescription>Dùng khi ghi thanh toán của khách, trả NCC, tạm ứng guide. TK kế toán dùng khi xuất MISA (kế toán xác nhận).</CardDescription>
+            <CardTitle>Quỹ / tài khoản nhận & chi tiền<InfoTip>Dùng khi ghi thanh toán của khách, trả NCC, tạm ứng guide. TK kế toán dùng khi xuất MISA (kế toán xác nhận).</InfoTip></CardTitle>
             <CardAction><AccountDialog /></CardAction>
           </CardHeader>
           <CardContent className="px-0">

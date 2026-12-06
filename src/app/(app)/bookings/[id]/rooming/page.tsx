@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { bookingUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
 import { TripBar } from "@/components/trip-bar";
@@ -34,8 +35,7 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
         <TripBar {...await tripBarProps(user, b, "rooming")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
         <Card className="gap-3 print:hidden">
           <CardHeader>
-            <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)</CardTitle>
-            <CardDescription>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</CardDescription>
+            <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {travellers.length === 0 ? <p className="text-sm text-muted-foreground">Chưa có danh sách đoàn — thêm khách ở tab <Link href={bookingUrl(b, "travellers")} className="underline">Danh sách khách</Link>.</p> : <RoomEditor bookingId={b.id} travellers={travellers} canEdit={edit} />}

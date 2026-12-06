@@ -31,7 +31,7 @@ export function ServiceRequestDialog({ bookingId, s, start, end, regions, pax }:
     <ActionDialog
       trigger={s ? <Button variant="ghost" size="icon" className="size-7" aria-label={`Sửa yêu cầu ${s.description}`}><Pencil className="size-3.5" /></Button> : <Button size="sm"><Plus /> Thêm yêu cầu</Button>}
       title={s ? "Sửa yêu cầu dịch vụ" : "Thêm yêu cầu dịch vụ"}
-      description="Ghi điều hành cần đặt gì. Nhà cung cấp, giá và tình trạng do điều hành điền."
+      info="Ghi điều hành cần đặt gì. Nhà cung cấp, giá và tình trạng do điều hành điền."
       action={saveServiceRequest.bind(null, bookingId, s?.id ?? null)}
       successMessage={s ? "Đã lưu" : "Đã thêm yêu cầu"}
       formClassName="sm:grid-cols-2"

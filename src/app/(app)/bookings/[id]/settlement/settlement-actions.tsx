@@ -101,7 +101,7 @@ export function AdjustmentDialog({ bookingId, today }: { bookingId: string; toda
     <ActionDialog
       trigger={<Button variant="outline" size="sm">+ Phát sinh</Button>}
       title="Thu thêm / giảm giá / phí huỷ"
-      description="Thay đổi doanh thu thực tế của tour. Thu tiền thì ghi ở Thanh toán của khách."
+      info="Thay đổi doanh thu thực tế của tour. Thu tiền thì ghi ở Thanh toán của khách."
       action={addAdjustment.bind(null, bookingId)}
       successMessage="Đã ghi phát sinh"
       formClassName="grid-cols-2"
@@ -132,7 +132,7 @@ export function GuideEntryDialog({
     <ActionDialog
       trigger={<Button variant="outline" size="sm">+ Sổ guide</Button>}
       title="Sổ guide"
-      description="Tạm ứng · chi hộ (có chứng từ) · nộp lại · trả thêm. Tiền khách guide thu hộ ghi ở Thanh toán của khách (chọn guide thu)."
+      info="Tạm ứng · chi hộ (có chứng từ) · nộp lại · trả thêm. Tiền khách guide thu hộ ghi ở Thanh toán của khách (chọn guide thu)."
       action={addGuideEntry.bind(null, bookingId)}
       successMessage="Đã ghi sổ guide"
       formClassName="grid-cols-2"
@@ -153,7 +153,7 @@ export function GuideEntryDialog({
           <Field label="Số tiền (VND)" htmlFor="amount" error={e.amount}><Input id="amount" name="amount" inputMode="numeric" /></Field>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
           {kind === "SPEND" ? (
-            <Field label="Trả cho dịch vụ (ghi là đã trả NCC)" htmlFor="opsServiceId" error={e.opsServiceId} className="col-span-2" hint="Để trống nếu là chi phí lặt vặt chưa có dòng trên phiếu điều tour">
+            <Field label="Trả cho dịch vụ (ghi là đã trả NCC)" htmlFor="opsServiceId" error={e.opsServiceId} className="col-span-2" info="Để trống nếu là chi phí lặt vặt chưa có dòng trên phiếu điều tour">
               <NativeSelect id="opsServiceId" name="opsServiceId" defaultValue="">
                 <option value="">—</option>
                 {services.map((s) => <option key={s.id} value={s.id}>{s.name} · còn {s.due.toLocaleString("vi-VN")}đ</option>)}
@@ -216,7 +216,7 @@ export function SalesInvoiceDialog({ bookingId, today, suggested }: { bookingId:
     <ActionDialog
       trigger={<Button variant="outline" size="sm">+ Hoá đơn đã xuất</Button>}
       title="Ghi hoá đơn đầu ra"
-      description="Số hoá đơn đã xuất trên phần mềm hoá đơn điện tử. Tiền thuế để trống = tự tách từ tổng tiền."
+      info="Số hoá đơn đã xuất trên phần mềm hoá đơn điện tử. Tiền thuế để trống = tự tách từ tổng tiền."
       action={addSalesInvoice.bind(null, bookingId)}
       successMessage="Đã ghi hoá đơn"
       formClassName="grid-cols-2"

@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
@@ -69,15 +70,14 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Tổng hoa hồng tháng" value={moneyShort(totalCom)} hint={`${views.length} tour kết thúc trong tháng`} />
-          <StatCard label="Tổng thưởng KPI" value={moneyShort(totalBonus)} hint="Doanh thu theo ngày chốt booking" />
-          <StatCard label="Booking hoa hồng tạm tính" value={notFinal.length} tone={notFinal.length ? "warn" : "good"} hint="Tour chưa kết thúc hoặc chưa Điều xong" />
-          <StatCard label="Margin cao bất thường" value={flagged.length} tone={flagged.length ? "warn" : undefined} hint="Có thể chi phí chưa nhập đủ" />
+          <StatCard label="Tổng thưởng KPI" value={moneyShort(totalBonus)} info="Doanh thu theo ngày chốt booking" />
+          <StatCard label="Booking hoa hồng tạm tính" value={notFinal.length} tone={notFinal.length ? "warn" : "good"} info="Tour chưa kết thúc hoặc chưa Điều xong" />
+          <StatCard label="Margin cao bất thường" value={flagged.length} tone={flagged.length ? "warn" : undefined} info="Có thể chi phí chưa nhập đủ" />
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Theo sales</CardTitle>
-            <CardDescription>KPI tính theo tháng chốt booking · hoa hồng theo tháng tour kết thúc</CardDescription>
+            <CardTitle>Theo sales<InfoTip>KPI tính theo tháng chốt booking · hoa hồng theo tháng tour kết thúc</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>
@@ -113,8 +113,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
         <Card>
           <CardHeader>
-            <CardTitle>Chi tiết booking</CardTitle>
-            <CardDescription>Hoa hồng chốt khi tour đã kết thúc và điều hành xác nhận Điều xong</CardDescription>
+            <CardTitle>Chi tiết booking<InfoTip>Hoa hồng chốt khi tour đã kết thúc và điều hành xác nhận Điều xong</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>

@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { TripBar } from "@/components/trip-bar";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge, OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
@@ -42,17 +43,14 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <PageHeader title="Yêu cầu dịch vụ" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
+      <PageHeader info={<>Ghi điều hành cần đặt gì: khách sạn + hạng phòng, xe / tour riêng, tour ghép, vé cần lưu ý…{acceptedQuote?.pricingMode !== "MANUAL" && acceptedQuote && " Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung."} Nhà cung cấp, giá và tình trạng do điều hành điền.</>} title="Yêu cầu dịch vụ" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
       <PageBody>
         <TripBar {...await tripBarProps(user, b, "services")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
-        <p className="text-sm text-muted-foreground">
-          Ghi điều hành cần đặt gì: khách sạn + hạng phòng, xe / tour riêng, tour ghép, vé cần lưu ý…
-          {acceptedQuote?.pricingMode !== "MANUAL" && acceptedQuote && " Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung."}
-          {" "}Nhà cung cấp, giá và tình trạng do điều hành điền.{" "}
-          {b.opsStatus === "NOT_SENT"
-            ? "Chưa gửi điều hành — sửa thoải mái."
-            : `Đã gửi điều hành — thêm / sửa được báo cho ${owner ? `điều hành phụ trách (${owner})` : "team Ops"}; dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.`}
-        </p>
+        {b.opsStatus !== "NOT_SENT" && (
+          <p className="text-sm text-muted-foreground">
+            Đã gửi điều hành — thêm / sửa được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}; dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.
+          </p>
+        )}
 
         {SERVICE_CATEGORIES.filter((c) => c !== "CANCELLATION").map((cat) => {
           const rows = services.filter((s) => s.category === cat).sort((a, c) => (a.date ?? "9").localeCompare(c.date ?? "9"));
@@ -105,10 +103,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>{services.length === 0 ? "Chưa có yêu cầu dịch vụ" : "Thêm yêu cầu"}</CardTitle>
-            <CardDescription>
-              Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (check-in, check-out, số phòng, hạng phòng) — điều hành nhận sẵn số lượng phòng × đêm. Xe / tour: 1 dòng / ngày hoặc chặng.
-            </CardDescription>
+            <CardTitle>{services.length === 0 ? "Chưa có yêu cầu dịch vụ" : "Thêm yêu cầu"}<InfoTip>Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (check-in, check-out, số phòng, hạng phòng) — điều hành nhận sẵn số lượng phòng × đêm. Xe / tour: 1 dòng / ngày hoặc chặng.</InfoTip></CardTitle>
             {edit && <CardAction><ServiceRequestDialog {...dialog} /></CardAction>}
           </CardHeader>
           {programDays.length > 0 && (

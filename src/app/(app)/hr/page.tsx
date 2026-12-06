@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
@@ -111,8 +112,7 @@ export default async function MyHrPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Phiếu lương</CardTitle>
-            <CardDescription>Hiện sau khi bảng lương tháng được chốt</CardDescription>
+            <CardTitle>Phiếu lương<InfoTip>Hiện sau khi bảng lương tháng được chốt</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {mySlips.length === 0 ? (

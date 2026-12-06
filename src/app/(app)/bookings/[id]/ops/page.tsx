@@ -1,4 +1,5 @@
 import { settlementEnabled } from "@/lib/features";
+import { InfoTip } from "@/components/info-tip";
 import { TripBar } from "@/components/trip-bar";
 import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
@@ -128,7 +129,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã điều xong ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name}. Bấm “Mở lại” nếu cần sửa chi phí.</p>}
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard label="Tổng chi phí" value={money(f.cost)} hint="Không tính dịch vụ huỷ" />
+          <StatCard label="Tổng chi phí" value={money(f.cost)} info="Không tính dịch vụ huỷ" />
           <StatCard label="Đã trả NCC" value={money(f.supplierPaid)} />
           <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />
           <StatCard label="Dịch vụ chưa xác nhận" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể xác nhận Điều xong" : check.reason} />
@@ -158,8 +159,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Nhà cung cấp</CardTitle>
-              <CardDescription>Gửi 1 yêu cầu cho mỗi NCC kèm link để NCC tự xác nhận và nhập mã đặt chỗ</CardDescription>
+              <CardTitle>Nhà cung cấp<InfoTip>Gửi 1 yêu cầu cho mỗi NCC kèm link để NCC tự xác nhận và nhập mã đặt chỗ</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="divide-y text-sm">
               {groups.length === 0 && <p className="text-muted-foreground">Chưa có dịch vụ.</p>}
@@ -189,8 +189,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         <Card className="gap-1 print:hidden">
           <CardHeader>
-            <CardTitle>Giấy tờ</CardTitle>
-            <CardDescription>Rooming list gửi khách sạn · xác nhận cuối cho khách · phiếu cho guide / tài xế (link riêng, không cần đăng nhập, không có giá vốn)</CardDescription>
+            <CardTitle>Giấy tờ<InfoTip>Rooming list gửi khách sạn · xác nhận cuối cho khách · phiếu cho guide / tài xế (link riêng, không cần đăng nhập, không có giá vốn)</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="divide-y text-sm">
             <div className="flex flex-wrap items-center gap-2 py-2">
@@ -207,8 +206,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         <Card className="gap-3 print:hidden">
           <CardHeader>
-            <CardTitle>Guide & tài xế</CardTitle>
-            <CardDescription>Phân công theo ngày; người bị xếp trùng ngày với đoàn khác được đánh dấu đỏ</CardDescription>
+            <CardTitle>Guide & tài xế<InfoTip>Phân công theo ngày; người bị xếp trùng ngày với đoàn khác được đánh dấu đỏ</InfoTip></CardTitle>
             {ops && b.opsStatus !== "COMPLETED" && (
               <CardAction>
                 <AssignDialog bookingId={b.id} start={b.startDate} end={b.endDate} resources={d.resources} assignments={d.assignments} codes={Object.fromEntries(d.bookings.map((x) => [x.id, x.code]))} />
@@ -279,11 +277,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {acceptedQuote && programDays.length > 0 && (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Chương trình đã chốt · RV{acceptedQuote.revision}</CardTitle>
-              <CardDescription>
-                Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}
-                {newerQuote && <span className="text-amber-700 dark:text-amber-300"> · Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — hỏi sales trước khi đặt</span>}
-              </CardDescription>
+              <CardTitle>Chương trình đã chốt · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
+              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — hỏi sales trước khi đặt</CardDescription>}
               <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={quoteUrl({ id: acceptedQuote.requestId, bookingId: b.id }, acceptedQuote.revision)}>Mở báo giá</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="px-0">
@@ -353,8 +348,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           return (
             <Card key={cat}>
               <CardHeader>
-                <CardTitle>{SERVICE_CATEGORY_LABEL[cat]}</CardTitle>
-                {cat === "FLIGHT" && <CardDescription>Nhập giá vốn vé — được tính vào chi phí booking</CardDescription>}
+                <CardTitle>{SERVICE_CATEGORY_LABEL[cat]}{cat === "FLIGHT" && <InfoTip>Nhập giá vốn vé — được tính vào chi phí booking</InfoTip>}</CardTitle>
                 {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} knownSuppliers={knownSuppliers} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></CardAction>}
               </CardHeader>
               <CardContent className="px-0">

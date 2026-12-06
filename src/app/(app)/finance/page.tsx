@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { bookingUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { allBookingViews, db } from "@/lib/data/repo";
@@ -148,7 +149,7 @@ export default async function FinancePage() {
                     <TableRow>
                       <TableHead className="pl-4">Nhà cung cấp</TableHead>
                       <TableHead className="text-right">Số dịch vụ</TableHead>
-                      <TableHead>Hạn gần nhất</TableHead>
+                      <TableHead>Hạn gần nhất<InfoTip>Hạn trả = ngày sử dụng dịch vụ trong Phiếu điều tour (chưa có ngày thì lấy ngày khởi hành). Không tính dịch vụ đã huỷ và booking đã huỷ.</InfoTip></TableHead>
                       <TableHead className="pr-4 text-right">Còn phải trả</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -175,14 +176,12 @@ export default async function FinancePage() {
                 </Table>
               </CardContent>
             </Card>
-            <p className="mt-2 text-xs text-muted-foreground">Hạn trả = ngày sử dụng dịch vụ trong Phiếu điều tour (chưa có ngày thì lấy ngày khởi hành). Không tính dịch vụ đã huỷ và booking đã huỷ.</p>
           </TabsContent>
 
           <TabsContent value="cash">
             <Card>
               <CardHeader>
-                <CardTitle>Dòng tiền dự kiến</CardTitle>
-                <CardDescription>Thu = các đợt khách còn phải trả theo hạn · Chi = phải trả NCC theo ngày dịch vụ. Khoản quá hạn tính vào tuần này. Luỹ kế tính từ hôm nay, chưa gồm số dư tài khoản.</CardDescription>
+                <CardTitle>Dòng tiền dự kiến<InfoTip>Thu = các đợt khách còn phải trả theo hạn · Chi = phải trả NCC theo ngày dịch vụ. Khoản quá hạn tính vào tuần này. Luỹ kế tính từ hôm nay, chưa gồm số dư tài khoản.</InfoTip></CardTitle>
               </CardHeader>
               <CardContent className="px-0">
                 <Table>

@@ -44,7 +44,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      <PageHeader
+      <PageHeader info={draft ? <>Bản nháp: sửa từng dòng (thuế TNCN, phụ cấp, thưởng…), rồi bấm <b>Chốt bảng lương</b> để nhân viên xem được phiếu lương. Nếu đơn nghỉ / hoa hồng thay đổi, xoá nháp và tạo lại.</> : undefined}
         title={`Lương ${fmtMonth(pr.month)}`}
         crumbs={[
           { href: "/hr", label: "Nhân sự" },
@@ -62,15 +62,10 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Thực lĩnh" value={moneyShort(t("net"))} hint={`${rows.length} nhân viên · công định mức ${pr.normDays}`} />
           <StatCard label="Gross" value={moneyShort(t("gross"))} hint={`Lương thực tế ${moneyShort(t("actualPay"))}`} />
-          <StatCard label="Hoa hồng + KPI" value={moneyShort(t("commission") + t("kpiBonus"))} hint="Lấy từ Hoa hồng & KPI khi tạo" />
+          <StatCard label="Hoa hồng + KPI" value={moneyShort(t("commission") + t("kpiBonus"))} info="Lấy từ Hoa hồng & KPI khi tạo" />
           <StatCard label="Bảo hiểm + thuế" value={moneyShort(t("insurance") + t("pit"))} />
         </div>
-        {draft && (
-          <p className="text-sm text-muted-foreground">
-            Bản nháp: sửa từng dòng (thuế TNCN, phụ cấp, thưởng…), rồi bấm <b>Chốt bảng lương</b> để nhân viên xem được phiếu lương. Nếu đơn nghỉ / hoa hồng thay đổi, xoá nháp và tạo lại.
-          </p>
-        )}
-        <Card>
+                <Card>
           <CardContent className="overflow-x-auto">
             <Table>
               <TableHeader>

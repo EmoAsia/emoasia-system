@@ -1,4 +1,5 @@
 import { settlementEnabled } from "@/lib/features";
+import { InfoTip } from "@/components/info-tip";
 import { Receipt } from "lucide-react";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { FileSpreadsheet, Users } from "lucide-react";
 import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { listNotifications, notificationHref } from "@/lib/data/notifications";
 import { allBookingViews, db } from "@/lib/data/repo";
@@ -131,8 +132,7 @@ export default async function TodayPage() {
 
           <Card className="gap-3 self-start xl:sticky xl:top-18">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><AtSign className="size-4" /> Dành cho bạn</CardTitle>
-              <CardDescription>Đồng nghiệp @nhắc bạn, khách mở chương trình — chưa đọc</CardDescription>
+              <CardTitle className="flex items-center gap-2"><AtSign className="size-4" /> Dành cho bạn<InfoTip>Đồng nghiệp @nhắc bạn, khách mở chương trình — chưa đọc</InfoTip></CardTitle>
               {mentions.length > 0 && (
                 <CardAction>
                   <MarkAllReadButton />
@@ -182,8 +182,7 @@ function TaskSection({ title, desc, tasks, today, accent }: { title: string; des
   return (
     <Card className="gap-2">
       <CardHeader>
-        <CardTitle>{title} <span className="text-muted-foreground">({tasks.length})</span></CardTitle>
-        <CardDescription>{desc}</CardDescription>
+        <CardTitle>{title} <span className="text-muted-foreground">({tasks.length})</span><InfoTip>{desc}</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="px-3">
         <ul className="divide-y">

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -26,7 +27,7 @@ export default async function NotificationsPage() {
       <PageHeader title="Thông báo" actions={unread > 0 ? <MarkAllReadButton /> : undefined} />
       <PageBody>
         <p className="text-sm text-muted-foreground">
-          {unread} chưa đọc · Mở chuyến đi sẽ tự đánh dấu đã đọc các tin của chuyến đó.
+          {unread} chưa đọc<InfoTip>Mở chuyến đi sẽ tự đánh dấu đã đọc các tin của chuyến đó.</InfoTip>
         </p>
         <Card className="py-0">
           <CardContent className="divide-y px-0">

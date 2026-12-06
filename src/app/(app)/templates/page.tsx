@@ -19,11 +19,8 @@ export default async function TemplatesPage() {
   for (const m of d.messageLogs) if (m.templateId) sent.set(m.templateId, (sent.get(m.templateId) ?? 0) + 1);
   return (
     <>
-      <PageHeader title="Mẫu tin nhắn" actions={<TemplateDialog />} />
+      <PageHeader info={<>Mẫu tin gửi khách qua WhatsApp / email từ trang Chuyến đi. Biến như <code>{"{{first_name}}"}</code> được thay bằng dữ liệu của chuyến đi khi soạn tin.</>} title="Mẫu tin nhắn" actions={<TemplateDialog />} />
       <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Mẫu tin gửi khách qua WhatsApp / email từ trang Chuyến đi. Biến như <code>{"{{first_name}}"}</code> được thay bằng dữ liệu của chuyến đi khi soạn tin.
-        </p>
         <div className="grid gap-4 lg:grid-cols-2">
           {d.messageTemplates.map((t) => (
             <Card key={t.id} className={t.active ? "" : "opacity-60"}>

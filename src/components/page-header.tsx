@@ -5,15 +5,19 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { InfoTip } from "@/components/info-tip";
 
 export function PageHeader({
   title,
   crumbs = [],
   actions,
+  info,
 }: {
   title: string;
   crumbs?: { href: string; label: string }[];
   actions?: React.ReactNode;
+  /** Giải thích trang — hiện trong ⓘ cạnh tiêu đề */
+  info?: React.ReactNode;
 }) {
   return (
     <header className="sticky top-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:h-14 md:flex-nowrap md:py-0">
@@ -33,6 +37,7 @@ export function PageHeader({
           ))}
           <BreadcrumbItem className="min-w-0">
             <BreadcrumbPage className="truncate font-medium">{title}</BreadcrumbPage>
+            {info && <InfoTip>{info}</InfoTip>}
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>

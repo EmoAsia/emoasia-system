@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -27,8 +28,7 @@ export default async function AdminUsersPage() {
       <PageBody>
         <Card>
           <CardHeader>
-            <CardTitle>Người dùng & phân quyền</CardTitle>
-            <CardDescription>Chỉ email có trong danh sách và đang hoạt động mới đăng nhập được. Tỷ lệ hoa hồng tính trên lợi nhuận.</CardDescription>
+            <CardTitle>Người dùng & phân quyền<InfoTip>Chỉ email có trong danh sách và đang hoạt động mới đăng nhập được. Tỷ lệ hoa hồng tính trên lợi nhuận.</InfoTip></CardTitle>
             <CardAction><UserDialog /></CardAction>
           </CardHeader>
           <CardContent className="px-0">
@@ -78,8 +78,7 @@ export default async function AdminUsersPage() {
         {canImpersonate && (
           <Card className="mt-4">
             <CardHeader>
-              <CardTitle>Nhật ký đăng nhập thay</CardTitle>
-              <CardDescription>Quản trị đăng nhập thay người dùng (50 lần gần nhất). Người dùng không nhận thông báo; thao tác trong phiên được ghi kèm tên quản trị.</CardDescription>
+              <CardTitle>Nhật ký đăng nhập thay<InfoTip>Quản trị đăng nhập thay người dùng (50 lần gần nhất). Người dùng không nhận thông báo; thao tác trong phiên được ghi kèm tên quản trị.</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="px-0">
               {impLog.length === 0 ? (

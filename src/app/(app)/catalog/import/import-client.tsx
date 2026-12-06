@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, FileSpreadsheet, ShieldCheck, Upload } from "lucide-react";
@@ -50,11 +51,8 @@ export function CatalogImportClient() {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>1. Tải CSV từ file &quot;Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide&quot;</CardTitle>
-          <CardDescription>
-            Mở file → chọn đúng tab → <b>File › Download › Comma Separated Values (.csv)</b>. Chọn 1–3 tab. File chỉ được đọc trên server khi bấm nút, không lưu lại.
-            Nhập lại nhiều lần được: dòng do import tạo được cập nhật, dòng nhập tay giữ nguyên, dòng import không còn trong file chuyển sang &quot;ngưng dùng&quot;.
-          </CardDescription>
+          <CardTitle>1. Tải CSV từ file &quot;Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide&quot;<InfoTip>Mở file → chọn đúng tab → <b>File › Download › Comma Separated Values (.csv)</b>. Chọn 1–3 tab. File chỉ được đọc trên server khi bấm nút, không lưu lại.
+            Nhập lại nhiều lần được: dòng do import tạo được cập nhật, dòng nhập tay giữ nguyên, dòng import không còn trong file chuyển sang &quot;ngưng dùng&quot;.</InfoTip></CardTitle>
         </CardHeader>
         <CardContent>
           <form ref={form} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4" onSubmit={(e) => e.preventDefault()}>

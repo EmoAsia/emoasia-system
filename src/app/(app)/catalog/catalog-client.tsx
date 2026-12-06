@@ -38,7 +38,7 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; supp
     <ActionDialog
       trigger={p ? <Button variant="outline" size="sm"><Pencil /> Sửa</Button> : <Button size="sm"><Plus /> Thêm sản phẩm</Button>}
       title={p ? `Sửa: ${p.name}` : "Thêm sản phẩm / dịch vụ"}
-      description={p ? undefined : "Tạo xong sẽ mở trang sản phẩm để nhập bảng giá."}
+      info={p ? undefined : "Tạo xong sẽ mở trang sản phẩm để nhập bảng giá."}
       action={saveProduct.bind(null, p?.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
@@ -120,7 +120,7 @@ export function PriceDialog({ productId, price, defaultYear }: { productId: stri
     <ActionDialog
       trigger={price ? <Button variant="ghost" size="icon" aria-label="Sửa giá"><Pencil /></Button> : <Button size="sm"><Plus /> Thêm dòng giá</Button>}
       title={price ? "Sửa dòng giá" : "Thêm dòng giá"}
-      description="Giá vốn (VND) theo thời kỳ. Nhiều dòng cùng khớp thì app lấy dòng cụ thể nhất: Tết > Cao điểm > Thường, rồi cuối tuần/ngày thường, rồi khoảng số khách."
+      info="Giá vốn (VND) theo thời kỳ. Nhiều dòng cùng khớp thì app lấy dòng cụ thể nhất: Tết > Cao điểm > Thường, rồi cuối tuần/ngày thường, rồi khoảng số khách."
       action={savePrice.bind(null, productId, price?.id)}
       formClassName="sm:grid-cols-2"
     >
@@ -399,7 +399,7 @@ export function ContentBlockDialog({ b }: { b?: ContentBlock }) {
     <ActionDialog
       trigger={b ? <Button variant="ghost" size="icon" aria-label={`Sửa ${b.title}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm đoạn nội dung</Button>}
       title={b ? `Sửa: ${b.title}` : "Thêm đoạn nội dung"}
-      description="Đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đánh dấu “Mặc định” để tự gắn vào báo giá mới."
+      info="Đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đánh dấu “Mặc định” để tự gắn vào báo giá mới."
       action={saveContentBlock.bind(null, b?.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-[1fr_8rem]"
@@ -429,7 +429,7 @@ export function CityDialog({ c }: { c?: CityOpt & { code: string; aliases: strin
     <ActionDialog
       trigger={c ? <Button variant="ghost" size="icon" aria-label={`Sửa ${c.nameEn}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm thành phố</Button>}
       title={c ? `Sửa: ${c.nameEn}` : "Thêm thành phố"}
-      description="Tên tiếng Anh hiện cho khách (Overnight: …). Cách viết khác dùng để tự gắn sản phẩm theo tên và khớp chữ cũ."
+      info="Tên tiếng Anh hiện cho khách (Overnight: …). Cách viết khác dùng để tự gắn sản phẩm theo tên và khớp chữ cũ."
       action={saveCity.bind(null, c?.id)}
       formClassName="sm:grid-cols-2"
     >

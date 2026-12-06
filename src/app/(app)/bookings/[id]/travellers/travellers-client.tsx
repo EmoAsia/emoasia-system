@@ -30,7 +30,7 @@ export function TravellerDialog({ bookingId, t }: { bookingId: string; t?: Trave
           <Field label="Giới tính" htmlFor="sex">
             <NativeSelect id="sex" name="sex" defaultValue={t?.sex ?? ""}><option value="">—</option><option value="F">Nữ</option><option value="M">Nam</option></NativeSelect>
           </Field>
-          <Field label="Ngày sinh" htmlFor="dob" hint="Trẻ em: cần cho giá phòng / vé"><Input id="dob" name="dob" type="date" defaultValue={t?.dob} /></Field>
+          <Field label="Ngày sinh" htmlFor="dob" info="Trẻ em: cần cho giá phòng / vé"><Input id="dob" name="dob" type="date" defaultValue={t?.dob} /></Field>
           <Field label="Số hộ chiếu" htmlFor="passportNo"><Input id="passportNo" name="passportNo" defaultValue={t?.passportNo} /></Field>
           <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry" hint="Phải còn ≥ 6 tháng tính từ ngày đến"><Input id="passportExpiry" name="passportExpiry" type="date" defaultValue={t?.passportExpiry} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={t?.nationality} /></Field>
@@ -64,9 +64,9 @@ export function GuestInfoDialog({ b }: { b: Pick<Booking, "id" | "flightsInfo" |
       {() => (
         <>
           <Field label="Ăn uống, dị ứng, sức khoẻ" htmlFor="dietary"><Textarea id="dietary" name="dietary" rows={2} defaultValue={b.dietary} /></Field>
-          <Field label="Lưu ý khác" htmlFor="otherNotes" hint="Sinh nhật, kỷ niệm, khách lớn tuổi / đi lại khó khăn, yêu cầu đặc biệt…"><Textarea id="otherNotes" name="otherNotes" rows={3} defaultValue={b.otherNotes} /></Field>
-          <Field label="Ghi chú chuyến bay" htmlFor="flightsInfo" hint="Chỉ ghi chú thêm (hành lý, PNR chung…) — từng chuyến nhập ở mục Chuyến bay"><Textarea id="flightsInfo" name="flightsInfo" rows={2} defaultValue={b.flightsInfo} /></Field>
-          <Field label="Ghi chú visa" htmlFor="visaInfo" hint="Visa từng khách chọn trong danh sách đoàn"><Textarea id="visaInfo" name="visaInfo" rows={2} defaultValue={b.visaInfo} /></Field>
+          <Field label="Lưu ý khác" htmlFor="otherNotes" info="Sinh nhật, kỷ niệm, khách lớn tuổi / đi lại khó khăn, yêu cầu đặc biệt…"><Textarea id="otherNotes" name="otherNotes" rows={3} defaultValue={b.otherNotes} /></Field>
+          <Field label="Ghi chú chuyến bay" htmlFor="flightsInfo" info="Chỉ ghi chú thêm (hành lý, PNR chung…) — từng chuyến nhập ở mục Chuyến bay"><Textarea id="flightsInfo" name="flightsInfo" rows={2} defaultValue={b.flightsInfo} /></Field>
+          <Field label="Ghi chú visa" htmlFor="visaInfo" info="Visa từng khách chọn trong danh sách đoàn"><Textarea id="visaInfo" name="visaInfo" rows={2} defaultValue={b.visaInfo} /></Field>
         </>
       )}
     </ActionDialog>
@@ -80,7 +80,7 @@ export function FlightDialog({ bookingId, travellers, f }: { bookingId: string; 
     <ActionDialog
       trigger={f ? <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Sửa chuyến ${f.flightNo}`}><Pencil className="size-3.5" /></Button> : <Button variant="outline" size="sm"><Plane /> Thêm chuyến bay</Button>}
       title={f ? `Sửa chuyến bay ${f.flightNo}` : "Thêm chuyến bay"}
-      description="Nhập đúng như trên vé: mã chuyến, sân bay, ngày giờ địa phương — dùng để sắp đón tiễn và nhắc việc."
+      info="Nhập đúng như trên vé: mã chuyến, sân bay, ngày giờ địa phương — dùng để sắp đón tiễn và nhắc việc."
       action={saveFlight.bind(null, bookingId, f?.id ?? null)}
       successMessage={f ? "Đã lưu" : "Đã thêm chuyến bay"}
       formClassName="sm:grid-cols-2"

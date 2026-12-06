@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/data/repo";
 import { REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
@@ -34,8 +35,7 @@ export default async function ResourcesPage() {
           return (
             <Card key={k} className="gap-3">
               <CardHeader>
-                <CardTitle>{RESOURCE_KIND_LABEL[k]} ({list.filter((r) => r.active).length})</CardTitle>
-                <CardDescription>Lịch 14 ngày tới — ô có code là đang đi đoàn; đỏ = bị xếp trùng 2 đoàn</CardDescription>
+                <CardTitle>{RESOURCE_KIND_LABEL[k]} ({list.filter((r) => r.active).length})<InfoTip>Lịch 14 ngày tới — ô có code là đang đi đoàn; đỏ = bị xếp trùng 2 đoàn</InfoTip></CardTitle>
               </CardHeader>
               <CardContent className="overflow-x-auto px-0">
                 <table className="w-full min-w-[56rem] text-sm">

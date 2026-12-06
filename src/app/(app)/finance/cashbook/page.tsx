@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
@@ -79,7 +80,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           ))}
           {unassigned > 0 && (
             <Link href={qs(NONE)} className={cn("rounded-xl", accId === null && "ring-2 ring-primary")}>
-              <StatCard label="Chưa phân quỹ" value={unassigned} hint="Dòng tiền dữ liệu cũ chưa gắn quỹ" tone="warn" />
+              <StatCard label="Chưa phân quỹ" value={unassigned} info="Dòng tiền dữ liệu cũ chưa gắn quỹ" tone="warn" />
             </Link>
           )}
           <StatCard label="Guide đang giữ tiền" value={moneyShort(guidesHolding.reduce((t, g) => t + g.balance, 0))} hint={`${guidesHolding.length} guide · tạm ứng + thu hộ chưa nộp`} tone={guidesHolding.length ? "warn" : undefined} />
@@ -127,8 +128,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
         {selected && (
           <Card>
             <CardHeader>
-              <CardTitle>Đối chiếu sao kê / kiểm quỹ</CardTitle>
-              <CardDescription>Số dư thực tế so với số dư trên sổ cùng ngày</CardDescription>
+              <CardTitle>Đối chiếu sao kê / kiểm quỹ<InfoTip>Số dư thực tế so với số dư trên sổ cùng ngày</InfoTip></CardTitle>
               {manage && <CardAction><StatementDialog accounts={opts} today={today} defaultAccountId={selected.id} /></CardAction>}
             </CardHeader>
             <CardContent className="px-0">
