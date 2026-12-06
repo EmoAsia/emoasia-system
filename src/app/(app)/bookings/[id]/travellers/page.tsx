@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { TripBar } from "@/components/trip-bar";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
@@ -43,20 +44,17 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <PageHeader title="Danh sách khách" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
+      <PageHeader info="Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành. Phần còn thiếu bổ sung sau cũng được." title="Danh sách khách" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
       <PageBody>
         <TripBar {...await tripBarProps(user, b, "travellers")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
-        <p className="text-sm text-muted-foreground">
-          {b.opsStatus === "NOT_SENT"
-            ? "Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành. Phần còn thiếu bổ sung sau cũng được."
-            : `Đã gửi điều hành — thay đổi ở đây được báo cho ${owner ? `điều hành phụ trách (${owner})` : "team Ops"}.`}
-        </p>
+        {b.opsStatus !== "NOT_SENT" && (
+          <p className="text-sm text-muted-foreground">Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
+        )}
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Danh sách đoàn ({travellers.length}/{pax})</CardTitle>
-            <CardDescription className="space-x-2">
-              <span>Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</span>
+            <CardTitle>Danh sách đoàn ({travellers.length}/{pax})<InfoTip>Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</InfoTip></CardTitle>
+            <CardDescription className="space-x-2 empty:hidden">
               {travellers.length < pax && <span className="text-amber-700 dark:text-amber-300">Còn thiếu {pax - travellers.length} khách.</span>}
               {travellers.length > pax && <span className="text-amber-700 dark:text-amber-300">Nhiều hơn số khách của booking ({pax}) — kiểm tra lại số người lớn / trẻ em.</span>}
               {noPassport > 0 && <span className="text-amber-700 dark:text-amber-300">{noPassport} khách chưa có số hộ chiếu.</span>}
@@ -107,8 +105,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
-            <CardDescription>Điều hành dùng để báo nhà hàng, khách sạn, guide</CardDescription>
+            <CardTitle>Ăn uống · Lưu ý · Ghi chú<InfoTip>Điều hành dùng để báo nhà hàng, khách sạn, guide</InfoTip></CardTitle>
             {edit && <CardAction><GuestInfoDialog b={b} /></CardAction>}
           </CardHeader>
           <CardContent className="grid gap-3 text-sm sm:grid-cols-2">

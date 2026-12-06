@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/data/repo";
 import { money } from "@/lib/format";
@@ -28,8 +29,7 @@ export default async function SettingsPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Bậc thưởng KPI theo doanh thu tháng</CardTitle>
-            <CardDescription>Doanh thu = tổng giá bán các booking chốt trong tháng. Điều kiện: khách completed tour, không major complaint, công nợ thu đủ, markup không âm.</CardDescription>
+            <CardTitle>Bậc thưởng KPI theo doanh thu tháng<InfoTip>Doanh thu = tổng giá bán các booking chốt trong tháng. Điều kiện: khách completed tour, không major complaint, công nợ thu đủ, markup không âm.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>

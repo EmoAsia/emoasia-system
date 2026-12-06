@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Download, Link2, MessageSquare, MoreHorizontal, Search, Unlink } from "lucide-react";
@@ -120,12 +121,11 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
           </ul>
         )}
         <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3">
-          <Label htmlFor="chat-ref">Không thấy? Dán link hoặc mã hội thoại Pancake</Label>
+          <div className="flex items-center"><Label htmlFor="chat-ref">Không thấy? Dán link hoặc mã hội thoại Pancake</Label><InfoTip>Dùng cho chat cũ trước khi nối webhook: app tải tin từ Pancake (trang phải đã nối ở Quản trị › Tích hợp).</InfoTip></div>
           <div className="flex gap-2">
             <Input id="chat-ref" placeholder="https://pancake.vn/<page>?c_id=…" value={ref} onChange={(e) => setRef(e.target.value)} />
             <Button type="button" variant="outline" disabled={pending || !ref.trim()} onClick={importRef}><Download /> Tải &amp; gắn</Button>
           </div>
-          <p className="text-xs text-muted-foreground">Dùng cho chat cũ trước khi nối webhook: app tải tin từ Pancake (trang phải đã nối ở Quản trị › Tích hợp).</p>
         </div>
         <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Đóng</Button>

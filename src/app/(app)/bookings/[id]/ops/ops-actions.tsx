@@ -185,7 +185,7 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today }: { bookin
 
 export function OpsInfoDialog({ b }: { b: Booking }) {
   return (
-    <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>} title="Thông tin điều hành" description="Chuyến bay / visa / ăn uống sửa ở tab Danh sách khách" action={updateOpsInfo.bind(null, b.id)} className="sm:max-w-2xl" formClassName="sm:grid-cols-2">
+    <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>} title="Thông tin điều hành" info="Chuyến bay / visa / ăn uống sửa ở tab Danh sách khách" action={updateOpsInfo.bind(null, b.id)} className="sm:max-w-2xl" formClassName="sm:grid-cols-2">
       {() => (
         <>
           <Field label="Trạng thái BKK" htmlFor="bkkStatus"><Input id="bkkStatus" name="bkkStatus" defaultValue={b.bkkStatus} placeholder="Booked" /></Field>
@@ -242,7 +242,7 @@ export function OpsLogForm({ bookingId, sales }: { bookingId: string; sales?: bo
   return (
     <InlineActionForm action={addOpsLog.bind(null, bookingId)} submitLabel="Thêm ghi chú" successMessage="Đã thêm" className="print:hidden">
       {(e) => (
-        <Field label="Operation note" htmlFor="content" error={e.content} hint={sales ? "Chuyển yêu cầu / thay đổi của khách cho điều hành — người điều hành phụ trách được báo" : undefined}>
+        <Field label="Operation note" htmlFor="content" error={e.content} info={sales ? "Chuyển yêu cầu / thay đổi của khách cho điều hành — người điều hành phụ trách được báo" : undefined}>
           <Textarea id="content" name="content" rows={2} />
         </Field>
       )}

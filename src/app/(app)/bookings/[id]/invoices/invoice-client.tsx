@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -9,7 +10,7 @@ import { InvoiceDocument } from "@/components/invoice-document";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -172,8 +173,7 @@ export function InvoiceEditor({
       <div className="min-w-0 space-y-4">
         <Card>
           <CardHeader>
-            <CardTitle className="font-mono text-base">{inv.invoiceNo}</CardTitle>
-            <CardDescription>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ. Giá theo tiền tệ của invoice; tiền khách trả (USD / VND) tự quy đổi.</CardDescription>
+            <CardTitle className="font-mono text-base">{inv.invoiceNo}<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ. Giá theo tiền tệ của invoice; tiền khách trả (USD / VND) tự quy đổi.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-1.5"><Label htmlFor="inv-title">Tiêu đề (tuỳ chọn, khách thấy)</Label><Input id="inv-title" value={d.title ?? ""} disabled={!editable} placeholder="Land tour / Airfare – Mr. B…" onChange={(e) => set({ title: e.target.value })} /></div>
@@ -261,8 +261,7 @@ export function InvoiceEditor({
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Đợt thanh toán</CardTitle>
-            <CardDescription>Để trống số tiền = tự tính phần còn thiếu (cọc: tổng cọc − các đợt cọc trước; còn lại: tổng − các đợt trước). Để trống hạn = ngày đến. Tiền khách trả được khớp lần lượt từ đợt đầu.</CardDescription>
+            <CardTitle className="text-base">Đợt thanh toán<InfoTip>Để trống số tiền = tự tính phần còn thiếu (cọc: tổng cọc − các đợt cọc trước; còn lại: tổng − các đợt trước). Để trống hạn = ngày đến. Tiền khách trả được khớp lần lượt từ đợt đầu.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {(["DEPOSIT", "BALANCE"] as const).map((part) => (

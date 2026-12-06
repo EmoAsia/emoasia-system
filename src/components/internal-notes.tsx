@@ -1,5 +1,6 @@
 import { Lock, MessageSquare } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/info-tip";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { InternalNote, User } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
@@ -54,10 +55,7 @@ export function InternalNotes({
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <MessageSquare className="size-4" /> Internal note ({sorted.length})
-        </CardTitle>
-        <CardDescription className="flex items-center gap-1">
-          <Lock className="size-3" /> Chỉ nội bộ thấy. Ghi chú đã gửi không sửa, không xoá được.
-        </CardDescription>
+        <InfoTip><Lock className="size-3" /> Chỉ nội bộ thấy. Ghi chú đã gửi không sửa, không xoá được.</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex max-h-[28rem] flex-col-reverse overflow-y-auto rounded-lg border bg-muted/30 p-3">

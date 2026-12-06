@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { TripBar } from "@/components/trip-bar";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
@@ -118,7 +119,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard label="Doanh thu thực tế" value={money(f.revenue)} hint={f.budget ? `Dự toán ${money(f.budget.price)}` : "Chưa có dự toán"} />
             <StatCard label="Chi phí thực tế" value={money(f.cost)} hint={f.budget ? `Dự toán ${money(f.budget.cost)} · ${f.cost - f.budget.cost >= 0 ? "+" : ""}${money(f.cost - f.budget.cost)}` : undefined} tone={f.budget && f.cost > f.budget.cost ? "warn" : undefined} />
-            <StatCard label="Phí thu tiền" value={money(f.fees)} hint="Cổng thanh toán / ngân hàng / POS" />
+            <StatCard label="Phí thu tiền" value={money(f.fees)} info="Cổng thanh toán / ngân hàng / POS" />
             <StatCard label="Lãi thực tế" value={money(f.profit)} hint={`${pct(f.marginPct)}${f.budget ? ` · dự toán ${money(f.budget.profit)}` : ""}`} tone={f.profit < 0 ? "bad" : f.budget && f.profit < f.budget.profit ? "warn" : "good"} />
           </div>
         )}
@@ -187,8 +188,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
 
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Thanh toán của khách</CardTitle>
-              <CardDescription>Quỹ nhận, phí, người thu</CardDescription>
+              <CardTitle>Thanh toán của khách<InfoTip>Quỹ nhận, phí, người thu</InfoTip></CardTitle>
               {editable && canRecordPayment(user, b) && payOpts && (
                 <CardAction className="print:hidden"><AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payOpts} /></CardAction>
               )}
@@ -217,8 +217,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
 
           <Card className="lg:col-span-3">
             <CardHeader>
-              <CardTitle>Chi phí thực tế theo nhà cung cấp</CardTitle>
-              <CardDescription>Sửa chi phí trên Phiếu điều tour (khi chưa khoá)</CardDescription>
+              <CardTitle>Chi phí thực tế theo nhà cung cấp<InfoTip>Sửa chi phí trên Phiếu điều tour (khi chưa khoá)</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="px-0">
               <Table>
@@ -253,8 +252,7 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
 
           <Card className="lg:col-span-2">
             <CardHeader>
-              <CardTitle>Sổ guide</CardTitle>
-              <CardDescription>Tạm ứng + thu hộ − chi hộ − nộp lại = 0 thì mới quyết toán</CardDescription>
+              <CardTitle>Sổ guide<InfoTip>Tạm ứng + thu hộ − chi hộ − nộp lại = 0 thì mới quyết toán</InfoTip></CardTitle>
               {editable && prep && (
                 <CardAction className="print:hidden">
                   <GuideEntryDialog

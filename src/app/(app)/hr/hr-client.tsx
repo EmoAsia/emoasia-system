@@ -49,7 +49,7 @@ export function LeaveRequestDialog({ employees, label = "Xin nghỉ" }: { employ
         </Button>
       }
       title={employees ? "Tạo đơn nghỉ cho nhân viên" : "Đơn xin nghỉ"}
-      description={employees ? "Đơn do Quản lý tạo được duyệt luôn" : "Gửi tới người duyệt (Quản lý / Sales Manager)"}
+      info={employees ? "Đơn do Quản lý tạo được duyệt luôn" : "Gửi tới người duyệt (Quản lý / Sales Manager)"}
       action={requestLeave}
       submitLabel={employees ? "Lưu" : "Gửi đơn"}
       successMessage={employees ? "Đã lưu đơn nghỉ" : "Đã gửi đơn — chờ duyệt"}
@@ -98,7 +98,7 @@ export function LeaveRequestDialog({ employees, label = "Xin nghỉ" }: { employ
           <Field htmlFor="hr-reason" label="Lý do" error={err.reason} className="col-span-full">
             <Input id="hr-reason" name="reason" required />
           </Field>
-          <Field htmlFor="hr-handover" label="Bàn giao công việc" error={err.handover} hint="Ai xử lý khách / việc của bạn trong thời gian nghỉ" className="col-span-full">
+          <Field htmlFor="hr-handover" label="Bàn giao công việc" error={err.handover} info="Ai xử lý khách / việc của bạn trong thời gian nghỉ" className="col-span-full">
             <Textarea id="hr-handover" name="handover" rows={2} />
           </Field>
         </>
@@ -147,7 +147,7 @@ export function AdjustmentDialog({ employee, year }: { employee: { id: string; f
         </Button>
       }
       title={`Điều chỉnh phép năm · ${employee.fullName}`}
-      description="Cộng phép tồn năm trước, phép thưởng… hoặc trừ (số âm)"
+      info="Cộng phép tồn năm trước, phép thưởng… hoặc trừ (số âm)"
       action={addLeaveAdjustment}
       formClassName="sm:grid-cols-2"
     >
@@ -196,7 +196,7 @@ export function EmployeeDialog({ employee, users }: { employee?: Employee; users
           <Field htmlFor="hr-fullName" label="Họ tên" error={err.fullName}>
             <Input id="hr-fullName" name="fullName" defaultValue={e?.fullName} required />
           </Field>
-          <Field htmlFor="hr-userId" label="Tài khoản đăng nhập" error={err.userId} hint="Để nhân viên tự xin nghỉ, xem phiếu lương">
+          <Field htmlFor="hr-userId" label="Tài khoản đăng nhập" error={err.userId} info="Để nhân viên tự xin nghỉ, xem phiếu lương">
             <NativeSelect id="hr-userId" name="userId" defaultValue={e?.userId ?? ""}>
               <option value="">— Không gắn —</option>
               {users.map((u) => (
@@ -233,10 +233,10 @@ export function EmployeeDialog({ employee, users }: { employee?: Employee; users
           <Field htmlFor="hr-baseSalary" label="Lương cơ bản (VND)" error={err.baseSalary}>
             <Input id="hr-baseSalary" name="baseSalary" type="number" min="0" step="1000" defaultValue={e?.baseSalary ?? 0} />
           </Field>
-          <Field htmlFor="hr-salaryRate" label="Mức hưởng (%)" error={err.salaryRate} hint="Thử việc thường 85%">
+          <Field htmlFor="hr-salaryRate" label="Mức hưởng (%)" error={err.salaryRate} info="Thử việc thường 85%">
             <Input id="hr-salaryRate" name="salaryRate" type="number" min="0" max="100" defaultValue={e?.salaryRate ?? 100} />
           </Field>
-          <Field htmlFor="hr-insuranceBase" label="Lương đóng bảo hiểm" error={err.insuranceBase} hint="Bỏ trống nếu chưa đóng BH (10,5% người lao động)">
+          <Field htmlFor="hr-insuranceBase" label="Lương đóng bảo hiểm" error={err.insuranceBase} info="Bỏ trống nếu chưa đóng BH (10,5% người lao động)">
             <Input id="hr-insuranceBase" name="insuranceBase" type="number" min="0" step="1000" defaultValue={e?.insuranceBase ?? ""} />
           </Field>
           <Field htmlFor="hr-dependents" label="Người phụ thuộc" error={err.dependents}>

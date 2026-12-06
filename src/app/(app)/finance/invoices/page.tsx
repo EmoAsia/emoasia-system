@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { Download } from "lucide-react";
 import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { invoiceState, monthOf, settlementFigures } from "@/lib/domain/accounting";
@@ -43,7 +44,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader
+      <PageHeader info={<>File MISA gồm phiếu thu, phiếu chi, bán hàng (doanh thu theo ngày kết thúc tour), mua hàng / giá vốn và nghiệp vụ khác (guide thu hộ, chi hộ). Cột và tài khoản mặc định cần kế toán khớp với mẫu import MISA đang dùng.</>}
         title="Hoá đơn & MISA"
         crumbs={[{ href: "/finance", label: "Tài chính" }]}
         actions={
@@ -57,15 +58,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          <StatCard label="Chờ xuất HĐ đầu ra" value={pending.length} tone={pending.length ? "warn" : "good"} hint="Khách lấy VAT, chưa có số HĐ" />
-          <StatCard label="Chưa rõ khách lấy VAT" value={unknown.length} tone={unknown.length ? "warn" : undefined} hint="Tour đã / đang kết thúc tới tháng này" />
+          <StatCard label="Chờ xuất HĐ đầu ra" value={pending.length} tone={pending.length ? "warn" : "good"} info="Khách lấy VAT, chưa có số HĐ" />
+          <StatCard label="Chưa rõ khách lấy VAT" value={unknown.length} tone={unknown.length ? "warn" : undefined} info="Tour đã / đang kết thúc tới tháng này" />
           <StatCard label={`Thuế đầu ra ${fmtMonth(month)}`} value={moneyShort(vatOut)} hint={`${issued.length} hoá đơn`} />
           <StatCard label={`Thuế đầu vào ${fmtMonth(month)}`} value={moneyShort(vatIn)} hint={`${svcIn.length} HĐ NCC nhận trong tháng`} />
-          <StatCard label="HĐ NCC còn thiếu" value={missingIn.length} tone={missingIn.length ? "warn" : "good"} hint="Dịch vụ có VAT, tour đã kết thúc" />
+          <StatCard label="HĐ NCC còn thiếu" value={missingIn.length} tone={missingIn.length ? "warn" : "good"} info="Dịch vụ có VAT, tour đã kết thúc" />
         </div>
-        <p className="text-sm text-muted-foreground">
-          File MISA gồm phiếu thu, phiếu chi, bán hàng (doanh thu theo ngày kết thúc tour), mua hàng / giá vốn và nghiệp vụ khác (guide thu hộ, chi hộ). Cột và tài khoản mặc định cần kế toán khớp với mẫu import MISA đang dùng.
-        </p>
 
         <Tabs defaultValue="out">
           <TabsList>
@@ -76,7 +74,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
           <TabsContent value="out" className="space-y-4">
             <Card>
-              <CardHeader><CardTitle>Chờ xuất hoá đơn</CardTitle><CardDescription>Ghi số hoá đơn ở trang Quyết toán của booking</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Chờ xuất hoá đơn<InfoTip>Ghi số hoá đơn ở trang Quyết toán của booking</InfoTip></CardTitle></CardHeader>
               <CardContent className="px-0">
                 <Table>
                   <TableHeader><TableRow><TableHead className="pl-6">Booking</TableHead><TableHead>Người mua · MST</TableHead><TableHead>Kết thúc</TableHead><TableHead className="pr-6 text-right">Doanh thu</TableHead></TableRow></TableHeader>
@@ -119,7 +117,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
           <TabsContent value="in" className="space-y-4">
             <Card>
-              <CardHeader><CardTitle>Hoá đơn NCC còn thiếu</CardTitle><CardDescription>Dịch vụ đánh dấu &quot;Có VAT&quot; trên phiếu điều tour, tour đã kết thúc, chưa có số HĐ</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Hoá đơn NCC còn thiếu<InfoTip>Dịch vụ đánh dấu &quot;Có VAT&quot; trên phiếu điều tour, tour đã kết thúc, chưa có số HĐ</InfoTip></CardTitle></CardHeader>
               <CardContent className="px-0">
                 <Table>
                   <TableHeader><TableRow><TableHead className="pl-6">NCC</TableHead><TableHead>Dịch vụ · booking</TableHead><TableHead>Kết thúc</TableHead><TableHead className="text-right">Chi phí</TableHead><TableHead className="pr-6" /></TableRow></TableHeader>
@@ -163,7 +161,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
           <TabsContent value="unknown">
             <Card>
-              <CardHeader><CardTitle>Chưa rõ khách có lấy hoá đơn VAT</CardTitle><CardDescription>Cập nhật ở trang Quyết toán (Thông tin hoá đơn). Ghi chú VAT cũ hiển thị để tham khảo.</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Chưa rõ khách có lấy hoá đơn VAT<InfoTip>Cập nhật ở trang Quyết toán (Thông tin hoá đơn). Ghi chú VAT cũ hiển thị để tham khảo.</InfoTip></CardTitle></CardHeader>
               <CardContent className="px-0">
                 <Table>
                   <TableHeader><TableRow><TableHead className="pl-6">Booking</TableHead><TableHead>Kết thúc</TableHead><TableHead className="pr-6">Ghi chú VAT cũ</TableHead></TableRow></TableHeader>

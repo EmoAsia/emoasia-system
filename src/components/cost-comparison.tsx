@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/info-tip";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CostComparison } from "@/lib/domain/quote-ops";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -12,8 +13,7 @@ export function CostComparisonCard({ c, revision, quoteId, compact, className }:
   return (
     <Card className={cn("gap-3", className)}>
       <CardHeader>
-        <CardTitle>So với báo giá RV{revision}</CardTitle>
-        <CardDescription>Vốn dự kiến lúc báo giá ↔ chi phí thực đã nhập (không tính dịch vụ huỷ)</CardDescription>
+        <CardTitle>So với báo giá RV{revision}<InfoTip>Vốn dự kiến lúc báo giá ↔ chi phí thực đã nhập (không tính dịch vụ huỷ)</InfoTip></CardTitle>
         <CardAction><Link href={`/quotes/${quoteId}`} className="text-sm text-muted-foreground hover:underline print:hidden">Mở báo giá</Link></CardAction>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">

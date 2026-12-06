@@ -1,7 +1,8 @@
 import { MonthPicker } from "@/components/month-picker";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supplierReconciliation } from "@/lib/domain/accounting";
 import { fmtMonth } from "@/lib/domain/dates";
@@ -37,15 +38,14 @@ export default async function SupplierReconPage({ searchParams }: { searchParams
       />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label={`Phát sinh ${fmtMonth(month)}`} value={moneyShort(t("incurred"))} hint="Theo ngày dịch vụ (không có ngày → ngày kết thúc tour)" />
+          <StatCard label={`Phát sinh ${fmtMonth(month)}`} value={moneyShort(t("incurred"))} info="Theo ngày dịch vụ (không có ngày → ngày kết thúc tour)" />
           <StatCard label="Đã trả trong kỳ" value={moneyShort(t("paidInPeriod"))} />
           <StatCard label="Còn nợ cuối kỳ" value={moneyShort(t("balance"))} tone={t("balance") > 0 ? "warn" : "good"} hint={`${rows.filter((r) => r.balance >= 1).length} nhà cung cấp`} />
-          <StatCard label="Thiếu hoá đơn VAT" value={missing} tone={missing ? "warn" : "good"} hint="Dịch vụ có VAT trong kỳ chưa nhận HĐ" />
+          <StatCard label="Thiếu hoá đơn VAT" value={missing} tone={missing ? "warn" : "good"} info="Dịch vụ có VAT trong kỳ chưa nhận HĐ" />
         </div>
         <Card>
           <CardHeader>
-            <CardTitle>Đối chiếu theo nhà cung cấp</CardTitle>
-            <CardDescription>Gộp biến thể tên (bỏ dấu / hoa thường). Xuất Excel để gửi NCC xác nhận công nợ.</CardDescription>
+            <CardTitle>Đối chiếu theo nhà cung cấp<InfoTip>Gộp biến thể tên (bỏ dấu / hoa thường). Xuất Excel để gửi NCC xác nhận công nợ.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>

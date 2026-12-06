@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/data/repo";
 import { toursData } from "@/lib/data/tours";
@@ -114,15 +115,13 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
         )}
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Tour / chương trình nhiều ngày</CardTitle>
-            <CardDescription>Request chọn ở ô Ref package → báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Tạo nhanh: mở 1 báo giá đã soạn → “Lưu thành tour mẫu”.</CardDescription>
+            <CardTitle>Tour / chương trình nhiều ngày<InfoTip>Request chọn ở ô Ref package → báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Tạo nhanh: mở 1 báo giá đã soạn → “Lưu thành tour mẫu”.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">{table(multi, "Chưa có tour nhiều ngày.")}</CardContent>
         </Card>
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Tour ½ ngày / 1 ngày</CardTitle>
-            <CardDescription>Dùng làm khối “Chèn tour ngày” vào 1 ngày của báo giá (lịch trình + dịch vụ của ngày đó).</CardDescription>
+            <CardTitle>Tour ½ ngày / 1 ngày<InfoTip>Dùng làm khối “Chèn tour ngày” vào 1 ngày của báo giá (lịch trình + dịch vụ của ngày đó).</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">{table(single, "Chưa có tour ½ ngày / 1 ngày.")}</CardContent>
         </Card>

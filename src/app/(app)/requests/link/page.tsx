@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { RequestStatusBadge, ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db, usersMap } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
 import { matchScore, suggestLinks, type LinkMatch } from "@/lib/domain/link";
@@ -34,17 +35,13 @@ export default async function LinkPage() {
 
   return (
     <>
-      <PageHeader title="Nối request ↔ booking" />
+      <PageHeader info={<>Dữ liệu cũ có booking chưa nối với request gốc (code đổi sau khi chốt, import thiếu…). App gợi ý theo cùng code / SĐT / email / tên khách,
+          request nhận trước ngày chốt; bấm <b>Nối</b> sau khi kiểm tra. {freeBookings.length} booking chưa nối, {withSugg.length} có gợi ý; {wonNoBooking.length} request đã chốt chưa có booking.</>} title="Nối request ↔ booking" />
       <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Dữ liệu cũ có booking chưa nối với request gốc (code đổi sau khi chốt, import thiếu…). App gợi ý theo cùng code / SĐT / email / tên khách,
-          request nhận trước ngày chốt; bấm <b>Nối</b> sau khi kiểm tra. {freeBookings.length} booking chưa nối, {withSugg.length} có gợi ý; {wonNoBooking.length} request đã chốt chưa có booking.
-        </p>
 
         <Card>
           <CardHeader>
-            <CardTitle>Booking chưa nối ({withSugg.length} có gợi ý)</CardTitle>
-            <CardDescription>Booking không có gợi ý nào không hiện ở đây (thường là booking trước khi có dữ liệu request).</CardDescription>
+            <CardTitle>Booking chưa nối ({withSugg.length} có gợi ý)<InfoTip>Booking không có gợi ý nào không hiện ở đây (thường là booking trước khi có dữ liệu request).</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {withSugg.length === 0 && <p className="text-sm text-muted-foreground">Không còn gợi ý.</p>}
@@ -77,8 +74,7 @@ export default async function LinkPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Request đã chốt chưa có booking ({wonNoBooking.length})</CardTitle>
-            <CardDescription>Request trạng thái Đã chốt nhưng không có booking nối kèm.</CardDescription>
+            <CardTitle>Request đã chốt chưa có booking ({wonNoBooking.length})<InfoTip>Request trạng thái Đã chốt nhưng không có booking nối kèm.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {wonSugg.length === 0 && <p className="text-sm text-muted-foreground">Không có.</p>}

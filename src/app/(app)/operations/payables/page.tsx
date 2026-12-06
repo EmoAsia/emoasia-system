@@ -37,15 +37,14 @@ export default async function PayablesPage() {
   const noInvoice = d.services.filter((s) => s.status === "BOOKED" && !s.invoiceReceivedAt && d.bookings.find((b) => b.id === s.bookingId)?.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today).length;
   return (
     <>
-      <PageHeader title="Trả nhà cung cấp" />
+      <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</>} title="Trả nhà cung cấp" />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={`${raw.length} nhà cung cấp · ${all.length} khoản`} />
           <StatCard label="Quá hạn" value={moneyShort(sum(overdue))} tone={overdue.length ? "bad" : "good"} hint={`${overdue.length} khoản`} />
           <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
-          <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} hint="Đã xác nhận, ngày dịch vụ đã qua" />
+          <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} info="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
-        <p className="text-sm text-muted-foreground">Hạn = hạn cọc NCC nếu có, không thì ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</p>
         <PayablesBoard groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} accounts={settlementEnabled(d.settings) ? d.finAccounts.filter((a) => a.active && a.kind !== "PERSONAL").map((a) => ({ id: a.id, name: a.name })) : undefined} />
       </PageBody>
     </>

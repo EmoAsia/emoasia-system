@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -69,7 +70,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
         <StatCard
           label="Booking chốt / tỷ lệ chốt"
           value={`${closed.length} · ${pct(reqs.length ? (closed.length / reqs.length) * 100 : null)}`}
-          hint="Booking có ngày chốt trong tháng / request nhận trong tháng"
+          info="Booking có ngày chốt trong tháng / request nhận trong tháng"
         />
         <StatCard label="Doanh thu KPI (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
           <Progress value={Math.min(100, (revenue / target) * 100)} />
@@ -179,14 +180,13 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           value={moneyShort(profitEnding)}
           hint={<>Margin TB {pct(revenueEnding ? (profitEnding / revenueEnding) * 100 : null)} · {notCompleted.length > 0 ? <span className="text-amber-600">{notCompleted.length} tour chưa điều xong</span> : "tất cả đã điều xong"}</>}
         />
-        <StatCard label="Còn phải thu của khách" value={moneyShort(receivable)} tone={receivable > 0 ? "warn" : undefined} hint="Tất cả booking đang hoạt động" />
+        <StatCard label="Còn phải thu của khách" value={moneyShort(receivable)} tone={receivable > 0 ? "warn" : undefined} info="Tất cả booking đang hoạt động" />
       </div>
 
       {flagged.length > 0 && (
         <Card className="border-amber-300 bg-amber-50/50 dark:bg-amber-950/20">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-amber-700"><AlertTriangle className="size-4" /> Booking cần kiểm tra margin</CardTitle>
-            <CardDescription>Margin cao bất thường khi điều hành chưa điều xong (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</CardDescription>
+            <CardTitle className="flex items-center gap-2 text-amber-700"><AlertTriangle className="size-4" /> Booking cần kiểm tra margin<InfoTip>Margin cao bất thường khi điều hành chưa điều xong (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>
@@ -207,8 +207,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
 
       <Card>
         <CardHeader>
-          <CardTitle>Theo sales · tháng {fmtMonth(month)}</CardTitle>
-          <CardDescription>Doanh thu KPI theo ngày chốt · hoa hồng theo tháng tour kết thúc</CardDescription>
+          <CardTitle>Theo sales · tháng {fmtMonth(month)}<InfoTip>Doanh thu KPI theo ngày chốt · hoa hồng theo tháng tour kết thúc</InfoTip></CardTitle>
         </CardHeader>
         <CardContent className="px-0">
           <Table>

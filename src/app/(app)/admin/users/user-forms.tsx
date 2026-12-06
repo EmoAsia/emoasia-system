@@ -21,7 +21,7 @@ export function UserDialog({ u }: { u?: User }) {
     <ActionDialog
       trigger={u ? <Button variant="ghost" size="icon" className="size-8" aria-label="Sửa"><Pencil className="size-4" /></Button> : <Button size="sm"><Plus /> Thêm người dùng</Button>}
       title={u ? `Sửa ${u.name}` : "Thêm người dùng"}
-      description="Người dùng đăng nhập bằng mật khẩu: sau khi lưu, bấm biểu tượng chìa khoá để tạo mật khẩu tạm."
+      info="Người dùng đăng nhập bằng mật khẩu: sau khi lưu, bấm biểu tượng chìa khoá để tạo mật khẩu tạm."
       action={saveUser.bind(null, u?.id ?? null)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
@@ -35,7 +35,7 @@ export function UserDialog({ u }: { u?: User }) {
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Team (chọn nhiều)" hint="Team Ops: được gán điều hành phụ trách khi gửi điều hành, có quyền sửa phiếu điều tour">
+          <Field label="Team (chọn nhiều)" info="Team Ops: được gán điều hành phụ trách khi gửi điều hành, có quyền sửa phiếu điều tour">
             <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm">
               {TEAMS.map((t) => (
                 <Label key={t} className="font-normal">

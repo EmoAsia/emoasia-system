@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditFor, db } from "@/lib/data/repo";
 import {
@@ -77,8 +78,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
         <Card>
           <CardHeader>
-            <CardTitle>Lịch giá</CardTitle>
-            <CardDescription>Giá ngày thường áp dụng cho từng ngày (không tính dòng cuối tuần / theo số khách).</CardDescription>
+            <CardTitle>Lịch giá<InfoTip>Giá ngày thường áp dụng cho từng ngày (không tính dòng cuối tuần / theo số khách).</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             {stripYears.map((y) => {
@@ -110,8 +110,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
         <Card>
           <CardHeader>
-            <CardTitle>Bảng giá vốn ({prices.length} dòng)</CardTitle>
-            <CardDescription>Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</CardDescription>
+            <CardTitle>Bảng giá vốn ({prices.length} dòng)<InfoTip>Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
             {manage && (
               <CardAction className="flex gap-2">
                 {years.length > 0 && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
@@ -160,7 +159,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
-            <CardHeader><CardTitle>Mô tả tiếng Anh</CardTitle><CardDescription>Dùng khi soạn chương trình gửi khách</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Mô tả tiếng Anh<InfoTip>Dùng khi soạn chương trình gửi khách</InfoTip></CardTitle></CardHeader>
             <CardContent>{p.descriptionEn ? <p className="text-sm whitespace-pre-wrap">{p.descriptionEn}</p> : <p className="text-sm text-muted-foreground">Chưa có.</p>}</CardContent>
           </Card>
           <Card>

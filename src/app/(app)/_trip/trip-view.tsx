@@ -1,4 +1,5 @@
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
+import { InfoTip } from "@/components/info-tip";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { handoffChecks } from "@/lib/data/handoff";
@@ -446,16 +447,13 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <TabsContent value="quotes">
                 <Card>
                   <CardHeader>
-                    <CardTitle>{b ? "Chương trình" : "Chương trình & báo giá"}</CardTitle>
-                    <CardDescription>
-                      {b ? (
+                    <CardTitle>{b ? "Chương trình" : "Chương trình & báo giá"}<InfoTip>{b ? (
                         <>Bản đã chốt và các bản sửa sau khi chốt — gửi khách / khách xác nhận bản mới thì điều hành được báo. Các bản chào giá trước đó xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                       ) : bk ? (
                         <>Lịch sử chào giá. Đã chốt — sửa chương trình ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.code}</Link>.</>
                       ) : (
                         "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
-                      )}
-                    </CardDescription>
+                      )}</InfoTip></CardTitle>
                     {canQuote && (
                       <CardAction>
                         <NewQuoteButton
@@ -520,8 +518,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
           {/* Hoạt động */}
           <Card id="activity" className="gap-3 xl:sticky xl:top-18">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><MessageSquare className="size-4" /> Hoạt động</CardTitle>
-              <CardDescription className="flex items-center gap-1"><Lock className="size-3" /> Ghi chú nội bộ không sửa, không xoá được</CardDescription>
+              <CardTitle className="flex items-center gap-2"><MessageSquare className="size-4" /> Hoạt động<InfoTip><Lock className="size-3" /> Ghi chú nội bộ không sửa, không xoá được</InfoTip></CardTitle>
               {b && <CardAction><Button asChild variant="ghost" size="sm" className="-my-1 text-xs"><Link href={leadUrl(r)}>Trước khi chốt <ArrowRight /></Link></Button></CardAction>}
             </CardHeader>
             <CardContent className="space-y-3">

@@ -1,4 +1,5 @@
 import { Label } from "@/components/ui/label";
+import { InfoTip } from "@/components/info-tip";
 import { cn } from "@/lib/utils";
 
 export function Field({
@@ -6,6 +7,7 @@ export function Field({
   htmlFor,
   error,
   hint,
+  info,
   className,
   children,
 }: {
@@ -13,12 +15,18 @@ export function Field({
   htmlFor?: string;
   error?: string;
   hint?: React.ReactNode;
+  /** Giải thích — hiện trong ⓘ cạnh nhãn (thay cho dòng gợi ý dài dưới ô) */
+  info?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className={cn("space-y-1.5", className)}>
-      <Label htmlFor={htmlFor}>{label}</Label>
+      {info ? (
+        <div className="flex items-center"><Label htmlFor={htmlFor}>{label}</Label><InfoTip>{info}</InfoTip></div>
+      ) : (
+        <Label htmlFor={htmlFor}>{label}</Label>
+      )}
       {children}
       {error ? <p className="text-xs text-destructive">{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>

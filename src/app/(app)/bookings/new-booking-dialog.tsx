@@ -30,7 +30,7 @@ export function NewBookingDialog({
     <ActionDialog
       trigger={<Button size="sm"><Plus /> Tạo booking</Button>}
       title="Tạo booking (không qua request)"
-      description="Dùng cho khách quen, B2B, khách giới thiệu… App tự tạo request kèm nguồn rồi chốt luôn, nên booking vẫn có trong thống kê convert."
+      info="Dùng cho khách quen, B2B, khách giới thiệu… App tự tạo request kèm nguồn rồi chốt luôn, nên booking vẫn có trong thống kê convert."
       action={createDirectBooking}
       submitLabel="Tạo booking"
       className="sm:max-w-2xl"
@@ -83,7 +83,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today }: { 
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <Field label="Ngày đến *" htmlFor="nb-start" error={e.startDate}><Input id="nb-start" name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} /></Field>
           <Field label="Ngày đi *" htmlFor="nb-end" error={e.endDate}><Input id="nb-end" name="endDate" type="date" value={end} onChange={(ev) => setEnd(ev.target.value)} /></Field>
-          <Field label="Ngày chốt *" htmlFor="nb-closed" error={e.closedAt} hint="Dùng để tính doanh thu KPI"><Input id="nb-closed" name="closedAt" type="date" defaultValue={today} /></Field>
+          <Field label="Ngày chốt *" htmlFor="nb-closed" error={e.closedAt} info="Dùng để tính doanh thu KPI"><Input id="nb-closed" name="closedAt" type="date" defaultValue={today} /></Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Người lớn" htmlFor="nb-adults" error={e.adults}><Input id="nb-adults" name="adults" inputMode="numeric" value={adults} onChange={num(setAdults)} /></Field>
             <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>

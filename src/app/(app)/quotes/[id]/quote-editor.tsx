@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -530,12 +531,9 @@ export function QuoteEditor({
           ) : (
           <Card className="gap-4">
             <CardHeader>
-              <CardTitle>Thông tin báo giá</CardTitle>
-              <CardDescription>
-                {manual
+              <CardTitle>Thông tin báo giá<InfoTip>{manual
                   ? "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. Giá tay: tự nhập bảng giá bên dưới (vd. tính trên Sheet) — chương trình gửi khách hiện đúng bảng giá này."
-                  : "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %), giống cách tính % lợi nhuận của booking. Số “≈ cộng lời” bên dưới là % tương ứng tính trên giá vốn (cách của bảng tính giá cũ)."}
-              </CardDescription>
+                  : "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %), giống cách tính % lợi nhuận của booking. Số “≈ cộng lời” bên dưới là % tương ứng tính trên giá vốn (cách của bảng tính giá cũ)."}</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3 sm:grid-cols-4">
               <div className="grid gap-1 sm:col-span-4">
@@ -578,7 +576,7 @@ export function QuoteEditor({
               <Fld label="Trẻ em"><NumInput value={h.children} disabled={!editable} onChange={(v) => setHeader({ children: v })} /></Fld>
               {/* Số phòng chỉ dùng cho tính giá từ danh mục (số lượng dòng phòng/đêm) — giá tay không cần */}
               {!manual && (
-                <Fld label="Số phòng" hint="Dòng khách sạn theo phòng/đêm đổi theo · số xe, guide, vé… tự theo số khách">
+                <Fld label="Số phòng" info="Dòng khách sạn theo phòng/đêm đổi theo · số xe, guide, vé… tự theo số khách">
                   <NumInput
                     value={h.rooms}
                     disabled={!editable}
@@ -604,8 +602,9 @@ export function QuoteEditor({
               <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
               <Fld
                 label="Phụ thu phòng đơn / khách (VND)"
+                info="Gợi ý theo khách sạn = giá phòng ÷ 2 × số đêm của các dòng khách sạn, cộng % LN land."
                 className="sm:col-span-2"
-                hint={!manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement ? `Theo khách sạn: ${money(ssSuggest)}đ (giá phòng ÷ 2 × số đêm, cộng % LN land)` : undefined}
+                hint={!manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement ? `Theo khách sạn: ${money(ssSuggest)}đ` : undefined}
               >
                 <div className="flex gap-2">
                   <MoneyInput value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="min-w-0 flex-1" />
@@ -748,8 +747,7 @@ export function QuoteEditor({
 
           {!manual && view === "days" && <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Dịch vụ chung cả tour</CardTitle>
-              <CardDescription>Không gắn với ngày cụ thể: vé máy bay, bảo hiểm, eVisa, nước uống, tips…</CardDescription>
+              <CardTitle>Dịch vụ chung cả tour<InfoTip>Không gắn với ngày cụ thể: vé máy bay, bảo hiểm, eVisa, nước uống, tips…</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="px-0">
               <LinesTable lines={dayLines(null)} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
@@ -799,7 +797,7 @@ export function QuoteEditor({
           ) : (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}</CardTitle>
+              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}<InfoTip>Giá/khách làm tròn lên 10.000đ; USD làm tròn lên 1 USD. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %).</InfoTip></CardTitle>
               <CardDescription>{tourMode ? `Xem thử với ${pax} khách, ngày đến ${h.startDate ? fmtDate(h.startDate) : "—"} · ${days.length} ngày` : `${pax} khách · ${days.length} ngày`}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
@@ -832,7 +830,6 @@ export function QuoteEditor({
                   {money(totals.profit)} · {totals.marginPct === null ? "–" : `${totals.marginPct.toFixed(1)}%`}
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground">Giá/khách làm tròn lên 10.000đ; USD làm tròn lên 1 USD.</p>
               {[...totals.warnings, ...extraWarnings].map((w) => (
                 <p key={w} className="flex gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="size-3.5 shrink-0" />{w}</p>
               ))}
@@ -864,11 +861,8 @@ function PriceLinesCard({
   return (
     <Card className="gap-3">
       <CardHeader>
-        <CardTitle>Bảng giá ({currency})</CardTitle>
-        <CardDescription>
-          Mỗi dòng hiện trên chương trình gửi khách: mô tả (tiếng Anh) + giá. Hạng mục quyết định số tiền vào ô nào của booking khi chốt (Khác → Land tour VN).
-          {hiddenCatalogLines > 0 && ` ${hiddenCatalogLines} dòng dịch vụ từ danh mục đang ẩn, không tính giá.`}
-        </CardDescription>
+        <CardTitle>Bảng giá ({currency})<InfoTip>Mỗi dòng hiện trên chương trình gửi khách: mô tả (tiếng Anh) + giá. Hạng mục quyết định số tiền vào ô nào của booking khi chốt (Khác → Land tour VN).
+          {hiddenCatalogLines > 0 && ` ${hiddenCatalogLines} dòng dịch vụ từ danh mục đang ẩn, không tính giá.`}</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="px-0">
         <div className="overflow-x-auto">
@@ -946,7 +940,7 @@ function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<t
   return (
     <Card className="gap-3">
       <CardHeader>
-        <CardTitle>Giá báo khách</CardTitle>
+        <CardTitle>Giá báo khách<InfoTip>Giá tay không có giá vốn — lợi nhuận theo dõi ở booking sau khi chốt.</InfoTip></CardTitle>
         <CardDescription>{t.pax} khách · {days} ngày · giá tay</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -976,7 +970,6 @@ function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<t
             )}
           </tbody>
         </table>
-        <p className="text-xs text-muted-foreground">Giá tay không có giá vốn — lợi nhuận theo dõi ở booking sau khi chốt.</p>
       </CardContent>
     </Card>
   );
@@ -1008,13 +1001,10 @@ function PaxTiersCard({
   return (
     <Card className="gap-3">
       <CardHeader>
-        <CardTitle>Giá theo cỡ nhóm</CardTitle>
-        <CardDescription>
-          {manual
+        <CardTitle>Giá theo cỡ nhóm<InfoTip>{manual
             ? `Tuỳ chọn: giá land tour / khách (${cur}) cho các cỡ nhóm khác. Vé máy bay không đổi theo cỡ nhóm.`
             : "Tuỳ chọn: app tự tính lại giá land tour / khách (USD) theo danh mục cho từng cỡ nhóm — giá theo khoảng khách, số lượng, số phòng, % lợi nhuận tối thiểu. Sửa tay được."}{" "}
-          Chương trình gửi khách hiện mỗi cỡ nhóm 1 dòng; khi chốt booking với số khách khớp 1 cỡ nhóm, app gợi ý giá của cỡ đó.
-        </CardDescription>
+          Chương trình gửi khách hiện mỗi cỡ nhóm 1 dòng; khi chốt booking với số khách khớp 1 cỡ nhóm, app gợi ý giá của cỡ đó.</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="px-0">
         <div className="overflow-x-auto">
@@ -1123,7 +1113,19 @@ function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: bo
   );
 }
 
-function Fld({ label, hint, className, children }: { label: string; hint?: string; className?: string; children: React.ReactNode }) {
+function Fld({ label, hint, info, className, children }: { label: string; hint?: string; info?: React.ReactNode; className?: string; children: React.ReactNode }) {
+  // Có ⓘ: nút ⓘ phải nằm ngoài <label> (bấm ⓘ không kích hoạt ô nhập); nhãn đọc màn hình đặt trong label (sr-only)
+  if (info)
+    return (
+      <div className={cn("grid gap-1", className)}>
+        <span className="flex items-center text-xs font-medium text-muted-foreground"><span aria-hidden>{label}</span><InfoTip>{info}</InfoTip></span>
+        <label className="grid gap-1">
+          <span className="sr-only">{label}</span>
+          {children}
+          {hint && <span className="text-[11px] text-muted-foreground">{hint}</span>}
+        </label>
+      </div>
+    );
   return (
     // <label> bọc ô nhập → nhãn gắn với ô (trình đọc màn hình, bấm nhãn để nhập)
     <label className={cn("grid gap-1", className)}>
@@ -1376,12 +1378,9 @@ function ProgramCard({
   return (
     <Card className="gap-4">
       <CardHeader>
-        <CardTitle>Chương trình gửi khách</CardTitle>
-        <CardDescription>
-          {isTour
+        <CardTitle>Chương trình gửi khách<InfoTip>{isTour
             ? "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies của tour — báo giá soạn từ tour sẽ chép sẵn, sales sửa riêng cho từng khách."
-            : "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies. Lấy từ thư viện rồi sửa riêng cho khách này được."}
-        </CardDescription>
+            : "Phần mở đầu, ảnh bìa và các đoạn Included / Not included / Before you go / Policies. Lấy từ thư viện rồi sửa riêng cho khách này được."}</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -1393,7 +1392,7 @@ function ProgramCard({
           </Fld>
           {!isTour && (
             <>
-              <Fld label="Báo giá có hiệu lực đến" hint="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
+              <Fld label="Báo giá có hiệu lực đến" info="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
                 <Input type="date" value={h.validUntil ?? ""} disabled={!editable} onChange={(e) => setHeader({ validUntil: e.target.value || undefined })} />
               </Fld>
               <label className="flex items-center gap-2 text-sm">
@@ -1436,9 +1435,9 @@ function ProgramCard({
                   {isTour
                     ? (() => {
                         const n = library.filter((x) => x.kind === k && x.isDefault && x.active).length;
-                        return n ? `Chưa có — báo giá soạn từ tour sẽ dùng ${n} đoạn mặc định của thư viện.` : "Chưa có — thư viện cũng chưa có đoạn mặc định, phần này sẽ không hiện trên chương trình.";
+                        return n ? `Dùng mặc định của thư viện (${n})` : "Chưa có";
                       })()
-                    : "Chưa có — phần này sẽ không hiện trên chương trình."}
+                    : "Chưa có"}
                 </p>
               )}
               {list.map((b) => (
@@ -1540,9 +1539,7 @@ function ViewSwitch({ view, onChange }: { view: "days" | "tick"; onChange: (v: "
           </button>
         ))}
       </div>
-      <span className="text-xs text-muted-foreground">
-        {view === "days" ? "Dịch vụ gắn theo từng ngày của lịch trình." : "Tick dịch vụ như bảng tính giá — cùng danh sách dịch vụ với cách xem Theo ngày. Nội dung chương trình theo ngày soạn ở “Theo ngày”."}
-      </span>
+      <InfoTip>Theo ngày: dịch vụ gắn theo từng ngày của lịch trình. Bảng tick: tick dịch vụ như bảng tính giá — cùng danh sách dịch vụ, nội dung chương trình theo ngày soạn ở “Theo ngày”.</InfoTip>
     </div>
   );
 }
@@ -1641,9 +1638,9 @@ function TickBoard({
   return (
     <Card className="gap-3">
       <CardHeader className="gap-2">
-        <CardTitle>Bảng tick dịch vụ</CardTitle>
+        <CardTitle>Bảng tick dịch vụ<InfoTip>Tick dịch vụ như bảng tính giá — cùng danh sách dịch vụ với cách xem Theo ngày. Số lượng tự tính theo số khách (sửa tay được); cột Ngày để trống = cả tour, giá lấy theo ngày đến.</InfoTip></CardTitle>
         <CardDescription>
-          {pax} khách · {days} ngày · xe gợi ý {vehicle.count > 1 ? `${vehicle.count} xe ` : ""}{vehicle.seats} chỗ. Số lượng tự tính theo số khách (sửa tay được); cột Ngày để trống = cả tour, giá lấy theo ngày đến.
+          {pax} khách · {days} ngày · xe gợi ý {vehicle.count > 1 ? `${vehicle.count} xe ` : ""}{vehicle.seats} chỗ
         </CardDescription>
         <div className="flex flex-wrap items-center gap-2">
           <Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm dịch vụ (gõ không dấu được)" className="h-8 w-full sm:w-64" />
@@ -1743,7 +1740,7 @@ function TickBoard({
                         <TickLineRow key={l.key} l={l} cats={sec.cats} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} />
                       ))}
                       {gs.length === 0 && extra.length === 0 && (
-                        <tr><td colSpan={9} className="py-1.5 pl-6 text-muted-foreground">Danh mục chưa có dịch vụ nhóm này — thêm dòng tự nhập.</td></tr>
+                        <tr><td colSpan={9} className="py-1.5 pl-6 text-muted-foreground">Danh mục chưa có dịch vụ nhóm này.</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -1867,10 +1864,7 @@ function TourHeaderCard({
   return (
     <Card className="gap-4">
       <CardHeader>
-        <CardTitle>Thông tin tour</CardTitle>
-        <CardDescription>
-          Tour / chương trình mẫu: request chọn ở ô Ref package, báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Số lượng dịch vụ tự tính lại theo số khách của request; tour ½ ngày / 1 ngày chèn được vào 1 ngày của báo giá.
-        </CardDescription>
+        <CardTitle>Thông tin tour<InfoTip>Tour / chương trình mẫu: request chọn ở ô Ref package, báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Số lượng dịch vụ tự tính lại theo số khách của request; tour ½ ngày / 1 ngày chèn được vào 1 ngày của báo giá.</InfoTip></CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-4">
         <Fld label="Tên tour" className="sm:col-span-3">
@@ -1879,7 +1873,7 @@ function TourHeaderCard({
         <Fld label="Mã (tuỳ chọn)">
           <Input value={tm.code} disabled={!editable} onChange={(e) => setTour({ code: e.target.value })} placeholder="NORTH-5D" />
         </Fld>
-        <Fld label="Số ngày" hint={days === 1 ? (tm.half ? "½ ngày — chèn được vào 1 ngày của báo giá" : "1 ngày — chèn được vào 1 ngày của báo giá") : `${days}N${days - 1}Đ`}>
+        <Fld label="Số ngày" hint={days === 1 ? (tm.half ? "½ ngày" : "1 ngày") : `${days}N${days - 1}Đ`}>
           <DaysInput value={days} disabled={!editable} onCommit={onDays} />
         </Fld>
         {days === 1 && (
@@ -1918,7 +1912,7 @@ function TourHeaderCard({
           Đang dùng (hiện ở ô Ref package)
         </label>
         <div className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:col-span-4 sm:grid-cols-4">
-          <p className="text-xs text-muted-foreground sm:col-span-4">Xem thử giá (không lưu vào tour): số lượng và giá vốn tính theo ngày đến + số khách dưới đây.</p>
+          <p className="flex items-center text-xs font-medium text-muted-foreground sm:col-span-4">Xem thử giá<InfoTip>Không lưu vào tour: số lượng và giá vốn tính theo ngày đến + số khách dưới đây.</InfoTip></p>
           <Fld label="Ngày đến (xem thử)"><Input type="date" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} /></Fld>
           <Fld label="Số khách (xem thử)"><NumInput value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v), rooms: Math.max(1, Math.ceil(Math.max(1, v) / 2)) })} /></Fld>
           <Fld label="Số phòng (xem thử)"><NumInput value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: v })} /></Fld>
@@ -2012,8 +2006,8 @@ function PriceGridCard({ rows, startDate }: { rows: { pax: number; pricePerPax: 
   return (
     <Card className="gap-3">
       <CardHeader>
-        <CardTitle>Giá từ</CardTitle>
-        <CardDescription>Giá / khách theo cỡ đoàn, ở phòng đôi, ngày đến {startDate ? fmtDate(startDate) : "—"}. % lợi nhuận land theo mức tối thiểu của cỡ đoàn.</CardDescription>
+        <CardTitle>Giá từ<InfoTip>Giá / khách theo cỡ đoàn, ở phòng đôi. % lợi nhuận land theo mức tối thiểu của cỡ đoàn. Phụ thu phòng đơn = giá phòng ÷ 2 × số đêm, cộng % LN land.</InfoTip></CardTitle>
+        <CardDescription>Phòng đôi · ngày đến {startDate ? fmtDate(startDate) : "—"}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <table className="w-full tabular-nums">
@@ -2032,7 +2026,7 @@ function PriceGridCard({ rows, startDate }: { rows: { pax: number; pricePerPax: 
           </tbody>
         </table>
         {rows[0]?.singleSupplement ? (
-          <p className="text-xs text-muted-foreground">Phụ thu phòng đơn: {money(rows[0].singleSupplement)}đ / khách (giá phòng ÷ 2 × số đêm, cộng % LN land của đoàn 2 khách)</p>
+          <p className="text-xs text-muted-foreground">Phụ thu phòng đơn: {money(rows[0].singleSupplement)}đ / khách</p>
         ) : (
           <p className="text-xs text-muted-foreground">Chưa có dòng khách sạn để tính phụ thu phòng đơn.</p>
         )}

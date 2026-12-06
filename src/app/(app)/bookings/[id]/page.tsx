@@ -1,4 +1,5 @@
 import { settlementEnabled } from "@/lib/features";
+import { InfoTip } from "@/components/info-tip";
 import { FileText, Receipt } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -122,8 +123,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
 
           <Card>
             <CardHeader>
-              <CardTitle>Tài chính</CardTitle>
-              <CardDescription>Chi phí lấy từ phiếu điều tour (gồm giá vốn vé MB)</CardDescription>
+              <CardTitle>Tài chính<InfoTip>Chi phí lấy từ phiếu điều tour (gồm giá vốn vé MB)</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="px-0">
               <Table>
@@ -151,8 +151,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
 
           <Card>
             <CardHeader>
-              <CardTitle>Thanh toán của khách</CardTitle>
-              <CardDescription>Invoice, đợt thanh toán và tiền đã nhận ở tab Thanh toán</CardDescription>
+              <CardTitle>Thanh toán của khách<InfoTip>Invoice, đợt thanh toán và tiền đã nhận ở tab Thanh toán</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <Table>
@@ -172,12 +171,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <CardTitle className="flex items-center gap-2">
                   Hoa hồng tháng {fmtMonth(c.month)}
                   {c.state === "FINAL" ? <ToneBadge t="green">Đã chốt</ToneBadge> : c.state === "ESTIMATED" ? <ToneBadge t="amber">Tạm tính</ToneBadge> : <ToneBadge t="gray">Không tính</ToneBadge>}
+                  <InfoTip>Hoa hồng chốt khi tour kết thúc và điều hành xác nhận Điều xong. Trước đó là số tạm tính theo chi phí đang có.</InfoTip>
                 </CardTitle>
-                <CardDescription>
-                  {c.state === "FINAL"
-                    ? "Tour đã kết thúc và điều hành đã xác nhận Điều xong."
-                    : "Chốt khi tour kết thúc và điều hành xác nhận Điều xong. Số hiện tại theo chi phí đang có."}
-                </CardDescription>
               </CardHeader>
               <CardContent className="space-y-1 text-sm">
                 <div className="flex justify-between"><span>{users.get(c.main.userId)?.name} ({pct(c.main.rate * 100)})</span><b className="tabular-nums">{money(c.main.amount)}</b></div>

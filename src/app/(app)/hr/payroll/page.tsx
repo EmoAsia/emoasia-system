@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort } from "@/lib/format";
@@ -58,13 +59,12 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard label={`Thực lĩnh năm ${year}`} value={moneyShort(yearTotal)} hint={`${inYear.length} tháng`} />
           <StatCard label="Tổng thu nhập (gross)" value={moneyShort(yearGross)} />
-          <StatCard label="Bảo hiểm người lao động" value={moneyShort(yearIns)} hint="10,5% trên lương đóng BH" />
+          <StatCard label="Bảo hiểm người lao động" value={moneyShort(yearIns)} info="10,5% trên lương đóng BH" />
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Các tháng</CardTitle>
-            <CardDescription>Tạo bảng lương sẽ lấy sẵn ngày nghỉ trừ lương, phép năm, hoa hồng (tour kết thúc trong tháng) và thưởng KPI</CardDescription>
+            <CardTitle>Các tháng<InfoTip>Tạo bảng lương sẽ lấy sẵn ngày nghỉ trừ lương, phép năm, hoa hồng (tour kết thúc trong tháng) và thưởng KPI</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {inYear.length === 0 ? (

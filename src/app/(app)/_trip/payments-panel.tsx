@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { Banknote, Eye, TriangleAlert } from "lucide-react";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -50,8 +51,7 @@ export function PaymentsPanel({
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Invoice & đợt thanh toán</CardTitle>
-          <CardDescription>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Hạn các đợt nhắc trên trang Hôm nay.</CardDescription>
+          <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Hạn các đợt nhắc trên trang Hôm nay.</InfoTip></CardTitle>
           {canPay && <CardAction><NewInvoiceButton bookingId={b.id} /></CardAction>}
         </CardHeader>
         <CardContent className="space-y-4">

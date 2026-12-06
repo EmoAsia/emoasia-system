@@ -40,14 +40,11 @@ export default async function CustomersPage() {
   }
   return (
     <>
-      <PageHeader title="Khách hàng" />
-      <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Khách được gộp tự động theo số điện thoại (9 số cuối) hoặc email. <b className="text-foreground">Lead</b> = chưa chốt booking nào;{" "}
+      <PageHeader info={<>Khách được gộp tự động theo số điện thoại (9 số cuối) hoặc email. <b className="text-foreground">Lead</b> = chưa chốt booking nào;{" "}
           <b className="text-foreground">Khách hàng</b> = đã có ít nhất 1 booking (không tính booking huỷ). Hiện có{" "}
           <b className="text-foreground">{rows.filter((r) => r.kind === "CUSTOMER").length}</b> khách hàng,{" "}
-          <b className="text-foreground">{rows.filter((r) => r.kind === "LEAD").length}</b> lead; <b className="text-foreground">{rows.filter((r) => r.trips > 1).length}</b> người có từ 2 chuyến trở lên.
-        </p>
+          <b className="text-foreground">{rows.filter((r) => r.kind === "LEAD").length}</b> lead; <b className="text-foreground">{rows.filter((r) => r.trips > 1).length}</b> người có từ 2 chuyến trở lên.</>} title="Khách hàng" />
+      <PageBody>
         <CustomersTable rows={rows} />
       </PageBody>
     </>

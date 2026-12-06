@@ -1,4 +1,5 @@
 import { Upload } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -59,14 +60,11 @@ export default async function CatalogPage() {
 
   return (
     <>
-      <PageHeader
+      <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}</>}
         title="Danh mục & giá"
         actions={manage ? <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></> : undefined}
       />
       <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}
-        </p>
         <Tabs defaultValue="products">
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
@@ -118,8 +116,8 @@ export default async function CatalogPage() {
           <TabsContent value="cities" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
-                Điểm đến dùng chung: mỗi ngày của báo giá / tour chọn 1 thành phố (nơi nghỉ đêm), dịch vụ lọc theo thành phố đó.
-                {untagged > 0 && <> Còn <b>{untagged}</b> sản phẩm (trừ dịch vụ chung) chưa gắn thành phố — đang lọc theo vùng.</>}
+                {untagged > 0 ? <>Còn <b>{untagged}</b> sản phẩm chưa gắn thành phố</> : "Mọi sản phẩm đã gắn thành phố"}
+                <InfoTip>Điểm đến dùng chung: mỗi ngày của báo giá / tour chọn 1 thành phố (nơi nghỉ đêm), dịch vụ lọc theo thành phố đó. Sản phẩm chưa gắn thành phố được lọc theo vùng; dịch vụ chung (không có vùng) luôn hiện.</InfoTip>
               </p>
               {manage && <div className="flex gap-2"><AutoTagCitiesButton /><CityDialog /></div>}
             </div>
@@ -152,7 +150,7 @@ export default async function CatalogPage() {
           </TabsContent>
           <TabsContent value="content" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới; sales sửa riêng cho từng khách được.</p>
+              <p className="text-sm text-muted-foreground">Thư viện đoạn nội dung<InfoTip>Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới và tour mới; sales sửa riêng cho từng khách được.</InfoTip></p>
               {manageBlocks && <ContentBlockDialog />}
             </div>
             {BLOCK_KINDS.map((k) => (
