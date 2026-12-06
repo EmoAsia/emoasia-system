@@ -1,4 +1,5 @@
 import { ExternalLink } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { BookingStatusBadge, OpsStatusBadge } from "@/components/status-badge";
@@ -7,7 +8,7 @@ import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { bookingView, db, getBooking } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { settlementEnabled } from "@/lib/features";
 import { canEditBookingSales, canRecordPayment, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -50,7 +51,7 @@ export async function LegacyDocsPage({ id }: { id: string }) {
       <PageBody>
         <TripBar {...await tripBarProps(user, b, "overview")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
         <Card className="max-w-3xl">
-          <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>Bảng tính giá, chương trình, invoice… (link Google Drive)</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Tài liệu<InfoTip>Bảng tính giá, chương trình, invoice… (link Google Drive)</InfoTip></CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {docs.length === 0 && <p className="text-sm text-muted-foreground">Chưa có tài liệu.</p>}
             <ul className="space-y-1.5 text-sm">

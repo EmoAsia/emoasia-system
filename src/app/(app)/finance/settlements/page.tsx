@@ -1,8 +1,9 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { settlementData } from "@/lib/data/finance-view";
 import { canSubmitSettlement } from "@/lib/domain/accounting";
@@ -35,12 +36,12 @@ export default async function SettlementsPage() {
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard label="Chờ duyệt" value={submitted.length} tone={submitted.length ? "warn" : "good"} hint={moneyShort(submitted.reduce((t, r) => t + r.f.profit, 0)) + " lãi"} />
-          <StatCard label="Cần lập quyết toán" value={todo.length} hint="Tour đã kết thúc / booking huỷ" />
+          <StatCard label="Cần lập quyết toán" value={todo.length} info="Tour đã kết thúc / booking huỷ" />
           <StatCard label="Quá 10 ngày chưa lập" value={overdue.length} tone={overdue.length ? "bad" : "good"} />
         </div>
 
         <Card>
-          <CardHeader><CardTitle>Chờ kế toán duyệt</CardTitle><CardDescription>Kiểm tra số liệu trên từng phiếu trước khi duyệt; chọn nhiều để duyệt nhanh</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Chờ kế toán duyệt<InfoTip>Kiểm tra số liệu trên từng phiếu trước khi duyệt; chọn nhiều để duyệt nhanh</InfoTip></CardTitle></CardHeader>
           <CardContent className="px-0">
             <BulkApprove
               canApprove={manage}
@@ -54,7 +55,7 @@ export default async function SettlementsPage() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Cần lập quyết toán</CardTitle><CardDescription>Điều hành nhập chi phí thực tế, sổ guide rồi gửi duyệt</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Cần lập quyết toán<InfoTip>Điều hành nhập chi phí thực tế, sổ guide rồi gửi duyệt</InfoTip></CardTitle></CardHeader>
           <CardContent className="px-0">
             <Table>
               <TableHeader><TableRow><TableHead className="pl-6">Booking</TableHead><TableHead>Kết thúc</TableHead><TableHead>Điều hành</TableHead><TableHead>Còn thiếu</TableHead><TableHead className="pr-6 text-right">Lãi tạm tính</TableHead></TableRow></TableHeader>

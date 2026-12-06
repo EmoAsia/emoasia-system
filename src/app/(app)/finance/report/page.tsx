@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { Lock, Unlock } from "lucide-react";
 import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { settlementData } from "@/lib/data/finance-view";
 import { monthlyReport } from "@/lib/domain/accounting";
@@ -91,7 +92,7 @@ export default async function MonthlyReportPage({ searchParams }: { searchParams
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>Kỳ đã khoá</CardTitle><CardDescription>Khoá sổ: không thêm / sửa thu chi, hoá đơn, quyết toán có ngày trong tháng</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Kỳ đã khoá<InfoTip>Khoá sổ: không thêm / sửa thu chi, hoá đơn, quyết toán có ngày trong tháng</InfoTip></CardTitle></CardHeader>
             <CardContent className="space-y-1 text-sm">
               {recent.length === 0 && <p className="text-muted-foreground">Chưa khoá tháng nào.</p>}
               {recent.map((p) => <div key={p.id} className="flex justify-between"><Link href={`?m=${p.month}`} className="hover:underline">{fmtMonth(p.month)}</Link><span className="text-muted-foreground">{fmtDate(p.lockedAt.slice(0, 10))} · {users.get(p.lockedById ?? "")?.name}</span></div>)}
@@ -100,7 +101,7 @@ export default async function MonthlyReportPage({ searchParams }: { searchParams
         </div>
 
         <Card>
-          <CardHeader><CardTitle>Tour ghi nhận trong tháng</CardTitle><CardDescription>Đã quyết toán: dùng số đã chốt; chưa quyết toán: số hiện tại (tạm tính)</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Tour ghi nhận trong tháng<InfoTip>Đã quyết toán: dùng số đã chốt; chưa quyết toán: số hiện tại (tạm tính)</InfoTip></CardTitle></CardHeader>
           <CardContent className="px-0">
             <Table>
               <TableHeader><TableRow><TableHead className="pl-6">Booking</TableHead><TableHead>Kết thúc</TableHead><TableHead>Sales</TableHead><TableHead className="text-right">Doanh thu</TableHead><TableHead className="text-right">Chi phí</TableHead><TableHead className="text-right">Phí</TableHead><TableHead className="text-right">Lãi</TableHead><TableHead className="pr-6">Quyết toán</TableHead></TableRow></TableHeader>

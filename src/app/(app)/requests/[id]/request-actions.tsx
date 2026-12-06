@@ -161,7 +161,7 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
     <ActionDialog
       trigger={<Button variant="outline" size="sm" className="w-full">+ Thêm link</Button>}
       title="Thêm link tài liệu"
-      description="Bảng tính giá, chương trình, invoice… trên Google Drive"
+      info="Bảng tính giá, chương trình, invoice… trên Google Drive"
       action={addDocument.bind(null, { requestId, bookingId })}
       successMessage="Đã thêm link"
     >
@@ -286,7 +286,7 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
           <Field label="Ngày đi *" htmlFor="endDate" error={e.endDate}>
             <Input id="endDate" name="endDate" type="date" value={end} onChange={(ev) => setEnd(ev.target.value)} />
           </Field>
-          <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} hint="Dùng để tính doanh thu KPI">
+          <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} info="Dùng để tính doanh thu KPI">
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
@@ -313,7 +313,7 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
           <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" value={air} onChange={(ev) => setAir(ev.target.value.replace(/\D/g, ""))} /></Field>
-          <Field label="Sales hỗ trợ" htmlFor="supportSalesId" hint="Có sales hỗ trợ → hoa hồng 5% + 3%">
+          <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>
               {sales.map((s) => (

@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { requestUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { CustomerKindBadge, ToneBadge } from "@/components/status-badge";
 import { customerKindOf } from "@/lib/domain/customer";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { computeView, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
@@ -43,7 +44,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
           <Card>
-            <CardHeader><CardTitle>Thông tin</CardTitle><CardDescription>Gộp từ các request theo SĐT / email</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Thông tin<InfoTip>Gộp từ các request theo SĐT / email</InfoTip></CardTitle></CardHeader>
             <CardContent>
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
                 {([["Phone", c.phone], ["Email", c.email], ["Quốc tịch", c.nationality], ["Ghi chú", c.note]] as const).map(([k, v]) => (

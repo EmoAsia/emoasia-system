@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
+import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { db } from "@/lib/data/repo";
 import { isAdmin } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -19,8 +20,7 @@ export default async function AdminFeaturesPage() {
       <PageBody>
         <Card>
           <CardHeader>
-            <CardTitle>Bật / tắt tính năng</CardTitle>
-            <CardDescription>Áp dụng ngay cho mọi người dùng. Tắt không xoá dữ liệu đã có — bật lại là dùng tiếp.</CardDescription>
+            <CardTitle>Bật / tắt tính năng<InfoTip>Áp dụng ngay cho mọi người dùng. Tắt không xoá dữ liệu đã có — bật lại là dùng tiếp.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent><FeaturesForm s={d.settings} /></CardContent>
         </Card>

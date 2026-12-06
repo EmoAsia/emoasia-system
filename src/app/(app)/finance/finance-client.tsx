@@ -42,7 +42,7 @@ export function FinEntryDialog({ accounts, today, defaultAccountId }: { accounts
     <ActionDialog
       trigger={<Button size="sm" variant="outline">+ Bút toán quỹ</Button>}
       title="Thu / chi khác, chuyển quỹ, số dư đầu kỳ"
-      description="Thu chi theo booking (khách trả, trả NCC, tạm ứng guide) tự vào sổ quỹ — không nhập lại ở đây."
+      info="Thu chi theo booking (khách trả, trả NCC, tạm ứng guide) tự vào sổ quỹ — không nhập lại ở đây."
       action={addFinEntry}
       successMessage="Đã ghi"
       formClassName="grid-cols-2"
@@ -92,7 +92,7 @@ export function StatementDialog({ accounts, today, defaultAccountId }: { account
     <ActionDialog
       trigger={<Button size="sm" variant="outline">Đối chiếu sao kê</Button>}
       title="Số dư theo sao kê / kiểm quỹ"
-      description="Nhập số dư thực tế cuối ngày để so với số dư trên sổ."
+      info="Nhập số dư thực tế cuối ngày để so với số dư trên sổ."
       action={saveStatement}
       formClassName="grid-cols-2"
     >
@@ -131,7 +131,7 @@ export function AccountDialog({ a }: { a?: FinAccount }) {
           <Field label="Tiền tệ" htmlFor="currency">
             <NativeSelect id="currency" name="currency" defaultValue={a?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect>
           </Field>
-          <Field label="TK kế toán (MISA)" htmlFor="ledgerCode" hint="1111 tiền mặt · 1121 NH VND · 1122 NH ngoại tệ · 1131 tiền đang chuyển"><Input id="ledgerCode" name="ledgerCode" defaultValue={a?.ledgerCode} /></Field>
+          <Field label="TK kế toán (MISA)" htmlFor="ledgerCode" info="1111 tiền mặt · 1121 NH VND · 1122 NH ngoại tệ · 1131 tiền đang chuyển"><Input id="ledgerCode" name="ledgerCode" defaultValue={a?.ledgerCode} /></Field>
           <Field label="Thứ tự" htmlFor="sort"><Input id="sort" name="sort" inputMode="numeric" defaultValue={a?.sort ?? 100} /></Field>
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={a?.note} /></Field>
           {a && <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={a.active} /> Đang dùng</label>}

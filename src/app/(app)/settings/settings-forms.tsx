@@ -14,23 +14,23 @@ export function SettingsForm({ s }: { s: Settings }) {
         <>
           <div className="col-span-full border-b pb-1 pt-2 first:pt-0"><h3 className="text-sm font-semibold">Giá & margin</h3><p className="text-xs text-muted-foreground">Dùng khi báo giá, cảnh báo margin, gợi ý cọc</p></div>
           <Field label="Tỉ giá USD → VND" htmlFor="usdRate" error={e.usdRate}><Input id="usdRate" name="usdRate" inputMode="numeric" defaultValue={s.usdRate} /></Field>
-          <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" hint="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
+          <Field label="Ngưỡng cảnh báo margin cao (%)" htmlFor="highMarginThreshold" info="Khi booking đang điều mà margin vượt ngưỡng → nghi chưa nhập đủ chi phí">
             <Input id="highMarginThreshold" name="highMarginThreshold" inputMode="decimal" defaultValue={s.highMarginThreshold} />
           </Field>
           <Field label="Margin tối thiểu B2C (%)" htmlFor="minMarginB2C"><Input id="minMarginB2C" name="minMarginB2C" inputMode="decimal" defaultValue={s.minMarginB2C} /></Field>
           <Field label="Margin tối thiểu đoàn ≥ 10 khách (%)" htmlFor="minMarginGroup10"><Input id="minMarginGroup10" name="minMarginGroup10" inputMode="decimal" defaultValue={s.minMarginGroup10} /></Field>
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20"><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
           <Field label="% cọc gợi ý (trên land tour)" htmlFor="depositPercent"><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
-          <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" hint="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
+          <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
           <div className="col-span-full border-b pb-1 pt-2 first:pt-0"><h3 className="text-sm font-semibold">Thông tin công ty & invoice</h3><p className="text-xs text-muted-foreground">Hiện trên chương trình gửi khách và invoice</p></div>
-          <Field label="WhatsApp công ty" htmlFor="companyWhatsapp" hint="Nút “Chat on WhatsApp” trên chương trình (sales chưa có số riêng)"><Input id="companyWhatsapp" name="companyWhatsapp" defaultValue={s.companyWhatsapp} placeholder="+84 …" /></Field>
+          <Field label="WhatsApp công ty" htmlFor="companyWhatsapp" info="Nút “Chat on WhatsApp” trên chương trình (sales chưa có số riêng)"><Input id="companyWhatsapp" name="companyWhatsapp" defaultValue={s.companyWhatsapp} placeholder="+84 …" /></Field>
           <Field label="Email công ty" htmlFor="companyEmail"><Input id="companyEmail" name="companyEmail" defaultValue={s.companyEmail} /></Field>
           <Field label="Website" htmlFor="companyWebsite"><Input id="companyWebsite" name="companyWebsite" defaultValue={s.companyWebsite} /></Field>
           <Field label="Tên công ty (invoice)" htmlFor="companyName"><Input id="companyName" name="companyName" defaultValue={s.companyName} placeholder="EMOASIA TRAVEL" /></Field>
           <Field label="Điện thoại công ty (invoice)" htmlFor="companyPhone"><Input id="companyPhone" name="companyPhone" defaultValue={s.companyPhone} placeholder="(+84) …" /></Field>
           <Field label="Head office (invoice)" htmlFor="companyAddress"><Input id="companyAddress" name="companyAddress" defaultValue={s.companyAddress} /></Field>
           <Field label="Branch office (invoice)" htmlFor="companyBranch"><Input id="companyBranch" name="companyBranch" defaultValue={s.companyBranch} /></Field>
-          <Field label="Hướng dẫn thanh toán (in cuối invoice)" htmlFor="invoicePaymentInfo" className="col-span-full" hint="Tài khoản ngân hàng, link OnePay / Wise… — tiếng Anh, khách đọc">
+          <Field label="Hướng dẫn thanh toán (in cuối invoice)" htmlFor="invoicePaymentInfo" className="col-span-full" info="Tài khoản ngân hàng, link OnePay / Wise… — tiếng Anh, khách đọc">
             <Textarea id="invoicePaymentInfo" name="invoicePaymentInfo" rows={4} defaultValue={s.invoicePaymentInfo} />
           </Field>
           <div className="col-span-full border-b pb-1 pt-2 first:pt-0"><h3 className="text-sm font-semibold">Danh mục chọn</h3><p className="text-xs text-muted-foreground">Các lựa chọn trong form request / thanh toán</p></div>

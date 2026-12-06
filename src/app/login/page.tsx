@@ -1,4 +1,5 @@
 import { AlertCircle, Plane } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
 import { redirect } from "next/navigation";
 import { googleEnabled } from "@/lib/auth/google";
 import { db } from "@/lib/data/repo";
@@ -72,8 +73,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         {demo && (
           <Card className="border-dashed">
             <CardHeader>
-              <CardTitle className="text-sm">Bản demo — chọn nhanh vai trò</CardTitle>
-              <CardDescription>Chỉ hiện khi bật chế độ demo (DEMO_LOGIN=1 hoặc chạy local).</CardDescription>
+              <CardTitle className="text-sm">Bản demo — chọn nhanh vai trò<InfoTip>Chỉ hiện khi bật chế độ demo (DEMO_LOGIN=1 hoặc chạy local).</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="grid gap-1.5">
               {users.map((u) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
@@ -378,10 +379,10 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
               <div className="flex flex-wrap gap-2 pt-1">
                 <Button asChild size="sm"><Link href={d.linked.href}>Mở request</Link></Button>
                 <Button asChild size="sm" variant="outline"><Link href={d.linked.chatHref}>Chat trong chuyến đi</Link></Button>
+                <InfoTip>Khách nhắn thêm trong hội thoại này thì tin tự vào mục Chat của chuyến đi.</InfoTip>
               </div>
             </div>
           )}
-          <p className="text-xs text-muted-foreground">Khách nhắn thêm trong hội thoại này thì tin tự vào mục Chat của chuyến đi.</p>
         </div>
       ) : (
         <form
@@ -424,7 +425,7 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
             <Field label="Tên khách *" htmlFor={id("name")} error={errors.customerName}>
               <Input id={id("name")} name="customerName" defaultValue={d.customerName} />
             </Field>
-            <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} hint="Số trong ngoặc: request đang mở của sales đó">
+            <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó">
               <NativeSelect id={id("sales")} name="salesId" defaultValue="">
                 <option value="">— Chọn sales —</option>
                 {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}
@@ -449,7 +450,7 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
                 <Input id={id("days")} name="days" inputMode="numeric" />
               </Field>
             </div>
-            <Field label="Notes của khách" htmlFor={id("cnotes")} hint="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
+            <Field label="Notes của khách" htmlFor={id("cnotes")} info="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
               <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
             </Field>
             <details className="group rounded-lg border px-3 py-2">

@@ -106,11 +106,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Pipeline" actions={showSales ? <SalesFilter options={salesOpts} value={s} /> : undefined} />
+      <PageHeader info={<>Mỗi thẻ là một chuyến đi, tự chuyển cột theo trạng thái (báo giá, chốt, gửi điều hành, ngày đi). Cột Hoàn tất hiện tour kết thúc trong 30 ngày. {lost > 0 && <>{lost} chuyến không chốt / đã huỷ được ẩn.</>}</>} title="Pipeline" actions={showSales ? <SalesFilter options={salesOpts} value={s} /> : undefined} />
       <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Mỗi thẻ là một chuyến đi, tự chuyển cột theo trạng thái (báo giá, chốt, gửi điều hành, ngày đi). Cột Hoàn tất hiện tour kết thúc trong 30 ngày. {lost > 0 && <>{lost} chuyến không chốt / đã huỷ được ẩn.</>}
-        </p>
         <div className="-mx-4 overflow-x-auto px-4 pb-2 md:-mx-6 md:px-6">
           <div className="grid min-w-max auto-cols-[17rem] grid-flow-col gap-3">
             {TRIP_STAGES.map((st) => {

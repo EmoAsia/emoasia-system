@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/info-tip";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { fmtDate } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { DocumentLink } from "@/lib/domain/types";
@@ -8,7 +9,7 @@ import type { DocumentLink } from "@/lib/domain/types";
 export function docsCard({ docs, title, description, form, id }: { docs: DocumentLink[]; title: string; description: string; form: React.ReactNode; id?: string }) {
   return (
     <Card id={id} className="gap-3">
-      <CardHeader><CardTitle>{title}</CardTitle><CardDescription>{description}</CardDescription></CardHeader>
+      <CardHeader><CardTitle>{title}<InfoTip>{description}</InfoTip></CardTitle></CardHeader>
       <CardContent className="space-y-3">
         {docs.length === 0 && <p className="text-sm text-muted-foreground">Chưa có link nào.</p>}
         <ul className="space-y-1.5 text-sm">

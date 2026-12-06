@@ -175,7 +175,7 @@ export function AddPaymentDialog({
     <ActionDialog
       trigger={trigger ?? <Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
       title="Ghi thanh toán của khách"
-      description="Nhập số tiền khách thực trả (cọc hoặc phần còn lại)"
+      info="Nhập số tiền khách thực trả (cọc hoặc phần còn lại)"
       action={addPayment.bind(null, id)}
       successMessage="Đã ghi thanh toán"
       formClassName="grid-cols-2"
@@ -213,7 +213,7 @@ export function AddPaymentDialog({
           )}
           {finance ? (
             <>
-              <Field label="Người thu" htmlFor="collectedByResourceId" hint={collector ? "Tiền nằm ở guide tới khi nộp lại (sổ guide)" : undefined}>
+              <Field label="Người thu" htmlFor="collectedByResourceId" info={collector ? "Tiền nằm ở guide tới khi nộp lại (sổ guide)" : undefined}>
                 <NativeSelect id="collectedByResourceId" name="collectedByResourceId" value={collector} onChange={(ev) => setCollector(ev.target.value)}>
                   <option value="">Công ty nhận trực tiếp</option>
                   {finance.guides.map((g) => <option key={g.id} value={g.id}>Guide {g.name} thu hộ</option>)}
@@ -227,7 +227,7 @@ export function AddPaymentDialog({
                   </NativeSelect>
                 </Field>
               )}
-              <Field label="Phí thu tiền (VND)" htmlFor="fee" hint="Phí cổng / ngân hàng / POS — trừ vào lãi tour">
+              <Field label="Phí thu tiền (VND)" htmlFor="fee" info="Phí cổng / ngân hàng / POS — trừ vào lãi tour">
                 <Input id="fee" name="fee" inputMode="numeric" placeholder="0" />
               </Field>
             </>

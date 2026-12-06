@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { durationCode, durationLabel, tourDayCount } from "@/lib/domain/tour";
@@ -35,7 +36,7 @@ export function TourPackageField({
   const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.active ? "" : " — ngưng dùng"}`;
   return (
     <div className="grid gap-1.5 sm:col-span-2">
-      <label htmlFor="tourProductId" className="text-sm font-medium">Ref package — tour / chương trình mẫu</label>
+      <div className="flex items-center"><label htmlFor="tourProductId" className="text-sm font-medium">Ref package — tour / chương trình mẫu</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>
       <div className="grid gap-2 sm:grid-cols-[1fr_9rem]">
         <select
           id="tourProductId"
@@ -63,7 +64,6 @@ export function TourPackageField({
         </select>
         <Input id="refPackage" name="refPackage" aria-label="Ref package (chữ tự do)" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="5D4N" />
       </div>
-      <span className="text-xs text-muted-foreground">Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour.</span>
       {error && <span className="text-xs text-destructive">{error}</span>}
     </div>
   );

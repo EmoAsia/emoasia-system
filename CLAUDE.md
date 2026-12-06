@@ -44,6 +44,7 @@ npm run typecheck
 ```
 
 - Dữ liệu mẫu (`src/lib/data/seed.ts`): chỉ tài khoản Quản trị (team IT + Sales + Ops) và 1 booking mẫu "Ms. Emma Carter" đi trọn quy trình; ngày tương đối so với hôm nay.
+- **Chữ trên giao diện**: chỉ giữ thông tin thật (số liệu, trạng thái, cảnh báo, câu báo hậu quả trước khi xác nhận). Câu giải thích cách hoạt động đặt trong ⓘ `InfoTip` (`src/components/info-tip.tsx`) — có sẵn prop `info` ở `PageHeader`, `Field`, `StatCard`, `ActionDialog`, `Fld` (màn báo giá); mô tả thẻ đặt `<InfoTip>` trong `CardTitle`. Không thêm `CardDescription` / `hint` dài.
 - Kiểm tra giao diện bằng Playwright (`require('playwright')`, đã cài sẵn; chạy với `NODE_PATH=$(npm root -g)`), chụp ở 1440px và 390px; trước khi báo xong nên quét: lỗi JS, link hỏng, tràn ngang, nút / ô nhập thiếu nhãn.
 - CI GitHub Actions chỉ chạy typecheck + test; deploy do Vercel Git integration (`main` → production, branch khác → preview có SSO).
 

@@ -1,4 +1,5 @@
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InfoTip } from "@/components/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtDate } from "@/lib/domain/dates";
 import { FLIGHT_BOOKED_BY_LABEL, FLIGHT_DIRECTION_LABEL, flightTravellers, flightWarnings, sortFlights, type Flight } from "@/lib/domain/flights";
@@ -12,8 +13,7 @@ export function FlightsCard({ b, flights, travellers, edit }: { b: Pick<Booking,
   return (
     <Card className="gap-3">
       <CardHeader>
-        <CardTitle>Chuyến bay ({flights.length})</CardTitle>
-        <CardDescription>Giờ địa phương tại từng sân bay, đúng như trên vé — điều hành dùng để sắp đón tiễn, đặt vé nội địa.</CardDescription>
+        <CardTitle>Chuyến bay ({flights.length})<InfoTip>Giờ địa phương tại từng sân bay, đúng như trên vé — điều hành dùng để sắp đón tiễn, đặt vé nội địa.</InfoTip></CardTitle>
         {edit && <CardAction><FlightDialog bookingId={b.id} travellers={travellers} /></CardAction>}
       </CardHeader>
       <CardContent className="space-y-3 px-0">

@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -9,7 +10,7 @@ import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ImportDbState } from "@/lib/import/write";
@@ -69,10 +70,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>1. Tải file CSV từ Google Sheets</CardTitle>
-          <CardDescription>
-            Mở từng sheet → chọn đúng tab → <b>File › Download › Comma Separated Values (.csv)</b>. File chỉ được đọc trên server khi bấm nút, không lưu lại.
-          </CardDescription>
+          <CardTitle>1. Tải file CSV từ Google Sheets<InfoTip>Mở từng sheet → chọn đúng tab → <b>File › Download › Comma Separated Values (.csv)</b>. File chỉ được đọc trên server khi bấm nút, không lưu lại.</InfoTip></CardTitle>
         </CardHeader>
         <CardContent>
           <form ref={form} className="grid gap-4 md:grid-cols-2" onSubmit={(e) => e.preventDefault()}>
@@ -81,7 +79,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
                 <Input id={`f-${f.name}`} name={f.name} type="file" accept=".csv,text/csv" onChange={() => setPreview(null)} />
               </Field>
             ))}
-            <Field label="Lấy dữ liệu từ ngày" htmlFor="f-from" hint="Request nhận từ ngày này; booking chốt hoặc kết thúc từ ngày này (và mọi tour chưa kết thúc)">
+            <Field label="Lấy dữ liệu từ ngày" htmlFor="f-from" info="Request nhận từ ngày này; booking chốt hoặc kết thúc từ ngày này (và mọi tour chưa kết thúc)">
               <Input id="f-from" name="from" type="date" defaultValue="2026-01-01" onChange={() => setPreview(null)} />
             </Field>
             <div className="flex items-end">
@@ -159,8 +157,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>2. Mã sales → tài khoản</CardTitle>
-                <CardDescription>Gắn qua &quot;Mã sales&quot; trong Quản trị › Người dùng. Mã chưa gắn sẽ có tài khoản tạm đã khoá.</CardDescription>
+                <CardTitle>2. Mã sales → tài khoản<InfoTip>Gắn qua &quot;Mã sales&quot; trong Quản trị › Người dùng. Mã chưa gắn sẽ có tài khoản tạm đã khoá.</InfoTip></CardTitle>
               </CardHeader>
               <CardContent className="px-0">
                 <Table>
@@ -189,8 +186,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
 
           <Card>
             <CardHeader>
-              <CardTitle>Đối chiếu với sheet (theo tháng kết thúc tour × sales)</CardTitle>
-              <CardDescription>Dòng tô vàng: lệch quá 1.000đ giữa sheet và số app sẽ tính sau khi nhập.</CardDescription>
+              <CardTitle>Đối chiếu với sheet (theo tháng kết thúc tour × sales)<InfoTip>Dòng tô vàng: lệch quá 1.000đ giữa sheet và số app sẽ tính sau khi nhập.</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="max-h-[28rem] overflow-auto px-0">
               <Table>
@@ -222,8 +218,7 @@ export function ImportClient({ state }: { state: ImportDbState }) {
 
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><AlertTriangle className="size-4" /> Báo cáo lỗi</CardTitle>
-              <CardDescription>Sửa trên Google Sheets, tải lại CSV và chạy thử lại. Lỗi = dòng bị bỏ qua; cảnh báo = vẫn nhập.</CardDescription>
+              <CardTitle className="flex items-center gap-2"><AlertTriangle className="size-4" /> Báo cáo lỗi<InfoTip>Sửa trên Google Sheets, tải lại CSV và chạy thử lại. Lỗi = dòng bị bỏ qua; cảnh báo = vẫn nhập.</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex flex-wrap gap-2">

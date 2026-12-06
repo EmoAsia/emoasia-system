@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { startTransition, useActionState, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -29,6 +30,7 @@ export function ActionDialog({
   trigger,
   title,
   description,
+  info,
   action,
   submitLabel = "Lưu",
   successMessage = "Đã lưu",
@@ -39,6 +41,8 @@ export function ActionDialog({
   trigger: React.ReactNode;
   title: string;
   description?: string;
+  /** Giải thích form — hiện trong ⓘ cạnh tiêu đề (description giữ cho câu báo hậu quả cần thấy ngay) */
+  info?: React.ReactNode;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel?: string;
   successMessage?: string;
@@ -59,8 +63,8 @@ export function ActionDialog({
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent className={cn("max-h-[90svh] overflow-y-auto", className)}>
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
+          <DialogTitle className="flex items-center">{title}{info && <InfoTip>{info}</InfoTip>}</DialogTitle>
+          {description ? <DialogDescription>{description}</DialogDescription> : info ? <DialogDescription className="sr-only">{info}</DialogDescription> : null}
         </DialogHeader>
         <InnerForm
           key={key}
