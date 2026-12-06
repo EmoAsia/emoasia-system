@@ -1431,7 +1431,16 @@ function ProgramCard({
                   </div>
                 )}
               </div>
-              {list.length === 0 && <p className="text-xs text-muted-foreground">Chưa có — phần này sẽ không hiện trên chương trình.</p>}
+              {list.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {isTour
+                    ? (() => {
+                        const n = library.filter((x) => x.kind === k && x.isDefault && x.active).length;
+                        return n ? `Chưa có — báo giá soạn từ tour sẽ dùng ${n} đoạn mặc định của thư viện.` : "Chưa có — thư viện cũng chưa có đoạn mặc định, phần này sẽ không hiện trên chương trình.";
+                      })()
+                    : "Chưa có — phần này sẽ không hiện trên chương trình."}
+                </p>
+              )}
               {list.map((b) => (
                 <div key={b.key} className="grid gap-1.5 rounded-md border p-2 sm:grid-cols-[12rem_1fr_auto]">
                   <Input aria-label="Tiêu đề đoạn" value={b.title} disabled={!editable} onChange={(e) => setBlocks((bs) => bs.map((x) => (x.key === b.key ? { ...x, title: e.target.value } : x)))} className="h-8 font-medium" />

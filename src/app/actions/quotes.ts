@@ -10,7 +10,7 @@ import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
 import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
-import { BLOCK_KINDS, newShareToken } from "@/lib/domain/program";
+import { BLOCK_KINDS, blocksForQuote, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
 import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
@@ -109,7 +109,8 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
       if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, note: x.note || null })));
     } else await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
-    const blocks = draft?.blocks.length ? draft.blocks : d.contentBlocks.filter((b) => b.isDefault && b.active).map((b) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort }));
+    // Từng loại: tour có đoạn loại đó thì dùng của tour, không có thì lấy đoạn mặc định của thư viện
+    const blocks = blocksForQuote(draft?.blocks ?? [], d.contentBlocks);
     await insertMany(q, "quote_block", blocks.map((b) => ({ ...b, quoteId: nid })));
     return nid;
   });
