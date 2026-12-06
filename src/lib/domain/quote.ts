@@ -69,6 +69,8 @@ export interface QuoteDay {
   title?: string;
   meals?: string;
   overnight?: string;
+  /** Điểm đến của ngày (bảng city) — nơi nghỉ đêm; overnight suy ra từ đây lúc lưu */
+  cityId?: string;
   descriptionEn?: string;
   /** "Hanoi → Sapa · 5h by limousine" */
   route?: string;

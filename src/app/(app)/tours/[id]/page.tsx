@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/data/repo";
 import { dayTourData, tourDetail } from "@/lib/data/tours";
+import { citiesData } from "@/lib/data/cities";
 import { priceFor } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { defaultMargins, type Quote } from "@/lib/domain/quote";
@@ -60,6 +61,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           tripHref="/tours"
           tourMode={{ tour: t.tour }}
           dayTours={editable ? (await dayTourData()).filter((x) => x.tour.id !== t.tour.id) : undefined}
+          cities={await citiesData()}
         />
       </PageBody>
     </>

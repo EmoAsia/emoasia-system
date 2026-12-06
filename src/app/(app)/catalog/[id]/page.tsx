@@ -15,6 +15,7 @@ import { money } from "@/lib/format";
 import { canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { citiesData } from "@/lib/data/cities";
 import { CopyYearButton, DeletePriceButton, PriceDialog, ProductDialog } from "../catalog-client";
 
 export const dynamic = "force-dynamic";
@@ -42,13 +43,14 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const general = prices.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
   const history = (await auditFor([p.id])).reverse().slice(0, 20);
   const users = new Map(d.users.map((u) => [u.id, u.name]));
+  const cities = await citiesData();
 
   return (
     <>
       <PageHeader
         title={p.name}
         crumbs={[{ href: "/catalog", label: "Danh mục & giá" }]}
-        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers} /> : undefined}
+        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers} cities={cities} /> : undefined}
       />
       <PageBody>
         <div className="flex flex-wrap items-center gap-2 text-sm">

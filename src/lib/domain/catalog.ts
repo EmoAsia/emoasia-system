@@ -72,6 +72,8 @@ export interface Product {
   supplierId?: string;
   ruleNote?: string;
   descriptionEn?: string;
+  /** Thành phố (bảng city) — rỗng = chưa gắn / dịch vụ chung */
+  cityIds?: string[];
   active: boolean;
 }
 

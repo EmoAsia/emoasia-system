@@ -1,0 +1,21 @@
+import "server-only";
+import { cache } from "react";
+import { overnightOf, type City } from "../domain/city";
+import { fromRow } from "./rows";
+import { sql } from "./sql";
+
+/** Danh sách thành phố (điểm đến) — cache theo request */
+export const citiesData = cache(async (): Promise<City[]> => {
+  const s = await sql();
+  return (await s.query("SELECT * FROM app.city ORDER BY sort, name_en")).map((x) => { const c = fromRow<City>(x); return { ...c, aliases: c.aliases ?? [] }; });
+});
+
+/**
+ * Lưu 1 ngày: có điểm đến → nơi nghỉ đêm = tên tiếng Anh của thành phố (ngày cuối không nghỉ đêm);
+ * chưa chọn → giữ chữ nơi nghỉ cũ. Thành phố không còn → bỏ.
+ */
+export function dayCity(x: { dayNo: number; cityId?: string | null; overnight?: string }, lastDay: number, cityById: Map<string, City>) {
+  const c = x.cityId ? cityById.get(x.cityId) : undefined;
+  if (c) return { cityId: c.id, overnight: overnightOf(c, x.dayNo, lastDay) ?? null };
+  return { cityId: null, overnight: x.overnight || null };
+}

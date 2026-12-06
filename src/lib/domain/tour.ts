@@ -142,7 +142,7 @@ export function quoteFromTour(tour: Pick<TourProduct, "durationDays">, days: Tou
     days: Array.from({ length: n }, (_, i) => {
       const d = byNo.get(i + 1);
       return {
-        dayNo: i + 1, title: d?.title, meals: d?.meals, overnight: d?.overnight, route: d?.route, descriptionEn: d?.descriptionEn, imageUrl: d?.imageUrl,
+        dayNo: i + 1, title: d?.title, meals: d?.meals, overnight: d?.overnight, cityId: d?.cityId, route: d?.route, descriptionEn: d?.descriptionEn, imageUrl: d?.imageUrl,
       };
     }),
     lines: linesFromTour(lines.filter((l) => !l.dayNo || l.dayNo <= n), n, o),
@@ -174,7 +174,8 @@ export function insertDayTour<D extends QuoteDay>(
       ...day,
       title: day.title?.trim() ? day.title : (t?.title || tour.name),
       route: day.route?.trim() ? day.route : t?.route,
-      overnight: day.overnight?.trim() ? day.overnight : t?.overnight,
+      overnight: day.overnight?.trim() || day.cityId ? day.overnight : t?.overnight,
+      cityId: day.cityId || t?.cityId,
       meals: mergeMeals(day.meals, t?.meals),
       imageUrl: day.imageUrl || t?.imageUrl,
       descriptionEn: desc ? (day.descriptionEn?.trim() ? `${day.descriptionEn.trim()}\n\n${desc}` : desc) : day.descriptionEn,

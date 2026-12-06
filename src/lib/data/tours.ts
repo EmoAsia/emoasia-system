@@ -53,3 +53,4 @@ export async function dayTourData() {
     .filter((t) => t.active && isDayTour(t))
     .map((tour) => ({ tour, days: d.days.filter((x) => x.tourProductId === tour.id), lines: d.lines.filter((x) => x.tourProductId === tour.id) }));
 }
+
