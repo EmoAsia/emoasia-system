@@ -126,3 +126,14 @@ describe("team dùng để chọn người, role để phân quyền", async () 
     expect(isSalesTeam(u("SALES", ["SALES"], false))).toBe(false);
   });
 });
+
+describe("Quản lý chỉ sau Quản trị ở thiết lập người dùng", async () => {
+  const { isAdmin, canAdministerSystem } = await import("@/lib/rbac");
+  const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, teams: [], active: true, loginMethods: [] }) as unknown as User;
+  it("Người dùng & phân quyền: chỉ Admin; tính năng / tích hợp / import: Admin + Manager", () => {
+    expect(isAdmin(u("MANAGER"))).toBe(false);
+    expect(canAdministerSystem(u("MANAGER"))).toBe(true);
+    expect(canAdministerSystem(u("ADMIN"))).toBe(true);
+    for (const r of ["SALES_MANAGER", "OPS_MANAGER", "ACCOUNTANT", "USER"] as Role[]) expect(canAdministerSystem(u(r))).toBe(false);
+  });
+});

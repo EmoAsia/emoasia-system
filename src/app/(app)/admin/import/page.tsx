@@ -3,7 +3,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { importDbState } from "@/lib/import/write";
 import { requireUser } from "@/lib/session";
-import { isAdmin } from "@/lib/rbac";
+import { canAdministerSystem } from "@/lib/rbac";
 import { ImportClient } from "./import-client";
 
 export const metadata = { title: "Import từ Google Sheets" };
@@ -12,7 +12,7 @@ export const maxDuration = 60;
 
 export default async function ImportPage() {
   const user = await requireUser();
-  if (!isAdmin(user)) notFound();
+  if (!canAdministerSystem(user)) notFound();
   const state = await importDbState();
   const demoSeed = process.env.DEMO_SEED === "1";
   return (

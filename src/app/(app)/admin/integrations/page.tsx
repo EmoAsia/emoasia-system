@@ -4,7 +4,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { encryptionAvailable } from "@/lib/crypto";
 import { listChannels } from "@/lib/integrations/store";
-import { isAdmin } from "@/lib/rbac";
+import { canAdministerSystem } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { ChannelDialog, IntegrationsPanel } from "./integrations";
 
@@ -13,7 +13,7 @@ export const metadata = { title: "Tích hợp" };
 /** Quản trị › Tích hợp: Pancake (sau này OnePay, MISA…) — chỉ Quản trị */
 export default async function AdminIntegrationsPage() {
   const user = await requireUser();
-  if (!isAdmin(user)) notFound();
+  if (!canAdministerSystem(user)) notFound();
   const channels = await listChannels();
   const canStoreToken = encryptionAvailable();
   return (

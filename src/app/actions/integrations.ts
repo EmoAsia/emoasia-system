@@ -1,5 +1,6 @@
 "use server";
 
+import { canAdministerSystem } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
@@ -13,10 +14,10 @@ import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
 type Result = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
 
-/** Chỉ Quản trị, không trong lúc "đăng nhập thay" */
+/** Quản trị / Quản lý, không trong lúc "đăng nhập thay" */
 async function admin() {
   const me = await requireUser();
-  if (me.role !== "ADMIN") return { error: "Chỉ Quản trị được cấu hình tích hợp" } as const;
+  if (!canAdministerSystem(me)) return { error: "Chỉ Quản trị / Quản lý được cấu hình tích hợp" } as const;
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked } as const;
   return { me } as const;

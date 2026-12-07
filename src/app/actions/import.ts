@@ -1,5 +1,6 @@
 "use server";
 
+import { canAdministerSystem } from "@/lib/rbac";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
@@ -36,7 +37,7 @@ async function readFiles(form: FormData): Promise<ImportFiles> {
 
 async function plan(form: FormData) {
   const me = await requireUser();
-  if (me.role !== "ADMIN") throw new Error("Chỉ Quản trị được import dữ liệu");
+  if (!canAdministerSystem(me)) throw new Error("Chỉ Quản trị / Quản lý được import dữ liệu");
   const files = await readFiles(form);
   if (!files.requests && !files.bookings) throw new Error("Cần ít nhất file All Requests hoặc All Bookings");
   const from = String(form.get("from") || "2026-01-01");

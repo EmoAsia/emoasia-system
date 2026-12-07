@@ -10,7 +10,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { canManageChatLeads, managesSales } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, canAdministerSystem, isAdmin } from "@/lib/rbac";
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -56,10 +56,10 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
   if (canManageBusinessSettings(user)) mgmt.items.push({ href: "/settings", label: "Thông số kinh doanh", icon: "sliders" });
 
-  // Quản trị hệ thống (chỉ Quản trị)
+  // Quản trị hệ thống: người dùng chỉ Quản trị; tính năng / tích hợp / import thêm Quản lý
   const admin: NavGroup = { label: "Quản trị", items: [] };
-  if (isAdmin(user)) {
-    admin.items.push({ href: "/admin/users", label: "Người dùng & phân quyền", icon: "shield" });
+  if (isAdmin(user)) admin.items.push({ href: "/admin/users", label: "Người dùng & phân quyền", icon: "shield" });
+  if (canAdministerSystem(user)) {
     admin.items.push({ href: "/admin/features", label: "Tính năng", icon: "toggle" });
     admin.items.push({ href: "/admin/integrations", label: "Tích hợp", icon: "plug" });
     admin.items.push({ href: "/admin/import", label: "Import dữ liệu", icon: "upload" });
