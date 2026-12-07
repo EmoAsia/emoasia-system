@@ -30,7 +30,8 @@ export function TourPackageField({
 }) {
   const [tourId, setTourId] = useState(defaultTourId ?? "");
   const [ref, setRef] = useState(defaultRef ?? "");
-  const usable = tours.filter((t) => t.active || t.id === defaultTourId);
+  // Chỉ tour nhiều ngày (tour ½ / 1 ngày dùng để chèn ngày, không làm chương trình chính); giữ tour đang chọn
+  const usable = tours.filter((t) => (t.active && t.durationDays > 1) || t.id === defaultTourId);
   const match = days ? usable.filter((t) => tourDayCount(t.durationDays) === days) : [];
   const rest = usable.filter((t) => !match.includes(t));
   const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.active ? "" : " — ngưng dùng"}`;
