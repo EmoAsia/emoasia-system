@@ -98,7 +98,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
     items: [
       { href: "/", label: "Hôm nay", icon: "today" },
       { href: "/notifications", label: "Thông báo", icon: "bell", badge: await unreadCount(user.id) },
-      { href: "/overview", label: "Tổng quan", icon: "dashboard" },
+      ...(user.role === "USER" ? [] : [{ href: "/overview", label: "Tổng quan", icon: "dashboard" as const }]),
     ],
   };
   return [home, sales, ops, mgmt, acc, hr, admin].filter(

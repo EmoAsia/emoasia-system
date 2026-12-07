@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { AlertTriangle, ArrowRight } from "lucide-react";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const user = await requireUser();
+  if (user.role === "USER") notFound();
   const today = todayISO();
   const current = today.slice(0, 7);
   const month = (await searchParams).m ?? current;
