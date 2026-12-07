@@ -179,14 +179,9 @@ export function canSeeTrip(user: User, r: Lead | undefined, b: Booking | undefin
   return (!!r && canSeeRequest(user, r)) || (!!b && canSeeBooking(user, b));
 }
 
-/** Thiết lập người dùng (người dùng & phân quyền, mật khẩu tạm, đăng nhập thay) + reset dữ liệu mẫu: chỉ Quản trị */
+/** Nhóm Quản trị (người dùng & phân quyền, tính năng, tích hợp, import): chỉ Quản trị */
 export function isAdmin(user: User): boolean {
   return user.active && user.role === "ADMIN";
-}
-
-/** Phần còn lại của nhóm Quản trị (tính năng, tích hợp, import dữ liệu): Quản trị + Quản lý */
-export function canAdministerSystem(user: User): boolean {
-  return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }
 
 /** Thông số kinh doanh (tỉ giá, margin, cọc, thông tin công ty / invoice, nguồn request, bậc KPI): Quản trị + Quản lý */

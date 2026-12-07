@@ -6,7 +6,7 @@ import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { ROLES, TEAMS } from "@/lib/domain/types";
-import { canAdministerSystem, canManageBusinessSettings, isAdmin } from "@/lib/rbac";
+import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
@@ -130,7 +130,7 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
 /** Bật / tắt tính năng (feature flag) — chỉ Quản trị */
 export async function saveFeatures(_: FormState, form: FormData): Promise<FormState> {
   const me = await requireUser();
-  if (!canAdministerSystem(me)) return { error: "Chỉ Quản trị / Quản lý được bật / tắt tính năng" };
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được bật / tắt tính năng" };
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
   const old = await currentSettings();
