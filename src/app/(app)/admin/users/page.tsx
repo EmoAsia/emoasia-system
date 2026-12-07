@@ -61,8 +61,8 @@ export default async function AdminUsersPage() {
                       )}
                       {u.lastLoginAt && <div className="mt-1 text-xs text-muted-foreground">Đăng nhập {new Date(u.lastLoginAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}</div>}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{u.role === "SALES" ? `${pct(u.rateSolo * 100)} / ${pct(u.ratePairMain * 100)} / ${pct(u.ratePairSub * 100)}` : "—"}</TableCell>
-                    <TableCell className="text-right tabular-nums">{u.role === "SALES" ? money(u.kpiTarget) : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{(u.teams ?? []).includes("SALES") ? `${pct(u.rateSolo * 100)} / ${pct(u.ratePairMain * 100)} / ${pct(u.ratePairSub * 100)}` : "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{(u.teams ?? []).includes("SALES") ? money(u.kpiTarget) : "—"}</TableCell>
                     <TableCell>{u.active ? <ToneBadge t="green">Hoạt động</ToneBadge> : <ToneBadge t="gray">Đã khoá</ToneBadge>}</TableCell>
                     <TableCell className="pr-6 text-right whitespace-nowrap">
                       {canImpersonate && u.active && u.role !== "ADMIN" && u.id !== user.id && <ImpersonateButton userId={u.id} name={u.name} />}

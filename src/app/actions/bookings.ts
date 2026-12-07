@@ -17,7 +17,7 @@ import {
 } from "@/lib/domain/types";
 import {
   canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
-  canWriteOpsLog, isOpsTeam,
+  canWriteOpsLog, isOpsTeam, isSalesTeam,
 } from "@/lib/rbac";
 import { notifyAllBooked, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { allServicesBooked, describeGuestInfoChanges } from "@/lib/domain/ops";
@@ -92,6 +92,10 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (v.code !== b.code) {
     if (!canChangeCode(user, b)) return { fieldErrors: { code: "Code đã khoá sau khi gửi điều hành" } };
     if ((await db()).bookings.some((x) => x.id !== b.id && x.code === v.code && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
+  }
+  if (v.supportSalesId && v.supportSalesId !== b.salesId && v.supportSalesId !== b.supportSalesId) {
+    const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
+    if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
   const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
   await updateRow(await q(), "booking", b.id, patch);

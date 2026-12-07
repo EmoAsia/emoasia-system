@@ -12,7 +12,7 @@ import { defaultChatSource } from "@/lib/integrations/link";
 import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
 import { findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { processChatEvents } from "@/lib/integrations/process";
-import { canManageChatLeads, canReplyChat } from "@/lib/rbac";
+import { canManageChatLeads, canReplyChat, isSalesTeam } from "@/lib/rbac";
 import { chatReplyEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { requestUrl } from "@/lib/trip-nav";
@@ -150,7 +150,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const openLoad = new Map<string, number>();
   for (const r of d.requests) if (r.salesId && !r.bookingId && r.status !== "WON" && r.status !== "LOST") openLoad.set(r.salesId, (openLoad.get(r.salesId) ?? 0) + 1);
   const sales = d.users
-    .filter((u) => u.active && (u.role === "SALES" || u.role === "SALES_MANAGER"))
+    .filter(isSalesTeam)
     .map((u) => ({ id: u.id, name: u.name, load: openLoad.get(u.id) ?? 0 }))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 

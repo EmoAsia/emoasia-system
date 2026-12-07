@@ -113,3 +113,16 @@ describe("Ops Manager: xem request không sửa, điều hành mọi booking, du
     expect(canApproveLeave(om, { department: "SALES", userId: "x" })).toBe(false);
   });
 });
+
+describe("team dùng để chọn người, role để phân quyền", async () => {
+  const { isSalesTeam } = await import("@/lib/rbac");
+  const u = (role: Role, teams: string[], active = true) => ({ id: "u", email: "u@x", name: "U", role, teams, active, loginMethods: [] }) as unknown as User;
+  it("danh sách sales: team Sales VÀ vai trò làm được việc sales", () => {
+    expect(isSalesTeam(u("SALES", ["SALES"]))).toBe(true);
+    expect(isSalesTeam(u("SALES_MANAGER", ["SALES"]))).toBe(true);
+    expect(isSalesTeam(u("ADMIN", ["IT", "SALES"]))).toBe(true);
+    expect(isSalesTeam(u("SALES", []))).toBe(false); // vai trò Sales nhưng không thuộc team → không có trong danh sách
+    expect(isSalesTeam(u("MARKETING", ["SALES"]))).toBe(false); // thuộc team nhưng vai trò không làm sales
+    expect(isSalesTeam(u("SALES", ["SALES"], false))).toBe(false);
+  });
+});

@@ -16,7 +16,7 @@ import { serviceAmount } from "@/lib/domain/finance";
 import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import type { Booking, User } from "@/lib/domain/types";
 import type { DB } from "@/lib/data/seed";
-import { canEditOps, canManageFinance, canPrepareSettlement, canSeeBooking } from "@/lib/rbac";
+import { can, canEditOps, canManageFinance, canPrepareSettlement, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -66,7 +66,8 @@ async function notify(userIds: string[], actor: User, b: Booking, text: string) 
   }
 }
 
-const financeUsers = (d: DB) => d.users.filter((u) => u.active && (u.role === "ACCOUNTANT" || u.role === "ADMIN")).map((u) => u.id);
+// Người nhận tin quyết toán: team Kế toán (phân nhóm) có quyền tài chính (role)
+const financeUsers = (d: DB) => d.users.filter((u) => (u.teams ?? []).includes("ACCOUNTING") && can(u, "finance.manage")).map((u) => u.id);
 
 // ---------------- Phát sinh: thu thêm / giảm giá / phí huỷ ----------------
 

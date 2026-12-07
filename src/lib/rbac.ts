@@ -66,6 +66,15 @@ export function can(user: User | null | undefined, p: Permission): boolean {
 /** Các vai trò có quyền p (dùng cho truy vấn SQL lọc người nhận) */
 export const rolesWith = (p: Permission): Role[] => (Object.keys(MATRIX) as Role[]).filter((r) => MATRIX[r].includes(p));
 
+/** Vai trò làm được việc của sales (phụ trách request / booking) */
+export const canWorkAsSales = (user: User) => user.active && (user.role === "SALES" || user.role === "SALES_MANAGER" || user.role === "MANAGER" || user.role === "ADMIN");
+
+/**
+ * Người có trong danh sách chọn sales (sales phụ trách, sales hỗ trợ, lọc theo sales): thuộc team Sales (phân nhóm)
+ * VÀ vai trò làm được việc sales. Team không cấp quyền.
+ */
+export const isSalesTeam = (user: User) => (user.teams ?? []).includes("SALES") && canWorkAsSales(user);
+
 /**
  * Người được gán làm điều hành phụ trách: thuộc team Ops (phân nhóm) VÀ vai trò có quyền điều hành (`ops.edit`).
  * Team không cấp quyền: người team Ops mà vai trò không điều hành được thì không có trong danh sách.

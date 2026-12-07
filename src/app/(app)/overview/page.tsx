@@ -170,7 +170,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const receivable = active.reduce((t, v) => t + Math.max(0, v.finance.receivable), 0);
   const flagged = active.filter((v) => v.finance.marginFlag);
   const notCompleted = ending.filter((v) => v.booking.opsStatus !== "COMPLETED");
-  const salesUsers = d.users.filter((u) => u.role === "SALES");
+  const salesUsers = d.users.filter((u) => (u.teams ?? []).includes("SALES"));
 
   return (
     <>

@@ -10,7 +10,7 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import type { Lead } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canEditQuotes, canManageTours, canViewQuotes } from "@/lib/rbac";
+import { canEditQuotes, canManageTours, canViewQuotes, isSalesTeam } from "@/lib/rbac";
 import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl, quoteUrl } from "@/lib/trip-nav";
@@ -56,7 +56,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
   const editable = canEdit && q.status === "DRAFT";
   const canAccept = canEdit && q.status === "SENT" && !r.bookingId && !!r.salesId && user.role !== "MARKETING";
   const today = todayISO();
-  const salesList = d.users.filter((u) => u.role === "SALES" && u.active && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name }));
+  const salesList = d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name }));
   const owner = d.users.find((u) => u.id === r.salesId);
   const bar = inBooking ? await tripBarProps(user, b!, "quotes") : await requestTripBarProps(user, r, "quotes");
 
