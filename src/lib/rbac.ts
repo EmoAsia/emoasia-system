@@ -32,12 +32,11 @@ const MATRIX: Record<Role, Permission[]> = {
     "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
     "settings.manage", "finance.manage", "catalog.manage",
   ],
-  /** Ops Manager: tạm thời cùng quyền với Quản lý (12/2026) */
-  OPS_MANAGER: [
-    "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
-    "settings.manage", "finance.manage", "catalog.manage",
-  ],
+  /**
+   * Ops Manager: ngang cấp Sales Manager, nhánh điều hành, quản lý role Ops (12/2026).
+   * Xem + điều hành mọi booking, phân công điều hành phụ trách; xem mọi request (không sửa); xem lợi nhuận / tài chính booking.
+   */
+  OPS_MANAGER: ["request.view_all", "booking.view_all", "booking.view", "finance.view_all", "ops.view", "ops.edit"],
   SALES_MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team",
@@ -52,8 +51,11 @@ const MATRIX: Record<Role, Permission[]> = {
   USER: [],
 };
 
-/** Quản lý và Ops Manager (tạm thời cùng quyền) */
-export const isManagerRole = (role: Role) => role === "MANAGER" || role === "OPS_MANAGER";
+/** Quản lý (cấp trên Sales Manager / Ops Manager) */
+export const isManagerRole = (role: Role) => role === "MANAGER";
+
+/** Quản lý bán hàng: chia request cho sales, theo dõi follow-up / thu tiền toàn đội (Sales Manager, Quản lý, Quản trị) */
+export const managesSales = (user: User) => can(user, "request.assign") && user.role !== "MARKETING";
 
 /** Quyền chỉ theo Vai trò (role). Team (`user.teams`) chỉ để phân nhóm (danh sách chọn người, người nhận tin), không cấp quyền. */
 export function can(user: User | null | undefined, p: Permission): boolean {
@@ -189,7 +191,7 @@ export function canManageCatalog(user: User): boolean {
   return can(user, "catalog.manage");
 }
 export function canEditSuppliers(user: User): boolean {
-  return can(user, "catalog.manage") || (user.active && user.role === "OPERATOR");
+  return can(user, "catalog.manage") || (user.active && (user.role === "OPERATOR" || user.role === "OPS_MANAGER"));
 }
 /** Thư viện đoạn nội dung chương trình (dùng khi soạn báo giá): giữ cho Sales Manager cùng Quản lý / Admin */
 export function canManageContentBlocks(user: User): boolean {

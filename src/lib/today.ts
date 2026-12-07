@@ -7,7 +7,7 @@ import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./doma
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
-import { can, canSeeBooking, canSeeRequest, isManagerRole } from "./rbac";
+import { can, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
@@ -92,7 +92,7 @@ export interface TodayInput {
 /** Nhắc sales xin thông tin đoàn khi còn ≤ N ngày khởi hành */
 export const GUEST_INFO_DAYS = 30;
 const fmtDay = (d: ISODate) => d.split("-").reverse().slice(0, 2).join("/");
-const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
+const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
@@ -100,7 +100,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
-  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || isManagerRole(user.role);
+  const isOps = user.role === "OPERATOR" || user.role === "OPS_MANAGER" || user.role === "ADMIN" || isManagerRole(user.role);
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn

@@ -34,8 +34,9 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
   const users = (await db()).users;
   const name = (id?: string) => users.find((u) => u.id === id)?.name ?? "";
   const emp = new Map(employees.map((e) => [e.id, e]));
-  // Sales Manager chỉ thấy phòng Sales
-  const visible = employees.filter((e) => manage || e.department === "SALES");
+  // Sales Manager / Ops Manager chỉ thấy phòng mình
+  const dept = user.role === "OPS_MANAGER" ? "OPERATIONS" : "SALES";
+  const visible = employees.filter((e) => manage || e.department === dept);
   const visIds = new Set(visible.map((e) => e.id));
 
   const pending = leaves.filter((l) => l.status === "PENDING" && visIds.has(l.employeeId)).sort((a, b) => a.startDate.localeCompare(b.startDate));

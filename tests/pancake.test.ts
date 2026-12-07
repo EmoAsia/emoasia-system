@@ -65,8 +65,8 @@ describe("dựng hội thoại từ webhook Pancake", () => {
 describe("quyền xử lý lead từ Pancake", () => {
   const u = (role: Role, active = true) => ({ id: "u", email: "u@x", name: "U", role, active, loginMethods: [] }) as unknown as User;
   it("Sales Manager / Quản lý / Quản trị được; Sales, Marketing, Điều hành, Kế toán, tài khoản khoá thì không", () => {
-    for (const r of ["ADMIN", "MANAGER", "OPS_MANAGER", "SALES_MANAGER"] as Role[]) expect(canManageChatLeads(u(r))).toBe(true);
-    for (const r of ["SALES", "MARKETING", "OPERATOR", "ACCOUNTANT"] as Role[]) expect(canManageChatLeads(u(r))).toBe(false);
+    for (const r of ["ADMIN", "MANAGER", "SALES_MANAGER"] as Role[]) expect(canManageChatLeads(u(r))).toBe(true);
+    for (const r of ["SALES", "MARKETING", "OPERATOR", "OPS_MANAGER", "ACCOUNTANT"] as Role[]) expect(canManageChatLeads(u(r))).toBe(false);
     expect(canManageChatLeads(u("SALES_MANAGER", false))).toBe(false);
   });
 });

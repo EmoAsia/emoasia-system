@@ -33,7 +33,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <PageBody>
         {user.role === "SALES" ? (
           <SalesDashboard user={user} month={month} today={today} />
-        ) : user.role === "OPERATOR" ? (
+        ) : user.role === "OPERATOR" || user.role === "OPS_MANAGER" ? (
           <OpsDashboard user={user} today={today} />
         ) : user.role === "MARKETING" ? (
           <MarketingDashboard month={month} />

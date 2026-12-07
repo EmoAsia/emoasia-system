@@ -82,6 +82,8 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | **Danh mục sản phẩm, giá, mẫu tour, khối điều khoản** *(sau MVP)* | Xem | ✅ **duy nhất được sửa** | Xem | Xem | – |
 | Dashboard công ty, hoa hồng, cài đặt | ✅ | Dashboard & KPI team sales | – | Lịch tour | Nguồn lead |
 
+**Ops Manager** (12/2026): ngang cấp Sales Manager, nhánh điều hành, quản lý role Ops — xem + điều hành **mọi** booking, phân công điều hành phụ trách, sửa nhà cung cấp; xem mọi request (không sửa, không chia sales, không liên hệ khách); xem lợi nhuận / tài chính booking (như Sales Manager); duyệt đơn nghỉ phòng Điều hành. Không có: sửa phần bán, ghi thu, duyệt quyết toán, danh mục & giá, cài đặt, hoa hồng, dashboard công ty.
+
 **Đăng nhập (D1)** — 2 cách, cùng một tài khoản `app_user`:
 
 | | Google Workspace | Email + mật khẩu |

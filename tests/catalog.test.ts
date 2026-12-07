@@ -58,10 +58,11 @@ describe("quyền danh mục", () => {
 
 describe("vai trò Ops Manager", () => {
   const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, active: true, loginMethods: [] }) as unknown as User;
-  it("tạm thời cùng quyền với Quản lý", () => {
-    const perms = ["request.view_all", "request.assign", "booking.edit_any", "finance.view_all", "finance.manage", "ops.edit", "settings.manage", "catalog.manage", "dashboard.company"] as const;
-    for (const p of perms) expect(can(u("OPS_MANAGER"), p)).toBe(can(u("MANAGER"), p));
-    expect(isManagerRole("OPS_MANAGER")).toBe(true);
+  it("ngang cấp Sales Manager, nhánh điều hành", () => {
+    for (const p of ["request.view_all", "booking.view_all", "finance.view_all", "ops.view", "ops.edit"] as const) expect(can(u("OPS_MANAGER"), p)).toBe(true);
+    for (const p of ["request.create", "request.assign", "booking.edit_any", "finance.manage", "settings.manage", "catalog.manage", "commission.view_all", "dashboard.company"] as const)
+      expect(can(u("OPS_MANAGER"), p)).toBe(false);
+    expect(isManagerRole("OPS_MANAGER")).toBe(false);
     expect(canEditSuppliers(u("OPS_MANAGER"))).toBe(true);
   });
 });
@@ -90,5 +91,25 @@ describe("role User", () => {
     for (const p of perms) expect(can(u("USER"), p)).toBe(false);
     expect(canViewCatalog(u("USER"))).toBe(false);
     expect(isOpsTeam(u("USER"))).toBe(false);
+  });
+});
+
+describe("Ops Manager: xem request không sửa, điều hành mọi booking, duyệt nghỉ phòng Điều hành", async () => {
+  const { canEditRequest, canSeeRequest, canOperateBooking, canEditBookingSales, canSeeProfit, managesSales } = await import("@/lib/rbac");
+  const { canApproveLeave, canManageHR } = await import("@/lib/hr/access");
+  const om = { id: "om", email: "o@x", name: "OM", role: "OPS_MANAGER", teams: ["OPS"], active: true, loginMethods: [] } as unknown as User;
+  const r = { id: "r", salesId: "s1", status: "NEW" } as never;
+  const b = { id: "b", salesId: "s1", opsOwnerId: "op1", opsStatus: "IN_PROGRESS" } as never;
+  it("quyền", () => {
+    expect(canSeeRequest(om, r)).toBe(true);
+    expect(canEditRequest(om, r)).toBe(false);
+    expect(managesSales(om)).toBe(false);
+    expect(canOperateBooking(om, b)).toBe(true);
+    expect(canEditBookingSales(om, b)).toBe(false);
+    expect(canSeeProfit(om, b)).toBe(true);
+    expect(isOpsTeam(om)).toBe(true);
+    expect(canManageHR(om)).toBe(false);
+    expect(canApproveLeave(om, { department: "OPERATIONS", userId: "x" })).toBe(true);
+    expect(canApproveLeave(om, { department: "SALES", userId: "x" })).toBe(false);
   });
 });
