@@ -68,11 +68,17 @@ describe("vai trò Ops Manager", () => {
 
 describe("team Ops", () => {
   const u = (role: Role, teams: string[] = []) => ({ id: "u", email: "u@x", name: "U", role, teams, active: true, loginMethods: [] }) as unknown as User;
-  it("người thuộc team Ops được điều hành dù vai trò chính khác", () => {
-    expect(isOpsTeam(u("SALES", ["SALES", "OPS"]))).toBe(true);
-    expect(can(u("SALES", ["SALES", "OPS"]), "ops.edit")).toBe(true);
-    expect(can(u("SALES", ["SALES"]), "ops.edit")).toBe(false);
-    expect(isOpsTeam(u("MANAGER"))).toBe(false);
+  it("team không cấp quyền: quyền chỉ theo vai trò", () => {
+    expect(can(u("SALES", ["SALES", "OPS"]), "ops.edit")).toBe(false);
+    expect(can(u("MARKETING", ["OPS", "ACCOUNTING", "SALES"]), "ops.view")).toBe(false);
     expect(can(u("SALES", ["OPS"]), "finance.manage")).toBe(false);
+    expect(can(u("OPERATOR"), "ops.edit")).toBe(true);
+  });
+  it("điều hành phụ trách: team Ops VÀ vai trò có quyền điều hành", () => {
+    expect(isOpsTeam(u("OPERATOR", ["OPS"]))).toBe(true);
+    expect(isOpsTeam(u("ADMIN", ["IT", "OPS"]))).toBe(true);
+    expect(isOpsTeam(u("SALES", ["SALES", "OPS"]))).toBe(false);
+    expect(isOpsTeam(u("OPERATOR"))).toBe(false);
+    expect(isOpsTeam(u("MANAGER"))).toBe(false);
   });
 });

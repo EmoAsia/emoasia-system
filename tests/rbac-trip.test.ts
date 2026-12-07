@@ -27,7 +27,7 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
   });
   it("điều hành đổi được code sau khi gửi (trước đây bị chặn ở form sửa booking)", () => {
     expect(canChangeCode(op, sent)).toBe(true);
-    expect(canChangeCode(user({ id: "t", role: "MARKETING", teams: ["OPS"] }), sent)).toBe(true);
+    expect(canChangeCode(user({ id: "t", role: "MARKETING", teams: ["OPS"] }), sent)).toBe(false); // team không cấp quyền
     expect(canEditBookingSales(op, sent)).toBe(false);
   });
   it("danh sách khách: sales chính / hỗ trợ, Sales Manager, quản lý, điều hành", () => {

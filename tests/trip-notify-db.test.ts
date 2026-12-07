@@ -55,6 +55,7 @@ describe("người nhận (đọc qua kết nối đang dùng, chạy được t
   it("chưa phân công điều hành → cả team Ops đang hoạt động", async () => {
     const o2 = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o2@x', 'O2', 'OPERATOR', ARRAY['OPS']) RETURNING id"))[0].id;
     await q("INSERT INTO app.app_user (email, name, role, teams, active) VALUES ('o3@x', 'O3', 'OPERATOR', ARRAY['OPS'], false)");
+    await q("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o4@x', 'O4', 'SALES', ARRAY['OPS'])"); // team Ops nhưng vai trò không điều hành
     expect(await opsRecipients(q, { ...b, opsOwnerId: undefined })).toEqual([o2]);
     expect(await opsRecipients(q, b)).toEqual([ops]);
   });

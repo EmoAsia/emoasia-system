@@ -35,7 +35,7 @@ export function UserDialog({ u }: { u?: User }) {
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Team (chọn nhiều)" info="Team Ops: được gán điều hành phụ trách khi gửi điều hành, có quyền sửa phiếu điều tour">
+          <Field label="Team (chọn nhiều)" info="Team chỉ để phân nhóm, không cấp quyền (quyền theo Vai trò). Team Ops: có trong danh sách chọn điều hành phụ trách nếu vai trò có quyền điều hành (Điều hành, Ops Manager, Quản lý, Quản trị)">
             <div className="flex flex-wrap gap-x-4 gap-y-2 pt-2 text-sm">
               {TEAMS.map((t) => (
                 <Label key={t} className="font-normal">

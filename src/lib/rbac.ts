@@ -52,15 +52,20 @@ const MATRIX: Record<Role, Permission[]> = {
 /** Quản lý và Ops Manager (tạm thời cùng quyền) */
 export const isManagerRole = (role: Role) => role === "MANAGER" || role === "OPS_MANAGER";
 
+/** Quyền chỉ theo Vai trò (role). Team (`user.teams`) chỉ để phân nhóm (danh sách chọn người, người nhận tin), không cấp quyền. */
 export function can(user: User | null | undefined, p: Permission): boolean {
   if (!user || !user.active) return false;
-  if (MATRIX[user.role].includes(p)) return true;
-  // Team Ops: được điều hành (xem + sửa phiếu điều tour) dù vai trò chính là gì
-  return (p === "ops.view" || p === "ops.edit") && isOpsTeam(user);
+  return MATRIX[user.role].includes(p);
 }
 
-/** Thuộc team Ops (được gán làm điều hành phụ trách) */
-export const isOpsTeam = (user: Pick<User, "teams" | "active">) => user.active && (user.teams ?? []).includes("OPS");
+/** Các vai trò có quyền p (dùng cho truy vấn SQL lọc người nhận) */
+export const rolesWith = (p: Permission): Role[] => (Object.keys(MATRIX) as Role[]).filter((r) => MATRIX[r].includes(p));
+
+/**
+ * Người được gán làm điều hành phụ trách: thuộc team Ops (phân nhóm) VÀ vai trò có quyền điều hành (`ops.edit`).
+ * Team không cấp quyền: người team Ops mà vai trò không điều hành được thì không có trong danh sách.
+ */
+export const isOpsTeam = (user: User) => user.active && (user.teams ?? []).includes("OPS") && can(user, "ops.edit");
 
 export function canViewRequests(user: User): boolean {
   return can(user, "request.view_all") || user.role === "SALES";

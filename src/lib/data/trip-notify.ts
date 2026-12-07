@@ -1,6 +1,7 @@
 import { todayISO } from "@/lib/domain/dates";
 import type { Booking, User } from "@/lib/domain/types";
 import { insertRow } from "./rows";
+import { rolesWith } from "@/lib/rbac";
 
 type Query = Parameters<typeof insertRow>[0];
 type Kind = "BOOKING_CHANGED" | "SUPPLIER_REPLY" | "OPS_ASSIGNED";
@@ -39,7 +40,8 @@ export async function sendNotice(q: Query, b: Booking, actorId: string | undefin
  */
 export async function opsRecipients(q: Query, b: Booking): Promise<string[]> {
   if (b.opsOwnerId) return [b.opsOwnerId];
-  const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams)`);
+  // Team Ops chỉ là phân nhóm; vẫn lọc theo vai trò có quyền điều hành (quyền chỉ theo role)
+  const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams) AND role = ANY($1)`, [rolesWith("ops.edit")]);
   return rows.map((r) => r.id);
 }
 
