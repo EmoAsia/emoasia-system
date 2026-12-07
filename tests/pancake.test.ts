@@ -122,8 +122,7 @@ describe("quyền xem / trả lời chat", () => {
     for (const role of ["OPS_MANAGER", "OPERATOR", "ACCOUNTANT", "MARKETING"] as Role[]) expect(canReplyChat(u(role), r, b)).toBe(false);
   });
   it("xem: ai xem được chuyến đi (điều hành chỉ xem), trừ Marketing", () => {
-    expect(canViewChat(u("OPERATOR"), r, b)).toBe(false); // không phụ trách
-    expect(canViewChat(u("OPERATOR", "op"), r, { ...(b as object), opsOwnerId: "op" } as never)).toBe(true);
+    expect(canViewChat(u("OPERATOR"), r, b)).toBe(true);
     expect(canViewChat(u("MARKETING"), r, b)).toBe(false);
   });
 });

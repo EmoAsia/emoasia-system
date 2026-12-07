@@ -16,7 +16,7 @@ import { serviceAmount } from "@/lib/domain/finance";
 import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import type { Booking, User } from "@/lib/domain/types";
 import type { DB } from "@/lib/data/seed";
-import { can, canEditOps, canManageFinance, canPrepareSettlement, canSeeBooking } from "@/lib/rbac";
+import { can, canManageFinance, canOperateBooking, canPrepareSettlement, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -74,7 +74,7 @@ const financeUsers = (d: DB) => d.users.filter((u) => (u.teams ?? []).includes("
 export async function addAdjustment(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, d, b, error } = await ctx(bookingId);
   if (error || !b) return { error };
-  if (!(canPrepareSettlement(user) || canManageFinance(user))) return { error: "Bạn không có quyền" };
+  if (!(canPrepareSettlement(user, b) || canManageFinance(user))) return { error: "Bạn không có quyền" };
   const p = z.object({ kind: z.enum(ADJUSTMENT_KINDS), amount, date, reason: z.string().trim().min(2, "Nhập lý do") }).safeParse(Object.fromEntries(form));
   if (!p.success) return { fieldErrors: fe(p.error) };
   const lock = financeLockError(d, b, p.data.date);
@@ -88,7 +88,7 @@ export async function addAdjustment(bookingId: string, _: FormState, form: FormD
 export async function deleteAdjustment(bookingId: string, id: string): Promise<FormState> {
   const { user, d, b, error } = await ctx(bookingId);
   if (error || !b) return { error };
-  if (!(canPrepareSettlement(user) || canManageFinance(user))) return { error: "Bạn không có quyền" };
+  if (!(canPrepareSettlement(user, b) || canManageFinance(user))) return { error: "Bạn không có quyền" };
   const a = d.adjustments.find((x) => x.id === id && x.bookingId === b.id);
   if (!a) return { error: "Không tìm thấy" };
   const lock = financeLockError(d, b, a.date);
@@ -115,7 +115,7 @@ const GuideSchema = z.object({
 export async function addGuideEntry(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, d, b, error } = await ctx(bookingId);
   if (error || !b) return { error };
-  if (!canPrepareSettlement(user)) return { error: "Bạn không có quyền" };
+  if (!canPrepareSettlement(user, b)) return { error: "Bạn không có quyền" };
   const p = GuideSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
@@ -151,7 +151,7 @@ export async function addGuideEntry(bookingId: string, _: FormState, form: FormD
 export async function deleteGuideEntry(bookingId: string, id: string): Promise<FormState> {
   const { user, d, b, error } = await ctx(bookingId);
   if (error || !b) return { error };
-  if (!canPrepareSettlement(user)) return { error: "Bạn không có quyền" };
+  if (!canPrepareSettlement(user, b)) return { error: "Bạn không có quyền" };
   const e = d.guideLedger.find((x) => x.id === id && x.bookingId === b.id);
   if (!e) return { error: "Không tìm thấy" };
   const lock = financeLockError(d, b, e.date);
@@ -171,7 +171,7 @@ export async function deleteGuideEntry(bookingId: string, id: string): Promise<F
 export async function submitSettlement(bookingId: string, note?: string): Promise<FormState> {
   const { user, d, b, error } = await ctx(bookingId);
   if (error || !b) return { error };
-  if (!canPrepareSettlement(user)) return { error: "Bạn không có quyền" };
+  if (!canPrepareSettlement(user, b)) return { error: "Bạn không có quyền" };
   if (b.settlementStatus === "APPROVED") return { error: "Booking đã quyết toán" };
   if (b.settlementStatus === "SUBMITTED") return { error: "Đã gửi, đang chờ duyệt" };
   const { services, f } = figuresFor(d, b);
@@ -191,7 +191,7 @@ export async function returnSettlement(bookingId: string, reason: string): Promi
   if (error || !b) return { error };
   const r = reason.trim();
   // Kế toán trả lại, hoặc người gửi tự rút lại
-  const self = b.settlementSubmittedById === user.id && canPrepareSettlement(user);
+  const self = b.settlementSubmittedById === user.id && canPrepareSettlement(user, b);
   if (!(canManageFinance(user) || self)) return { error: "Bạn không có quyền" };
   if (b.settlementStatus !== "SUBMITTED") return { error: "Quyết toán không ở trạng thái chờ duyệt" };
   if (!r && !self) return { error: "Nhập lý do trả lại" };
@@ -396,7 +396,7 @@ const BuyerSchema = z.object({
 export async function saveInvoiceInfo(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b, error } = await ctx(bookingId);
   if (error || !b) return { error };
-  if (!(canManageFinance(user) || canEditOps(user) || b.salesId === user.id)) return { error: "Bạn không có quyền" };
+  if (!(canManageFinance(user) || canOperateBooking(user, b) || b.salesId === user.id)) return { error: "Bạn không có quyền" };
   const p = BuyerSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
@@ -448,10 +448,10 @@ export async function deleteSalesInvoice(bookingId: string, id: string): Promise
 export async function saveSupplierInvoice(serviceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, d, error } = await ctx();
   if (error) return { error };
-  if (!(canManageFinance(user) || canEditOps(user))) return { error: "Bạn không có quyền" };
   const sv = d.services.find((s) => s.id === serviceId);
   const svb = sv && d.bookings.find((x) => x.id === sv.bookingId);
-  if (!sv || (!canManageFinance(user) && !(svb && canSeeBooking(user, svb)))) return { error: "Không tìm thấy dịch vụ" };
+  if (!sv || !svb) return { error: "Không tìm thấy dịch vụ" };
+  if (!(canManageFinance(user) || canOperateBooking(user, svb))) return { error: "Bạn không có quyền" };
   const num = z.string().optional().transform((v) => (v && v.trim() !== "" ? Number(v.replace(/[.,\s]/g, "")) : null)).refine((v) => v === null || (Number.isFinite(v) && v >= 0), "Nhập số");
   const p = z
     .object({ invoiceNo: opt, invoiceReceivedAt: z.string().optional().transform((v) => v || null).refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ"), invoiceAmount: num, invoiceVatAmount: num })

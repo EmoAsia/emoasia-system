@@ -40,8 +40,8 @@ export async function sendNotice(q: Query, b: Booking, actorId: string | undefin
  */
 export async function opsRecipients(q: Query, b: Booking): Promise<string[]> {
   if (b.opsOwnerId) return [b.opsOwnerId];
-  // Team Ops chỉ là phân nhóm; quyền theo role: cần điều hành được (ops.edit) và xem được booking chưa ai phụ trách (booking.view_all)
-  const roles = rolesWith("ops.edit").filter((r) => rolesWith("booking.view_all").includes(r));
+  // Team Ops chỉ là phân nhóm; chưa ai phụ trách thì báo người phân công được (role có ops.edit_all)
+  const roles = rolesWith("ops.edit_all");
   const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams) AND role = ANY($1)`, [roles]);
   return rows.map((r) => r.id);
 }

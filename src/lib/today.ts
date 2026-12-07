@@ -179,7 +179,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   //    Booking đã phân công → chỉ người phụ trách thấy (quản lý thấy tất cả)
   if (isOps && can(user, "ops.edit")) {
     for (const b of live) {
-      if (b.opsStatus === "IN_PROGRESS" && !b.opsOwnerId) {
+      if (b.opsStatus === "IN_PROGRESS" && !b.opsOwnerId && can(user, "ops.edit_all")) {
         tasks.push({
           key: `own-${b.id}`, kind: "ops_unassigned", urgency: days(b.startDate) <= 14 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
           title: label(b.customerName, b.code), detail: `Chưa có điều hành phụ trách · khởi hành ${fmtDay(b.startDate)}`,

@@ -14,6 +14,8 @@ import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export interface PayItem {
+  /** Ops: chỉ trả được khoản của booking mình phụ trách */
+  canPay?: boolean;
   serviceId: string;
   bookingId: string;
   code: string;
@@ -86,7 +88,7 @@ function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; 
               const on = i.serviceId in sel;
               return (
                 <tr key={i.serviceId} className="border-b last:border-0">
-                  <td className="px-4"><input type="checkbox" aria-label={`Chọn ${i.description}`} checked={on} disabled={!canPay} onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[i.serviceId] = i.due; else delete n[i.serviceId]; return n; })} /></td>
+                  <td className="px-4"><input type="checkbox" aria-label={`Chọn ${i.description}`} checked={on} disabled={!canPay || i.canPay === false} onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[i.serviceId] = i.due; else delete n[i.serviceId]; return n; })} /></td>
                   <td className="py-1.5">
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>

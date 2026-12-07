@@ -38,14 +38,14 @@ export default async function SettlementPage({ params }: { params: Promise<{ id:
   const d = await db();
   if (!settlementEnabled(d.settings)) notFound();
   const b = await getBooking(id);
-  if (!b || !canSeeBooking(user, b) || !canSeeProfit(user, b) && !canPrepareSettlement(user)) notFound();
+  if (!b || !canSeeBooking(user, b) || !canSeeProfit(user, b) && !canPrepareSettlement(user, b)) notFound();
   const today = todayISO();
   const users = await usersMap();
   const { services, payments, adjustments, ledger, budget, f, checks } = settlementData(d, b, today);
   const status = b.settlementStatus ?? "OPEN";
   const locked = status === "APPROVED";
   const editable = !locked && status !== "SUBMITTED";
-  const prep = canPrepareSettlement(user);
+  const prep = canPrepareSettlement(user, b);
   const fin = canManageFinance(user);
   const showProfit = canSeeProfit(user, b);
   const blocker = canSubmitSettlement(checks) ? undefined : checks.filter((c) => !c.ok && c.blocking).map((c) => c.label).join("; ");

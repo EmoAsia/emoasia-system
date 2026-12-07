@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Booking, User } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canWriteOpsLog,
+  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canOperateBooking, canPrepareSettlement, canSeeBooking, canWriteOpsLog,
 } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
@@ -46,10 +46,15 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
     expect(canWriteOpsLog(op, sent)).toBe(true);
     expect(canWriteOpsLog(other, sent)).toBe(false);
   });
-  it("Ops chỉ thấy / điều hành booking mình phụ trách", () => {
-    expect(canSeeBooking(op, sent)).toBe(true);
-    expect(canSeeBooking(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" }))).toBe(false);
-    expect(canSeeBooking(op, bk({ opsStatus: "IN_PROGRESS" }))).toBe(false);
+  it("Ops xem mọi booking, chỉ điều hành booking mình phụ trách; Ops Manager điều hành mọi booking", () => {
+    const other = bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" });
+    expect(canSeeBooking(op, other)).toBe(true);
+    expect(canOperateBooking(op, sent)).toBe(true);
+    expect(canOperateBooking(op, other)).toBe(false);
+    expect(canOperateBooking(op, bk({ opsStatus: "IN_PROGRESS" }))).toBe(false);
+    expect(canPrepareSettlement(op, other)).toBe(false);
+    expect(canOperateBooking(user({ id: "om", role: "OPS_MANAGER" }), other)).toBe(true);
+    expect(canEditTravellers(op, other)).toBe(false);
     expect(canChangeCode(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" }))).toBe(false);
     expect(canWriteOpsLog(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2", salesId: "s" }))).toBe(false);
   });

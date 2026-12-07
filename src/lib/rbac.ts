@@ -13,6 +13,8 @@ export type Permission =
   | "finance.view_all"
   | "ops.view"
   | "ops.edit"
+  /** Điều hành mọi booking (không cần là điều hành phụ trách) + phân công booking chưa ai phụ trách */
+  | "ops.edit_all"
   | "commission.view_all"
   | "dashboard.company"
   | "dashboard.sales_team"
@@ -24,26 +26,26 @@ export type Permission =
 const MATRIX: Record<Role, Permission[]> = {
   ADMIN: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
+    "finance.view_all", "ops.view", "ops.edit", "ops.edit_all", "commission.view_all", "dashboard.company", "dashboard.sales_team",
     "settings.manage", "catalog.manage", "finance.manage",
   ],
   MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
+    "finance.view_all", "ops.view", "ops.edit", "ops.edit_all", "commission.view_all", "dashboard.company", "dashboard.sales_team",
     "settings.manage", "finance.manage", "catalog.manage",
   ],
   /**
    * Ops Manager: ngang cấp Sales Manager, nhánh điều hành, quản lý role Ops (12/2026).
    * Xem + điều hành mọi booking, phân công điều hành phụ trách; xem mọi request (không sửa); xem lợi nhuận / tài chính booking.
    */
-  OPS_MANAGER: ["request.view_all", "booking.view_all", "booking.view", "finance.view_all", "ops.view", "ops.edit"],
+  OPS_MANAGER: ["request.view_all", "booking.view_all", "booking.view", "finance.view_all", "ops.view", "ops.edit", "ops.edit_all"],
   SALES_MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team",
   ],
   SALES: ["request.create", "booking.view", "ops.view"],
-  /** Ops: chỉ booking mình phụ trách (booking.opsOwnerId) — không xem toàn bộ booking / request */
-  OPERATOR: ["booking.view", "ops.view", "ops.edit"],
+  /** Ops: xem mọi booking, chỉ điều hành (sửa) booking mình phụ trách (booking.opsOwnerId); không xem request */
+  OPERATOR: ["booking.view_all", "booking.view", "ops.view", "ops.edit"],
   MARKETING: ["request.view_all", "request.create", "request.assign"],
   /** Kế toán: xem toàn bộ booking & tài chính, ghi thu/chi, duyệt quyết toán; không sửa phần bán / điều hành */
   ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
@@ -101,9 +103,9 @@ export function canSeeBooking(user: User, b: Booking): boolean {
   return can(user, "booking.view") && (b.salesId === user.id || b.supportSalesId === user.id || b.opsOwnerId === user.id);
 }
 
-/** Điều hành 1 booking cụ thể: có quyền điều hành VÀ xem được booking đó (Ops: booking mình phụ trách) */
+/** Điều hành (sửa) 1 booking cụ thể: Ops chỉ booking mình phụ trách; Ops Manager / Quản lý / Quản trị mọi booking */
 export function canOperateBooking(user: User, b: Booking): boolean {
-  return canEditOps(user) && canSeeBooking(user, b);
+  return canEditOps(user) && canSeeBooking(user, b) && (can(user, "ops.edit_all") || b.opsOwnerId === user.id);
 }
 
 /**
@@ -167,8 +169,8 @@ export function canManageFinance(user: User): boolean {
 }
 
 /** Điều hành lập quyết toán (sổ guide, chi phí thực tế) và gửi duyệt */
-export function canPrepareSettlement(user: User): boolean {
-  return can(user, "ops.edit") || can(user, "finance.manage");
+export function canPrepareSettlement(user: User, b: Booking): boolean {
+  return canOperateBooking(user, b) || can(user, "finance.manage");
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */

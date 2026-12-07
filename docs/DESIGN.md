@@ -75,7 +75,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 |---|---|---|---|---|---|
 | Tạo request & chia sales | ✅ | ✅ | ✅ (của mình) | – | ✅ |
 | Xem request | Tất cả | Tất cả | Của mình | – | Tất cả (không xem tiền) |
-| Tạo / sửa booking | ✅ | Tất cả | Của mình; khoá giá & code sau khi gửi điều hành (ngày, số khách… vẫn sửa, điều hành được báo — D20) | Xem **booking mình phụ trách** (12/2026; không xem request, không thấy booking khác — lịch guide / tài xế chỉ hiện "bận"); đổi code | – |
+| Tạo / sửa booking | ✅ | Tất cả | Của mình; khoá giá & code sau khi gửi điều hành (ngày, số khách… vẫn sửa, điều hành được báo — D20) | Xem mọi booking, **chỉ sửa booking mình phụ trách** (12/2026; không xem request); đổi code booking mình phụ trách | – |
 | Phiếu điều tour (chi phí NCC) | ✅ | Xem | Xem; danh sách đoàn, chuyến bay / visa, Operation notes, đánh dấu xác nhận cuối | ✅ toàn quyền với booking mình phụ trách (trừ xác nhận cuối) | – |
 | Xem LN / hoa hồng | Tất cả | Cả team sales | Của mình | – | – |
 | Báo giá & chương trình *(sau MVP)* | ✅ | Tất cả; **duyệt** báo giá dưới mức LN tối thiểu | Của mình | Xem báo giá đã chốt | – |

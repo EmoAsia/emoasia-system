@@ -5,7 +5,7 @@ import { db } from "@/lib/data/repo";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/ops-docs";
 import { moneyShort } from "@/lib/format";
-import { can, canEditOps, canManageFinance, canSeeBooking } from "@/lib/rbac";
+import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
@@ -27,6 +27,7 @@ export default async function PayablesPage() {
     return {
       key: g.key, name: g.name, phone: sup?.phone, bank: sup?.bankInfo, terms: sup?.paymentTerms, total: g.total,
       items: g.items.map((i) => ({
+        canPay: canManageFinance(user) || canOperateBooking(user, i.booking),
         serviceId: i.service.id, bookingId: i.booking.id, code: i.booking.code, customer: i.booking.customerName, description: i.service.description,
         date: i.service.date, dueDate: i.dueDate, amount: i.amount, paid: i.paid, due: i.due, invoiceNo: i.service.invoiceNo, invoiceReceivedAt: i.service.invoiceReceivedAt, status: i.service.status,
       })),

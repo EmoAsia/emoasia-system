@@ -9,7 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
-import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { periodLockError } from "@/lib/data/finance-guard";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { settlementEnabled } from "@/lib/features";
@@ -83,7 +83,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
     const sv = d.services.find((x) => x.id === it.serviceId);
     if (!sv) return { error: "Có dịch vụ không tồn tại" };
     const svb = d.bookings.find((x) => x.id === sv.bookingId);
-    if (!canManageFinance(user) && !(svb && canSeeBooking(user, svb))) return { error: "Có dịch vụ thuộc booking bạn không phụ trách" };
+    if (!canManageFinance(user) && !(svb && canOperateBooking(user, svb))) return { error: "Có dịch vụ thuộc booking bạn không phụ trách" };
     const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
