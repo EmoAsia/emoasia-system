@@ -9,7 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { todayISO } from "@/lib/domain/dates";
-import { canManageChatLeads } from "@/lib/rbac";
+import { canManageChatLeads, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string };
@@ -63,7 +63,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { note, ...v } = parsed.data;
   const sales = await getUser(v.salesId);
-  if (!sales || !sales.active) return { fieldErrors: { salesId: "Sales không hợp lệ" } };
+  if (!sales || !isSalesTeam(sales)) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
   const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
   const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
   const s = await sql();

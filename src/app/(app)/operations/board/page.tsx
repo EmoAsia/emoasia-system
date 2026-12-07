@@ -9,7 +9,7 @@ import { boardForDay } from "@/lib/domain/board";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { RESOURCE_KIND_LABEL } from "@/lib/domain/resources";
-import { can } from "@/lib/rbac";
+import { can, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +28,7 @@ export default async function OpsBoardPage({ searchParams }: { searchParams: Pro
   const mine = sp.mine === "1";
   const d = await db();
   const users = new Map(d.users.map((u) => [u.id, u.name]));
-  const bookings = d.bookings.filter((b) => b.opsStatus !== "NOT_SENT" && (!mine || b.opsOwnerId === user.id));
+  const bookings = d.bookings.filter((b) => b.opsStatus !== "NOT_SENT" && canSeeBooking(user, b) && (!mine || b.opsOwnerId === user.id));
   const days = [base, addDays(base, 1)];
   const q = (p: Record<string, string | undefined>) => `?${new URLSearchParams(Object.entries({ d: sp.d, mine: sp.mine, ...p }).filter(([, v]) => v) as [string, string][])}`;
   return (

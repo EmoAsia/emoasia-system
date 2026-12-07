@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { AlertTriangle, ArrowRight } from "lucide-react";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
   const user = await requireUser();
+  if (user.role === "USER") notFound();
   const today = todayISO();
   const current = today.slice(0, 7);
   const month = (await searchParams).m ?? current;
@@ -31,8 +33,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <PageBody>
         {user.role === "SALES" ? (
           <SalesDashboard user={user} month={month} today={today} />
-        ) : user.role === "OPERATOR" ? (
-          <OpsDashboard today={today} />
+        ) : user.role === "OPERATOR" || user.role === "OPS_MANAGER" ? (
+          <OpsDashboard user={user} today={today} />
         ) : user.role === "MARKETING" ? (
           <MarketingDashboard month={month} />
         ) : (
@@ -168,7 +170,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const receivable = active.reduce((t, v) => t + Math.max(0, v.finance.receivable), 0);
   const flagged = active.filter((v) => v.finance.marginFlag);
   const notCompleted = ending.filter((v) => v.booking.opsStatus !== "COMPLETED");
-  const salesUsers = d.users.filter((u) => u.role === "SALES");
+  const salesUsers = d.users.filter((u) => (u.teams ?? []).includes("SALES"));
 
   return (
     <>
@@ -253,8 +255,8 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   );
 }
 
-async function OpsDashboard({ today }: { today: string }) {
-  const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED");
+async function OpsDashboard({ user, today }: { user: User; today: string }) {
+  const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED" && canSeeBooking(user, v.booking));
   const inProgress = views.filter((v) => v.booking.opsStatus === "IN_PROGRESS");
   const pending = views.reduce((t, v) => t + v.finance.pendingServices, 0);
   const running = views.filter((v) => v.booking.startDate <= today && v.booking.endDate >= today);

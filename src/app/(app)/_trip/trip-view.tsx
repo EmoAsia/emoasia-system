@@ -32,6 +32,7 @@ import { money, pct } from "@/lib/format";
 import {
   can, canChangeCode, canLinkChat, canViewChat, canEditBookingPrice, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isOpsTeam,
+  isSalesTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -115,12 +116,12 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
   });
   const templates = d.messageTemplates.filter((t) => t.active);
-  const canMessage = user.role !== "OPERATOR" && user.role !== "MARKETING";
+  const canMessage = user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING"; // điều hành không liên hệ khách
   const people = d.users.map((u) => ({ id: u.id, name: u.name }));
   const mentionables = d.users
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b))
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
-  const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
+  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const owner = users.get(r.salesId ?? "");
   const ownerTag = owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined;
 

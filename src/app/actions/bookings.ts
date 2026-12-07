@@ -17,7 +17,7 @@ import {
 } from "@/lib/domain/types";
 import {
   canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
-  canWriteOpsLog, isOpsTeam,
+  canOperateBooking, canWriteOpsLog, isOpsTeam, isSalesTeam,
 } from "@/lib/rbac";
 import { notifyAllBooked, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { allServicesBooked, describeGuestInfoChanges } from "@/lib/domain/ops";
@@ -92,6 +92,10 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (v.code !== b.code) {
     if (!canChangeCode(user, b)) return { fieldErrors: { code: "Code đã khoá sau khi gửi điều hành" } };
     if ((await db()).bookings.some((x) => x.id !== b.id && x.code === v.code && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
+  }
+  if (v.supportSalesId && v.supportSalesId !== b.salesId && v.supportSalesId !== b.supportSalesId) {
+    const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
+    if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
   const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
   await updateRow(await q(), "booking", b.id, patch);
@@ -258,7 +262,7 @@ const ServiceSchema = z.object({
 
 function opsGuard(user: User, b?: Booking): string | null {
   if (!b) return "Không tìm thấy booking";
-  if (!canEditOps(user)) return "Chỉ điều hành được sửa phiếu điều tour";
+  if (!canOperateBooking(user, b)) return "Chỉ điều hành phụ trách được sửa phiếu điều tour";
   if (b.opsStatus === "NOT_SENT") return "Sales chưa gửi booking cho điều hành";
   if (b.opsStatus === "COMPLETED") return "Booking đã Điều xong — bấm \"Mở lại\" để sửa";
   return null;
@@ -340,7 +344,7 @@ export async function deleteService(bookingId: string, serviceId: string) {
 
 export async function paySupplier(bookingId: string, serviceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !(canEditOps(user) || canManageFinance(user))) return { error: "Bạn không có quyền" };
+  if (!b || !(canOperateBooking(user, b) || canManageFinance(user))) return { error: "Bạn không có quyền" };
   if (!(await db()).services.some((s) => s.id === serviceId && s.bookingId === bookingId)) return { error: "Không tìm thấy dịch vụ" };
   const parsed = z
     .object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt, method: opt, accountId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined) })
@@ -445,7 +449,7 @@ const OpsInfoSchema = z.object({
 
 export async function updateOpsInfo(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   const parsed = OpsInfoSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   await updateRow(await q(), "booking", b.id, nullify(parsed.data, ["bkkStatus", "cutOffDate", "vatNote"]));
@@ -470,7 +474,7 @@ export async function addOpsLog(bookingId: string, _: FormState, form: FormData)
 /** Điều hành xác nhận "Điều xong" (D11). Chốt snapshot hoa hồng nếu tour đã kết thúc. */
 export async function completeOps(bookingId: string): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   const d = await db();
   const check = canCompleteOps(d.services.filter((s) => s.bookingId === b.id));
   if (!check.ok) return { error: check.reason };
@@ -499,7 +503,7 @@ export async function completeOps(bookingId: string): Promise<FormState> {
 /** Mở lại để sửa chi phí → hoa hồng quay về Tạm tính, ghi log, báo quản lý */
 export async function reopenOps(bookingId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   const reason = String(form.get("reason") ?? "").trim();
   if (!reason) return { fieldErrors: { reason: "Nhập lý do mở lại" } };
   const lock = financeLockError(await db(), b);

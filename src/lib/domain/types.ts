@@ -7,7 +7,7 @@
 export type ISODate = string;
 export type ID = string;
 
-export const ROLES = ["ADMIN", "MANAGER", "OPS_MANAGER", "SALES_MANAGER", "SALES", "OPERATOR", "MARKETING", "ACCOUNTANT"] as const;
+export const ROLES = ["ADMIN", "MANAGER", "SALES_MANAGER", "OPS_MANAGER", "SALES", "OPERATOR", "MARKETING", "ACCOUNTANT", "USER"] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Team (nhiều team / người). Team OPS: được gán làm điều hành phụ trách và có quyền điều hành. */

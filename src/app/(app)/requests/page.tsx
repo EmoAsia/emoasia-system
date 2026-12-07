@@ -7,7 +7,7 @@ import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { sellingPrice } from "@/lib/domain/finance";
-import { can, canLinkTrips, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import { can, canLinkTrips, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -66,7 +66,7 @@ export default async function RequestsPage() {
     };
     });
 
-  const salesOptions = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ value: u.id, label: u.name }));
+  const salesOptions = d.users.filter(isSalesTeam).map((u) => ({ value: u.id, label: u.name }));
   const todayCount = rows.filter((r) => r.receivedAt === today).length;
 
   return (
@@ -82,7 +82,7 @@ export default async function RequestsPage() {
             <NewRequestDialog
               hasChat={await hasChatChannels()}
               canAssign={can(user, "request.assign")}
-              sales={d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
+              sales={d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
               sources={d.settings.requestSources}
               today={today}

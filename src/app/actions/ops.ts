@@ -12,14 +12,14 @@ import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, groupBySupplier, 
 import { notifyAllBooked, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
-import { canEditOps, canMarkFinalConfirmation, isOpsTeam } from "@/lib/rbac";
+import { canMarkFinalConfirmation, canOperateBooking, isOpsTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
 
 function guard(user: User, b?: Booking): string | null {
   if (!b) return "Không tìm thấy booking";
-  if (!canEditOps(user)) return "Chỉ điều hành được làm việc này";
+  if (!canOperateBooking(user, b)) return "Chỉ điều hành phụ trách được làm việc này";
   if (b.status === "CANCELLED") return "Booking đã huỷ";
   if (b.opsStatus === "NOT_SENT") return "Sales chưa gửi booking cho điều hành";
   if (b.opsStatus === "COMPLETED") return "Booking đã Điều xong — bấm \"Mở lại\" để sửa";
@@ -67,7 +67,7 @@ export async function setOpsOwner(bookingId: string, ownerId: string | null) {
   const user = await requireUser();
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
-  if (!canEditOps(user)) return { error: "Bạn không có quyền" };
+  if (!canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   const d = await db();
   const owner = ownerId ? d.users.find((u) => u.id === ownerId) : undefined;
   if (ownerId && (!owner || !isOpsTeam(owner))) return { error: "Người này không thuộc team Ops" };

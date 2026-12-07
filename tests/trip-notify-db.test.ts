@@ -52,9 +52,11 @@ describe("gom thông báo danh sách khách", () => {
 });
 
 describe("người nhận (đọc qua kết nối đang dùng, chạy được trong transaction)", () => {
-  it("chưa phân công điều hành → cả team Ops đang hoạt động", async () => {
-    const o2 = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o2@x', 'O2', 'OPERATOR', ARRAY['OPS']) RETURNING id"))[0].id;
+  it("chưa phân công điều hành → team Ops có vai trò xem mọi booking (Ops chỉ thấy booking mình phụ trách)", async () => {
+    const o2 = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o2@x', 'O2', 'ADMIN', ARRAY['OPS']) RETURNING id"))[0].id;
     await q("INSERT INTO app.app_user (email, name, role, teams, active) VALUES ('o3@x', 'O3', 'OPERATOR', ARRAY['OPS'], false)");
+    await q("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o4@x', 'O4', 'SALES', ARRAY['OPS'])"); // team Ops nhưng vai trò không điều hành
+    await q("INSERT INTO app.app_user (email, name, role, teams) VALUES ('o5@x', 'O5', 'OPERATOR', ARRAY['OPS'])"); // Ops không xem được booking chưa phân công
     expect(await opsRecipients(q, { ...b, opsOwnerId: undefined })).toEqual([o2]);
     expect(await opsRecipients(q, b)).toEqual([ops]);
   });

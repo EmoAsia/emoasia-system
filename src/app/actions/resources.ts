@@ -8,7 +8,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { RESOURCE_KINDS, conflictsFor, needsReconfirm, shiftDates } from "@/lib/domain/resources";
-import { canEditOps } from "@/lib/rbac";
+import { canEditOps, canOperateBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -54,7 +54,7 @@ export async function assignResource(bookingId: string, _: ActionState, form: Fo
   const user = await requireUser();
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
-  if (!canEditOps(user)) return { error: "Chỉ điều hành được phân công" };
+  if (!canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách được phân công" };
   const p = AssignSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const d = await db();
@@ -74,7 +74,8 @@ export async function assignResource(bookingId: string, _: ActionState, form: Fo
 
 export async function removeAssignment(bookingId: string, id: string) {
   const user = await requireUser();
-  if (!canEditOps(user)) return { error: "Chỉ điều hành được phân công" };
+  const bk = await getBooking(bookingId);
+  if (!bk || !canOperateBooking(user, bk)) return { error: "Chỉ điều hành phụ trách được phân công" };
   const d = await db();
   const a = d.assignments.find((x) => x.id === id && x.bookingId === bookingId);
   if (!a) return { error: "Không tìm thấy" };
@@ -93,7 +94,7 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
   const user = await requireUser();
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
-  if (!canEditOps(user)) return { error: "Chỉ điều hành / quản lý được dời ngày tour" };
+  if (!canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách / quản lý được dời ngày tour" };
   if (b.opsStatus === "COMPLETED") return { error: "Booking đã Điều xong — mở lại trước khi dời ngày" };
   const p = z.object({ newStart: date }).safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
