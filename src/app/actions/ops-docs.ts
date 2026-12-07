@@ -9,7 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
-import { canEditOps, canEditTravellers, canManageFinance } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { periodLockError } from "@/lib/data/finance-guard";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { settlementEnabled } from "@/lib/features";
@@ -45,7 +45,8 @@ export async function saveRooms(bookingId: string, rooms: Record<string, string>
 /** Ghi nhận hoá đơn NCC của 1 dịch vụ (hoặc bỏ) */
 export async function setInvoice(bookingId: string, serviceId: string, invoiceNo: string, receivedAt: string | null) {
   const user = await requireUser();
-  if (!canEditOps(user)) return { error: "Chỉ điều hành được ghi hoá đơn" };
+  const b = await getBooking(bookingId);
+  if (!b || !canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách được ghi hoá đơn" };
   const sv = (await db()).services.find((x) => x.id === serviceId && x.bookingId === bookingId);
   if (!sv) return { error: "Không tìm thấy dịch vụ" };
   if (receivedAt && !date.test(receivedAt)) return { error: "Ngày không hợp lệ" };
@@ -81,6 +82,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   for (const it of p.data.items) {
     const sv = d.services.find((x) => x.id === it.serviceId);
     if (!sv) return { error: "Có dịch vụ không tồn tại" };
+    const svb = d.bookings.find((x) => x.id === sv.bookingId);
+    if (!canManageFinance(user) && !(svb && canSeeBooking(user, svb))) return { error: "Có dịch vụ thuộc booking bạn không phụ trách" };
     const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
@@ -104,7 +107,7 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
   const user = await requireUser();
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
-  if (!canEditOps(user) && !(kind === "voucher" && user.role === "SALES" && b.salesId === user.id)) return { error: "Bạn không có quyền" };
+  if (!canOperateBooking(user, b) && !(kind === "voucher" && user.role === "SALES" && b.salesId === user.id)) return { error: "Bạn không có quyền" };
   const existing = kind === "voucher" ? b.voucherToken : b.guideToken;
   if (existing) return { ok: true, token: existing };
   const token = newShareToken((n) => randomBytes(n));
@@ -117,7 +120,7 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
 export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {
   const user = await requireUser();
   const b = await getBooking(bookingId);
-  if (!b || !canEditOps(user)) return { error: "Bạn không có quyền" };
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
   await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: null } : { guideToken: null });
   touch();
   return { ok: true };

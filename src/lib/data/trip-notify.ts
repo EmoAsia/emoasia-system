@@ -35,13 +35,14 @@ export async function sendNotice(q: Query, b: Booking, actorId: string | undefin
 }
 
 /**
- * Người điều hành nhận tin của booking: người phụ trách, chưa phân công thì cả team Ops.
+ * Người điều hành nhận tin của booking: người phụ trách, chưa phân công thì team Ops có vai trò xem mọi booking (Ops Manager, Quản lý, Admin).
  * Truy vấn qua `q` (không dùng db()): hàm hay được gọi trong transaction, mở kết nối khác sẽ treo trên PGlite.
  */
 export async function opsRecipients(q: Query, b: Booking): Promise<string[]> {
   if (b.opsOwnerId) return [b.opsOwnerId];
-  // Team Ops chỉ là phân nhóm; vẫn lọc theo vai trò có quyền điều hành (quyền chỉ theo role)
-  const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams) AND role = ANY($1)`, [rolesWith("ops.edit")]);
+  // Team Ops chỉ là phân nhóm; quyền theo role: cần điều hành được (ops.edit) và xem được booking chưa ai phụ trách (booking.view_all)
+  const roles = rolesWith("ops.edit").filter((r) => rolesWith("booking.view_all").includes(r));
+  const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams) AND role = ANY($1)`, [roles]);
   return rows.map((r) => r.id);
 }
 

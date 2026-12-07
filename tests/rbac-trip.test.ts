@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Booking, User } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canWriteOpsLog,
+  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canWriteOpsLog,
 } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
@@ -14,7 +14,7 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
   const op = user({ id: "op", role: "OPERATOR" });
   const mgr = user({ id: "m", role: "MANAGER" });
   const sm = user({ id: "sm", role: "SALES_MANAGER" });
-  const sent = bk({ opsStatus: "IN_PROGRESS" });
+  const sent = bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op" });
 
   it("sales sửa booking của mình kể cả sau khi gửi; giá + code khoá sau khi gửi", () => {
     expect(canEditBookingSales(sales, sent)).toBe(true);
@@ -35,7 +35,8 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
     expect(canEditTravellers(other, bk({ supportSalesId: "o" }))).toBe(true);
     expect(canEditTravellers(other, bk({}))).toBe(false);
     expect(canEditTravellers(sm, bk({}))).toBe(true);
-    expect(canEditTravellers(op, bk({}))).toBe(true);
+    expect(canEditTravellers(op, bk({ opsOwnerId: "op" }))).toBe(true);
+    expect(canEditTravellers(op, bk({ opsOwnerId: "op2" }))).toBe(false);
   });
   it("xác nhận cuối là việc của sales (điều hành không liên hệ khách); Operation notes cả hai bên", () => {
     expect(canMarkFinalConfirmation(sales, sent)).toBe(true);
@@ -44,5 +45,12 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
     expect(canWriteOpsLog(sales, sent)).toBe(true);
     expect(canWriteOpsLog(op, sent)).toBe(true);
     expect(canWriteOpsLog(other, sent)).toBe(false);
+  });
+  it("Ops chỉ thấy / điều hành booking mình phụ trách", () => {
+    expect(canSeeBooking(op, sent)).toBe(true);
+    expect(canSeeBooking(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" }))).toBe(false);
+    expect(canSeeBooking(op, bk({ opsStatus: "IN_PROGRESS" }))).toBe(false);
+    expect(canChangeCode(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" }))).toBe(false);
+    expect(canWriteOpsLog(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2", salesId: "s" }))).toBe(false);
   });
 });

@@ -449,7 +449,8 @@ export async function saveSupplierInvoice(serviceId: string, _: FormState, form:
   if (error) return { error };
   if (!(canManageFinance(user) || canEditOps(user))) return { error: "Bạn không có quyền" };
   const sv = d.services.find((s) => s.id === serviceId);
-  if (!sv) return { error: "Không tìm thấy dịch vụ" };
+  const svb = sv && d.bookings.find((x) => x.id === sv.bookingId);
+  if (!sv || (!canManageFinance(user) && !(svb && canSeeBooking(user, svb)))) return { error: "Không tìm thấy dịch vụ" };
   const num = z.string().optional().transform((v) => (v && v.trim() !== "" ? Number(v.replace(/[.,\s]/g, "")) : null)).refine((v) => v === null || (Number.isFinite(v) && v >= 0), "Nhập số");
   const p = z
     .object({ invoiceNo: opt, invoiceReceivedAt: z.string().optional().transform((v) => v || null).refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ"), invoiceAmount: num, invoiceVatAmount: num })

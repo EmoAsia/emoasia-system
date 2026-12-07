@@ -34,7 +34,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         {user.role === "SALES" ? (
           <SalesDashboard user={user} month={month} today={today} />
         ) : user.role === "OPERATOR" ? (
-          <OpsDashboard today={today} />
+          <OpsDashboard user={user} today={today} />
         ) : user.role === "MARKETING" ? (
           <MarketingDashboard month={month} />
         ) : (
@@ -255,8 +255,8 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   );
 }
 
-async function OpsDashboard({ today }: { today: string }) {
-  const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED");
+async function OpsDashboard({ user, today }: { user: User; today: string }) {
+  const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED" && canSeeBooking(user, v.booking));
   const inProgress = views.filter((v) => v.booking.opsStatus === "IN_PROGRESS");
   const pending = views.reduce((t, v) => t + v.finance.pendingServices, 0);
   const running = views.filter((v) => v.booking.startDate <= today && v.booking.endDate >= today);

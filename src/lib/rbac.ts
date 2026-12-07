@@ -43,7 +43,8 @@ const MATRIX: Record<Role, Permission[]> = {
     "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team",
   ],
   SALES: ["request.create", "booking.view", "ops.view"],
-  OPERATOR: ["booking.view_all", "booking.view", "ops.view", "ops.edit"],
+  /** Ops: chỉ booking mình phụ trách (booking.opsOwnerId) — không xem toàn bộ booking / request */
+  OPERATOR: ["booking.view", "ops.view", "ops.edit"],
   MARKETING: ["request.view_all", "request.create", "request.assign"],
   /** Kế toán: xem toàn bộ booking & tài chính, ghi thu/chi, duyệt quyết toán; không sửa phần bán / điều hành */
   ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
@@ -83,9 +84,15 @@ export function canEditRequest(user: User, r: Lead): boolean {
   return r.salesId === user.id;
 }
 
+/** Booking "của mình": sales chính / hỗ trợ hoặc điều hành phụ trách */
 export function canSeeBooking(user: User, b: Booking): boolean {
   if (can(user, "booking.view_all")) return true;
-  return can(user, "booking.view") && (b.salesId === user.id || b.supportSalesId === user.id);
+  return can(user, "booking.view") && (b.salesId === user.id || b.supportSalesId === user.id || b.opsOwnerId === user.id);
+}
+
+/** Điều hành 1 booking cụ thể: có quyền điều hành VÀ xem được booking đó (Ops: booking mình phụ trách) */
+export function canOperateBooking(user: User, b: Booking): boolean {
+  return canEditOps(user) && canSeeBooking(user, b);
 }
 
 /**
@@ -106,7 +113,7 @@ export function canEditBookingPrice(user: User, b: Booking): boolean {
 /** Đổi code sau khi đã gửi điều hành: chỉ Quản lý / Điều hành (mục 5.1). */
 export function canChangeCode(user: User, b: Booking): boolean {
   if (b.opsStatus === "NOT_SENT") return canEditBookingPrice(user, b);
-  return user.role === "ADMIN" || isManagerRole(user.role) || can(user, "ops.edit");
+  return user.role === "ADMIN" || isManagerRole(user.role) || canOperateBooking(user, b);
 }
 
 /** Xem lợi nhuận / hoa hồng của booking */
@@ -121,7 +128,7 @@ export function canEditOps(user: User): boolean {
 
 /** Danh sách khách, chuyến bay / visa / ăn uống: sales của booking (cả sales hỗ trợ), quản lý và điều hành */
 export function canEditTravellers(user: User, b: Booking): boolean {
-  return canEditOps(user) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
+  return canOperateBooking(user, b) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
 }
 
 /** Ghi yêu cầu dịch vụ cho điều hành (cần đặt gì): sales của booking, quản lý, điều hành */
@@ -136,7 +143,7 @@ export function canMarkFinalConfirmation(user: User, b: Booking): boolean {
 
 /** Ghi Nhật ký điều hành: điều hành + sales của booking (để chuyển yêu cầu của khách cho điều hành) */
 export function canWriteOpsLog(user: User, b: Booking): boolean {
-  return canEditOps(user) || canMarkFinalConfirmation(user, b);
+  return canOperateBooking(user, b) || canMarkFinalConfirmation(user, b);
 }
 
 export function canRecordPayment(user: User, b: Booking): boolean {
