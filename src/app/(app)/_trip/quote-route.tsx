@@ -11,7 +11,7 @@ import type { Lead } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { canEditQuotes, canManageTours, canViewQuotes } from "@/lib/rbac";
-import { dayTourData } from "@/lib/data/tours";
+import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl, quoteUrl } from "@/lib/trip-nav";
 import { requestTripBarProps, tripBarProps } from "@/lib/trip-bar-data";
@@ -106,7 +106,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
           canRevise={canEdit}
           margins={d.settings}
           tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r, "quotes")}
-          dayTours={editable ? await dayTourData() : undefined}
+          dayTours={editable ? await tourBlocksData() : undefined}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           acceptSlot={

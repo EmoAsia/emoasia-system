@@ -22,8 +22,10 @@ import { CreateTourButton } from "./create-tour-button";
 export const metadata = { title: "Tour mẫu" };
 export const dynamic = "force-dynamic";
 
-export default async function ToursPage({ searchParams }: { searchParams: Promise<{ mien?: string }> }) {
-  const sel = normRegions(((await searchParams).mien ?? "").split(","));
+export default async function ToursPage({ searchParams }: { searchParams: Promise<{ mien?: string; loai?: string }> }) {
+  const sp = await searchParams;
+  const sel = normRegions((sp.mien ?? "").split(","));
+  const loai = sp.loai === "multi" || sp.loai === "day" ? sp.loai : "";
   const user = await requireUser();
   const d = await db();
   if (!quotesEnabled(d.settings) || !canViewTours(user)) notFound();
@@ -93,12 +95,12 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
 
   // Lọc theo miền: tour có ít nhất 1 miền đang chọn
   const shown = sel.length ? t.tours.filter((x) => (x.regions ?? []).some((r) => sel.includes(r))) : t.tours;
-  const multi = shown.filter((x) => !isDayTour(x));
-  const single = shown.filter((x) => isDayTour(x));
+  // Một danh sách: tour nhiều ngày trước, rồi ½ / 1 ngày; lọc theo số ngày
+  const list = shown.filter((x) => (loai === "multi" ? !isDayTour(x) : loai === "day" ? isDayTour(x) : true));
   const present = REGIONS.filter((r) => t.tours.some((x) => x.regions?.includes(r)));
   const href = (r: Region) => {
     const next = sel.includes(r) ? sel.filter((x) => x !== r) : normRegions([...sel, r]);
-    return next.length ? `/tours?mien=${next.join(",")}` : "/tours";
+    return qs({ mien: next.join(","), loai });
   };
   return (
     <>
@@ -107,23 +109,23 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
         {present.length > 1 && (
           <nav aria-label="Lọc theo miền" className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm text-muted-foreground">Miền:</span>
-            <Link href="/tours" aria-current={sel.length === 0 ? "page" : undefined} className={chip(sel.length === 0)}>Tất cả</Link>
+            <Link href={qs({ loai })} aria-current={sel.length === 0 ? "page" : undefined} className={chip(sel.length === 0)}>Tất cả</Link>
             {present.map((r) => (
               <Link key={r} href={href(r)} aria-current={sel.includes(r) ? "page" : undefined} className={chip(sel.includes(r))}>{REGION_LABEL[r]}</Link>
             ))}
           </nav>
         )}
+        <nav aria-label="Lọc theo số ngày" className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sm text-muted-foreground">Số ngày:</span>
+          {([["", "Tất cả"], ["multi", "Nhiều ngày"], ["day", "½ / 1 ngày"]] as const).map(([k, label]) => (
+            <Link key={k || "all"} href={qs({ mien: sel.join(","), loai: k })} aria-current={loai === k ? "page" : undefined} className={chip(loai === k)}>{label}</Link>
+          ))}
+        </nav>
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Tour / chương trình nhiều ngày<InfoTip>Request chọn ở ô Ref package → báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Tạo nhanh: mở 1 báo giá đã soạn → “Lưu thành tour mẫu”.</InfoTip></CardTitle>
+            <CardTitle>Tour / chương trình mẫu ({list.length})<InfoTip>Tour nhiều ngày: request chọn ở ô Ref package → báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ. Mọi tour (kể cả ½ / 1 ngày) dùng được với nút “Chèn từ tour” ở từng ngày của báo giá / tour khác: chọn ngày cần lấy rồi chèn. Tạo nhanh: mở 1 báo giá đã soạn → “Lưu thành tour mẫu”.</InfoTip></CardTitle>
           </CardHeader>
-          <CardContent className="px-0">{table(multi, "Chưa có tour nhiều ngày.")}</CardContent>
-        </Card>
-        <Card className="gap-3">
-          <CardHeader>
-            <CardTitle>Tour ½ ngày / 1 ngày<InfoTip>Dùng làm khối “Chèn tour ngày” vào 1 ngày của báo giá (lịch trình + dịch vụ của ngày đó).</InfoTip></CardTitle>
-          </CardHeader>
-          <CardContent className="px-0">{table(single, "Chưa có tour ½ ngày / 1 ngày.")}</CardContent>
+          <CardContent className="px-0">{table(list, "Chưa có tour mẫu.")}</CardContent>
         </Card>
       </PageBody>
     </>
@@ -132,3 +134,12 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
 
 const chip = (on: boolean) =>
   cn("inline-flex h-7 items-center rounded-full border px-2.5 text-xs transition-colors", on ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted");
+
+/** Link /tours giữ bộ lọc */
+const qs = (p: { mien?: string; loai?: string }) => {
+  const u = new URLSearchParams();
+  if (p.mien) u.set("mien", p.mien);
+  if (p.loai) u.set("loai", p.loai);
+  const q = u.toString().replace(/%2C/g, ",");
+  return q ? `/tours?${q}` : "/tours";
+};
