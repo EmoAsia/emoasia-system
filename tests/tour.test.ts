@@ -3,7 +3,7 @@ import type { Product } from "../src/lib/domain/catalog";
 import type { QuoteDay, QuoteLine } from "../src/lib/domain/quote";
 import { groupProducts } from "../src/lib/domain/quote-auto";
 import {
-  durationCode, durationLabel, insertDayTour, isDayTour, linesFromTour, quoteFromTour, singleSupplementCost, singleSupplementSell, tourDayCount, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine,
+  durationCode, durationLabel, insertDayTour, insertTourDaysAfter, isDayTour, linesFromTour, quoteFromTour, singleSupplementCost, singleSupplementSell, tourDayCount, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine,
 } from "../src/lib/domain/tour";
 
 const T = (p: Partial<TourLine>): TourLine => ({ sort: 0, category: "TICKET", name: "Vé", unit: "TICKET", unitCost: 0, ...p });
@@ -145,5 +145,37 @@ describe("điểm đến khi chép / chèn tour", () => {
     const b = insertDayTour<QuoteDay>({ dayNo: 2, cityId: "hn" }, { name: "X" }, [{ dayNo: 1, cityId: "nb", overnight: "Ninh Binh" }], [], 3, { pax: 2, rooms: 1 });
     expect(b.day).toMatchObject({ cityId: "hn" });
     expect(b.day.overnight).toBeUndefined();
+  });
+});
+
+describe("chèn ngày từ tour mẫu", () => {
+  const tourDays: TourDay[] = [
+    { dayNo: 1, title: "Hanoi Arrival", cityId: "hn" },
+    { dayNo: 2, title: "Ha Long Cruise", meals: "B/L/D", cityId: "hl", overnight: "Ha Long Bay" },
+    { dayNo: 3, title: "Back to Hanoi", cityId: "hn" },
+  ];
+  const tourLines: TourLine[] = [
+    T({ dayNo: 1, name: "Đón sân bay" }),
+    T({ dayNo: 2, name: "Tàu Hạ Long", category: "CRUISE", unit: "PAX" }),
+    T({ dayNo: 3, name: "Xe về HN" }),
+    T({ dayNo: null, name: "Nước", category: "WATER", unit: "DAY" }),
+  ];
+  it("chèn ngày 2–3 sau ngày 1: ngày / dịch vụ sau dồn xuống, dịch vụ chung của tour không chép", () => {
+    const days: QuoteDay[] = [{ dayNo: 1, title: "A" }, { dayNo: 2, title: "B" }];
+    const lines = [{ dayNo: 1, name: "x" }, { dayNo: 2, name: "y" }, { dayNo: null, name: "z" }];
+    const r = insertTourDaysAfter(days, lines, 1, tourDays, tourLines, [3, 2], { pax: 4, rooms: 2 });
+    expect(r.added).toBe(2);
+    expect(r.days.map((d) => [d.dayNo, d.title, d.cityId])).toEqual([[1, "A", undefined], [2, "Ha Long Cruise", "hl"], [3, "Back to Hanoi", "hn"], [4, "B", undefined]]);
+    expect(r.lines.map((l) => [(l as { name: string }).name, l.dayNo])).toEqual([["x", 1], ["y", 4], ["z", null], ["Tàu Hạ Long", 2], ["Xe về HN", 3]]);
+    expect((r.lines.find((l) => (l as { name: string }).name === "Tàu Hạ Long") as QuoteLine).quantity).toBe(4);
+  });
+  it("chèn lên đầu (after = 0)", () => {
+    const r = insertTourDaysAfter([{ dayNo: 1, title: "A" }], [], 0, tourDays, tourLines, [1], { pax: 2, rooms: 1 });
+    expect(r.days.map((d) => d.title)).toEqual(["Hanoi Arrival", "A"]);
+  });
+  it("gộp 1 ngày bất kỳ vào ngày đang có", () => {
+    const r = insertDayTour<QuoteDay>({ dayNo: 5, meals: "B" }, { name: "N" }, tourDays, tourLines, 6, { pax: 2, rooms: 1 }, 2);
+    expect(r.day).toMatchObject({ title: "Ha Long Cruise", meals: "B/L/D", cityId: "hl" });
+    expect(r.lines.map((l) => [l.name, l.dayNo])).toEqual([["Tàu Hạ Long", 5]]);
   });
 });

@@ -11,13 +11,14 @@ import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
-  durationLabel, insertDayTour, normRegions, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine, type TourProduct,
+  durationLabel, insertDayTour, insertTourDaysAfter, normRegions, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourDay, type TourLine, type TourProduct,
 } from "@/lib/domain/tour";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
@@ -337,18 +338,28 @@ export function QuoteEditor({
       lines: tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
     };
   };
-  /** Chèn tour ½ ngày / 1 ngày vào 1 ngày */
-  const insertTour = (dayNo: number, t: DayTourData) => {
-    const day = days.find((x) => x.dayNo === dayNo);
-    if (!day) return;
-    const r = insertDayTour(day, t.tour, t.days, t.lines, days.length, {
+  /** Chèn ngày từ tour mẫu: gộp 1 ngày vào ngày này, hoặc chèn các ngày đã chọn thành ngày mới sau ngày này */
+  const insertFromTour = (dayNo: number, t: DayTourData, pick: number[], mode: "merge" | "after") => {
+    const o = {
       pax, rooms: Math.max(1, h.rooms),
-      priceOf: (pid, _u, dn) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn) : undefined; },
+      priceOf: (pid: string, _u: Unit, dn: number | null) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn) : undefined; },
       groupOf,
-    });
-    edit<QuoteDay[]>((ds) => ds.map((x) => (x.dayNo === dayNo ? r.day : x)), setDays);
-    edit<Line[]>((ls) => [...ls, ...r.lines.map((l, i) => ({ ...l, key: newKey(), sort: ls.length + i }))], setLines);
-    toast.success(`Đã chèn “${t.tour.name}” vào ngày ${dayNo}${r.lines.length ? ` · ${r.lines.length} dịch vụ` : ""}`);
+    };
+    if (mode === "merge") {
+      const day = days.find((x) => x.dayNo === dayNo);
+      if (!day || !pick[0]) return;
+      const r = insertDayTour(day, t.tour, t.days, t.lines, days.length, o, pick[0]);
+      edit<QuoteDay[]>((ds) => ds.map((x) => (x.dayNo === dayNo ? r.day : x)), setDays);
+      edit<Line[]>((ls) => [...ls, ...r.lines.map((l, i) => ({ ...l, key: newKey(), sort: ls.length + i }))], setLines);
+      toast.success(`Đã gộp ngày ${pick[0]} của “${t.tour.name}” vào ngày ${dayNo}${r.lines.length ? ` · ${r.lines.length} dịch vụ` : ""}`);
+      return;
+    }
+    if (days.length + pick.length > MAX_QUOTE_DAYS) return void toast.error(`Tối đa ${MAX_QUOTE_DAYS} ngày`);
+    const r = insertTourDaysAfter(days, lines, dayNo, t.days, t.lines, pick, o);
+    setDays(r.days as QuoteDay[]);
+    setLines(r.lines.map((l, i) => ("key" in l ? (l as Line) : { ...(l as QuoteLine), key: newKey(), sort: lines.length + i })));
+    setDirty(true);
+    toast.success(`Đã chèn ${r.added} ngày của “${t.tour.name}” sau ngày ${dayNo}`);
   };
 
   const save = useCallback(
@@ -735,7 +746,7 @@ export function QuoteEditor({
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
                         <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} city={d.cityId ? cityById.get(d.cityId) : undefined} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
-                        {dayTours && dayTours.length > 0 && <DayTourPicker tours={dayTours} onPick={(t) => insertTour(d.dayNo, t)} />}
+                        {dayTours && dayTours.length > 0 && <TourDaysDialog dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => addManual(d.dayNo)}><Plus /> Dòng tự nhập</Button>
                       </div>
                     )}
@@ -1923,42 +1934,108 @@ function TourHeaderCard({
   );
 }
 
-/** Chèn tour ½ ngày / 1 ngày vào 1 ngày của lịch trình */
-function DayTourPicker({ tours, onPick }: { tours: DayTourData[]; onPick: (t: DayTourData) => void }) {
+/** Chèn ngày từ tour mẫu: chọn tour → tick ngày → chèn thành ngày mới sau ngày này / gộp 1 ngày vào ngày này */
+function TourDaysDialog({ dayNo, tours, onInsert }: { dayNo: number; tours: DayTourData[]; onInsert: (t: DayTourData, pick: number[], mode: "merge" | "after") => void }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<DayTourData | null>(null);
+  const [pick, setPick] = useState<number[]>([]);
+  const [mode, setMode] = useState<"merge" | "after">("after");
+  const reset = () => { setQ(""); setSel(null); setPick([]); setMode("after"); };
+  const terms = fold(q).split(/\s+/).filter(Boolean);
+  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
+  const tourDays = sel ? Array.from({ length: tourDayCount(sel.tour.durationDays) }, (_, i) => sel.days.find((d) => d.dayNo === i + 1) ?? { dayNo: i + 1 }) : [];
+  const choose = (t: DayTourData) => {
+    setSel(t);
+    const n = tourDayCount(t.tour.durationDays);
+    setPick(n === 1 ? [1] : []);
+    setMode(n === 1 ? "merge" : "after");
+  };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" title="Chèn lịch trình + dịch vụ của tour ½ ngày / 1 ngày vào ngày này"><MapPinned /> Chèn tour ngày</Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[24rem] p-0" align="start">
-        <Command filter={(value, search) => (fold(search).split(/\s+/).filter(Boolean).every((t) => fold(value).includes(t)) ? 1 : 0)}>
-          <CommandInput placeholder="Tìm tour ngày (gõ không dấu được)" />
-          <CommandList className="max-h-80">
-            <CommandEmpty>Chưa có tour ½ ngày / 1 ngày. Tạo ở Tour mẫu.</CommandEmpty>
-            <CommandGroup>
-              {tours.map((t) => (
-                <CommandItem
-                  key={t.tour.id}
-                  value={`${t.tour.id} ${t.tour.name} ${t.tour.code ?? ""} ${(t.tour.regions ?? []).map((r) => REGION_LABEL[r]).join(" ")}`}
-                  onSelect={() => {
-                    onPick(t);
-                    setOpen(false);
-                  }}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate">{t.tour.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {durationLabel(t.tour.durationDays)}{t.tour.regions?.length ? ` · ${regionsLabel(t.tour.regions)}` : ""}{t.lines.length ? ` · ${t.lines.length} dịch vụ` : ""}
-                    </div>
-                  </div>
-                </CommandItem>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
+      <DialogTrigger asChild>
+        <Button variant="outline" size="sm"><MapPinned /> Chèn từ tour</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center">
+            {sel ? sel.tour.name : `Chèn từ tour mẫu vào ngày ${dayNo}`}
+            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
+          </DialogTitle>
+          <DialogDescription className="sr-only">Chọn tour mẫu và các ngày để chèn</DialogDescription>
+        </DialogHeader>
+        {!sel ? (
+          <div className="space-y-2">
+            <Input autoFocus aria-label="Tìm tour mẫu" placeholder="Tìm tour (tên, mã, miền — gõ không dấu được)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <ul className="max-h-80 divide-y overflow-y-auto rounded-md border text-sm">
+              {list.map((t) => (
+                <li key={t.tour.id}>
+                  <button type="button" onClick={() => choose(t)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted">
+                    <span className="min-w-0 flex-1 truncate">{t.tour.name}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{durationLabel(t.tour.durationDays)}{t.tour.regions?.length ? ` · ${regionsLabel(t.tour.regions)}` : ""}</span>
+                  </button>
+                </li>
               ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+              {list.length === 0 && <li className="px-3 py-2 text-muted-foreground">Không có tour khớp</li>}
+            </ul>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <ul className="divide-y rounded-md border text-sm">
+              {tourDays.map((d) => {
+                const n = sel.lines.filter((l) => l.dayNo === d.dayNo).length;
+                const on = pick.includes(d.dayNo);
+                return (
+                  <li key={d.dayNo}>
+                    <label className="flex cursor-pointer items-start gap-2 px-3 py-2 hover:bg-muted/50">
+                      <input
+                        type={mode === "merge" ? "radio" : "checkbox"}
+                        name="tour-day"
+                        className="mt-0.5 size-4"
+                        checked={on}
+                        onChange={() => setPick(mode === "merge" ? [d.dayNo] : on ? pick.filter((x) => x !== d.dayNo) : [...pick, d.dayNo])}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">Ngày {d.dayNo}</span> · {d.title || "—"}
+                        <span className="block text-xs text-muted-foreground">{[d.meals, d.overnight, n ? `${n} dịch vụ` : ""].filter(Boolean).join(" · ") || "—"}</span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Cách chèn">
+              {([["after", `Chèn thành ngày mới sau ngày ${dayNo}`], ["merge", `Gộp vào ngày ${dayNo}`]] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={mode === k}
+                  onClick={() => { setMode(k); if (k === "merge") setPick(pick.slice(0, 1)); }}
+                  className={cn("h-8 rounded-md border px-3 text-sm transition-colors", mode === k ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {sel && (
+          <DialogFooter>
+            <Button variant="ghost" onClick={reset}>← Chọn tour khác</Button>
+            <Button
+              disabled={pick.length === 0}
+              onClick={() => {
+                onInsert(sel, pick, mode);
+                setOpen(false);
+                reset();
+              }}
+            >
+              {mode === "merge" ? "Gộp vào ngày này" : `Chèn ${pick.length || ""} ngày`}
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

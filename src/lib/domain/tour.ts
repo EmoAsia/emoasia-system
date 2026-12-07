@@ -166,8 +166,10 @@ export function insertDayTour<D extends QuoteDay>(
   tourLines: TourLine[],
   quoteDays: number,
   o: Omit<BuildOpts, "atDay">,
+  /** Ngày của tour lấy ra (mặc định ngày 1) */
+  srcDayNo = 1,
 ): { day: D; lines: QuoteLine[] } {
-  const t = tourDays.find((x) => x.dayNo === 1);
+  const t = tourDays.find((x) => x.dayNo === srcDayNo);
   const desc = t?.descriptionEn?.trim();
   return {
     day: {
@@ -180,7 +182,47 @@ export function insertDayTour<D extends QuoteDay>(
       imageUrl: day.imageUrl || t?.imageUrl,
       descriptionEn: desc ? (day.descriptionEn?.trim() ? `${day.descriptionEn.trim()}\n\n${desc}` : desc) : day.descriptionEn,
     },
-    lines: linesFromTour(tourLines.filter((l) => !l.dayNo || l.dayNo === 1), quoteDays, { ...o, atDay: day.dayNo }),
+    lines: linesFromTour(pickLines(tourDays, tourLines, srcDayNo), quoteDays, { ...o, atDay: day.dayNo }),
+  };
+}
+
+/** Dịch vụ của 1 ngày tour; tour chỉ có 1 ngày thì kèm dịch vụ chung (không gắn ngày) của tour */
+function pickLines(tourDays: TourDay[], tourLines: TourLine[], dayNo: number) {
+  const single = Math.max(1, ...tourDays.map((d) => d.dayNo)) === 1;
+  return tourLines.filter((l) => l.dayNo === dayNo || (single && !l.dayNo));
+}
+
+/**
+ * Chèn các ngày đã chọn của 1 tour mẫu thành ngày mới ngay sau ngày `after` (0 = lên đầu):
+ * ngày / dịch vụ phía sau dồn xuống; chép tiêu đề, bữa, điểm đến, tuyến, mô tả, ảnh, dịch vụ (số lượng theo số khách, giá theo ngày mới).
+ * Không chép Bao gồm / Không bao gồm (thuộc cả chương trình).
+ */
+export function insertTourDaysAfter<D extends QuoteDay, L extends Pick<QuoteLine, "dayNo">>(
+  days: D[],
+  lines: L[],
+  after: number,
+  tourDays: TourDay[],
+  tourLines: TourLine[],
+  pick: number[],
+  o: Omit<BuildOpts, "atDay">,
+): { days: (D | QuoteDay)[]; lines: (L | QuoteLine)[]; added: number } {
+  const picked = [...new Set(pick)].sort((a, b) => a - b);
+  const k = picked.length;
+  const total = days.length + k;
+  const shiftedDays = days.map((d) => (d.dayNo > after ? { ...d, dayNo: d.dayNo + k } : d));
+  const shiftedLines = lines.map((l) => (l.dayNo && l.dayNo > after ? { ...l, dayNo: l.dayNo + k } : l));
+  const newDays: QuoteDay[] = picked.map((src, i) => {
+    const t = tourDays.find((x) => x.dayNo === src);
+    return {
+      dayNo: after + 1 + i, title: t?.title, meals: t?.meals, overnight: t?.overnight, cityId: t?.cityId, route: t?.route,
+      descriptionEn: t?.descriptionEn, imageUrl: t?.imageUrl,
+    };
+  });
+  const newLines = picked.flatMap((src, i) => linesFromTour(pickLines(tourDays, tourLines, src), total, { ...o, atDay: after + 1 + i }));
+  return {
+    days: [...shiftedDays, ...newDays].sort((a, b) => a.dayNo - b.dayNo),
+    lines: [...shiftedLines, ...newLines],
+    added: k,
   };
 }
 

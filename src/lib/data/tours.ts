@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { isDayTour, type TourBlock, type TourDay, type TourLine, type TourProduct } from "../domain/tour";
+import { type TourBlock, type TourDay, type TourLine, type TourProduct } from "../domain/tour";
 import { quotesOn } from "./features";
 import { fromRow } from "./rows";
 import { sql } from "./sql";
@@ -46,11 +46,10 @@ export async function tourOptions() {
   return (await toursData()).tours.map((t) => ({ id: t.id, name: t.name, code: t.code, durationDays: t.durationDays, active: t.active }));
 }
 
-/** Tour ½ ngày / 1 ngày đang dùng — để chèn vào 1 ngày của báo giá */
-export async function dayTourData() {
+/** Tour mẫu đang dùng (kèm ngày + dịch vụ) — để chèn ngày vào báo giá / tour khác */
+export async function tourBlocksData() {
   const d = await toursData();
   return d.tours
-    .filter((t) => t.active && isDayTour(t))
+    .filter((t) => t.active)
     .map((tour) => ({ tour, days: d.days.filter((x) => x.tourProductId === tour.id), lines: d.lines.filter((x) => x.tourProductId === tour.id) }));
 }
-
