@@ -47,6 +47,8 @@ const MATRIX: Record<Role, Permission[]> = {
   MARKETING: ["request.view_all", "request.create", "request.assign"],
   /** Kế toán: xem toàn bộ booking & tài chính, ghi thu/chi, duyệt quyết toán; không sửa phần bán / điều hành */
   ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
+  /** User: role mặc định khi tạo người dùng — chỉ Hôm nay, thông báo, nhân sự của mình; không xem request / booking / tài chính / danh mục */
+  USER: [],
 };
 
 /** Quản lý và Ops Manager (tạm thời cùng quyền) */
@@ -174,7 +176,7 @@ export function canManageTemplates(user: User): boolean {
 
 /** Danh mục & giá: Quản lý và Admin sửa sản phẩm / giá / NCC; Sales Manager chỉ xem; điều hành cùng sửa nhà cung cấp */
 export function canViewCatalog(user: User): boolean {
-  return user.active && user.role !== "MARKETING";
+  return user.active && user.role !== "MARKETING" && user.role !== "USER";
 }
 export function canManageCatalog(user: User): boolean {
   return can(user, "catalog.manage");

@@ -31,7 +31,7 @@ export function UserDialog({ u }: { u?: User }) {
           <Field label="Họ tên *" htmlFor="name" error={e.name}><Input id="name" name="name" defaultValue={u?.name} /></Field>
           <Field label="Email *" htmlFor="email" error={e.email}><Input id="email" name="email" type="email" defaultValue={u?.email} /></Field>
           <Field label="Vai trò" htmlFor="role">
-            <NativeSelect id="role" name="role" defaultValue={u?.role ?? "SALES"}>
+            <NativeSelect id="role" name="role" defaultValue={u?.role ?? "USER"}>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </NativeSelect>
           </Field>

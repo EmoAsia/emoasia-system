@@ -82,3 +82,13 @@ describe("team Ops", () => {
     expect(isOpsTeam(u("MANAGER"))).toBe(false);
   });
 });
+
+describe("role User", () => {
+  const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, teams: ["OPS", "SALES"], active: true, loginMethods: [] }) as unknown as User;
+  it("không có quyền nghiệp vụ nào, kể cả khi thuộc team", () => {
+    const perms = ["request.view_all", "request.create", "booking.view", "booking.view_all", "ops.view", "ops.edit", "finance.view_all", "finance.manage", "catalog.manage", "settings.manage"] as const;
+    for (const p of perms) expect(can(u("USER"), p)).toBe(false);
+    expect(canViewCatalog(u("USER"))).toBe(false);
+    expect(isOpsTeam(u("USER"))).toBe(false);
+  });
+});
