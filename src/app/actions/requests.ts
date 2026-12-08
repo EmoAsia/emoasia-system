@@ -16,7 +16,7 @@ import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { insertDefaultInvoice } from "@/lib/invoice-create";
 import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
-import { can, canEditRequest, canLinkTrips, canSeeRequest } from "@/lib/rbac";
+import { can, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -74,6 +74,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
   const sales = await getUser(salesId);
+  if (sales && sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
   const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
   const s = await sql();
   // Gắn khách hàng: trùng SĐT/email → dùng khách cũ, ngược lại tạo mới
@@ -126,6 +127,10 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
   const salesId = can(user, "request.assign") ? v.salesId : r.salesId;
+  if (salesId && salesId !== r.salesId && salesId !== user.id) {
+    const to = await getUser(salesId);
+    if (!to || !isSalesTeam(to)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+  }
   // Request chưa có code (tạo lúc chưa chia sales) → có sales thì tự sinh code
   const sales = !v.code && salesId ? await getUser(salesId) : undefined;
   const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
@@ -240,6 +245,10 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const parsed = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
+  if (v.supportSalesId && v.supportSalesId !== r.salesId) {
+    const sp = await getUser(v.supportSalesId);
+    if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
+  }
   if ((await db()).bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   const d = await db();
   const settings = d.settings;
@@ -341,6 +350,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
   const sales = await getUser(salesId);
   if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };
+  if (sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
   const match = findCustomer(d.customers, { phone: v.phone, email: v.email });
   const s = await sql();
   let newCustomerId: string | undefined;

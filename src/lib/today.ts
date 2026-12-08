@@ -7,7 +7,7 @@ import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./doma
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
-import { can, canSeeBooking, canSeeRequest, isManagerRole, isOpsTeam } from "./rbac";
+import { can, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
@@ -92,7 +92,7 @@ export interface TodayInput {
 /** Nhắc sales xin thông tin đoàn khi còn ≤ N ngày khởi hành */
 export const GUEST_INFO_DAYS = 30;
 const fmtDay = (d: ISODate) => d.split("-").reverse().slice(0, 2).join("/");
-const isManager = (u: User) => can(u, "request.view_all") && u.role !== "MARKETING";
+const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
@@ -100,7 +100,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
-  const isOps = user.role === "OPERATOR" || user.role === "ADMIN" || isManagerRole(user.role) || isOpsTeam(user);
+  const isOps = user.role === "OPERATOR" || user.role === "OPS_MANAGER" || user.role === "ADMIN" || isManagerRole(user.role);
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
@@ -179,13 +179,13 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   //    Booking đã phân công → chỉ người phụ trách thấy (quản lý thấy tất cả)
   if (isOps && can(user, "ops.edit")) {
     for (const b of live) {
-      if (b.opsStatus === "IN_PROGRESS" && !b.opsOwnerId) {
+      if (b.opsStatus === "IN_PROGRESS" && !b.opsOwnerId && can(user, "ops.edit_all")) {
         tasks.push({
           key: `own-${b.id}`, kind: "ops_unassigned", urgency: days(b.startDate) <= 14 ? 0 : 2, due: b.startDate, href: `/bookings/${b.id}/ops`,
           title: label(b.customerName, b.code), detail: `Chưa có điều hành phụ trách · khởi hành ${fmtDay(b.startDate)}`,
         });
       }
-      if (b.opsOwnerId && b.opsOwnerId !== user.id && (user.role === "OPERATOR" || (isOpsTeam(user) && !isManagerRole(user.role) && user.role !== "ADMIN"))) continue;
+      if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
       const svs = services.filter((x) => x.bookingId === b.id && x.status !== "CANCELLED");
       for (const sv of svs) {
         if (holdExpiring(sv, today, 2)) {
@@ -271,7 +271,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     if (can(user, "ops.edit")) {
       for (const b of all) {
         if ((b.settlementStatus ?? "OPEN") !== "OPEN" || b.settlementLegacy) continue;
-        if (b.opsOwnerId && b.opsOwnerId !== user.id && (user.role === "OPERATOR" || (isOpsTeam(user) && !isManagerRole(user.role) && user.role !== "ADMIN"))) continue;
+        if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
         const after = diffDays(b.endDate, today);
         if (b.status !== "CANCELLED" && after <= 3) continue;
         tasks.push({

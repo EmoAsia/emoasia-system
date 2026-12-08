@@ -1,6 +1,7 @@
 import { todayISO } from "@/lib/domain/dates";
 import type { Booking, User } from "@/lib/domain/types";
 import { insertRow } from "./rows";
+import { rolesWith } from "@/lib/rbac";
 
 type Query = Parameters<typeof insertRow>[0];
 type Kind = "BOOKING_CHANGED" | "SUPPLIER_REPLY" | "OPS_ASSIGNED";
@@ -34,12 +35,14 @@ export async function sendNotice(q: Query, b: Booking, actorId: string | undefin
 }
 
 /**
- * Người điều hành nhận tin của booking: người phụ trách, chưa phân công thì cả team Ops.
+ * Người điều hành nhận tin của booking: người phụ trách, chưa phân công thì team Ops có vai trò xem mọi booking (Ops Manager, Quản lý, Admin).
  * Truy vấn qua `q` (không dùng db()): hàm hay được gọi trong transaction, mở kết nối khác sẽ treo trên PGlite.
  */
 export async function opsRecipients(q: Query, b: Booking): Promise<string[]> {
   if (b.opsOwnerId) return [b.opsOwnerId];
-  const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams)`);
+  // Team Ops chỉ là phân nhóm; chưa ai phụ trách thì báo người phân công được (role có ops.edit_all)
+  const roles = rolesWith("ops.edit_all");
+  const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams) AND role = ANY($1)`, [roles]);
   return rows.map((r) => r.id);
 }
 

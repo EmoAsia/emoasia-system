@@ -58,21 +58,71 @@ describe("quyền danh mục", () => {
 
 describe("vai trò Ops Manager", () => {
   const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, active: true, loginMethods: [] }) as unknown as User;
-  it("tạm thời cùng quyền với Quản lý", () => {
-    const perms = ["request.view_all", "request.assign", "booking.edit_any", "finance.view_all", "finance.manage", "ops.edit", "settings.manage", "catalog.manage", "dashboard.company"] as const;
-    for (const p of perms) expect(can(u("OPS_MANAGER"), p)).toBe(can(u("MANAGER"), p));
-    expect(isManagerRole("OPS_MANAGER")).toBe(true);
+  it("ngang cấp Sales Manager, nhánh điều hành", () => {
+    for (const p of ["request.view_all", "booking.view_all", "finance.view_all", "ops.view", "ops.edit"] as const) expect(can(u("OPS_MANAGER"), p)).toBe(true);
+    for (const p of ["request.create", "request.assign", "booking.edit_any", "finance.manage", "settings.manage", "catalog.manage", "commission.view_all", "dashboard.company"] as const)
+      expect(can(u("OPS_MANAGER"), p)).toBe(false);
+    expect(isManagerRole("OPS_MANAGER")).toBe(false);
     expect(canEditSuppliers(u("OPS_MANAGER"))).toBe(true);
   });
 });
 
 describe("team Ops", () => {
   const u = (role: Role, teams: string[] = []) => ({ id: "u", email: "u@x", name: "U", role, teams, active: true, loginMethods: [] }) as unknown as User;
-  it("người thuộc team Ops được điều hành dù vai trò chính khác", () => {
-    expect(isOpsTeam(u("SALES", ["SALES", "OPS"]))).toBe(true);
-    expect(can(u("SALES", ["SALES", "OPS"]), "ops.edit")).toBe(true);
-    expect(can(u("SALES", ["SALES"]), "ops.edit")).toBe(false);
-    expect(isOpsTeam(u("MANAGER"))).toBe(false);
+  it("team không cấp quyền: quyền chỉ theo vai trò", () => {
+    expect(can(u("SALES", ["SALES", "OPS"]), "ops.edit")).toBe(false);
+    expect(can(u("MARKETING", ["OPS", "ACCOUNTING", "SALES"]), "ops.view")).toBe(false);
     expect(can(u("SALES", ["OPS"]), "finance.manage")).toBe(false);
+    expect(can(u("OPERATOR"), "ops.edit")).toBe(true);
+  });
+  it("điều hành phụ trách: team Ops VÀ vai trò có quyền điều hành", () => {
+    expect(isOpsTeam(u("OPERATOR", ["OPS"]))).toBe(true);
+    expect(isOpsTeam(u("ADMIN", ["IT", "OPS"]))).toBe(true);
+    expect(isOpsTeam(u("SALES", ["SALES", "OPS"]))).toBe(false);
+    expect(isOpsTeam(u("OPERATOR"))).toBe(false);
+    expect(isOpsTeam(u("MANAGER"))).toBe(false);
+  });
+});
+
+describe("role User", () => {
+  const u = (role: Role) => ({ id: "u", email: "u@x", name: "U", role, teams: ["OPS", "SALES"], active: true, loginMethods: [] }) as unknown as User;
+  it("không có quyền nghiệp vụ nào, kể cả khi thuộc team", () => {
+    const perms = ["request.view_all", "request.create", "booking.view", "booking.view_all", "ops.view", "ops.edit", "finance.view_all", "finance.manage", "catalog.manage", "settings.manage"] as const;
+    for (const p of perms) expect(can(u("USER"), p)).toBe(false);
+    expect(canViewCatalog(u("USER"))).toBe(false);
+    expect(isOpsTeam(u("USER"))).toBe(false);
+  });
+});
+
+describe("Ops Manager: xem request không sửa, điều hành mọi booking, duyệt nghỉ phòng Điều hành", async () => {
+  const { canEditRequest, canSeeRequest, canOperateBooking, canEditBookingSales, canSeeProfit, managesSales } = await import("@/lib/rbac");
+  const { canApproveLeave, canManageHR } = await import("@/lib/hr/access");
+  const om = { id: "om", email: "o@x", name: "OM", role: "OPS_MANAGER", teams: ["OPS"], active: true, loginMethods: [] } as unknown as User;
+  const r = { id: "r", salesId: "s1", status: "NEW" } as never;
+  const b = { id: "b", salesId: "s1", opsOwnerId: "op1", opsStatus: "IN_PROGRESS" } as never;
+  it("quyền", () => {
+    expect(canSeeRequest(om, r)).toBe(true);
+    expect(canEditRequest(om, r)).toBe(false);
+    expect(managesSales(om)).toBe(false);
+    expect(canOperateBooking(om, b)).toBe(true);
+    expect(canEditBookingSales(om, b)).toBe(false);
+    expect(canSeeProfit(om, b)).toBe(true);
+    expect(isOpsTeam(om)).toBe(true);
+    expect(canManageHR(om)).toBe(false);
+    expect(canApproveLeave(om, { department: "OPERATIONS", userId: "x" })).toBe(true);
+    expect(canApproveLeave(om, { department: "SALES", userId: "x" })).toBe(false);
+  });
+});
+
+describe("team dùng để chọn người, role để phân quyền", async () => {
+  const { isSalesTeam } = await import("@/lib/rbac");
+  const u = (role: Role, teams: string[], active = true) => ({ id: "u", email: "u@x", name: "U", role, teams, active, loginMethods: [] }) as unknown as User;
+  it("danh sách sales: team Sales VÀ vai trò làm được việc sales", () => {
+    expect(isSalesTeam(u("SALES", ["SALES"]))).toBe(true);
+    expect(isSalesTeam(u("SALES_MANAGER", ["SALES"]))).toBe(true);
+    expect(isSalesTeam(u("ADMIN", ["IT", "SALES"]))).toBe(true);
+    expect(isSalesTeam(u("SALES", []))).toBe(false); // vai trò Sales nhưng không thuộc team → không có trong danh sách
+    expect(isSalesTeam(u("MARKETING", ["SALES"]))).toBe(false); // thuộc team nhưng vai trò không làm sales
+    expect(isSalesTeam(u("SALES", ["SALES"], false))).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ import { db } from "@/lib/data/repo";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/ops-docs";
 import { moneyShort } from "@/lib/format";
-import { can, canEditOps, canManageFinance } from "@/lib/rbac";
+import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
@@ -19,12 +19,15 @@ export default async function PayablesPage() {
   if (!canEditOps(user) && !can(user, "finance.view_all")) notFound();
   const d = await db();
   const today = todayISO();
-  const raw = outstandingBySupplier(d.services, d.supplierPayments, d.bookings);
+  // Ops: chỉ khoản của booking mình phụ trách; kế toán / quản lý thấy hết
+  const visible = d.bookings.filter((b) => canSeeBooking(user, b));
+  const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible);
   const groups: PayGroup[] = raw.map((g) => {
     const sup = g.supplierId ? d.suppliers.find((x) => x.id === g.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
     return {
       key: g.key, name: g.name, phone: sup?.phone, bank: sup?.bankInfo, terms: sup?.paymentTerms, total: g.total,
       items: g.items.map((i) => ({
+        canPay: canManageFinance(user) || canOperateBooking(user, i.booking),
         serviceId: i.service.id, bookingId: i.booking.id, code: i.booking.code, customer: i.booking.customerName, description: i.service.description,
         date: i.service.date, dueDate: i.dueDate, amount: i.amount, paid: i.paid, due: i.due, invoiceNo: i.service.invoiceNo, invoiceReceivedAt: i.service.invoiceReceivedAt, status: i.service.status,
       })),
@@ -34,7 +37,7 @@ export default async function PayablesPage() {
   const sum = (xs: typeof all) => xs.reduce((t, x) => t + x.due, 0);
   const overdue = all.filter((x) => x.dueDate && x.dueDate < today);
   const week = all.filter((x) => x.dueDate && x.dueDate >= today && x.dueDate <= addDays(today, 7));
-  const noInvoice = d.services.filter((s) => s.status === "BOOKED" && !s.invoiceReceivedAt && d.bookings.find((b) => b.id === s.bookingId)?.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today).length;
+  const noInvoice = d.services.filter((s) => { const b = visible.find((x) => x.id === s.bookingId); return !!b && s.status === "BOOKED" && !s.invoiceReceivedAt && b.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today; }).length;
   return (
     <>
       <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</>} title="Trả nhà cung cấp" />

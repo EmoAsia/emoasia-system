@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Booking, User } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canWriteOpsLog,
+  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditTravellers, canMarkFinalConfirmation, canOperateBooking, canPrepareSettlement, canSeeBooking, canWriteOpsLog,
 } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
@@ -14,7 +14,7 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
   const op = user({ id: "op", role: "OPERATOR" });
   const mgr = user({ id: "m", role: "MANAGER" });
   const sm = user({ id: "sm", role: "SALES_MANAGER" });
-  const sent = bk({ opsStatus: "IN_PROGRESS" });
+  const sent = bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op" });
 
   it("sales sửa booking của mình kể cả sau khi gửi; giá + code khoá sau khi gửi", () => {
     expect(canEditBookingSales(sales, sent)).toBe(true);
@@ -27,7 +27,7 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
   });
   it("điều hành đổi được code sau khi gửi (trước đây bị chặn ở form sửa booking)", () => {
     expect(canChangeCode(op, sent)).toBe(true);
-    expect(canChangeCode(user({ id: "t", role: "MARKETING", teams: ["OPS"] }), sent)).toBe(true);
+    expect(canChangeCode(user({ id: "t", role: "MARKETING", teams: ["OPS"] }), sent)).toBe(false); // team không cấp quyền
     expect(canEditBookingSales(op, sent)).toBe(false);
   });
   it("danh sách khách: sales chính / hỗ trợ, Sales Manager, quản lý, điều hành", () => {
@@ -35,7 +35,8 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
     expect(canEditTravellers(other, bk({ supportSalesId: "o" }))).toBe(true);
     expect(canEditTravellers(other, bk({}))).toBe(false);
     expect(canEditTravellers(sm, bk({}))).toBe(true);
-    expect(canEditTravellers(op, bk({}))).toBe(true);
+    expect(canEditTravellers(op, bk({ opsOwnerId: "op" }))).toBe(true);
+    expect(canEditTravellers(op, bk({ opsOwnerId: "op2" }))).toBe(false);
   });
   it("xác nhận cuối là việc của sales (điều hành không liên hệ khách); Operation notes cả hai bên", () => {
     expect(canMarkFinalConfirmation(sales, sent)).toBe(true);
@@ -44,5 +45,17 @@ describe("phối hợp sales ↔ điều hành (D20)", () => {
     expect(canWriteOpsLog(sales, sent)).toBe(true);
     expect(canWriteOpsLog(op, sent)).toBe(true);
     expect(canWriteOpsLog(other, sent)).toBe(false);
+  });
+  it("Ops xem mọi booking, chỉ điều hành booking mình phụ trách; Ops Manager điều hành mọi booking", () => {
+    const other = bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" });
+    expect(canSeeBooking(op, other)).toBe(true);
+    expect(canOperateBooking(op, sent)).toBe(true);
+    expect(canOperateBooking(op, other)).toBe(false);
+    expect(canOperateBooking(op, bk({ opsStatus: "IN_PROGRESS" }))).toBe(false);
+    expect(canPrepareSettlement(op, other)).toBe(false);
+    expect(canOperateBooking(user({ id: "om", role: "OPS_MANAGER" }), other)).toBe(true);
+    expect(canEditTravellers(op, other)).toBe(false);
+    expect(canChangeCode(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2" }))).toBe(false);
+    expect(canWriteOpsLog(op, bk({ opsStatus: "IN_PROGRESS", opsOwnerId: "op2", salesId: "s" }))).toBe(false);
   });
 });

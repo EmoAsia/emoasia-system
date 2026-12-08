@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { diffDays, todayISO } from "@/lib/domain/dates";
-import { can, isOpsTeam } from "@/lib/rbac";
+import { can, canSeeBooking, isOpsTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { OpsTable, type OpsRow } from "./ops-table";
 
@@ -17,7 +17,7 @@ export default async function OperationsPage() {
   const tCount = new Map<string, number>();
   for (const t of d.travellers) tCount.set(t.bookingId, (tCount.get(t.bookingId) ?? 0) + 1);
   const rows: OpsRow[] = (await allBookingViews(today))
-    .filter((v) => v.booking.status !== "CANCELLED")
+    .filter((v) => v.booking.status !== "CANCELLED" && canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f }) => ({
       id: b.id,
       code: b.code,

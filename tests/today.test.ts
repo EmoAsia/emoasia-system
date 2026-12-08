@@ -110,7 +110,7 @@ describe("việc hôm nay", () => {
       bookings: [
         bk({ id: "b1", opsStatus: "IN_PROGRESS", startDate: "2026-12-03", endDate: "2026-12-08", opsOwnerId: "op" }),
         bk({ id: "b2", opsStatus: "IN_PROGRESS", startDate: "2026-11-20", endDate: "2026-11-25", opsOwnerId: "op" }),
-        // của điều hành khác → không hiện; chưa phân công → hiện việc phân công
+        // của điều hành khác / chưa phân công → Ops không thấy booking (quản lý phân công)
         bk({ id: "b3", opsStatus: "IN_PROGRESS", startDate: "2026-12-04", endDate: "2026-12-06", opsOwnerId: "other" }),
         bk({ id: "b4", opsStatus: "IN_PROGRESS", startDate: "2027-02-01", endDate: "2027-02-06" }),
       ],
@@ -119,7 +119,7 @@ describe("việc hôm nay", () => {
       services: [{ id: "h", bookingId: "b1", category: "HOTEL", description: "KS", supplierName: "KS A", status: "ON_HOLD", holdUntil: "2026-12-01", unitPrice: 0, quantity: 1 }],
     });
     // b1: còn 3 ngày → checklist thiếu; giữ chỗ hết hạn ngày mai
-    expect(tasks.map((t) => t.key).sort()).toEqual(["chk-b1", "close-b2", "hold-h", "nocod-b1", "own-b4", "pend-b1"]);
+    expect(tasks.map((t) => t.key).sort()).toEqual(["chk-b1", "close-b2", "hold-h", "nocod-b1", "pend-b1"]);
   });
   it("điều hành: nhắc cut-off và tour sắp đi chỉ có chi phí import", () => {
     const op = user({ id: "op", role: "OPERATOR" });

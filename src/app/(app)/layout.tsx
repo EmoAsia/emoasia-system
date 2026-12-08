@@ -8,7 +8,7 @@ import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { canManageChatLeads } from "@/lib/rbac";
+import { canManageChatLeads, managesSales } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, isAdmin } from "@/lib/rbac";
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
@@ -19,7 +19,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   const today = todayISO();
   const myDue = (await db()).requests.filter(
     (r) =>
-      (can(user, "request.view_all") ? user.role !== "MARKETING" : r.salesId === user.id) &&
+      (managesSales(user) || r.salesId === user.id) &&
       r.nextFollowUpAt &&
       r.nextFollowUpAt <= today &&
       !["WON", "LOST"].includes(r.status),
@@ -30,7 +30,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (canManageChatLeads(user) && (await hasChatChannels()))
     sales.items.push({ href: "/leads", label: "Lead từ Pancake", icon: "message", badge: await countNewChatLeads() });
-  if (user.role !== "MARKETING" && canViewRequests(user))
+  if (managesSales(user) || user.role === "SALES")
     sales.items.push({ href: "/follow-ups", label: "Follow-up hôm nay", icon: "phone", badge: myDue });
   // Người không làm bán hàng (điều hành, kế toán…): Bookings nằm trong nhóm Điều hành
   const bookingsInOps = !canViewRequests(user) && can(user, "ops.view");
@@ -98,7 +98,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
     items: [
       { href: "/", label: "Hôm nay", icon: "today" },
       { href: "/notifications", label: "Thông báo", icon: "bell", badge: await unreadCount(user.id) },
-      { href: "/overview", label: "Tổng quan", icon: "dashboard" },
+      ...(user.role === "USER" ? [] : [{ href: "/overview", label: "Tổng quan", icon: "dashboard" as const }]),
     ],
   };
   return [home, sales, ops, mgmt, acc, hr, admin].filter(

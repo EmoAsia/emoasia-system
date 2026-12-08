@@ -17,7 +17,7 @@ import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, pct } from "@/lib/format";
-import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam } from "@/lib/rbac";
+import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { handoffChecks } from "@/lib/data/handoff";
 import { InternalNotes } from "@/components/internal-notes";
 import { requireUser } from "@/lib/session";
@@ -40,7 +40,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const docs = d.documents.filter((x) => x.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);
   const editable = canEditBookingSales(user, b);
-  const salesList = d.users.filter((u) => u.role === "SALES" && u.active).map((u) => ({ id: u.id, name: u.name }));
+  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
   const settleOn = settlementEnabled(d.settings);

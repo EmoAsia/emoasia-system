@@ -21,7 +21,7 @@ import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canChangeCode, canEditOps, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
+import { canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
@@ -78,7 +78,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
   const program = d.documents.filter((x) => x.bookingId === b.id && x.kind === "PROGRAM").at(-1);
-  const ops = canEditOps(user);
+  const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);

@@ -9,7 +9,7 @@ import { REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, conflictsFor } from "@/lib/domain/resources";
-import { can, canEditOps } from "@/lib/rbac";
+import { can, canEditOps, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ResourceDialog } from "../resources-client";
@@ -24,7 +24,8 @@ export default async function ResourcesPage() {
   const d = await db();
   const today = todayISO();
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-  const code = new Map(d.bookings.map((b) => [b.id, b.code]));
+  // Booking không xem được (Ops: không phụ trách) chỉ hiện "bận", không lộ code / link
+  const code = new Map(d.bookings.filter((b) => canSeeBooking(user, b)).map((b) => [b.id, b.code]));
   const edit = canEditOps(user);
   return (
     <>
@@ -62,10 +63,13 @@ export default async function ResourcesPage() {
                             const clash = here.length > 1 || here.some((a) => conflictsFor(a, d.assignments).some((x) => x.bookingId !== a.bookingId && x.dateFrom <= day && day <= x.dateTo));
                             return (
                               <td key={day} className="px-0.5 py-1">
-                                {here.length > 0 && (
+                                {here.length > 0 && !code.has(here[0].bookingId) && (
+                                  <div title="Đang đi đoàn khác" className={cn("block h-7 truncate rounded px-0.5 text-center text-[10px] leading-7", clash ? "bg-rose-500 text-white" : "bg-muted text-muted-foreground")}>bận</div>
+                                )}
+                                {here.length > 0 && code.has(here[0].bookingId) && (
                                   <Link
                                     href={`/bookings/${here[0].bookingId}/ops`}
-                                    title={here.map((a) => code.get(a.bookingId)).join(" + ")}
+                                    title={here.map((a) => code.get(a.bookingId) ?? "đoàn khác").join(" + ")}
                                     className={cn("block h-7 truncate rounded px-0.5 text-center font-mono text-[10px] leading-7", clash ? "bg-rose-500 text-white" : "bg-primary/15 text-primary")}
                                   >
                                     {(code.get(here[0].bookingId) ?? "").slice(0, 6)}

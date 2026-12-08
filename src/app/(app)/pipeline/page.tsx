@@ -10,7 +10,7 @@ import { quoteBadge, type QuoteBadge } from "@/lib/domain/quote";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, TRIP_STAGES, tripStage, type TripStage } from "@/lib/domain/trip";
 import { moneyShort } from "@/lib/format";
-import { can, canSeeTrip, canViewQuotes, canViewRequests } from "@/lib/rbac";
+import { can, canSeeTrip, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
 import type { Lead } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -102,7 +102,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     });
   }
   for (const list of cols.values()) list.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-  const salesOpts = d.users.filter((u) => u.role === "SALES" || u.role === "SALES_MANAGER").filter((u) => u.active).map((u) => ({ id: u.id, name: u.name }));
+  const salesOpts = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
 
   return (
     <>

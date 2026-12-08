@@ -5,14 +5,15 @@ import type {
 } from "./types";
 
 export const ROLE_LABEL: Record<Role, string> = {
-  ADMIN: "Quản trị",
-  MANAGER: "Quản lý",
-  OPS_MANAGER: "Ops Manager",
+  ADMIN: "Admin",
+  MANAGER: "Manager",
   SALES_MANAGER: "Sales Manager",
+  OPS_MANAGER: "Ops Manager",
   SALES: "Sales",
-  OPERATOR: "Điều hành",
+  OPERATOR: "Ops",
   MARKETING: "Marketing",
-  ACCOUNTANT: "Kế toán",
+  ACCOUNTANT: "Accountant",
+  USER: "User",
 };
 
 export const TEAM_LABEL: Record<Team, string> = {

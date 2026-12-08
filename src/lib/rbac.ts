@@ -13,6 +13,8 @@ export type Permission =
   | "finance.view_all"
   | "ops.view"
   | "ops.edit"
+  /** Điều hành mọi booking (không cần là điều hành phụ trách) + phân công booking chưa ai phụ trách */
+  | "ops.edit_all"
   | "commission.view_all"
   | "dashboard.company"
   | "dashboard.sales_team"
@@ -24,43 +26,62 @@ export type Permission =
 const MATRIX: Record<Role, Permission[]> = {
   ADMIN: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
+    "finance.view_all", "ops.view", "ops.edit", "ops.edit_all", "commission.view_all", "dashboard.company", "dashboard.sales_team",
     "settings.manage", "catalog.manage", "finance.manage",
   ],
   MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
+    "finance.view_all", "ops.view", "ops.edit", "ops.edit_all", "commission.view_all", "dashboard.company", "dashboard.sales_team",
     "settings.manage", "finance.manage", "catalog.manage",
   ],
-  /** Ops Manager: tạm thời cùng quyền với Quản lý (12/2026) */
-  OPS_MANAGER: [
-    "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
-    "finance.view_all", "ops.view", "ops.edit", "commission.view_all", "dashboard.company", "dashboard.sales_team",
-    "settings.manage", "finance.manage", "catalog.manage",
-  ],
+  /**
+   * Ops Manager: ngang cấp Sales Manager, nhánh điều hành, quản lý role Ops (12/2026).
+   * Xem + điều hành mọi booking, phân công điều hành phụ trách; xem mọi request (không sửa); xem lợi nhuận / tài chính booking.
+   */
+  OPS_MANAGER: ["request.view_all", "booking.view_all", "booking.view", "finance.view_all", "ops.view", "ops.edit", "ops.edit_all"],
   SALES_MANAGER: [
     "request.view_all", "request.create", "request.assign", "booking.view_all", "booking.edit_any", "booking.view",
     "finance.view_all", "ops.view", "commission.view_all", "dashboard.sales_team",
   ],
   SALES: ["request.create", "booking.view", "ops.view"],
+  /** Ops: xem mọi booking, chỉ điều hành (sửa) booking mình phụ trách (booking.opsOwnerId); không xem request */
   OPERATOR: ["booking.view_all", "booking.view", "ops.view", "ops.edit"],
   MARKETING: ["request.view_all", "request.create", "request.assign"],
   /** Kế toán: xem toàn bộ booking & tài chính, ghi thu/chi, duyệt quyết toán; không sửa phần bán / điều hành */
   ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
+  /** User: role mặc định khi tạo người dùng — chỉ Hôm nay, thông báo, nhân sự của mình; không xem request / booking / tài chính / danh mục */
+  USER: [],
 };
 
-/** Quản lý và Ops Manager (tạm thời cùng quyền) */
-export const isManagerRole = (role: Role) => role === "MANAGER" || role === "OPS_MANAGER";
+/** Quản lý (cấp trên Sales Manager / Ops Manager) */
+export const isManagerRole = (role: Role) => role === "MANAGER";
 
+/** Quản lý bán hàng: chia request cho sales, theo dõi follow-up / thu tiền toàn đội (Sales Manager, Quản lý, Quản trị) */
+export const managesSales = (user: User) => can(user, "request.assign") && user.role !== "MARKETING";
+
+/** Quyền chỉ theo Vai trò (role). Team (`user.teams`) chỉ để phân nhóm (danh sách chọn người, người nhận tin), không cấp quyền. */
 export function can(user: User | null | undefined, p: Permission): boolean {
   if (!user || !user.active) return false;
-  if (MATRIX[user.role].includes(p)) return true;
-  // Team Ops: được điều hành (xem + sửa phiếu điều tour) dù vai trò chính là gì
-  return (p === "ops.view" || p === "ops.edit") && isOpsTeam(user);
+  return MATRIX[user.role].includes(p);
 }
 
-/** Thuộc team Ops (được gán làm điều hành phụ trách) */
-export const isOpsTeam = (user: Pick<User, "teams" | "active">) => user.active && (user.teams ?? []).includes("OPS");
+/** Các vai trò có quyền p (dùng cho truy vấn SQL lọc người nhận) */
+export const rolesWith = (p: Permission): Role[] => (Object.keys(MATRIX) as Role[]).filter((r) => MATRIX[r].includes(p));
+
+/** Vai trò làm được việc của sales (phụ trách request / booking) */
+export const canWorkAsSales = (user: User) => user.active && (user.role === "SALES" || user.role === "SALES_MANAGER" || user.role === "MANAGER" || user.role === "ADMIN");
+
+/**
+ * Người có trong danh sách chọn sales (sales phụ trách, sales hỗ trợ, lọc theo sales): thuộc team Sales (phân nhóm)
+ * VÀ vai trò làm được việc sales. Team không cấp quyền.
+ */
+export const isSalesTeam = (user: User) => (user.teams ?? []).includes("SALES") && canWorkAsSales(user);
+
+/**
+ * Người được gán làm điều hành phụ trách: thuộc team Ops (phân nhóm) VÀ vai trò có quyền điều hành (`ops.edit`).
+ * Team không cấp quyền: người team Ops mà vai trò không điều hành được thì không có trong danh sách.
+ */
+export const isOpsTeam = (user: User) => user.active && (user.teams ?? []).includes("OPS") && can(user, "ops.edit");
 
 export function canViewRequests(user: User): boolean {
   return can(user, "request.view_all") || user.role === "SALES";
@@ -76,9 +97,15 @@ export function canEditRequest(user: User, r: Lead): boolean {
   return r.salesId === user.id;
 }
 
+/** Booking "của mình": sales chính / hỗ trợ hoặc điều hành phụ trách */
 export function canSeeBooking(user: User, b: Booking): boolean {
   if (can(user, "booking.view_all")) return true;
-  return can(user, "booking.view") && (b.salesId === user.id || b.supportSalesId === user.id);
+  return can(user, "booking.view") && (b.salesId === user.id || b.supportSalesId === user.id || b.opsOwnerId === user.id);
+}
+
+/** Điều hành (sửa) 1 booking cụ thể: Ops chỉ booking mình phụ trách; Ops Manager / Quản lý / Quản trị mọi booking */
+export function canOperateBooking(user: User, b: Booking): boolean {
+  return canEditOps(user) && canSeeBooking(user, b) && (can(user, "ops.edit_all") || b.opsOwnerId === user.id);
 }
 
 /**
@@ -99,7 +126,7 @@ export function canEditBookingPrice(user: User, b: Booking): boolean {
 /** Đổi code sau khi đã gửi điều hành: chỉ Quản lý / Điều hành (mục 5.1). */
 export function canChangeCode(user: User, b: Booking): boolean {
   if (b.opsStatus === "NOT_SENT") return canEditBookingPrice(user, b);
-  return user.role === "ADMIN" || isManagerRole(user.role) || can(user, "ops.edit");
+  return user.role === "ADMIN" || isManagerRole(user.role) || canOperateBooking(user, b);
 }
 
 /** Xem lợi nhuận / hoa hồng của booking */
@@ -114,7 +141,7 @@ export function canEditOps(user: User): boolean {
 
 /** Danh sách khách, chuyến bay / visa / ăn uống: sales của booking (cả sales hỗ trợ), quản lý và điều hành */
 export function canEditTravellers(user: User, b: Booking): boolean {
-  return canEditOps(user) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
+  return canOperateBooking(user, b) || can(user, "booking.edit_any") || (user.role === "SALES" && (b.salesId === user.id || b.supportSalesId === user.id));
 }
 
 /** Ghi yêu cầu dịch vụ cho điều hành (cần đặt gì): sales của booking, quản lý, điều hành */
@@ -129,7 +156,7 @@ export function canMarkFinalConfirmation(user: User, b: Booking): boolean {
 
 /** Ghi Nhật ký điều hành: điều hành + sales của booking (để chuyển yêu cầu của khách cho điều hành) */
 export function canWriteOpsLog(user: User, b: Booking): boolean {
-  return canEditOps(user) || canMarkFinalConfirmation(user, b);
+  return canOperateBooking(user, b) || canMarkFinalConfirmation(user, b);
 }
 
 export function canRecordPayment(user: User, b: Booking): boolean {
@@ -142,8 +169,8 @@ export function canManageFinance(user: User): boolean {
 }
 
 /** Điều hành lập quyết toán (sổ guide, chi phí thực tế) và gửi duyệt */
-export function canPrepareSettlement(user: User): boolean {
-  return can(user, "ops.edit") || can(user, "finance.manage");
+export function canPrepareSettlement(user: User, b: Booking): boolean {
+  return canOperateBooking(user, b) || can(user, "finance.manage");
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */
@@ -169,13 +196,13 @@ export function canManageTemplates(user: User): boolean {
 
 /** Danh mục & giá: Quản lý và Admin sửa sản phẩm / giá / NCC; Sales Manager chỉ xem; điều hành cùng sửa nhà cung cấp */
 export function canViewCatalog(user: User): boolean {
-  return user.active && user.role !== "MARKETING";
+  return user.active && user.role !== "MARKETING" && user.role !== "USER";
 }
 export function canManageCatalog(user: User): boolean {
   return can(user, "catalog.manage");
 }
 export function canEditSuppliers(user: User): boolean {
-  return can(user, "catalog.manage") || (user.active && user.role === "OPERATOR");
+  return can(user, "catalog.manage") || (user.active && (user.role === "OPERATOR" || user.role === "OPS_MANAGER"));
 }
 /** Thư viện đoạn nội dung chương trình (dùng khi soạn báo giá): giữ cho Sales Manager cùng Quản lý / Admin */
 export function canManageContentBlocks(user: User): boolean {

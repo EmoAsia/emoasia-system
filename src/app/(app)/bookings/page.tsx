@@ -3,7 +3,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
-import { can, canSeeBooking, canSeeProfit } from "@/lib/rbac";
+import { can, canSeeBooking, canSeeProfit, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -53,7 +53,7 @@ export default async function BookingsPage() {
         commissionState: c.state,
       };
     });
-  const salesOptions = (await db()).users.filter((u) => u.role === "SALES").map((u) => ({ value: u.id, label: u.name }));
+  const salesOptions = (await db()).users.filter((u) => (u.teams ?? []).includes("SALES")).map((u) => ({ value: u.id, label: u.name }));
   const months = [...new Set(rows.map((r) => r.commissionMonth))].sort().reverse();
   const closedMonths = [...new Set(rows.map((r) => r.closedAt?.slice(0, 7)).filter(Boolean))].sort().reverse();
   const opsOwnerOptions = [
@@ -71,7 +71,7 @@ export default async function BookingsPage() {
           can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               sources={(await db()).settings.requestSources}
-              sales={(await db()).users.filter((u) => u.active && (u.role === "SALES" || u.role === "SALES_MANAGER")).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
+              sales={(await db()).users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={user.id}
               meTag={{ tag: user.codeTag, salesCode: user.salesCode }}
               canAssign={can(user, "request.assign")}
