@@ -13,7 +13,7 @@ import { UrlTabs } from "@/components/url-tabs";
 import { citiesData } from "@/lib/data/cities";
 import { auditFor, db } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
-import { PRODUCT_CATEGORY_LABEL, UNIT_LABEL, priceFor } from "@/lib/domain/catalog";
+import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, priceFor } from "@/lib/domain/catalog";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -24,11 +24,12 @@ import {
 } from "@/lib/domain/suppliers";
 import { money, moneyShort } from "@/lib/format";
 import {
-  canChangeSupplierCode, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers,
+  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { bookingUrl } from "@/lib/trip-nav";
+import { CostCell, LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
 import {
   BankActions, BankDialog, ContactDialog, ContactRow, ContractDialog, DeleteContractButton, StatusBadge, StatusMenu, SupplierDialog, type BankView,
 } from "../supplier-client";
@@ -70,15 +71,26 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const missing = status === "DRAFT" || status === "ACTIVE" ? missingInfo(s, contacts) : [];
 
-  // Dịch vụ & giá (danh mục)
-  const products = d.products.filter((p) => p.supplierId === s.id).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
+  // Dịch vụ & giá (D22 GĐ2): dịch vụ riêng của NCC (giá chuẩn) + dịch vụ chung NCC được gắn (giá riêng của NCC)
+  const rates = canEditSupplierRates(user);
+  const links = d.supplierProducts.filter((l) => l.supplierId === s.id && l.active);
+  const linkOf = new Map(links.map((l) => [l.productId, l]));
+  const products = d.products
+    .filter((p) => p.supplierId === s.id || linkOf.has(p.id))
+    .sort((a, b) => Number(b.active) - Number(a.active) || (a.serviceCode ?? "").localeCompare(b.serviceCode ?? "") || a.name.localeCompare(b.name));
   const priceRows = products.map((p) => {
-    const ps = d.productPrices.filter((x) => x.productId === p.id);
+    const own = p.supplierId === s.id;
+    const ps = d.productPrices.filter((x) => x.productId === p.id && (own ? !x.supplierId : x.supplierId === s.id));
     const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
-    const cur = priceFor(general.length ? general : ps, p.unit, today);
+    const pool = general.length ? general : ps;
+    const cur = own ? priceFor(pool, p.unit, today) : priceFor(pool, p.unit, today, undefined, { supplierId: s.id });
+    const std = own ? undefined : priceFor(d.productPrices.filter((x) => x.productId === p.id), p.unit, today);
     const lastTo = ps.map((x) => x.validTo).sort().at(-1);
-    return { p, cur, lastTo, count: ps.length };
+    return { p, own, link: linkOf.get(p.id), cur, std, lastTo, count: ps.length };
   });
+  const linkable: ProductOption[] = rates
+    ? d.products.filter((p) => p.active && !p.supplierId && !linkOf.has(p.id)).map((p) => ({ id: p.id, code: p.code, name: p.optionLabel && !p.name.includes(p.optionLabel) ? `${p.name} — ${p.optionLabel}` : p.name, category: PRODUCT_CATEGORY_LABEL[p.category] }))
+    : [];
 
   // Booking dùng NCC này (chỉ booking người xem được thấy)
   const visible = new Map(d.bookings.filter((b) => canSeeBooking(user, b)).map((b) => [b.id, b]));
@@ -188,28 +200,50 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             )}
           </TabsContent>
 
-          <TabsContent value="services">
+          <TabsContent value="services" className="space-y-3">
+            {rates && <div className="flex justify-end"><LinkSupplierDialog supplierId={s.id} products={linkable} /></div>}
             <Card className="py-0">
               <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[40rem]">
+                <Table className="min-w-[52rem]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="pl-4">Dịch vụ</TableHead>
-                      <TableHead>Nhóm</TableHead>
-                      <TableHead className="text-right">Giá hiện tại</TableHead>
+                      <TableHead className="pl-4">Mã</TableHead>
+                      <TableHead>Dịch vụ</TableHead>
+                      <TableHead>Đơn vị</TableHead>
+                      <TableHead className="text-right">Giá NCC hiện tại<InfoTip>Giá Thường, mọi ngày, mọi số khách đang áp dụng hôm nay. Sửa ô giá: có dòng giá đang áp dụng thì sửa dòng đó, chưa có thì tạo dòng Thường từ hôm nay đến hết năm. Giá theo mùa / số khách sửa ở trang dịch vụ.</InfoTip></TableHead>
+                      <TableHead className="text-right">Giá chuẩn</TableHead>
                       <TableHead>Giá có đến</TableHead>
+                      {rates && <TableHead className="w-20 pr-4" />}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {priceRows.map(({ p, cur, lastTo, count }) => (
-                      <TableRow key={p.id} className={p.active ? "" : "opacity-50"}>
-                        <TableCell className="pl-4">{canViewCatalog(user) ? <Link href={`/catalog/${p.id}`} className="font-medium hover:underline">{p.name}</Link> : p.name}{p.vehicle && <span className="text-muted-foreground"> · {p.vehicle}</span>}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{PRODUCT_CATEGORY_LABEL[p.category]}</TableCell>
-                        <TableCell className="text-right tabular-nums">{cur ? <>{money(cur.cost)}<span className="text-xs text-muted-foreground"> /{UNIT_LABEL[p.unit]}</span></> : <span className="text-muted-foreground">{count ? "ngoài kỳ giá" : "chưa có giá"}</span>}</TableCell>
-                        <TableCell className={lastTo && lastTo < today ? "text-rose-600" : ""}>{dmy(lastTo)}</TableCell>
-                      </TableRow>
-                    ))}
-                    {products.length === 0 && <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào trong danh mục gắn NCC này</TableCell></TableRow>}
+                    {priceRows.map(({ p, own, link, cur, std, lastTo, count }) => {
+                      const label = [p.name, p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle].filter(Boolean).join(" · ");
+                      return (
+                        <TableRow key={p.id} className={p.active ? "" : "opacity-50"}>
+                          <TableCell className="pl-4 font-mono text-xs text-muted-foreground">{p.code}</TableCell>
+                          <TableCell>
+                            {canViewCatalog(user) ? <Link href={`/catalog/${p.id}`} className="font-medium hover:underline">{p.name}</Link> : <span className="font-medium">{p.name}</span>}
+                            {(p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle) && <span className="text-muted-foreground"> · {p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle}</span>}
+                            <div className="text-xs text-muted-foreground">
+                              {PRODUCT_CATEGORY_LABEL[p.category]}{p.region && <> · {REGION_LABEL[p.region]}</>} · {own ? "dịch vụ riêng" : "dịch vụ chung"}
+                              {link?.preferred && <> · <span className="text-amber-600">★ ưu tiên</span></>}
+                              {link?.supplierRef && <> · mã NCC: {link.supplierRef}</>}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">{UNIT_LABEL[p.unit]}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {rates
+                              ? <CostCell key={`${cur?.id}:${cur?.cost}`} supplierId={s.id} productId={p.id} priceId={cur?.id} cost={cur?.cost} currency={cur?.currency} label={label} />
+                              : cur ? <>{money(cur.cost)}{cur.currency === "USD" && " USD"}</> : <span className="text-muted-foreground">{count ? "ngoài kỳ giá" : "chưa có giá"}</span>}
+                          </TableCell>
+                          <TableCell className="text-right text-sm text-muted-foreground tabular-nums">{own ? "—" : std ? money(std.cost) : "—"}</TableCell>
+                          <TableCell className={lastTo && lastTo < today ? "text-rose-600" : ""}>{dmy(lastTo)}</TableCell>
+                          {rates && <TableCell className="pr-4 text-right">{link && <LinkActions linkId={link.id} preferred={link.preferred} label={label} />}</TableCell>}
+                        </TableRow>
+                      );
+                    })}
+                    {products.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </CardContent>

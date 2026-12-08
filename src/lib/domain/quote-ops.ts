@@ -1,5 +1,6 @@
-import { PRODUCT_TO_SERVICE, type Product, type Supplier } from "./catalog";
+import { PRODUCT_TO_SERVICE, defaultSupplierFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "./catalog";
 import { addDays } from "./dates";
+import { selectableSupplier } from "./suppliers";
 import { serviceAmount } from "./finance";
 import { lineAmount, type QuoteLine } from "./quote";
 import type { ISODate, OpsService, ServiceCategory } from "./types";
@@ -13,15 +14,24 @@ export function opsServicesFromQuote(
   start: ISODate,
   products: Map<string, Product>,
   suppliers: Map<string, Supplier>,
+  /** D22 GĐ2: NCC mặc định (sở hữu → ưu tiên → duy nhất) + giá riêng của NCC đó; không có giá NCC → giữ giá vốn báo giá */
+  rates?: { links: SupplierProduct[]; prices: ProductPrice[]; usdRate: number; pax?: number },
 ): Omit<OpsService, "id" | "bookingId">[] {
   return lines
     .filter((l) => lineAmount(l) > 0 || l.unitCost > 0)
     .map((l) => {
       const p = l.productId ? products.get(l.productId) : undefined;
-      const sup = p?.supplierId ? suppliers.get(p.supplierId) : undefined;
+      const sid = p ? (rates ? defaultSupplierFor(p, rates.links) : p.supplierId) : undefined;
+      const found = sid ? suppliers.get(sid) : undefined;
+      // NCC chung bị chặn / ngưng thì không tự chọn (NCC sở hữu vẫn giữ như trước)
+      const sup = found && (found.id === p?.supplierId || selectableSupplier(found)) ? found : undefined;
       const category: ServiceCategory = PRODUCT_TO_SERVICE[l.category];
       const date = l.dayNo ? addDays(start, l.dayNo - 1) : start;
       const nights = l.unit === "ROOM_NIGHT" ? l.times : 0;
+      // Dịch vụ chung có giá riêng của NCC → dùng giá NCC (USD đổi VND); dịch vụ của chính NCC → giá báo đã là giá NCC
+      const sp = p && sup && rates && !p.supplierId ? supplierPriceFor(rates.prices, p, sup.id, date, rates.pax) : undefined;
+      const unitPrice = sp ? priceVnd(sp, rates!.usdRate) : l.unitCost;
+      const usdNote = sp?.currency === "USD" ? `Giá NCC ${sp.cost} USD` : undefined;
       return {
         category,
         supplierId: sup?.id,
@@ -31,11 +41,11 @@ export function opsServicesFromQuote(
         description: l.name,
         detail: p?.vehicle,
         status: "PENDING" as const,
-        unitPrice: l.unitCost,
+        unitPrice,
         quantity: (l.quantity || 0) * (l.times || 0),
         productId: l.productId ?? undefined,
         quoteLineId: l.id,
-        note: l.note,
+        note: [l.note, usdNote].filter(Boolean).join(" · ") || undefined,
       };
     });
 }

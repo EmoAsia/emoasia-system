@@ -10,7 +10,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { db } from "@/lib/data/repo";
-import { REGION_LABEL, overlappingPrices, priceFor, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
+import { REGION_LABEL, overlappingPrices, priceFor, standardPrices, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -37,7 +37,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const tab = pickTab(rawTab, TABS);
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
   const byProduct = new Map<string, ProductPrice[]>();
-  for (const p of d.productPrices) byProduct.set(p.productId, [...(byProduct.get(p.productId) ?? []), p]);
+  for (const p of standardPrices(d.productPrices)) byProduct.set(p.productId, [...(byProduct.get(p.productId) ?? []), p]);
   const horizon = addDays(today, 180);
 
   const rows: ProductRow[] = d.products.map((p) => {

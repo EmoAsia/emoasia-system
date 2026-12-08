@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  DAY_TYPES, DAY_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
+  DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
   priceFor, type Product, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
 import { fmtDate } from "@/lib/domain/dates";
@@ -48,6 +48,18 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; supp
           <Field label="Tên *" htmlFor="name" error={e.name} className="sm:col-span-2">
             <Input id="name" name="name" defaultValue={p?.name} placeholder="Hà Nội – Sapa 1 chiều" />
           </Field>
+          <Field label="Mã dịch vụ" htmlFor="serviceCode" error={e.serviceCode} info="Gom các lựa chọn của cùng một dịch vụ (vd các loại xe của một tuyến, các hạng phòng của một khách sạn). Để trống: lấy theo dịch vụ cùng tên đã có, không có thì app tự gợi ý.">
+            <Input id="serviceCode" name="serviceCode" defaultValue={p?.serviceCode} placeholder="Tự gợi ý" className="font-mono uppercase" />
+          </Field>
+          <Field label="Mã lựa chọn" htmlFor="code" error={e.code} info="Mã ổn định của dòng này, dùng khi import / xuất. Để trống: app tự đặt.">
+            <Input id="code" name="code" defaultValue={p?.code} placeholder="Tự gợi ý" className="font-mono uppercase" />
+          </Field>
+          <Field label="Nhãn lựa chọn" htmlFor="optionLabel">
+            <Input id="optionLabel" name="optionLabel" defaultValue={p?.optionLabel} placeholder="16 chỗ · Deluxe Double · 2N1Đ" />
+          </Field>
+          <Field label="Tên tiếng Anh" htmlFor="nameEn">
+            <Input id="nameEn" name="nameEn" defaultValue={p?.nameEn} placeholder="Hanoi – Sapa transfer" />
+          </Field>
           <Field label="Nhóm *" htmlFor="category" error={e.category}>
             <NativeSelect id="category" name="category" defaultValue={p?.category ?? ""}>
               <option value="" disabled>— Chọn —</option>
@@ -66,7 +78,7 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; supp
               {UNITS.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Nhà cung cấp" htmlFor="supplierId" error={e.supplierId}>
+          <Field label="Thuộc NCC" htmlFor="supplierId" error={e.supplierId} info="Chỉ chọn khi đây là dịch vụ riêng của một NCC (hạng phòng khách sạn, cabin du thuyền, set menu…) — bắt buộc với khách sạn / du thuyền. Dịch vụ chung (xe, guide, vé…) để trống và gắn các NCC cung cấp ở trang dịch vụ.">
             <NativeSelect id="supplierId" name="supplierId" defaultValue={p?.supplierId ?? ""}>
               <option value="">—</option>
               {suppliers.filter((s) => s.active || s.id === p?.supplierId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -74,6 +86,9 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; supp
           </Field>
           <Field label="Loại xe / chỗ" htmlFor="vehicle">
             <Input id="vehicle" name="vehicle" defaultValue={p?.vehicle} placeholder="16 chỗ" />
+          </Field>
+          <Field label="Số chỗ xe" htmlFor="vehicleSeats" error={e.vehicleSeats}>
+            <Input id="vehicleSeats" name="vehicleSeats" inputMode="numeric" defaultValue={p?.vehicleSeats} />
           </Field>
           <Field label="Km" htmlFor="km" error={e.km}>
             <Input id="km" name="km" inputMode="numeric" defaultValue={p?.km} />
@@ -115,17 +130,30 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; supp
   );
 }
 
-export function PriceDialog({ productId, price, defaultYear }: { productId: string; price?: ProductPrice; defaultYear: number }) {
+export function PriceDialog({
+  productId, price, defaultYear, supplier, contracts = [], allowUsd, trigger,
+}: {
+  productId: string;
+  price?: ProductPrice;
+  defaultYear: number;
+  /** Dòng giá riêng của NCC này (D22); không có = giá chuẩn */
+  supplier?: { id: string; name: string };
+  contracts?: { id: string; code: string }[];
+  /** Cho ghi USD (giá NCC / dịch vụ thuộc NCC) */
+  allowUsd?: boolean;
+  trigger?: React.ReactNode;
+}) {
   return (
     <ActionDialog
-      trigger={price ? <Button variant="ghost" size="icon" aria-label="Sửa giá"><Pencil /></Button> : <Button size="sm"><Plus /> Thêm dòng giá</Button>}
-      title={price ? "Sửa dòng giá" : "Thêm dòng giá"}
-      info="Giá vốn (VND) theo thời kỳ. Nhiều dòng cùng khớp thì app lấy dòng cụ thể nhất: Tết > Cao điểm > Thường, rồi cuối tuần/ngày thường, rồi khoảng số khách."
+      trigger={trigger ?? (price ? <Button variant="ghost" size="icon" aria-label="Sửa giá"><Pencil /></Button> : <Button size="sm"><Plus /> Thêm dòng giá</Button>)}
+      title={`${price ? "Sửa dòng giá" : "Thêm dòng giá"}${supplier ? ` · ${supplier.name}` : ""}`}
+      info="Giá vốn theo thời kỳ. Nhiều dòng cùng khớp thì app lấy dòng cụ thể nhất: Tết > Cao điểm > Thường, rồi cuối tuần/ngày thường, rồi khoảng số khách."
       action={savePrice.bind(null, productId, price?.id)}
       formClassName="sm:grid-cols-2"
     >
       {(e) => (
         <>
+          <input type="hidden" name="supplierId" value={supplier?.id ?? ""} />
           <Field label="Mùa" htmlFor="season">
             <NativeSelect id="season" name="season" defaultValue={price?.season ?? "NORMAL"}>
               {SEASONS.map((s) => <option key={s} value={s}>{SEASON_LABEL[s]}</option>)}
@@ -148,9 +176,35 @@ export function PriceDialog({ productId, price, defaultYear }: { productId: stri
           <Field label="Khách đến" htmlFor="maxPax" error={e.maxPax}>
             <Input id="maxPax" name="maxPax" inputMode="numeric" defaultValue={price?.maxPax} />
           </Field>
-          <Field label="Giá vốn (VND) *" htmlFor="cost" error={e.cost} className="sm:col-span-2">
-            <Input id="cost" name="cost" inputMode="numeric" defaultValue={price?.cost} className="text-right font-medium tabular-nums" />
+          <Field label="Giá vốn *" htmlFor="cost" error={e.cost}>
+            <Input id="cost" name="cost" inputMode="decimal" defaultValue={price?.cost} className="text-right font-medium tabular-nums" />
           </Field>
+          <Field label="Tiền tệ" htmlFor="currency" error={e.currency}>
+            <NativeSelect id="currency" name="currency" defaultValue={price?.currency ?? "VND"}>
+              <option value="VND">VND</option>
+              {(allowUsd || price?.currency === "USD") && <option value="USD">USD</option>}
+            </NativeSelect>
+          </Field>
+          <Field label="Loại khách" htmlFor="paxType">
+            <NativeSelect id="paxType" name="paxType" defaultValue={price?.paxType ?? "ALL"}>
+              {PAX_TYPES.map((t) => <option key={t} value={t}>{PAX_TYPE_LABEL[t]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="VAT" htmlFor="vatIncluded">
+            <NativeSelect id="vatIncluded" name="vatIncluded" defaultValue={price?.vatIncluded === true ? "yes" : price?.vatIncluded === false ? "no" : ""}>
+              <option value="">— Chưa rõ —</option>
+              <option value="yes">Đã gồm VAT</option>
+              <option value="no">Chưa gồm VAT</option>
+            </NativeSelect>
+          </Field>
+          {contracts.length > 0 && (
+            <Field label="Theo hợp đồng" htmlFor="contractId" className="sm:col-span-2">
+              <NativeSelect id="contractId" name="contractId" defaultValue={price?.contractId ?? ""}>
+                <option value="">—</option>
+                {contracts.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2">
             <Input id="note" name="note" defaultValue={price?.note} placeholder="Giá net, đã gồm VAT…" />
           </Field>

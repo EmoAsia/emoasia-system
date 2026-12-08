@@ -29,7 +29,7 @@ export function pickSupplierIn(form: HTMLFormElement | null | undefined, s: { id
  * Gửi trong form: `supplierId` (hồ sơ) + `supplierName` (chữ hiển thị — tên gõ tay nếu chưa chọn).
  */
 export function SupplierPicker({
-  id = "supplierName", options, types = [], defaultId, defaultName, canCreate, error,
+  id = "supplierName", options, types = [], defaultId, defaultName, canCreate, error, onPick,
 }: {
   id?: string;
   options: SupplierOption[];
@@ -39,6 +39,8 @@ export function SupplierPicker({
   defaultName?: string;
   canCreate?: boolean;
   error?: string;
+  /** Người dùng chọn NCC (không gọi khi chọn từ danh mục qua pickSupplierIn) */
+  onPick?: (supplierId: string, form: HTMLFormElement | null) => void;
 }) {
   const [list, setList] = useState(options);
   const [q, setQ] = useState(defaultName ?? "");
@@ -81,6 +83,7 @@ export function SupplierPicker({
 
   const choose = (s: SupplierOption) => {
     setSel(s.id);
+    onPick?.(s.id, ref.current?.form ?? null);
     setQ(s.name);
     setOpen(false);
     setCreate(undefined);

@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { LinkActions, LinkSupplierDialog } from "@/components/supplier-rates";
+import type { SupplierOption } from "@/components/supplier-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -9,13 +12,14 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditFor, db } from "@/lib/data/repo";
 import {
-  DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, priceFor, uncoveredRanges, type Season,
+  DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type ProductPrice, type Season,
 } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
-import { canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { canEditSupplierRates, canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
 import { CopyYearButton, DeletePriceButton, PriceDialog, ProductDialog } from "../catalog-client";
 
@@ -34,7 +38,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const today = todayISO();
   const manage = canManageCatalog(user);
   const supplier = d.suppliers.find((s) => s.id === p.supplierId);
-  const prices = d.productPrices.filter((x) => x.productId === p.id).sort((a, b) => a.validFrom.localeCompare(b.validFrom) || a.season.localeCompare(b.season));
+  const allPrices = d.productPrices.filter((x) => x.productId === p.id);
+  const prices = standardPrices(allPrices).sort((a, b) => a.validFrom.localeCompare(b.validFrom) || a.season.localeCompare(b.season));
   const overlaps = overlappingPrices(prices);
   const overlapIds = new Set(overlaps.flat().map((x) => x.id));
   const gaps = uncoveredRanges(prices, today, addDays(today, 365), addDays);
@@ -45,6 +50,14 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const history = (await auditFor([p.id])).reverse().slice(0, 20);
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const cities = await citiesData();
+  // NCC cung cấp (D22 GĐ2): dịch vụ chung có thể nhiều NCC, mỗi NCC một bảng giá riêng
+  const rates = canEditSupplierRates(user);
+  const links = d.supplierProducts.filter((l) => l.productId === p.id && l.active).sort((a, b) => Number(b.preferred) - Number(a.preferred));
+  const supPrices = (sid: string) => allPrices.filter((x) => x.supplierId === sid).sort((a, b) => a.validFrom.localeCompare(b.validFrom) || a.season.localeCompare(b.season));
+  const supplierOptions: SupplierOption[] = rates && !p.supplierId
+    ? d.suppliers.filter((s) => selectableSupplier(s) && !links.some((l) => l.supplierId === s.id)).map((s) => ({ id: s.id, name: s.name, code: s.code, types: supplierTypes(s), status: supplierStatus(s) }))
+    : [];
+  const priceText = (x: ProductPrice) => `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}`;
 
   return (
     <>
@@ -55,12 +68,15 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       />
       <PageBody>
         <div className="flex flex-wrap items-center gap-2 text-sm">
+          {p.code && <span className="font-mono text-muted-foreground">{p.code}</span>}
+          {p.serviceCode && <span className="font-mono text-xs text-muted-foreground">· nhóm {p.serviceCode}</span>}
+          {p.optionLabel && <ToneBadge t="gray">{p.optionLabel}</ToneBadge>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
           <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{UNIT_LABEL[p.unit]}</b></span>
           {p.vehicle && <span className="text-muted-foreground">· {p.vehicle}</span>}
           {p.km ? <span className="text-muted-foreground">· {p.km} km</span> : null}
-          {supplier && <span className="text-muted-foreground">· NCC: <b className="text-foreground">{supplier.name}</b></span>}
+          {supplier && <span className="text-muted-foreground">· Thuộc NCC: <Link href={`/suppliers/${supplier.id}`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
           {!p.active && <ToneBadge t="gray">Ngưng dùng</ToneBadge>}
         </div>
         {p.ruleNote && <p className="rounded-md border-l-2 border-amber-500 bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">⚠ {p.ruleNote}</p>}
@@ -110,11 +126,11 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
 
         <Card>
           <CardHeader>
-            <CardTitle>Bảng giá vốn ({prices.length} dòng)<InfoTip>Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
+            <CardTitle>{supplier ? `Bảng giá ${supplier.name}` : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
             {manage && (
               <CardAction className="flex gap-2">
                 {years.length > 0 && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
-                <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} />
+                <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} />
               </CardAction>
             )}
           </CardHeader>
@@ -140,11 +156,11 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
                       <TableCell className="whitespace-nowrap">{fmtDate(x.validFrom)} – {fmtDate(x.validTo)} {now && <ToneBadge t="green" className="ml-1">Đang áp dụng</ToneBadge>}</TableCell>
                       <TableCell>{DAY_TYPE_LABEL[x.dayType]}</TableCell>
                       <TableCell>{x.minPax !== undefined || x.maxPax !== undefined ? `${x.minPax ?? 1}–${x.maxPax ?? "∞"}` : "Mọi"}</TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">{money(x.cost)}</TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">{priceText(x)}{x.paxType && x.paxType !== "ALL" && <div className="text-xs font-normal text-muted-foreground">{PAX_TYPE_LABEL[x.paxType]}</div>}</TableCell>
                       <TableCell className="max-w-48 truncate text-sm text-muted-foreground" title={x.note}>{x.note}</TableCell>
                       {manage && (
                         <TableCell className="pr-6 text-right">
-                          <PriceDialog productId={p.id} price={x} defaultYear={thisYear} />
+                          <PriceDialog productId={p.id} price={x} defaultYear={thisYear} allowUsd={!!supplier} />
                           <DeletePriceButton productId={p.id} id={x.id} />
                         </TableCell>
                       )}
@@ -156,6 +172,62 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
             </Table>
           </CardContent>
         </Card>
+
+        {!supplier && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Nhà cung cấp ({links.length})<InfoTip>NCC ★ ưu tiên được chọn sẵn khi tạo dịch vụ điều tour, kèm giá của NCC đó (USD đổi theo tỉ giá). NCC chưa có giá thì điều tour giữ giá vốn lúc báo giá.</InfoTip></CardTitle>
+              {rates && <CardAction><LinkSupplierDialog productId={p.id} suppliers={supplierOptions} /></CardAction>}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {links.length === 0 && <p className="text-sm text-muted-foreground">Chưa gắn NCC nào.</p>}
+              {links.map((l) => {
+                const sp = d.suppliers.find((x) => x.id === l.supplierId);
+                if (!sp) return null;
+                const rows = supPrices(sp.id);
+                const cur = priceFor(rows, p.unit, today, undefined, { supplierId: sp.id });
+                return (
+                  <div key={l.id} className="rounded-md border">
+                    <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+                      <Link href={`/suppliers/${sp.id}?tab=services`} className="font-medium hover:underline">{sp.name}</Link>
+                      <span className="font-mono text-xs text-muted-foreground">{sp.code}</span>
+                      {l.preferred && <ToneBadge t="amber">★ Ưu tiên</ToneBadge>}
+                      {l.supplierRef && <span className="text-xs text-muted-foreground">Mã NCC: {l.supplierRef}</span>}
+                      <span className="ml-auto text-sm">{cur ? <>Hôm nay: <b className="tabular-nums">{priceText(cur)}</b></> : <span className="text-muted-foreground">Chưa có giá hôm nay</span>}</span>
+                      {rates && (
+                        <span className="flex items-center gap-1">
+                          <PriceDialog productId={p.id} defaultYear={thisYear} supplier={{ id: sp.id, name: sp.name }} allowUsd trigger={<Button size="sm" variant="outline"><Plus /> Giá</Button>} />
+                          <LinkActions linkId={l.id} preferred={l.preferred} label={sp.name} />
+                        </span>
+                      )}
+                    </div>
+                    {rows.length > 0 && (
+                      <Table>
+                        <TableBody>
+                          {rows.map((x) => (
+                            <TableRow key={x.id} className={cn(x.validTo < today && "text-muted-foreground")}>
+                              <TableCell className="pl-3"><span className="inline-flex items-center gap-1.5"><span className={cn("size-2.5 rounded-sm", SEASON_COLOR[x.season])} />{SEASON_LABEL[x.season]}</span></TableCell>
+                              <TableCell className="whitespace-nowrap">{fmtDate(x.validFrom)} – {fmtDate(x.validTo)}</TableCell>
+                              <TableCell>{DAY_TYPE_LABEL[x.dayType]}{x.paxType && x.paxType !== "ALL" ? ` · ${PAX_TYPE_LABEL[x.paxType]}` : ""}</TableCell>
+                              <TableCell>{x.minPax !== undefined || x.maxPax !== undefined ? `${x.minPax ?? 1}–${x.maxPax ?? "∞"} khách` : ""}</TableCell>
+                              <TableCell className="text-right font-medium tabular-nums">{priceText(x)}{x.vatIncluded === true ? <span className="text-xs font-normal text-muted-foreground"> gồm VAT</span> : null}</TableCell>
+                              {rates && (
+                                <TableCell className="pr-3 text-right">
+                                  <PriceDialog productId={p.id} price={x} defaultYear={thisYear} supplier={{ id: sp.id, name: sp.name }} allowUsd />
+                                  <DeletePriceButton productId={p.id} id={x.id} />
+                                </TableCell>
+                              )}
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        )}
 
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>

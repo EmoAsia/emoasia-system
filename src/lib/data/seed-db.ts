@@ -78,6 +78,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     }
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
+    await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
     await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), acceptedQuoteId: undefined, settlementStatus: b.settlementStatus ?? "OPEN", settlementLegacy: b.settlementLegacy ?? false, settlementSnapshot: b.settlementSnapshot ? JSON.stringify(b.settlementSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
