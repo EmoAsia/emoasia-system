@@ -1,5 +1,7 @@
 # Import danh mục NCC (đợt 1)
 
+> Sẽ được thay bằng import theo mẫu chuẩn (D22) — xem [`CATALOG.md`](CATALOG.md).
+
 Nguồn: Google Sheets **"Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide"**. Trang: **Danh mục & giá › Import từ Sheets** (`/catalog/import`, Quản trị / Quản lý).
 
 | Tab (CSV) | Vào app | Ghi chú |

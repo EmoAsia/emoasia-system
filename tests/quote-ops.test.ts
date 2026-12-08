@@ -18,7 +18,7 @@ describe("báo giá → booking", () => {
   });
   it("sinh dòng Phiếu điều tour: ngày theo ngày đến, đêm khách sạn, NCC từ danh mục", () => {
     const products = new Map<string, Product>([["p1", { id: "p1", category: "CRUISE", name: "Cruise", unit: "ROOM_NIGHT", supplierId: "s1", active: true }]]);
-    const suppliers = new Map<string, Supplier>([["s1", { id: "s1", name: "Du thuyền Ngọc Trai", active: true }]]);
+    const suppliers = new Map<string, Supplier>([["s1", { id: "s1", code: "CRU-X", name: "Du thuyền Ngọc Trai", active: true }]]);
     const s = opsServicesFromQuote(
       [L({ id: "a", dayNo: 3, productId: "p1", category: "CRUISE", unit: "ROOM_NIGHT", name: "Cruise cabin", unitCost: 3_900_000, quantity: 2, times: 1 }), L({ id: "b", dayNo: null, category: "EVISA", unit: "PAX", name: "eVisa", unitCost: 650_000, quantity: 4 })],
       "2027-03-10", products, suppliers,
