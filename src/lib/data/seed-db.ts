@@ -66,6 +66,16 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "customer", seed.customers.map(remap));
     await insertMany(q, "supplier", seed.suppliers.map(remap));
+    // NCC mẫu: liên hệ cũ → người liên hệ chính (như migration 0121) + 1 hợp đồng giả
+    await q(`INSERT INTO app.supplier_contact (supplier_id, name, role, phone, email, is_primary)
+             SELECT id, COALESCE(contact_name, name), 'RESERVATION', phone, email, true FROM app.supplier
+             WHERE contact_name IS NOT NULL OR phone IS NOT NULL OR email IS NOT NULL`);
+    {
+      const y = new Date().getUTCFullYear();
+      await q(`INSERT INTO app.supplier_contract (code, supplier_id, title, valid_from, valid_to, cancellation_policy, child_policy)
+               SELECT code || '-' || $1, id, 'Giá phòng ' || $1, $2::date, $3::date, 'Miễn phí huỷ trước 7 ngày', 'Dưới 6 tuổi miễn phí'
+               FROM app.supplier WHERE code = 'HTL-HANOI-HOASEN'`, [String(y + 1), `${y}-01-01`, `${y + 1}-12-31`]);
+    }
     await insertMany(q, "product", seed.products.map(remap));
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
@@ -109,6 +119,9 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "traveller", seed.travellers.map(remap));
     await insertMany(q, "booking_flight", seed.flights.map((f) => ({ ...remap(f), travellerIds: JSON.stringify(f.travellerIds.map(uuid)) })));
     await insertMany(q, "ops_service", seed.services.map(remap));
+    // D22: dịch vụ mẫu gắn hồ sơ NCC theo tên; NCC mẫu lấy thành phố từ mã ({LOẠI}-{THÀNH_PHỐ}-…)
+    await q(`UPDATE app.ops_service o SET supplier_id = s.id FROM app.supplier s WHERE o.supplier_id IS NULL AND lower(o.supplier_name) = lower(s.name)`);
+    await q(`UPDATE app.supplier s SET city_id = c.id FROM app.city c WHERE s.city_id IS NULL AND upper(c.code) = split_part(s.code, '-', 2)`);
     await insertMany(q, "supplier_payment", seed.supplierPayments.map(remap));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));

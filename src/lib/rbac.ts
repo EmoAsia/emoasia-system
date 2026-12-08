@@ -204,6 +204,26 @@ export function canManageCatalog(user: User): boolean {
 export function canEditSuppliers(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && (user.role === "OPERATOR" || user.role === "OPS_MANAGER"));
 }
+/** NCC (D22): xem — mọi vai trò xem được danh mục; sales không thấy ngân hàng */
+export function canViewSuppliers(user: User): boolean {
+  return canViewCatalog(user);
+}
+/** Trạng thái NCC (duyệt nháp, ngưng, chặn), hợp đồng: Ops Manager + Quản lý / Quản trị */
+export function canManageSupplierStatus(user: User): boolean {
+  return can(user, "catalog.manage") || (user.active && user.role === "OPS_MANAGER");
+}
+/** Đổi mã NCC (mã dùng cho import / xuất): Quản lý / Quản trị */
+export function canChangeSupplierCode(user: User): boolean {
+  return can(user, "catalog.manage");
+}
+/** Tài khoản ngân hàng NCC: thêm / sửa / xác minh, xem đủ số — Kế toán + Quản lý / Quản trị */
+export function canManageSupplierBank(user: User): boolean {
+  return can(user, "catalog.manage") || (user.active && user.role === "ACCOUNTANT");
+}
+/** Thấy tài khoản ngân hàng NCC (đã che số): điều hành, kế toán, quản lý — không cho sales */
+export function canSeeSupplierBank(user: User): boolean {
+  return canManageSupplierBank(user) || canEditSuppliers(user);
+}
 /** Thư viện đoạn nội dung chương trình (dùng khi soạn báo giá): giữ cho Sales Manager cùng Quản lý / Admin */
 export function canManageContentBlocks(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "SALES_MANAGER");

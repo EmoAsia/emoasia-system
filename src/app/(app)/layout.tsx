@@ -10,7 +10,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { canManageChatLeads, managesSales } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -46,6 +46,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "booking.view") && bookingsInOps) ops.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
   if (can(user, "ops.view")) ops.items.push({ href: "/operations/calendar", label: "Lịch tour", icon: "calendar" });
   if (can(user, "ops.view") && user.role !== "SALES") ops.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "users" });
+  if (canViewSuppliers(user) && user.role !== "SALES" && user.role !== "SALES_MANAGER") ops.items.push({ href: "/suppliers", label: "Nhà cung cấp", icon: "supplier" });
   if (can(user, "ops.edit")) ops.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "wallet" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };

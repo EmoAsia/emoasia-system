@@ -49,15 +49,35 @@ export const DAY_TYPE_LABEL: Record<DayType, string> = { ALL: "Mọi ngày", WEE
 
 export interface Supplier {
   id: string;
+  /** Mã ổn định (D22) — import / xuất khớp theo mã */
+  code: string;
   name: string;
+  legalName?: string;
+  taxCode?: string;
+  /** Loại NCC (SUPPLIER_TYPES, suppliers.ts); rỗng → suy từ `category` cũ */
+  types?: string[];
+  status?: "DRAFT" | "ACTIVE" | "INACTIVE" | "BLOCKED";
+  cityId?: string;
+  address?: string;
+  website?: string;
+  currency?: "VND" | "USD";
+  paymentMethod?: "PREPAY" | "ON_SERVICE" | "AFTER_SERVICE" | "MONTHLY";
+  paymentDays?: number;
+  depositPct?: number;
+  rating?: number;
+  createdById?: string;
+  createdAt?: string;
+  /** Cột cũ (D1) — giữ để đọc dữ liệu cũ; giao diện mới dùng supplier_contact / supplier_bank_account */
   category?: string;
   region?: string;
   contactName?: string;
   phone?: string;
   email?: string;
+  /** Ghi chú thanh toán (chữ tự do) */
   paymentTerms?: string;
   bankInfo?: string;
   note?: string;
+  /** = status DRAFT / ACTIVE (chọn được trong điều hành) */
   active: boolean;
 }
 

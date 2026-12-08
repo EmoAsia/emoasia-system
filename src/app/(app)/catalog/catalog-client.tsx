@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, savePrice, saveProduct, saveSupplier } from "@/app/actions/catalog";
+import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -280,51 +280,6 @@ export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; supplie
 
 // ---------------- Nhà cung cấp ----------------
 
-export function SupplierDialog({ s }: { s?: Supplier }) {
-  return (
-    <ActionDialog
-      trigger={s ? <Button variant="ghost" size="icon" aria-label={`Sửa ${s.name}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm nhà cung cấp</Button>}
-      title={s ? `Sửa: ${s.name}` : "Thêm nhà cung cấp"}
-      action={saveSupplier.bind(null, s?.id)}
-      className="sm:max-w-2xl"
-      formClassName="sm:grid-cols-2"
-    >
-      {(e) => (
-        <>
-          <Field label="Tên *" htmlFor="name" error={e.name} className="sm:col-span-2">
-            <Input id="name" name="name" defaultValue={s?.name} />
-          </Field>
-          <Field label="Nhóm" htmlFor="category">
-            <NativeSelect id="category" name="category" defaultValue={s?.category ?? ""}>
-              <option value="">—</option>
-              {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{PRODUCT_CATEGORY_LABEL[c]}</option>)}
-            </NativeSelect>
-          </Field>
-          <Field label="Vùng" htmlFor="region">
-            <NativeSelect id="region" name="region" defaultValue={s?.region ?? ""}>
-              <option value="">—</option>
-              {REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
-            </NativeSelect>
-          </Field>
-          <Field label="Người liên hệ" htmlFor="contactName"><Input id="contactName" name="contactName" defaultValue={s?.contactName} /></Field>
-          <Field label="Điện thoại" htmlFor="phone"><Input id="phone" name="phone" defaultValue={s?.phone} /></Field>
-          <Field label="Email" htmlFor="email" className="sm:col-span-2"><Input id="email" name="email" defaultValue={s?.email} /></Field>
-          <Field label="Điều kiện thanh toán" htmlFor="paymentTerms" className="sm:col-span-2"><Input id="paymentTerms" name="paymentTerms" defaultValue={s?.paymentTerms} placeholder="Cọc 30%, còn lại trước 7 ngày" /></Field>
-          <Field label="Tài khoản ngân hàng" htmlFor="bankInfo" className="sm:col-span-2"><Textarea id="bankInfo" name="bankInfo" rows={2} defaultValue={s?.bankInfo} /></Field>
-          <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={s?.note} /></Field>
-          <div className="flex items-center gap-2">
-            <Checkbox id="active" name="active" defaultChecked={s?.active ?? true} />
-            <Label htmlFor="active">Đang hợp tác</Label>
-          </div>
-        </>
-      )}
-    </ActionDialog>
-  );
-}
-
-// ---------------- Tra giá ----------------
-
-/** Tra giá theo ngày: công cụ tra cứu (không phải dữ liệu) → mở từ nút trên đầu trang Danh mục */
 export function PriceLookupDialog(props: Parameters<typeof PriceLookup>[0]) {
   return (
     <Dialog>

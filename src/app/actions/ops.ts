@@ -8,6 +8,8 @@ import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
+import { supplierExtras } from "@/lib/data/suppliers";
+import { bookingContact, selectableSupplier, supplierKey as nameKey } from "@/lib/domain/suppliers";
 import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
 import { notifyAllBooked, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
@@ -45,21 +47,26 @@ export async function createSupplierRequest(bookingId: string, supplierKey: stri
   const d = await db();
   const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
   if (!group || group.services.length === 0) return { error: "Không còn dịch vụ nào cần gửi cho nhà cung cấp này" };
-  const sup = group.supplierId ? d.suppliers.find((x) => x.id === group.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === group.supplierName.toLowerCase());
+  const sup = group.supplierId ? d.suppliers.find((x) => x.id === group.supplierId) : d.suppliers.find((x) => nameKey(x.name) === nameKey(group.supplierName));
+  // D22: chỉ gửi yêu cầu cho NCC có hồ sơ (tên gõ tay trùng hồ sơ → tự gắn luôn)
+  if (!sup) return { error: `“${group.supplierName}” chưa có hồ sơ NCC — sửa dịch vụ, chọn NCC trong danh sách hoặc Tạo NCC nhanh` };
+  if (!selectableSupplier(sup)) return { error: `${sup.name} đang ngưng dùng / bị chặn` };
+  const ex = await supplierExtras();
+  const contact = bookingContact(ex.contactsOf.get(sup.id) ?? []);
   const token = newShareToken((n) => randomBytes(n));
   const link = `${await origin()}/s/${token}`;
   const travellers = d.travellers.filter((t) => t.bookingId === bookingId);
   const message = supplierRequestMessage({ booking: b!, services: group.services, travellers, operator: { name: user.name, phone: user.whatsapp }, link });
   const s = await sql();
   await s.tx(async (q) => {
-    const rid = await insertRow(q, "supplier_request", { bookingId, supplierId: sup?.id, supplierName: group.supplierName, token, message, createdById: user.id });
+    const rid = await insertRow(q, "supplier_request", { bookingId, supplierId: sup.id, supplierName: group.supplierName, token, message, createdById: user.id });
     for (const sv of group.services) {
-      await updateRow(q, "ops_service", sv.id, { status: "REQUESTED", requestedAt: new Date(), supplierRequestId: rid });
+      await updateRow(q, "ops_service", sv.id, { status: "REQUESTED", requestedAt: new Date(), supplierRequestId: rid, supplierId: sup.id, supplierName: sup.name });
     }
     await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: `Gửi yêu cầu đặt ${group.services.length} dịch vụ cho ${group.supplierName}`, byId: user.id });
   });
   touch();
-  return { message, link, phone: sup?.phone, email: sup?.email };
+  return { message, link, phone: contact?.whatsapp || contact?.phone || sup.phone, email: contact?.email || sup.email };
 }
 
 /** Gán điều hành phụ trách booking */

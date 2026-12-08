@@ -1,0 +1,278 @@
+# Nhà cung cấp & Danh mục — thiết kế lại (D22)
+
+> Trạng thái: **đề xuất, chờ duyệt** (12/2026). Chưa có migration / code. Khi duyệt xong làm theo lộ trình ở mục 8.
+> Thay thế dần D1 (`db/0007_catalog.sql`) và hai bộ import theo bố cục sheet cũ (`SHEET-NCC`, `SHEET-GIA` — `docs/IMPORT-NCC.md`).
+> Hướng: **app là chuẩn, Google Sheets phải theo mẫu của app** — có file mẫu `docs/templates/catalog-import-template.xlsx`.
+
+## 1. Vấn đề của mô hình hiện tại
+
+| # | Hiện trạng | Hệ quả |
+|---|---|---|
+| 1 | `product` vừa là *dịch vụ để báo giá* vừa gắn **tối đa 1 NCC** | Một dịch vụ (xe HN – Hạ Long 16 chỗ) có nhiều NCC thật, mỗi NCC một giá → không lưu được |
+| 2 | Phiếu điều tour lưu **tên NCC gõ tự do** (`ops_service.supplier_name`), `supplier_id` tuỳ chọn | Công nợ / Trả NCC / lịch sử NCC không tin được; phải vá bằng gợi ý "Có phải …?" |
+| 3 | NCC khách sạn có, **giá phòng không có** | Nhóm chi phí lớn nhất của báo giá phải nhập tay |
+| 4 | Không có mã ổn định; import khớp theo **tên** | Đổi tên = tạo bản ghi mới; import phụ thuộc bố cục từng sheet |
+| 5 | Lựa chọn của dịch vụ (loại xe, gói) đoán từ tên (`"… — 16 chỗ"`, `groupProducts`) | Dễ gộp sai, sheet phải viết tên đúng kiểu |
+| 6 | Liên hệ, ngân hàng, điều khoản thanh toán là ô chữ tự do | Không có người liên hệ theo vai trò, không xác minh tài khoản ngân hàng, không tính được hạn trả NCC |
+| 7 | Không có hợp đồng / hiệu lực hợp đồng | Không biết giá nào theo hợp đồng nào, không cảnh báo hết hạn |
+
+## 2. Nguyên tắc (best practice)
+
+1. **Ba lớp tách bạch**: *NCC* (ai cung cấp) — *Dịch vụ* (bán / báo giá cái gì) — *Giá* (bao nhiêu, của ai, khi nào, theo hợp đồng nào).
+2. **Mã ổn định** cho mọi dữ liệu gốc (NCC, dịch vụ, hợp đồng). Mã không đổi khi đổi tên; import / export khớp theo **mã**, không theo tên.
+3. **Một bảng giá duy nhất**: giá chuẩn (để báo giá) là dòng giá **không có NCC**; giá NCC là dòng giá **có NCC**. Cùng một cách tra giá (`priceFor`).
+4. **Giao dịch chụp lại (snapshot)**: báo giá, phiếu điều tour giữ giá / tên tại thời điểm tạo; sửa danh mục không làm đổi giao dịch cũ (như hiện nay).
+5. **Không xoá dữ liệu gốc, chỉ ngưng** (`status` / `active`). Dữ liệu gốc đã dùng trong giao dịch luôn tra lại được.
+6. **Dữ liệu nhạy cảm tách riêng và có kiểm soát**: tài khoản ngân hàng NCC ở bảng riêng, chỉ kế toán / quản lý sửa, mỗi lần sửa ghi `audit_log` và báo kế toán; tài khoản chưa xác minh → cảnh báo khi trả tiền. **Không nhập ngân hàng qua file**.
+7. **Import an toàn**: chạy thử → bảng chênh lệch (tạo / sửa / không đổi / lỗi) → nhập trong 1 transaction → lưu lần nhập (`import_batch`). Lỗi chặn nhập; cảnh báo không chặn.
+8. **Rõ ràng hơn ngầm định**: dòng không có trong file **không** bị tự ngưng; muốn ngưng thì ghi `active = FALSE`. Cột không có trong file → không đụng; cột có mà ô trống → xoá giá trị.
+9. **Hai chiều (round-trip)**: xuất dữ liệu hiện có ra **đúng mẫu import** → sửa trên Sheets → nhập lại.
+
+## 3. Mô hình dữ liệu
+
+```
+                     supplier_contact     supplier_bank_account
+                            │                    │
+city ──< supplier >─────────┴────────────────────┘
+          │   │
+          │   └──< supplier_contract
+          │               │
+          │   ┌───────────┘ (contract_id)
+          │   │
+          ├──< product_price (rate) >── product >── city (city_ids)
+          │        supplier_id NULL = giá chuẩn       │
+          │                                            │
+          └──< supplier_product >──────────────────────┘   (NCC nào cung cấp dịch vụ nào, NCC ưu tiên)
+
+resource (guide / tài xế) ── supplier_id (người nhận tiền)
+ops_service ── supplier_id (bắt buộc khi xác nhận) ── product_id ── quote_line_id
+```
+
+### 3.1 `supplier` — Nhà cung cấp (mở rộng bảng hiện có)
+
+| Cột | Kiểu | Ghi chú |
+|---|---|---|
+| `code` | text, **unique, bắt buộc** | Mã ổn định, xem mục 4 |
+| `name` | text | Tên giao dịch (hiện trong app) |
+| `legal_name`, `tax_code` | text | Tên pháp lý, MST — dùng cho hoá đơn đầu vào / MISA sau này |
+| `types` | text[] | Một NCC có thể nhiều loại: `HOTEL`, `CRUISE`, `TRANSPORT`, `GUIDE`, `RESTAURANT`, `ATTRACTION`, `TOUR_OPERATOR`, `TICKETING`, `OVERSEAS_DMC`, `INSURANCE`, `OTHER` |
+| `status` | text | `DRAFT` (tạo nhanh, thiếu thông tin) · `ACTIVE` · `INACTIVE` · `BLOCKED` (không cho chọn, kèm lý do ở `note`) |
+| `city_id`, `region`, `address`, `website` | | Miền tự suy từ thành phố nếu trống |
+| `currency` | text | Tiền tệ mặc định của NCC (`VND` / `USD`) |
+| `payment_method` | text | `PREPAY` (trả trước) · `ON_SERVICE` (trả khi dùng) · `AFTER_SERVICE` (sau N ngày) · `MONTHLY` (cuối tháng + N ngày) |
+| `payment_days`, `deposit_pct` | int, decimal | Dùng tính **hạn trả NCC** và tuổi nợ |
+| `rating` | int 1–5 | Đánh giá nội bộ |
+| `note`, `import_tag` | | |
+
+Cột cũ `category`, `contact_name`, `phone`, `email`, `payment_terms`, `bank_info` giữ lại (migration chỉ cộng thêm) nhưng **không dùng nữa**; dữ liệu được chép sang bảng mới.
+
+### 3.2 `supplier_contact` — Người liên hệ
+
+`supplier_id`, `name`, `role` (`SALES` · `RESERVATION` · `ACCOUNTING` · `OPERATION` · `OTHER`), `phone`, `email`, `whatsapp`, `is_primary`, `note`.
+Phiếu gửi NCC (`supplier_request`) gửi tới người liên hệ `RESERVATION` (không có thì người chính).
+
+### 3.3 `supplier_bank_account` — Tài khoản ngân hàng
+
+`supplier_id`, `bank_name`, `account_no`, `account_name`, `branch`, `currency`, `is_default`, `verified_by_id`, `verified_at`.
+- Chỉ Kế toán / Quản lý / Quản trị xem đầy đủ và sửa; vai trò khác thấy số đã che (`****1234`).
+- Mỗi lần thêm / sửa: ghi `audit_log`, bỏ trạng thái đã xác minh, báo Kế toán. Trả NCC vào tài khoản chưa xác minh → cảnh báo.
+
+### 3.4 `supplier_contract` — Hợp đồng / bảng giá NCC
+
+`code` (unique), `supplier_id`, `title`, `valid_from`, `valid_to`, `currency`, `file_url` (Drive), `cancellation_policy`, `child_policy`, `note`, `active`.
+- Giá NCC gắn hợp đồng (`product_price.contract_id`) để biết giá theo văn bản nào.
+- Cảnh báo ở Hôm nay của Ops Manager / Quản lý: hợp đồng hết hạn trong 60 ngày, hoặc có giá NCC còn hiệu lực sau ngày hết hạn hợp đồng.
+
+### 3.5 `product` — Dịch vụ (mỗi dòng là 1 *lựa chọn* cụ thể, như hiện nay)
+
+Thêm cột:
+
+| Cột | Ghi chú |
+|---|---|
+| `code` | **unique, bắt buộc** — mã lựa chọn, vd `TRN-HANOI-HALONG-16S` |
+| `service_code` | Mã dịch vụ gom các lựa chọn, vd `TRN-HANOI-HALONG` → thay việc đoán từ tên trong `groupProducts` |
+| `option_label` | Nhãn lựa chọn: "16 chỗ", "Deluxe Double", "2N1Đ" |
+| `name_en` | Tên tiếng Anh ngắn (chương trình gửi khách); `description_en` vẫn là mô tả dài |
+| `vehicle_seats` | Số chỗ (int) thay cho đoán "N chỗ" trong chữ; `vehicle` giữ cho loại xe (Limousine…) |
+
+Hai kiểu dịch vụ, phân biệt bằng `product.supplier_id`:
+
+- **Dịch vụ chung** (`supplier_id` trống): xe theo tuyến, guide theo ngày, nước, bảo hiểm, tips, eVisa… Có **giá chuẩn** để báo giá; nhiều NCC cung cấp qua `supplier_product`, mỗi NCC có thể có giá riêng.
+- **Dịch vụ của một NCC** (`supplier_id` có): hạng phòng khách sạn, cabin du thuyền, set menu nhà hàng, tour ghép của một hãng. **Bắt buộc với `HOTEL` và `CRUISE`**. Giá là giá của chính NCC đó (theo hợp đồng); không cần giá chuẩn riêng.
+
+Báo giá chọn khách sạn theo 2 bước: chọn khách sạn (NCC loại `HOTEL` ở thành phố của ngày) → chọn hạng phòng (`option_label`).
+
+### 3.6 `supplier_product` — NCC nào cung cấp dịch vụ nào
+
+`supplier_id`, `product_id`, `preferred` (tối đa 1 NCC ưu tiên / dịch vụ — unique index một phần), `supplier_ref` (tên / mã dịch vụ bên NCC), `active`, `note`. Unique (`supplier_id`, `product_id`).
+
+### 3.7 `product_price` — Bảng giá (giá chuẩn + giá NCC)
+
+Giữ bảng, thêm cột:
+
+| Cột | Ghi chú |
+|---|---|
+| `supplier_id` | Trống = **giá chuẩn**; có = **giá NCC** |
+| `contract_id` | Hợp đồng nguồn của giá NCC |
+| `currency` | `VND` (mặc định) / `USD` — báo giá quy đổi theo tỉ giá của báo giá rồi chụp lại |
+| `pax_type` | `ALL` · `ADULT` · `CHILD` · `INFANT` — vé, tour ghép có giá trẻ em |
+| `vat_included` | `TRUE` / `FALSE` / trống (chưa rõ) |
+
+Giữ nguyên: mùa (`NORMAL` / `PEAK` / `TET`), hiệu lực từ–đến, loại ngày, khoảng khách, giá, ghi chú.
+Kiểm tra chồng giá (`overlappingPrices`) theo nhóm (`product_id`, `supplier_id`, `pax_type`).
+
+**Tra giá** (mở rộng `priceFor`):
+- *Báo giá* (giá vốn dự kiến): giá chuẩn → nếu không có: giá của NCC ưu tiên → nếu không có: giá của NCC sở hữu (dịch vụ của một NCC).
+- *Điều tour*: giá của NCC đang chọn cho ngày / số khách đó → nếu không có: giữ giá vốn lúc báo giá.
+
+### 3.8 Thay đổi ở các bảng giao dịch
+
+- **`ops_service`**: `supplier_id` **bắt buộc khi chuyển sang "Đã gửi yêu cầu" / "Đã xác nhận"** và khi trả NCC (kiểm tra ở server). `supplier_name` vẫn lưu (snapshot tên lúc đó). Ô NCC đổi thành ô chọn có tìm kiếm + nút **"Tạo NCC nhanh"** (chỉ tên + loại → `DRAFT`).
+- **Tạo phiếu điều tour từ báo giá** (`opsServicesFromQuote`): NCC = NCC sở hữu dịch vụ → hoặc NCC ưu tiên; giá = giá NCC đó (nếu có) → hoặc giá vốn lúc báo. Hiện chênh lệch so với báo giá như hiện nay (`compareCosts`).
+- **`resource`** (guide / tài xế): thêm `supplier_id` = người / công ty nhận tiền. Guide tự do có NCC loại `GUIDE` riêng (tạo trong app; **không nhập thông tin cá nhân / ngân hàng của guide qua file**).
+- **Công nợ NCC**: theo từng NCC = tổng dịch vụ không huỷ − đã trả; hạn trả tính từ `payment_method` + `payment_days` theo ngày dùng dịch vụ; chia tuổi nợ (chưa đến hạn · quá 1–30 · 31–60 · >60 ngày).
+
+### 3.9 `import_batch` — Lần nhập
+
+`id`, `kind` (`catalog`), `file_name`, `created_by_id`, `created_at`, `summary` (jsonb: số tạo / sửa / không đổi theo từng tab, cảnh báo). Mỗi thay đổi ghi `audit_log` kèm `batch_id` để tra / hoàn tác tay.
+
+## 4. Quy ước mã
+
+Chữ in hoa `A–Z`, số, dấu `-`; tối đa 40 ký tự; **không đổi sau khi tạo** (đổi tên NCC / dịch vụ thì giữ mã).
+
+| Đối tượng | Mẫu | Ví dụ (giả) |
+|---|---|---|
+| Thành phố | có sẵn trong `app.city` | `HANOI`, `HA_LONG`, `HOI_AN` |
+| NCC | `{LOẠI}-{THÀNH PHỐ}-{TÊN NGẮN}` | `HTL-HANOI-SAMPLEA`, `TRN-HANOI-DEMOCAR` |
+| Dịch vụ (`service_code`) | `{NHÓM}-{THÀNH PHỐ / TUYẾN}-{DỊCH VỤ}` | `TRN-HANOI-HALONG`, `TKT-HUE-CITADEL` |
+| Lựa chọn (`code`) | `{service_code}-{LỰA CHỌN}` | `TRN-HANOI-HALONG-16S`, `HTL-HANOI-SAMPLEA-DLX` |
+| Hợp đồng | `{mã NCC}-{NĂM}` | `HTL-HANOI-SAMPLEA-2027` |
+
+Tiền tố nhóm: `TRN` Xe · `JTR` Tour ghép · `HTL` Khách sạn · `CRU` Du thuyền · `GDE` Guide · `MEA` Bữa ăn · `TKT` Vé · `WAT` Nước · `INS` Bảo hiểm · `VSA` eVisa · `TIP` Tips · `SUR` Phụ thu · `FLT` Vé máy bay / tàu · `OVS` Tour nước ngoài.
+Tiền tố loại NCC: `HTL` `CRU` `TRN` `GDE` `RES` (nhà hàng) `ATT` (điểm tham quan) `TOP` (hãng tour) `TKG` (đại lý vé) `DMC` (đối tác nước ngoài) `INS` `OTH`.
+
+App gợi ý mã khi tạo trên giao diện; trong file thì người nhập tự đặt theo quy ước.
+
+## 5. File import (hợp đồng dữ liệu giữa Sheets và app)
+
+### 5.1 Định dạng
+
+- **Một file `.xlsx`, nhiều tab** (Google Sheets: *Tệp › Tải xuống › Microsoft Excel*). Tên tab và tên cột **cố định** (tiếng Anh, `snake_case`); dòng 1 là tiêu đề, dữ liệu từ dòng 2. Thứ tự cột không quan trọng; cột lạ → cảnh báo, bỏ qua.
+- Ngày: ô kiểu ngày, hoặc chữ `yyyy-mm-dd`. Số: ô kiểu số (không dấu phân cách hàng nghìn). Đúng / sai: `TRUE` / `FALSE`. Danh sách: phân cách bằng dấu phẩy.
+- Tab bắt đầu bằng `_` hoặc tên `HUONG_DAN` bị bỏ qua (dùng cho danh sách chọn / hướng dẫn).
+- File mẫu: [`docs/templates/catalog-import-template.xlsx`](templates/catalog-import-template.xlsx) — có tab hướng dẫn, danh sách chọn (`_REF`) và ô chọn (data validation), dữ liệu ví dụ **giả**. Bản chính thức sẽ do app sinh ở nút **Tải mẫu** (luôn khớp code + danh sách thành phố hiện tại) và **Xuất dữ liệu** (mẫu kèm dữ liệu hiện có).
+
+### 5.2 Các tab, cột và cách nhập
+
+`*` = bắt buộc. Thứ tự xử lý: SUPPLIERS → CONTACTS → CONTRACTS → PRODUCTS → SUPPLIER_PRODUCTS → RATES (tab sau được tham chiếu mã ở tab trước **hoặc** đã có trong app).
+
+**SUPPLIERS** — thêm / sửa theo `code`.
+
+| Cột | Giá trị |
+|---|---|
+| `code`* | Mã NCC |
+| `name`* | Tên giao dịch |
+| `types`* | Một hay nhiều loại, phẩy: `HOTEL,RESTAURANT` |
+| `status` | `ACTIVE` (mặc định) · `DRAFT` · `INACTIVE` · `BLOCKED` |
+| `legal_name`, `tax_code`, `address`, `website`, `note` | Chữ |
+| `city_code` | Mã thành phố (`_REF`) |
+| `region` | Bỏ trống để tự suy từ thành phố |
+| `currency` | `VND` (mặc định) · `USD` |
+| `payment_method` | `PREPAY` · `ON_SERVICE` · `AFTER_SERVICE` · `MONTHLY` |
+| `payment_days`, `deposit_pct`, `rating` | Số |
+
+**CONTACTS** — với mỗi `supplier_code` có trong tab: **thay toàn bộ** người liên hệ của NCC đó.
+Cột: `supplier_code`*, `name`*, `role` (`SALES` · `RESERVATION` · `ACCOUNTING` · `OPERATION` · `OTHER`), `phone`, `email`, `whatsapp`, `is_primary`, `note`.
+
+**CONTRACTS** — thêm / sửa theo `code`.
+Cột: `code`*, `supplier_code`*, `valid_from`*, `valid_to`*, `title`, `currency`, `file_url`, `cancellation_policy`, `child_policy`, `active`, `note`.
+
+**PRODUCTS** — thêm / sửa theo `code`.
+
+| Cột | Giá trị |
+|---|---|
+| `code`*, `service_code`* | Xem mục 4 |
+| `category`* | `TRANSPORT` · `JOIN_TOUR` · `HOTEL` · `CRUISE` · `GUIDE` · `MEAL` · `TICKET` · `WATER` · `INSURANCE` · `EVISA` · `TIPS` · `SURCHARGE` · `FLIGHT` · `OVERSEAS_TOUR` |
+| `name_vi`* | Tên dịch vụ (không kèm lựa chọn) |
+| `option_label` | "16 chỗ", "Deluxe Double"… trống nếu dịch vụ chỉ có 1 lựa chọn |
+| `unit`* | `VEHICLE_TRIP` · `PAX` · `ROOM_NIGHT` · `DAY` · `MEAL` · `TICKET` · `ITEM` |
+| `city_codes` | Phẩy: `HANOI,HA_LONG` |
+| `region` | Trống = suy từ thành phố |
+| `supplier_code` | **Bắt buộc với HOTEL, CRUISE** (dịch vụ của một NCC) |
+| `vehicle_seats`, `vehicle_type`, `km` | Xe |
+| `name_en`, `description_en`, `rule_note` | Chữ |
+| `active` | `TRUE` (mặc định) / `FALSE` |
+
+**SUPPLIER_PRODUCTS** — thêm / sửa theo (`supplier_code`, `product_code`).
+Cột: `supplier_code`*, `product_code`*, `preferred`, `supplier_ref`, `active`, `note`. Hai NCC ưu tiên cho cùng dịch vụ → lỗi.
+
+**RATES** — với mỗi cặp (`product_code`, `supplier_code`) có trong tab: **thay toàn bộ** các dòng giá của cặp đó (giá cũ ghi lại ở `audit_log`; báo giá đã gửi không đổi vì đã chụp giá).
+
+| Cột | Giá trị |
+|---|---|
+| `product_code`* | |
+| `supplier_code` | **Trống = giá chuẩn**; có = giá NCC |
+| `contract_code` | Hợp đồng của NCC đó |
+| `season` | `NORMAL` (mặc định) · `PEAK` · `TET` |
+| `valid_from`*, `valid_to`* | Ngày |
+| `day_type` | `ALL` (mặc định) · `WEEKDAY` · `WEEKEND` |
+| `pax_type` | `ALL` (mặc định) · `ADULT` · `CHILD` · `INFANT` |
+| `min_pax`, `max_pax` | Khoảng số khách |
+| `currency` | `VND` (mặc định) · `USD` |
+| `cost`* | Giá vốn ≥ 0 |
+| `vat_included` | `TRUE` / `FALSE` / trống |
+| `note` | |
+
+### 5.3 Kiểm tra khi chạy thử
+
+**Lỗi (chặn nhập)**: thiếu cột / ô bắt buộc; giá trị ngoài danh sách; mã sai quy ước; mã trùng trong tab; tham chiếu mã không tồn tại; `valid_to < valid_from`; `max_pax < min_pax`; `cost < 0`; HOTEL / CRUISE thiếu `supplier_code`; giá NCC cho dịch vụ của NCC khác; hợp đồng không thuộc NCC của dòng giá; 2 NCC ưu tiên.
+
+**Cảnh báo (vẫn nhập)**: dòng giá chồng nhau (cùng mùa / loại ngày / khoảng khách); giá ngoài hiệu lực hợp đồng; dịch vụ đang dùng không có giá cho 12 tháng tới; NCC `ACTIVE` thiếu người liên hệ; cột lạ.
+
+Kết quả chạy thử: theo từng tab — số **tạo / sửa / không đổi / ngưng**, danh sách sửa kèm giá trị cũ → mới, lỗi / cảnh báo kèm **tab + dòng** để sửa trên Sheets.
+
+### 5.4 Không nằm trong file
+
+Tài khoản ngân hàng NCC (nhập & xác minh trong app), guide / tài xế (`resource`, import riêng như hiện nay, không có thông tin cá nhân), thành phố (quản lý ở tab Thành phố; file chỉ dùng mã), quy tắc chọn xe (Thông số kinh doanh).
+
+## 6. Giao diện
+
+- **Menu Điều hành › Nhà cung cấp** (`/suppliers`): danh sách lọc theo loại / thành phố / trạng thái, tìm theo tên / mã / SĐT; NCC `DRAFT` nổi lên để hoàn thiện.
+- **`/suppliers/<id>`**, tab (`UrlTabs`): *Thông tin* (liên hệ, ngân hàng, điều khoản) · *Dịch vụ & giá* · *Hợp đồng* · *Booking* (dịch vụ đã đặt) · *Công nợ* (còn phải trả, tuổi nợ, lịch sử trả).
+- **Quản lý › Danh mục & giá** (`/catalog`): tab *Dịch vụ* (gom theo `service_code`, mở ra thấy lựa chọn) · *Thành phố* · *Import / Xuất*. Bỏ tab Nhà cung cấp.
+- **`/catalog/<id>`**: *Giá chuẩn* · *Giá NCC* (theo NCC, ★ ưu tiên) · Lịch giá · Mô tả · Lịch sử.
+- **Phiếu điều tour**: ô chọn NCC lọc theo loại dịch vụ + thành phố, NCC ưu tiên lên đầu, hiện giá NCC cho ngày đó; nút Tạo NCC nhanh.
+- **Báo giá**: chọn dịch vụ theo `service_code` → lựa chọn; khách sạn: chọn khách sạn → hạng phòng.
+
+## 7. Phân quyền
+
+| | Xem NCC | Sửa NCC, liên hệ | Tạo NCC nhanh | Ngân hàng NCC | Dịch vụ + giá chuẩn | Giá NCC + hợp đồng | Import / xuất |
+|---|---|---|---|---|---|---|---|
+| Quản trị, Quản lý | ✓ | ✓ | ✓ | ✓ sửa + xác minh | ✓ | ✓ | ✓ |
+| Ops Manager | ✓ | ✓ | ✓ | xem (che số) | xem | ✓ | xuất |
+| Ops | ✓ | ✓ | ✓ | xem (che số) | xem | xem | — |
+| Kế toán | ✓ | — | — | ✓ sửa + xác minh | xem | xem | xuất |
+| Sales Manager, Sales | ✓ (không ngân hàng) | — | — | — | xem | xem | — |
+| Marketing, User | — | — | — | — | — | — | — |
+
+Mọi kiểm tra ở server (`src/lib/rbac.ts`: thêm `canEditSupplierRates`, `canManageSupplierBank`, `canImportCatalog`).
+
+## 8. Lộ trình triển khai
+
+| GĐ | Nội dung | Migration |
+|---|---|---|
+| **1. NCC chuẩn** | Cột mới của `supplier` + `supplier_contact` / `supplier_bank_account` / `supplier_contract`; chép dữ liệu cột cũ sang; trang `/suppliers` + chi tiết; Tạo NCC nhanh; bắt buộc `supplier_id` khi xác nhận dịch vụ / trả NCC; công cụ **gộp tên NCC gõ tay** (xem trước, ghi `audit_log`) | `0121_supplier_master.sql` — **xong** |
+| **2. Dịch vụ & giá NCC** | `product.code / service_code / option_label / name_en / vehicle_seats`; `supplier_product`; cột mới `product_price`; `priceFor` theo NCC + loại khách + tiền tệ; tab Giá NCC; tự điền NCC + giá khi tạo phiếu điều tour; `groupProducts` theo `service_code`; khách sạn theo hạng phòng trong báo giá | `0122_catalog_rates.sql` |
+| **3. Import / xuất theo mẫu** | `import_batch`; đọc `.xlsx` (thêm thư viện đọc Excel); chạy thử / bảng chênh lệch / nhập; Tải mẫu + Xuất dữ liệu; bỏ hai bộ import cũ (`SHEET-NCC`, `SHEET-GIA`). Production đang là môi trường thử → **làm sạch danh mục thử rồi nhập lại theo mẫu** (sẽ liệt kê số dòng sẽ xoá và xin xác nhận trước) | `0123_import_batch.sql` |
+| **4. Công nợ & cảnh báo** | Công nợ NCC theo hạn trả + tuổi nợ; cảnh báo hợp đồng sắp hết hạn, giá sắp hết hiệu lực, NCC nháp thiếu thông tin, tài khoản chưa xác minh | — |
+
+Mỗi GĐ: domain thuần + test trong `tests/` (`supplier.test.ts`, `catalog.test.ts` mở rộng, `catalog-template-import.test.ts`), migration chạy lên Supabase trước khi merge.
+
+## 9. Quyết định mặc định (đổi được khi duyệt)
+
+1. Guide / tài xế giữ ở `resource` để phân công; tiền trả qua NCC liên kết (`resource.supplier_id`).
+2. Giá NCC + hợp đồng: Ops Manager được sửa (người đàm phán); giá chuẩn chỉ Quản lý / Quản trị.
+3. NCC chuyển sang menu Điều hành; Danh mục & giá giữ ở Quản lý.
+4. Giá USD của NCC quy đổi theo tỉ giá của báo giá lúc chọn; phiếu điều tour vẫn ghi VND (ghi chú giá gốc). Ghi công nợ theo USD để sau.
+5. Không nhập ngân hàng qua file; không tự ngưng dòng vắng mặt trong file.
+6. Chưa làm: allotment phòng / hạn release, giá theo từng thứ trong tuần, hoa hồng NCC, đọc thẳng Google Sheets qua API (có thể thêm sau GĐ3 — cùng parser, chỉ khác nguồn).

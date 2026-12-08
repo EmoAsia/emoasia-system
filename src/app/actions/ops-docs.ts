@@ -1,5 +1,6 @@
 "use server";
 
+import { isImportCostLine } from "@/lib/domain/suppliers";
 import { randomBytes, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -84,6 +85,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
     if (!sv) return { error: "Có dịch vụ không tồn tại" };
     const svb = d.bookings.find((x) => x.id === sv.bookingId);
     if (!canManageFinance(user) && !(svb && canOperateBooking(user, svb))) return { error: "Có dịch vụ thuộc booking bạn không phụ trách" };
+    if (!sv.supplierId && sv.category !== "CANCELLATION" && !isImportCostLine(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào hồ sơ NCC trước khi trả (Điều hành › Nhà cung cấp)` };
     const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
