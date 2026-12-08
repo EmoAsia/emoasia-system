@@ -1,6 +1,6 @@
 # Import danh mục NCC (đợt 1)
 
-> Sẽ được thay bằng import theo mẫu chuẩn (D22) — xem [`CATALOG.md`](CATALOG.md).
+> **Đã thay bằng import theo mẫu chuẩn .xlsx (D22 GĐ3)** — xem [`CATALOG.md`](CATALOG.md) §5. Trên giao diện chỉ còn phần **GUIDE** (danh bạ guide từ CSV, cuối trang `/catalog/import`); khách sạn, vé, bảng giá chuẩn nhập qua mẫu mới. Tài liệu dưới đây giữ để tra cứu dữ liệu đã nhập bằng bộ cũ.
 
 Nguồn: Google Sheets **"Tổng Hợp Báo Giá Ksan, Xe, Vé Thắng Cảnh, Guide"**. Trang: **Danh mục & giá › Import từ Sheets** (`/catalog/import`, Quản trị / Quản lý).
 

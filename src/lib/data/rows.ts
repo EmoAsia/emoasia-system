@@ -7,7 +7,7 @@ export type Table =
   | "customer_invoice" | "fin_account" | "guide_ledger" | "booking_budget" | "booking_adjustment" | "sales_invoice" | "fin_period" | "fin_entry" | "fin_statement"
   | "supplier_product" | "supplier_contact" | "supplier_bank_account" | "supplier_contract"
   | "tour_product" | "tour_product_day" | "tour_product_line" | "tour_product_block" | "city"
-  | "integration_channel" | "chat_event" | "chat_conversation" | "chat_message";
+  | "import_batch" | "integration_channel" | "chat_event" | "chat_conversation" | "chat_message";
 
 const TO_SNAKE: Record<string, string> = { landTourVN: "land_tour_vn" };
 const TO_CAMEL: Record<string, string> = { land_tour_vn: "landTourVN" };
