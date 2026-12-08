@@ -288,6 +288,7 @@ const CategorySchema = z.object({
   sort: z.coerce.number().int().default(0),
   note: opt,
   active: z.string().optional().transform((v) => v === "on"),
+  isPayroll: z.string().optional().transform((v) => v === "on"),
 });
 
 /** Danh mục thu / chi ngoài tour (chi phí công ty) */
@@ -299,6 +300,7 @@ export async function saveCategory(id: string | null, _: FormState, form: FormDa
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
   if ((v.plGroup === "SELLING" || v.plGroup === "ADMIN") && v.direction !== "OUT") return { fieldErrors: { direction: "Chi phí bán hàng / quản lý là khoản chi" } };
+  if (v.isPayroll && !(v.direction === "OUT" && (v.plGroup === "SELLING" || v.plGroup === "ADMIN"))) return { fieldErrors: { plGroup: "Lương ghi tay: khoản chi, nhóm bán hàng hoặc quản lý" } };
   if (d.finCategories.some((c) => c.id !== id && c.name.toLowerCase() === v.name.toLowerCase())) return { fieldErrors: { name: "Tên danh mục đã có" } };
   const q = (await sql()).query;
   if (id) {

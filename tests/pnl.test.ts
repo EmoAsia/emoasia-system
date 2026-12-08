@@ -133,3 +133,36 @@ describe("MISA — thu / chi theo danh mục", () => {
     expect(x.journals).toHaveLength(1);
   });
 });
+
+describe("lương ghi tay", () => {
+  const CATS2 = [
+    ...CATS,
+    { ...cat("pay-sell", "SELLING", "OUT", "6411"), isPayroll: true },
+    { ...cat("pay-admin", "ADMIN", "OUT", "6421"), isPayroll: true },
+  ];
+  const entries = [
+    en("1", -30, { categoryId: "pay-sell", date: "2026-10-31" }),
+    en("2", -20, { categoryId: "pay-admin", date: "2026-10-31" }),
+    en("3", -99, { categoryId: "pay-admin", date: "2026-11-30" }),
+  ];
+  const payroll = [{ month: "2026-11", status: "FINAL" as const, byDepartment: [{ department: "OPERATIONS", gross: 40 }] }];
+
+  it("tháng chưa có bảng lương: dùng số ghi tay, không báo thiếu", () => {
+    const r = profitAndLoss({ months: ["2026-10"], tours: [], entries, categories: CATS2, payroll });
+    expect(r.sellingTotal).toBe(30);
+    expect(r.adminTotal).toBe(20);
+    expect(r.payrollMissing).toEqual([]);
+    expect(r.payrollManual).toEqual(["2026-10"]);
+  });
+
+  it("tháng đã có bảng lương: bỏ số ghi tay, cảnh báo", () => {
+    const r = profitAndLoss({ months: ["2026-11"], tours: [], entries, categories: CATS2, payroll });
+    expect(r.adminTotal).toBe(40);
+    expect(r.payrollIgnored).toEqual(["2026-11"]);
+  });
+
+  it("luỹ kế: cộng ghi tay tháng thiếu + bảng lương tháng có", () => {
+    const r = profitAndLoss({ months: ["2026-10", "2026-11"], tours: [], entries, categories: CATS2, payroll });
+    expect(r.sellingTotal + r.adminTotal).toBe(90);
+  });
+});
