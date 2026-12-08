@@ -50,11 +50,18 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const guidesHolding = guideBalances(d.guideLedger, d.payments).filter((g) => g.balance >= 1);
   const statements = d.finStatements.filter((s) => s.accountId === accId).sort((a, x) => (a.date < x.date ? 1 : -1)).slice(0, 6);
   const opts = accounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name }));
+  const cats = d.finCategories.map((c) => ({ id: c.id, name: c.name, direction: c.direction, plGroup: c.plGroup, active: c.active }));
+  const catName = new Map(d.finCategories.map((c) => [c.id, c.name]));
+  const entryById = new Map(d.finEntries.map((e) => [e.id, e]));
+  const kindLabel = (r: (typeof book.rows)[number]) => {
+    const e = r.ref ? entryById.get(r.ref) : undefined;
+    return e?.categoryId ? catName.get(e.categoryId) ?? CASH_LINE_KIND_LABEL[r.kind] : CASH_LINE_KIND_LABEL[r.kind];
+  };
   const qs = (a: string) => `?m=${month}&a=${a}`;
   const csv: (string | number)[][] = [
     ["Ngày", "Loại", "Nội dung", "Thu", "Chi", "Tồn"],
     ["", "", "Số dư đầu kỳ", "", "", book.opening],
-    ...book.rows.map((r) => [r.date, CASH_LINE_KIND_LABEL[r.kind], r.description, r.amount > 0 ? r.amount : "", r.amount < 0 ? -r.amount : "", r.balance]),
+    ...book.rows.map((r) => [r.date, kindLabel(r), r.description, r.amount > 0 ? r.amount : "", r.amount < 0 ? -r.amount : "", r.balance]),
   ];
 
   return (
@@ -66,7 +73,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           <>
             <MonthPicker value={month} current={today.slice(0, 7)} />
             <ExportCsvButton rows={csv} filename={`so-quy-${selected?.name ?? "chua-phan-quy"}-${month}.csv`} />
-            {manage && <FinEntryDialog accounts={opts} today={today} defaultAccountId={selected?.id} />}
+            {manage && <FinEntryDialog accounts={opts} categories={cats} today={today} defaultAccountId={selected?.id} />}
             {manage && <StatementDialog accounts={opts} today={today} defaultAccountId={selected?.id} />}
           </>
         }
@@ -97,13 +104,24 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
               <TableBody>
                 <TableRow><TableCell className="pl-6" colSpan={5}>Số dư đầu kỳ</TableCell><TableCell className="pr-6 text-right tabular-nums">{money(book.opening)}</TableCell></TableRow>
                 {book.rows.map((r, i) => {
-                  const entry = r.ref ? d.finEntries.find((e) => e.id === r.ref) : undefined;
+                  const entry = r.ref && !r.bookingId ? entryById.get(r.ref) : undefined;
+                  const flow = entry && (entry.kind === "OTHER_IN" || entry.kind === "OTHER_OUT" || entry.kind === "BANK_FEE");
                   return (
                     <TableRow key={`${r.ref}-${r.kind}-${i}`}>
                       <TableCell className="pl-6">{fmtDate(r.date)}</TableCell>
-                      <TableCell className="text-xs">{CASH_LINE_KIND_LABEL[r.kind]}</TableCell>
+                      <TableCell className="text-xs">
+                        {kindLabel(r)}
+                        {flow && !entry.categoryId && <span className="ml-1 text-amber-700">· chưa phân loại</span>}
+                      </TableCell>
                       <TableCell>
                         {r.bookingId ? <Link href={`/bookings/${r.bookingId}/settlement`} className="hover:underline">{r.description}</Link> : r.description}
+                        {entry && (entry.counterparty || entry.docNo || (entry.allocateMonths ?? 1) > 1 || entry.periodMonth) && (
+                          <div className="text-xs text-muted-foreground">
+                            {[entry.counterparty, entry.docNo && `CT ${entry.docNo}`, entry.periodMonth && `hạch toán ${fmtMonth(entry.periodMonth)}`, (entry.allocateMonths ?? 1) > 1 && `phân bổ ${entry.allocateMonths} tháng`].filter(Boolean).join(" · ")}
+                            {entry.receiptUrl && <> · <a href={entry.receiptUrl} target="_blank" rel="noreferrer" className="underline">chứng từ</a></>}
+                          </div>
+                        )}
+                        {entry && manage && flow && <FinEntryDialog accounts={opts} categories={cats} today={today} entry={entry} />}
                         {entry && manage && <DeleteEntryButton id={entry.id} />}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-emerald-700">{r.amount > 0 ? money(r.amount) : ""}</TableCell>

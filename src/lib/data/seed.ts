@@ -21,7 +21,7 @@ import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
-import type { BookingAdjustment, BookingBudget, FinAccount, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
+import type { BookingAdjustment, BookingBudget, FinAccount, FinCategory, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
   SupplierPayment, Traveller, User,
@@ -90,6 +90,8 @@ export interface DB {
   finPeriods: FinPeriod[];
   finEntries: FinEntry[];
   finStatements: FinStatement[];
+  /** Danh mục thu / chi — nạp bởi migration 0124, dữ liệu mẫu không tạo */
+  finCategories: FinCategory[];
   /** Invoice thanh toán gửi khách */
   customerInvoices: CustomerInvoice[];
   settings: Settings;
@@ -132,7 +134,7 @@ export function createSeed(today = todayISO()): DB {
     users: [{ ...ADMIN }],
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
-    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],
+    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], finCategories: [], customerInvoices: [],
     kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS }, seedNotifications: [],
   };
   const me = ADMIN.id;

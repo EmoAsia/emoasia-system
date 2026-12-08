@@ -74,10 +74,11 @@ async function navFor(user: User): Promise<NavGroup[]> {
     const waiting = d0.bookings.filter((b) => b.settlementStatus === "SUBMITTED").length;
     acc.items.push({ href: "/finance/settlements", label: "Quyết toán tour", icon: "receipt", badge: canManageFinance(user) ? waiting : 0 });
     acc.items.push({ href: "/finance/report", label: "Báo cáo tháng & khoá sổ", icon: "report" });
+    if (canManageFinance(user)) acc.items.push({ href: "/finance/pnl", label: "Kết quả kinh doanh", icon: "chart" });
     acc.items.push({ href: "/finance/cashbook", label: "Sổ quỹ", icon: "cashbook" });
     acc.items.push({ href: "/finance/suppliers", label: "Công nợ NCC", icon: "scale" });
     acc.items.push({ href: "/finance/invoices", label: "Hoá đơn & MISA", icon: "invoice" });
-    if (canManageFinance(user)) acc.items.push({ href: "/finance/accounts", label: "Quỹ & tài khoản", icon: "bank" });
+    if (canManageFinance(user)) acc.items.push({ href: "/finance/accounts", label: "Quỹ & danh mục thu chi", icon: "bank" });
   }
 
   // Nhân sự (module HR độc lập)

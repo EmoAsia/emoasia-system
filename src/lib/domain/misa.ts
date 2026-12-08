@@ -2,8 +2,9 @@
  * Xuất chứng từ sang MISA (F3). Cột theo dạng chung của mẫu import MISA SME (Ngày hạch toán, Ngày chứng từ, Số chứng từ,
  * Đối tượng, Diễn giải, TK Nợ, TK Có, Số tiền…). Tài khoản mặc định theo TT200/TT133 — KẾ TOÁN XÁC NHẬN trước khi import thật.
  */
-import { monthOf, recognitionDate, type BookingAdjustment, type FinAccount, type FinEntry, type GuideLedgerEntry, type SalesInvoice } from "./accounting";
+import { monthOf, recognitionDate, type BookingAdjustment, type FinAccount, type FinCategory, type FinEntry, type GuideLedgerEntry, type SalesInvoice } from "./accounting";
 import { serviceAmount } from "./finance";
+import { entryAllocations } from "./pnl";
 import type { Booking, ID, OpsService, Payment, SupplierPayment } from "./types";
 
 /** Tài khoản mặc định (sửa được ở đây khi kế toán chốt hệ thống TK) */
@@ -18,6 +19,7 @@ export const MISA_ACCOUNTS = {
   fee: "6427", // Chi phí dịch vụ mua ngoài (phí ngân hàng / cổng)
   otherIncome: "711",
   otherExpense: "811",
+  prepaid: "242", // Chi phí trả trước (khoản chi phân bổ nhiều tháng / hạch toán tháng khác)
   unassignedCash: "1121", // Quỹ chưa rõ → mặc định NH VND
 } as const;
 
@@ -33,6 +35,8 @@ export interface MisaInput {
   supplierPayments: SupplierPayment[];
   ledger: GuideLedgerEntry[];
   entries: FinEntry[];
+  /** Danh mục thu / chi → TK đối ứng */
+  categories?: FinCategory[];
   accounts: FinAccount[];
   invoices: SalesInvoice[];
   adjustments: BookingAdjustment[];
@@ -111,17 +115,44 @@ export function misaExport(x: MisaInput): MisaExport {
     }
   }
 
-  // Bút toán quỹ khác
+  // Bút toán quỹ khác (thu / chi ngoài tour theo danh mục)
+  const cats = new Map((x.categories ?? []).map((c) => [c.id, c]));
+  const entryTk = (e: FinEntry) => {
+    const c = e.categoryId ? cats.get(e.categoryId) : undefined;
+    if (c?.ledgerCode) return c.ledgerCode;
+    if (e.kind === "BANK_FEE") return MISA_ACCOUNTS.fee;
+    return e.amount > 0 ? MISA_ACCOUNTS.otherIncome : MISA_ACCOUNTS.otherExpense;
+  };
+  /** Khoản chi vào lãi lỗ nhưng hạch toán ở tháng khác / nhiều tháng → qua 242 rồi phân bổ */
+  const deferred = (e: FinEntry) => {
+    if (e.amount >= 0 || e.kind === "TRANSFER" || e.kind === "OPENING") return false;
+    if (e.categoryId && cats.get(e.categoryId)?.plGroup === "NON_PL") return false;
+    const parts = entryAllocations(e);
+    return parts.length > 1 || parts[0].month !== monthOf(e.date);
+  };
   for (const e of x.entries.filter((e) => inMonth(e.date) && e.kind !== "OPENING")) {
     const tk = cashTk(e.accountId);
+    const who = e.counterparty ?? "";
+    const memo = [e.note, e.docNo && `CT ${e.docNo}`].filter(Boolean).join(" · ");
     if (e.kind === "TRANSFER") {
       if (e.amount > 0) journals.push([dmy(e.date), dmy(e.date), no("NVK"), e.note ?? "Chuyển quỹ", tk, "", e.amount, "", ""]);
       else journals.push([dmy(e.date), dmy(e.date), no("NVK"), e.note ?? "Chuyển quỹ", "", tk, -e.amount, "", ""]);
     } else if (e.amount > 0) {
-      receipts.push([dmy(e.date), dmy(e.date), no("PT"), "", "", e.note ?? "Thu khác", tk, MISA_ACCOUNTS.otherIncome, e.amount, "VND", "", "", ""]);
+      receipts.push([dmy(e.date), dmy(e.date), no("PT"), "", who, memo || "Thu khác", tk, entryTk(e), e.amount, "VND", "", "", ""]);
     } else {
-      payments.push([dmy(e.date), dmy(e.date), no("PC"), "", "", e.note ?? "Chi khác", e.kind === "BANK_FEE" ? MISA_ACCOUNTS.fee : MISA_ACCOUNTS.otherExpense, tk, -e.amount, "VND", "", "", ""]);
+      payments.push([dmy(e.date), dmy(e.date), no("PC"), "", who, memo || "Chi khác", deferred(e) ? MISA_ACCOUNTS.prepaid : entryTk(e), tk, -e.amount, "VND", "", "", ""]);
     }
+  }
+  // Phân bổ chi phí trả trước vào tháng xuất: Nợ TK chi phí / Có 242
+  const lastDay = (() => {
+    const [yy, mm] = x.month.split("-").map(Number);
+    return `${x.month}-${String(new Date(yy, mm, 0).getDate()).padStart(2, "0")}`;
+  })();
+  for (const e of x.entries.filter(deferred)) {
+    const parts = entryAllocations(e);
+    const i = parts.findIndex((a) => a.month === x.month);
+    if (i < 0) continue;
+    journals.push([dmy(lastDay), dmy(e.date), no("NVK"), `Phân bổ ${i + 1}/${parts.length}: ${e.note ?? "chi phí trả trước"}`, entryTk(e), MISA_ACCOUNTS.prepaid, -parts[i].amount, "", ""]);
   }
 
   // Doanh thu & giá vốn theo tour ghi nhận trong tháng (ngày kết thúc tour)

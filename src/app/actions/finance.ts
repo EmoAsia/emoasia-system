@@ -9,9 +9,10 @@ import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import {
-  ADJUSTMENT_KINDS, FIN_ACCOUNT_KINDS, GUIDE_LEDGER_KINDS, canSubmitSettlement, settlementChecks, settlementFigures, settlementSnapshot, vatFromGross,
+  ADJUSTMENT_KINDS, FIN_ACCOUNT_KINDS, FIN_DIRECTIONS, GUIDE_LEDGER_KINDS, PL_GROUPS, canSubmitSettlement, settlementChecks, settlementFigures, settlementSnapshot, vatFromGross,
 } from "@/lib/domain/accounting";
 import { todayISO } from "@/lib/domain/dates";
+import { entryAllocations } from "@/lib/domain/pnl";
 import { serviceAmount } from "@/lib/domain/finance";
 import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
 import type { Booking, User } from "@/lib/domain/types";
@@ -279,44 +280,115 @@ export async function saveAccount(id: string | null, _: FormState, form: FormDat
   return { ok: true };
 }
 
+const CategorySchema = z.object({
+  name: z.string().trim().min(2, "Nhập tên danh mục").max(80),
+  direction: z.enum(FIN_DIRECTIONS),
+  plGroup: z.enum(PL_GROUPS),
+  ledgerCode: opt,
+  sort: z.coerce.number().int().default(0),
+  note: opt,
+  active: z.string().optional().transform((v) => v === "on"),
+});
+
+/** Danh mục thu / chi ngoài tour (chi phí công ty) */
+export async function saveCategory(id: string | null, _: FormState, form: FormData): Promise<FormState> {
+  const { user, d, error } = await ctx();
+  if (error) return { error };
+  if (!canManageFinance(user)) return { error: "Bạn không có quyền" };
+  const p = CategorySchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return { fieldErrors: fe(p.error) };
+  const v = p.data;
+  if ((v.plGroup === "SELLING" || v.plGroup === "ADMIN") && v.direction !== "OUT") return { fieldErrors: { direction: "Chi phí bán hàng / quản lý là khoản chi" } };
+  if (d.finCategories.some((c) => c.id !== id && c.name.toLowerCase() === v.name.toLowerCase())) return { fieldErrors: { name: "Tên danh mục đã có" } };
+  const q = (await sql()).query;
+  if (id) {
+    const old = d.finCategories.find((c) => c.id === id);
+    if (!old) return { error: "Không tìm thấy danh mục" };
+    // Đã có bút toán: không đổi chiều thu / chi (dấu tiền đã ghi theo chiều cũ)
+    if (old.direction !== v.direction && d.finEntries.some((e) => e.categoryId === id)) return { fieldErrors: { direction: "Danh mục đã có bút toán — không đổi thu / chi" } };
+    await updateRow(q, "fin_category", id, { ...v, ledgerCode: v.ledgerCode ?? null, note: v.note ?? null });
+  } else {
+    await insertRow(q, "fin_category", { ...v, active: true });
+  }
+  await audit(user.id, "fin_category", id ?? undefined, id ? "update" : "create", v);
+  touch();
+  return { ok: true };
+}
+
 const EntrySchema = z.object({
   accountId: z.string().uuid("Chọn quỹ"),
   kind: z.enum(["OPENING", "TRANSFER", "OTHER_IN", "OTHER_OUT", "BANK_FEE"]),
   amount,
   date,
   toAccountId: uuidOpt,
+  categoryId: uuidOpt,
+  periodMonth: z.string().optional().transform((v) => (v ? v : undefined)).pipe(z.string().regex(/^\d{4}-\d{2}$/, "Chọn tháng").optional()),
+  allocateMonths: z.coerce.number({ invalid_type_error: "Nhập số tháng" }).int("Số tháng nguyên").min(1, "Từ 1 tháng").max(60, "Tối đa 60 tháng").optional().default(1),
+  counterparty: opt,
+  docNo: opt,
+  receiptUrl: z.string().trim().url("Link không hợp lệ").optional().or(z.literal("")).transform((v) => v || undefined),
   note: opt,
 });
 
-/** Bút toán quỹ: số dư đầu kỳ, chuyển quỹ (2 dòng), thu/chi khác, phí ngân hàng */
-export async function addFinEntry(_: FormState, form: FormData): Promise<FormState> {
+/**
+ * Bút toán quỹ: số dư đầu kỳ, chuyển quỹ (2 dòng), thu / chi ngoài tour (theo danh mục — chi phí công ty).
+ * id = sửa bút toán thu / chi đã có (phân loại lại, đổi kỳ hạch toán…); chuyển quỹ / số dư đầu kỳ thì xoá ghi lại.
+ */
+export async function saveFinEntry(id: string | null, _: FormState, form: FormData): Promise<FormState> {
   const { user, d, error } = await ctx();
   if (error) return { error };
   if (!canManageFinance(user)) return { error: "Bạn không có quyền" };
   const p = EntrySchema.safeParse(Object.fromEntries(form));
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
-  const lock = periodLockError(d, v.date);
-  if (lock) return { error: lock };
+  const old = id ? d.finEntries.find((e) => e.id === id) : undefined;
+  if (id && !old) return { error: "Không tìm thấy bút toán" };
+  if (old && (old.kind === "TRANSFER" || old.kind === "OPENING" || v.kind === "TRANSFER" || v.kind === "OPENING")) return { error: "Chuyển quỹ / số dư đầu kỳ: xoá rồi ghi lại" };
   if (!d.finAccounts.some((a) => a.id === v.accountId)) return { fieldErrors: { accountId: "Chọn quỹ" } };
   if (v.kind === "TRANSFER" && (!v.toAccountId || v.toAccountId === v.accountId || !d.finAccounts.some((a) => a.id === v.toAccountId))) {
     return { fieldErrors: { toAccountId: "Chọn quỹ nhận khác quỹ chuyển" } };
   }
-  if (v.kind !== "OTHER_IN" && v.kind !== "OPENING" && v.kind !== "TRANSFER" && !v.note) return { fieldErrors: { note: "Nhập nội dung" } };
-  const signed = v.kind === "OPENING" || v.kind === "OTHER_IN" ? v.amount : -v.amount;
+  const isFlow = v.kind === "OTHER_IN" || v.kind === "OTHER_OUT" || v.kind === "BANK_FEE";
+  const cat = v.categoryId ? d.finCategories.find((c) => c.id === v.categoryId) : undefined;
+  if (isFlow) {
+    // Ghi mới bắt buộc chọn danh mục; sửa bút toán cũ chưa phân loại thì được để trống
+    if (!cat && (!old || v.categoryId)) return { fieldErrors: { categoryId: "Chọn danh mục" } };
+    if (cat && !cat.active && cat.id !== old?.categoryId) return { fieldErrors: { categoryId: "Danh mục đã ngưng dùng" } };
+  }
+  const kind = isFlow && cat ? (cat.direction === "IN" ? "OTHER_IN" : "OTHER_OUT") : old?.kind === "BANK_FEE" && v.kind === "OTHER_OUT" ? "BANK_FEE" : v.kind;
+  if (kind === "OTHER_OUT" && !v.note) return { fieldErrors: { note: "Nhập nội dung chi" } };
+  // Kỳ hạch toán / phân bổ chỉ có nghĩa với khoản vào lãi lỗ
+  const accrual = isFlow && cat && cat.plGroup !== "NON_PL";
+  const periodMonth = accrual && v.periodMonth && v.periodMonth !== v.date.slice(0, 7) ? v.periodMonth : undefined;
+  const allocateMonths = accrual ? v.allocateMonths : 1;
+  const months = entryAllocations({ date: v.date, periodMonth, allocateMonths, amount: 1 }).map((a) => `${a.month}-01`);
+  const lock = periodLockError(d, v.date, ...months, old?.date, ...(old ? entryAllocations({ ...old, amount: 1 }).map((a) => `${a.month}-01`) : []));
+  if (lock) return { error: lock };
+  const signed = kind === "OPENING" || kind === "OTHER_IN" ? v.amount : -v.amount;
+  const extra = { categoryId: isFlow ? cat?.id : undefined, periodMonth, allocateMonths, counterparty: v.counterparty, docNo: v.docNo, receiptUrl: v.receiptUrl };
   const s = await sql();
+  if (old) {
+    await updateRow(s.query, "fin_entry", old.id, {
+      accountId: v.accountId, date: v.date, kind, amount: signed, note: v.note ?? null,
+      categoryId: extra.categoryId ?? null, periodMonth: periodMonth ?? null, allocateMonths,
+      counterparty: v.counterparty ?? null, docNo: v.docNo ?? null, receiptUrl: v.receiptUrl ?? null,
+    });
+    await audit(user.id, "fin_entry", undefined, "update", { id: old.id, before: old, after: { ...v, kind, amount: signed } });
+    touch();
+    return { ok: true };
+  }
   await s.tx(async (q) => {
-    if (v.kind === "TRANSFER") {
+    if (kind === "TRANSFER") {
       const transferId = randomUUID();
       const from = d.finAccounts.find((a) => a.id === v.accountId)!.name;
       const to = d.finAccounts.find((a) => a.id === v.toAccountId)!.name;
       await insertRow(q, "fin_entry", { accountId: v.accountId, date: v.date, kind: "TRANSFER", amount: -v.amount, transferId, note: v.note ?? `Chuyển sang ${to}`, createdById: user.id });
       await insertRow(q, "fin_entry", { accountId: v.toAccountId, date: v.date, kind: "TRANSFER", amount: v.amount, transferId, note: v.note ?? `Nhận từ ${from}`, createdById: user.id });
     } else {
-      await insertRow(q, "fin_entry", { accountId: v.accountId, date: v.date, kind: v.kind, amount: signed, note: v.note ?? (v.kind === "OPENING" ? "Số dư đầu kỳ" : undefined), createdById: user.id });
+      await insertRow(q, "fin_entry", { accountId: v.accountId, date: v.date, kind, amount: signed, note: v.note ?? (kind === "OPENING" ? "Số dư đầu kỳ" : undefined), createdById: user.id, ...(isFlow ? extra : {}) });
     }
   });
-  await audit(user.id, "fin_entry", undefined, "create", v);
+  await audit(user.id, "fin_entry", undefined, "create", { ...v, kind });
   touch();
   return { ok: true };
 }
@@ -327,7 +399,7 @@ export async function deleteFinEntry(id: string): Promise<FormState> {
   if (!canManageFinance(user)) return { error: "Bạn không có quyền" };
   const e = d.finEntries.find((x) => x.id === id);
   if (!e) return { error: "Không tìm thấy" };
-  const lock = periodLockError(d, e.date);
+  const lock = periodLockError(d, e.date, ...entryAllocations({ ...e, amount: 1 }).map((a) => `${a.month}-01`));
   if (lock) return { error: lock };
   const q = (await sql()).query;
   if (e.transferId) await q("DELETE FROM app.fin_entry WHERE transfer_id = $1", [e.transferId]);

@@ -110,6 +110,36 @@ export interface FinEntry {
   transferId?: ID;
   note?: string;
   createdById?: ID;
+  /** Danh mục thu / chi (OTHER_IN / OTHER_OUT) — nhóm trên báo cáo KQKD + TK MISA */
+  categoryId?: ID;
+  /** Tháng hạch toán (YYYY-MM); trống = tháng của ngày chi */
+  periodMonth?: string;
+  /** Phân bổ đều cho N tháng từ tháng hạch toán (chi phí trả trước) */
+  allocateMonths?: number;
+  /** Đối tượng: trả cho / nhận từ ai */
+  counterparty?: string;
+  /** Số hoá đơn / chứng từ */
+  docNo?: string;
+  receiptUrl?: string;
+}
+
+export const FIN_DIRECTIONS = ["IN", "OUT"] as const;
+export type FinDirection = (typeof FIN_DIRECTIONS)[number];
+/** Nhóm trên báo cáo kết quả kinh doanh. NON_PL = không vào lãi lỗ (trả lương đã hạch toán, nộp thuế, vốn, vay) */
+export const PL_GROUPS = ["SELLING", "ADMIN", "FINANCE", "OTHER", "NON_PL"] as const;
+export type PlGroup = (typeof PL_GROUPS)[number];
+
+/** Danh mục thu / chi ngoài tour (chi phí công ty) */
+export interface FinCategory {
+  id: ID;
+  name: string;
+  direction: FinDirection;
+  plGroup: PlGroup;
+  /** TK Nợ (khoản chi) / TK Có (khoản thu) khi xuất MISA */
+  ledgerCode?: string;
+  active: boolean;
+  sort: number;
+  note?: string;
 }
 
 export interface FinStatement {
