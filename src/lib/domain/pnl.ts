@@ -11,6 +11,7 @@
  * Chi phí ghi nhận theo tháng hạch toán (dồn tích), không theo ngày chi tiền: bút toán có
  * periodMonth / allocateMonths được chia đều cho các tháng. Lương lấy từ bảng lương của tháng
  * (gross — gồm thưởng KPI, hoa hồng); khoản chi trả lương trong sổ quỹ thuộc nhóm NON_PL nên không tính hai lần.
+ * Tháng chưa có bảng lương: dùng lương ghi tay (danh mục isPayroll); tháng đã có bảng lương thì bỏ số ghi tay.
  */
 import type { FinCategory, FinEntry, PlGroup } from "./accounting";
 import type { ID } from "./types";
@@ -99,6 +100,10 @@ export interface Pnl {
   payrollDraft: string[];
   /** Số bút toán thu / chi chưa gắn danh mục (tạm tính vào thu nhập / chi phí khác) */
   uncategorized: number;
+  /** Tháng có lương ghi tay (không có bảng lương) */
+  payrollManual: string[];
+  /** Tháng có cả bảng lương và lương ghi tay — số ghi tay bị bỏ qua */
+  payrollIgnored: string[];
 }
 
 type Bucket = "selling" | "admin" | "financeIncome" | "financeExpense" | "otherIncome" | "otherExpense" | "nonPl";
@@ -133,12 +138,23 @@ export function profitAndLoss(input: {
     m.set(key, cur);
   };
 
-  // Lương theo bảng lương của tháng (dồn tích)
+  // Lương theo bảng lương của tháng (dồn tích); tháng chưa có bảng lương dùng lương ghi tay
+  const cats = new Map(input.categories.map((c) => [c.id, c]));
+  const hasPayroll = new Set(input.payroll.map((x) => x.month));
+  const manualMonths = new Set<string>();
+  const ignoredMonths = new Set<string>();
+  for (const e of input.entries) {
+    if (!(e.categoryId && cats.get(e.categoryId)?.isPayroll)) continue;
+    for (const a of entryAllocations(e)) {
+      if (!inRange.has(a.month)) continue;
+      (hasPayroll.has(a.month) ? ignoredMonths : manualMonths).add(a.month);
+    }
+  }
   const payrollMissing: string[] = [];
   const payrollDraft: string[] = [];
   for (const m of input.months) {
     const p = input.payroll.find((x) => x.month === m);
-    if (!p) { payrollMissing.push(m); continue; }
+    if (!p) { if (!manualMonths.has(m)) payrollMissing.push(m); continue; }
     if (p.status === "DRAFT") payrollDraft.push(m);
     for (const d of p.byDepartment) {
       const selling = SELLING_DEPARTMENTS.includes(d.department);
@@ -147,11 +163,11 @@ export function profitAndLoss(input: {
   }
 
   // Bút toán quỹ ngoài tour
-  const cats = new Map(input.categories.map((c) => [c.id, c]));
   let uncategorized = 0;
   for (const e of input.entries) {
     if (e.kind === "OPENING" || e.kind === "TRANSFER") continue;
-    const parts = entryAllocations(e).filter((a) => inRange.has(a.month));
+    const payrollCat = e.categoryId ? cats.get(e.categoryId)?.isPayroll : false;
+    const parts = entryAllocations(e).filter((a) => inRange.has(a.month) && !(payrollCat && hasPayroll.has(a.month)));
     if (!parts.length) continue;
     const signed = parts.reduce((t, a) => t + a.amount, 0);
     const c = e.categoryId ? cats.get(e.categoryId) : undefined;
@@ -196,5 +212,7 @@ export function profitAndLoss(input: {
     profitBeforeTax, citEstimate, profitAfterTax: profitBeforeTax - citEstimate,
     nonPl: sorted("nonPl"),
     payrollMissing, payrollDraft, uncategorized,
+    payrollManual: [...manualMonths].sort(),
+    payrollIgnored: [...ignoredMonths].sort(),
   };
 }

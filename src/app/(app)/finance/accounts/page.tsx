@@ -60,7 +60,7 @@ export default async function AccountsPage() {
                     <TableRow key={g} className="bg-muted/40 hover:bg-muted/40"><TableCell className="pl-6 text-xs font-semibold uppercase text-muted-foreground" colSpan={6}>{PL_GROUP_LABEL[g]}</TableCell></TableRow>,
                     ...xs.map((c) => (
                       <TableRow key={c.id}>
-                        <TableCell className="pl-6 font-medium">{c.name}{c.note && <div className="text-xs font-normal text-muted-foreground">{c.note}</div>}</TableCell>
+                        <TableCell className="pl-6 font-medium">{c.name}{c.isPayroll && <ToneBadge t="amber" className="ml-2">Lương ghi tay</ToneBadge>}{c.note && <div className="text-xs font-normal text-muted-foreground">{c.note}</div>}</TableCell>
                         <TableCell>{FIN_DIRECTION_LABEL[c.direction]}</TableCell>
                         <TableCell>{c.ledgerCode ?? "—"}</TableCell>
                         <TableCell className="text-right">{d.finEntries.filter((e) => e.categoryId === c.id).length}</TableCell>
