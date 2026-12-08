@@ -7,7 +7,7 @@ import type {
   Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Payment, Settings, SupplierPayment, Traveller, User,
 } from "../domain/types";
 import type { MessageLog, MessageTemplate } from "../domain/message";
-import type { Product, ProductPrice, Supplier } from "../domain/catalog";
+import type { Product, ProductPrice, Supplier, SupplierProduct } from "../domain/catalog";
 import type { Quote, QuoteDay, QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
@@ -43,7 +43,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices, supplierProducts] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -86,6 +86,7 @@ export const db = cache(async (): Promise<DB> => {
       all<FinStatement>("fin_statement", "ORDER BY date"),
       s.query(`SELECT *, ${["sent_at", "first_viewed_at", "last_viewed_at", "created_at", "updated_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
                FROM app.customer_invoice ORDER BY app.customer_invoice.created_at`).then((r) => r.map((x) => fromRow<CustomerInvoice>(x))),
+      all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
     ]);
   const today = todayISO();
   // Lịch thu dự kiến sinh từ các đợt trong invoice (không còn bảng payment_due)
@@ -95,7 +96,7 @@ export const db = cache(async (): Promise<DB> => {
   const paymentDues: PaymentDue[] = bookings.flatMap((b) => (invBy.has(b.id) ? bookingInvoiceCalcs(b, invBy.get(b.id)!, payBy.get(b.id) ?? [], today).flatMap((x) => x.dues) : []));
   return {
     users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
-    finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices,
+    finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices, supplierProducts,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });

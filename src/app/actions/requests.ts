@@ -287,6 +287,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
         v.startDate,
         new Map(d.products.map((p) => [p.id, p])),
         new Map(d.suppliers.map((x) => [x.id, x])),
+        { links: d.supplierProducts, prices: d.productPrices, usdRate: quote.usdRate || settings.usdRate, pax: v.adults + v.children },
       );
       await insertMany(q, "ops_service", services.map((x) => ({ ...x, bookingId: id })));
     }

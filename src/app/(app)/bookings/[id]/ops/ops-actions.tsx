@@ -1,6 +1,8 @@
 "use client";
 
-import { PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, priceFor, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import {
+  PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, defaultSupplierFor, priceFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type SupplierProduct,
+} from "@/lib/domain/catalog";
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -62,7 +64,7 @@ export function ServiceDialog({
             <Input id="description" name="description" defaultValue={s?.description} placeholder={category === "HOTEL" ? "Babylon Grand" : "Đón bay + city tour 1/2 ngày"} />
           </Field>
           <Field label="Nhà cung cấp" htmlFor="supplierName" error={e.supplierName}>
-            <SupplierPicker options={catalog?.suppliers ?? []} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={catalog?.canCreateSupplier} error={e.supplierName} />
+            <SupplierPicker options={catalog?.suppliers ?? []} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={catalog?.canCreateSupplier} error={e.supplierName} onPick={catalog ? (sid, f) => applySupplierPrice(catalog, sid, f) : undefined} />
           </Field>
           <Field label="Vùng" htmlFor="region">
             <Input id="region" name="region" list="regions" defaultValue={s?.region} />
@@ -237,11 +239,34 @@ export function PrintButton() {
 export interface CatalogOptions {
   products: Product[];
   prices: ProductPrice[];
+  /** NCC ↔ dịch vụ chung (D22 GĐ2) — chọn sẵn NCC ưu tiên + giá của NCC */
+  supplierProducts: SupplierProduct[];
+  usdRate: number;
   suppliers: SupplierOption[];
   /** Được Tạo NCC nhanh (nháp) */
   canCreateSupplier?: boolean;
   pax: number;
   defaultDate: string;
+}
+
+const priceHint = (price: ProductPrice, supplierName: string | undefined, date: string, p: Product, usdRate: number) =>
+  `Giá ${supplierName ? `${supplierName} ` : ""}${SEASON_LABEL[price.season].toLowerCase()} ngày ${date.split("-").reverse().join("/")}: ${
+    price.currency === "USD" ? `${price.cost} USD ≈ ${priceVnd(price, usdRate).toLocaleString("vi-VN")}đ` : `${price.cost.toLocaleString("vi-VN")}đ`
+  }/${UNIT_LABEL[p.unit]}`;
+
+/** Đổi NCC khi đã chọn dịch vụ danh mục → lấy giá của NCC đó (nếu có) */
+function applySupplierPrice(catalog: CatalogOptions, supplierId: string, f: HTMLFormElement | null) {
+  if (!f) return;
+  const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
+  const p = catalog.products.find((x) => x.id === el("productId")?.value);
+  if (!p || p.supplierId) return;
+  const date = el("date")?.value || catalog.defaultDate;
+  const sp = supplierPriceFor(catalog.prices.filter((x) => x.productId === p.id), p, supplierId, date, catalog.pax);
+  const i = el("unitPrice");
+  if (sp && i) {
+    i.value = String(priceVnd(sp, catalog.usdRate));
+    toast.info(`Đã lấy giá NCC: ${priceHint(sp, catalog.suppliers.find((x) => x.id === supplierId)?.name, date, p, catalog.usdRate)}`);
+  }
 }
 
 /** Chọn dịch vụ từ danh mục → điền sẵn nội dung, NCC và giá vốn theo ngày + số khách */
@@ -260,8 +285,12 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
           if (!f || !p) return;
           const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
           const date = el("date")?.value || catalog.defaultDate;
-          const price = priceFor(catalog.prices.filter((x) => x.productId === p.id), p.unit, date, catalog.pax);
-          const sup = catalog.suppliers.find((x) => x.id === p.supplierId);
+          const ps = catalog.prices.filter((x) => x.productId === p.id);
+          const sid = defaultSupplierFor(p, catalog.supplierProducts);
+          const sup = catalog.suppliers.find((x) => x.id === sid);
+          // Giá NCC (dịch vụ chung có giá riêng của NCC) → ưu tiên; không có → giá chuẩn
+          const sp = sup && !p.supplierId ? supplierPriceFor(ps, p, sup.id, date, catalog.pax) : undefined;
+          const price = sp ?? priceFor(ps, p.unit, date, catalog.pax);
           const set = (n: string, v: string) => {
             const i = el(n);
             if (i) i.value = v;
@@ -277,10 +306,10 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
           set("description", p.name);
           if (p.vehicle && !el("detail")?.value.trim()) set("detail", p.vehicle);
           if (sup) pickSupplierIn(f, sup);
-          if (price) set("unitPrice", String(price.cost));
+          if (price) set("unitPrice", String(priceVnd(price, catalog.usdRate)));
           // Số lượng: chỉ điền khi đang trống / 1 (giữ số đã tính từ yêu cầu của sales)
           if ((p.unit === "PAX" || p.unit === "TICKET") && Number(el("quantity")?.value || 0) <= 1) set("quantity", String(catalog.pax));
-          setHint(price ? `Giá ${SEASON_LABEL[price.season].toLowerCase()} ngày ${date.split("-").reverse().join("/")}: ${price.cost.toLocaleString("vi-VN")}đ/${UNIT_LABEL[p.unit]}` : `Không có giá cho ngày ${date.split("-").reverse().join("/")} — nhập tay`);
+          setHint(price ? priceHint(price, sp ? sup?.name : undefined, date, p, catalog.usdRate) : `Không có giá cho ngày ${date.split("-").reverse().join("/")} — nhập tay`);
         }}
       >
         <option value="">— Không dùng danh mục —</option>

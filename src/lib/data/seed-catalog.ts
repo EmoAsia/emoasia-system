@@ -1,4 +1,4 @@
-import type { DayType, Product, ProductCategory, ProductPrice, Region, Season, Supplier, Unit } from "../domain/catalog";
+import { suggestProductCode, suggestServiceCode, type DayType, type Product, type ProductCategory, type ProductPrice, type Region, type Season, type Supplier, type SupplierProduct, type Unit } from "../domain/catalog";
 
 /** Danh mục GIẢ cho demo: tên nhà cung cấp / sản phẩm là hư cấu */
 type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number }?];
@@ -47,18 +47,33 @@ const SUPPLIER_OF: Partial<Record<string, string>> = {
   "TICKET|NORTH": "Vé thắng cảnh (mua tại chỗ)",
 };
 
-export function seedCatalog(id: (p: string) => string, year: number): { suppliers: Supplier[]; products: Product[]; productPrices: ProductPrice[] } {
+/** Giá riêng NCC so với giá chuẩn (demo GĐ2): NCC ưu tiên rẻ hơn ~5% */
+const SUPPLIER_DISCOUNT = 0.95;
+
+export function seedCatalog(id: (p: string) => string, year: number): { suppliers: Supplier[]; products: Product[]; productPrices: ProductPrice[]; supplierProducts: SupplierProduct[] } {
   const suppliers = SUPPLIERS.map((s) => ({ ...s, id: id("sup") }));
   const byName = new Map(suppliers.map((s) => [s.name, s.id]));
   const products: Product[] = [];
   const productPrices: ProductPrice[] = [];
+  const supplierProducts: SupplierProduct[] = [];
   for (const [category, region, name, unit, cost, o = {}] of PRODUCTS) {
-    const supplierName = SUPPLIER_OF[`${category}|${region}`] ?? suppliers.find((s) => name.startsWith(s.name))?.name;
+    // Khách sạn / du thuyền: dịch vụ của 1 NCC (hạng phòng); còn lại là dịch vụ chung, NCC ưu tiên qua supplier_product
+    const owner = suppliers.find((s) => name.startsWith(s.name));
+    const generic = SUPPLIER_OF[`${category}|${region}`];
+    const room = owner ? name.slice(owner.name.length).replace(/^\s*[–—-]\s*/, "").trim() : "";
     const p: Product = {
-      id: id("prd"), category, region, name, unit, vehicle: o.vehicle, km: o.km, supplierId: supplierName ? byName.get(supplierName) : undefined,
+      id: id("prd"), category, region, name, unit, vehicle: o.vehicle, km: o.km, supplierId: owner?.id,
+      serviceCode: owner?.code, optionLabel: room || undefined, vehicleSeats: o.vehicle ? Number(/^(\d+)/.exec(o.vehicle)?.[1]) || undefined : undefined,
       ruleNote: o.rule, descriptionEn: o.desc, active: true,
     };
     products.push(p);
+    const gid = generic ? byName.get(generic) : undefined;
+    if (gid && !owner) {
+      supplierProducts.push({ id: id("spr"), supplierId: gid, productId: p.id, preferred: true, active: true });
+      for (const y of [year, year + 1]) {
+        productPrices.push({ id: id("prc"), productId: p.id, supplierId: gid, season: "NORMAL", validFrom: `${y}-01-01`, validTo: `${y}-12-31`, dayType: "ALL", cost: Math.round((cost * SUPPLIER_DISCOUNT) / 1000) * 1000 });
+      }
+    }
     const add = (season: Season, from: string, to: string, c: number, dayType: DayType = "ALL", pax?: [number, number]) =>
       productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1] });
     for (const y of [year, year + 1]) {
@@ -71,5 +86,21 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
     // Tết Nguyên đán (khoảng ngày cố định cho demo)
     if (o.tet) add("TET", `${year + 1}-02-03`, `${year + 1}-02-12`, o.tet);
   }
-  return { suppliers, products, productPrices };
+  // Mã dịch vụ / mã lựa chọn (D22): cùng loại + vùng + tên = một dịch vụ, mỗi xe / hạng phòng một lựa chọn
+  const svcOf = new Map<string, string>();
+  const takenSvc: string[] = [];
+  const takenCode: string[] = [];
+  for (const p of products) {
+    const key = `${p.category}|${p.region}|${p.name.split(" — ")[0].toLowerCase()}`;
+    let svc = p.serviceCode ?? svcOf.get(key);
+    if (!svc) {
+      svc = suggestServiceCode(p.category, `${p.name.split(" — ")[0]}${p.region ? ` ${p.region}` : ""}`, takenSvc);
+      takenSvc.push(svc);
+      svcOf.set(key, svc);
+    }
+    p.serviceCode = svc;
+    p.code = suggestProductCode(svc, p.optionLabel, p.vehicleSeats, takenCode);
+    takenCode.push(p.code);
+  }
+  return { suppliers, products, productPrices, supplierProducts };
 }

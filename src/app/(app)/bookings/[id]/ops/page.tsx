@@ -61,6 +61,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const catalog = {
     products: d.products,
     prices: d.productPrices,
+    supplierProducts: d.supplierProducts,
+    usdRate: d.settings.usdRate,
     // NCC chọn được + NCC đang gắn ở booking này (kể cả đã ngưng, để còn hiện)
     suppliers: d.suppliers
       .filter((x) => selectableSupplier(x) || d.services.some((v) => v.bookingId === b.id && v.supplierId === x.id))
