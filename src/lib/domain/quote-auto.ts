@@ -100,7 +100,8 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax">, c: A
   }
   switch (l.category) {
     case "TRANSPORT":
-      return { quantity: l.unit === "VEHICLE_TRIP" ? vehicleFor(c.pax, c.vehicles).count : 1 };
+      // Xe riêng: số xe theo quy tắc; vé xe giường nằm / tàu… tính theo khách → số khách
+      return { quantity: l.unit === "VEHICLE_TRIP" ? vehicleFor(c.pax, c.vehicles).count : l.unit === "PAX" || l.unit === "TICKET" ? c.pax : 1 };
     case "GUIDE":
       return { quantity: guideCount(c.pax) };
     case "WATER":

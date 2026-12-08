@@ -2,7 +2,7 @@ import { BedDouble, CalendarDays, Coffee, Mail, MapPin, MessageCircle, Moon, Use
 import type { DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, destinations, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
-import type { Quote } from "@/lib/domain/quote";
+import { toUsd, type Quote } from "@/lib/domain/quote";
 import { programPriceTable } from "@/lib/domain/quote-tiers";
 import { cn } from "@/lib/utils";
 import { ConfirmBox, PrintButton } from "./program-client";
@@ -41,7 +41,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const expired = isExpired(validUntil, today);
   const newer = d.quotes.filter((x) => x.requestId === q.requestId && x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")).sort((a, c) => c.revision - a.revision)[0];
   const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
-  const depositPct = d.settings.depositPercent ?? 30;
+  const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
   const hotelOf = (fromDay: number, nightsN: number) =>
     [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && l.dayNo && l.dayNo >= fromDay && l.dayNo < fromDay + nightsN).map((l) => l.name))];
   const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort);
@@ -143,7 +143,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             </table>
             <ul className="space-y-1 text-sm opacity-95">
               {!manual && <li>Equivalent to {vnd(q.pricePerPax)} per person.</li>}
-              {q.singleSupplement ? <li>Single room supplement: {usd(Math.ceil(q.singleSupplement / q.usdRate))} per person</li> : null}
+              {q.singleSupplement ? <li>Single room supplement: {usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))} per person</li> : null}
               <li>Payment: {depositPct}% deposit to confirm, balance on arrival in Vietnam.</li>
               {hasFlight ? <li>{manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included."}</li> : <li>International flights are not included.</li>}
               {validUntil && <li className={cn(expired && "font-semibold text-amber-200")}>{expired ? "This quotation expired on" : "Valid until"} {dFull(validUntil)}{expired && " — please ask us to re-confirm prices."}</li>}

@@ -91,6 +91,7 @@ const SettingsSchema = z.object({
   paymentMethods: z.string(),
   depositPercent: z.coerce.number().min(0).max(100).optional(),
   quoteValidDays: z.coerce.number().int().min(1).max(365).optional(),
+  quoteRounding: z.enum(["UP", "SHEET"]).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),
   companyWebsite: z.string().trim().max(200).optional(),

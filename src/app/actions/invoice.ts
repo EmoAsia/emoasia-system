@@ -10,7 +10,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, type CustomerInvoice, type DocMode, type InvoiceVersion } from "@/lib/domain/invoice";
 import type { Booking, User } from "@/lib/domain/types";
 import { newShareToken } from "@/lib/domain/program";
-import { insertDefaultInvoice } from "@/lib/invoice-create";
+import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
 import { canRecordPayment, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -37,7 +37,7 @@ export async function createInvoice(bookingId: string, currency: "USD" | "VND" =
   const { user, b, error } = await load(bookingId);
   if (error || !b) return { error };
   const d = await db();
-  const { id, invoiceNo } = await insertDefaultInvoice((await sql()).query, b, d.settings, {
+  const { id, invoiceNo } = await insertDefaultInvoice((await sql()).query, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)), {
     existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id, currency,
   });
   await audit(user.id, "booking", b.id, "invoice.create", { invoiceNo });
