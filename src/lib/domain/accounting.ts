@@ -121,7 +121,12 @@ export interface FinEntry {
   /** Số hoá đơn / chứng từ */
   docNo?: string;
   receiptUrl?: string;
+  /** Phiếu chi sinh từ bảng lương HR (bấm "Đã trả lương") — sửa / xoá ở bảng lương */
+  payrollId?: ID;
 }
+
+/** Khoá danh mục "Trả lương nhân viên" (NON_PL, TK 334) */
+export const SALARY_PAY_KEY = "SALARY_PAY";
 
 export const FIN_DIRECTIONS = ["IN", "OUT"] as const;
 export type FinDirection = (typeof FIN_DIRECTIONS)[number];
@@ -139,6 +144,8 @@ export interface FinCategory {
   ledgerCode?: string;
   /** Lương ghi tay: chỉ tính vào KQKD ở tháng chưa có bảng lương HR */
   isPayroll?: boolean;
+  /** Danh mục hệ thống dùng trong code (SALARY_PAY = trả lương từ bảng lương HR) */
+  systemKey?: string;
   active: boolean;
   sort: number;
   note?: string;
