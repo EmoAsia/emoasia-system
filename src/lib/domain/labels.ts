@@ -1,4 +1,4 @@
-import type { AdjustmentKind, CashLine, FinAccountKind, FinEntryKind, GuideLedgerKind, InvoiceState } from "./accounting";
+import type { AdjustmentKind, CashLine, FinAccountKind, FinDirection, FinEntryKind, GuideLedgerKind, InvoiceState, PlGroup } from "./accounting";
 import type { SettlementStatus } from "./types";
 import type {
   BookingStatus, DocumentKind, OpsStatus, PaymentKind, RequestStatus, Role, ServiceCategory, ServiceStatus, Team,
@@ -119,6 +119,16 @@ export const FIN_ENTRY_KIND_LABEL: Record<FinEntryKind, string> = {
   OTHER_OUT: "Chi khác",
   BANK_FEE: "Phí ngân hàng",
 };
+
+export const PL_GROUP_LABEL: Record<PlGroup, string> = {
+  SELLING: "Chi phí bán hàng",
+  ADMIN: "Chi phí quản lý",
+  FINANCE: "Tài chính",
+  OTHER: "Thu nhập / chi phí khác",
+  NON_PL: "Không vào lãi lỗ",
+};
+
+export const FIN_DIRECTION_LABEL: Record<FinDirection, string> = { IN: "Thu", OUT: "Chi" };
 
 export const CASH_LINE_KIND_LABEL: Record<CashLine["kind"], string> = {
   ...FIN_ENTRY_KIND_LABEL,
