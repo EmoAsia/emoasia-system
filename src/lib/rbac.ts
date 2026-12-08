@@ -216,6 +216,14 @@ export function canManageSupplierStatus(user: User): boolean {
 export function canEditSupplierRates(user: User): boolean {
   return canManageSupplierStatus(user);
 }
+/** Import danh mục theo mẫu (D22 GĐ3): Quản lý / Quản trị */
+export function canImportCatalog(user: User): boolean {
+  return can(user, "catalog.manage");
+}
+/** Xuất danh mục theo mẫu: + Ops Manager, Kế toán (D22 §7) */
+export function canExportCatalog(user: User): boolean {
+  return can(user, "catalog.manage") || (user.active && (user.role === "OPS_MANAGER" || user.role === "ACCOUNTANT"));
+}
 /** Đổi mã NCC (mã dùng cho import / xuất): Quản lý / Quản trị */
 export function canChangeSupplierCode(user: User): boolean {
   return can(user, "catalog.manage");

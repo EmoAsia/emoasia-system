@@ -12,7 +12,7 @@ import { pickTab } from "@/lib/tabs";
 import { db } from "@/lib/data/repo";
 import { REGION_LABEL, overlappingPrices, priceFor, standardPrices, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { canExportCatalog, canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, type ProductRow } from "./catalog-client";
 import { citiesData } from "@/lib/data/cities";
@@ -64,7 +64,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}</>}
         title="Danh mục & giá"
-        actions={<><PriceLookupDialog products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />{manage && <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></>}</>}
+        actions={<><PriceLookupDialog products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></>}</>}
       />
       <PageBody>
         <UrlTabs value={tab} first={TABS[0]}>

@@ -1,0 +1,238 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import { CheckCircle2, FileSpreadsheet, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { previewTemplateImport, runTemplateImport, type TemplatePreview } from "@/app/actions/catalog-template";
+import { previewCatalogImport, runCatalogImport, type CatalogPreview } from "@/app/actions/catalog-import";
+import { InfoTip } from "@/components/info-tip";
+import { ToneBadge } from "@/components/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TEMPLATE_TAB_LABEL, TEMPLATE_TABS, type TemplateTab } from "@/lib/import/catalog-template";
+import { cn } from "@/lib/utils";
+
+const TAB_LABEL = TEMPLATE_TAB_LABEL;
+const KIND = { create: ["green", "Tạo"], update: ["blue", "Sửa"], deactivate: ["amber", "Ngưng"] } as const;
+
+type RunResult = Awaited<ReturnType<typeof runTemplateImport>>;
+
+/** Nhập file .xlsx theo mẫu: chạy thử → xem chênh lệch → nhập (D22 GĐ3) */
+export function TemplateImport() {
+  const form = useRef<HTMLFormElement>(null);
+  const [preview, setPreview] = useState<TemplatePreview | null>(null);
+  const [done, setDone] = useState<RunResult | null>(null);
+  const [showWarn, setShowWarn] = useState(true);
+  const [open, setOpen] = useState<TemplateTab | null>(null);
+  const [pending, start] = useTransition();
+
+  const run = (kind: "preview" | "import") =>
+    start(async () => {
+      const fd = new FormData(form.current!);
+      if (kind === "preview") {
+        const r = await previewTemplateImport(fd);
+        if (!r.ok) return void toast.error(r.error);
+        setPreview(r);
+        setDone(null);
+        toast.success("Đã chạy thử — chưa ghi gì vào database");
+      } else {
+        const r = await runTemplateImport(fd);
+        if (!r.ok) return void toast.error(r.error);
+        setDone(r);
+        setPreview(null);
+        form.current?.reset();
+        toast.success("Đã nhập danh mục");
+      }
+    });
+
+  const errors = preview?.issues.filter((i) => i.level === "error") ?? [];
+  const warnings = preview?.issues.filter((i) => i.level === "warning") ?? [];
+  const shown = [...errors, ...(showWarn ? warnings : [])];
+  const total = (k: "create" | "update" | "deactivate") => Object.values(preview?.tabs ?? {}).reduce((t, x) => t + (x?.[k] ?? 0), 0);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          Nhập file theo mẫu
+          <InfoTip>
+            Google Sheets: <b>Tệp › Tải xuống › Microsoft Excel (.xlsx)</b>. Sửa theo mã; ô trống ở cột có trong file = xoá giá trị cũ, cột không có trong file = giữ nguyên.
+            Người liên hệ và giá: mỗi NCC / mỗi cặp (dịch vụ, NCC) có trong file được thay toàn bộ. File chỉ được đọc khi bấm nút, không lưu lại.
+          </InfoTip>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <form ref={form} className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()}>
+          <div className="min-w-0 flex-1 basis-64">
+            <label htmlFor="tpl-file" className="mb-1.5 block text-sm font-medium">File .xlsx</label>
+            <Input id="tpl-file" name="file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={() => { setPreview(null); setDone(null); }} />
+          </div>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => run("preview")}>
+            <FileSpreadsheet /> {pending && !preview ? "Đang đọc…" : "Chạy thử (không ghi gì)"}
+          </Button>
+          {preview && (
+            <div className="flex w-full flex-wrap items-center gap-3 rounded-lg border p-3">
+              {preview.canImport ? (
+                <>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="confirm" className="size-4" /> Đã xem kết quả chạy thử
+                  </label>
+                  <Button type="button" disabled={pending || total("create") + total("update") + total("deactivate") === 0} onClick={() => confirm(`Nhập ${preview.fileName}: tạo ${total("create")}, sửa ${total("update")}, ngưng ${total("deactivate")} dòng?`) && run("import")}>
+                    <Upload /> {pending ? "Đang nhập…" : `Nhập (tạo ${total("create")} · sửa ${total("update")} · ngưng ${total("deactivate")})`}
+                  </Button>
+                </>
+              ) : (
+                <span className="text-sm font-medium text-destructive">Còn {errors.length} lỗi — sửa trên Sheets rồi chạy thử lại. Chưa ghi gì.</span>
+              )}
+            </div>
+          )}
+        </form>
+
+        {done?.ok && (
+          <Alert>
+            <CheckCircle2 />
+            <AlertTitle>Đã nhập xong</AlertTitle>
+            <AlertDescription>
+              {TEMPLATE_TABS.filter((t) => done.summary[t]).map((t) => {
+                const x = done.summary[t]!;
+                return `${TAB_LABEL[t]}: tạo ${x.create}, sửa ${x.update}, ngưng ${x.deactivate}`;
+              }).join(" · ")}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {preview && (
+          <>
+            {preview.ignoredSheets.length > 0 && <p className="text-sm text-muted-foreground">Tab bỏ qua (không thuộc mẫu): {preview.ignoredSheets.join(", ")}</p>}
+            <div className="overflow-x-auto rounded-md border">
+              <Table className="min-w-[36rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-4">Tab</TableHead>
+                    <TableHead className="text-right">Tạo</TableHead>
+                    <TableHead className="text-right">Sửa</TableHead>
+                    <TableHead className="text-right">Ngưng</TableHead>
+                    <TableHead className="text-right">Không đổi</TableHead>
+                    <TableHead className="pr-4 text-right">Lỗi</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {TEMPLATE_TABS.filter((t) => preview.tabs[t] || preview.issues.some((i) => i.tab === t)).map((t) => {
+                    const x = preview.tabs[t];
+                    const err = errors.filter((i) => i.tab === t).length;
+                    const hasChanges = !!x?.changes.length;
+                    return (
+                      <TableRow key={t} className={cn(hasChanges && "cursor-pointer", open === t && "bg-muted/50")} onClick={() => hasChanges && setOpen(open === t ? null : t)}>
+                        <TableCell className="pl-4">
+                          <span className="font-medium">{TAB_LABEL[t]}</span> <span className="font-mono text-xs text-muted-foreground">{t}</span>
+                          {hasChanges && <span className="ml-2 text-xs text-primary">{open === t ? "ẩn" : "xem"} thay đổi</span>}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{x?.create ?? 0}</TableCell>
+                        <TableCell className="text-right tabular-nums">{x?.update ?? 0}</TableCell>
+                        <TableCell className="text-right tabular-nums">{x?.deactivate ?? 0}</TableCell>
+                        <TableCell className="text-right text-muted-foreground tabular-nums">{x?.unchanged ?? 0}</TableCell>
+                        <TableCell className={cn("pr-4 text-right tabular-nums", err && "font-medium text-destructive")}>{err}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+
+            {open && preview.tabs[open] && (
+              <div className="rounded-md border">
+                <div className="border-b px-4 py-2 text-sm font-medium">Thay đổi — {TAB_LABEL[open]}{preview.tabs[open]!.changes.length >= 50 && " (50 dòng đầu)"}</div>
+                <ul className="max-h-96 divide-y overflow-y-auto text-sm">
+                  {preview.tabs[open]!.changes.map((ch, i) => (
+                    <li key={i} className="px-4 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ToneBadge t={KIND[ch.kind][0]}>{KIND[ch.kind][1]}</ToneBadge>
+                        <span className="font-mono text-xs">{ch.key}</span>
+                        {ch.row && <span className="text-xs text-muted-foreground">dòng {ch.row}</span>}
+                      </div>
+                      {ch.fields && ch.fields.length > 0 && (
+                        <ul className="mt-1 space-y-0.5 text-xs">
+                          {ch.fields.map((f) => (
+                            <li key={f.field}><span className="text-muted-foreground">{f.field}:</span> <s className="text-muted-foreground">{f.from || "—"}</s> → <b>{f.to || "—"}</b></li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="rounded-md border">
+              <div className="flex flex-wrap items-center gap-3 border-b px-4 py-2 text-sm">
+                <span className="font-medium">{errors.length} lỗi · {warnings.length} cảnh báo</span>
+                <label className="ml-auto inline-flex items-center gap-2 text-xs"><input type="checkbox" checked={showWarn} onChange={(e) => setShowWarn(e.target.checked)} /> Hiện cảnh báo</label>
+              </div>
+              {shown.length === 0 ? <p className="px-4 py-3 text-sm text-muted-foreground">Không có lỗi / cảnh báo.</p> : (
+                <ul className="max-h-96 divide-y overflow-y-auto text-sm">
+                  {shown.map((i, n) => (
+                    <li key={n} className="flex gap-2 px-4 py-1.5">
+                      <span className={cn("shrink-0 font-mono text-xs leading-5", i.level === "error" ? "text-destructive" : "text-amber-700 dark:text-amber-400")}>
+                        {i.tab}{i.row ? `:${i.row}` : ""}
+                      </span>
+                      <span>{i.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Danh bạ guide từ CSV tab GUIDE cũ (không thuộc mẫu danh mục) — không nhập CCCD / ngày sinh / địa chỉ / STK */
+export function GuideCsvImport() {
+  const form = useRef<HTMLFormElement>(null);
+  const [preview, setPreview] = useState<CatalogPreview | null>(null);
+  const [pending, start] = useTransition();
+  const run = (kind: "preview" | "import") =>
+    start(async () => {
+      const fd = new FormData(form.current!);
+      if (kind === "preview") {
+        const r = await previewCatalogImport(fd);
+        if (!r.ok) return void toast.error(r.error);
+        setPreview(r);
+      } else {
+        const r = await runCatalogImport(fd);
+        if (!r.ok) return void toast.error(r.error);
+        setPreview(null);
+        form.current?.reset();
+        toast.success(`Guide: thêm ${r.guides.inserted}, cập nhật ${r.guides.updated}, ngưng ${r.guides.deactivated}`);
+      }
+    });
+  const g = preview?.counts.guides;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Danh bạ guide (CSV tab GUIDE)<InfoTip>Chỉ lấy tên, SĐT, ngôn ngữ, đánh giá, miền. Các ô CCCD / ngày sinh / địa chỉ / số tài khoản bị bỏ, không nhập.</InfoTip></CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form ref={form} className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()}>
+          <div className="min-w-0 flex-1 basis-64">
+            <label htmlFor="f-guides" className="mb-1.5 block text-sm font-medium">File .csv</label>
+            <Input id="f-guides" name="guides" type="file" accept=".csv,text/csv" onChange={() => setPreview(null)} />
+          </div>
+          <Button type="button" variant="outline" disabled={pending} onClick={() => run("preview")}><FileSpreadsheet /> Chạy thử</Button>
+          {preview && g && (
+            <div className="flex w-full flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
+              <span>Thêm {g.insert} · cập nhật {g.update} · giữ {g.keepManual} đã có · ngưng {g.deactivate} · bỏ {preview.strippedPersonal} ô thông tin cá nhân</span>
+              <label className="flex items-center gap-2"><input type="checkbox" name="confirm" className="size-4" /> Đã xem</label>
+              <Button type="button" size="sm" disabled={pending} onClick={() => run("import")}><Upload /> Nhập guide</Button>
+            </div>
+          )}
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,189 @@
+import { describe, expect, it, vi } from "vitest";
+import type { Product, ProductPrice, Supplier, SupplierProduct } from "@/lib/domain/catalog";
+import type { City } from "@/lib/domain/city";
+import type { SupplierContact, SupplierContract } from "@/lib/domain/suppliers";
+import {
+  TEMPLATE_COLUMNS, TEMPLATE_TABS, baseProductName, exportTemplateRows, planHasErrors, planTemplateImport,
+  type Existing, type TemplateBook, type TemplateRow, type TemplateTab,
+} from "@/lib/import/catalog-template";
+
+// Dữ liệu giả
+const cities: City[] = [{ id: "c1", code: "HANOI", nameEn: "Hanoi", nameVi: "Hà Nội", region: "NORTH", aliases: [], sort: 1, active: true }];
+const suppliers: Supplier[] = [
+  { id: "s1", code: "HTL-HANOI-SAMPLEA", name: "Khách sạn Mẫu A", types: ["HOTEL"], status: "ACTIVE", cityId: "c1", region: "NORTH", currency: "USD", depositPct: "30.00" as unknown as number, active: true },
+  { id: "s2", code: "TRN-HANOI-DEMOCAR", name: "Xe Demo", types: ["TRANSPORT"], status: "ACTIVE", active: true },
+];
+const contacts: SupplierContact[] = [{ id: "k1", supplierId: "s2", name: "Điều phối Demo", role: "RESERVATION", phone: "0900000000", isPrimary: true }];
+const contracts: SupplierContract[] = [{ id: "ct1", code: "HTL-HANOI-SAMPLEA-2027", supplierId: "s1", validFrom: "2027-01-01", validTo: "2027-12-31", currency: "USD", active: true }];
+const products: Product[] = [
+  { id: "p1", code: "HTL-HANOI-SAMPLEA-DLX", serviceCode: "HTL-HANOI-SAMPLEA", category: "HOTEL", name: "Khách sạn Mẫu A — Deluxe", optionLabel: "Deluxe", unit: "ROOM_NIGHT", supplierId: "s1", cityIds: ["c1"], region: "NORTH", active: true },
+  { id: "p2", code: "TRN-HANOI-HALONG-16S", serviceCode: "TRN-HANOI-HALONG", category: "TRANSPORT", name: "Hà Nội – Hạ Long — 16 chỗ", optionLabel: "16 chỗ", unit: "VEHICLE_TRIP", vehicleSeats: 16, km: "170.0" as unknown as number, cityIds: ["c1"], region: "NORTH", active: true },
+];
+const links: SupplierProduct[] = [{ id: "l1", supplierId: "s2", productId: "p2", preferred: true, active: true }];
+const prices: ProductPrice[] = [
+  { id: "r1", productId: "p1", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 60, currency: "USD", paxType: "ALL", contractId: "ct1" },
+  { id: "r2", productId: "p2", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: "2500000.00" as unknown as number, currency: "VND", paxType: "ALL" },
+  { id: "r3", productId: "p2", supplierId: "s2", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 2_300_000, currency: "VND", paxType: "ALL" },
+];
+const ex: Existing = { suppliers, contacts, contracts, products, links, prices, cities };
+const TODAY = "2027-01-10";
+
+/** Các dòng xuất → sách như đọc từ file */
+function toBook(rows: Partial<Record<TemplateTab, Record<string, string | number | null>[]>>, only?: Partial<Record<TemplateTab, string[]>>): TemplateBook {
+  const book: TemplateBook = {};
+  for (const tab of TEMPLATE_TABS) {
+    const rs = rows[tab];
+    if (!rs) continue;
+    const headers = only?.[tab] ?? TEMPLATE_COLUMNS[tab].map((c) => c.key);
+    book[tab] = {
+      headers,
+      rows: rs.map((r, i) => {
+        const o = { __row: String(i + 2) } as TemplateRow;
+        for (const h of headers) o[h] = r[h] === null || r[h] === undefined ? "" : String(r[h]);
+        return o;
+      }),
+    };
+  }
+  return book;
+}
+const one = (tab: TemplateTab, r: Record<string, string>, headers?: string[]): TemplateBook => ({
+  [tab]: { headers: headers ?? Object.keys(r), rows: [{ __row: "2", ...r } as TemplateRow] },
+});
+
+describe("import danh mục theo mẫu (D22 GĐ3)", () => {
+  it("xuất rồi nhập lại chính file đó → không đổi gì, không lỗi", () => {
+    const p = planTemplateImport(toBook(exportTemplateRows(ex)), ex, TODAY);
+    expect(p.issues.filter((i) => i.level === "error")).toEqual([]);
+    for (const tab of TEMPLATE_TABS) expect(p.tabs[tab], tab).toMatchObject({ create: 0, update: 0, deactivate: 0 });
+    expect(p.tabs.RATES!.unchanged).toBe(3);
+    expect(Object.values(p.ops).every((x) => x.length === 0)).toBe(true);
+  });
+
+  it("tạo mới + sửa chỉ cột có trong file; ngưng đếm riêng", () => {
+    const book = toBook({
+      SUPPLIERS: [
+        { code: "trn-hanoi-newcar", name: "Xe Mới", types: "TRANSPORT", city_code: "HANOI" },
+        { code: "HTL-HANOI-SAMPLEA", name: "Khách sạn Mẫu A (đổi tên)", types: "HOTEL" },
+        { code: "TRN-HANOI-DEMOCAR", name: "Xe Demo", types: "TRANSPORT", status: "INACTIVE" },
+      ],
+    }, { SUPPLIERS: ["code", "name", "types", "status", "city_code"] });
+    const p = planTemplateImport(book, ex, TODAY);
+    expect(planHasErrors(p)).toBe(false);
+    expect(p.tabs.SUPPLIERS).toMatchObject({ create: 1, update: 1, deactivate: 1 });
+    const created = p.ops.suppliers.find((x) => !x.id)!;
+    expect(created.code).toBe("TRN-HANOI-NEWCAR");
+    expect(created.values).toMatchObject({ cityId: "c1", region: "NORTH", status: "ACTIVE", active: true });
+    const upd = p.ops.suppliers.find((x) => x.id === "s1")!;
+    // Không có cột currency / deposit_pct trong file → giữ nguyên
+    expect(upd.values).not.toHaveProperty("currency");
+    expect(upd.values).not.toHaveProperty("depositPct");
+    expect(upd.values.name).toBe("Khách sạn Mẫu A (đổi tên)");
+  });
+
+  it("lỗi chặn nhập: mã sai, khách sạn thiếu NCC, thành phố lạ, 2 NCC ưu tiên, USD cho giá chuẩn, hợp đồng NCC khác", () => {
+    const p = planTemplateImport(
+      toBook({
+        PRODUCTS: [
+          { code: "bad code!", service_code: "X", category: "TRANSPORT", name_vi: "A", unit: "PAX" },
+          { code: "HTL-NEW-STD", service_code: "HTL-NEW", category: "HOTEL", name_vi: "KS mới", unit: "ROOM_NIGHT" },
+          { code: "TKT-A", service_code: "TKT-A", category: "TICKET", name_vi: "Vé", unit: "TICKET", city_codes: "ATLANTIS" },
+        ],
+        SUPPLIER_PRODUCTS: [
+          { supplier_code: "TRN-HANOI-DEMOCAR", product_code: "TRN-HANOI-HALONG-16S", preferred: "TRUE" },
+          { supplier_code: "HTL-HANOI-SAMPLEA", product_code: "TRN-HANOI-HALONG-16S", preferred: "TRUE" },
+          { supplier_code: "TRN-HANOI-DEMOCAR", product_code: "HTL-HANOI-SAMPLEA-DLX" },
+        ],
+        RATES: [
+          { product_code: "TRN-HANOI-HALONG-16S", valid_from: "2027-01-01", valid_to: "2027-12-31", currency: "USD", cost: 100 },
+          { product_code: "TRN-HANOI-HALONG-16S", supplier_code: "TRN-HANOI-DEMOCAR", contract_code: "HTL-HANOI-SAMPLEA-2027", valid_from: "2027-01-01", valid_to: "2027-12-31", cost: 1 },
+          { product_code: "TRN-HANOI-HALONG-16S", valid_from: "2027-02-01", valid_to: "2027-01-01", cost: 1, min_pax: 5, max_pax: 2 },
+        ],
+      }),
+      ex,
+      TODAY,
+    );
+    const msgs = p.issues.filter((i) => i.level === "error").map((i) => `${i.tab}:${i.row} ${i.message}`);
+    expect(msgs.some((m) => m.startsWith("PRODUCTS:2") && m.includes("sai quy ước"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("PRODUCTS:3") && m.includes("supplier_code"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("PRODUCTS:4") && m.includes("ATLANTIS"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("SUPPLIER_PRODUCTS:3") && m.includes("2 NCC ưu tiên"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("SUPPLIER_PRODUCTS:4") && m.includes("dịch vụ riêng"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("RATES:2") && m.includes("VND"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("RATES:3") && m.includes("không thuộc NCC"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("RATES:4") && m.includes("valid_to"))).toBe(true);
+    expect(msgs.some((m) => m.startsWith("RATES:4") && m.includes("max_pax"))).toBe(true);
+    expect(planHasErrors(p)).toBe(true);
+  });
+
+  it("giá: thay theo cặp (dịch vụ, NCC); giá NCC sở hữu = giá chuẩn; cảnh báo chồng dòng", () => {
+    const p = planTemplateImport(
+      toBook({
+        RATES: [
+          { product_code: "HTL-HANOI-SAMPLEA-DLX", supplier_code: "HTL-HANOI-SAMPLEA", contract_code: "HTL-HANOI-SAMPLEA-2027", valid_from: "2027-01-01", valid_to: "2027-12-31", currency: "USD", cost: 65 },
+          { product_code: "TRN-HANOI-HALONG-16S", supplier_code: "TRN-HANOI-DEMOCAR", valid_from: "2027-01-01", valid_to: "2027-06-30", cost: 2_200_000 },
+          { product_code: "TRN-HANOI-HALONG-16S", supplier_code: "TRN-HANOI-DEMOCAR", valid_from: "2027-06-01", valid_to: "2027-12-31", cost: 2_400_000 },
+        ],
+      }),
+      ex,
+      TODAY,
+    );
+    expect(planHasErrors(p)).toBe(false);
+    expect(p.ops.rates.map((g) => [g.productCode, g.supplierCode, g.rows.length])).toEqual([
+      ["HTL-HANOI-SAMPLEA-DLX", null, 1],
+      ["TRN-HANOI-HALONG-16S", "TRN-HANOI-DEMOCAR", 2],
+    ]);
+    expect(p.tabs.RATES).toMatchObject({ update: 3 });
+    expect(p.issues.some((i) => i.level === "warning" && i.message.includes("chồng"))).toBe(true);
+  });
+
+  it("người liên hệ: thay toàn bộ theo NCC; NCC đang dùng thiếu liên hệ → cảnh báo", () => {
+    const p = planTemplateImport(
+      {
+        ...one("CONTACTS", { supplier_code: "HTL-HANOI-SAMPLEA", name: "Lễ tân Mẫu", role: "reservation", email: "le.tan@example.com", is_primary: "TRUE" }),
+        ...toBook({ SUPPLIERS: [{ code: "TRN-HANOI-NOCONTACT", name: "Xe Không Liên Hệ", types: "TRANSPORT" }] }),
+      },
+      ex,
+      TODAY,
+    );
+    expect(planHasErrors(p)).toBe(false);
+    expect(p.ops.contacts).toEqual([{ supplierCode: "HTL-HANOI-SAMPLEA", rows: [expect.objectContaining({ name: "Lễ tân Mẫu", role: "RESERVATION", isPrimary: true })] }]);
+    expect(p.issues.some((i) => i.level === "warning" && i.message.includes("TRN-HANOI-NOCONTACT"))).toBe(true);
+  });
+
+  it("tên gốc bỏ phần lựa chọn ở cuối (— / – / -)", () => {
+    expect(baseProductName("Hà Nội – Hạ Long — 16 chỗ", "16 chỗ")).toBe("Hà Nội – Hạ Long");
+    expect(baseProductName("KS Mẫu – Deluxe (2 giường)", "Deluxe (2 giường)")).toBe("KS Mẫu");
+    expect(baseProductName("Vé A", "B")).toBe("Vé A");
+  });
+
+  it("thiếu cột bắt buộc → lỗi cả tab; cột lạ → cảnh báo", () => {
+    const p = planTemplateImport(one("PRODUCTS", { code: "X-1", foo: "bar" }), ex, TODAY);
+    expect(p.issues.find((i) => i.level === "error")?.message).toContain("Thiếu cột bắt buộc");
+    expect(p.issues.some((i) => i.level === "warning" && i.message.includes("foo"))).toBe(true);
+    expect(p.ops.products).toEqual([]);
+  });
+});
+
+describe("file .xlsx mẫu", () => {
+  it("Xuất ra xlsx → đọc lại → không đổi gì; mẫu có _REF + ô chọn", async () => {
+    vi.mock("server-only", () => ({}));
+    const { buildTemplateXlsx, readTemplateXlsx } = await import("@/lib/import/xlsx");
+    const buf = await buildTemplateXlsx(cities, exportTemplateRows(ex));
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+    const { book, ignored } = await readTemplateXlsx(ab);
+    expect(ignored).toEqual([]);
+    expect(book.RATES!.rows[0].valid_from).toBe("2027-01-01");
+    const p = planTemplateImport(book, ex, TODAY);
+    expect(p.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(Object.values(p.ops).every((x) => x.length === 0)).toBe(true);
+    const ExcelJS = (await import("exceljs")).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(ab);
+    expect(wb.getWorksheet("_REF")!.getCell("A2").value).toBe("HANOI");
+    const dv = (wb.getWorksheet("SUPPLIERS") as unknown as { dataValidations: { model: Record<string, { formulae: string[] }> } }).dataValidations.model;
+    expect(Object.values(dv).some((v) => v.formulae[0].startsWith("_REF!"))).toBe(true);
+    // Mẫu trống
+    const empty = await readTemplateXlsx((await buildTemplateXlsx(cities)).buffer as ArrayBuffer);
+    expect(empty.book.PRODUCTS!.rows).toEqual([]);
+  });
+});
