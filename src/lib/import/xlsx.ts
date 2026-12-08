@@ -1,0 +1,131 @@
+import "server-only";
+import ExcelJS from "exceljs";
+import type { City } from "../domain/city";
+import { REF_LISTS, TEMPLATE_COLUMNS, TEMPLATE_TABS, type ExportCell, type RefList, type TemplateBook, type TemplateRow, type TemplateTab } from "./catalog-template";
+
+/** Đọc / ghi file .xlsx theo mẫu danh mục (D22 GĐ3) */
+
+const MAX_ROWS = 20_000;
+
+function cellText(v: ExcelJS.CellValue, dateCol: boolean): string {
+  if (v === null || v === undefined) return "";
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+  if (typeof v === "number") {
+    // Ô ngày không định dạng ngày → số serial Excel
+    if (dateCol && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86_400_000)).toISOString().slice(0, 10);
+    return String(v);
+  }
+  if (typeof v === "string") return v.trim();
+  if (typeof v === "object") {
+    if ("richText" in v) return v.richText.map((x) => x.text).join("").trim();
+    if ("result" in v) return cellText(v.result as ExcelJS.CellValue, dateCol);
+    if ("text" in v) return String(v.text).trim();
+    if ("error" in v) return "";
+  }
+  return String(v).trim();
+}
+
+/** File .xlsx → các tab của mẫu (tab khác bị bỏ qua) */
+export async function readTemplateXlsx(buf: ArrayBuffer): Promise<{ book: TemplateBook; ignored: string[] }> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  const book: TemplateBook = {};
+  const ignored: string[] = [];
+  for (const ws of wb.worksheets) {
+    const name = ws.name.trim().toUpperCase();
+    const tab = TEMPLATE_TABS.find((t) => t === name);
+    if (!tab) {
+      if (!name.startsWith("_") && name !== "HUONG_DAN") ignored.push(ws.name);
+      continue;
+    }
+    const headers: string[] = [];
+    ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { headers[i - 1] = cellText(c.value, false).toLowerCase(); });
+    const dateCols = new Set(TEMPLATE_COLUMNS[tab].filter((c) => c.type === "date").map((c) => c.key));
+    const rows: TemplateRow[] = [];
+    const last = Math.min(ws.actualRowCount + 50, ws.rowCount, MAX_ROWS + 1);
+    for (let r = 2; r <= last; r++) {
+      const row = ws.getRow(r);
+      const o = { __row: String(r) } as TemplateRow;
+      let any = false;
+      headers.forEach((h, i) => {
+        if (!h) return;
+        const v = cellText(row.getCell(i + 1).value, dateCols.has(h));
+        if (v) any = true;
+        o[h] = v;
+      });
+      if (any) rows.push(o);
+    }
+    if (ws.rowCount > MAX_ROWS + 1) throw new Error(`Tab ${tab} quá ${MAX_ROWS} dòng`);
+    book[tab] = { headers: headers.filter(Boolean), rows };
+  }
+  return { book, ignored };
+}
+
+const HEAD_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF11656D" } };
+const REQ_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B4A50" } };
+
+/** Tải mẫu (data trống) / Xuất dữ liệu (data có) — cùng một bố cục */
+export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "active">[], data?: Partial<Record<TemplateTab, Record<string, ExportCell>[]>>): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "EmoAsia System";
+  wb.created = new Date();
+
+  // Hướng dẫn
+  const guide = wb.addWorksheet("HUONG_DAN");
+  guide.columns = [{ width: 22 }, { width: 22 }, { width: 12 }, { width: 80 }];
+  guide.addRow(["Mẫu import Nhà cung cấp & Danh mục — EmoAsia"]).font = { bold: true, size: 14 };
+  guide.addRow(["Tên tab và tên cột cố định; dòng 1 là tiêu đề. Ngày: yyyy-mm-dd. Số: không dấu phân cách. Đúng / sai: TRUE / FALSE. Danh sách: phân cách dấu phẩy."]);
+  guide.addRow(["Thứ tự xử lý: SUPPLIERS → CONTACTS → CONTRACTS → PRODUCTS → SUPPLIER_PRODUCTS → RATES. Tab bắt đầu bằng _ và tab này bị bỏ qua khi nhập."]);
+  guide.addRow(["Sửa theo mã (code). Ô trống ở cột có trong file = xoá giá trị cũ; cột không có trong file = giữ nguyên. Tài khoản ngân hàng NCC không nằm trong file."]);
+  guide.addRow([]);
+  guide.addRow(["Tab", "Cột", "Bắt buộc", "Ghi chú"]).font = { bold: true };
+  for (const tab of TEMPLATE_TABS) for (const c of TEMPLATE_COLUMNS[tab]) guide.addRow([tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
+
+  // Danh sách chọn
+  const ref = wb.addWorksheet("_REF");
+  const lists: [RefList, readonly string[]][] = [["city_code", cities.filter((c) => c.active).map((c) => c.code)], ...(Object.entries(REF_LISTS) as [RefList, readonly string[]][])];
+  const refRange = new Map<RefList, string>();
+  lists.forEach(([key, vals], i) => {
+    const col = ref.getColumn(i + 1);
+    col.width = 18;
+    ref.getCell(1, i + 1).value = key;
+    ref.getCell(1, i + 1).font = { bold: true };
+    vals.forEach((v, j) => { ref.getCell(j + 2, i + 1).value = v; });
+    const letter = col.letter;
+    refRange.set(key, `_REF!$${letter}$2:$${letter}$${Math.max(2, vals.length + 1)}`);
+  });
+
+  for (const tab of TEMPLATE_TABS) {
+    const cols = TEMPLATE_COLUMNS[tab];
+    const ws = wb.addWorksheet(tab, { views: [{ state: "frozen", ySplit: 1 }] });
+    ws.columns = cols.map((c) => ({ header: c.key, key: c.key, width: Math.max(12, Math.min(40, c.key.length + 6)), style: c.type === "date" ? { numFmt: "yyyy-mm-dd" } : {} }));
+    ws.getRow(1).eachCell((cell, i) => {
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      cell.fill = cols[i - 1].required ? REQ_FILL : HEAD_FILL;
+      if (cols[i - 1].help) cell.note = cols[i - 1].help!;
+    });
+    const rows = data?.[tab] ?? [];
+    for (const r of rows) {
+      ws.addRow(cols.map((c) => {
+        const v = r[c.key];
+        if (v === null || v === undefined || v === "") return null;
+        if (c.type === "date" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(`${v}T00:00:00Z`);
+        return v;
+      }));
+    }
+    // Ô chọn cho cột có danh sách (đến dòng 2000 hoặc hết dữ liệu + 500)
+    const lastRow = Math.max(2000, rows.length + 500);
+    cols.forEach((c, i) => {
+      if (!c.ref) return;
+      const range = refRange.get(c.ref);
+      if (!range) return;
+      const letter = ws.getColumn(i + 1).letter;
+      // exceljs: data validation theo vùng (không cần lặp từng ô)
+      (ws as unknown as { dataValidations: { add: (r: string, v: ExcelJS.DataValidation) => void } }).dataValidations.add(`${letter}2:${letter}${lastRow}`, {
+        type: "list", allowBlank: true, formulae: [range], showErrorMessage: true, errorStyle: "warning", error: `Chọn giá trị trong _REF.${c.ref}`,
+      });
+    });
+  }
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
