@@ -50,6 +50,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
       groupOf: (pid) => groupIndex.get(pid),
       margins: (n) => defaultMargins(n, d.settings),
       usdRate: d.settings.usdRate,
+      vehicleRules: d.settings.vehicleRules,
     });
     const warn = g.some((r) => r.missing > 0) ? " *" : "";
     return <span title={warn ? "Có dịch vụ chưa có giá vốn" : undefined}>USD {g[1].pricePerPaxUsd} – {g[0].pricePerPaxUsd}{warn}</span>;

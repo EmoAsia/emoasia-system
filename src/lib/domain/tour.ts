@@ -1,7 +1,7 @@
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import type { BlockKind, QuoteBlock } from "./program";
 import { quoteTotals, type QuoteDay, type QuoteLine } from "./quote";
-import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup } from "./quote-auto";
+import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
 
 /**
  * Tour / chương trình mẫu (tour product) — entity độc lập.
@@ -92,6 +92,8 @@ interface BuildOpts {
   groupOf?: (productId: string) => ProductGroup | undefined;
   /** Đặt dòng vào ngày này (chèn tour ngày); không có = giữ ngày của tour */
   atDay?: number;
+  /** Quy tắc chọn xe (Thông số kinh doanh) */
+  vehicleRules?: VehicleRule[];
 }
 
 /**
@@ -105,6 +107,7 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
     rooms: Math.max(1, o.rooms),
     days: Math.max(1, days),
     guideDays: guideDays(tourLines.map((l) => ({ ...l, times: timesOf(l) }))),
+    vehicles: o.vehicleRules,
   };
   return [...tourLines]
     .sort((a, b) => (a.dayNo ?? 999) - (b.dayNo ?? 999) || a.sort - b.sort)
@@ -114,7 +117,7 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
       if (productId && l.category === "TRANSPORT" && o.groupOf) {
         const g = o.groupOf(productId);
         const cur = g?.options.find((x) => x.product.id === productId);
-        const next = g ? suggestedOption(g, ctx.pax) : undefined;
+        const next = g ? suggestedOption(g, ctx.pax, o.vehicleRules) : undefined;
         if (cur && next && /^\d+\s*chỗ/i.test(cur.label) && next.product.id !== productId) {
           productId = next.product.id;
           name = next.product.vehicle ? `${next.product.name} · ${next.product.vehicle}` : next.product.name;
@@ -285,11 +288,12 @@ export function tourPriceGrid(
     groupOf?: (productId: string) => ProductGroup | undefined;
     margins: (pax: number) => { marginLand: number; marginFlight: number; marginOverseas: number };
     usdRate: number;
+    vehicleRules?: VehicleRule[];
   },
 ): PriceGridRow[] {
   return (o.paxList ?? PRICE_GRID_PAX).map((n) => {
     const lines = linesFromTour(tourLines, days, {
-      pax: n, rooms: Math.ceil(n / 2), groupOf: o.groupOf,
+      pax: n, rooms: Math.ceil(n / 2), groupOf: o.groupOf, vehicleRules: o.vehicleRules,
       priceOf: o.priceOf ? (pid, unit, dayNo) => o.priceOf!(pid, unit, dayNo, n) : undefined,
     });
     const m = o.margins(n);

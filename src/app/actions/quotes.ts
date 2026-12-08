@@ -92,6 +92,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
             return date ? priceFor(d.productPrices.filter((x) => x.productId === pid), unit, date, pax)?.cost : undefined;
           },
           groupOf: (pid) => groupIndex.get(pid),
+          vehicleRules: d.settings.vehicleRules,
         })
       : undefined;
     const days = draft ? draft.days.length : Math.min(60, Math.max(1, r!.days ?? 1));
@@ -218,6 +219,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
       },
       minMargin: (n) => minMarginFor(n, d.settings),
       groupOf: (pid) => groupIndex.get(pid),
+      vehicleRules: d.settings.vehicleRules,
     });
     return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
   });

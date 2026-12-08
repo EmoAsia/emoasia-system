@@ -364,6 +364,8 @@ export interface Settings {
   companyPhone?: string;
   /** Hướng dẫn thanh toán in cuối invoice (tài khoản ngân hàng, link OnePay / Wise…) */
   invoicePaymentInfo?: string;
+  /** Quy tắc chọn loại xe / số xe theo số khách khi báo giá (quote-auto.ts); không có = mặc định như sheet */
+  vehicleRules?: { maxPax: number | null; seats: number; count: number }[];
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
