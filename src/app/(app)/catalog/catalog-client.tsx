@@ -3,16 +3,16 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, saveContentBlock, savePrice, saveProduct, saveSupplier } from "@/app/actions/catalog";
-import { BLOCK_KINDS, BLOCK_KIND_LABEL, type ContentBlock } from "@/lib/domain/program";
+import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, savePrice, saveProduct, saveSupplier } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -324,6 +324,22 @@ export function SupplierDialog({ s }: { s?: Supplier }) {
 
 // ---------------- Tra giá ----------------
 
+/** Tra giá theo ngày: công cụ tra cứu (không phải dữ liệu) → mở từ nút trên đầu trang Danh mục */
+export function PriceLookupDialog(props: Parameters<typeof PriceLookup>[0]) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button variant="outline" size="sm"><Search /> Tra giá theo ngày</Button></DialogTrigger>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>Tra giá theo ngày</DialogTitle>
+          <DialogDescription className="sr-only">Giá vốn áp dụng của từng sản phẩm theo ngày dùng dịch vụ và số khách</DialogDescription>
+        </DialogHeader>
+        <PriceLookup {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function PriceLookup({ products, prices, suppliers, today }: { products: Product[]; prices: ProductPrice[]; suppliers: Supplier[]; today: string }) {
   const [date, setDate] = useState(today);
   const [pax, setPax] = useState("2");
@@ -389,36 +405,6 @@ export function PriceLookup({ products, prices, suppliers, today }: { products: 
         </table>
       </div>
     </div>
-  );
-}
-
-// ---------------- Thư viện nội dung chương trình ----------------
-
-export function ContentBlockDialog({ b }: { b?: ContentBlock }) {
-  return (
-    <ActionDialog
-      trigger={b ? <Button variant="ghost" size="icon" aria-label={`Sửa ${b.title}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm đoạn nội dung</Button>}
-      title={b ? `Sửa: ${b.title}` : "Thêm đoạn nội dung"}
-      info="Đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đánh dấu “Mặc định” để tự gắn vào báo giá mới."
-      action={saveContentBlock.bind(null, b?.id)}
-      className="sm:max-w-2xl"
-      formClassName="sm:grid-cols-[1fr_8rem]"
-    >
-      {(e) => (
-        <>
-          <Field label="Phần" htmlFor="kind">
-            <NativeSelect id="kind" name="kind" defaultValue={b?.kind ?? "INCLUDED"}>
-              {BLOCK_KINDS.map((k) => <option key={k} value={k}>{BLOCK_KIND_LABEL[k]}</option>)}
-            </NativeSelect>
-          </Field>
-          <Field label="Thứ tự" htmlFor="sort"><Input id="sort" name="sort" inputMode="numeric" defaultValue={b?.sort ?? 100} /></Field>
-          <Field label="Tiêu đề (tiếng Anh) *" htmlFor="title" error={e.title} className="sm:col-span-2"><Input id="title" name="title" defaultValue={b?.title} /></Field>
-          <Field label="Nội dung (tiếng Anh) *" htmlFor="bodyEn" error={e.bodyEn} className="sm:col-span-2"><Textarea id="bodyEn" name="bodyEn" rows={5} defaultValue={b?.bodyEn} /></Field>
-          <div className="flex items-center gap-2"><Checkbox id="isDefault" name="isDefault" defaultChecked={b?.isDefault ?? false} /><Label htmlFor="isDefault">Mặc định</Label></div>
-          <div className="flex items-center gap-2"><Checkbox id="active" name="active" defaultChecked={b?.active ?? true} /><Label htmlFor="active">Đang dùng</Label></div>
-        </>
-      )}
-    </ActionDialog>
   );
 }
 

@@ -100,7 +100,7 @@ const SettingsSchema = z.object({
   companyBranch: z.string().trim().max(200).optional(),
   companyPhone: z.string().trim().max(50).optional(),
   invoicePaymentInfo: z.string().trim().max(2000).optional(),
-});
+}).partial();
 
 /** Đọc thông số đang lưu (gộp khi ghi để không mất phần không có trên form) */
 async function currentSettings(): Promise<Record<string, unknown>> {
@@ -116,15 +116,19 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   if (!canManageBusinessSettings(me)) return { error: "Chỉ Quản trị / Quản lý được sửa thông số kinh doanh" };
   const blockedS = await forbidWhileImpersonating();
   if (blockedS) return { error: blockedS };
-  const parsed = SettingsSchema.safeParse(Object.fromEntries(form));
+  // Mỗi tab (giá & báo giá / công ty & invoice / danh mục chọn) gửi riêng phần của mình → chỉ ghi các ô có trên form
+  const raw = Object.fromEntries(form);
+  const parsed = SettingsSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const v = parsed.data;
   const list = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+  const patch: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(parsed.data)) if (k in raw) patch[k] = k === "requestSources" || k === "paymentMethods" ? list(String(val)) : val;
+  if (!Object.keys(patch).length) return { error: "Không có thông số nào để lưu" };
   // Gộp với giá trị cũ để không mất các thông số không có trên form (gồm features)
   const old = await currentSettings();
-  const value = { ...old, ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods), features: old.features };
+  const value = { ...old, ...patch, features: old.features };
   await writeSettings(value);
-  await audit(me.id, "setting", undefined, "update", value);
+  await audit(me.id, "setting", undefined, "update", { from: Object.fromEntries(Object.keys(patch).map((k) => [k, old[k] ?? null])), to: patch });
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -192,4 +196,35 @@ export async function setTempPassword(userId: string): Promise<TempPasswordState
   await audit(me.id, "app_user", u.id, "temp_password_set");
   revalidatePath("/admin/users");
   return { tempPassword: temp };
+}
+
+const KpiTiersSchema = z
+  .array(z.object({ name: z.string().trim().min(1).max(50), minRevenue: z.number().min(0), bonus: z.number().min(0), bonusPercent: z.number().min(0).max(100) }))
+  .min(1);
+
+/** Bậc thưởng KPI theo doanh thu tháng (Quản trị + Quản lý) — thay cả bảng, ghi audit kèm bảng cũ để hoàn tác */
+export async function saveKpiTiers(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!canManageBusinessSettings(me)) return { error: "Chỉ Quản trị / Quản lý được sửa bậc KPI" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get("kpiTiers") ?? "[]"));
+  } catch {
+    return { fieldErrors: { kpiTiers: "Dữ liệu không hợp lệ" } };
+  }
+  const parsed = KpiTiersSchema.safeParse(raw);
+  if (!parsed.success) return { fieldErrors: { kpiTiers: "Mỗi dòng cần tên và số không âm (% thưởng ≤ 100)" } };
+  const tiers = [...parsed.data].sort((a, b) => a.minRevenue - b.minRevenue);
+  if (new Set(tiers.map((t) => t.minRevenue)).size !== tiers.length) return { fieldErrors: { kpiTiers: "Hai bậc trùng mức doanh thu" } };
+  if (new Set(tiers.map((t) => t.name.toLowerCase())).size !== tiers.length) return { fieldErrors: { kpiTiers: "Hai bậc trùng tên" } };
+  const before = (await db()).kpiTiers;
+  await (await sql()).tx(async (q) => {
+    await q("DELETE FROM app.kpi_tier");
+    for (const t of tiers) await insertRow(q, "kpi_tier", t);
+  });
+  await audit(me.id, "kpi_tier", undefined, "replace", { from: before, to: tiers });
+  revalidatePath("/", "layout");
+  return { ok: true };
 }
