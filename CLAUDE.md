@@ -2,7 +2,7 @@
 
 Webapp nội bộ EmoAsia Travel (thay bộ Google Sheets): request → báo giá → booking → điều hành → quyết toán, kèm nhân sự.
 Người dùng là developer, trao đổi bằng **tiếng Việt** (thuật ngữ kỹ thuật tiếng Anh vẫn được).
-Thiết kế & quyết định (D1–D18…): [`docs/DESIGN.md`](docs/DESIGN.md). Tài liệu theo mảng: `docs/SETTLEMENT.md`, `INVOICE.md`, `IMPORT.md`, `IMPORT-NCC.md`, `CATALOG.md` (NCC & danh mục thiết kế lại — D22, đề xuất), `HR.md`, `OPS-RELEASE.md`.
+Thiết kế & quyết định (D1–D18…): [`docs/DESIGN.md`](docs/DESIGN.md). Tài liệu theo mảng: `docs/SETTLEMENT.md`, `INVOICE.md`, `IMPORT.md`, `IMPORT-NCC.md`, `CATALOG.md` (NCC & danh mục thiết kế lại — D22; GĐ1 xong: `/suppliers`, ô chọn NCC ở phiếu điều tour), `HR.md`, `OPS-RELEASE.md`.
 
 > ⚠️ Repo **public**: không ghi tên khách / nhân viên thật, lương, số liệu kinh doanh, secret hay mã project vào file trong repo.
 

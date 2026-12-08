@@ -261,7 +261,7 @@ Mọi kiểm tra ở server (`src/lib/rbac.ts`: thêm `canEditSupplierRates`, `c
 
 | GĐ | Nội dung | Migration |
 |---|---|---|
-| **1. NCC chuẩn** | Cột mới của `supplier` + `supplier_contact` / `supplier_bank_account` / `supplier_contract`; chép dữ liệu cột cũ sang; trang `/suppliers` + chi tiết; Tạo NCC nhanh; bắt buộc `supplier_id` khi xác nhận dịch vụ / trả NCC; công cụ **gộp tên NCC gõ tay** (xem trước, ghi `audit_log`) | `0121_supplier_master.sql` |
+| **1. NCC chuẩn** | Cột mới của `supplier` + `supplier_contact` / `supplier_bank_account` / `supplier_contract`; chép dữ liệu cột cũ sang; trang `/suppliers` + chi tiết; Tạo NCC nhanh; bắt buộc `supplier_id` khi xác nhận dịch vụ / trả NCC; công cụ **gộp tên NCC gõ tay** (xem trước, ghi `audit_log`) | `0121_supplier_master.sql` — **xong** |
 | **2. Dịch vụ & giá NCC** | `product.code / service_code / option_label / name_en / vehicle_seats`; `supplier_product`; cột mới `product_price`; `priceFor` theo NCC + loại khách + tiền tệ; tab Giá NCC; tự điền NCC + giá khi tạo phiếu điều tour; `groupProducts` theo `service_code`; khách sạn theo hạng phòng trong báo giá | `0122_catalog_rates.sql` |
 | **3. Import / xuất theo mẫu** | `import_batch`; đọc `.xlsx` (thêm thư viện đọc Excel); chạy thử / bảng chênh lệch / nhập; Tải mẫu + Xuất dữ liệu; bỏ hai bộ import cũ (`SHEET-NCC`, `SHEET-GIA`). Production đang là môi trường thử → **làm sạch danh mục thử rồi nhập lại theo mẫu** (sẽ liệt kê số dòng sẽ xoá và xin xác nhận trước) | `0123_import_batch.sql` |
 | **4. Công nợ & cảnh báo** | Công nợ NCC theo hạn trả + tuổi nợ; cảnh báo hợp đồng sắp hết hạn, giá sắp hết hiệu lực, NCC nháp thiếu thông tin, tài khoản chưa xác minh | — |
