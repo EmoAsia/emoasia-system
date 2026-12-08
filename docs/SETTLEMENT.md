@@ -128,3 +128,14 @@ Header booking · bảng doanh thu (giá bán, phát sinh, phí thu tiền) · c
 3. Tỷ giá ghi sổ khi thu USD/EUR.
 4. Phí cổng/POS/Wise: tính vào chi phí tour (giảm lãi tour) hay chi phí chung?
 5. Mẫu import MISA đang dùng (phiên bản, danh mục tài khoản).
+
+## Chi phí công ty & kết quả kinh doanh (lãi ròng)
+Migration `db/0124_fin_category.sql`, code `src/lib/domain/pnl.ts` (test `tests/pnl.test.ts`), trang `/finance/pnl` (chỉ Kế toán / Quản lý / Quản trị — có tổng lương theo bộ phận).
+
+- **Hai luồng chi phí tách bạch**: chi phí tour chỉ ghi trong booking (Phiếu điều tour, sổ guide, phí thu tiền) → giá vốn / lãi gộp. Chi phí công ty (văn phòng, marketing, phí ngân hàng…) ghi ở **Sổ quỹ › + Thu / chi** theo **danh mục** (`fin_category`) — không gắn booking.
+- **Danh mục** (Kế toán › Quỹ & danh mục thu chi): chiều thu / chi, nhóm KQKD (`SELLING` 641 · `ADMIN` 642 · `FINANCE` 515/635 · `OTHER` 711/811 · `NON_PL` không vào lãi lỗ), TK MISA. Mặc định theo TT200 — **kế toán xác nhận**.
+- **Dồn tích**: bút toán có *tháng hạch toán* và *phân bổ N tháng* (chi phí trả trước: thuê VP nhiều tháng, phần mềm năm, công cụ). KQKD chia đều theo tháng; MISA: khi chi Nợ 242, mỗi tháng Nợ TK chi phí / Có 242.
+- **Lương** vào KQKD từ bảng lương HR của tháng (gross, gồm thưởng KPI + hoa hồng): Sales / Marketing → chi phí bán hàng, bộ phận khác → quản lý. Khoản chi trả lương trong sổ quỹ dùng danh mục "Trả lương nhân viên" (`NON_PL`, TK 334) nên không tính hai lần. Tương tự nộp BH phần trừ lương, thuế TNCN / TNDN / GTGT, góp vốn, vay.
+- **Công thức**: Lãi gộp tour − CP bán hàng − CP quản lý = LN thuần KD; ± tài chính, khác = LN trước thuế; − thuế TNDN ước tính 20% (chỉ khi dương) = LN sau thuế (ước tính). Cột tháng + luỹ kế năm.
+- Bút toán cũ chưa có danh mục: tính vào thu / chi khác (cảnh báo, phân loại lại bằng nút Sửa ở Sổ quỹ); `BANK_FEE` cũ → phí ngân hàng (quản lý).
+- Chưa làm: BH phần công ty đóng tự tính từ bảng lương (hiện ghi tay theo danh mục), thuế GTGT đầu vào của chi phí công ty, TSCĐ / khấu hao đúng chuẩn (211/214 — tạm dùng phân bổ), chi phí trích trước (335) khi hạch toán tháng trước ngày chi.

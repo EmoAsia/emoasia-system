@@ -7,7 +7,7 @@ import {
   Plane, RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Banknote, BookText, Handshake, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
+import { Banknote, BookText, ChartColumnBig, Handshake, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
@@ -53,6 +53,7 @@ const ICONS = {
   payroll: Banknote,
   receipt: Receipt,
   report: LineChart,
+  chart: ChartColumnBig,
   cashbook: BookText,
   scale: Scale,
   invoice: FileText,

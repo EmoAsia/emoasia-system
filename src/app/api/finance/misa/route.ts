@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
     supplierPayments: d.supplierPayments,
     ledger: d.guideLedger,
     entries: d.finEntries,
+    categories: d.finCategories,
     accounts: d.finAccounts,
     invoices: d.salesInvoices,
     adjustments: d.adjustments,
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
     ["Ghi nhận doanh thu", "Theo ngày kết thúc tour"],
     ...Object.entries(MISA_ACCOUNTS).map(([k, v]) => [`TK ${k}`, v]),
     ...d.finAccounts.map((a) => [`Quỹ ${a.name}`, a.ledgerCode ?? "(chưa gán TK)"]),
+    ...d.finCategories.map((c) => [`Danh mục ${c.name}`, c.ledgerCode ?? "(chưa gán TK)"]),
   ];
   const w = (n: number) => Array.from({ length: n }, (_, i) => (i === 5 || i === 6 ? 40 : 16));
   const file = buildXlsx([
