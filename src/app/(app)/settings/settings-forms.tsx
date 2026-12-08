@@ -5,6 +5,7 @@ import { InlineActionForm } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL } from "@/lib/domain/quote";
 import type { Settings } from "@/lib/domain/types";
 
 export function SettingsForm({ s }: { s: Settings }) {
@@ -21,6 +22,11 @@ export function SettingsForm({ s }: { s: Settings }) {
           <Field label="Margin tối thiểu đoàn ≥ 10 khách (%)" htmlFor="minMarginGroup10"><Input id="minMarginGroup10" name="minMarginGroup10" inputMode="decimal" defaultValue={s.minMarginGroup10} /></Field>
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20"><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
           <Field label="% cọc gợi ý (trên land tour)" htmlFor="depositPercent"><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
+          <Field label="Làm tròn giá báo giá mới" htmlFor="quoteRounding" info="Làm tròn lên: giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách. Như sheet: giá / khách = tổng ÷ số khách, USD làm tròn thường, tổng USD = tổng VND ÷ tỉ giá. Từng báo giá vẫn đổi được.">
+            <select id="quoteRounding" name="quoteRounding" defaultValue={s.quoteRounding ?? "UP"} className="h-9 w-full rounded-md border bg-transparent px-2 text-sm">
+              {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
+            </select>
+          </Field>
           <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
           <div className="col-span-full border-b pb-1 pt-2 first:pt-0"><h3 className="text-sm font-semibold">Thông tin công ty & invoice</h3><p className="text-xs text-muted-foreground">Hiện trên chương trình gửi khách và invoice</p></div>
           <Field label="WhatsApp công ty" htmlFor="companyWhatsapp" info="Nút “Chat on WhatsApp” trên chương trình (sales chưa có số riêng)"><Input id="companyWhatsapp" name="companyWhatsapp" defaultValue={s.companyWhatsapp} placeholder="+84 …" /></Field>

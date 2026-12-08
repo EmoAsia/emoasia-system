@@ -1,4 +1,4 @@
-import { quoteTotals, type Quote, type QuoteLine } from "./quote";
+import { quoteTotals, toUsd, type Quote, type QuoteLine } from "./quote";
 
 /**
  * Giá báo khách của 1 bản báo giá (đợt 1 "giá tay"):
@@ -10,7 +10,8 @@ export const PRICING_MODES = ["CATALOG", "MANUAL"] as const;
 export type PricingMode = (typeof PRICING_MODES)[number];
 export const PRICING_MODE_LABEL: Record<PricingMode, string> = { CATALOG: "Từ danh mục", MANUAL: "Giá tay" };
 
-export const QUOTE_CURRENCIES = ["USD", "VND"] as const;
+/** Đơn vị tiền của bản giá tay. INR (khách / đối tác Ấn Độ) quy ra VND bằng tỉ giá riêng của báo giá (quote.fxRate) */
+export const QUOTE_CURRENCIES = ["USD", "VND", "INR"] as const;
 export type QuoteCurrency = (typeof QUOTE_CURRENCIES)[number];
 
 /** Hạng mục giá tay → ô giá bán của booking khi chốt */
@@ -39,7 +40,13 @@ export interface ManualPriceLine {
   quantity: number;
 }
 
-type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate"> & { currency?: QuoteCurrency };
+type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate"> & { currency?: QuoteCurrency; fxRate?: number | null };
+
+/** Tỉ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỉ giá USD của báo giá; INR…: quote.fxRate) */
+export const manualRate = (q: ManualQuote): number => {
+  const cur = q.currency ?? "USD";
+  return cur === "VND" ? 1 : cur === "USD" ? q.usdRate || 0 : q.fxRate || 0;
+};
 
 export const lineTotal = (l: Pick<ManualPriceLine, "price" | "quantity">) => (l.price || 0) * (l.quantity || 0);
 
@@ -64,7 +71,7 @@ export function manualTotals(q: ManualQuote, lines: ManualPriceLine[]): ManualTo
   const byCategory: Record<PriceLineCategory, number> = { LAND_VN: 0, LAND_INTL: 0, FLIGHT: 0, OTHER: 0 };
   for (const l of lines) byCategory[l.category] += lineTotal(l);
   const total = byCategory.LAND_VN + byCategory.LAND_INTL + byCategory.FLIGHT + byCategory.OTHER;
-  const rate = currency === "USD" ? q.usdRate || 0 : 1;
+  const rate = manualRate(q);
   const totalPrice = Math.round(total * rate);
   const pricePerPax = Math.round(totalPrice / pax);
   const pricePerPaxUsd = currency === "USD" ? Math.ceil(total / pax - 1e-9) : q.usdRate > 0 ? Math.ceil(pricePerPax / q.usdRate - 1e-9) : 0;
@@ -74,7 +81,7 @@ export function manualTotals(q: ManualQuote, lines: ManualPriceLine[]): ManualTo
 /** Giá bán chia theo ô của booking (VND) khi chốt từ bản giá tay. "Khác" gộp vào land tour VN. */
 export function bookingPricesFromManual(q: ManualQuote, lines: ManualPriceLine[]) {
   const t = manualTotals(q, lines);
-  const rate = t.currency === "USD" ? q.usdRate || 0 : 1;
+  const rate = manualRate(q);
   const landTourIntl = Math.round(t.byCategory.LAND_INTL * rate);
   const airfare = Math.round(t.byCategory.FLIGHT * rate);
   return { landTourVN: Math.max(0, t.totalPrice - landTourIntl - airfare), landTourIntl, airfare, total: t.totalPrice };
@@ -99,8 +106,7 @@ export interface PriceRow {
   highlight?: boolean;
 }
 
-export const fmtMoney = (n: number, cur: QuoteCurrency) =>
-  cur === "USD" ? `${Math.round(n).toLocaleString("en-US")} USD` : `${Math.round(n).toLocaleString("en-US")} VND`;
+export const fmtMoney = (n: number, cur: QuoteCurrency) => `${Math.round(n).toLocaleString("en-US")} ${cur}`;
 
 /**
  * Bảng giá gửi khách — dùng chung cho cả 2 cách tính.
@@ -108,8 +114,8 @@ export const fmtMoney = (n: number, cur: QuoteCurrency) =>
  * MANUAL: đúng các dòng sales nhập.
  */
 export function programPriceRows(
-  q: Pick<Quote, "adults" | "children" | "usdRate" | "marginLand" | "marginFlight" | "marginOverseas" | "pricePerPaxUsd"> & {
-    pricingMode?: PricingMode; currency?: QuoteCurrency; priceLines?: ManualPriceLine[];
+  q: Pick<Quote, "adults" | "children" | "usdRate" | "marginLand" | "marginFlight" | "marginOverseas" | "pricePerPaxUsd" | "rounding"> & {
+    pricingMode?: PricingMode; currency?: QuoteCurrency; priceLines?: ManualPriceLine[]; fxRate?: number | null;
   },
   catalogLines: QuoteLine[],
 ): PriceRow[] {
@@ -139,7 +145,7 @@ export function programPriceRows(
   // CATALOG
   if (!q.pricePerPaxUsd) return [];
   const t = quoteTotals(q, catalogLines);
-  const perUsd = (vnd: number) => (q.usdRate > 0 ? Math.ceil(vnd / pax / q.usdRate - 1e-9) : 0);
+  const perUsd = (vnd: number) => toUsd(vnd / pax, q.usdRate, q.rounding);
   const flight = t.price.FLIGHT > 0 ? perUsd(t.price.FLIGHT) : 0;
   const overseas = t.price.OVERSEAS > 0 ? perUsd(t.price.OVERSEAS) : 0;
   const land = Math.max(0, q.pricePerPaxUsd - flight - overseas);
@@ -147,6 +153,6 @@ export function programPriceRows(
   if (land > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.LAND_VN, value: `${fmtMoney(land, "USD")} / person` });
   if (overseas > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(overseas, "USD")} / person` });
   if (flight > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(flight, "USD")} / person` });
-  const total: PriceRow = { label: "Total package", value: `${fmtMoney(q.pricePerPaxUsd, "USD")} / person`, sub: `${fmtMoney(q.pricePerPaxUsd * pax, "USD")} for ${paxText}`, total: true };
+  const total: PriceRow = { label: "Total package", value: `${fmtMoney(q.pricePerPaxUsd, "USD")} / person`, sub: `${fmtMoney(q.rounding === "SHEET" ? t.totalUsd : q.pricePerPaxUsd * pax, "USD")} for ${paxText}`, total: true };
   return parts.length > 1 ? [...parts, total] : [total];
 }

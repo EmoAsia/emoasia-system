@@ -505,6 +505,13 @@ Ghi chú D2c (bảng tick — 12/2026):
 - **Số lượng tự tính** (`src/lib/domain/quote-auto.ts`, dùng cho cả 2 cách xem và giá theo cỡ nhóm): xe theo số khách — **bảng quy tắc cấu hình ở Quản lý › Thông số kinh doanh** (`Settings.vehicleRules`: đến N khách → số xe × loại xe; mặc định như sheet ≤3: 7 chỗ, ≤9: 16, ≤17: 29, ≤28: 35, ≤40: 45; 41–50: 2 xe 35; 51–89: 2 xe 45; ≥90: 3 xe 45); guide 1 / 2 / 3 theo mốc 40 / 90 khách; tour ghép / vé / bữa / bảo hiểm / eVisa = số khách; phòng/đêm = số phòng; nước = khách × số ngày tour; tips = khách × số ngày có guide (đón/tiễn bay ½ ngày, ngủ qua đêm / phụ thu 0). Đổi số khách / phòng / ngày → dòng đang đúng số tự tính cũ đổi theo, dòng sửa tay giữ nguyên; xe đang dùng đúng loại gợi ý thì đổi sang loại gợi ý mới (Limousine chọn tay giữ nguyên). Danh mục không có loại xe gợi ý → dòng giữ xe đang chọn; dòng xe có tổng số chỗ (số chỗ × số xe) nhỏ hơn xe gợi ý → cảnh báo "Thiếu chỗ" trên dòng + trong ô giá báo khách (`vehicleWarnings`, chỉ cảnh báo, không tự đổi). Đêm du thuyền / tàu ngủ đêm tính vào kiểm tra tổng số đêm.
 - Kiểm tra: tổng số đêm khách sạn phải = số ngày − 1; dòng có giá vốn khác giá danh mục hiện tại hiện "Danh mục: …" bấm để dùng. Các cảnh báo hiện ở khung Giá báo khách và nhắc lại khi bấm Gửi khách (không chặn).
 - % lợi nhuận giữ cách tính trên giá bán (D15) — người dùng chốt 12/2026; sheet cộng lời trên vốn nên cùng con số % app báo cao hơn sheet ~3%.
+- **Khớp Bảng tính giá trên sheet** (đối chiếu các file báo giá thật, 12/2026 — chi phí / tổng bán khớp khi nhập % LN tương đương):
+  - Làm tròn theo từng báo giá (`quote.rounding`; mặc định báo giá mới theo `Settings.quoteRounding`): **UP** = giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách (như trước); **SHEET** = giá / khách = tổng ÷ số khách, USD = ROUND(VND / tỉ giá), tổng USD = ROUND(tổng VND / tỉ giá) (`QuoteTotals.totalUsd`, dòng "for n pax" trên chương trình). Phụ thu phòng đơn theo cùng cách làm tròn.
+  - % cọc trên land tour riêng từng báo giá (`quote.deposit_percent`, sheet 20% / 30%; trống = Thông số kinh doanh): hiện trên chương trình, điền sẵn vào invoice khi chốt booking / tạo invoice (`invoiceDefaults`) — invoice cũng lấy tỉ giá USD của báo giá khách chốt.
+  - Phụ thu phòng đơn gợi ý gồm du thuyền như sheet: theo phòng/đêm = giá ÷ 2 × đêm; du thuyền tính theo khách = thêm 1 suất × số lần.
+  - Vé xe / tàu tính theo khách (TRANSPORT đơn vị khách / vé): số lượng tự tính = số khách (trước là 1).
+  - Giá tay thêm đơn vị **INR** (báo giá B2B Ấn Độ): quy VND bằng tỉ giá riêng của báo giá (`quote.fx_rate`, VND / 1 INR, bắt buộc khi lưu). Invoice vẫn USD / VND.
+  - Migration 0119: `quote.rounding`, `deposit_percent`, `fx_rate`; `quote_currency_chk` thêm INR.
 
 Ghi chú D2b (giá tay):
 - Bấm "Soạn báo giá" / "Tạo báo giá" chọn *Tính giá từ danh mục* hoặc *Giá tay*; bản nháp đổi được cách tính. Giá tay ẩn % lợi nhuận và dòng dịch vụ danh mục (dòng cũ giữ lại, không tính giá).
@@ -517,7 +524,7 @@ Ghi chú D2b (giá tay):
   - Chương trình: mỗi cỡ nhóm 1 dòng "Land tour – group of n" (nhóm đang báo tô đậm, "your group"), vé máy bay 1 dòng, dòng "Total package – group of n" cho nhóm đang báo.
   - Chốt booking: số khách nhập khớp 1 cỡ nhóm → gợi ý "Dùng giá nhóm n khách" (land = giá × n × tỉ giá; tour nước ngoài, vé máy bay giữ mức / khách của nhóm đang báo); không khớp → cảnh báo kiểm tra lại giá. Từ danh mục: dòng Phiếu điều tour vẫn theo SL của nhóm đang báo.
   - Migration 0112: `quote.pax_tiers` (jsonb `[{ pax, price, auto }]`). Domain: `src/lib/domain/quote-tiers.ts`.
-- Migration 0111: `quote.pricing_mode` (CATALOG / MANUAL), `currency` (USD / VND), `price_lines` (jsonb). Domain: `src/lib/domain/quote-price.ts`.
+- Migration 0111: `quote.pricing_mode` (CATALOG / MANUAL), `currency` (USD / VND; INR từ 0119), `price_lines` (jsonb). Domain: `src/lib/domain/quote-price.ts`.
 
 Ghi chú D4:
 - Khách xác nhận chỉ là ý định — booking vẫn do sales tạo sau khi liên hệ nhận cọc. Không xác nhận được khi bản đã có RV mới, đã hết hạn, hoặc không còn ở trạng thái "Đã gửi khách".

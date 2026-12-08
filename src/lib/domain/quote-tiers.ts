@@ -1,6 +1,6 @@
 import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
-import { quoteTotals, type Quote, type QuoteLine } from "./quote";
-import { PRICE_LINE_CATEGORY_EN, fmtMoney, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
+import { quoteTotals, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
+import { PRICE_LINE_CATEGORY_EN, fmtMoney, manualRate, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
 /**
  * Giá theo cỡ nhóm (đợt 2): ngoài nhóm đang báo (adults + children), báo giá có thể kèm giá land tour / khách
@@ -19,7 +19,7 @@ export interface PaxTier {
 
 export const MAX_TIERS = 8;
 
-type CatalogQuote = Pick<Quote, "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">;
+type CatalogQuote = Pick<Quote, "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">;
 
 export interface CatalogTierResult {
   pax: number;
@@ -36,7 +36,7 @@ export interface CatalogTierResult {
   totalCost: number;
 }
 
-const ceilUsd = (vnd: number, pax: number, rate: number) => (rate > 0 ? Math.ceil(vnd / pax / rate - 1e-9) : 0);
+const ceilUsd = (vnd: number, pax: number, rate: number, rounding?: QuoteRounding) => toUsd(vnd / pax, rate, rounding);
 
 /**
  * Tính giá báo giá từ danh mục cho `n` khách:
@@ -66,7 +66,7 @@ export function catalogTier(
   });
   const marginLand = opts.minMargin ? Math.min(90, Math.max(0, q.marginLand - opts.minMargin(pax0) + opts.minMargin(n))) : q.marginLand;
   const t = quoteTotals({ ...q, adults: n, children: 0, marginLand }, scaled);
-  const flightPerPaxUsd = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, n, q.usdRate) : 0;
+  const flightPerPaxUsd = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, n, q.usdRate, q.rounding) : 0;
   return {
     pax: n,
     pricePerPaxUsd: t.pricePerPaxUsd,
@@ -102,7 +102,7 @@ export function cleanTiers(tiers: PaxTier[], mainPax: number): PaxTier[] {
 
 // ---------------- Nhóm đang báo: land / khách + vé máy bay / khách ----------------
 
-type AnyQuote = CatalogQuote & Pick<Quote, "pricePerPaxUsd"> & { pricingMode?: "CATALOG" | "MANUAL"; currency?: QuoteCurrency; priceLines?: ManualPriceLine[] };
+type AnyQuote = CatalogQuote & Pick<Quote, "pricePerPaxUsd"> & { pricingMode?: "CATALOG" | "MANUAL"; currency?: QuoteCurrency; priceLines?: ManualPriceLine[]; fxRate?: number | null };
 
 export interface MainSplit {
   pax: number;
@@ -122,7 +122,7 @@ export function mainSplit(q: AnyQuote, catalogLines: QuoteLine[]): MainSplit {
     return { pax, currency: t.currency, landPerPax: (t.total - t.byCategory.FLIGHT) / pax, flightPerPax };
   }
   const t = quoteTotals(q, catalogLines);
-  const flightPerPax = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, pax, q.usdRate) : 0;
+  const flightPerPax = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, pax, q.usdRate, q.rounding) : 0;
   return { pax, currency: "USD", landPerPax: Math.max(0, q.pricePerPaxUsd - flightPerPax), flightPerPax };
 }
 
@@ -148,8 +148,7 @@ export function tierBookingPrices(
   main: { landTourVN: number; landTourIntl: number; airfare: number },
 ): TierBookingPrice[] {
   const pax0 = Math.max(1, q.adults + q.children);
-  const cur = q.pricingMode === "MANUAL" ? q.currency ?? "USD" : "USD";
-  const rate = cur === "USD" ? q.usdRate || 0 : 1;
+  const rate = q.pricingMode === "MANUAL" ? manualRate(q) : q.usdRate || 0;
   const intlPerPax = main.landTourIntl / pax0;
   const airPerPax = main.airfare / pax0;
   return cleanTiers(q.paxTiers ?? [], pax0)

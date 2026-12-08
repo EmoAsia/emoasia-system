@@ -13,7 +13,7 @@ import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, blocksForQuote, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
 import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
+import { QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
 import { groupProducts } from "@/lib/domain/quote-auto";
@@ -99,12 +99,12 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
     const nid = await insertRow(q, "quote", {
       requestId, revision, status: "DRAFT", title: tour?.name || r!.refPackage || r!.customerNotes?.split("\n")[0]?.slice(0, 120) || undefined,
       startDate: r!.travelStart, adults: pax, children: 0, rooms,
-      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id,
+      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: d.settings.quoteRounding ?? "UP",
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
       introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
       // Phụ thu phòng đơn gợi ý từ các dòng khách sạn của tour
-      singleSupplement: draft ? singleSupplementSell(singleSupplementCost(draft.lines), defaultMargins(pax, d.settings).marginLand) || undefined : undefined,
+      singleSupplement: draft ? singleSupplementSell(singleSupplementCost(draft.lines), defaultMargins(pax, d.settings).marginLand, d.settings.quoteRounding) || undefined : undefined,
     });
     if (draft) {
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
@@ -180,6 +180,9 @@ const SaveSchema = z.object({
   blocks: z.array(BlockSchema).max(100).optional(),
   pricingMode: z.enum(PRICING_MODES).optional(),
   currency: z.enum(QUOTE_CURRENCIES).optional(),
+  rounding: z.enum(QUOTE_ROUNDINGS).optional(),
+  depositPercent: z.number().min(0).max(100).nullable().optional(),
+  fxRate: z.number().min(0).max(1_000_000).nullable().optional(),
   priceLines: z.array(PriceLineSchema).max(50).optional(),
   paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
 });
@@ -204,15 +207,18 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
   const mode = v.pricingMode ?? q.pricingMode ?? "CATALOG";
   const priceLines = (v.priceLines ?? q.priceLines ?? []).map((l) => ({ ...l, label: l.label || undefined }));
   const currency = v.currency ?? q.currency ?? "USD";
+  const rounding = v.rounding ?? q.rounding ?? "UP";
+  const fxRate = currency === "USD" || currency === "VND" ? null : v.fxRate === undefined ? q.fxRate ?? null : v.fxRate || null;
+  if (mode === "MANUAL" && fxRate === null && currency !== "USD" && currency !== "VND") return { error: `Nhập tỉ giá ${currency} (VND / 1 ${currency})` };
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
-  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals(v, lines as never);
+  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency, fxRate }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
   const pricesBy = new Map<string, ProductPrice[]>();
   for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
   const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
   const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
     if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
-    const r = catalogTier(v, lines as never, tier.pax, {
+    const r = catalogTier({ ...v, rounding }, lines as never, tier.pax, {
       repick: (l, n) => {
         const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
         return date ? priceFor(pricesBy.get(l.productId!) ?? [], l.unit, date, n)?.cost : undefined;
@@ -235,6 +241,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
       introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
       pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),
+      rounding, fxRate,
+      depositPercent: v.depositPercent === undefined ? q.depositPercent ?? null : v.depositPercent,
     });
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);

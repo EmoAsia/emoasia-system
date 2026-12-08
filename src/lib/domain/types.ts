@@ -366,6 +366,8 @@ export interface Settings {
   invoicePaymentInfo?: string;
   /** Quy tắc chọn loại xe / số xe theo số khách khi báo giá (quote-auto.ts); không có = mặc định như sheet */
   vehicleRules?: { maxPax: number | null; seats: number; count: number }[];
+  /** Cách làm tròn mặc định cho báo giá mới (UP = lên 10.000đ / 1 USD; SHEET = như Bảng tính giá trên sheet) */
+  quoteRounding?: "UP" | "SHEET";
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */

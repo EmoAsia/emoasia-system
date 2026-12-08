@@ -60,6 +60,28 @@ export interface Quote {
   paxTiers?: PaxTier[];
   /** Soạn từ tour / chương trình mẫu nào */
   sourceTourProductId?: string;
+  /** Cách làm tròn giá báo khách; trống = UP (như trước) */
+  rounding?: QuoteRounding;
+  /** % cọc trên land tour của báo giá này; trống = theo Thông số kinh doanh */
+  depositPercent?: number;
+  /** Tỉ giá VND / 1 đơn vị tiền của bản giá tay khi không phải USD / VND (vd. INR) */
+  fxRate?: number;
+}
+
+/**
+ * Làm tròn giá báo khách:
+ * - UP: giá / khách làm tròn lên 10.000đ, USD làm tròn lên; tổng = giá / khách × số khách (mặc định).
+ * - SHEET: như Bảng tính giá trên Google Sheet — giá / khách = tổng / số khách, USD = ROUND(VND / tỉ giá),
+ *   tổng USD = ROUND(tổng VND / tỉ giá).
+ */
+export const QUOTE_ROUNDINGS = ["UP", "SHEET"] as const;
+export type QuoteRounding = (typeof QUOTE_ROUNDINGS)[number];
+export const QUOTE_ROUNDING_LABEL: Record<QuoteRounding, string> = { UP: "Lên 10.000đ / 1 USD", SHEET: "Như sheet" };
+
+/** VND → USD theo cách làm tròn của báo giá */
+export function toUsd(vnd: number, rate: number, rounding?: QuoteRounding): number {
+  if (!(rate > 0) || !vnd) return 0;
+  return rounding === "SHEET" ? Math.round(vnd / rate) : Math.ceil(vnd / rate - 1e-9);
 }
 
 export interface QuoteDay {
@@ -131,14 +153,16 @@ export interface QuoteTotals {
   marginPct: number | null;
   /** Giá/người, làm tròn lên 10.000đ */
   pricePerPax: number;
-  /** Giá/người USD, làm tròn lên 1 USD */
+  /** Giá/người USD, làm tròn lên 1 USD (SHEET: làm tròn thường) */
   pricePerPaxUsd: number;
+  /** Tổng USD cả đoàn: UP = giá/người USD × số khách; SHEET = ROUND(tổng VND / tỉ giá) */
+  totalUsd: number;
   byDay: Map<number | null, number>;
   warnings: string[];
 }
 
 export function quoteTotals(
-  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">,
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">,
   lines: QuoteLine[],
   minMargin?: number,
 ): QuoteTotals {
@@ -158,15 +182,17 @@ export function quoteTotals(
   };
   const raw = price.LAND + price.FLIGHT + price.OVERSEAS;
   const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS;
-  const pricePerPax = raw > 0 ? ceilTo(raw / pax, 10_000) : 0;
-  const totalPrice = pricePerPax * pax;
-  const pricePerPaxUsd = q.usdRate > 0 ? Math.ceil(pricePerPax / q.usdRate - 1e-9) : 0;
+  const sheet = q.rounding === "SHEET";
+  const pricePerPax = raw > 0 ? (sheet ? Math.round(raw / pax) : ceilTo(raw / pax, 10_000)) : 0;
+  const totalPrice = sheet ? Math.round(raw) : pricePerPax * pax;
+  const pricePerPaxUsd = toUsd(sheet ? raw / pax : pricePerPax, q.usdRate, q.rounding);
+  const totalUsd = sheet ? toUsd(raw, q.usdRate, "SHEET") : pricePerPaxUsd * pax;
   const profit = totalPrice - totalCost;
   const marginPct = totalPrice > 0 ? (profit / totalPrice) * 100 : null;
   const warnings: string[] = [];
   if (minMargin !== undefined && cost.LAND > 0 && q.marginLand < minMargin) warnings.push(`Lợi nhuận land ${q.marginLand}% thấp hơn mức tối thiểu ${minMargin}% cho ${pax} khách`);
   if (lines.some((l) => !l.unitCost)) warnings.push(`${lines.filter((l) => !l.unitCost).length} dòng chưa có giá vốn`);
-  return { pax, cost, price, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, byDay, warnings };
+  return { pax, cost, price, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, totalUsd, byDay, warnings };
 }
 
 /** Bỏ 1 ngày: dồn số ngày phía sau lên, xoá dịch vụ của ngày đó */
@@ -225,7 +251,7 @@ export function markupFromMargin(marginPct: number): number | null {
  * Tổng = giá/khách đã làm tròn × số khách; phần chênh do làm tròn cộng vào land tour VN.
  */
 export function bookingPricesFromQuote(
-  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate">,
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">,
   lines: QuoteLine[],
 ): { landTourVN: number; landTourIntl: number; airfare: number; total: number } {
   const t = quoteTotals(q, lines);
