@@ -137,6 +137,8 @@ export interface FinCategory {
   plGroup: PlGroup;
   /** TK Nợ (khoản chi) / TK Có (khoản thu) khi xuất MISA */
   ledgerCode?: string;
+  /** Lương ghi tay: chỉ tính vào KQKD ở tháng chưa có bảng lương HR */
+  isPayroll?: boolean;
   active: boolean;
   sort: number;
   note?: string;

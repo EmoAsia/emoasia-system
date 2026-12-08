@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Lock, Trash2, Unlock } from "lucide-react";
 import { ActionDialog } from "@/components/action-dialog";
+import { InfoTip } from "@/components/info-tip";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -212,6 +213,10 @@ export function CategoryDialog({ c }: { c?: FinCategory }) {
           <Field label="TK kế toán (MISA)" htmlFor="ledgerCode" info="TK Nợ khi chi / TK Có khi thu. 641x bán hàng · 642x quản lý · 515 / 635 tài chính · 711 / 811 khác"><Input id="ledgerCode" name="ledgerCode" defaultValue={c?.ledgerCode} /></Field>
           <Field label="Thứ tự" htmlFor="sort"><Input id="sort" name="sort" inputMode="numeric" defaultValue={c?.sort ?? 100} /></Field>
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={c?.note} /></Field>
+          <label className="col-span-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" name="isPayroll" defaultChecked={c?.isPayroll} /> Lương ghi tay
+            <InfoTip>Chỉ tính vào Kết quả kinh doanh ở tháng chưa có bảng lương HR. Tháng đã có bảng lương thì số ghi tay bị bỏ qua (tránh tính hai lần).</InfoTip>
+          </label>
           {c && <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={c.active} /> Đang dùng</label>}
         </>
       )}

@@ -96,7 +96,7 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
       <PageHeader
         title="Kết quả kinh doanh"
         crumbs={[{ href: "/finance", label: "Tài chính" }]}
-        info="Lãi gộp tour (ghi nhận theo ngày kết thúc tour) trừ chi phí công ty. Chi phí ghi nhận theo tháng hạch toán (dồn tích) — khoản trả trước được phân bổ. Lương lấy từ bảng lương của tháng (gồm thưởng, hoa hồng); khoản chi trả lương trong sổ quỹ không tính lại."
+        info="Lãi gộp tour (ghi nhận theo ngày kết thúc tour) trừ chi phí công ty. Chi phí ghi nhận theo tháng hạch toán (dồn tích) — khoản trả trước được phân bổ. Lương lấy từ bảng lương của tháng (gồm thưởng, hoa hồng); tháng chưa có bảng lương dùng lương ghi tay ở Sổ quỹ. Khoản chi trả lương trong sổ quỹ không tính lại."
         actions={<><MonthPicker value={month} current={today.slice(0, 7)} /><ExportCsvButton rows={csv} filename={`ket-qua-kinh-doanh-${month}.csv`} /></>}
       />
       <PageBody>
@@ -107,10 +107,11 @@ export default async function PnlPage({ searchParams }: { searchParams: Promise<
           <StatCard label="Lợi nhuận sau thuế (ước tính)" value={moneyShort(y.profitAfterTax)} hint={`Luỹ kế năm · biên ròng ${pct(y.revenue ? (y.profitAfterTax / y.revenue) * 100 : null)}`} tone={y.profitAfterTax < 0 ? "bad" : "good"} />
         </div>
 
-        {(y.unsettled > 0 || warnPayroll.length > 0 || y.uncategorized > 0) && (
+        {(y.unsettled > 0 || warnPayroll.length > 0 || y.uncategorized > 0 || y.payrollIgnored.length > 0) && (
           <div className="space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             {m.unsettled > 0 && <p>⚠ {m.unsettled}/{m.tourCount} tour trong tháng chưa quyết toán — số tạm tính (<Link href={`/finance/report?m=${month}`} className="underline">xem</Link>)</p>}
             {warnPayroll.length > 0 && <p>⚠ Chi phí lương chưa đủ: {warnPayroll.join(" · ")} (<Link href="/hr/payroll" className="underline">bảng lương</Link>)</p>}
+            {y.payrollIgnored.length > 0 && <p>⚠ Lương ghi tay bị bỏ qua vì đã có bảng lương: {y.payrollIgnored.map((x) => fmtMonth(x)).join(", ")} — xoá bút toán ghi tay hoặc bảng lương để tránh nhầm</p>}
             {y.uncategorized > 0 && <p>⚠ {y.uncategorized} bút toán thu / chi chưa phân loại — đang tính vào thu nhập / chi phí khác (<Link href="/finance/cashbook" className="underline">phân loại ở Sổ quỹ</Link>)</p>}
           </div>
         )}
