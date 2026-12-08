@@ -6,7 +6,9 @@ import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { fmtMonth } from "@/lib/domain/dates";
+import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { db } from "@/lib/data/repo";
+import { settlementEnabled } from "@/lib/features";
 import { money, moneyShort } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, type Department } from "@/lib/hr/domain";
@@ -29,6 +31,11 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
     .sort((a, b) => a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
   const t = (k: "gross" | "net" | "insurance" | "pit" | "commission" | "kpiBonus" | "actualPay") => rows.reduce((a, s) => a + s[k], 0);
   const st = PAYROLL_STATUS[pr.status];
+  // Kế toán bật: "Đã trả lương" chọn quỹ chi → sinh phiếu chi trong Sổ quỹ
+  const d = await db();
+  const fin = settlementEnabled(d.settings);
+  const paidEntry = d.finEntries.find((e) => e.payrollId === pr.id);
+  const pay = fin ? { accounts: d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name })), today: todayISO(), net: t("net"), hasEntry: !!paidEntry } : undefined;
   const draft = pr.status === "DRAFT";
 
   const csv = [
@@ -54,11 +61,18 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
           <>
             <ToneBadge t={st.tone}>{st.label}</ToneBadge>
             <ExportCsvButton rows={csv} filename={`luong-${pr.month}.csv`} />
-            <PayrollStatusButtons id={pr.id} status={pr.status} />
+            <PayrollStatusButtons id={pr.id} status={pr.status} pay={pay} />
           </>
         }
       />
       <PageBody>
+        {paidEntry && (
+          <p className="text-sm text-muted-foreground">
+            Đã chi {money(-paidEntry.amount)} ngày {fmtDate(paidEntry.date)} từ {d.finAccounts.find((a) => a.id === paidEntry.accountId)?.name ?? "?"}
+            {" · "}<Link href={`/finance/cashbook?m=${paidEntry.date.slice(0, 7)}&a=${paidEntry.accountId}`} className="underline">Sổ quỹ</Link>
+          </p>
+        )}
+        {fin && pr.status === "PAID" && !paidEntry && <p className="text-sm text-amber-700">⚠ Đã trả nhưng chưa có phiếu chi trong Sổ quỹ (đánh dấu trước khi nối sổ quỹ) — bỏ đánh dấu rồi bấm Đã trả lương lại để ghi</p>}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Thực lĩnh" value={moneyShort(t("net"))} hint={`${rows.length} nhân viên · công định mức ${pr.normDays}`} />
           <StatCard label="Gross" value={moneyShort(t("gross"))} hint={`Lương thực tế ${moneyShort(t("actualPay"))}`} />
