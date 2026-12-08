@@ -127,6 +127,8 @@ export function leaveBalance(e: Pick<Employee, "id" | "startDate" | "annualLeave
 }
 
 export const INSURANCE_RATE = 10.5; // % người lao động đóng (BHXH 8 + BHYT 1.5 + BHTN 1)
+/** % công ty đóng trên lương đóng BH: BHXH 17,5 (gồm TNLĐ-BNN 0,5) + BHYT 3 + BHTN 1. Chưa gồm kinh phí công đoàn 2%. */
+export const EMPLOYER_INSURANCE_RATE = 21.5;
 
 export interface PayslipInput {
   baseSalary: number;
@@ -151,6 +153,8 @@ export function computePayslip(i: PayslipInput) {
   const n = (v?: number) => Math.round(v ?? 0);
   const gross = actualPay + n(i.allowance) + n(i.kpiBonus) + n(i.commission) + n(i.socialReview) + n(i.yearEndBonus) + n(i.otherTaxable) + n(i.otherNontaxable);
   const insurance = i.insuranceBase ? Math.round((i.insuranceBase * INSURANCE_RATE) / 100) : 0;
+  // Phần công ty đóng: chi phí công ty, không trừ vào lương
+  const employerInsurance = i.insuranceBase ? Math.round((i.insuranceBase * EMPLOYER_INSURANCE_RATE) / 100) : 0;
   const totalDeductions = insurance + n(i.pit);
-  return { actualDays, actualPay, gross, insurance, totalDeductions, net: gross - totalDeductions };
+  return { actualDays, actualPay, gross, insurance, employerInsurance, totalDeductions, net: gross - totalDeductions };
 }

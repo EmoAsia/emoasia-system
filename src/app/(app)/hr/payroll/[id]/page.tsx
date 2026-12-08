@@ -29,7 +29,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
   const rows = payslips
     .filter((s) => s.payrollId === pr.id)
     .sort((a, b) => a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
-  const t = (k: "gross" | "net" | "insurance" | "pit" | "commission" | "kpiBonus" | "actualPay") => rows.reduce((a, s) => a + s[k], 0);
+  const t = (k: "gross" | "net" | "insurance" | "employerInsurance" | "pit" | "commission" | "kpiBonus" | "actualPay") => rows.reduce((a, s) => a + s[k], 0);
   const st = PAYROLL_STATUS[pr.status];
   // Kế toán bật: "Đã trả lương" chọn quỹ chi → sinh phiếu chi trong Sổ quỹ
   const d = await db();
@@ -41,11 +41,11 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
   const csv = [
     ["Họ tên", "Phòng ban", "Chức danh", "Lương cơ bản", "Mức hưởng %", "Công định mức", "Công thực tế", "Phép năm dùng", "Phép còn", "Nghỉ trừ lương",
       "Lương thực tế", "Phụ cấp", "Thưởng KPI", "Hoa hồng", "Review MXH", "Thưởng cuối năm", "Khác chịu thuế", "Khác không chịu thuế", "Gross",
-      "Bảo hiểm", "Thuế TNCN", "Người phụ thuộc", "Tổng khấu trừ", "Thực lĩnh", "Ghi chú"],
+      "Bảo hiểm", "Thuế TNCN", "Người phụ thuộc", "Tổng khấu trừ", "Thực lĩnh", "BH công ty đóng", "Ghi chú"],
     ...rows.map((s) => [
       s.fullName, DEPARTMENT_LABEL[s.department as Department] ?? s.department, s.title ?? "", s.baseSalary, s.salaryRate, s.normDays, s.actualDays,
       s.annualLeaveUsed, s.annualLeaveBalance, s.unpaidDays, s.actualPay, s.allowance, s.kpiBonus, s.commission, s.socialReview, s.yearEndBonus,
-      s.otherTaxable, s.otherNontaxable, s.gross, s.insurance, s.pit, s.dependents, s.totalDeductions, s.net, s.note ?? "",
+      s.otherTaxable, s.otherNontaxable, s.gross, s.insurance, s.pit, s.dependents, s.totalDeductions, s.net, s.employerInsurance, s.note ?? "",
     ]),
   ];
 
@@ -73,11 +73,12 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
           </p>
         )}
         {fin && pr.status === "PAID" && !paidEntry && <p className="text-sm text-amber-700">⚠ Đã trả nhưng chưa có phiếu chi trong Sổ quỹ (đánh dấu trước khi nối sổ quỹ) — bỏ đánh dấu rồi bấm Đã trả lương lại để ghi</p>}
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           <StatCard label="Thực lĩnh" value={moneyShort(t("net"))} hint={`${rows.length} nhân viên · công định mức ${pr.normDays}`} />
           <StatCard label="Gross" value={moneyShort(t("gross"))} hint={`Lương thực tế ${moneyShort(t("actualPay"))}`} />
           <StatCard label="Hoa hồng + KPI" value={moneyShort(t("commission") + t("kpiBonus"))} info="Lấy từ Hoa hồng & KPI khi tạo" />
-          <StatCard label="Bảo hiểm + thuế" value={moneyShort(t("insurance") + t("pit"))} />
+          <StatCard label="Bảo hiểm + thuế" value={moneyShort(t("insurance") + t("pit"))} hint="Trừ vào lương" />
+          <StatCard label="Chi phí công ty" value={moneyShort(t("gross") + t("employerInsurance"))} hint={`Gross + BH công ty đóng ${moneyShort(t("employerInsurance"))}`} info="BH công ty đóng = 21,5% lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1), chốt khi tạo bảng lương. Vào báo cáo Kết quả kinh doanh." />
         </div>
                 <Card>
           <CardContent className="overflow-x-auto">
@@ -93,6 +94,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
                   <TableHead className="text-right">BH</TableHead>
                   <TableHead className="text-right">Thuế</TableHead>
                   <TableHead className="text-right">Thực lĩnh</TableHead>
+                  <TableHead className="text-right">BH cty đóng</TableHead>
                   <TableHead />
                 </TableRow>
               </TableHeader>
@@ -118,6 +120,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
                     <TableCell className="text-right tabular-nums">{money(s.insurance)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(s.pit)}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{money(s.net)}</TableCell>
+                    <TableCell className="text-right tabular-nums text-muted-foreground">{money(s.employerInsurance)}</TableCell>
                     <TableCell className="text-right">{draft && <PayslipEditDialog p={s} />}</TableCell>
                   </TableRow>
                 ))}
@@ -132,6 +135,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
                   <TableCell className="text-right tabular-nums">{money(t("insurance"))}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(t("pit"))}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(t("net"))}</TableCell>
+                  <TableCell className="text-right tabular-nums">{money(t("employerInsurance"))}</TableCell>
                   <TableCell />
                 </TableRow>
               </TableFooter>

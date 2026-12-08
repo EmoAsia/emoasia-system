@@ -248,9 +248,9 @@ export async function savePayslip(payslipId: string, _: FormState, form: FormDat
   if (pr.status !== "DRAFT") return { error: "Bảng lương đã chốt — mở lại để sửa" };
   const v = parsed.data;
   if (v.unpaidDays > p.normDays) return { fieldErrors: { unpaidDays: "Lớn hơn công định mức" } };
-  // Bảo hiểm giữ nguyên số đã chốt khi tạo bảng lương; chỉ tính lại công + thu nhập
+  // Bảo hiểm (cả phần công ty đóng) giữ nguyên số đã chốt khi tạo bảng lương; chỉ tính lại công + thu nhập
   const calc = computePayslip({ baseSalary: p.baseSalary, salaryRate: p.salaryRate, normDays: p.normDays, ...v });
-  await hrUpdate((await sql()).query, "hr_payslip", p.id, { ...v, note: v.note ?? null, ...calc, insurance: p.insurance, totalDeductions: p.insurance + Math.round(v.pit), net: calc.gross - p.insurance - Math.round(v.pit) });
+  await hrUpdate((await sql()).query, "hr_payslip", p.id, { ...v, note: v.note ?? null, ...calc, insurance: p.insurance, employerInsurance: p.employerInsurance, totalDeductions: p.insurance + Math.round(v.pit), net: calc.gross - p.insurance - Math.round(v.pit) });
   await audit(me.id, "hr_payslip", p.id, "update", { net: calc.gross - p.insurance - Math.round(v.pit) });
   done();
   return { ok: true };
