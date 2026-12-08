@@ -1,7 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { sapaWarnings } from "@/lib/domain/sapa";
+import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -279,9 +279,9 @@ export function QuoteEditor({
     });
   }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
-  const sapaDays = days.filter((d) => d.cityId && cityById.get(d.cityId)?.code === "SAPA").map((d) => d.dayNo);
+  const dayCities = days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined }));
   const extraWarnings = [
-    ...(manual ? [] : sapaWarnings(lines, { startDate: h.startDate || undefined, sapaDays })),
+    ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
     ...(nightsWarning ? [nightsWarning] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(manual ? [] : overnightWarnings(days, lines)),
