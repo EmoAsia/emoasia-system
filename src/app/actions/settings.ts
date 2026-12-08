@@ -6,6 +6,7 @@ import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { ROLES, TEAMS } from "@/lib/domain/types";
+import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
 import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
@@ -123,6 +124,34 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const value = { ...old, ...v, requestSources: list(v.requestSources), paymentMethods: list(v.paymentMethods), features: old.features };
   await writeSettings(value);
   await audit(me.id, "setting", undefined, "update", value);
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const VehicleRulesSchema = z.array(
+  z.object({ maxPax: z.number().int().nullable(), seats: z.number().int(), count: z.number().int() }),
+);
+
+/** Quy tắc chọn loại xe / số xe theo số khách khi báo giá (Quản trị + Quản lý) */
+export async function saveVehicleRules(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!canManageBusinessSettings(me)) return { error: "Chỉ Quản trị / Quản lý được sửa thông số kinh doanh" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get("vehicleRules") ?? "[]"));
+  } catch {
+    return { fieldErrors: { vehicleRules: "Dữ liệu không hợp lệ" } };
+  }
+  const parsed = VehicleRulesSchema.safeParse(raw);
+  if (!parsed.success) return { fieldErrors: { vehicleRules: "Nhập số nguyên cho mọi ô" } };
+  const err = vehicleRulesError(parsed.data);
+  if (err) return { fieldErrors: { vehicleRules: err } };
+  const rules: VehicleRule[] = normVehicleRules(parsed.data);
+  const old = await currentSettings();
+  await writeSettings({ ...old, vehicleRules: rules });
+  await audit(me.id, "setting", undefined, "vehicle_rules", { from: old.vehicleRules ?? null, to: rules });
   revalidatePath("/", "layout");
   return { ok: true };
 }

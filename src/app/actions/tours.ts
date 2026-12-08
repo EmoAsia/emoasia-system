@@ -170,7 +170,7 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
   const days = d.quoteDays.filter((x) => x.quoteId === quoteId);
   const lines = d.quoteLines.filter((x) => x.quoteId === quoteId);
   const blocks = d.quoteBlocks.filter((x) => x.quoteId === quoteId);
-  const ctx = autoCtx(qt, days.length, lines);
+  const ctx = autoCtx(qt, days.length, lines, d.settings.vehicleRules);
   // Các miền mà dịch vụ danh mục đi qua
   const regions = regionsOfLines(lines, (pid) => d.products.find((p) => p.id === pid)?.region);
   const s = await sql();

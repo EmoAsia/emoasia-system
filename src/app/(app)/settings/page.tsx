@@ -8,6 +8,7 @@ import { money } from "@/lib/format";
 import { canManageBusinessSettings } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { SettingsForm } from "./settings-forms";
+import { VehicleRulesForm } from "./vehicle-rules-form";
 
 export const metadata = { title: "Thông số kinh doanh" };
 
@@ -26,6 +27,15 @@ export default async function SettingsPage() {
         <Card>
           <CardHeader><CardTitle>Thông số</CardTitle></CardHeader>
           <CardContent><SettingsForm s={d.settings} /></CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Quy tắc chọn xe theo số khách
+              <InfoTip>Báo giá từ danh mục tự chọn loại xe và số xe theo bảng này (dòng xe theo xe/chuyến, tên có “N chỗ”). Danh mục không có loại xe gợi ý → dòng giữ xe đang chọn và báo “Thiếu chỗ”. Đổi quy tắc chỉ áp dụng khi soạn / đổi số khách, không sửa báo giá đã lưu.</InfoTip>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="max-w-xl"><VehicleRulesForm rules={d.settings.vehicleRules} /></CardContent>
         </Card>
         <Card>
           <CardHeader>

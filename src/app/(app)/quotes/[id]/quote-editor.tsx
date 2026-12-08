@@ -37,7 +37,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, defaultOption, groupProducts, hotelNightsWarning, lineName, staleLines, swapVehicles, syncAuto, vehicleFor, type AutoCtx, type ProductGroup,
+  autoCtx, autoQty, defaultOption, groupProducts, hotelNightsWarning, lineName, staleLines, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -77,7 +77,8 @@ export function QuoteEditor({
   initialBlocks: QuoteBlock[];
   /** Thư viện đoạn nội dung mẫu */
   library: ContentBlock[];
-  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number };
+  /** Thông số kinh doanh: margin tối thiểu + quy tắc chọn xe */
+  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[] };
   tripHref: string;
   /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
   acceptSlot?: React.ReactNode;
@@ -151,11 +152,14 @@ export function QuoteEditor({
             return p && date ? priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost : undefined;
           },
           minMargin: (n) => minMarginFor(n, margins),
+          // giống lúc lưu (actions/quotes.ts): đổi loại xe theo cỡ nhóm
+          groupOf,
+          vehicleRules: margins.vehicleRules,
         }),
       );
     }
     return m;
-  }, [manual, tiers, h, lines, products, pricesBy, margins]);
+  }, [manual, tiers, h, lines, products, pricesBy, margins, groupOf]);
   const main = useMemo(
     () => mainSplit({ ...h, pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),
     [h, totals.pricePerPaxUsd, priceLines, lines],
@@ -177,14 +181,14 @@ export function QuoteEditor({
   const setDay = (dayNo: number, patch: Partial<QuoteDay>) => edit<QuoteDay[]>((ds) => ds.map((d) => (d.dayNo === dayNo ? { ...d, ...patch } : d)), setDays);
 
   // Số lượng tự tính (quote-auto.ts): đổi số khách / phòng / số ngày / ngày guide → dòng đang đúng số tự tính cũ đổi theo
-  const ctx = useMemo(() => autoCtx(h, days.length, lines), [h, days.length, lines]);
+  const ctx = useMemo(() => autoCtx(h, days.length, lines, margins.vehicleRules), [h, days.length, lines, margins.vehicleRules]);
   const ctxRef = useRef<AutoCtx>(ctx);
   useEffect(() => {
     const prev = ctxRef.current;
     ctxRef.current = ctx;
     if (prev.pax === ctx.pax && prev.rooms === ctx.rooms && prev.days === ctx.days && prev.guideDays === ctx.guideDays) return;
     if (!editable || manual) return;
-    setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => priceOf(p, l.dayNo, ctx.pax)));
+    setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => priceOf(p, l.dayNo, ctx.pax), ctx.vehicles));
   }, [ctx, editable, manual, groupOf, priceOf]);
 
   const addProduct = (p: Product, dayNo: number | null) => {
@@ -245,6 +249,7 @@ export function QuoteEditor({
   };
   const stale = useMemo(() => (manual ? [] : staleLines(lines, catalogOf)), [manual, lines, catalogOf]);
   const nightsWarning = manual ? null : hotelNightsWarning(lines, days.length);
+  const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
   const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand);
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
@@ -256,10 +261,12 @@ export function QuoteEditor({
       groupOf,
       margins: (n) => ({ marginLand: minMarginFor(n, margins), marginFlight: h.marginFlight, marginOverseas: h.marginOverseas }),
       usdRate: h.usdRate,
+      vehicleRules: ctx.vehicles,
     });
   }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const extraWarnings = [
     ...(nightsWarning ? [nightsWarning] : []),
+    ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(manual ? [] : overnightWarnings(days, lines)),
     ...(stale.length ? [`${stale.length} dòng có giá vốn khác giá danh mục hiện tại — bấm “Cập nhật giá danh mục” hoặc giá gợi ý ở từng dòng`] : []),
   ];
@@ -344,6 +351,7 @@ export function QuoteEditor({
       pax, rooms: Math.max(1, h.rooms),
       priceOf: (pid: string, _u: Unit, dn: number | null) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn) : undefined; },
       groupOf,
+      vehicleRules: ctx.vehicles,
     };
     if (mode === "merge") {
       const day = days.find((x) => x.dayNo === dayNo);
@@ -1629,7 +1637,7 @@ function TickBoard({
   const present = useMemo(() => REGIONS.filter((r) => groups.some((g) => g.region === r)), [groups]);
   const terms = fold(q).split(/\s+/).filter(Boolean);
   const filtering = terms.length > 0 || onlyChosen || region !== "" || !!cityF;
-  const vehicle = vehicleFor(pax);
+  const vehicle = vehicleFor(pax, ctx.vehicles);
 
   // Dòng → dịch vụ (gộp lựa chọn); dòng tự nhập / sản phẩm ngưng dùng → hiện cuối nhóm
   const linesByGroup = new Map<string, Line[]>();
@@ -1727,7 +1735,7 @@ function TickBoard({
                         }
                         const ls = linesByGroup.get(g.key) ?? [];
                         if (ls.length === 0) {
-                          const opt = defaultOption(g, pax);
+                          const opt = defaultOption(g, pax, ctx.vehicles);
                           const c = priceOf(opt.product, null);
                           rows.push(
                             <tr key={g.key} className="border-b last:border-0 text-muted-foreground">
@@ -2049,7 +2057,9 @@ function QtyCell({ l, ctx, editable, onChange }: { l: Line; ctx: AutoCtx; editab
   const auto = autoQty({ ...l, perPax: null }, ctx).quantity;
   const mode = l.perPax ? `p${l.perPax}` : l.quantity === auto ? "auto" : "fixed";
   const label = l.perPax ? `1 / ${l.perPax} khách` : mode === "auto" ? "tự tính" : "cố định";
-  if (!editable) return <div className="tabular-nums">{l.quantity}<div className="text-[11px] text-muted-foreground">{label}</div></div>;
+  const short = vehicleWarnings([l], ctx.pax, ctx.vehicles)[0];
+  const warn = short && <div className="text-[11px] text-amber-700 dark:text-amber-300" title={short.text}>Thiếu chỗ</div>;
+  if (!editable) return <div className="tabular-nums">{l.quantity}<div className="text-[11px] text-muted-foreground">{label}</div>{warn}</div>;
   return (
     <div className="grid gap-0.5">
       <NumInput ariaLabel={`Số lượng ${l.name}`} value={l.quantity} step={1} disabled={!!l.perPax} onChange={(v) => onChange({ quantity: v })} className="h-8 text-right" />
@@ -2073,6 +2083,7 @@ function QtyCell({ l, ctx, editable, onChange }: { l: Line; ctx: AutoCtx; editab
         {PER_PAX_CHOICES.map((n) => <option key={n} value={`p${n}`}>1 / {n} khách</option>)}
         {l.perPax && !PER_PAX_CHOICES.includes(l.perPax) && <option value={`p${l.perPax}`}>1 / {l.perPax} khách</option>}
       </select>
+      {warn}
     </div>
   );
 }
