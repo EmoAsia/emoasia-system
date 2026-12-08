@@ -28,8 +28,8 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  PRICE_GROUP_LABEL, QUOTE_STATUS_LABEL, dayDate, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
-  type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
+  PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
   PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, fmtMoney, lineTotal, manualTotals, newPriceLine,
@@ -49,7 +49,7 @@ type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
   Quote,
-  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil"
+  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "rounding" | "depositPercent" | "fxRate"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
 export interface DayTourData {
@@ -78,7 +78,7 @@ export function QuoteEditor({
   /** Thư viện đoạn nội dung mẫu */
   library: ContentBlock[];
   /** Thông số kinh doanh: margin tối thiểu + quy tắc chọn xe */
-  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[] };
+  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number };
   tripHref: string;
   /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
   acceptSlot?: React.ReactNode;
@@ -98,6 +98,7 @@ export function QuoteEditor({
     singleSupplement: quote.singleSupplement, note: quote.note,
     introEn: quote.introEn, coverImageUrl: quote.coverImageUrl, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
     pricingMode: quote.pricingMode ?? "CATALOG", currency: quote.currency ?? "USD",
+    rounding: quote.rounding ?? "UP", depositPercent: quote.depositPercent, fxRate: quote.fxRate,
   });
   const [priceLines, setPriceLines] = useState<PLine[]>((quote.priceLines ?? []).map((l) => ({ ...l, key: newKey() })));
   const [tiers, setTiers] = useState<Tier[]>((quote.paxTiers ?? []).map((t) => ({ ...t, key: newKey() })));
@@ -251,7 +252,7 @@ export function QuoteEditor({
   const nightsWarning = manual ? null : hotelNightsWarning(lines, days.length);
   const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
-  const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand);
+  const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand, h.rounding);
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
   const grid = useMemo(() => {
     if (!tourMode) return [];
@@ -312,6 +313,8 @@ export function QuoteEditor({
       title: h.title ?? "",
       startDate: h.startDate ?? "",
       singleSupplement: h.singleSupplement ?? null,
+      depositPercent: h.depositPercent ?? null,
+      fxRate: h.fxRate ?? null,
       note: h.note ?? "",
       days: days.map((d) => ({
         dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
@@ -619,11 +622,37 @@ export function QuoteEditor({
                 </>
               )}
               <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
+              {manual && h.currency !== "USD" && h.currency !== "VND" && (
+                <Fld label={`Tỉ giá ${h.currency} (VND / 1 ${h.currency})`} info="Quy giá tay ra VND cho booking, báo cáo">
+                  <NumInput value={h.fxRate ?? 0} step={0.01} disabled={!editable} onChange={(v) => setHeader({ fxRate: v || undefined })} className={cn(!h.fxRate && "border-amber-500")} ariaLabel={`Tỉ giá ${h.currency}`} />
+                </Fld>
+              )}
+              {!manual && (
+                <Fld label="Làm tròn giá" info="Làm tròn lên: giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách. Như sheet: giá / khách = tổng ÷ số khách, USD làm tròn thường, tổng USD = tổng VND ÷ tỉ giá.">
+                  <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 w-full rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
+                    {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
+                  </select>
+                </Fld>
+              )}
+              <Fld label="% cọc (trên land tour)" info="Hiện trên chương trình gửi khách và điền sẵn vào invoice khi chốt booking; vé máy bay cọc 100%. Để trống = theo Thông số kinh doanh.">
+                <Input
+                  aria-label="% cọc"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={100}
+                  value={h.depositPercent ?? ""}
+                  placeholder={`${margins.depositPercent ?? 30} (mặc định)`}
+                  disabled={!editable}
+                  onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })}
+                  className="tabular-nums"
+                />
+              </Fld>
               <Fld
                 label="Phụ thu phòng đơn / khách (VND)"
-                info="Gợi ý theo khách sạn = giá phòng ÷ 2 × số đêm của các dòng khách sạn, cộng % LN land."
+                info="Gợi ý = giá phòng ÷ 2 × số đêm của các dòng khách sạn / du thuyền theo phòng; du thuyền tính theo khách cộng thêm 1 suất; cộng % LN land."
                 className="sm:col-span-2"
-                hint={!manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement ? `Theo khách sạn: ${money(ssSuggest)}đ` : undefined}
+                hint={!manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement ? `Theo khách sạn / du thuyền: ${money(ssSuggest)}đ` : undefined}
               >
                 <div className="flex gap-2">
                   <MoneyInput value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="min-w-0 flex-1" />
@@ -812,11 +841,11 @@ export function QuoteEditor({
         {/* Tổng kết */}
         <aside className="space-y-4 xl:sticky xl:top-30 xl:self-start">
           {manual ? (
-            <ManualSummary t={mTotals} usdRate={h.usdRate} days={days.length} singleSupplement={h.singleSupplement} />
+            <ManualSummary t={mTotals} usdRate={h.usdRate} fxRate={h.fxRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}<InfoTip>Giá/khách làm tròn lên 10.000đ; USD làm tròn lên 1 USD. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %).</InfoTip></CardTitle>
+              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}<InfoTip>{h.rounding === "SHEET" ? "Làm tròn như sheet: giá/khách = tổng ÷ số khách; USD làm tròn thường; tổng USD = tổng VND ÷ tỉ giá." : "Giá/khách làm tròn lên 10.000đ; USD làm tròn lên 1 USD."} % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %).</InfoTip></CardTitle>
               <CardDescription>{tourMode ? `Xem thử với ${pax} khách, ngày đến ${h.startDate ? fmtDate(h.startDate) : "—"} · ${days.length} ngày` : `${pax} khách · ${days.length} ngày`}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">
@@ -824,7 +853,8 @@ export function QuoteEditor({
                 <div className="text-xs text-muted-foreground">Giá / khách</div>
                 <div className="text-2xl font-semibold tabular-nums">{money(totals.pricePerPax)}đ</div>
                 <div className="text-lg font-medium tabular-nums text-primary">USD {totals.pricePerPaxUsd.toLocaleString("en-US")}</div>
-                {h.singleSupplement ? <div className="mt-1 text-xs text-muted-foreground">Phụ thu phòng đơn: {money(h.singleSupplement)}đ · USD {Math.ceil(h.singleSupplement / h.usdRate)}</div> : null}
+                <div className="text-xs tabular-nums text-muted-foreground">Cả đoàn: USD {totals.totalUsd.toLocaleString("en-US")}</div>
+                {h.singleSupplement ? <div className="mt-1 text-xs text-muted-foreground">Phụ thu phòng đơn: {money(h.singleSupplement)}đ · USD {toUsd(h.singleSupplement, h.usdRate, h.rounding)}</div> : null}
               </div>
               <table className="w-full">
                 <thead className="text-xs text-muted-foreground"><tr><th className="text-left font-normal" /><th className="text-right font-normal">Vốn</th><th className="text-right font-normal">Bán</th></tr></thead>
@@ -954,8 +984,9 @@ function PriceLinesCard({
   );
 }
 
-function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<typeof manualTotals>; usdRate: number; days: number; singleSupplement?: number }) {
+function ManualSummary({ t, usdRate, fxRate, days, singleSupplement }: { t: ReturnType<typeof manualTotals>; usdRate: number; fxRate?: number; days: number; singleSupplement?: number }) {
   const cur = t.currency;
+  const rate = cur === "USD" ? usdRate : fxRate;
   return (
     <Card className="gap-3">
       <CardHeader>
@@ -966,8 +997,8 @@ function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<t
         <div className="rounded-lg bg-primary/5 p-3">
           <div className="text-xs text-muted-foreground">Bình quân / khách</div>
           <div className="text-2xl font-semibold tabular-nums">{fmtMoney(t.perPax, cur)}</div>
-          {cur === "USD" && <div className="text-sm tabular-nums text-muted-foreground">≈ {money(t.pricePerPax)}đ</div>}
-          {singleSupplement ? <div className="mt-1 text-xs text-muted-foreground">Phụ thu phòng đơn: {money(singleSupplement)}đ · USD {Math.ceil(singleSupplement / usdRate)}</div> : null}
+          {cur !== "VND" && rate ? <div className="text-sm tabular-nums text-muted-foreground">≈ {money(t.pricePerPax)}đ</div> : null}
+          {singleSupplement ? <div className="mt-1 text-xs text-muted-foreground">Phụ thu phòng đơn: {money(singleSupplement)}đ · USD {toUsd(singleSupplement, usdRate)}</div> : null}
         </div>
         <table className="w-full">
           <tbody className="tabular-nums">
@@ -981,12 +1012,12 @@ function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<t
               <td className="pt-1">Tổng đoàn</td>
               <td className="pt-1 text-right">{fmtMoney(t.total, cur)}</td>
             </tr>
-            {cur === "USD" && (
+            {cur !== "VND" && rate ? (
               <tr className="text-muted-foreground">
-                <td>Quy đổi (tỉ giá {usdRate.toLocaleString("vi-VN")})</td>
+                <td>Quy đổi (tỉ giá {rate.toLocaleString("vi-VN")})</td>
                 <td className="text-right">{money(t.totalPrice)}đ</td>
               </tr>
-            )}
+            ) : null}
           </tbody>
         </table>
       </CardContent>

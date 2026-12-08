@@ -1,6 +1,6 @@
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import type { BlockKind, QuoteBlock } from "./program";
-import { quoteTotals, type QuoteDay, type QuoteLine } from "./quote";
+import { quoteTotals, type QuoteDay, type QuoteLine, type QuoteRounding } from "./quote";
 import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
 
 /**
@@ -251,16 +251,23 @@ export function tourLinesFromQuote(lines: QuoteLine[], ctx: AutoCtx): TourLine[]
 /** Các cỡ đoàn hiện ở bảng "Giá từ" của tour */
 export const PRICE_GRID_PAX = [2, 4, 6, 10] as const;
 
-/** Giá vốn phụ thu phòng đơn / khách: các dòng khách sạn theo phòng/đêm — giá phòng ÷ 2 × số đêm (như sheet) */
+/**
+ * Giá vốn phụ thu phòng đơn / khách (như sheet): khách sạn / du thuyền tính theo phòng/đêm — giá phòng ÷ 2 × số đêm;
+ * du thuyền tính theo khách (giá / khách ở cabin đôi) — khách đi 1 mình trả thêm đúng 1 suất: giá / khách × số đêm.
+ */
 export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "times">[]): number {
-  return lines.filter((l) => l.category === "HOTEL" && l.unit === "ROOM_NIGHT").reduce((t, l) => t + ((l.unitCost || 0) / 2) * (l.times || 0), 0);
+  return lines.reduce((t, l) => {
+    const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
+    const cabin = l.category === "CRUISE" && l.unit === "PAX";
+    return room ? t + ((l.unitCost || 0) / 2) * (l.times || 0) : cabin ? t + (l.unitCost || 0) * (l.times || 0) : t;
+  }, 0);
 }
 
-/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn lên 10.000đ */
-export function singleSupplementSell(cost: number, marginLand: number): number {
+/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn lên 10.000đ (SHEET: làm tròn đến đồng) */
+export function singleSupplementSell(cost: number, marginLand: number, rounding?: QuoteRounding): number {
   if (!(cost > 0)) return 0;
   const sell = marginLand < 100 ? cost / (1 - marginLand / 100) : cost;
-  return Math.ceil(sell / 10_000 - 1e-9) * 10_000;
+  return rounding === "SHEET" ? Math.round(sell) : Math.ceil(sell / 10_000 - 1e-9) * 10_000;
 }
 
 export interface PriceGridRow {
