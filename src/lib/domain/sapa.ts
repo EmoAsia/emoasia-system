@@ -12,9 +12,9 @@ export const SAPA_MAX_SEATS = 16;
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
 
-/** Xe riêng tuyến dài Hà Nội – Sapa (theo xe, có km định mức ≥ 300 hoặc tên có Hà Nội) */
+/** Xe riêng tuyến dài Hà Nội – Sapa (theo xe — cả dòng tự nhập; có km định mức ≥ 300 hoặc tên có Hà Nội) */
 export function isSapaLongHaul(l: Pick<QuoteLine, "category" | "unit" | "name"> & { km?: number | null }): boolean {
-  if (l.category !== "TRANSPORT" || l.unit !== "VEHICLE_TRIP") return false;
+  if (l.category !== "TRANSPORT" || l.unit === "PAX" || l.unit === "TICKET") return false;
   const n = fold(l.name);
   if (!/sa ?pa/.test(n) || /phu thu|don ben|tien ben/.test(n)) return false;
   return (l.km ?? 0) >= 300 || /ha ?noi/.test(n);

@@ -60,6 +60,9 @@ describe("quy tắc xe Sapa", () => {
   it("nhận dòng", () => {
     expect(isSapaLongHaul(longHaul)).toBe(true);
     expect(isSapaLongHaul(L({ name: "Phụ thu xe Sapa" }))).toBe(false);
+    // dòng tự nhập nhóm Xe (đơn vị "lần") vẫn là xe riêng; vé xe giường nằm theo khách thì không
+    expect(isSapaLongHaul(L({ name: "Xe Hà Nội – Sapa · 29 chỗ", unit: "ITEM" }))).toBe(true);
+    expect(isSapaLongHaul(L({ name: "Xe giường nằm Hà Nội – Sapa", unit: "PAX" }))).toBe(false);
     expect(isSapaLocal(L({ name: "Sapa – Cát Cát · 16 chỗ" }))).toBe(true);
     expect(isSapaLocal(L({ name: "Hà Nội – Fansipan" }))).toBe(false);
     expect(seatsOfVehicle("Xe · 29 chỗ")).toBe(29);
