@@ -71,6 +71,25 @@ export function vehicleFor(pax: number, rules?: VehicleRule[]): { seats: number;
   return { seats: r.seats, count: r.count };
 }
 
+/**
+ * Số khách tối đa 1 xe `seats` chỗ chở được theo bảng quy tắc (mốc lớn nhất của các dòng 1 xe có số chỗ ≤ `seats`),
+ * vd. mặc định 29 chỗ → 17 khách. Không có dòng nào → bằng số chỗ.
+ */
+export function capacityOf(seats: number, rules?: VehicleRule[]): number {
+  const caps = normVehicleRules(rules).filter((r) => r.count === 1 && r.maxPax !== null && r.seats <= seats).map((r) => r.maxPax!);
+  return caps.length ? Math.max(...caps) : Math.max(1, seats);
+}
+
+/**
+ * Số xe cho dòng xe theo xe/chuyến: theo quy tắc; dòng đang dùng xe nhỏ hơn xe gợi ý (danh mục không có loại đó,
+ * vd. xe local Sapa chỉ đến 29 chỗ) → đủ số xe để chở hết khách (ceil(khách / sức chở của xe đó)).
+ */
+export function vehicleCount(pax: number, seatsOfLine: number | null, rules?: VehicleRule[]): number {
+  const v = vehicleFor(pax, rules);
+  if (seatsOfLine === null || seatsOfLine >= v.seats) return v.count;
+  return Math.max(v.count, Math.ceil(Math.max(1, pax) / capacityOf(seatsOfLine, rules)));
+}
+
 export const guideCount = (pax: number) => (pax >= 90 ? 3 : pax > 40 ? 2 : 1);
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
@@ -92,7 +111,7 @@ export function autoCtx(q: { adults: number; children: number; rooms: number }, 
 }
 
 /** Số lượng (và số lần, nếu có quy tắc) tự tính cho 1 dòng */
-export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax">, c: AutoCtx): { quantity: number; times?: number } {
+export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { name?: string }, c: AutoCtx): { quantity: number; times?: number } {
   // "1 đơn vị / N khách": số lượng theo số khách, số lần vẫn theo quy tắc của nhóm (nước, tips)
   if (l.perPax && l.perPax >= 1) {
     const base = l.category === "WATER" || l.category === "TIPS" ? autoQty({ ...l, perPax: null }, c).times : undefined;
@@ -101,7 +120,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax">, c: A
   switch (l.category) {
     case "TRANSPORT":
       // Xe riêng: số xe theo quy tắc; vé xe giường nằm / tàu… tính theo khách → số khách
-      return { quantity: l.unit === "VEHICLE_TRIP" ? vehicleFor(c.pax, c.vehicles).count : l.unit === "PAX" || l.unit === "TICKET" ? c.pax : 1 };
+      return { quantity: l.unit === "VEHICLE_TRIP" ? vehicleCount(c.pax, l.name ? seatsInName(l.name) : null, c.vehicles) : l.unit === "PAX" || l.unit === "TICKET" ? c.pax : 1 };
     case "GUIDE":
       return { quantity: guideCount(c.pax) };
     case "WATER":
@@ -115,7 +134,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax">, c: A
 }
 
 /** Áp lại số tự tính khi ngữ cảnh đổi. Trả về chính mảng cũ nếu không có gì đổi. */
-export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quantity" | "times" | "perPax">>(lines: L[], before: AutoCtx, after: AutoCtx): L[] {
+export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quantity" | "times" | "perPax"> & { name?: string }>(lines: L[], before: AutoCtx, after: AutoCtx): L[] {
   let changed = false;
   const out = lines.map((l) => {
     const a0 = autoQty(l, before);
@@ -181,11 +200,19 @@ export function groupProducts(products: Product[]): ProductGroup[] {
   return [...map.values()];
 }
 
-/** Lựa chọn xe gợi ý theo số khách (khớp "N chỗ"); không có thì undefined */
+/**
+ * Lựa chọn xe gợi ý theo số khách (khớp "N chỗ"). Danh mục không có đúng loại đó → xe nhỏ nhất lớn hơn,
+ * không có thì xe lớn nhất (số xe tự tăng cho đủ chỗ — `vehicleCount`). Không có lựa chọn "N chỗ" nào → undefined.
+ */
 export function suggestedOption(g: ProductGroup, pax: number, rules?: VehicleRule[]): ProductOption | undefined {
   if (g.category !== "TRANSPORT") return undefined;
   const seats = vehicleFor(pax, rules).seats;
-  return g.options.find((o) => seatsOf(o.label) === seats);
+  const sized = g.options.map((o) => ({ o, s: seatsOf(o.label) })).filter((x): x is { o: ProductOption; s: number } => x.s !== null);
+  if (!sized.length) return undefined;
+  const exact = sized.find((x) => x.s === seats);
+  if (exact) return exact.o;
+  const bigger = sized.filter((x) => x.s > seats).sort((a, b) => a.s - b.s)[0];
+  return (bigger ?? sized.sort((a, b) => b.s - a.s)[0]).o;
 }
 
 /** Lựa chọn mặc định khi tick: xe theo số khách, còn lại lấy lựa chọn đầu */
@@ -213,7 +240,14 @@ export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" 
     const next = suggestedOption(g, paxAfter, rules);
     if (!was || !next || was.product.id !== l.productId || next.product.id === l.productId) return l;
     changed = true;
-    return { ...l, productId: next.product.id, name: lineName(next.product), unitCost: price(l, next.product) ?? l.unitCost };
+    const name = lineName(next.product);
+    // Số xe đang đúng số tự tính cho loại cũ → tính lại cho loại mới
+    const q = (l as { quantity?: number }).quantity;
+    // (trước hoặc sau syncAuto: số tự tính của xe cũ theo số khách cũ / mới)
+    const old = seatsInName(l.name);
+    const auto = q === vehicleCount(paxBefore, old, rules) || q === vehicleCount(paxAfter, old, rules);
+    const quantity = auto ? vehicleCount(paxAfter, seatsInName(name), rules) : q;
+    return { ...l, productId: next.product.id, name, unitCost: price(l, next.product) ?? l.unitCost, ...(q === undefined ? {} : { quantity }) };
   });
   return changed ? out : lines;
 }
@@ -270,4 +304,21 @@ export function staleLines<L extends Pick<QuoteLine, "productId" | "unitCost">>(
     if (c !== undefined && c !== l.unitCost) out.push({ line: l, catalog: c });
   }
   return out;
+}
+
+// ---------------- Xe tính theo km ----------------
+
+/**
+ * Giá vốn danh mục của xe tính theo km (sản phẩm có số km định mức, giá = km × đơn giá/km như sheet):
+ * dòng ghi số km khác (đi thêm ngày "+200 km", chạy đêm +30 km…) → giá × km của dòng / km định mức.
+ */
+export function kmCost(cost: number | undefined, productKm: number | null | undefined, lineKm: number | null | undefined): number | undefined {
+  if (cost === undefined || !productKm || !lineKm || lineKm === productKm) return cost;
+  return Math.round((cost * lineKm) / productKm);
+}
+
+/** Đổi số km của dòng: giá vốn đổi theo tỉ lệ (giữ đơn giá / km, kể cả giá đã sửa tay) */
+export function withKm(l: Pick<QuoteLine, "unitCost"> & { km?: number | null }, km: number, baseKm?: number | null): { km: number; unitCost: number } {
+  const old = l.km || baseKm || 0;
+  return { km, unitCost: old > 0 ? Math.round((l.unitCost * km) / old) : l.unitCost };
 }

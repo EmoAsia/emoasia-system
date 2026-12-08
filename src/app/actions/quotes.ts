@@ -16,7 +16,7 @@ import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
-import { groupProducts } from "@/lib/domain/quote-auto";
+import { groupProducts, kmCost } from "@/lib/domain/quote-auto";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import { tourDetail } from "@/lib/data/tours";
 import { addDays } from "@/lib/domain/dates";
@@ -77,7 +77,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       const nid = await insertRow(q, "quote", { ...rest, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(rest.paxTiers ?? []), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       await insertMany(q, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
-      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null })));
+      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
       return nid;
     }
     const pax = Math.max(1, r!.pax ?? 2);
@@ -108,7 +108,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
     });
     if (draft) {
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
-      if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, note: x.note || null })));
+      if (mode !== "MANUAL") await insertMany(q, "quote_line", draft.lines.map((x) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null })));
     } else await insertMany(q, "quote_day", Array.from({ length: days }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
     // Từng loại: tour có đoạn loại đó thì dùng của tour, không có thì lấy đoạn mặc định của thư viện
     const blocks = blocksForQuote(draft?.blocks ?? [], d.contentBlocks);
@@ -132,6 +132,7 @@ const LineSchema = z.object({
   times: z.number().min(0).max(1_000),
   note: z.string().max(1000).optional(),
   perPax: z.number().int().min(1).max(500).nullable().optional(),
+  km: z.number().positive().max(100_000).nullable().optional(),
 });
 const DaySchema = z.object({
   dayNo: z.number().int().min(1).max(60),
@@ -216,12 +217,13 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
   const pricesBy = new Map<string, ProductPrice[]>();
   for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
   const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+  const productById = new Map(d.products.map((x) => [x.id, x]));
   const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
     if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
     const r = catalogTier({ ...v, rounding }, lines as never, tier.pax, {
       repick: (l, n) => {
         const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
-        return date ? priceFor(pricesBy.get(l.productId!) ?? [], l.unit, date, n)?.cost : undefined;
+        return date ? kmCost(priceFor(pricesBy.get(l.productId!) ?? [], l.unit, date, n)?.cost, productById.get(l.productId!)?.km, l.km) : undefined;
       },
       minMargin: (n) => minMarginFor(n, d.settings),
       groupOf: (pid) => groupIndex.get(pid),
@@ -254,7 +256,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
       await tx("DELETE FROM app.quote_block WHERE quote_id = $1", [id]);
       await insertMany(tx, "quote_block", v.blocks.map((b, i) => ({ ...b, sort: i, quoteId: id })));
     }
-    await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, perPax: x.perPax ?? null, note: x.note || null })));
+    await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null })));
   });
   touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1`, [id]);

@@ -1,7 +1,7 @@
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
 import type { BlockKind, QuoteBlock } from "./program";
 import { quoteTotals, type QuoteDay, type QuoteLine, type QuoteRounding } from "./quote";
-import { autoQty, guideDays, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
+import { autoQty, guideDays, kmCost, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
 
 /**
  * Tour / chương trình mẫu (tour product) — entity độc lập.
@@ -44,6 +44,8 @@ export interface TourLine {
   times?: number | null;
   /** 1 đơn vị / N khách */
   perPax?: number | null;
+  /** Xe tính theo km: số km (trống = km định mức của sản phẩm) */
+  km?: number | null;
   note?: string;
 }
 
@@ -124,14 +126,17 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
         }
       }
       const dayNo = o.atDay ?? l.dayNo ?? null;
-      const a = autoQty(l, ctx);
-      const cost = productId ? o.priceOf?.(productId, l.unit, dayNo) : undefined;
+      const a = autoQty({ ...l, name }, ctx);
+      // Xe theo km: giá danh mục là cho km định mức của sản phẩm → theo km của dòng
+      const productKm = productId ? o.groupOf?.(productId)?.options.find((x) => x.product.id === productId)?.product.km : undefined;
+      const cost = kmCost(productId ? o.priceOf?.(productId, l.unit, dayNo) : undefined, productKm, l.km);
       return {
         dayNo, sort: i, productId, category: l.category, name, unit: l.unit,
         unitCost: cost ?? l.unitCost ?? 0,
         quantity: l.perPax ? a.quantity : l.quantity ?? a.quantity,
         times: l.times ?? a.times ?? 1,
         perPax: l.perPax ?? null,
+        km: l.km ?? null,
         note: l.note,
       };
     });
@@ -240,6 +245,7 @@ export function tourLinesFromQuote(lines: QuoteLine[], ctx: AutoCtx): TourLine[]
       dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit, unitCost: l.unitCost,
       quantity: l.perPax || l.quantity === a.quantity ? null : l.quantity,
       perPax: l.perPax ?? null,
+      km: l.km ?? null,
       times: a.times !== undefined ? (l.times === a.times ? null : l.times) : l.times === 1 ? null : l.times,
       note: l.note,
     };
