@@ -38,6 +38,7 @@ Thay cho: Google Form **Leave System** (đơn nghỉ) và folder **Payslips** (m
 - **Lương thực tế** = Lương cơ bản × Mức hưởng × (Công định mức − ngày nghỉ trừ lương) / Công định mức.
 - **Gross** = lương thực tế + phụ cấp + thưởng KPI + hoa hồng + review MXH + thưởng cuối năm + điều chỉnh khác.
 - **Khấu trừ** = bảo hiểm (10,5% × lương đóng BH) + thuế TNCN (nhập tay; app chưa tự tính thuế). **Thực lĩnh** = Gross − Khấu trừ.
+- **BH công ty đóng** = 21,5% × lương đóng BH (BHXH 17,5% gồm TNLĐ-BNN · BHYT 3% · BHTN 1%; không gồm KPCĐ) — lưu theo phiếu lương (`employer_insurance`), không trừ vào lương; là chi phí công ty, vào báo cáo Kết quả kinh doanh theo phòng ban. **Chi phí công ty** = Gross + BH công ty đóng.
 - **Tạo bảng lương** lấy sẵn:
   - ngày nghỉ trừ lương, phép năm đã dùng trong tháng và số phép còn lại;
   - hoa hồng của tour kết thúc trong tháng (chính + hỗ trợ), theo trang Hoa hồng & KPI;

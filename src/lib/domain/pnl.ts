@@ -11,7 +11,8 @@
  * Chi phí ghi nhận theo tháng hạch toán (dồn tích), không theo ngày chi tiền: bút toán có
  * periodMonth / allocateMonths được chia đều cho các tháng. Lương lấy từ bảng lương của tháng
  * (gross — gồm thưởng KPI, hoa hồng); khoản chi trả lương trong sổ quỹ thuộc nhóm NON_PL nên không tính hai lần.
- * Tháng chưa có bảng lương: dùng lương ghi tay (danh mục isPayroll); tháng đã có bảng lương thì bỏ số ghi tay.
+ * Bảo hiểm phần công ty đóng cũng lấy từ bảng lương (khoản nộp BH trong sổ quỹ là NON_PL).
+ * Tháng chưa có bảng lương: dùng lương / BH ghi tay (danh mục isPayroll); tháng đã có bảng lương thì bỏ số ghi tay.
  */
 import type { FinCategory, FinEntry, PlGroup } from "./accounting";
 import type { ID } from "./types";
@@ -59,7 +60,8 @@ export interface PnlTourMonth {
 export interface PnlPayrollMonth {
   month: string;
   status: "DRAFT" | "FINAL" | "PAID";
-  byDepartment: { department: string; gross: number }[];
+  /** gross gồm thưởng KPI, hoa hồng; employerInsurance = BH phần công ty đóng */
+  byDepartment: { department: string; gross: number; employerInsurance?: number }[];
 }
 
 export interface PnlLine {
@@ -159,6 +161,7 @@ export function profitAndLoss(input: {
     for (const d of p.byDepartment) {
       const selling = SELLING_DEPARTMENTS.includes(d.department);
       add(selling ? "selling" : "admin", selling ? "payroll-selling" : "payroll-admin", selling ? "Lương, thưởng, hoa hồng — Sales & Marketing" : "Lương, thưởng — quản lý, điều hành, kế toán", d.gross, "PAYROLL");
+      add(selling ? "selling" : "admin", selling ? "payroll-ins-selling" : "payroll-ins-admin", selling ? "BH công ty đóng — Sales & Marketing" : "BH công ty đóng — quản lý, điều hành, kế toán", d.employerInsurance ?? 0, "PAYROLL");
     }
   }
 
