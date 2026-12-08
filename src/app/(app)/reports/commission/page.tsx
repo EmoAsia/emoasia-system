@@ -5,16 +5,17 @@ import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort, pct } from "@/lib/format";
-import { can } from "@/lib/rbac";
+import { can, canManageBusinessSettings } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { ExportCsvButton } from "./export-button";
+import { KpiTiersDialog } from "./kpi-tiers";
 
 export const metadata = { title: "Hoa hồng & KPI" };
 
@@ -166,6 +167,30 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                   </TableRow>
                 </TableFooter>
               )}
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Bậc thưởng KPI theo doanh thu tháng<InfoTip>Doanh thu = tổng giá bán các booking chốt trong tháng. Điều kiện: khách completed tour, không major complaint, công nợ thu đủ, markup không âm.</InfoTip></CardTitle>
+            {canManageBusinessSettings(user) && <CardAction><KpiTiersDialog tiers={d.kpiTiers} /></CardAction>}
+          </CardHeader>
+          <CardContent className="px-0">
+            <Table>
+              <TableHeader>
+                <TableRow><TableHead className="px-6">Mức</TableHead><TableHead className="text-right">Doanh thu từ</TableHead><TableHead className="pr-6 text-right">Thưởng</TableHead></TableRow>
+              </TableHeader>
+              <TableBody>
+                {[...d.kpiTiers].sort((a, b) => a.minRevenue - b.minRevenue).map((t) => (
+                  <TableRow key={t.name}>
+                    <TableCell className="px-6">{t.name}</TableCell>
+                    <TableCell className="text-right tabular-nums">{money(t.minRevenue)}</TableCell>
+                    <TableCell className="pr-6 text-right tabular-nums">{[t.bonus ? money(t.bonus) : "", t.bonusPercent ? `${t.bonusPercent}% doanh thu` : ""].filter(Boolean).join(" + ") || "—"}</TableCell>
+                  </TableRow>
+                ))}
+                {d.kpiTiers.length === 0 && <TableRow><TableCell colSpan={3} className="h-16 text-center text-muted-foreground">Chưa có bậc KPI.</TableCell></TableRow>}
+              </TableBody>
             </Table>
           </CardContent>
         </Card>

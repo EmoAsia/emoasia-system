@@ -10,7 +10,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { canManageChatLeads, managesSales } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewTours, isAdmin } from "@/lib/rbac";
 import { quotesEnabled, settlementEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -49,11 +49,12 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "ops.edit")) ops.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "wallet" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
+  // Báo cáo trước, cấu hình sau
+  if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
   if (can(user, "commission.view_all") || user.role === "SALES")
     mgmt.items.push({ href: "/reports/commission", label: "Hoa hồng & KPI", icon: "percent" });
   if (canViewCatalog(user)) mgmt.items.push({ href: "/catalog", label: "Danh mục & giá", icon: "package" });
-  if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
-  if (canManageTemplates(user)) mgmt.items.push({ href: "/templates", label: "Mẫu tin nhắn", icon: "message" });
+  if (canManageTemplates(user) || canManageContentBlocks(user)) mgmt.items.push({ href: "/templates", label: "Mẫu nội dung", icon: "message" });
   if (canManageBusinessSettings(user)) mgmt.items.push({ href: "/settings", label: "Thông số kinh doanh", icon: "sliders" });
 
   // Quản trị hệ thống (chỉ Quản trị)

@@ -4,24 +4,27 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UrlTabs } from "@/components/url-tabs";
+import { pickTab } from "@/lib/tabs";
 import { ToneBadge } from "@/components/status-badge";
 import { db } from "@/lib/data/repo";
 import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, overlappingPrices, priceFor, uncoveredRanges, type ProductCategory, type ProductPrice, type Region } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { canEditSuppliers, canManageCatalog, canManageContentBlocks, canViewCatalog } from "@/lib/rbac";
+import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { BLOCK_KINDS, BLOCK_KIND_LABEL } from "@/lib/domain/program";
-import { cn } from "@/lib/utils";
-import { AutoTagCitiesButton, CityDialog, ContentBlockDialog, CopyYearButton, PriceLookup, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
+import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
 import { citiesData } from "@/lib/data/cities";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Danh mục & giá" };
 export const dynamic = "force-dynamic";
 
-export default async function CatalogPage() {
+const TABS = ["products", "cities", "suppliers"] as const;
+
+export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
   if (!canViewCatalog(user)) notFound();
   const d = await db();
@@ -29,7 +32,7 @@ export default async function CatalogPage() {
   const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
   const today = todayISO();
   const manage = canManageCatalog(user);
-  const manageBlocks = canManageContentBlocks(user);
+  const tab = pickTab((await searchParams).tab, TABS);
   const editSup = canEditSuppliers(user);
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
   const byProduct = new Map<string, ProductPrice[]>();
@@ -62,22 +65,17 @@ export default async function CatalogPage() {
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}</>}
         title="Danh mục & giá"
-        actions={manage ? <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></> : undefined}
+        actions={<><PriceLookupDialog products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />{manage && <><Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import từ Sheets</Link></Button><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></>}</>}
       />
       <PageBody>
-        <Tabs defaultValue="products">
+        <UrlTabs value={tab} first={TABS[0]}>
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
-            <TabsTrigger value="lookup">Tra giá theo ngày</TabsTrigger>
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
             <TabsTrigger value="suppliers">Nhà cung cấp ({d.suppliers.length})</TabsTrigger>
-            <TabsTrigger value="content">Nội dung chương trình ({d.contentBlocks.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="products">
             <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
-          </TabsContent>
-          <TabsContent value="lookup">
-            <PriceLookup products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />
           </TabsContent>
           <TabsContent value="suppliers" className="space-y-3">
             {editSup && <div className="flex justify-end"><SupplierDialog /></div>}
@@ -148,30 +146,7 @@ export default async function CatalogPage() {
               </CardContent>
             </Card>
           </TabsContent>
-          <TabsContent value="content" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">Thư viện đoạn nội dung<InfoTip>Các đoạn tiếng Anh dùng lại trong chương trình gửi khách. Đoạn “Mặc định” tự gắn vào báo giá mới và tour mới; sales sửa riêng cho từng khách được.</InfoTip></p>
-              {manageBlocks && <ContentBlockDialog />}
-            </div>
-            {BLOCK_KINDS.map((k) => (
-              <Card key={k} className="gap-2">
-                <CardHeader><CardTitle>{BLOCK_KIND_LABEL[k]}</CardTitle></CardHeader>
-                <CardContent className="divide-y">
-                  {d.contentBlocks.filter((b) => b.kind === k).map((b) => (
-                    <div key={b.id} className={cn("flex gap-3 py-2", !b.active && "opacity-50")}>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium">{b.title} {b.isDefault && <ToneBadge t="blue" className="ml-1">Mặc định</ToneBadge>}{!b.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</div>
-                        <p className="text-sm text-muted-foreground">{b.bodyEn}</p>
-                      </div>
-                      {manageBlocks && <ContentBlockDialog b={b} />}
-                    </div>
-                  ))}
-                  {!d.contentBlocks.some((b) => b.kind === k) && <p className="py-2 text-sm text-muted-foreground">Chưa có.</p>}
-                </CardContent>
-              </Card>
-            ))}
-          </TabsContent>
-        </Tabs>
+        </UrlTabs>
       </PageBody>
     </>
   );

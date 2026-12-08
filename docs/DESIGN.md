@@ -281,7 +281,7 @@ flowchart LR
 | **Bookings** | Bảng có dòng tổng; chi tiết: tài chính, thanh toán, link tài liệu, hoa hồng, ghi chú |
 | **Điều hành** | Danh sách tour theo trạng thái điều hành / BKK; **lịch tháng dạng Gantt**; **Phiếu điều tour** theo đúng các khối của template; in Rooming list / Phiếu điều tour PDF |
 | **Hoa hồng & KPI** | Bảng tháng × sales, mỗi dòng có nhãn Tạm tính / Chốt và trạng thái điều hành; xác nhận điều kiện; xuất Excel cho kế toán |
-| **Quản trị** (chỉ Quản trị) · **Thông số kinh doanh** (Quản trị + Quản lý) | Quản trị: người dùng & tỷ lệ, tính năng, tích hợp, import · Thông số kinh doanh: giá & margin, công ty / invoice, danh mục chọn, bậc KPI |
+| **Quản trị** (chỉ Quản trị) · **Thông số kinh doanh** (Quản trị + Quản lý) | Quản trị: người dùng & tỷ lệ, tính năng, tích hợp, import · Thông số kinh doanh (tab): giá & báo giá + quy tắc xe, công ty / invoice, danh mục chọn · bậc KPI sửa ở Hoa hồng & KPI |
 
 Giao diện tiếng Việt, dùng tốt trên laptop và điện thoại.
 
