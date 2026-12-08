@@ -306,6 +306,7 @@ export async function saveCategory(id: string | null, _: FormState, form: FormDa
   if (id) {
     const old = d.finCategories.find((c) => c.id === id);
     if (!old) return { error: "Không tìm thấy danh mục" };
+    if (old.systemKey && (v.direction !== old.direction || v.plGroup !== old.plGroup || !v.active)) return { error: "Danh mục hệ thống (dùng khi trả lương từ bảng lương) — chỉ sửa tên, TK, ghi chú" };
     // Đã có bút toán: không đổi chiều thu / chi (dấu tiền đã ghi theo chiều cũ)
     if (old.direction !== v.direction && d.finEntries.some((e) => e.categoryId === id)) return { fieldErrors: { direction: "Danh mục đã có bút toán — không đổi thu / chi" } };
     await updateRow(q, "fin_category", id, { ...v, ledgerCode: v.ledgerCode ?? null, note: v.note ?? null });
@@ -345,6 +346,7 @@ export async function saveFinEntry(id: string | null, _: FormState, form: FormDa
   const v = p.data;
   const old = id ? d.finEntries.find((e) => e.id === id) : undefined;
   if (id && !old) return { error: "Không tìm thấy bút toán" };
+  if (old?.payrollId) return { error: "Phiếu chi lương sinh từ bảng lương — sửa ở Nhân sự › Bảng lương (bỏ đánh dấu đã trả rồi trả lại)" };
   if (old && (old.kind === "TRANSFER" || old.kind === "OPENING" || v.kind === "TRANSFER" || v.kind === "OPENING")) return { error: "Chuyển quỹ / số dư đầu kỳ: xoá rồi ghi lại" };
   if (!d.finAccounts.some((a) => a.id === v.accountId)) return { fieldErrors: { accountId: "Chọn quỹ" } };
   if (v.kind === "TRANSFER" && (!v.toAccountId || v.toAccountId === v.accountId || !d.finAccounts.some((a) => a.id === v.toAccountId))) {
@@ -401,6 +403,7 @@ export async function deleteFinEntry(id: string): Promise<FormState> {
   if (!canManageFinance(user)) return { error: "Bạn không có quyền" };
   const e = d.finEntries.find((x) => x.id === id);
   if (!e) return { error: "Không tìm thấy" };
+  if (e.payrollId) return { error: "Phiếu chi lương sinh từ bảng lương — bỏ đánh dấu đã trả ở Nhân sự › Bảng lương" };
   const lock = periodLockError(d, e.date, ...entryAllocations({ ...e, amount: 1 }).map((a) => `${a.month}-01`));
   if (lock) return { error: lock };
   const q = (await sql()).query;

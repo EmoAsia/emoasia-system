@@ -121,8 +121,14 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
                             {entry.receiptUrl && <> · <a href={entry.receiptUrl} target="_blank" rel="noreferrer" className="underline">chứng từ</a></>}
                           </div>
                         )}
-                        {entry && manage && flow && <FinEntryDialog accounts={opts} categories={cats} today={today} entry={entry} />}
-                        {entry && manage && <DeleteEntryButton id={entry.id} />}
+                        {entry?.payrollId ? (
+                          <Link href={`/hr/payroll/${entry.payrollId}`} className="ml-2 text-xs text-muted-foreground underline">từ bảng lương</Link>
+                        ) : (
+                          <>
+                            {entry && manage && flow && <FinEntryDialog accounts={opts} categories={cats} today={today} entry={entry} />}
+                            {entry && manage && <DeleteEntryButton id={entry.id} />}
+                          </>
+                        )}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-emerald-700">{r.amount > 0 ? money(r.amount) : ""}</TableCell>
                       <TableCell className="text-right tabular-nums text-rose-700">{r.amount < 0 ? money(-r.amount) : ""}</TableCell>
