@@ -1,6 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
+import { sapaWarnings } from "@/lib/domain/sapa";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -37,7 +38,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, defaultOption, groupProducts, hotelNightsWarning, lineName, staleLines, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
+  autoCtx, autoQty, defaultOption, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -105,7 +106,10 @@ export function QuoteEditor({
   const [days, setDays] = useState<QuoteDay[]>(initialDays.length ? initialDays : [{ dayNo: 1 }]);
   const [blocks, setBlocks] = useState<Block[]>(initialBlocks.map((b) => ({ ...b, key: b.id ?? newKey() })));
   const [shareToken, setShareToken] = useState(quote.shareToken);
-  const [lines, setLines] = useState<Line[]>(initialLines.map((l) => ({ ...l, key: l.id ?? newKey() })));
+  // Xe theo km: dòng cũ chưa ghi km → km định mức của sản phẩm (để hiện ô km)
+  const [lines, setLines] = useState<Line[]>(
+    initialLines.map((l) => ({ ...l, key: l.id ?? newKey(), km: l.km ?? (l.productId ? products.find((p) => p.id === l.productId)?.km : undefined) ?? null })),
+  );
   const [dirty, setDirty] = useState(false);
   const [updatedAt, setUpdatedAt] = useState(quote.updatedAt);
   const [pending, start] = useTransition();
@@ -129,9 +133,9 @@ export function QuoteEditor({
     [h.startDate, pricesBy, pax],
   );
   const catalogOf = useCallback(
-    (l: Pick<QuoteLine, "productId" | "dayNo">) => {
+    (l: Pick<QuoteLine, "productId" | "dayNo" | "km">) => {
       const p = l.productId ? productsById.get(l.productId) : undefined;
-      return p ? priceOf(p, l.dayNo) : undefined;
+      return p ? kmCost(priceOf(p, l.dayNo), p.km, l.km) : undefined;
     },
     [productsById, priceOf],
   );
@@ -150,7 +154,7 @@ export function QuoteEditor({
           repick: (l, n) => {
             const date = l.dayNo ? dayDate(h.startDate, l.dayNo) : h.startDate;
             const p = products.find((x) => x.id === l.productId);
-            return p && date ? priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost : undefined;
+            return p && date ? kmCost(priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost, p.km, l.km) : undefined;
           },
           minMargin: (n) => minMarginFor(n, margins),
           // giống lúc lưu (actions/quotes.ts): đổi loại xe theo cỡ nhóm
@@ -189,18 +193,18 @@ export function QuoteEditor({
     ctxRef.current = ctx;
     if (prev.pax === ctx.pax && prev.rooms === ctx.rooms && prev.days === ctx.days && prev.guideDays === ctx.guideDays) return;
     if (!editable || manual) return;
-    setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => priceOf(p, l.dayNo, ctx.pax), ctx.vehicles));
+    setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => kmCost(priceOf(p, l.dayNo, ctx.pax), p.km, l.km), ctx.vehicles));
   }, [ctx, editable, manual, groupOf, priceOf]);
 
   const addProduct = (p: Product, dayNo: number | null) => {
     const pr = priceOf(p, dayNo);
-    const a = autoQty(p, ctx);
+    const a = autoQty({ ...p, name: lineName(p) }, ctx);
     edit<Line[]>(
       (ls) => [
         ...ls,
         {
           key: newKey(), dayNo, sort: ls.length, productId: p.id, category: p.category, name: lineName(p), unit: p.unit,
-          unitCost: pr ?? 0, quantity: a.quantity, times: a.times ?? 1,
+          unitCost: pr ?? 0, quantity: a.quantity, times: a.times ?? 1, km: p.km ?? null,
         },
       ],
       setLines,
@@ -214,7 +218,16 @@ export function QuoteEditor({
   };
   /** Đổi sản phẩm của dòng (lựa chọn khác của cùng dịch vụ): lấy lại giá danh mục */
   const swapProduct = (key: string, p: Product) =>
-    edit<Line[]>((ls) => ls.map((l) => (l.key === key ? { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, unitCost: priceOf(p, l.dayNo) ?? l.unitCost } : l)), setLines);
+    edit<Line[]>(
+      (ls) =>
+        ls.map((l) => {
+          if (l.key !== key) return l;
+          // Cùng tuyến khác loại xe: giữ số km đang ghi
+          const km = p.km ? l.km ?? p.km : null;
+          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, unitCost: kmCost(priceOf(p, l.dayNo), p.km, km) ?? l.unitCost };
+        }),
+      setLines,
+    );
   /** Đổi ngày của dòng: giá đang đúng giá danh mục thì lấy lại theo ngày mới, giá sửa tay giữ nguyên */
   const moveLine = (key: string, dayNo: number | null) =>
     edit<Line[]>(
@@ -222,8 +235,8 @@ export function QuoteEditor({
         ls.map((l) => {
           if (l.key !== key) return l;
           const p = l.productId ? productsById.get(l.productId) : undefined;
-          const was = p ? priceOf(p, l.dayNo) : undefined;
-          const now = p ? priceOf(p, dayNo) : undefined;
+          const was = p ? kmCost(priceOf(p, l.dayNo), p.km, l.km) : undefined;
+          const now = p ? kmCost(priceOf(p, dayNo), p.km, l.km) : undefined;
           return { ...l, dayNo, unitCost: was !== undefined && was === l.unitCost && now !== undefined ? now : l.unitCost };
         }),
       setLines,
@@ -265,7 +278,10 @@ export function QuoteEditor({
       vehicleRules: ctx.vehicles,
     });
   }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
+  const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
+  const sapaDays = days.filter((d) => d.cityId && cityById.get(d.cityId)?.code === "SAPA").map((d) => d.dayNo);
   const extraWarnings = [
+    ...(manual ? [] : sapaWarnings(lines, { startDate: h.startDate || undefined, sapaDays })),
     ...(nightsWarning ? [nightsWarning] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(manual ? [] : overnightWarnings(days, lines)),
@@ -280,7 +296,6 @@ export function QuoteEditor({
     setViewState(v);
     localStorage.setItem("quoteView", v);
   };
-  const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
   const cityRegion = useCallback((id: string) => cityById.get(id)?.region, [cityById]);
   /** Thành phố đã chọn ở các ngày (lên đầu ô Điểm đến, làm nút lọc ở Bảng tick) */
   const usedCityIds = [...new Set(days.map((d) => d.cityId).filter((x): x is string => !!x))];
@@ -1249,13 +1264,26 @@ function Meals({ value, onChange, disabled }: { value?: string; onChange: (v: st
   );
 }
 
+/** Xe theo km: sửa số km của dòng → giá vốn đổi theo tỉ lệ (đi thêm km, chạy đêm +30 km…) */
+function KmInput({ l, editable, onChange }: { l: Line; editable: boolean; onChange: (p: Partial<QuoteLine>) => void }) {
+  if (l.category !== "TRANSPORT" || !l.km) return null;
+  if (!editable) return <span className="ml-1 text-xs text-muted-foreground tabular-nums">· {l.km} km</span>;
+  return (
+    <span className="ml-1 inline-flex items-center gap-1 align-middle text-xs text-muted-foreground">
+      <NumInput ariaLabel={`Số km ${l.name}`} value={l.km} step={10} min={1} onChange={(v) => v > 0 && onChange(withKm(l, v))} className="h-7 w-20 text-right text-xs" />
+      km
+      <InfoTip>Giá vốn xe tính theo km: sửa số km (đi thêm, chạy đêm +30 km…) thì giá vốn đổi theo tỉ lệ với km định mức.</InfoTip>
+    </span>
+  );
+}
+
 function LinesTable({
   lines, editable, ctx, catalogOf, onChange, onRemove,
 }: {
   lines: Line[];
   editable: boolean;
   ctx: AutoCtx;
-  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo">) => number | undefined;
+  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo" | "km">) => number | undefined;
   onChange: (key: string, p: Partial<QuoteLine>) => void;
   onRemove: (key: string) => void;
 }) {
@@ -1288,6 +1316,7 @@ function LinesTable({
                   <div>
                     <span className="font-medium">{l.name}</span>
                     <span className="ml-1 text-xs text-muted-foreground">· {PRODUCT_CATEGORY_LABEL[l.category]} · /{UNIT_LABEL[l.unit as Unit]}</span>
+                    <KmInput l={l} editable={editable} onChange={(p) => onChange(l.key, p)} />
                   </div>
                 )}
               </td>
@@ -1650,7 +1679,7 @@ function TickBoard({
   pax: number;
   editable: boolean;
   priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined) => number | undefined;
-  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo">) => number | undefined;
+  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo" | "km">) => number | undefined;
   nightsWarning: string | null;
   onAdd: (p: Product, dayNo: number | null) => void;
   onAddManual: (c: ProductCategory) => void;
@@ -1846,7 +1875,10 @@ function TickLineRow({
             <Input aria-label="Tên dịch vụ" value={l.name} onChange={(e) => onChange(l.key, { name: e.target.value })} placeholder={l.category === "HOTEL" ? "Tên khách sạn – hạng phòng" : "Tên dịch vụ"} className="h-8" />
           </div>
         ) : (
-          <span className="font-medium">{group?.name ?? l.name}</span>
+          <>
+            <span className="font-medium">{group?.name ?? l.name}</span>
+            <KmInput l={l} editable={editable} onChange={(p) => onChange(l.key, p)} />
+          </>
         )}
       </td>
       {group && <td className="pr-2">

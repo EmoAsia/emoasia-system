@@ -113,8 +113,13 @@ describe("gộp lựa chọn", () => {
   });
   it("chọn xe theo số khách", () => {
     expect(defaultOption(groups[0], 6).product.id).toBe("a16");
-    expect(suggestedOption(groups[0], 45)).toBeUndefined(); // không có 35 chỗ
-    expect(defaultOption(groups[0], 45).product.id).toBe("a7");
+    // không có 2 xe 35 chỗ → xe lớn nhất danh mục có (29 chỗ), số xe tự tăng cho đủ (vehicleCount)
+    expect(suggestedOption(groups[0], 45)?.product.id).toBe("a29");
+    expect(defaultOption(groups[0], 45).product.id).toBe("a29");
+    // 12 khách cần 29 chỗ → có đúng loại
+    expect(suggestedOption(groups[0], 12)?.product.id).toBe("a29");
+    // không có lựa chọn "N chỗ" → undefined, mặc định lựa chọn đầu
+    expect(suggestedOption(groups[1], 6)).toBeUndefined();
     expect(defaultOption(groups[1], 6).product.id).toBe("c1");
   });
   it("đổi số khách → đổi loại xe nếu đang dùng loại gợi ý", () => {
