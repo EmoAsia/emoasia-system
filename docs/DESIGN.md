@@ -512,6 +512,12 @@ Ghi chú D2c (bảng tick — 12/2026):
   - Vé xe / tàu tính theo khách (TRANSPORT đơn vị khách / vé): số lượng tự tính = số khách (trước là 1).
   - Giá tay thêm đơn vị **INR** (báo giá B2B Ấn Độ): quy VND bằng tỉ giá riêng của báo giá (`quote.fx_rate`, VND / 1 INR, bắt buộc khi lưu). Invoice vẫn USD / VND.
   - Migration 0119: `quote.rounding`, `deposit_percent`, `fx_rate`; `quote_currency_chk` thêm INR.
+- **Xe theo km & xe Sapa** (12/2026):
+  - Giá xe trên danh mục = km × đơn giá theo loại xe (`product.km` là km định mức). Dòng xe báo giá / tour mẫu có ô **km** (`quote_line.km`, `tour_product_line.km`; dòng cũ hiện km của sản phẩm): sửa km → giá vốn đổi theo tỉ lệ (`withKm`); giá danh mục của dòng = giá × km dòng ÷ km sản phẩm (`kmCost`) — dùng cho Cập nhật giá danh mục, đổi loại xe, đổi ngày, cỡ nhóm, chèn từ tour. Đi thêm km (vd. +200 km cho 3 ngày), chạy đêm +30 km… nhập vào ô km. Chưa mô hình hoá: phí cầu đường, lưu đêm tài xế, phụ thu đường núi / Tết.
+  - Danh mục không có loại xe gợi ý → chọn loại gần nhất lớn hơn, không có thì loại lớn nhất (`suggestedOption`); dòng dùng xe nhỏ hơn xe gợi ý → số xe tự tính = ceil(khách ÷ sức chở) (`vehicleCount`; sức chở = mốc khách lớn nhất của quy tắc 1 xe có loại ≤ xe đó, vd. 29 chỗ chở 17) — vd. xe local Sapa chỉ đến 29 chỗ, 40 khách → 3 xe.
+  - Quy tắc Sapa (`src/lib/domain/sapa.ts`, chỉ cảnh báo): báo giá có xe riêng Hà Nội – Sapa mà chưa có dòng xe local trong Sapa (Cát Cát, Fansipan, Lao Chải – Tả Van, cầu Kính, thị trấn, ga Lào Cai…) → cảnh báo khi xe > 16 chỗ (thị trấn chỉ cho xe ≤ 16 chỗ) và khi ở Sapa vào thứ 6 – CN (xe biển tỉnh khác không được chạy). Ngày ở Sapa = các ngày có Điểm đến Sapa (hoặc ngày của dòng xe Hà Nội – Sapa) + ngày hôm sau.
+  - Xe giường nằm / tàu hoả / xe khách ghép tính theo khách (đơn vị PAX) — import Bảng giá chuẩn nhận theo tên (`transportUnit`); đã sửa 7 sản phẩm trên production (có `audit_log` action `unit_fix`).
+  - Migration 0120: `quote_line.km`, `tour_product_line.km`.
 
 Ghi chú D2b (giá tay):
 - Bấm "Soạn báo giá" / "Tạo báo giá" chọn *Tính giá từ danh mục* hoặc *Giá tay*; bản nháp đổi được cách tính. Giá tay ẩn % lợi nhuận và dòng dịch vụ danh mục (dòng cũ giữ lại, không tính giá).

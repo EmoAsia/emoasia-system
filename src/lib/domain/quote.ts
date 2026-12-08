@@ -115,6 +115,8 @@ export interface QuoteLine {
   times: number;
   /** 1 đơn vị cho mỗi N khách (thuyền, cano…): số lượng = ceil(số khách / N); không có = tự tính theo nhóm / số cố định */
   perPax?: number | null;
+  /** Xe tính theo km: số km của dòng (trống = km định mức của sản phẩm); đổi km → giá vốn đổi theo tỉ lệ */
+  km?: number | null;
   note?: string;
 }
 

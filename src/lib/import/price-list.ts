@@ -37,6 +37,16 @@ const UNIT_OF: Record<string, Unit> = {
   TRANSPORT: "VEHICLE_TRIP", JOIN_TOUR: "PAX", CRUISE: "PAX", GUIDE: "DAY", MEAL: "MEAL", TICKET: "TICKET",
   WATER: "DAY", INSURANCE: "PAX", EVISA: "PAX", TIPS: "DAY", SURCHARGE: "ITEM",
 };
+/**
+ * Vận chuyển không tính theo xe mà theo khách: vé xe giường nằm / limousine / tàu, phụ thu khách ghép đổi xe…
+ * (sheet nhân giá với số khách) → đơn vị khách để báo giá tự lấy số lượng = số khách.
+ */
+export function transportUnit(name: string, km?: number): Unit {
+  if (km) return "VEHICLE_TRIP";
+  const n = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+  return /giuong nam|tau hoa|\bpax\b|khach ghep/.test(n) ? "PAX" : "VEHICLE_TRIP";
+}
+
 const REGION_OF: Record<string, Region> = { "miền bắc": "NORTH", "miền trung": "CENTRAL", "miền nam": "SOUTH", "phú quốc": "PHU_QUOC" };
 
 const norm = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
@@ -88,7 +98,7 @@ export function parsePriceList(text: string): { items: ParsedPriceRow[]; issues:
     }
     seen.set(k, line);
     items.push({
-      line, sheetLine: Number(get("line")) || undefined, category, region, name, vehicle, km, unit: UNIT_OF[catCode], cost,
+      line, sheetLine: Number(get("line")) || undefined, category, region, name, vehicle, km, unit: category === "TRANSPORT" ? transportUnit(name, km) : UNIT_OF[catCode], cost,
       ruleNote: [rate && km ? `${rate.toLocaleString("vi-VN")}đ/km × ${km}km` : "", "Bảng giá chuẩn (Update 21 sept 26)"].filter(Boolean).join(" · "),
     });
   }

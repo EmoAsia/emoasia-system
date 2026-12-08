@@ -31,6 +31,7 @@ const LineSchema = z.object({
   times: z.number().min(0).max(1_000).nullable().optional(),
   note: z.string().max(1000).optional(),
   perPax: z.number().int().min(1).max(500).nullable().optional(),
+  km: z.number().positive().max(100_000).nullable().optional(),
 });
 const DaySchema = z.object({
   dayNo: z.number().int().min(1).max(60),
@@ -123,7 +124,7 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({
       ...x, sort: i, tourProductId: id, dayNo: x.dayNo && dayNos.has(x.dayNo) ? x.dayNo : null,
-      productId: x.productId && productIds.has(x.productId) ? x.productId : null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null, note: x.note || null,
+      productId: x.productId && productIds.has(x.productId) ? x.productId : null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null,
     })));
     await insertMany(q, "tour_product_block", v.blocks.map((b, i) => ({ ...b, sort: i, tourProductId: id })));
   });
@@ -145,7 +146,7 @@ export async function duplicateTour(id: string) {
     const { id: _i, createdAt: _c, updatedAt: _u, code: _code, createdById: _b, ...rest } = t;
     const n = await insertRow(q, "tour_product", { ...rest, name: `${t.name} (bản sao)`, createdById: g.user.id });
     await insertMany(q, "tour_product_day", all.days.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n })));
-    await insertMany(q, "tour_product_line", all.lines.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n, dayNo: x.dayNo ?? null, productId: x.productId ?? null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null })));
+    await insertMany(q, "tour_product_line", all.lines.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n, dayNo: x.dayNo ?? null, productId: x.productId ?? null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
     await insertMany(q, "tour_product_block", all.blocks.filter((x) => x.tourProductId === id).map(({ id: _x, tourProductId: _t, ...x }) => ({ ...x, tourProductId: n })));
     return n;
   });
