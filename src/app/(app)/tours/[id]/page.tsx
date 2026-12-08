@@ -33,6 +33,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
     pax: PREVIEW_PAX, rooms: 1,
     priceOf: (pid, unit, dayNo) => priceFor(d.productPrices.filter((x) => x.productId === pid), unit, dayNo ? addDays(start, dayNo - 1) : start, PREVIEW_PAX)?.cost,
     groupOf: (pid) => groupIndex.get(pid),
+    vehicleRules: d.settings.vehicleRules,
   });
   const quote: Quote = {
     id: t.tour.id, requestId: "", revision: 0, status: "DRAFT", title: t.tour.name, startDate: start, adults: PREVIEW_PAX, children: 0, rooms: 1,

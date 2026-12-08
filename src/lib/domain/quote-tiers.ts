@@ -1,4 +1,4 @@
-import { guideDays, swapVehicles, syncAuto, type ProductGroup } from "./quote-auto";
+import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 import { quoteTotals, type Quote, type QuoteLine } from "./quote";
 import { PRICE_LINE_CATEGORY_EN, fmtMoney, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
@@ -49,16 +49,17 @@ export function catalogTier(
   q: CatalogQuote,
   lines: QuoteLine[],
   n: number,
-  opts: { repick?: (l: QuoteLine, pax: number) => number | undefined; minMargin?: (pax: number) => number; groupOf?: (productId: string) => ProductGroup | undefined } = {},
+  opts: { repick?: (l: QuoteLine, pax: number) => number | undefined; minMargin?: (pax: number) => number; groupOf?: (productId: string) => ProductGroup | undefined; vehicleRules?: VehicleRule[] } = {},
 ): CatalogTierResult {
   const pax0 = Math.max(1, q.adults + q.children);
   const rooms0 = Math.max(1, q.rooms);
   const roomsN = Math.max(1, Math.ceil(n / 2));
   // Số lượng tự tính (khách, phòng, số xe, số guide…) đổi theo n — cùng quy tắc với màn soạn (quote-auto.ts)
   const gd = guideDays(lines);
-  const synced = syncAuto(lines, { pax: pax0, rooms: rooms0, days: 1, guideDays: gd }, { pax: n, rooms: roomsN, days: 1, guideDays: gd });
+  const vehicles = opts.vehicleRules;
+  const synced = syncAuto(lines, { pax: pax0, rooms: rooms0, days: 1, guideDays: gd, vehicles }, { pax: n, rooms: roomsN, days: 1, guideDays: gd, vehicles });
   // Xe: đổi loại xe theo số khách nếu dòng đang dùng đúng loại gợi ý
-  const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, () => undefined) : synced;
+  const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, () => undefined, vehicles) : synced;
   const scaled = swapped.map((l) => {
     const cost = l.productId ? opts.repick?.(l, n) : undefined;
     return { ...l, unitCost: cost ?? l.unitCost };

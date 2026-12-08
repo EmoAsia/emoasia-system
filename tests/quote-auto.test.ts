@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Product } from "../src/lib/domain/catalog";
 import type { QuoteLine } from "../src/lib/domain/quote";
 import {
-  autoCtx, autoQty, defaultOption, groupProducts, guideCount, guideDays, hotelNightsWarning, staleLines, suggestedOption, swapVehicles, syncAuto, vehicleFor,
-  type AutoCtx,
+  autoCtx, autoQty, defaultOption, DEFAULT_VEHICLE_RULES, groupProducts, guideCount, guideDays, hotelNightsWarning, normVehicleRules, seatsInName, staleLines, suggestedOption,
+  swapVehicles, syncAuto, vehicleFor, vehicleRulesError, vehicleWarnings, type AutoCtx, type VehicleRule,
 } from "../src/lib/domain/quote-auto";
 import { catalogTier } from "../src/lib/domain/quote-tiers";
 
@@ -18,6 +18,33 @@ describe("xe & guide theo số khách (như sheet)", () => {
     expect(vehicleFor(41)).toEqual({ seats: 35, count: 2 });
     expect(vehicleFor(60)).toEqual({ seats: 45, count: 2 });
     expect(vehicleFor(90)).toEqual({ seats: 45, count: 3 });
+  });
+  it("quy tắc cấu hình (Thông số kinh doanh)", () => {
+    // công ty cho 4 khách đi 7 chỗ, đoàn > 30 đi 2 xe 29 chỗ
+    const rules: VehicleRule[] = [
+      { maxPax: null, seats: 29, count: 2 },
+      { maxPax: 4, seats: 7, count: 1 },
+      { maxPax: 12, seats: 16, count: 1 },
+      { maxPax: 30, seats: 45, count: 1 },
+    ];
+    expect([1, 4, 5, 12, 13, 30, 31, 200].map((n) => vehicleFor(n, rules))).toEqual([
+      { seats: 7, count: 1 }, { seats: 7, count: 1 }, { seats: 16, count: 1 }, { seats: 16, count: 1 },
+      { seats: 45, count: 1 }, { seats: 45, count: 1 }, { seats: 29, count: 2 }, { seats: 29, count: 2 },
+    ]);
+    expect(autoQty({ category: "TRANSPORT", unit: "VEHICLE_TRIP" }, ctx({ pax: 31, vehicles: rules })).quantity).toBe(2);
+    // không có dòng "trở lên" → quá mốc cuối dùng dòng cuối
+    expect(vehicleFor(50, [{ maxPax: 10, seats: 16, count: 1 }])).toEqual({ seats: 16, count: 1 });
+    // rỗng / sai → mặc định như sheet
+    expect(normVehicleRules([])).toBe(DEFAULT_VEHICLE_RULES);
+    expect(vehicleFor(4, [])).toEqual({ seats: 16, count: 1 });
+  });
+  it("kiểm tra bảng quy tắc khi lưu", () => {
+    expect(vehicleRulesError(DEFAULT_VEHICLE_RULES)).toBeNull();
+    expect(vehicleRulesError([])).toContain("ít nhất");
+    expect(vehicleRulesError([{ maxPax: 3, seats: 7, count: 1 }, { maxPax: 3, seats: 16, count: 1 }])).toContain("Trùng");
+    expect(vehicleRulesError([{ maxPax: null, seats: 7, count: 1 }, { maxPax: null, seats: 16, count: 1 }])).toContain("trở lên");
+    expect(vehicleRulesError([{ maxPax: 3, seats: 0, count: 1 }])).toContain("chỗ");
+    expect(vehicleRulesError([{ maxPax: 3, seats: 7, count: 0 }])).toContain("Số xe");
   });
   it("số guide", () => {
     expect([1, 40, 41, 89, 90].map(guideCount)).toEqual([1, 1, 2, 2, 3]);
@@ -109,15 +136,49 @@ describe("gộp lựa chọn", () => {
       repick: (l) => (l.productId === "a16" ? 2_000_000 : undefined),
     });
     expect(r.totalCost).toBe(2_000_000);
+    // quy tắc cấu hình: 8 khách vẫn đi 7 chỗ → không đổi xe
+    const r2 = catalogTier(q, [L({ productId: "a7", unitCost: 1_000_000 })], 8, {
+      groupOf: (id) => byId.get(id),
+      repick: (l) => (l.productId === "a16" ? 2_000_000 : undefined),
+      vehicleRules: [{ maxPax: 8, seats: 7, count: 1 }, { maxPax: null, seats: 16, count: 1 }],
+    });
+    expect(r2.totalCost).toBe(1_000_000);
   });
 });
 
 describe("kiểm tra", () => {
+  it("xe thiếu chỗ so với quy tắc", () => {
+    expect(seatsInName("Hà Nội – Hạ Long 1 chiều · 7 chỗ")).toBe(7);
+    expect(seatsInName("Xe · Limousine 9")).toBeNull();
+    const lines = [
+      L({ name: "Hạ Long · 7 chỗ", quantity: 1 }),
+      L({ name: "Nội Bài · 16 chỗ", quantity: 1 }),
+      L({ name: "Xe · Limousine 9", quantity: 1 }), // không đọc được số chỗ → bỏ qua
+      L({ category: "JOIN_TOUR", unit: "PAX", name: "Tour ghép 45 chỗ", quantity: 12 }),
+    ];
+    expect(vehicleWarnings(lines, 3)).toEqual([]);
+    expect(vehicleWarnings(lines, 4).map((w) => w.text)).toEqual(["4 khách đang chọn 7 chỗ, quy tắc gợi ý 16 chỗ"]);
+    expect(vehicleWarnings(lines, 12).map((w) => w.line.name)).toEqual(["Hạ Long · 7 chỗ", "Nội Bài · 16 chỗ"]);
+    // 3 xe 16 chỗ (48) vẫn ít hơn 2 xe 35 chỗ (70) cho 45 khách
+    expect(vehicleWarnings([L({ name: "Xe · 16 chỗ", quantity: 3 })], 45)[0].text).toBe("45 khách đang chọn 3 xe 16 chỗ, quy tắc gợi ý 2 xe 35 chỗ");
+    // theo quy tắc cấu hình: 4 khách đi 7 chỗ là đủ
+    expect(vehicleWarnings(lines, 4, [{ maxPax: 4, seats: 7, count: 1 }, { maxPax: null, seats: 16, count: 1 }])).toEqual([]);
+  });
   it("tổng số đêm khách sạn = số ngày − 1", () => {
     expect(hotelNightsWarning([], 5)).toBeNull();
     const hotels = [L({ category: "HOTEL", unit: "ROOM_NIGHT", times: 2 }), L({ category: "HOTEL", unit: "ROOM_NIGHT", times: 2 })];
     expect(hotelNightsWarning(hotels, 5)).toBeNull();
     expect(hotelNightsWarning(hotels, 6)).toContain("cần 5 đêm");
+  });
+  it("đêm trên du thuyền / tàu ngủ đêm tính vào tổng số đêm", () => {
+    const lines = [
+      L({ category: "HOTEL", unit: "ROOM_NIGHT", times: 2 }),
+      L({ category: "CRUISE", unit: "ROOM_NIGHT", times: 1 }),
+      L({ category: "TRANSPORT", unit: "VEHICLE_TRIP", times: 3 }),
+    ];
+    expect(hotelNightsWarning(lines, 4)).toBeNull();
+    expect(hotelNightsWarning(lines, 5)).toContain("khách sạn + du thuyền là 3");
+    expect(hotelNightsWarning([L({ category: "CRUISE", unit: "ROOM_NIGHT", times: 1 })], 2)).toBeNull();
   });
   it("dòng lệch giá danh mục", () => {
     const lines = [L({ productId: "a", unitCost: 100 }), L({ productId: "b", unitCost: 100 }), L({ unitCost: 1 }), L({ productId: "c", unitCost: 5 })];
