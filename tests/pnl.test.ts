@@ -38,6 +38,16 @@ describe("phân bổ chi phí", () => {
 });
 
 describe("kết quả kinh doanh", () => {
+  it("BH công ty đóng từ bảng lương vào chi phí theo phòng ban", () => {
+    const r = profitAndLoss({
+      months: ["2026-11"], tours: [], entries: [], categories: CATS,
+      payroll: [{ month: "2026-11", status: "FINAL" as const, byDepartment: [{ department: "SALES", gross: 30, employerInsurance: 6 }, { department: "OPERATIONS", gross: 20, employerInsurance: 4 }] }],
+    });
+    expect(r.sellingTotal).toBe(36);
+    expect(r.adminTotal).toBe(24);
+    expect(r.selling.find((l) => l.key === "payroll-ins-selling")?.amount).toBe(6);
+  });
+
   const payroll = [{ month: "2026-11", status: "FINAL" as const, byDepartment: [{ department: "SALES", gross: 30 }, { department: "OPERATIONS", gross: 20 }] }];
 
   it("lãi gộp − chi phí bán hàng / quản lý ± tài chính, khác → LN trước / sau thuế", () => {

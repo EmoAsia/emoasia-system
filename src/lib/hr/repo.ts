@@ -39,6 +39,8 @@ export interface Payslip {
   otherNontaxable: number;
   gross: number;
   insurance: number;
+  /** BH phần công ty đóng (chốt khi tạo bảng lương) */
+  employerInsurance: number;
   pit: number;
   dependents: number;
   totalDeductions: number;
@@ -91,22 +93,22 @@ export const hrData = cache(async () => {
 });
 
 /** Chi phí lương theo tháng × bộ phận (chỉ số tổng — cho báo cáo kết quả kinh doanh, không đọc phiếu lương từng người) */
-export const payrollCostByMonth = cache(async (): Promise<{ month: string; status: Payroll["status"]; byDepartment: { department: string; gross: number }[] }[]> => {
+export const payrollCostByMonth = cache(async (): Promise<{ month: string; status: Payroll["status"]; byDepartment: { department: string; gross: number; employerInsurance: number }[] }[]> => {
   const s = await sql();
   if (process.env.DEMO_SEED === "1" || !process.env.DATABASE_URL) {
     const g = globalThis as unknown as SeedState;
     if (!g.hrSeeded) g.hrSeeded = import("./seed").then((m) => m.seedHr(s));
     await g.hrSeeded;
   }
-  const rows = await s.query<{ month: string; status: Payroll["status"]; department: string | null; gross: string | number | null }>(
-    `SELECT p.month, p.status, s.department, sum(s.gross) AS gross
+  const rows = await s.query<{ month: string; status: Payroll["status"]; department: string | null; gross: string | number | null; employer_insurance: string | number | null }>(
+    `SELECT p.month, p.status, s.department, sum(s.gross) AS gross, sum(s.employer_insurance) AS employer_insurance
      FROM app.hr_payroll p LEFT JOIN app.hr_payslip s ON s.payroll_id = p.id
      GROUP BY p.month, p.status, s.department ORDER BY p.month`,
   );
-  const out = new Map<string, { month: string; status: Payroll["status"]; byDepartment: { department: string; gross: number }[] }>();
+  const out = new Map<string, { month: string; status: Payroll["status"]; byDepartment: { department: string; gross: number; employerInsurance: number }[] }>();
   for (const r of rows) {
     const cur = out.get(r.month) ?? { month: r.month, status: r.status, byDepartment: [] };
-    if (r.department) cur.byDepartment.push({ department: r.department, gross: Number(r.gross ?? 0) });
+    if (r.department) cur.byDepartment.push({ department: r.department, gross: Number(r.gross ?? 0), employerInsurance: Number(r.employer_insurance ?? 0) });
     out.set(r.month, cur);
   }
   return [...out.values()];

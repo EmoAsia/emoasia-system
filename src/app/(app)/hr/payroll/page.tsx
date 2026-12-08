@@ -38,6 +38,7 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
   const yearTotal = inYear.reduce((t, p) => t + sum(slips(p.id)), 0);
   const yearGross = inYear.reduce((t, p) => t + slips(p.id).reduce((a, s) => a + s.gross, 0), 0);
   const yearIns = inYear.reduce((t, p) => t + slips(p.id).reduce((a, s) => a + s.insurance, 0), 0);
+  const yearEmpIns = inYear.reduce((t, p) => t + slips(p.id).reduce((a, s) => a + s.employerInsurance, 0), 0);
 
   return (
     <>
@@ -56,10 +57,11 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
             </Link>
           ))}
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label={`Thực lĩnh năm ${year}`} value={moneyShort(yearTotal)} hint={`${inYear.length} tháng`} />
           <StatCard label="Tổng thu nhập (gross)" value={moneyShort(yearGross)} />
           <StatCard label="Bảo hiểm người lao động" value={moneyShort(yearIns)} info="10,5% trên lương đóng BH" />
+          <StatCard label="BH công ty đóng" value={moneyShort(yearEmpIns)} info="21,5% trên lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1) — chi phí công ty, vào báo cáo Kết quả kinh doanh" />
         </div>
 
         <Card>

@@ -37,7 +37,7 @@ describe("phiếu lương", () => {
   });
   it("chính thức, KPI + hoa hồng, đóng BHXH 10,5%", () => {
     const p = computePayslip({ baseSalary: 8_000_000, salaryRate: 100, normDays: 25, unpaidDays: 0, kpiBonus: 1_000_000, commission: 2_500_000, insuranceBase: 5_000_000 });
-    expect(p).toMatchObject({ actualPay: 8_000_000, gross: 11_500_000, insurance: 525_000, net: 10_975_000 });
+    expect(p).toMatchObject({ actualPay: 8_000_000, gross: 11_500_000, insurance: 525_000, employerInsurance: 1_075_000, net: 10_975_000 });
   });
   it("trừ ngày nghỉ không lương theo công định mức", () => {
     expect(computePayslip({ baseSalary: 8_000_000, salaryRate: 100, normDays: 25, unpaidDays: 2 }).actualPay).toBe(7_360_000);
