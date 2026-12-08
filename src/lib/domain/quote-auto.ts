@@ -180,13 +180,17 @@ export const lineName = (p: Pick<Product, "name" | "vehicle">) => (p.vehicle ? `
 
 // ---------------- Kiểm tra ----------------
 
-/** Tổng số đêm khách sạn phải = số ngày − 1 (như ô "CHECK AGAIN" của sheet). Chưa có dòng khách sạn → không cảnh báo. */
+/**
+ * Tổng số đêm nghỉ (khách sạn + du thuyền / tàu ngủ đêm, tính theo phòng/đêm) phải = số ngày − 1
+ * (như ô "CHECK AGAIN" của sheet). Chưa có dòng khách sạn / du thuyền → không cảnh báo.
+ */
 export function hotelNightsWarning(lines: Pick<QuoteLine, "category" | "unit" | "times">[], days: number): string | null {
-  const hotel = lines.filter((l) => l.category === "HOTEL" && l.unit === "ROOM_NIGHT");
-  if (hotel.length === 0) return null;
-  const nights = hotel.reduce((t, l) => t + (l.times || 0), 0);
+  const stays = lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT");
+  if (stays.length === 0) return null;
+  const nights = stays.reduce((t, l) => t + (l.times || 0), 0);
   const want = Math.max(0, days - 1);
-  return nights === want ? null : `Tổng số đêm khách sạn là ${nights}, tour ${days} ngày cần ${want} đêm — kiểm tra lại`;
+  const label = stays.some((l) => l.category === "CRUISE") ? "khách sạn + du thuyền" : "khách sạn";
+  return nights === want ? null : `Tổng số đêm ${label} là ${nights}, tour ${days} ngày cần ${want} đêm — kiểm tra lại`;
 }
 
 /** Dòng lấy từ danh mục có giá vốn khác giá danh mục hiện tại (theo ngày + số khách) */

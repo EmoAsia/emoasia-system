@@ -119,6 +119,16 @@ describe("kiểm tra", () => {
     expect(hotelNightsWarning(hotels, 5)).toBeNull();
     expect(hotelNightsWarning(hotels, 6)).toContain("cần 5 đêm");
   });
+  it("đêm trên du thuyền / tàu ngủ đêm tính vào tổng số đêm", () => {
+    const lines = [
+      L({ category: "HOTEL", unit: "ROOM_NIGHT", times: 2 }),
+      L({ category: "CRUISE", unit: "ROOM_NIGHT", times: 1 }),
+      L({ category: "TRANSPORT", unit: "VEHICLE_TRIP", times: 3 }),
+    ];
+    expect(hotelNightsWarning(lines, 4)).toBeNull();
+    expect(hotelNightsWarning(lines, 5)).toContain("khách sạn + du thuyền là 3");
+    expect(hotelNightsWarning([L({ category: "CRUISE", unit: "ROOM_NIGHT", times: 1 })], 2)).toBeNull();
+  });
   it("dòng lệch giá danh mục", () => {
     const lines = [L({ productId: "a", unitCost: 100 }), L({ productId: "b", unitCost: 100 }), L({ unitCost: 1 }), L({ productId: "c", unitCost: 5 })];
     const cur: Record<string, number> = { a: 100, b: 120 };
