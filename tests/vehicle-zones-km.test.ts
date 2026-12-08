@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { Product } from "../src/lib/domain/catalog";
 import type { QuoteLine } from "../src/lib/domain/quote";
 import { autoQty, capacityOf, groupProducts, kmCost, swapVehicles, vehicleCount, withKm, type AutoCtx } from "../src/lib/domain/quote-auto";
-import { isSapaLocal, isSapaLongHaul, sapaWarnings, seatsOfVehicle } from "../src/lib/domain/sapa";
+import { isInboundVehicle, isLocalVehicle, seatsOfVehicle, VEHICLE_ZONES, zoneVehicleWarnings, type VehicleZoneRule } from "../src/lib/domain/vehicle-zones";
+
+const SAPA = VEHICLE_ZONES.find((z) => z.cityCode === "SAPA")!;
+const isSapaLongHaul = (l: QuoteLine) => isInboundVehicle(l, SAPA);
+const isSapaLocal = (l: QuoteLine) => isLocalVehicle(l, SAPA);
 import { transportUnit } from "../src/lib/import/price-list";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
@@ -55,7 +59,7 @@ describe("số xe khi danh mục thiếu loại xe gợi ý", () => {
   });
 });
 
-describe("quy tắc xe Sapa", () => {
+describe("quy tắc xe theo khu vực: Sapa", () => {
   const longHaul = L({ name: "Hà Nội – Sapa 3 ngày · 29 chỗ", dayNo: 2, km: 1000 });
   it("nhận dòng", () => {
     expect(isSapaLongHaul(longHaul)).toBe(true);
@@ -69,22 +73,22 @@ describe("quy tắc xe Sapa", () => {
     expect(seatsOfVehicle("Limousine 28")).toBe(28);
   });
   it("xe lớn hơn 16 chỗ, không có xe local → cảnh báo", () => {
-    const w = sapaWarnings([longHaul], {});
+    const w = zoneVehicleWarnings([longHaul], {});
     expect(w).toHaveLength(1);
     expect(w[0]).toContain("29 chỗ");
-    expect(sapaWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], {})).toEqual([]);
+    expect(zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], {})).toEqual([]);
   });
   it("ở Sapa thứ 6 – CN → cảnh báo; có xe local → không", () => {
     // 2026-12-10 là thứ 5: ngày 2 = T6, ngày 3 = T7
-    const w = sapaWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-10" });
+    const w = zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-10" });
     expect(w).toHaveLength(1);
     expect(w[0]).toContain("T6 11/12");
     expect(w[0]).toContain("T7 12/12");
-    expect(sapaWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07" })).toEqual([]);
-    expect(sapaWarnings([longHaul, L({ name: "Sapa – Cát Cát · 16 chỗ" })], { startDate: "2026-12-10" })).toEqual([]);
+    expect(zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07" })).toEqual([]);
+    expect(zoneVehicleWarnings([longHaul, L({ name: "Sapa – Cát Cát · 16 chỗ" })], { startDate: "2026-12-10" })).toEqual([]);
   });
   it("ngày ở Sapa theo ô Điểm đến", () => {
-    const w = sapaWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07", sapaDays: [5] });
+    const w = zoneVehicleWarnings([{ ...longHaul, name: "Hà Nội – Sapa · 16 chỗ" }], { startDate: "2026-12-07", dayCities: [{ dayNo: 2, cityCode: "HANOI" }, { dayNo: 5, cityCode: "SAPA" }] });
     expect(w[0]).toContain("T6 11/12");
   });
 });
@@ -96,5 +100,21 @@ describe("import bảng giá: đơn vị xe", () => {
     expect(transportUnit("Xe khách ghép")).toBe("PAX");
     expect(transportUnit("Xe giường nằm", 300)).toBe("VEHICLE_TRIP");
     expect(transportUnit("Hà Nội – Sapa")).toBe("VEHICLE_TRIP");
+  });
+});
+
+describe("quy tắc xe theo khu vực: khu vực khác", () => {
+  const zone: VehicleZoneRule = {
+    cityCode: "HOI_AN", name: "Hội An", area: "phố cổ", match: /hoi an/, from: /da nang/,
+    localMatch: /pho co/, examples: "phố cổ", maxSeats: 29,
+  };
+  it("chỉ theo quy tắc của khu vực đó", () => {
+    const lines = [L({ name: "Đà Nẵng – Hội An · 45 chỗ", dayNo: 1 })];
+    expect(zoneVehicleWarnings(lines, { startDate: "2026-12-11" }, [zone])).toEqual([
+      "Xe đi Hội An 45 chỗ không chạy được trong phố cổ (chỉ xe ≤ 29 chỗ) — thêm xe local cho các điểm ở Hội An (phố cổ)",
+    ]);
+    expect(zoneVehicleWarnings([...lines, L({ name: "Xe phố cổ Hội An · 16 chỗ" })], {}, [zone])).toEqual([]);
+    // mặc định chỉ có Sapa
+    expect(zoneVehicleWarnings(lines, { startDate: "2026-12-11" })).toEqual([]);
   });
 });
