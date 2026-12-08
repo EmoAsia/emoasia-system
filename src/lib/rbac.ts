@@ -212,6 +212,10 @@ export function canViewSuppliers(user: User): boolean {
 export function canManageSupplierStatus(user: User): boolean {
   return can(user, "catalog.manage") || (user.active && user.role === "OPS_MANAGER");
 }
+/** Giá NCC (giá riêng của NCC, giá dịch vụ thuộc 1 NCC) + NCC ưu tiên: Ops Manager (người đàm phán) + Quản lý / Quản trị — D22 §9 */
+export function canEditSupplierRates(user: User): boolean {
+  return canManageSupplierStatus(user);
+}
 /** Đổi mã NCC (mã dùng cho import / xuất): Quản lý / Quản trị */
 export function canChangeSupplierCode(user: User): boolean {
   return can(user, "catalog.manage");

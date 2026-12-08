@@ -10,7 +10,7 @@ import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
 import type { MessageLog, MessageTemplate } from "../domain/message";
-import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier } from "../domain/catalog";
+import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { demoItinerary } from "./seed-quotes";
 import { DEMO_ACCOUNTS } from "./seed-finance";
@@ -71,6 +71,7 @@ export interface DB {
   suppliers: Supplier[];
   products: Product[];
   productPrices: ProductPrice[];
+  supplierProducts: SupplierProduct[];
   quotes: Quote[];
   quoteDays: QuoteDay[];
   quoteLines: QuoteLine[];
@@ -130,7 +131,7 @@ export function createSeed(today = todayISO()): DB {
   const db: DB = {
     users: [{ ...ADMIN }],
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
-    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
+    supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], customerInvoices: [],
     kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS }, seedNotifications: [],
   };

@@ -83,6 +83,14 @@ export interface Supplier {
 
 export interface Product {
   id: string;
+  /** Mã lựa chọn (D22) — unique; luôn có khi đọc từ DB */
+  code?: string;
+  /** Mã dịch vụ gom các lựa chọn (xe theo tuyến, hạng phòng của 1 khách sạn…) */
+  serviceCode?: string;
+  /** Nhãn lựa chọn: "16 chỗ", "Deluxe Double" */
+  optionLabel?: string;
+  nameEn?: string;
+  vehicleSeats?: number;
   category: ProductCategory;
   region?: Region;
   name: string;
@@ -108,6 +116,29 @@ export interface ProductPrice {
   maxPax?: number;
   cost: number;
   note?: string;
+  /** Trống = giá chuẩn (báo giá); có = giá riêng của NCC này (điều tour) — D22 */
+  supplierId?: string;
+  contractId?: string;
+  /** Mặc định VND; USD chỉ dùng cho giá NCC */
+  currency?: "VND" | "USD";
+  /** Mặc định ALL; ADULT tính như ALL khi tra giá */
+  paxType?: PaxType;
+  vatIncluded?: boolean;
+}
+
+export const PAX_TYPES = ["ALL", "ADULT", "CHILD", "INFANT"] as const;
+export type PaxType = (typeof PAX_TYPES)[number];
+export const PAX_TYPE_LABEL: Record<PaxType, string> = { ALL: "Mọi khách", ADULT: "Người lớn", CHILD: "Trẻ em", INFANT: "Em bé" };
+
+/** NCC nào cung cấp dịch vụ chung nào (D22 §3.6) */
+export interface SupplierProduct {
+  id: string;
+  supplierId: string;
+  productId: string;
+  preferred: boolean;
+  supplierRef?: string;
+  active: boolean;
+  note?: string;
 }
 
 /**
@@ -126,10 +157,20 @@ const SEASON_RANK: Record<Season, number> = { NORMAL: 0, PEAK: 1, TET: 2 };
  * Nhiều dòng cùng khớp → lấy dòng cụ thể nhất: mùa (Tết > Cao điểm > Thường), rồi có phân biệt ngày,
  * rồi có giới hạn số khách, cuối cùng là dòng có hiệu lực bắt đầu muộn nhất.
  */
-export function priceFor(prices: ProductPrice[], unit: Unit, date: ISODate, pax?: number): ProductPrice | undefined {
+export function priceFor(
+  prices: ProductPrice[],
+  unit: Unit,
+  date: ISODate,
+  pax?: number,
+  /** Mặc định: giá chuẩn (bỏ giá NCC), giá mọi khách / người lớn */
+  opts: { supplierId?: string; paxType?: PaxType } = {},
+): ProductPrice | undefined {
   const weekend = isWeekend(date, unit);
+  const wantPax = opts.paxType ?? "ALL";
   const ok = prices.filter(
     (p) =>
+      (p.supplierId ?? undefined) === opts.supplierId &&
+      (wantPax === "ALL" || wantPax === "ADULT" ? (p.paxType ?? "ALL") === "ALL" || p.paxType === "ADULT" : p.paxType === wantPax) &&
       p.validFrom <= date &&
       date <= p.validTo &&
       (p.dayType === "ALL" || (p.dayType === "WEEKEND") === weekend) &&
@@ -148,6 +189,7 @@ export function overlappingPrices(prices: ProductPrice[]): [ProductPrice, Produc
       const a = prices[i];
       const b = prices[j];
       if (a.season !== b.season || a.dayType !== b.dayType) continue;
+      if ((a.supplierId ?? "") !== (b.supplierId ?? "") || (a.paxType ?? "ALL") !== (b.paxType ?? "ALL")) continue;
       if (Boolean(a.minPax ?? a.maxPax) !== Boolean(b.minPax ?? b.maxPax)) continue;
       if (a.validFrom <= b.validTo && b.validFrom <= a.validTo && paxOverlap(a, b)) out.push([a, b]);
     }
@@ -169,4 +211,64 @@ export function uncoveredRanges(prices: ProductPrice[], from: ISODate, to: ISODa
   }
   if (start) gaps.push([start, to]);
   return gaps;
+}
+
+/** Giá chuẩn (bỏ các dòng giá riêng của NCC) */
+export const standardPrices = <P extends Pick<ProductPrice, "supplierId">>(prices: P[]): P[] => prices.filter((p) => !p.supplierId);
+
+/**
+ * Giá của một NCC cho dịch vụ (điều tour, D22 §3.7): dịch vụ của chính NCC đó → giá chuẩn của dịch vụ;
+ * dịch vụ chung → dòng giá riêng của NCC. Không có → undefined (giữ giá vốn lúc báo giá).
+ */
+export function supplierPriceFor(
+  prices: ProductPrice[],
+  product: Pick<Product, "supplierId" | "unit">,
+  supplierId: string,
+  date: ISODate,
+  pax?: number,
+): ProductPrice | undefined {
+  if (product.supplierId === supplierId) return priceFor(prices, product.unit, date, pax);
+  return priceFor(prices, product.unit, date, pax, { supplierId });
+}
+
+/** Giá đổi ra VND (giá USD × tỉ giá) — điều tour ghi VND, ghi chú giá gốc */
+export function priceVnd(p: Pick<ProductPrice, "cost" | "currency">, usdRate: number): number {
+  return p.currency === "USD" ? Math.round(p.cost * usdRate) : p.cost;
+}
+
+/**
+ * NCC mặc định cho dịch vụ: NCC sở hữu (khách sạn / du thuyền…) → NCC ưu tiên → NCC duy nhất đang cung cấp.
+ */
+export function defaultSupplierFor(product: Pick<Product, "id" | "supplierId">, links: Pick<SupplierProduct, "productId" | "supplierId" | "preferred" | "active">[]): string | undefined {
+  if (product.supplierId) return product.supplierId;
+  const live = links.filter((l) => l.productId === product.id && l.active);
+  return (live.find((l) => l.preferred) ?? (live.length === 1 ? live[0] : undefined))?.supplierId;
+}
+
+export const PRODUCT_CODE_PREFIX: Record<ProductCategory, string> = {
+  TRANSPORT: "TRN", JOIN_TOUR: "JTR", HOTEL: "HTL", CRUISE: "CRU", GUIDE: "GDE", MEAL: "MEA", TICKET: "TKT", WATER: "WAT",
+  INSURANCE: "INS", EVISA: "EVS", TIPS: "TIP", SURCHARGE: "SUR", FLIGHT: "FLT", OVERSEAS_TOUR: "OVS",
+};
+export const PRODUCT_CODE_RE = /^[A-Z0-9][A-Z0-9_-]{1,59}$/;
+
+const slugUp = (s: string, max: number) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, max).replace(/-+$/, "");
+
+/** Mã dịch vụ gợi ý: {LOẠI}-{TÊN}, vd TRN-HA-NOI-HA-LONG; thêm số nếu trùng với dịch vụ khác */
+export function suggestServiceCode(category: ProductCategory, name: string, taken: string[]): string {
+  const base = `${PRODUCT_CODE_PREFIX[category]}-${slugUp(name.split(" — ")[0], 30) || "SVC"}`;
+  const set = new Set(taken.map((x) => x.toUpperCase()));
+  let c = base;
+  for (let i = 2; set.has(c); i++) c = `${base}-${i}`;
+  return c;
+}
+
+/** Mã lựa chọn gợi ý: {MÃ DỊCH VỤ}-{LỰA CHỌN}, vd TRN-HA-NOI-HA-LONG-16S; thêm số nếu trùng */
+export function suggestProductCode(serviceCode: string, option: string | undefined, seats: number | undefined, taken: string[]): string {
+  const opt = seats ? `${seats}S` : option ? slugUp(option, 16) : "";
+  const base = (opt ? `${serviceCode}-${opt}` : serviceCode).slice(0, 56);
+  const set = new Set(taken.map((x) => x.toUpperCase()));
+  let c = base;
+  for (let i = 2; set.has(c); i++) c = `${base}-${i}`;
+  return c;
 }

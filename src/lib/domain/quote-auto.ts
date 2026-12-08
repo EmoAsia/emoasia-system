@@ -169,6 +169,8 @@ const seatsOf = (label: string) => {
   const m = /^(\d+)\s*chỗ/i.exec(label.trim());
   return m ? Number(m[1]) : null;
 };
+/** Số chỗ của lựa chọn xe: cột vehicle_seats (D22), không có thì đoán từ nhãn "N chỗ" */
+const optionSeats = (o: ProductOption) => o.product.vehicleSeats ?? seatsOf(o.label);
 
 /**
  * Gộp sản phẩm cùng loại + miền + tên dịch vụ: lựa chọn là loại xe (cột vehicle) hoặc phần sau " — " của tên
@@ -176,21 +178,31 @@ const seatsOf = (label: string) => {
  */
 export function groupProducts(products: Product[]): ProductGroup[] {
   const map = new Map<string, ProductGroup>();
+  const baseOf = (p: Product) => {
+    const i = p.name.indexOf(OPTION_SEP);
+    return i > 0 ? p.name.slice(0, i) : p.name;
+  };
+  const nameKey = (p: Product) => `${p.category}|${p.region ?? ""}|${fold(baseOf(p)).replace(/\s+/g, " ").trim()}`;
+  // Sản phẩm chưa có mã dịch vụ nhưng trùng tên với nhóm đã có mã → vào nhóm đó
+  const codeByName = new Map<string, string>();
+  for (const p of products) if (p.active && p.serviceCode?.trim() && !codeByName.has(nameKey(p))) codeByName.set(nameKey(p), p.serviceCode.trim().toUpperCase());
   for (const p of products) {
     if (!p.active) continue;
     const i = p.name.indexOf(OPTION_SEP);
-    const base = i > 0 ? p.name.slice(0, i) : p.name;
+    const base = baseOf(p);
     const suffix = i > 0 ? p.name.slice(i + OPTION_SEP.length) : "";
-    const label = [suffix, p.vehicle ?? ""].filter(Boolean).join(" · ");
-    const key = `${p.category}|${p.region ?? ""}|${fold(base).replace(/\s+/g, " ").trim()}`;
+    // D22: có mã dịch vụ / nhãn lựa chọn thì dùng; dữ liệu cũ đoán từ tên " — " + loại xe
+    const label = p.optionLabel?.trim() ? [p.optionLabel.trim(), p.vehicle && !p.optionLabel.includes(p.vehicle) ? p.vehicle : ""].filter(Boolean).join(" · ") : [suffix, p.vehicle ?? ""].filter(Boolean).join(" · ");
+    const svc = p.serviceCode?.trim().toUpperCase() || codeByName.get(nameKey(p));
+    const key = svc ? `${p.category}|svc:${svc}` : nameKey(p);
     const g = map.get(key) ?? { key, category: p.category, region: p.region, name: base, options: [] };
     g.options.push({ product: p, label });
     map.set(key, g);
   }
   for (const g of map.values()) {
     g.options.sort((a, b) => {
-      const sa = seatsOf(a.label);
-      const sb = seatsOf(b.label);
+      const sa = optionSeats(a);
+      const sb = optionSeats(b);
       if (sa !== null && sb !== null) return sa - sb;
       if (sa !== null) return -1;
       if (sb !== null) return 1;
@@ -207,7 +219,7 @@ export function groupProducts(products: Product[]): ProductGroup[] {
 export function suggestedOption(g: ProductGroup, pax: number, rules?: VehicleRule[]): ProductOption | undefined {
   if (g.category !== "TRANSPORT") return undefined;
   const seats = vehicleFor(pax, rules).seats;
-  const sized = g.options.map((o) => ({ o, s: seatsOf(o.label) })).filter((x): x is { o: ProductOption; s: number } => x.s !== null);
+  const sized = g.options.map((o) => ({ o, s: optionSeats(o) })).filter((x): x is { o: ProductOption; s: number } => x.s !== null);
   if (!sized.length) return undefined;
   const exact = sized.find((x) => x.s === seats);
   if (exact) return exact.o;

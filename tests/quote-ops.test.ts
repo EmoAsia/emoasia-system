@@ -26,6 +26,23 @@ describe("báo giá → booking", () => {
     expect(s[0]).toMatchObject({ category: "HOTEL", date: "2027-03-12", checkOut: "2027-03-13", supplierName: "Du thuyền Ngọc Trai", supplierId: "s1", unitPrice: 3_900_000, quantity: 2, status: "PENDING", quoteLineId: "a" });
     expect(s[1]).toMatchObject({ category: "OTHER", date: "2027-03-10", quantity: 4, quoteLineId: "b" });
   });
+  it("GĐ2: dịch vụ chung → NCC ưu tiên + giá NCC (USD đổi VND); NCC chưa có giá → giữ giá báo", () => {
+    const products = new Map<string, Product>([["x", { id: "x", category: "TRANSPORT", name: "Xe sân bay", unit: "VEHICLE_TRIP", active: true }]]);
+    const suppliers = new Map<string, Supplier>([
+      ["a", { id: "a", code: "A", name: "Xe A", active: true }],
+      ["b", { id: "b", code: "B", name: "Xe B", active: true }],
+    ]);
+    const price = { id: "pa", productId: "x", supplierId: "a", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 40, currency: "USD" } as const;
+    const line = [L({ id: "a1", dayNo: 1, productId: "x", unitCost: 1_200_000 })];
+    const link = (supplierId: string, preferred: boolean) => ({ id: supplierId, supplierId, productId: "x", preferred, active: true });
+    const s = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", true), link("b", false)], prices: [price], usdRate: 25_000, pax: 2 });
+    expect(s[0]).toMatchObject({ supplierId: "a", supplierName: "Xe A", unitPrice: 1_000_000 });
+    expect(s[0].note).toContain("40 USD");
+    const t = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", false), link("b", true)], prices: [price], usdRate: 25_000 });
+    expect(t[0]).toMatchObject({ supplierId: "b", unitPrice: 1_200_000 });
+    const u = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", false), link("b", false)], prices: [price], usdRate: 25_000 });
+    expect(u[0].supplierId).toBeUndefined();
+  });
   it("so vốn báo giá ↔ vốn thực", () => {
     const lines = [L({ id: "a", name: "Xe", unitCost: 1_000_000 }), L({ id: "b", name: "KS", unitCost: 2_000_000 })];
     const svc = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "bk", category: "OTHER", description: "d", status: "BOOKED", unitPrice: 0, quantity: 1, ...p }) as OpsService;
