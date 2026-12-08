@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { db } from "@/lib/data/repo";
+import { supplierExtras } from "@/lib/data/suppliers";
+import { bookingContact, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/ops-docs";
 import { moneyShort } from "@/lib/format";
@@ -21,11 +23,16 @@ export default async function PayablesPage() {
   const today = todayISO();
   // Ops: chỉ khoản của booking mình phụ trách; kế toán / quản lý thấy hết
   const visible = d.bookings.filter((b) => canSeeBooking(user, b));
-  const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible);
+  const ex = await supplierExtras();
+  const supById = new Map(d.suppliers.map((x) => [x.id, x]));
+  const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible, (id) => supById.get(id));
   const groups: PayGroup[] = raw.map((g) => {
     const sup = g.supplierId ? d.suppliers.find((x) => x.id === g.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
+    const contact = sup ? bookingContact(ex.contactsOf.get(sup.id) ?? []) : undefined;
+    const bank = sup ? payBank(ex.banksOf.get(sup.id) ?? []) : undefined;
+    const bankText = bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` (${bank.accountName})` : ""}${bank.verifiedAt ? "" : " — chưa xác minh"}` : sup?.bankInfo;
     return {
-      key: g.key, name: g.name, phone: sup?.phone, bank: sup?.bankInfo, terms: sup?.paymentTerms, total: g.total,
+      key: g.key, name: g.name, phone: contact?.phone ?? sup?.phone, bank: bankText, terms: sup ? paymentTermsLabel(sup) : undefined, total: g.total,
       items: g.items.map((i) => ({
         canPay: canManageFinance(user) || canOperateBooking(user, i.booking),
         serviceId: i.service.id, bookingId: i.booking.id, code: i.booking.code, customer: i.booking.customerName, description: i.service.description,
@@ -40,7 +47,7 @@ export default async function PayablesPage() {
   const noInvoice = d.services.filter((s) => { const b = visible.find((x) => x.id === s.bookingId); return !!b && s.status === "BOOKED" && !s.invoiceReceivedAt && b.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today; }).length;
   return (
     <>
-      <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</>} title="Trả nhà cung cấp" />
+      <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì tính theo điều khoản thanh toán của NCC (trả sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</>} title="Trả nhà cung cấp" />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={`${raw.length} nhà cung cấp · ${all.length} khoản`} />

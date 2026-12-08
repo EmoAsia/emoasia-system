@@ -3,7 +3,7 @@
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { IMPORT_COST_DESCRIPTION } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, isImportCostLine, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
@@ -276,7 +276,17 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const cat = await db();
   if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
-  if (parsed.data.supplierId && !cat.suppliers.some((x) => x.id === parsed.data.supplierId)) parsed.data.supplierId = null;
+  // NCC (D22): chọn từ danh sách → tên lưu theo hồ sơ; cần NCC khi gửi yêu cầu / giữ chỗ / xác nhận
+  const oldSv = serviceId ? cat.services.find((x) => x.id === serviceId) : undefined;
+  const sup = parsed.data.supplierId ? cat.suppliers.find((x) => x.id === parsed.data.supplierId) : undefined;
+  if (parsed.data.supplierId && !sup) parsed.data.supplierId = null;
+  if (sup) {
+    if (!selectableSupplier(sup) && sup.id !== oldSv?.supplierId) return { fieldErrors: { supplierName: `${sup.name} đang ${supplierStatus(sup) === "BLOCKED" ? "bị chặn" : "ngưng dùng"} — chọn NCC khác` } };
+    parsed.data.supplierName = sup.name;
+  }
+  if (!parsed.data.supplierId && needsSupplier({ ...parsed.data, description: parsed.data.description })) {
+    return { fieldErrors: { supplierName: "Chọn NCC trong danh sách (hoặc Tạo NCC nhanh) trước khi chuyển sang tình trạng này" } };
+  }
   const query = await q();
   if (serviceId) {
     const exists = (await db()).services.some((x) => x.id === serviceId && x.bookingId === bookingId);
@@ -345,7 +355,9 @@ export async function deleteService(bookingId: string, serviceId: string) {
 export async function paySupplier(bookingId: string, serviceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
   if (!b || !(canOperateBooking(user, b) || canManageFinance(user))) return { error: "Bạn không có quyền" };
-  if (!(await db()).services.some((s) => s.id === serviceId && s.bookingId === bookingId)) return { error: "Không tìm thấy dịch vụ" };
+  const sv = (await db()).services.find((s) => s.id === serviceId && s.bookingId === bookingId);
+  if (!sv) return { error: "Không tìm thấy dịch vụ" };
+  if (!sv.supplierId && sv.category !== "CANCELLATION" && !isImportCostLine(sv)) return { error: "Gắn dịch vụ vào một NCC trong danh sách trước khi trả (sửa dịch vụ → chọn NCC)" };
   const parsed = z
     .object({ date, amount: z.coerce.number().positive("Nhập số tiền"), note: opt, method: opt, accountId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined) })
     .safeParse(Object.fromEntries(form));

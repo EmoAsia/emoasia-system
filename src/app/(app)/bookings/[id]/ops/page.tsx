@@ -6,7 +6,8 @@ import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { Receipt } from "lucide-react";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, isImportCostLine, knownSupplierNames } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
+import { citiesData } from "@/lib/data/cities";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -21,7 +22,7 @@ import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
+import { canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
@@ -52,6 +53,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
   const d = await db();
+  const cityName = new Map((await citiesData()).map((c) => [c.id, c.nameEn]));
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
@@ -59,14 +61,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const catalog = {
     products: d.products,
     prices: d.productPrices,
-    suppliers: d.suppliers.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name })),
+    // NCC chọn được + NCC đang gắn ở booking này (kể cả đã ngưng, để còn hiện)
+    suppliers: d.suppliers
+      .filter((x) => selectableSupplier(x) || d.services.some((v) => v.bookingId === b.id && v.supplierId === x.id))
+      .map((x) => ({ id: x.id, name: x.name, code: x.code, types: supplierTypes(x), status: supplierStatus(x), city: x.cityId ? cityName.get(x.cityId) : undefined })),
+    canCreateSupplier: canEditSuppliers(user),
     pax: b.adults + b.children,
     defaultDate: b.startDate,
   };
   const { finance: f } = await bookingView(b, today);
   const services = d.services.filter((s) => s.bookingId === b.id);
   // NCC nhập tự do: gợi ý tên đã dùng (toàn bộ phiếu điều tour) + danh mục
-  const knownSuppliers = knownSupplierNames([...d.suppliers.filter((x) => x.active).map((x) => x.name), ...d.services.map((s) => s.supplierName)]);
   const importCost = services.find(isImportCostLine);
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   // Chương trình đã chốt theo ngày (báo giá giá tay không sinh dòng dịch vụ → điều hành xem khách sạn / lịch ở đây)
@@ -349,7 +354,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <Card key={cat}>
               <CardHeader>
                 <CardTitle>{SERVICE_CATEGORY_LABEL[cat]}{cat === "FLIGHT" && <InfoTip>Nhập giá vốn vé — được tính vào chi phí booking</InfoTip>}</CardTitle>
-                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} knownSuppliers={knownSuppliers} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></CardAction>}
+                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></CardAction>}
               </CardHeader>
               <CardContent className="px-0">
                 {rows.length === 0 ? (
@@ -398,7 +403,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
                               {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} />}
-                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} knownSuppliers={knownSuppliers} />}
+                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
                           </TableRow>

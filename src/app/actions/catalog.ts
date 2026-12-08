@@ -10,7 +10,7 @@ import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
 import { suggestProductCities } from "@/lib/domain/city";
 import { DAY_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "@/lib/domain/catalog";
-import { canEditSuppliers, canManageCatalog, canManageContentBlocks } from "@/lib/rbac";
+import { canManageCatalog, canManageContentBlocks } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const opt = z.string().trim().max(2000).transform((v) => v || null);
@@ -18,32 +18,7 @@ const optInt = z.union([z.literal("").transform(() => null), z.coerce.number().i
 const errors = (e: z.ZodError) => ({ fieldErrors: Object.fromEntries(e.issues.map((i) => [String(i.path[0]), i.message])) });
 const touch = () => revalidatePath("/", "layout");
 
-const SupplierSchema = z.object({
-  name: z.string().trim().min(1, "Nhập tên").max(200),
-  category: opt, region: opt, contactName: opt, phone: opt, email: opt, paymentTerms: opt, bankInfo: opt, note: opt,
-  active: z.enum(["on"]).optional(),
-});
-
-export async function saveSupplier(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
-  const user = await requireUser();
-  if (!canEditSuppliers(user)) return { error: "Bạn không có quyền" };
-  const p = SupplierSchema.safeParse(Object.fromEntries(form));
-  if (!p.success) return errors(p.error);
-  const d = await db();
-  if (d.suppliers.some((s) => s.id !== id && s.name.toLowerCase() === p.data.name.toLowerCase())) return { fieldErrors: { name: "Đã có nhà cung cấp tên này" } };
-  const v = { ...p.data, active: p.data.active === "on" };
-  const q = (await sql()).query;
-  if (id) {
-    if (!d.suppliers.some((s) => s.id === id)) return { error: "Không tìm thấy" };
-    await updateRow(q, "supplier", id, v);
-    await audit(user.id, "supplier", id, "update", { name: v.name });
-  } else {
-    const nid = await insertRow(q, "supplier", v);
-    await audit(user.id, "supplier", nid, "create", { name: v.name });
-  }
-  touch();
-  return { ok: true };
-}
+// NCC: xem src/app/actions/suppliers.ts (D22)
 
 const ProductSchema = z.object({
   category: z.enum(PRODUCT_CATEGORIES, { message: "Chọn nhóm" }),

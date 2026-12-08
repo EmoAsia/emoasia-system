@@ -1,4 +1,6 @@
 import { diffDays } from "./dates";
+import type { Supplier } from "./catalog";
+import { supplierDueDate } from "./suppliers";
 import { serviceAmount } from "./finance";
 import type { Booking, ISODate, OpsService, SupplierPayment, Traveller } from "./types";
 
@@ -54,7 +56,13 @@ export interface Outstanding {
 }
 
 /** Các khoản còn phải trả, gom theo nhà cung cấp (bỏ dịch vụ / booking huỷ) */
-export function outstandingBySupplier(services: OpsService[], payments: SupplierPayment[], bookings: Booking[]): { key: string; name: string; supplierId?: string; items: Outstanding[]; total: number }[] {
+export function outstandingBySupplier(
+  services: OpsService[],
+  payments: SupplierPayment[],
+  bookings: Booking[],
+  /** Điều khoản thanh toán của NCC (D22) → hạn trả; không có thì hạn = hạn cọc / ngày dịch vụ */
+  termsOf?: (supplierId: string) => Pick<Supplier, "paymentMethod" | "paymentDays"> | undefined,
+): { key: string; name: string; supplierId?: string; items: Outstanding[]; total: number }[] {
   const paid = new Map<string, number>();
   for (const p of payments) paid.set(p.opsServiceId, (paid.get(p.opsServiceId) ?? 0) + p.amount);
   const byId = new Map(bookings.map((b) => [b.id, b]));
@@ -69,7 +77,7 @@ export function outstandingBySupplier(services: OpsService[], payments: Supplier
     const name = s.supplierName?.trim() || "Chưa có nhà cung cấp";
     const key = s.supplierId ?? `name:${name.toLowerCase()}`;
     const g = groups.get(key) ?? { key, name, supplierId: s.supplierId, items: [], total: 0 };
-    g.items.push({ service: s, booking: b, amount, paid: p, due, dueDate: s.depositDue ?? s.date });
+    g.items.push({ service: s, booking: b, amount, paid: p, due, dueDate: supplierDueDate(s.supplierId ? termsOf?.(s.supplierId) : undefined, s.date, s.depositDue) });
     g.total += due;
     groups.set(key, g);
   }

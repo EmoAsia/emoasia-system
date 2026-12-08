@@ -2,27 +2,26 @@ import { Upload } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
-import { ToneBadge } from "@/components/status-badge";
 import { db } from "@/lib/data/repo";
-import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, overlappingPrices, priceFor, uncoveredRanges, type ProductCategory, type ProductPrice, type Region } from "@/lib/domain/catalog";
+import { REGION_LABEL, overlappingPrices, priceFor, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { canEditSuppliers, canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { canManageCatalog, canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, SupplierDialog, type ProductRow } from "./catalog-client";
+import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, type ProductRow } from "./catalog-client";
 import { citiesData } from "@/lib/data/cities";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Danh mục & giá" };
 export const dynamic = "force-dynamic";
 
-const TABS = ["products", "cities", "suppliers"] as const;
+const TABS = ["products", "cities"] as const;
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
@@ -32,8 +31,10 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
   const today = todayISO();
   const manage = canManageCatalog(user);
-  const tab = pickTab((await searchParams).tab, TABS);
-  const editSup = canEditSuppliers(user);
+  const rawTab = (await searchParams).tab;
+  // Nhà cung cấp đã tách thành trang riêng (D22)
+  if (rawTab === "suppliers") redirect("/suppliers");
+  const tab = pickTab(rawTab, TABS);
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
   const byProduct = new Map<string, ProductPrice[]>();
   for (const p of d.productPrices) byProduct.set(p.productId, [...(byProduct.get(p.productId) ?? []), p]);
@@ -56,8 +57,6 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   });
   // Sản phẩm chưa gắn thành phố (trừ dịch vụ chung không có vùng)
   const untagged = d.products.filter((p) => p.active && p.region && !p.cityIds?.length).length;
-  const usedBy = new Map<string, number>();
-  for (const p of d.products) if (p.supplierId) usedBy.set(p.supplierId, (usedBy.get(p.supplierId) ?? 0) + 1);
   const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
   const lastYear = years.at(-1) ?? Number(today.slice(0, 4));
 
@@ -72,44 +71,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
-            <TabsTrigger value="suppliers">Nhà cung cấp ({d.suppliers.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="products">
             <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
-          </TabsContent>
-          <TabsContent value="suppliers" className="space-y-3">
-            {editSup && <div className="flex justify-end"><SupplierDialog /></div>}
-            <Card className="py-0">
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Nhà cung cấp</TableHead>
-                      <TableHead>Nhóm · Vùng</TableHead>
-                      <TableHead>Liên hệ</TableHead>
-                      <TableHead>Thanh toán</TableHead>
-                      <TableHead className="text-right">Sản phẩm</TableHead>
-                      <TableHead className="w-10 pr-4" />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {d.suppliers.map((s) => (
-                      <TableRow key={s.id} className={s.active ? "" : "opacity-60"}>
-                        <TableCell className="pl-4 font-medium">{s.name} {!s.active && <ToneBadge t="gray" className="ml-1">Ngưng</ToneBadge>}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {[s.category && PRODUCT_CATEGORY_LABEL[s.category as ProductCategory], s.region && REGION_LABEL[s.region as Region]].filter(Boolean).join(" · ") || "—"}
-                        </TableCell>
-                        <TableCell className="text-sm">{[s.contactName, s.phone, s.email].filter(Boolean).join(" · ") || "—"}</TableCell>
-                        <TableCell className="max-w-64 truncate text-sm text-muted-foreground" title={s.paymentTerms}>{s.paymentTerms ?? "—"}</TableCell>
-                        <TableCell className="text-right">{usedBy.get(s.id) ?? 0}</TableCell>
-                        <TableCell className="pr-4">{editSup && <SupplierDialog s={s} />}</TableCell>
-                      </TableRow>
-                    ))}
-                    {d.suppliers.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Chưa có nhà cung cấp</TableCell></TableRow>}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
           </TabsContent>
           <TabsContent value="cities" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

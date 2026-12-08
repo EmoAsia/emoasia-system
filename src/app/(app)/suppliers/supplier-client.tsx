@@ -1,0 +1,400 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { BadgeCheck, Link2, Mail, MessageCircle, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { ActionDialog } from "@/components/action-dialog";
+import { DataTable } from "@/components/data-table";
+import { Field, NativeSelect } from "@/components/form-field";
+import { ToneBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  deleteBank, deleteContact, deleteContract, linkFreeTextSupplier, saveBank, saveContact, saveContract, saveSupplier, setSupplierStatus, verifyBank,
+} from "@/app/actions/suppliers";
+import type { Supplier } from "@/lib/domain/catalog";
+import {
+  CONTACT_ROLES, CONTACT_ROLE_LABEL, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPES, SUPPLIER_TYPE_LABEL,
+  type SupplierContact, type SupplierContract, type SupplierStatus, type SupplierType,
+} from "@/lib/domain/suppliers";
+import { money } from "@/lib/format";
+
+export type CityOpt = { id: string; label: string };
+type Tone = "gray" | "blue" | "green" | "amber" | "red" | "violet";
+export const STATUS_TONE: Record<SupplierStatus, Tone> = { DRAFT: "amber", ACTIVE: "green", INACTIVE: "gray", BLOCKED: "red" };
+
+export function StatusBadge({ s }: { s: SupplierStatus }) {
+  return <ToneBadge t={STATUS_TONE[s]}>{SUPPLIER_STATUS_LABEL[s]}</ToneBadge>;
+}
+
+// ---------------- Danh sách ----------------
+
+export interface SupplierRow {
+  id: string;
+  code: string;
+  name: string;
+  types: SupplierType[];
+  type: string;
+  city: string;
+  status: SupplierStatus;
+  contact: string;
+  contactSub: string;
+  products: number;
+  contract: string;
+  contractTone?: Tone;
+  terms: string;
+  due: number;
+  overdue: number;
+  missing: string;
+  unverified: boolean;
+}
+
+export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: string[] }) {
+  const columns: ColumnDef<SupplierRow, unknown>[] = [
+    {
+      accessorKey: "name",
+      header: "Nhà cung cấp",
+      meta: { label: "Nhà cung cấp" },
+      enableHiding: false,
+      cell: ({ row: { original: r } }) => (
+        <div className="min-w-56">
+          <Link href={`/suppliers/${r.id}`} className="font-medium hover:underline">{r.name}</Link>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+            <span className="font-mono">{r.code}</span>
+            {r.types.map((t) => <span key={t} className="rounded bg-muted px-1.5 py-px">{SUPPLIER_TYPE_LABEL[t]}</span>)}
+            {r.status !== "ACTIVE" && <StatusBadge s={r.status} />}
+          </div>
+          {r.missing && <div className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Thiếu {r.missing}</div>}
+        </div>
+      ),
+    },
+    { accessorKey: "city", header: "Thành phố", meta: { label: "Thành phố" }, cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
+    {
+      accessorKey: "contact",
+      header: "Liên hệ đặt dịch vụ",
+      meta: { label: "Liên hệ" },
+      cell: ({ row: { original: r } }) => (r.contact ? <div className="min-w-36">{r.contact}<div className="text-xs text-muted-foreground">{r.contactSub}</div></div> : <span className="text-muted-foreground">—</span>),
+    },
+    { accessorKey: "products", header: "Dịch vụ", meta: { label: "Số dịch vụ", align: "right" } },
+    {
+      accessorKey: "contract",
+      header: "Hợp đồng",
+      meta: { label: "Hợp đồng" },
+      cell: ({ row: { original: r } }) => (r.contract ? (r.contractTone ? <ToneBadge t={r.contractTone}>{r.contract}</ToneBadge> : <span className="whitespace-nowrap">{r.contract}</span>) : <span className="text-muted-foreground">—</span>),
+    },
+    { accessorKey: "terms", header: "Thanh toán", meta: { label: "Thanh toán" }, cell: ({ getValue }) => <span className="text-sm text-muted-foreground">{(getValue() as string) || "—"}</span> },
+    {
+      accessorKey: "due",
+      header: "Còn phải trả",
+      meta: { label: "Còn phải trả", align: "right" },
+      cell: ({ row: { original: r } }) =>
+        r.due > 0 ? (
+          <div className="tabular-nums">
+            <span className={r.overdue > 0 ? "font-semibold text-rose-600" : ""}>{money(r.due)}</span>
+            {r.overdue > 0 && <div className="text-xs text-rose-600">quá hạn {money(r.overdue)}</div>}
+            {r.unverified && <div className="text-xs text-amber-700 dark:text-amber-300">TK chưa xác minh</div>}
+          </div>
+        ) : <span className="text-muted-foreground">0</span>,
+    },
+    { accessorKey: "type", header: "Loại", meta: { label: "Loại" }, cell: () => null, filterFn: (row, _id, v) => v === undefined || v === "__all" || row.original.types.includes(v as SupplierType) },
+    { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: () => null },
+  ];
+  return (
+    <DataTable
+      storageKey="suppliers"
+      columns={columns}
+      data={rows}
+      rowHref={(r) => `/suppliers/${r.id}`}
+      searchText={(r) => `${r.name} ${r.code} ${r.contact} ${r.contactSub} ${r.city} ${r.types.map((t) => SUPPLIER_TYPE_LABEL[t]).join(" ")}`}
+      searchPlaceholder="Tìm tên, mã, SĐT…"
+      initialHidden={{ type: false, status: false }}
+      initialSorting={[{ id: "name", desc: false }]}
+      facets={[
+        { columnId: "type", label: "Loại", options: SUPPLIER_TYPES.map((t) => ({ value: t, label: SUPPLIER_TYPE_LABEL[t] })) },
+        { columnId: "city", label: "Thành phố", options: cities.map((c) => ({ value: c, label: c })) },
+        { columnId: "status", label: "Trạng thái", options: SUPPLIER_STATUSES.map((s) => ({ value: s, label: SUPPLIER_STATUS_LABEL[s] })) },
+      ]}
+    />
+  );
+}
+
+// ---------------- Form NCC ----------------
+
+export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?: Supplier; cities: CityOpt[]; canStatus: boolean; canCode: boolean; trigger?: React.ReactNode }) {
+  const types = new Set(s?.types?.length ? s.types : []);
+  return (
+    <ActionDialog
+      trigger={trigger ?? (s ? <Button variant="outline" size="sm"><Pencil /> Sửa thông tin</Button> : <Button size="sm"><Plus /> Thêm NCC</Button>)}
+      title={s ? `Sửa: ${s.name}` : "Thêm nhà cung cấp"}
+      info={!s && !canStatus ? "NCC bạn tạo ở trạng thái Nháp — Ops Manager / Quản lý duyệt sau." : undefined}
+      action={saveSupplier.bind(null, s?.id)}
+      className="sm:max-w-2xl"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên giao dịch *" htmlFor="name" error={e.name} className="sm:col-span-2">
+            <Input id="name" name="name" defaultValue={s?.name} />
+          </Field>
+          <fieldset className="space-y-1.5 sm:col-span-2">
+            <legend className="text-sm font-medium">Loại *</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              {SUPPLIER_TYPES.map((t) => (
+                <label key={t} className="flex items-center gap-2 text-sm">
+                  <Checkbox name="types" value={t} defaultChecked={types.has(t)} /> {SUPPLIER_TYPE_LABEL[t]}
+                </label>
+              ))}
+            </div>
+            {e.types && <p className="text-xs text-destructive">{e.types}</p>}
+          </fieldset>
+          <Field label="Mã" htmlFor="code" error={e.code} info="Mã ổn định dùng cho import / xuất Excel. Để trống: tự gợi ý từ loại, thành phố và tên.">
+            <Input id="code" name="code" defaultValue={s?.code} disabled={!!s && !canCode} className="font-mono uppercase" placeholder="TRN-HANOI-TEN" />
+          </Field>
+          <Field label="Thành phố" htmlFor="cityId">
+            <NativeSelect id="cityId" name="cityId" defaultValue={s?.cityId ?? ""}>
+              <option value="">—</option>
+              {cities.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </NativeSelect>
+          </Field>
+          {canStatus && (
+            <Field label="Trạng thái" htmlFor="status">
+              <NativeSelect id="status" name="status" defaultValue={s?.status ?? "ACTIVE"}>
+                {SUPPLIER_STATUSES.map((x) => <option key={x} value={x}>{SUPPLIER_STATUS_LABEL[x]}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          <Field label="Đánh giá (1–5)" htmlFor="rating" error={e.rating}>
+            <Input id="rating" name="rating" type="number" min={1} max={5} defaultValue={s?.rating} />
+          </Field>
+          <Field label="Tên pháp lý" htmlFor="legalName"><Input id="legalName" name="legalName" defaultValue={s?.legalName} /></Field>
+          <Field label="Mã số thuế" htmlFor="taxCode"><Input id="taxCode" name="taxCode" defaultValue={s?.taxCode} /></Field>
+          <Field label="Địa chỉ" htmlFor="address" className="sm:col-span-2"><Input id="address" name="address" defaultValue={s?.address} /></Field>
+          <Field label="Website" htmlFor="website"><Input id="website" name="website" defaultValue={s?.website} /></Field>
+          <Field label="Tiền tệ" htmlFor="currency">
+            <NativeSelect id="currency" name="currency" defaultValue={s?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect>
+          </Field>
+          <Field label="Thanh toán" htmlFor="paymentMethod" info="Dùng để tính hạn trả NCC ở Trả nhà cung cấp và công nợ.">
+            <NativeSelect id="paymentMethod" name="paymentMethod" defaultValue={s?.paymentMethod ?? ""}>
+              <option value="">—</option>
+              {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABEL[m]}</option>)}
+            </NativeSelect>
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Số ngày" htmlFor="paymentDays" error={e.paymentDays} info="Trả sau dịch vụ: sau ngày dùng. Cuối tháng: sau ngày cuối tháng.">
+              <Input id="paymentDays" name="paymentDays" type="number" min={0} defaultValue={s?.paymentDays} />
+            </Field>
+            <Field label="Cọc %" htmlFor="depositPct" error={e.depositPct}>
+              <Input id="depositPct" name="depositPct" type="number" min={0} max={100} step="any" defaultValue={s?.depositPct} />
+            </Field>
+          </div>
+          <Field label="Ghi chú thanh toán" htmlFor="paymentTerms" className="sm:col-span-2"><Input id="paymentTerms" name="paymentTerms" defaultValue={s?.paymentTerms} /></Field>
+          <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={s?.note} /></Field>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function StatusMenu({ id, status }: { id: string; status: SupplierStatus }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const set = (st: SupplierStatus) =>
+    start(async () => {
+      const r = await setSupplierStatus(id, st);
+      if (r.error) toast.error(r.error);
+      else { toast.success(`Đã chuyển: ${SUPPLIER_STATUS_LABEL[st]}`); router.refresh(); }
+    });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={pending}>Trạng thái: {SUPPLIER_STATUS_LABEL[status]}</Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {SUPPLIER_STATUSES.filter((s) => s !== status).map((s) => <DropdownMenuItem key={s} onSelect={() => set(s)}>{s === "ACTIVE" && status === "DRAFT" ? "Duyệt — Đang dùng" : SUPPLIER_STATUS_LABEL[s]}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// ---------------- Người liên hệ ----------------
+
+export function ContactDialog({ supplierId, c }: { supplierId: string; c?: SupplierContact }) {
+  return (
+    <ActionDialog
+      trigger={c ? <Button variant="ghost" size="icon" aria-label={`Sửa ${c.name}`}><Pencil /></Button> : <Button variant="outline" size="sm"><Plus /> Thêm</Button>}
+      title={c ? `Sửa: ${c.name}` : "Thêm người liên hệ"}
+      action={saveContact.bind(null, supplierId, c?.id ?? null)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên *" htmlFor="c-name" error={e.name}><Input id="c-name" name="name" defaultValue={c?.name} /></Field>
+          <Field label="Vai trò" htmlFor="c-role">
+            <NativeSelect id="c-role" name="role" defaultValue={c?.role ?? "RESERVATION"}>
+              {CONTACT_ROLES.map((r) => <option key={r} value={r}>{CONTACT_ROLE_LABEL[r]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Điện thoại" htmlFor="c-phone"><Input id="c-phone" name="phone" defaultValue={c?.phone} /></Field>
+          <Field label="WhatsApp" htmlFor="c-wa"><Input id="c-wa" name="whatsapp" defaultValue={c?.whatsapp} /></Field>
+          <Field label="Email" htmlFor="c-email" error={e.email} className="sm:col-span-2"><Input id="c-email" name="email" type="email" defaultValue={c?.email} /></Field>
+          <Field label="Ghi chú" htmlFor="c-note" className="sm:col-span-2"><Input id="c-note" name="note" defaultValue={c?.note} /></Field>
+          <div className="flex items-center gap-2 sm:col-span-2"><Checkbox id="c-primary" name="isPrimary" defaultChecked={c?.isPrimary} /><Label htmlFor="c-primary">Liên hệ chính</Label></div>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function ContactRow({ supplierId, c, canEdit }: { supplierId: string; c: SupplierContact; canEdit: boolean }) {
+  const router = useRouter();
+  const wa = (c.whatsapp ?? "").replace(/\D/g, "");
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
+      <div className="min-w-0 flex-1 basis-48">
+        <div className="flex flex-wrap items-center gap-1.5 font-medium">{c.name}<ToneBadge t={c.isPrimary ? "blue" : "gray"}>{CONTACT_ROLE_LABEL[c.role]}{c.isPrimary ? " · chính" : ""}</ToneBadge></div>
+        <div className="text-xs text-muted-foreground">{[c.phone, c.email, c.note].filter(Boolean).join(" · ") || "—"}</div>
+      </div>
+      {c.phone && <Button asChild variant="outline" size="sm"><a href={`tel:${c.phone.replace(/\s+/g, "")}`}><Phone /> Gọi</a></Button>}
+      {wa && <Button asChild variant="outline" size="sm"><a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer"><MessageCircle /> WhatsApp</a></Button>}
+      {c.email && <Button asChild variant="outline" size="sm"><a href={`mailto:${c.email}`}><Mail /> Email</a></Button>}
+      {canEdit && <ContactDialog supplierId={supplierId} c={c} />}
+      {canEdit && (
+        <Button variant="ghost" size="icon" aria-label={`Xoá ${c.name}`} onClick={async () => { if (confirm(`Xoá liên hệ ${c.name}?`)) { await deleteContact(supplierId, c.id); router.refresh(); } }}>
+          <Trash2 />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ---------------- Ngân hàng ----------------
+
+export interface BankView {
+  id: string;
+  bankName: string;
+  accountNo: string;
+  accountName?: string;
+  branch?: string;
+  currency: "VND" | "USD";
+  isDefault: boolean;
+  note?: string;
+  verified?: string;
+}
+
+export function BankDialog({ supplierId, b }: { supplierId: string; b?: BankView }) {
+  return (
+    <ActionDialog
+      trigger={b ? <Button variant="ghost" size="icon" aria-label={`Sửa tài khoản ${b.bankName}`}><Pencil /></Button> : <Button variant="outline" size="sm"><Plus /> Thêm</Button>}
+      title={b ? "Sửa tài khoản ngân hàng" : "Thêm tài khoản ngân hàng"}
+      description={b?.verified ? "Đổi số tài khoản, ngân hàng hoặc chủ tài khoản sẽ bỏ xác minh." : undefined}
+      action={saveBank.bind(null, supplierId, b?.id ?? null)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Ngân hàng *" htmlFor="b-bank" error={e.bankName}><Input id="b-bank" name="bankName" defaultValue={b?.bankName} /></Field>
+          <Field label="Chi nhánh" htmlFor="b-branch"><Input id="b-branch" name="branch" defaultValue={b?.branch} /></Field>
+          <Field label="Số tài khoản *" htmlFor="b-no" error={e.accountNo}><Input id="b-no" name="accountNo" defaultValue={b?.accountNo} autoComplete="off" /></Field>
+          <Field label="Chủ tài khoản" htmlFor="b-name"><Input id="b-name" name="accountName" defaultValue={b?.accountName} /></Field>
+          <Field label="Tiền tệ" htmlFor="b-cur"><NativeSelect id="b-cur" name="currency" defaultValue={b?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect></Field>
+          <Field label="Ghi chú" htmlFor="b-note"><Input id="b-note" name="note" defaultValue={b?.note} /></Field>
+          <div className="flex items-center gap-2 sm:col-span-2"><Checkbox id="b-def" name="isDefault" defaultChecked={b?.isDefault} /><Label htmlFor="b-def">Tài khoản mặc định</Label></div>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function BankActions({ supplierId, b }: { supplierId: string; b: BankView }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  return (
+    <>
+      {!b.verified && (
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await verifyBank(supplierId, b.id); if (r.error) toast.error(r.error); else { toast.success("Đã xác minh"); router.refresh(); } })}>
+          <BadgeCheck /> Xác minh
+        </Button>
+      )}
+      <BankDialog supplierId={supplierId} b={b} />
+      <Button variant="ghost" size="icon" aria-label="Xoá tài khoản" onClick={async () => { if (confirm("Xoá tài khoản ngân hàng này?")) { await deleteBank(supplierId, b.id); router.refresh(); } }}><Trash2 /></Button>
+    </>
+  );
+}
+
+// ---------------- Hợp đồng ----------------
+
+export function ContractDialog({ supplierId, c }: { supplierId: string; c?: SupplierContract }) {
+  return (
+    <ActionDialog
+      trigger={c ? <Button variant="ghost" size="icon" aria-label={`Sửa hợp đồng ${c.code}`}><Pencil /></Button> : <Button variant="outline" size="sm"><Plus /> Thêm</Button>}
+      title={c ? `Sửa hợp đồng ${c.code}` : "Thêm hợp đồng"}
+      action={saveContract.bind(null, supplierId, c?.id ?? null)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Mã" htmlFor="k-code" error={e.code} info="Để trống: mã NCC + năm bắt đầu."><Input id="k-code" name="code" defaultValue={c?.code} className="font-mono uppercase" /></Field>
+          <Field label="Tên" htmlFor="k-title"><Input id="k-title" name="title" defaultValue={c?.title} placeholder="Giá phòng 2027" /></Field>
+          <Field label="Hiệu lực từ *" htmlFor="k-from" error={e.validFrom}><Input id="k-from" name="validFrom" type="date" defaultValue={c?.validFrom} /></Field>
+          <Field label="Đến *" htmlFor="k-to" error={e.validTo}><Input id="k-to" name="validTo" type="date" defaultValue={c?.validTo} /></Field>
+          <Field label="Tiền tệ" htmlFor="k-cur"><NativeSelect id="k-cur" name="currency" defaultValue={c?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect></Field>
+          <Field label="Link file (Drive)" htmlFor="k-url" error={e.fileUrl}><Input id="k-url" name="fileUrl" type="url" defaultValue={c?.fileUrl} /></Field>
+          <Field label="Chính sách huỷ" htmlFor="k-cancel" className="sm:col-span-2"><Textarea id="k-cancel" name="cancellationPolicy" rows={2} defaultValue={c?.cancellationPolicy} /></Field>
+          <Field label="Chính sách trẻ em" htmlFor="k-child" className="sm:col-span-2"><Textarea id="k-child" name="childPolicy" rows={2} defaultValue={c?.childPolicy} /></Field>
+          <Field label="Ghi chú" htmlFor="k-note" className="sm:col-span-2"><Input id="k-note" name="note" defaultValue={c?.note} /></Field>
+          {c && <div className="flex items-center gap-2 sm:col-span-2"><Checkbox id="k-active" name="active" defaultChecked={c.active} /><Label htmlFor="k-active">Còn áp dụng</Label></div>}
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function DeleteContractButton({ supplierId, c }: { supplierId: string; c: SupplierContract }) {
+  const router = useRouter();
+  return (
+    <Button variant="ghost" size="icon" aria-label={`Xoá hợp đồng ${c.code}`} onClick={async () => { if (confirm(`Xoá hợp đồng ${c.code}?`)) { await deleteContract(supplierId, c.id); router.refresh(); } }}>
+      <Trash2 />
+    </Button>
+  );
+}
+
+// ---------------- Gộp tên NCC gõ tay ----------------
+
+export interface FreeTextRow { name: string; services: number; bookings: number; amount: number; suggestId?: string; suggestName?: string }
+
+export function FreeTextLinker({ rows, suppliers }: { rows: FreeTextRow[]; suppliers: { id: string; label: string }[] }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [pick, setPick] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.name, r.suggestId ?? ""])));
+  const run = (r: FreeTextRow) =>
+    start(async () => {
+      const id = pick[r.name] || null;
+      const res = await linkFreeTextSupplier(r.name, id === "__new" ? null : id);
+      if (res.error) toast.error(res.error);
+      else { toast.success(`Đã gắn ${res.count} dịch vụ`); router.refresh(); }
+    });
+  return (
+    <div className="divide-y">
+      {rows.map((r) => (
+        <div key={r.name} className="flex flex-wrap items-center gap-2 py-2">
+          <div className="min-w-0 flex-1 basis-52">
+            <div className="font-medium">“{r.name}”</div>
+            <div className="text-xs text-muted-foreground">{r.services} dịch vụ · {r.bookings} booking · {money(r.amount)}</div>
+          </div>
+          <label className="sr-only" htmlFor={`ft-${r.name}`}>Gắn “{r.name}” vào</label>
+          <NativeSelect id={`ft-${r.name}`} className="w-64" value={pick[r.name] ?? ""} onChange={(e) => setPick({ ...pick, [r.name]: e.target.value })}>
+            <option value="">— Chọn NCC —</option>
+            <option value="__new">+ Tạo NCC nháp tên này</option>
+            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </NativeSelect>
+          <Button size="sm" variant="outline" disabled={pending || !pick[r.name]} onClick={() => run(r)}><Link2 /> Gắn</Button>
+        </div>
+      ))}
+    </div>
+  );
+}

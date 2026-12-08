@@ -4,14 +4,14 @@ import type { DayType, Product, ProductCategory, ProductPrice, Region, Season, S
 type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number }?];
 
 const SUPPLIERS: Omit<Supplier, "id">[] = [
-  { name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
-  { name: "Vận tải Sông Hàn", category: "TRANSPORT", region: "CENTRAL", contactName: "Chị Lan", phone: "0900 000 456", paymentTerms: "Cọc 30% khi đặt", active: true },
-  { name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
-  { name: "Mây Núi Sapa Lodge", category: "HOTEL", region: "NORTH", phone: "0900 000 789", paymentTerms: "Trả khi check-in", active: true },
-  { name: "Du thuyền Ngọc Trai", category: "CRUISE", region: "NORTH", email: "booking@ngoctrai.example", paymentTerms: "Cọc 50%, còn lại trước 7 ngày", active: true },
-  { name: "Hội An Riverside Retreat", category: "HOTEL", region: "CENTRAL", paymentTerms: "Trả trước 3 ngày", active: true },
-  { name: "Guide tự do", category: "GUIDE", note: "Danh sách guide cộng tác", active: true },
-  { name: "Vé thắng cảnh (mua tại chỗ)", category: "TICKET", active: true },
+  { code: "TRN-HANOI-MINHPHAT", types: ["TRANSPORT"], paymentMethod: "MONTHLY", paymentDays: 10, name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
+  { code: "TRN-DA_NANG-SONGHAN", types: ["TRANSPORT"], paymentMethod: "PREPAY", depositPct: 30, name: "Vận tải Sông Hàn", category: "TRANSPORT", region: "CENTRAL", contactName: "Chị Lan", phone: "0900 000 456", paymentTerms: "Cọc 30% khi đặt", active: true },
+  { code: "HTL-HANOI-HOASEN", types: ["HOTEL", "RESTAURANT"], paymentMethod: "AFTER_SERVICE", paymentDays: 15, depositPct: 30, address: "1 Phố Ví Dụ, Hoàn Kiếm", name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "HTL-SAPA-MAYNUI", types: ["HOTEL"], paymentMethod: "ON_SERVICE", name: "Mây Núi Sapa Lodge", category: "HOTEL", region: "NORTH", phone: "0900 000 789", paymentTerms: "Trả khi check-in", active: true },
+  { code: "CRU-LAN_HA-NGOCTRAI", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, name: "Du thuyền Ngọc Trai", category: "CRUISE", region: "NORTH", email: "booking@ngoctrai.example", paymentTerms: "Cọc 50%, còn lại trước 7 ngày", active: true },
+  { code: "HTL-HOI_AN-RIVERSIDE", types: ["HOTEL"], paymentMethod: "PREPAY", name: "Hội An Riverside Retreat", category: "HOTEL", region: "CENTRAL", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "GDE-NORTH-TUDO", types: ["GUIDE"], paymentMethod: "ON_SERVICE", name: "Guide tự do", category: "GUIDE", note: "Danh sách guide cộng tác", active: true },
+  { code: "ATT-ALL-TAICHO", types: ["ATTRACTION"], paymentMethod: "ON_SERVICE", name: "Vé thắng cảnh (mua tại chỗ)", category: "TICKET", active: true },
 ];
 
 const PRODUCTS: Def[] = [
