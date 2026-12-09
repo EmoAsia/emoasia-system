@@ -64,6 +64,8 @@ export interface ParsedConversation {
   snippet?: string;
   postId?: string;
   postText?: string;
+  /** Nhân viên Pancake đang được gán (UUID); undefined = sự kiện không có thông tin gán (giữ nguyên giá trị cũ) */
+  assigneeIds?: string[];
 }
 
 export interface ParsedMessage {
@@ -160,6 +162,7 @@ export function parseChatEvent(body: unknown): { conversation: ParsedConversatio
     snippet: str(conv.snippet) || undefined,
     postId: str(post.id) || undefined,
     postText: str(post.message) ? str(post.message).slice(0, 300) : undefined,
+    assigneeIds: Array.isArray(conv.assignee_ids) ? [...new Set(conv.assignee_ids.map(str).filter(Boolean))] : undefined,
   };
   if (!str(msg.id)) return { conversation };
   const message = parseChatMessage(msg, pageId);
@@ -258,4 +261,59 @@ export function parsePancakeConversationRef(input: string): { pageId?: string; c
   }
   if (!ok(s)) return null;
   return { pageId: pageOf(s), conversationId: s };
+}
+
+// ---------------- Nhân viên Pancake (người được gán hội thoại) ----------------
+
+export interface PancakeStaff {
+  /** UUID nhân viên phía Pancake (trùng với assignee_ids của hội thoại) */
+  id: string;
+  name: string;
+  fbId?: string;
+  /** Đã bị tắt trên trang */
+  disabled: boolean;
+}
+
+/** GET danh sách nhân viên của trang (API v1) */
+export const pancakeUsersUrl = (pageId: string, token: string) =>
+  `${PANCAKE_API}/v1/pages/${enc(pageId)}/users?${new URLSearchParams({ page_access_token: token })}`;
+
+/** Kết quả API Get list of users → nhân viên (đang dùng + đã tắt), bỏ dòng thiếu id */
+export function parsePageUsers(body: unknown): PancakeStaff[] {
+  const b = obj(body);
+  const out = new Map<string, PancakeStaff>();
+  const take = (list: unknown, disabled: boolean) => {
+    if (!Array.isArray(list)) return;
+    for (const raw of list) {
+      const u = obj(raw);
+      const id = str(u.id);
+      if (!id || out.has(id)) continue;
+      out.set(id, { id, name: str(u.name) || id, fbId: str(u.fb_id) || undefined, disabled });
+    }
+  };
+  take(b.users, false);
+  take(b.disabled_users, true);
+  return [...out.values()];
+}
+
+/** Tên để so khớp: bỏ dấu, đ → d, chữ thường, gộp khoảng trắng */
+export const nameKey = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
+
+/**
+ * Gợi ý ghép nhân viên Pancake ↔ người dùng app theo tên (bỏ dấu, không phân biệt hoa thường).
+ * Chỉ ghép khi đúng 1 người dùng khớp; trả Map<id nhân viên Pancake, id người dùng>.
+ */
+export function matchStaffByName(staff: { id: string; name: string }[], users: { id: string; name: string }[]): Map<string, string> {
+  const byName = new Map<string, string[]>();
+  for (const u of users) {
+    const k = nameKey(u.name);
+    if (k) byName.set(k, [...(byName.get(k) ?? []), u.id]);
+  }
+  const out = new Map<string, string>();
+  for (const s of staff) {
+    const hit = byName.get(nameKey(s.name));
+    if (hit?.length === 1) out.set(s.id, hit[0]);
+  }
+  return out;
 }

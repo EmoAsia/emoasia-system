@@ -69,7 +69,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       status: l.status,
       requestCode: l.requestCode,
       hasContact: !!(l.phone || l.email),
-      search: `${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
+      assignee: l.assignees.map((a) => a.name).join(", ") || undefined,
+      search: `${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.assignees.map((a) => a.name).join(" ")} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
     };
   });
 
@@ -129,6 +130,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               salesName: d.users.find((u) => u.id === (linkedBooking?.salesId ?? linked.salesId))?.name,
             }
           : undefined,
+        assignees: lead.assignees.map((a) => a.name),
+        // Sales mặc định = người được gán trên Pancake (đã ghép với người dùng thuộc team Sales)
+        suggestedSalesId: lead.assignees.map((a) => a.userId).find((uid) => uid && d.users.some((u) => u.id === uid && u.active && isSalesTeam(u))),
         handledBy: lead.handledByName,
         handledAt: relTime(lead.handledAt, now),
         conv,
