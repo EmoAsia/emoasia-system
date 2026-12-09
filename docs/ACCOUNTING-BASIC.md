@@ -32,27 +32,40 @@ Chỉ 3 loại dữ liệu gốc: **giá bán** (booking), **chi phí** (dịch 
 ## 3. Chia module (độc lập, phụ thuộc một chiều)
 
 ```
-Bán hàng ──► Điều hành ──► Tiền ──► Báo cáo
-(giá bán)    (chi phí)     (dòng tiền)   (chỉ đọc)
+Bán hàng ──► Điều hành ──► Tài chính ──► Báo cáo
+(giá bán)    (chi phí)     (dòng tiền)       (chỉ đọc)
+                               └──► Kế toán (sau này, tuỳ chọn — mục 9)
 ```
 
 | Module | Sở hữu (được ghi) | Đọc từ |
 |---|---|---|
 | **Bán hàng** | request, báo giá, booking (giá bán), invoice gửi khách, mẫu nội dung | — |
 | **Điều hành** | dịch vụ (chi phí), NCC, danh mục & giá, phiếu, **Chốt tour** | Bán hàng |
-| **Tiền** | **1 bảng giao dịch tiền**, quỹ, danh mục thu chi | chỉ giữ liên kết `booking_id` / `service_id` / `invoice_id` |
+| **Tài chính** (`finance`) | **1 bảng giao dịch tiền** `fin_txn`, quỹ, danh mục thu chi | chỉ giữ liên kết `booking_id` / `service_id` / `invoice_id` |
 | **Báo cáo** | không ghi gì | cả 3 module trên |
 
 Nguyên tắc:
 
-1. **Mọi khoản tiền đi qua một cổng** `recordTxn()` của module Tiền (`actions/money.ts` là chỗ duy nhất ghi bảng tiền). Nút ghi tiền khách ở booking, nút Trả ở phiếu điều tour, form "+ Thu / chi" đều gọi nó.
+1. **Mọi khoản tiền đi qua một cổng** `recordTxn()` của module Tài chính (`actions/finance.ts` là chỗ duy nhất ghi `fin_txn`). Nút ghi tiền khách ở booking, nút Trả ở phiếu điều tour, form "+ Thu / chi" đều gọi nó.
 2. **Gộp 4 bảng tiền thành 1**: `payment`, `supplier_payment`, `guide_ledger`, `fin_entry` → một bảng giao dịch (loại, quỹ, số tiền, ngày, danh mục, liên kết tuỳ chọn booking / dịch vụ / invoice, `batch_id`, người ghi). Trả gộp NCC = nhiều dòng chung `batch_id`, hiển thị 1 dòng, mở ra xem phần chia.
 3. **Số dẫn xuất tính ở một chỗ** — hàm thuần trong `lib/domain/` (công nợ khách, công nợ NCC, lãi tour, số dư quỹ). Màn hình chỉ gọi hàm.
-4. **Chốt tour thuộc Điều hành**: chụp số liệu (giá bán, chi phí, lãi, hoa hồng), khoá giá bán + chi phí. Tiền vẫn ghi được sau khi chốt (trả nốt nợ NCC, nhận hoàn ứng).
-5. **Mỗi module một cờ bật / tắt**. Tắt Tiền → ẩn nút ghi tiền + menu Tài chính; Bán hàng / Điều hành chạy bình thường.
+4. **Chốt tour thuộc Điều hành**: chụp số liệu (giá bán, chi phí, lãi, hoa hồng), khoá giá bán + chi phí. Tài chính vẫn ghi được sau khi chốt (trả nốt nợ NCC, nhận hoàn ứng).
+5. **Mỗi module một cờ bật / tắt**. Tắt Tài chính (cờ `finance`) → ẩn nút ghi tiền + menu Tài chính; Bán hàng / Điều hành chạy bình thường.
 6. Sửa / xoá giao dịch được, luôn ghi `audit_log`.
 
-Thư mục: `lib/domain/{sales,ops,money,reports}/*`; booking / điều hành chỉ nhúng component của module Tiền (`<PayButton>`, `<TxnHistory>`).
+Thư mục: `lib/domain/{sales,ops,finance,reports}/*`; booking / điều hành chỉ nhúng component của module Tài chính (`<PayButton>`, `<TxnHistory>`).
+
+### Tên module (đã chốt)
+
+| Module | Giao diện | Code |
+|---|---|---|
+| Bán hàng | Request / Booking | `sales` |
+| Điều hành | Điều hành | `ops` |
+| Tài chính | Quản lý › Tài chính | `finance` — thư mục `lib/domain/finance/`, `actions/finance.ts`, bảng `fin_txn` (cùng họ `fin_account`, `fin_category`), cờ `finance` |
+| Báo cáo | các tab báo cáo trong Tài chính | `reports` |
+| Kế toán (sau này) | Kế toán | `accounting` |
+
+Không trùng code cũ vì module Kế toán cũ được gỡ trước (mục 7b): action kế toán cũ trong `actions/finance.ts` bị xoá rồi file dùng lại; `lib/domain/finance.ts` (công nợ, dòng tiền) giữ, chuyển vào `lib/domain/finance/`.
 
 ## 4. Menu
 
@@ -61,11 +74,11 @@ Thư mục: `lib/domain/{sales,ops,money,reports}/*`; booking / điều hành ch
 | Tab | Nội dung | Module | Lấy từ màn cũ |
 |---|---|---|---|
 | Tổng quan | khách còn nợ, quá hạn thu, nợ NCC, dòng tiền 30 ngày / 8 tuần | Báo cáo | `/finance` |
-| Thu chi | số dư quỹ (người giữ × nguồn × tiền tệ) + sổ thu chi chung, lọc, xuất Excel, "+ Thu / chi" | Tiền | Sổ quỹ |
+| Thu chi | số dư quỹ (người giữ × nguồn × tiền tệ) + sổ thu chi chung, lọc, xuất Excel, "+ Thu / chi" | Tài chính | Sổ quỹ |
 | Công nợ | Khách / NCC (theo tuổi nợ) | Báo cáo | tab công nợ `/finance` + Công nợ NCC |
 | Lãi tour | lãi từng tour, Đã chốt / Tạm tính, cột chi thực tế | Báo cáo | phần lãi của Quyết toán |
 | Báo cáo tháng | lãi gộp − chi công ty = lãi ròng; tiền đầu / cuối tháng; thu chi theo danh mục | Báo cáo | Báo cáo tháng + Kết quả kinh doanh |
-| Quỹ & danh mục (chỉ Quản lý) | quỹ, người được ghi vào quỹ, danh mục thu chi | Tiền | Quỹ & danh mục thu chi |
+| Quỹ & danh mục (chỉ Quản lý) | quỹ, người được ghi vào quỹ, danh mục thu chi | Tài chính | Quỹ & danh mục thu chi |
 
 Các mục khác trong menu Quản lý thuộc module: Hoa hồng & KPI → Báo cáo (đọc số chụp lúc Chốt tour); Danh mục & giá → Điều hành; Mẫu nội dung → Bán hàng; Thông số kinh doanh → cài đặt dùng chung (mỗi tab cấu hình một module). Menu Quản lý chỉ là cửa vào báo cáo / cấu hình, không có dữ liệu riêng.
 
@@ -87,22 +100,22 @@ Hiện tại nhãn VAT trên dịch vụ phiếu điều tour **không ảnh hư
 
 ## 7. Kế hoạch triển khai (mỗi giai đoạn = 1 PR, chạy được độc lập)
 
-Cách làm: **đọc trước, ghi sau** — giai đoạn đầu chỉ gom dữ liệu tiền đang có (4 bảng) để hiện màn Thu chi, chưa đổi nghiệp vụ; khi màn mới ổn mới chuyển chỗ ghi sang bảng mới và gỡ bảng / màn cũ. Cờ mới `money` (Quản trị › Tính năng) bật màn mới; cờ `settlement` cũ giữ đến GĐ6.
+Cách làm: **đọc trước, ghi sau** — giai đoạn đầu chỉ gom dữ liệu tiền đang có (4 bảng) để hiện màn Thu chi, chưa đổi nghiệp vụ; khi màn mới ổn mới chuyển chỗ ghi sang bảng mới và gỡ bảng / màn cũ. Cờ mới `finance` (Quản trị › Tính năng) bật màn mới; cờ `settlement` cũ giữ đến GĐ6.
 
 | GĐ | Làm gì | Migration | Xong khi |
 |---|---|---|---|
 | 0 | Chốt 8 điểm ở mục 8; cập nhật prototype + file này | — | người dùng duyệt |
-| 1 | **Thu chi (chỉ đọc)**: `lib/domain/money/ledger.ts` gom `payment` + `supplier_payment` + `guide_ledger` + `fin_entry` thành một danh sách giao dịch chuẩn (ngày, quỹ, thu / chi / chuyển, danh mục, liên kết, lô, người ghi); số dư quỹ; tab Thu chi ở Quản lý › Tài chính: lưới số dư + sổ chung, lọc, lô trả gộp hiện 1 dòng, xuất Excel | không | số dư khớp Sổ quỹ cũ (test) |
+| 1 | **Thu chi (chỉ đọc)**: `lib/domain/finance/ledger.ts` gom `payment` + `supplier_payment` + `guide_ledger` + `fin_entry` thành một danh sách giao dịch chuẩn (ngày, quỹ, thu / chi / chuyển, danh mục, liên kết, lô, người ghi); số dư quỹ; tab Thu chi ở Quản lý › Tài chính: lưới số dư + sổ chung, lọc, lô trả gộp hiện 1 dòng, xuất Excel | không | số dư khớp Sổ quỹ cũ (test) |
 | 2 | **Quỹ & quyền**: `fin_account` thêm người giữ + danh sách người được ghi; lọc theo quyền (1b); tab Quỹ & danh mục | cộng thêm cột | Ops / guide chỉ thấy quỹ mình |
-| 3 | **Một cổng ghi**: bảng `money_txn` + `recordTxn()` (`actions/money.ts`), sửa / xoá có `audit_log`; form "+ Thu / chi" (gắn booking → tự là tiền khách / trả NCC); chuyển các nút ghi tiền khách, Trả NCC, trả gộp, tạm ứng / hoàn ứng guide sang `recordTxn()`; `ledger.ts` đọc bảng mới | bảng mới; xoá dữ liệu tiền cũ trên production (môi trường thử — báo trước) | không còn chỗ nào ghi vào 4 bảng cũ |
+| 3 | **Một cổng ghi**: bảng `fin_txn` + `recordTxn()` (`actions/finance.ts`) — có sẵn các cột chuẩn bị cho Kế toán (mục 9), sửa / xoá có `audit_log`; form "+ Thu / chi" (gắn booking → tự là tiền khách / trả NCC); chuyển các nút ghi tiền khách, Trả NCC, trả gộp, tạm ứng / hoàn ứng guide sang `recordTxn()`; `ledger.ts` đọc bảng mới | bảng mới; xoá dữ liệu tiền cũ trên production (môi trường thử — báo trước) | không còn chỗ nào ghi vào 4 bảng cũ |
 | 4 | **Trả NCC**: nhập tổng → tự chia hạn sớm trước, bỏ tick để chia lại; lô sửa / huỷ; thẻ "Lịch sử trả NCC" ở phiếu điều tour; cảnh báo TK NCC chưa xác minh | không | ví dụ 100tr / 10 booking chạy đúng (test) |
 | 5 | **Báo cáo**: tab Tổng quan (giữ `/finance`), Công nợ (khách + NCC theo tuổi nợ), Lãi tour (Đã chốt / Tạm tính, cột chi thực tế), Báo cáo tháng (tái dùng `finance.ts`, `pnl.ts`) | không | số khớp với màn cũ |
 | 6 | **Chốt tour**: 1 nút ở điều hành thay "Điều xong"; checklist nhắc; chụp số liệu + khoá giá / chi phí; Quản lý mở lại. Xoá 4 bảng tiền cũ (module Kế toán cũ đã gỡ ở mục 7b) | xoá bảng cũ (sau khi người dùng xác nhận) | menu chỉ còn Quản lý › Tài chính |
-| 7 | (Tuỳ chọn) Import sheet thu chi cũ vào `money_txn` | không | — |
+| 7 | (Tuỳ chọn) Import sheet thu chi cũ vào `fin_txn` | không | — |
 
 Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_payment` ~6, `fin_entry` ~5, `guide_ledger` ~4, `fin_account` ~4. Mỗi GĐ có test trong `tests/` + quét Playwright 1440 / 390px.
 
-## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tiền mới)
+## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tài chính mới)
 
 Code đã được viết để chạy khi **tắt** cờ `settlement` (mọi chỗ kiểm tra `settlementEnabled()` đều có nhánh "chế độ đơn giản"), nên gỡ theo thứ tự: **tắt cờ → dùng thử → xoá code → (sau) dọn dữ liệu**.
 
@@ -123,7 +136,7 @@ Quản trị › Tính năng › tắt "Kế toán & quyết toán". Dữ liệu
 | MCP: trường `settlement` | `false` |
 
 **Còn dùng bình thường:** Quản lý › Tài chính `/finance` (công nợ phải thu, dòng tiền dự kiến), invoice gửi khách + ghi tiền khách, Trả NCC (phiếu điều tour + Điều hành › Trả NCC), hoa hồng (`commissionSnapshot` lấy lúc "Điều xong", không phụ thuộc quyết toán), lương.
-**Mất tạm thời** (quay lại sheet cho tới khi có module Tiền): số dư quỹ, chi phí công ty, lãi ròng tháng.
+**Mất tạm thời** (quay lại sheet cho tới khi có module Tài chính mới): số dư quỹ, chi phí công ty, lãi ròng tháng.
 
 Kiểm tra sau khi tắt: quét Playwright các màn trên với vai trò Sales / Ops / Kế toán / Quản lý; dùng thử 1–2 tuần.
 
@@ -142,7 +155,7 @@ Kiểm tra sau khi tắt: quét Playwright các màn trên với vai trò Sales 
 
 ### Bước 4 — Dữ liệu (để sau)
 
-Theo quy tắc migration chỉ cộng thêm: **chưa xoá bảng / cột** (`fin_account`, `fin_entry`, `fin_category`, `fin_period`, `fin_statement`, `guide_ledger`, `sales_invoice`, `booking.settlement_*`, `payment.account_id / fee / collected_by_resource_id`, `supplier_payment.account_id`). Dọn khi module Tiền mới (GĐ3) thay thế, sau khi người dùng xác nhận.
+Theo quy tắc migration chỉ cộng thêm: **chưa xoá bảng / cột** (`fin_account`, `fin_entry`, `fin_category`, `fin_period`, `fin_statement`, `guide_ledger`, `sales_invoice`, `booking.settlement_*`, `payment.account_id / fee / collected_by_resource_id`, `supplier_payment.account_id`). Dọn khi module Tài chính mới (GĐ3) thay thế, sau khi người dùng xác nhận.
 
 ### Bước 5 — Tài liệu
 
@@ -158,5 +171,28 @@ Theo quy tắc migration chỉ cộng thêm: **chưa xoá bảng / cột** (`fin
 | 4 | Chuyển dữ liệu sheet cũ | sau bước 1 |
 | 5 | Quyết toán | B: 1 nút Chốt tour, checklist nhắc (không chặn), Quản lý mở lại |
 | 6 | Hoá đơn VAT | (b): chỉ ghi số HĐ |
-| 7 | Có cần module Tiền | A: bỏ module Kế toán cũ, thêm Tài chính gọn như mục 4 |
+| 7 | Có cần module Tài chính mới | A: bỏ module Kế toán cũ, thêm Tài chính gọn như mục 4 |
 | 8 | Gộp 4 bảng tiền thành 1 | đồng ý → viết kế hoạch migration chi tiết |
+
+## 9. Mở rộng: module Kế toán sau này
+
+Module thứ 5 `accounting`, đứng sau Tài chính: chỉ đọc Bán hàng / Điều hành / Tài chính, thêm phần sổ sách & thuế; người dùng nghiệp vụ không đổi gì.
+
+| Phần | Nội dung |
+|---|---|
+| Hoá đơn VAT | Xuất HĐ đầu ra (MISA meInvoice), theo dõi HĐ đầu vào NCC, tính thuế GTGT |
+| Hạch toán | Gán tài khoản kế toán cho danh mục, sinh bút toán, xuất MISA |
+| Khoá kỳ | Chốt tháng; không sửa giao dịch tháng đã khoá |
+| Đối chiếu ngân hàng | Nhập sao kê, khớp từng giao dịch |
+| Phí & tỷ giá | Phí ngân hàng / cổng thanh toán, chênh lệch tỷ giá USD |
+| Phân bổ chi phí | Chi phí trả trước chia nhiều tháng |
+| Duyệt | (nếu cần) Kế toán duyệt sau Chốt tour |
+
+**Chuẩn bị ngay ở GĐ3 (`fin_txn`)** để sau này chỉ thêm màn hình / báo cáo, không phải migration lớn:
+
+1. Không xoá cứng giao dịch — đánh dấu huỷ + `audit_log`.
+2. `fin_category.account_code` (để trống được) — sau điền mã TK MISA.
+3. Giao dịch USD giữ tiền gốc + tỷ giá, không chỉ số VND đã quy đổi.
+4. Cột `ref` (mã giao dịch ngân hàng / OnePay) để khớp sao kê.
+5. Dịch vụ giữ ô số HĐ NCC (VAT phương án b).
+6. Cột `period_locked_at` (để trống) — khi có khoá kỳ, `recordTxn()` chỉ kiểm tra thêm.
