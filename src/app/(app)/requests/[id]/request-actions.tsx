@@ -6,6 +6,7 @@ import { useState } from "react";
 import { ArrowRightLeft, CalendarClock, Pencil, UserRoundPen } from "lucide-react";
 import { addDocument, addFollowUp, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
+import { TravelDatesFields } from "@/components/travel-dates-fields";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -124,10 +125,8 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày nhận" htmlFor="receivedAt"><Input id="receivedAt" name="receivedAt" type="date" defaultValue={r.receivedAt} /></Field>
-          <Field label="Ngày đến" htmlFor="travelStart"><Input id="travelStart" name="travelStart" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} /></Field>
-          <Field label="Ngày đi (tự do)" htmlFor="travelDateText"><Input id="travelDateText" name="travelDateText" defaultValue={r.travelDateText} /></Field>
           <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} /></Field>
-          <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value)} /></Field>
+          <TravelDatesFields className="sm:col-span-2" start={start} setStart={setStart} days={days} setDays={setDays} defaultText={r.travelDateText} errors={e} />
           {tours ? (
             <TourPackageField tours={tours} defaultTourId={r.tourProductId} defaultRef={r.refPackage} days={Number(days) || undefined} error={e.tourProductId} />
           ) : (

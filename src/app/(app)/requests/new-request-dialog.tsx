@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { TourCodeField, useTourCode } from "@/components/tour-code-field";
+import { TravelDatesFields } from "@/components/travel-dates-fields";
 
 interface SalesOpt {
   id: string;
@@ -213,20 +214,10 @@ export function NewRequestDialog({
           <Field label="Ngày nhận" htmlFor="receivedAt">
             <Input id="receivedAt" name="receivedAt" type="date" value={receivedAt} onChange={(ev) => setReceivedAt(ev.target.value)} />
           </Field>
-          <Field label="Ngày đến (nếu đã rõ)" htmlFor="travelStart" error={e.travelStart}>
-            <Input id="travelStart" name="travelStart" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
+          <Field label="Số khách" htmlFor="pax" error={e.pax}>
+            <Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} />
           </Field>
-          <Field label="Ngày đi khách ghi (tự do)" htmlFor="travelDateText">
-            <Input id="travelDateText" name="travelDateText" placeholder="April 19 to 25, dec…" />
-          </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field label="Số khách" htmlFor="pax" error={e.pax}>
-              <Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} />
-            </Field>
-            <Field label="Số ngày" htmlFor="days" error={e.days}>
-              <Input id="days" name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value)} />
-            </Field>
-          </div>
+          <TravelDatesFields className="sm:col-span-2" start={start} setStart={setStart} days={days} setDays={setDays} errors={e} />
           {tours ? (
             <TourPackageField tours={tours} days={Number(days) || undefined} error={e.tourProductId} />
           ) : (

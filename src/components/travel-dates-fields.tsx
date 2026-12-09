@@ -1,0 +1,60 @@
+"use client";
+
+import { Field } from "@/components/form-field";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { addDays, diffDays } from "@/lib/domain/dates";
+
+/** Ngày đi = ngày đến + số ngày − 1 (khi biết cả hai) */
+export function travelEnd(start: string, days: string | number): string {
+  const n = Number(days);
+  return /^\d{4}-\d{2}-\d{2}$/.test(start) && Number.isInteger(n) && n > 0 ? addDays(start, n - 1) : "";
+}
+
+/**
+ * Thời gian chuyến đi của request: Khoảng thời gian (khách ghi, tự do) · Số ngày · Ngày đến · Ngày đi.
+ * Ngày đi không lưu riêng: tự tính từ ngày đến + số ngày; chọn ngày đi → tính lại số ngày.
+ */
+export function TravelDatesFields({
+  idPrefix = "",
+  start,
+  setStart,
+  days,
+  setDays,
+  defaultText,
+  errors = {},
+  className,
+}: {
+  idPrefix?: string;
+  start: string;
+  setStart: (v: string) => void;
+  days: string;
+  setDays: (v: string) => void;
+  defaultText?: string;
+  errors?: Record<string, string | undefined>;
+  /** Lớp của khối 2×2 (vd. sm:col-span-2 trong form 2 cột) */
+  className?: string;
+}) {
+  const id = (s: string) => `${idPrefix}${s}`;
+  const end = travelEnd(start, days);
+  const pickEnd = (v: string) => {
+    if (!v || !start || v < start) return;
+    setDays(String(diffDays(start, v) + 1));
+  };
+  return (
+    <div className={cn("grid grid-cols-2 gap-x-4 gap-y-4 [&>*]:min-w-0", className)}>
+      <Field label="Khoảng thời gian" htmlFor={id("travelDateText")} info="Khách ghi thế nào chép thế đó khi chưa rõ ngày, vd. mid-May, April 19 to 25">
+        <Input id={id("travelDateText")} name="travelDateText" defaultValue={defaultText} placeholder="mid-May…" />
+      </Field>
+      <Field label="Số ngày" htmlFor={id("days")} error={errors.days}>
+        <Input id={id("days")} name="days" inputMode="numeric" value={days} onChange={(ev) => setDays(ev.target.value.replace(/\D/g, ""))} />
+      </Field>
+      <Field label="Ngày đến" htmlFor={id("travelStart")} error={errors.travelStart}>
+        <Input id={id("travelStart")} name="travelStart" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
+      </Field>
+      <Field label="Ngày đi" htmlFor={id("travelEnd")} info="Tự tính từ ngày đến + số ngày. Chọn ngày đi thì số ngày tính lại">
+        <Input id={id("travelEnd")} type="date" value={end} min={start || undefined} disabled={!start} onChange={(ev) => pickEnd(ev.target.value)} />
+      </Field>
+    </div>
+  );
+}
