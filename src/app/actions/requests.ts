@@ -52,6 +52,7 @@ const RequestSchema = z.object({
   source: opt,
   customerNotes: opt,
   receivedAt: optDate,
+  adId: opt.refine((v) => !v || /^[A-Za-z0-9_-]{3,40}$/.test(v), "Ads ID không hợp lệ"),
 });
 
 function fieldErrors(e: z.ZodError): Record<string, string> {
@@ -64,7 +65,7 @@ function touch(_id?: string) {
   revalidatePath("/", "layout");
 }
 
-const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes"] as const;
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes", "adId"] as const;
 
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
@@ -98,6 +99,13 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
         chatTaken = true;
         throw new Error("chat_taken");
       }
+      // Chưa nhập Ads ID → lấy quảng cáo gần nhất của hội thoại
+      if (!v.adId) {
+        await q(
+          "UPDATE app.request r SET ad_id = c.ad_id FROM app.chat_conversation c WHERE r.id = $1::uuid AND c.id = $2::uuid AND c.ad_id IS NOT NULL",
+          [rid, chatId],
+        );
+      }
     }
     return rid;
   }).catch((e) => {
@@ -129,6 +137,8 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   const patch = nullify({ ...v, code, salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
   // Form không có ô chọn tour (báo giá đang tắt) → giữ tour đã chọn
   if (!form.has("tourProductId")) delete (patch as Record<string, unknown>).tourProductId;
+  // Form không có ô Ads ID (vd. AI / MCP) → giữ nguyên
+  if (!form.has("adId")) delete (patch as Record<string, unknown>).adId;
   await updateRow((await sql()).query, "request", id, patch);
   await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);

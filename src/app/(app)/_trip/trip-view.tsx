@@ -50,6 +50,7 @@ import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { hasChatChannels } from "@/lib/integrations/leads";
+import { adInfoMap, adLabel } from "@/lib/integrations/ads";
 import { ChatSection } from "./chat-section";
 import { ActivityFilter, type ActivityKind } from "./trip-client";
 import { PaymentsPanel } from "./payments-panel";
@@ -82,6 +83,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const today = todayISO();
   const users = new Map(d.users.map((u) => [u.id, u]));
   const reqTour = r?.tourProductId ? (await toursData()).tours.find((t) => t.id === r.tourProductId) : undefined;
+  // Quảng cáo khách bấm để nhắn: "Tên quảng cáo · chiến dịch" + Ads ID
+  const adName = r?.adId ? adLabel((await adInfoMap([r.adId])).get(r.adId)) : undefined;
+  const adText = r?.adId ? <>{adName && <>{adName} · </>}<span className="font-mono text-xs">{r.adId}</span></> : null;
   const view = b ? computeView(d, b, today) : undefined;
   const stage = tripStage(r, bk, today);
   const step = nextStep(stage, { receivable: view?.finance.receivable, quoteSent: !!r.quoteSentAt });
@@ -343,6 +347,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
                       ["Sales", users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
+                      ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
                   </section>
@@ -384,6 +389,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       <Dl rows={[
                         ["Request", <>{r.code ?? "—"} · nhận {fmtDate(r.receivedAt)}</>],
                         ["Nguồn", r.source ?? "—"],
+                        ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
                         ["Follow-up", fus.length ? `${fus.length} lần` : "—"],
                         ["Bản chốt", acceptedQuote ? <Link key="q" href={quoteUrl(r, acceptedQuote.revision)} className="font-mono hover:underline">RV{acceptedQuote.revision}</Link> : "Nhập tay"],
                       ]} />

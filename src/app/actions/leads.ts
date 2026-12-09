@@ -43,6 +43,7 @@ const LeadSchema = z.object({
   /** Ghi chú nội bộ đầu tiên của request (không lưu vào request) */
   note: opt.refine((v) => !v || v.length <= 5000, "Ghi chú tối đa 5000 ký tự"),
   receivedAt: optDate,
+  adId: opt.refine((v) => !v || /^[A-Za-z0-9_-]{3,40}$/.test(v), "Ads ID không hợp lệ"),
 });
 
 function fieldErrors(e: z.ZodError): Record<string, string> {
