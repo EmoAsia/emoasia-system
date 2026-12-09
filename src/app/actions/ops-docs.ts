@@ -13,6 +13,7 @@ import { newShareToken } from "@/lib/domain/program";
 import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { periodLockError } from "@/lib/data/finance-guard";
 import { notifyOps } from "@/lib/data/trip-notify";
+import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 
@@ -62,6 +63,8 @@ const BatchSchema = z.object({
   accountId: z.string().uuid().optional().or(z.literal("")),
   note: z.string().trim().max(500).optional(),
   items: z.array(z.object({ serviceId: z.string().uuid(), amount: z.number().positive() })).min(1, "Chọn ít nhất 1 khoản").max(200),
+  /** Đã xem cảnh báo TK NCC chưa xác minh (D22 GĐ4) */
+  confirmUnverified: z.boolean().optional(),
 });
 
 /**
@@ -89,6 +92,9 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
     const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
+  const services = p.data.items.map((it) => d.services.find((x) => x.id === it.serviceId)!);
+  const unverified = await unverifiedBankSuppliers(services.map((x) => x.supplierId));
+  if (unverified.length && !p.data.confirmUnverified) return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   const batchId = randomUUID();
   const total = p.data.items.reduce((t, x) => t + x.amount, 0);
   const s = await sql();
@@ -99,7 +105,12 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${method ? ` (${method})` : ""}`, byId: user.id });
     }
   });
-  await audit(user.id, "supplier_payment", undefined, "batch", { batchId, count: p.data.items.length, total, date: p.data.date, method: p.data.method });
+  await audit(user.id, "supplier_payment", undefined, "batch", { batchId, count: p.data.items.length, total, date: p.data.date, method: p.data.method, ...(unverified.length ? { unverifiedBank: unverified } : {}) });
+  if (unverified.length) {
+    const b = d.bookings.find((x) => x.id === services[0].bookingId);
+    const names = unverified.map((id) => d.suppliers.find((x) => x.id === id)?.name ?? id);
+    if (b) await notifyUnverifiedPay(s.query, b, user.id, names, total);
+  }
   touch();
   return { ok: true, count: p.data.items.length, total };
 }

@@ -129,7 +129,7 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
   );
 }
 
-export function PaySupplierDialog({ bookingId, serviceId, due, today }: { bookingId: string; serviceId: string; due: number; today: string }) {
+export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean }) {
   return (
     <ActionDialog
       trigger={<Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
@@ -143,6 +143,7 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today }: { bookin
           <Field label="Số tiền" htmlFor="amount" error={e.amount}><Input id="amount" name="amount" inputMode="numeric" defaultValue={due > 0 ? due : ""} /></Field>
           <Field label="Phương thức" htmlFor="method"><Input id="method" name="method" placeholder="Chuyển khoản cty / tiền mặt…" /></Field>
           <Field label="Thông tin chuyển khoản" htmlFor="note"><Input id="note" name="note" /></Field>
+          {bankUnverified && <UnverifiedBankConfirm name="confirmUnverified" />}
         </>
       )}
     </ActionDialog>
@@ -318,5 +319,15 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
         ))}
       </NativeSelect>
     </Field>
+  );
+}
+
+/** Chặn mềm (D22 GĐ4): TK ngân hàng NCC chưa xác minh → phải tick xác nhận, kế toán được báo */
+export function UnverifiedBankConfirm({ name, checked, onChange }: { name?: string; checked?: boolean; onChange?: (v: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">
+      <input type="checkbox" name={name} required={!!name} checked={checked} onChange={onChange && ((e) => onChange(e.target.checked))} className="mt-0.5" />
+      <span>TK ngân hàng của NCC chưa được xác minh. Tôi đã kiểm tra số tài khoản với NCC — vẫn ghi (kế toán sẽ được báo).</span>
+    </label>
   );
 }
