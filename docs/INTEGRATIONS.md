@@ -78,6 +78,17 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - **Quy tắc 24h** (inbox): quá 24h kể từ tin cuối của khách → cảnh báo (Facebook có thể từ chối), vẫn cho gửi; nên chuyển WhatsApp / email. Comment không áp dụng.
 - Dữ liệu: `db/0110_chat_reply.sql` (`chat_message.sent_by_id`, `chat_conversation.history_synced_at`).
 
+## Người được gán trên Pancake (`db/0132_pancake_staff.sql`, `src/lib/integrations/staff.ts`)
+
+- Webhook `messaging` / `conversation` có `data.conversation.assignee_ids` (UUID nhân viên Pancake) → lưu `chat_conversation.assignee_ids` (jsonb).
+  Sự kiện không có trường này thì giữ giá trị cũ. Migration điền lại từ `chat_event` đã nhận.
+- Danh sách nhân viên: Quản trị › Tích hợp › **Nhân viên Pancake** › "Tải nhân viên từ Pancake" gọi
+  `GET /public_api/v1/pages/{page_id}/users` (token trang) cho mọi trang có token → `app.pancake_staff` (tên, fb_id, đã tắt).
+  Nhân viên chưa ghép được tự ghép với người dùng app trùng tên (bỏ dấu, chỉ khi đúng 1 người khớp — `matchStaffByName`); Quản trị chỉnh tay bằng ô chọn.
+- Hiển thị: tên người được gán (tên người dùng app nếu đã ghép, không thì tên Pancake) ở danh sách `/leads`, đầu khung chat
+  (Lead + mục Chat của request / booking). Khi tạo request từ chat, ô "Giao cho sales" chọn sẵn người được gán nếu đã ghép với người dùng team Sales.
+- App chỉ đọc việc gán; chưa gán ngược lên Pancake (API có `POST …/conversations/{id}/assign`).
+
 ## Tiếp theo (chưa làm)
 
 Gửi ảnh / tệp (cần API upload_contents), trả lời riêng (private reply) cho comment, thông báo cho sales khi khách nhắn thêm vào hội thoại đã gắn.
