@@ -23,7 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { auditFor, computeView, db, type AuditEntry } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
-import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { nextStep, tripStage } from "@/lib/domain/trip";
@@ -353,7 +353,8 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Ngày chốt", fmtDate(b.closedAt)],
                       ["Hành trình", b.note ?? r.customerNotes ?? "—"],
                     ] : [
-                      ["Ngày đi", r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"],
+                      ...(r.travelDateText ? [["Khoảng thời gian", r.travelDateText] as [string, React.ReactNode]] : []),
+                      ["Ngày", r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `Đến ${fmtDate(r.travelStart)}`) : "—"],
                       ["Số khách", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
                       ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
                       ["Sales", users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
