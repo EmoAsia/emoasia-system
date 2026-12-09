@@ -7,7 +7,7 @@ import {
   Plane, RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Banknote, BookText, ChartColumnBig, Handshake, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
+import { Banknote, Bot, BookText, ChartColumnBig, Handshake, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
@@ -71,7 +71,7 @@ export function AppSidebar({
   user,
 }: {
   groups: NavGroup[];
-  user: { name: string; email: string; roleLabel: string; canReset?: boolean; demo?: boolean; impersonating?: boolean };
+  user: { name: string; email: string; roleLabel: string; canReset?: boolean; demo?: boolean; impersonating?: boolean; aiConnect?: boolean };
 }) {
   const pathname = usePathname();
   const hrefs = groups.flatMap((g) => g.items.map((i) => i.href));
@@ -163,6 +163,13 @@ export function AppSidebar({
                   <DropdownMenuItem asChild>
                     <Link href="/change-password">
                       <KeyRound /> Đổi mật khẩu
+                    </Link>
+                  </DropdownMenuItem>
+                )}
+                {user.aiConnect && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/ai-connect">
+                      <Bot /> Kết nối AI
                     </Link>
                   </DropdownMenuItem>
                 )}

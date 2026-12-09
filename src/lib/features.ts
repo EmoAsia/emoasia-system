@@ -11,3 +11,6 @@ export const settlementEnabled = (s: Pick<Settings, "features"> | undefined) => 
 
 /** chatReply: gửi tin trả lời khách qua Pancake từ app (GĐ3). Mặc định TẮT — tắt thì chỉ xem chat, trả lời trên Pancake. */
 export const chatReplyEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.chatReply === true;
+
+/** mcp: kết nối AI (Claude Desktop / Claude Code) qua /api/mcp bằng token cá nhân, chỉ đọc (docs/MCP.md). Mặc định TẮT — tắt là /api/mcp ngừng trả dữ liệu. */
+export const mcpEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.mcp === true;
