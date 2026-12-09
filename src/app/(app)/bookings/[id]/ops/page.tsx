@@ -8,6 +8,8 @@ import { Receipt } from "lucide-react";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
+import { supplierExtras } from "@/lib/data/suppliers";
+import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
@@ -53,6 +55,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
   const d = await db();
+  const payGuard = await supplierExtras();
   const cityName = new Map((await citiesData()).map((c) => [c.id, c.nameEn]));
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
@@ -404,7 +407,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                              {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} />}
+                              {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
                               {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>

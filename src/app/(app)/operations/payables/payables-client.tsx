@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { UnverifiedBankConfirm } from "@/app/(app)/bookings/[id]/ops/ops-actions";
+import type { AgingRow } from "@/lib/domain/supplier-alerts";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -37,17 +39,29 @@ export interface PayGroup {
   bank?: string;
   terms?: string;
   total: number;
+  /** TK trả tiền chưa xác minh → chặn mềm khi ghi (D22 GĐ4) */
+  bankUnverified?: boolean;
   items: PayItem[];
 }
 
 /** Trả NCC gộp: chọn các khoản của 1 NCC (nhiều booking) → ghi một lần chuyển khoản */
-export function PayablesBoard({ groups, today, canPay, accounts }: { groups: PayGroup[]; today: string; canPay: boolean; accounts?: { id: string; name: string }[] }) {
+export function PayablesBoard({ groups, aging, today, canPay, accounts }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; accounts?: { id: string; name: string }[] }) {
   const [open, setOpen] = useState<string | null>(groups[0]?.key ?? null);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const overdueKeys = new Set(aging.filter((a) => a.overdue > 0).map((a) => a.key));
+  const shown = onlyOverdue ? groups.filter((g) => overdueKeys.has(g.key)) : groups;
+  const jump = (key: string) => { setOpen(key); requestAnimationFrame(() => document.getElementById(`pay-${key}`)?.scrollIntoView({ behavior: "smooth", block: "start" })); };
   return (
     <div className="space-y-3">
+      {aging.length > 0 && <AgingTable rows={onlyOverdue ? aging.filter((a) => a.overdue > 0) : aging} onPick={jump} />}
+      {groups.length > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} /> Chỉ NCC có khoản quá hạn ({overdueKeys.size})
+        </label>
+      )}
       {groups.length === 0 && <p className="text-sm text-muted-foreground">Không còn khoản nào phải trả nhà cung cấp 🎉</p>}
-      {groups.map((g) => (
-        <Card key={g.key} className="gap-0 py-0">
+      {shown.map((g) => (
+        <Card key={g.key} id={`pay-${g.key}`} className="scroll-mt-4 gap-0 py-0">
           <button type="button" onClick={() => setOpen(open === g.key ? null : g.key)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
             {open === g.key ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
             <div className="min-w-0 flex-1">
@@ -56,6 +70,7 @@ export function PayablesBoard({ groups, today, canPay, accounts }: { groups: Pay
                 {g.items.length} khoản · hạn sớm nhất {fmtDate(g.items[0]?.dueDate)}
                 {g.items[0]?.dueDate && g.items[0].dueDate < today && <span className="ml-1 font-medium text-rose-600">· có khoản quá hạn</span>}
                 {g.terms && <> · {g.terms}</>}
+                {g.bankUnverified && <span className="ml-1 font-medium text-amber-700">· TK chưa xác minh</span>}
               </div>
             </div>
             <div className="text-right font-semibold tabular-nums">{money(g.total)}</div>
@@ -73,6 +88,7 @@ function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; 
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
+  const [confirmBank, setConfirmBank] = useState(false);
   const [pending, start] = useTransition();
   const total = useMemo(() => Object.values(sel).reduce((t, x) => t + (x || 0), 0), [sel]);
   return (
@@ -122,12 +138,13 @@ function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; 
             <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><Input id={`m-${g.key}`} value={method} onChange={(e) => setMethod(e.target.value)} className="h-8 w-48" placeholder="CK công ty / tiền mặt" /></div>
           )}
           <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
+          {g.bankUnverified && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
           <Button
-            disabled={pending || total <= 0}
+            disabled={pending || total <= 0 || (g.bankUnverified && !confirmBank)}
             onClick={() =>
               start(async () => {
                 const items = Object.entries(sel).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));
-                const r = await paySupplierBatch({ date, method, accountId, note, items });
+                const r = await paySupplierBatch({ date, method, accountId, note, items, confirmUnverified: confirmBank });
                 if ("error" in r && r.error) toast.error(r.error);
                 else toast.success(`Đã ghi ${r.count} khoản · ${money(r.total)}đ`);
               })
@@ -138,5 +155,35 @@ function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; 
         </div>
       )}
     </CardContent>
+  );
+}
+
+/** Tuổi nợ theo NCC: còn phải trả chia theo số ngày quá hạn — bấm tên để mở phần trả */
+function AgingTable({ rows, onPick }: { rows: AgingRow[]; onPick: (key: string) => void }) {
+  const tot = rows.reduce((t, r) => ({ notDue: t.notDue + r.notDue, d1_30: t.d1_30 + r.d1_30, d31_60: t.d31_60 + r.d31_60, d60: t.d60 + r.d60, total: t.total + r.total }), { notDue: 0, d1_30: 0, d31_60: 0, d60: 0, total: 0 });
+  const cell = (v: number, cls?: string) => <td className={cn("px-2 py-1.5 text-right tabular-nums", v ? cls : "text-muted-foreground")}>{v ? money(v) : "—"}</td>;
+  return (
+    <Card className="gap-0 py-0">
+      <div className="px-4 pt-3 text-sm font-medium">Tuổi nợ theo NCC</div>
+      <div className="max-h-80 overflow-auto">
+        <table className="w-full min-w-[40rem] text-sm">
+          <thead className="sticky top-0 bg-card text-xs text-muted-foreground">
+            <tr className="border-b"><th className="px-4 py-1.5 text-left font-normal">Nhà cung cấp</th><th className="px-2 text-right font-normal">Chưa đến hạn</th><th className="px-2 text-right font-normal">Quá 1–30 ngày</th><th className="px-2 text-right font-normal">31–60 ngày</th><th className="px-2 text-right font-normal">&gt; 60 ngày</th><th className="px-4 text-right font-normal">Tổng</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className="border-b last:border-0">
+                <td className="px-4 py-1.5"><button type="button" onClick={() => onPick(r.key)} className="text-left hover:underline">{r.name}</button></td>
+                {cell(r.notDue)}{cell(r.d1_30, "text-amber-700")}{cell(r.d31_60, "text-rose-600")}{cell(r.d60, "font-medium text-rose-700")}
+                <td className="px-4 text-right font-medium tabular-nums">{money(r.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="sticky bottom-0 bg-card font-medium">
+            <tr className="border-t"><td className="px-4 py-1.5">Tổng</td>{cell(tot.notDue)}{cell(tot.d1_30)}{cell(tot.d31_60)}{cell(tot.d60)}<td className="px-4 text-right tabular-nums">{money(tot.total)}</td></tr>
+          </tfoot>
+        </table>
+      </div>
+    </Card>
   );
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -366,8 +367,11 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   const lock = periodLockError(d, parsed.data.date);
   if (lock) return { error: lock };
   const account = settlementEnabled(d.settings) ? d.finAccounts.find((a) => a.id === parsed.data.accountId) : undefined;
+  const unverified = await unverifiedBankSuppliers([sv.supplierId]);
+  if (unverified.length && form.get("confirmUnverified") !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   await insertRow(await q(), "supplier_payment", { opsServiceId: serviceId, ...parsed.data, accountId: account?.id, method: parsed.data.method ?? account?.name, createdById: user.id });
-  await audit(user.id, "supplier_payment", bookingId, "create", parsed.data);
+  await audit(user.id, "supplier_payment", bookingId, "create", { ...parsed.data, ...(unverified.length ? { unverifiedBank: unverified } : {}) });
+  if (unverified.length) await notifyUnverifiedPay(await q(), b, user.id, [d.suppliers.find((x) => x.id === sv.supplierId)?.name ?? ""], parsed.data.amount);
   touch(bookingId);
   return { ok: true };
 }

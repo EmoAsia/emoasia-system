@@ -4,7 +4,7 @@ import { Receipt } from "lucide-react";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import {
-  AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star,
+  AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star, Truck,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FileSpreadsheet, Users } from "lucide-react";
@@ -18,7 +18,9 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
-import { canManageChatLeads } from "@/lib/rbac";
+import { canManageChatLeads, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
+import { supplierAlertsData } from "@/lib/data/supplier-alerts";
+import { ALERT_KIND_LABEL, alertAudience, type SupplierAlertKind } from "@/lib/domain/supplier-alerts";
 import { countNewChatLeads } from "@/lib/integrations/leads";
 import { TASK_KIND_LABEL, dueLabel, todayTasks, type Task, type TaskKind } from "@/lib/today";
 import { cn } from "@/lib/utils";
@@ -74,6 +76,11 @@ export default async function TodayPage() {
   });
   const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });
   const newChatLeads = canManageChatLeads(user) ? await countNewChatLeads() : 0;
+  const seeSupStatus = canManageSupplierStatus(user), seeSupBank = canManageSupplierBank(user);
+  const supAlerts = seeSupStatus || seeSupBank ? (await supplierAlertsData()).alerts.filter((a) => (alertAudience(a.kind) === "bank" ? true : seeSupStatus)) : [];
+  const supKinds = new Map<SupplierAlertKind, number>();
+  for (const a of supAlerts) supKinds.set(a.kind, (supKinds.get(a.kind) ?? 0) + 1);
+  const supCount = new Set(supAlerts.map((a) => a.supplierId ?? "")).size;
   const users = new Map(d.users.map((u) => [u.id, u]));
   const people = d.users.map((u) => ({ id: u.id, name: u.name }));
 
@@ -116,7 +123,14 @@ export default async function TodayPage() {
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
-            {tasks.length === 0 && newChatLeads === 0 && (
+            {supAlerts.length > 0 && (
+              <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-amber-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
+                <Truck className="size-5 shrink-0 text-amber-600" />
+                <span className="flex-1"><b>Nhà cung cấp cần xử lý ({supCount})</b> — {[...supKinds].map(([k, n]) => `${ALERT_KIND_LABEL[k]} ${n}`).join(" · ")}</span>
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </Link>
+            )}
+            {tasks.length === 0 && newChatLeads === 0 && supAlerts.length === 0 && (
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
                   <PartyPopper className="size-8 text-primary" />
