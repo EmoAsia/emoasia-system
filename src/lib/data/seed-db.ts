@@ -7,7 +7,7 @@ import type { Query, Sql } from "./sql";
 
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
-  "fin_txn", "message_log", "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
+  "fin_txn", "message_log", "ops_service", "ops_log", "traveller", "document_link", "follow_up",
 ] as const;
 
 /**
@@ -56,9 +56,6 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.resource");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
-    for (const t of ["fin_entry", "fin_statement", "fin_period", "guide_ledger"]) await q(`DELETE FROM app.${t}`);
-    await q("UPDATE app.payment SET account_id = NULL");
-    await q("UPDATE app.supplier_payment SET account_id = NULL");
     await q("DELETE FROM app.fin_account");
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
