@@ -37,6 +37,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
               </span>
             </span>
           </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
+            <span>
+              <b>Kết nối AI qua MCP (Claude Desktop / Claude Code)</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: mỗi người tạo token cá nhân để AI đọc dữ liệu app theo đúng quyền của mình (chỉ đọc). Dữ liệu được hỏi sẽ gửi sang nhà cung cấp AI. Tắt: /api/mcp ngừng trả dữ liệu, token giữ nguyên.
+              </span>
+            </span>
+          </label>
         </>
       )}
     </InlineActionForm>

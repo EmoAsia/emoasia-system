@@ -371,5 +371,5 @@ export interface Settings {
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
-  features?: { quotes?: boolean; settlement?: boolean; chatReply?: boolean };
+  features?: { quotes?: boolean; settlement?: boolean; chatReply?: boolean; mcp?: boolean };
 }

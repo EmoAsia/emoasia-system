@@ -12,6 +12,7 @@
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@hookform/resolvers": "^7.0.10",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
