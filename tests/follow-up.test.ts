@@ -18,3 +18,25 @@ describe("tình trạng follow-up (bộ lọc Requests)", () => {
     expect([0, 1, 2, 3, 7].map(followUpCountBucket)).toEqual(["0", "1-2", "1-2", "3+", "3+"]);
   });
 });
+
+import { followUpBySales } from "@/lib/domain/follow-up";
+
+describe("follow-up theo sales", () => {
+  const today = "2026-12-09";
+  const reqs = [
+    { id: "a", salesId: "s1", status: "QUOTED" as const, nextFollowUpAt: "2026-12-01", receivedAt: "2026-11-20" },
+    { id: "b", salesId: "s1", status: "QUOTED" as const, receivedAt: "2026-12-02" },
+    { id: "c", salesId: "s1", status: "NEW" as const, receivedAt: "2026-12-08" },
+    { id: "d", salesId: "s1", status: "WON" as const, receivedAt: "2026-12-01" },
+    { id: "e", salesId: "s1", status: "LOST" as const, receivedAt: "2026-12-03" },
+    { id: "f", salesId: "s1", status: "LOST" as const, receivedAt: "2026-12-04" },
+    { id: "g", salesId: "s1", status: "LOST" as const, receivedAt: "2026-11-04" },
+    { id: "h", salesId: "s2", status: "CONTACTED" as const, nextFollowUpAt: "2026-12-20", receivedAt: "2026-12-05" },
+  ];
+  const fus = ["a", "a", "a", "d", "d", "f", "h"].map((requestId) => ({ requestId }));
+  it("hiện tại + chốt / mất theo tháng nhận", () => {
+    const [s1, s2] = followUpBySales(["s1", "s2"], reqs, fus, today, "2026-12");
+    expect(s1).toMatchObject({ open: 3, overdue: 1, unscheduled: 1, neverFollowed: 1, avgOpen: 1, won: 1, avgWon: 2, lost: 2, avgLost: 0.5, lostNoFollowUp: 1 });
+    expect(s2).toMatchObject({ open: 1, overdue: 0, unscheduled: 0, neverFollowed: 0, won: 0, avgWon: null, lost: 0 });
+  });
+});

@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
+import { followUpBySales, type FollowUpSalesRow } from "@/lib/domain/follow-up";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { money, moneyShort, pct } from "@/lib/format";
@@ -246,12 +247,81 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           </Table>
         </CardContent>
       </Card>
+      {can(user, "request.view_all") && (
+        <FollowUpCard
+          rows={followUpBySales(salesUsers.map((u) => u.id), d.requests.filter((r) => canSeeRequest(user, r)), d.followUps, today, month)}
+          names={new Map(salesUsers.map((u) => [u.id, u.name]))}
+          month={month}
+        />
+      )}
       {can(user, "dashboard.company") && (
         <p className="text-xs text-muted-foreground">
           <Link href="/bookings" className="inline-flex items-center gap-1 hover:underline">Xem tất cả booking <ArrowRight className="size-3" /></Link>
         </p>
       )}
     </>
+  );
+}
+
+const avgFmt = (x: number | null) => (x === null ? "—" : x.toLocaleString("vi-VN", { maximumFractionDigits: 1 }));
+/** Số cần chú ý: tô đỏ khi > 0 */
+const Warn = ({ n }: { n: number }) => <span className={n > 0 ? "font-medium text-red-600 dark:text-red-400" : "text-muted-foreground"}>{n}</span>;
+
+function FollowUpCard({ rows, names, month }: { rows: FollowUpSalesRow[]; names: Map<string, string>; month: string }) {
+  const shown = rows.filter((r) => r.open || r.won || r.lost);
+  if (!shown.length) return null;
+  const sum = (k: "open" | "overdue" | "unscheduled" | "neverFollowed" | "won" | "lost" | "lostNoFollowUp") => shown.reduce((t, r) => t + r[k], 0);
+  const wAvg = (n: "open" | "won" | "lost", a: "avgOpen" | "avgWon" | "avgLost") => {
+    const tot = sum(n);
+    return tot ? shown.reduce((t, r) => t + (r[a] ?? 0) * r[n], 0) / tot : null;
+  };
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          Follow-up theo sales · chốt / mất: request nhận {fmtMonth(month)}
+          <InfoTip>
+            Đang mở: request chưa chốt / chưa mất, tính tới hôm nay. &quot;Chưa FL&quot; bỏ qua request mới chưa liên hệ. Chốt / mất: request nhận trong tháng {fmtMonth(month)} đã có kết quả, kèm số lần follow-up trung bình.
+            Lọc danh sách ở Requests (bộ lọc Follow-up / Số lần FL).
+          </InfoTip>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="px-0">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="px-6">Sales</TableHead>
+              <TableHead className="text-right">Đang mở</TableHead>
+              <TableHead className="text-right">Quá hạn</TableHead>
+              <TableHead className="text-right">Chưa đặt lịch</TableHead>
+              <TableHead className="text-right">Chưa FL</TableHead>
+              <TableHead className="text-right">TB FL đang mở</TableHead>
+              <TableHead className="border-l text-right">Chốt · TB FL</TableHead>
+              <TableHead className="text-right">Mất · TB FL</TableHead>
+              <TableHead className="pr-6 text-right">Mất khi chưa FL</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {[...shown.map((r) => ({ ...r, name: names.get(r.salesId) ?? "?" })), {
+              salesId: "__total", name: "Tổng", open: sum("open"), overdue: sum("overdue"), unscheduled: sum("unscheduled"), neverFollowed: sum("neverFollowed"),
+              avgOpen: wAvg("open", "avgOpen"), won: sum("won"), avgWon: wAvg("won", "avgWon"), lost: sum("lost"), avgLost: wAvg("lost", "avgLost"), lostNoFollowUp: sum("lostNoFollowUp"),
+            }].map((r) => (
+              <TableRow key={r.salesId} className={r.salesId === "__total" ? "bg-muted/40 font-medium" : undefined}>
+                <TableCell className="px-6 font-medium">{r.name}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.open}</TableCell>
+                <TableCell className="text-right tabular-nums"><Warn n={r.overdue} /></TableCell>
+                <TableCell className="text-right tabular-nums"><Warn n={r.unscheduled} /></TableCell>
+                <TableCell className="text-right tabular-nums"><Warn n={r.neverFollowed} /></TableCell>
+                <TableCell className="text-right tabular-nums">{avgFmt(r.avgOpen)}</TableCell>
+                <TableCell className="border-l text-right tabular-nums">{r.won} · {avgFmt(r.avgWon)}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.lost} · {avgFmt(r.avgLost)}</TableCell>
+                <TableCell className="pr-6 text-right tabular-nums"><Warn n={r.lostNoFollowUp} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
   );
 }
 
