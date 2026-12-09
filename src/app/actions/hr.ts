@@ -2,11 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { periodLockError } from "@/lib/data/finance-guard";
 import { allBookingViews, audit, db } from "@/lib/data/repo";
-import { insertRow } from "@/lib/data/rows";
-import { SALARY_PAY_KEY } from "@/lib/domain/accounting";
-import { settlementEnabled } from "@/lib/features";
 import { sql } from "@/lib/data/sql";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { todayISO } from "@/lib/domain/dates";
@@ -262,67 +258,16 @@ export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FIN
   const { payrolls } = await hrData();
   const pr = payrolls.find((x) => x.id === payrollId);
   if (!pr) return { error: "Không tìm thấy" };
-  const d = await db();
-  const fin = settlementEnabled(d.settings);
-  // Bật kế toán: "Đã trả lương" phải chọn ngày + quỹ chi (payPayroll) để sinh phiếu chi
-  if (status === "PAID" && fin) return { error: "Chọn ngày trả và quỹ chi" };
-  // Bỏ đánh dấu đã trả → xoá phiếu chi lương đã sinh trong sổ quỹ
-  const entry = status !== "PAID" ? d.finEntries.find((e) => e.payrollId === pr.id) : undefined;
-  if (entry) {
-    const lock = periodLockError(d, entry.date);
-    if (lock) return { error: `${lock} — không xoá được phiếu chi lương` };
-  }
   const now = new Date().toISOString();
   await (await sql()).tx(async (q) => {
-    if (entry) await q("DELETE FROM app.fin_entry WHERE id = $1", [entry.id]);
     await hrUpdate(q, "hr_payroll", pr.id, {
       status,
       finalizedAt: status === "DRAFT" ? null : status === "FINAL" ? now : pr.finalizedAt ?? now,
       paidAt: status === "PAID" ? now : null,
     });
   });
-  await audit(me.id, "hr_payroll", pr.id, status.toLowerCase(), { month: pr.month, ...(entry ? { deletedFinEntry: entry.id, amount: entry.amount } : {}) });
+  await audit(me.id, "hr_payroll", pr.id, status.toLowerCase(), { month: pr.month });
   done();
-  return { ok: true };
-}
-
-/**
- * "Đã trả lương" khi bật kế toán: đánh dấu bảng lương đã trả + sinh 1 phiếu chi trong sổ quỹ
- * (tổng thực lĩnh, danh mục "Trả lương nhân viên" — không vào lãi lỗ vì chi phí lương đã tính từ bảng lương).
- * Bảo hiểm phần trừ lương và thuế TNCN nộp sau, ghi ở sổ quỹ theo danh mục riêng.
- */
-export async function payPayroll(payrollId: string, _: FormState, form: FormData): Promise<FormState> {
-  const me = await requireUser();
-  if (!canManageHR(me)) return { error: "Chỉ Quản trị / Quản lý" };
-  const p = z.object({ date, accountId: z.string().uuid("Chọn quỹ chi") }).safeParse(Object.fromEntries(form));
-  if (!p.success) return { fieldErrors: fe(p.error) };
-  const { payrolls, payslips } = await hrData();
-  const pr = payrolls.find((x) => x.id === payrollId);
-  if (!pr) return { error: "Không tìm thấy" };
-  if (pr.status !== "FINAL") return { error: "Chỉ bảng lương đã chốt mới đánh dấu đã trả" };
-  const d = await db();
-  if (!settlementEnabled(d.settings)) return { error: "Chưa bật Kế toán" };
-  const account = d.finAccounts.find((a) => a.id === p.data.accountId && a.active);
-  if (!account) return { fieldErrors: { accountId: "Chọn quỹ chi" } };
-  const cat = d.finCategories.find((c) => c.systemKey === SALARY_PAY_KEY);
-  if (!cat) return { error: "Thiếu danh mục \"Trả lương nhân viên\" — kiểm tra Kế toán › Quỹ & danh mục thu chi" };
-  const lock = periodLockError(d, p.data.date);
-  if (lock) return { error: lock };
-  if (d.finEntries.some((e) => e.payrollId === pr.id)) return { error: "Bảng lương đã có phiếu chi" };
-  const slips = payslips.filter((x) => x.payrollId === pr.id);
-  const net = Math.round(slips.reduce((t, x) => t + x.net, 0));
-  if (net <= 0) return { error: "Tổng thực lĩnh bằng 0" };
-  const label = pr.month.split("-").reverse().join("/");
-  await (await sql()).tx(async (q) => {
-    await insertRow(q, "fin_entry", {
-      accountId: account.id, date: p.data.date, kind: "OTHER_OUT", amount: -net, categoryId: cat.id, payrollId: pr.id,
-      note: `Trả lương tháng ${label}`, counterparty: `${slips.length} nhân viên`, createdById: me.id,
-    });
-    await hrUpdate(q, "hr_payroll", pr.id, { status: "PAID", finalizedAt: pr.finalizedAt ?? new Date().toISOString(), paidAt: new Date().toISOString() });
-  });
-  await audit(me.id, "hr_payroll", pr.id, "paid", { month: pr.month, amount: net, accountId: account.id, date: p.data.date });
-  done();
-  revalidatePath("/finance", "layout");
   return { ok: true };
 }
 

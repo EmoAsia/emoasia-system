@@ -20,15 +20,6 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
-            <input type="checkbox" name="featureSettlement" className="mt-1" defaultChecked={s.features?.settlement === true} />
-            <span>
-              <b>Kế toán & quyết toán tour</b> (feature flag)
-              <span className="block text-xs text-muted-foreground">
-                Bật: quỹ tiền, phí thu tiền, guide thu hộ / tạm ứng, quyết toán (gửi · duyệt · khoá), khoá sổ tháng, sổ quỹ, hoá đơn, xuất MISA. Tắt: mọi thứ như cũ, không khoá gì.
-              </span>
-            </span>
-          </label>
-          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureChatReply" className="mt-1" defaultChecked={s.features?.chatReply === true} />
             <span>
               <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)

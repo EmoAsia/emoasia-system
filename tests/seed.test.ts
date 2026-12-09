@@ -23,26 +23,19 @@ describe("seed — đủ case", () => {
     expect(d.quotes.some((q) => q.pricingMode === "MANUAL" && (q.priceLines?.length ?? 0) > 0)).toBe(true);
     expect(d.quotes.some((q) => (q.paxTiers?.length ?? 0) > 0)).toBe(true);
   });
-  it("booking ở mọi trạng thái bán / điều hành / quyết toán", () => {
+  it("booking ở mọi trạng thái bán / điều hành", () => {
     for (const s of BOOKING_STATUSES) expect(d.bookings.some((b) => b.status === s), s).toBe(true);
     for (const s of OPS_STATUSES) expect(d.bookings.some((b) => b.opsStatus === s), s).toBe(true);
-    for (const s of ["OPEN", "SUBMITTED", "APPROVED"]) expect(d.bookings.some((b) => b.settlementStatus === s), s).toBe(true);
-    expect(d.bookings.some((b) => !b.requestId && b.settlementLegacy)).toBe(true);
+    expect(d.bookings.some((b) => !b.requestId)).toBe(true);
     expect(d.bookings.some((b) => b.startDate <= today && b.endDate >= today && b.status !== "CANCELLED")).toBe(true);
     expect(d.bookings.some((b) => b.startDate > today && b.startDate <= addDays(today, 3))).toBe(true);
     expect(d.bookings.some((b) => b.adults >= 20 && b.supportSalesId)).toBe(true);
   });
-  it("tiền: USD + VND, hoàn tiền, guide thu hộ, phí, trả NCC gộp, sổ guide, khoá sổ", () => {
+  it("tiền: USD + VND, hoàn tiền, trả NCC gộp", () => {
     expect(d.payments.some((p) => p.currency === "USD") && d.payments.some((p) => p.currency === "VND")).toBe(true);
     expect(d.payments.some((p) => p.kind === "REFUND")).toBe(true);
-    expect(d.payments.some((p) => p.collectedByResourceId)).toBe(true);
-    expect(d.payments.some((p) => (p.fee ?? 0) > 0)).toBe(true);
     const batches = d.supplierPayments.filter((p) => p.batchId).map((p) => d.services.find((s) => s.id === p.opsServiceId)!.bookingId);
     expect(new Set(batches).size).toBeGreaterThan(1);
-    for (const k of ["ADVANCE", "SPEND", "RETURN"]) expect(d.guideLedger.some((g) => g.kind === k), k).toBe(true);
-    expect(d.adjustments.length).toBeGreaterThan(0);
-    expect(d.finPeriods.length).toBe(1);
-    expect(d.bookings.filter((b) => b.settlementStatus === "APPROVED" && !b.settlementLegacy).every((b) => b.settlementSnapshot)).toBe(true);
   });
   it("booking rải ít nhất 4 tháng khác nhau (báo cáo tháng / hoa hồng)", () => {
     expect(new Set(d.bookings.map((b) => b.endDate.slice(0, 7))).size).toBeGreaterThanOrEqual(4);
@@ -54,7 +47,7 @@ describe("seed — dữ liệu nối đúng", () => {
   const bookings = ids(d.bookings);
   const users = ids(d.users);
   it("mọi khoản thuộc booking / dịch vụ / người dùng có thật", () => {
-    for (const x of [...d.payments, ...d.services, ...d.travellers, ...d.customerInvoices, ...d.guideLedger, ...d.adjustments, ...d.budgets, ...d.assignments]) {
+    for (const x of [...d.payments, ...d.services, ...d.travellers, ...d.customerInvoices, ...d.assignments]) {
       expect(bookings.has(x.bookingId)).toBe(true);
     }
     const services = ids(d.services);

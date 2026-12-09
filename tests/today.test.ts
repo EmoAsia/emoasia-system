@@ -170,21 +170,6 @@ describe("việc hôm nay", () => {
     expect(followUpAfterQuote("2026-11-20", "2026-12-02")).toBe("2026-12-05");
     expect(followUpAfterQuote("2026-12-10", "2026-12-02")).toBe("2026-12-10");
   });
-  it("quyết toán: điều hành lập sau khi tour kết thúc > 3 ngày; kế toán thấy phiếu chờ duyệt", () => {
-    const bookings = [
-      bk({ id: "s1", opsStatus: "COMPLETED", startDate: "2026-11-10", endDate: "2026-11-20", settlementStatus: "OPEN", opsOwnerId: "op" }),
-      bk({ id: "s2", opsStatus: "COMPLETED", startDate: "2026-11-25", endDate: "2026-11-28", settlementStatus: "OPEN", opsOwnerId: "op" }), // mới kết thúc 2 ngày
-      bk({ id: "s3", opsStatus: "COMPLETED", startDate: "2026-11-01", endDate: "2026-11-05", settlementStatus: "APPROVED", settlementLegacy: true }),
-      bk({ id: "s4", opsStatus: "COMPLETED", startDate: "2026-11-01", endDate: "2026-11-05", settlementStatus: "SUBMITTED", settlementSubmittedAt: "2026-11-29T10:00:00Z" }),
-    ];
-    const fins = new Map(bookings.map((b) => [b.id, fin({})]));
-    const op = todayTasks({ user: user({ id: "op", role: "OPERATOR" }), today, requests: [], bookings, finance: fins, paymentDues: [], settlement: true });
-    expect(op.filter((t) => t.kind === "settle").map((t) => t.key)).toEqual(["stl-s1"]);
-    const acc = todayTasks({ user: user({ id: "acc", role: "ACCOUNTANT" }), today, requests: [], bookings, finance: fins, paymentDues: [], settlement: true });
-    expect(acc.map((t) => t.key)).toEqual(["apv-s4"]);
-    const off = todayTasks({ user: user({ id: "op", role: "OPERATOR" }), today, requests: [], bookings, finance: fins, paymentDues: [] });
-    expect(off.some((t) => t.kind === "settle")).toBe(false);
-  });
   it("quản lý: request chưa chia", () => {
     const m = user({ id: "m", role: "MANAGER" });
     const tasks = todayTasks({ user: m, today, requests: [lead({ id: "r9", status: "NEW" })], bookings: [], finance: new Map(), paymentDues: [] });

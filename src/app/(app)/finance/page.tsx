@@ -10,7 +10,6 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { Button } from "@/components/ui/button";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
-import { settlementEnabled } from "@/lib/features";
 import { pickTab } from "@/lib/tabs";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
@@ -37,10 +36,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const views = await allBookingViews(today);
   const users = new Map(d.users.map((u) => [u.id, u]));
   const byId = new Map(d.bookings.map((b) => [b.id, b]));
-  const href = (bookingId: string) => {
-    const b = byId.get(bookingId);
-    return bookingUrl({ id: bookingId });
-  };
+  const href = (bookingId: string) => bookingUrl({ id: bookingId });
 
   // Phải thu
   const ar: Receivable[] = views.flatMap((v) => receivables(v.booking, v.finance.price, v.finance.paid, d.paymentDues, today));
@@ -76,7 +72,6 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         actions={
           <>
             <Button asChild variant="outline" size="sm"><Link href="/operations/payables">Trả nhà cung cấp</Link></Button>
-            {settlementEnabled(d.settings) && <Button asChild variant="outline" size="sm"><Link href="/finance/suppliers">Công nợ NCC</Link></Button>}
           </>
         }
       />

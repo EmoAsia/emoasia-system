@@ -139,12 +139,6 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
   );
 }
 
-/** Khi bật Kế toán (features.settlement): chọn quỹ, phí thu tiền, guide thu hộ thay cho "Phương thức" chữ tự do */
-export interface PaymentFinanceOptions {
-  accounts: { id: string; name: string; kind: string }[];
-  guides: { id: string; name: string }[];
-}
-
 /** Điền sẵn khi ghi tiền từ 1 đợt thanh toán của invoice */
 export interface PaymentPreset {
   kind?: "DEPOSIT" | "BALANCE";
@@ -155,19 +149,17 @@ export interface PaymentPreset {
 }
 
 export function AddPaymentDialog({
-  id, methods, usdRate, today, finance, invoices, preset, trigger,
+  id, methods, usdRate, today, invoices, preset, trigger,
 }: {
   id: string;
   methods: string[];
   usdRate: number;
   today: string;
-  finance?: PaymentFinanceOptions;
   /** Invoice còn hiệu lực của booking (≥ 2 thì chọn khoản này trả cho invoice nào) */
   invoices?: { id: string; label: string }[];
   preset?: PaymentPreset;
   trigger?: React.ReactNode;
 }) {
-  const [collector, setCollector] = useState("");
   const [cur, setCur] = useState<"VND" | "USD">(preset?.currency ?? "USD");
   const [amt, setAmt] = useState(preset?.amount ? String(preset.amount) : "");
   const [fx, setFx] = useState(String(usdRate));
@@ -211,27 +203,6 @@ export function AddPaymentDialog({
           {cur === "USD" && (
             <Field label="Tỉ giá" htmlFor="fxRate"><Input id="fxRate" name="fxRate" inputMode="numeric" value={fx} onChange={(ev) => setFx(ev.target.value)} /></Field>
           )}
-          {finance ? (
-            <>
-              <Field label="Người thu" htmlFor="collectedByResourceId" info={collector ? "Tiền nằm ở guide tới khi nộp lại (sổ guide)" : undefined}>
-                <NativeSelect id="collectedByResourceId" name="collectedByResourceId" value={collector} onChange={(ev) => setCollector(ev.target.value)}>
-                  <option value="">Công ty nhận trực tiếp</option>
-                  {finance.guides.map((g) => <option key={g.id} value={g.id}>Guide {g.name} thu hộ</option>)}
-                </NativeSelect>
-              </Field>
-              {!collector && (
-                <Field label="Vào quỹ" htmlFor="accountId">
-                  <NativeSelect id="accountId" name="accountId" defaultValue="">
-                    <option value="">— Chưa rõ —</option>
-                    {finance.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                  </NativeSelect>
-                </Field>
-              )}
-              <Field label="Phí thu tiền (VND)" htmlFor="fee" info="Phí cổng / ngân hàng / POS — trừ vào lãi tour">
-                <Input id="fee" name="fee" inputMode="numeric" placeholder="0" />
-              </Field>
-            </>
-          ) : (
             <Field label="Phương thức" htmlFor="method">
               <NativeSelect id="method" name="method" defaultValue="">
                 <option value="">—</option>
@@ -240,7 +211,6 @@ export function AddPaymentDialog({
                 ))}
               </NativeSelect>
             </Field>
-          )}
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset?.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
           {cur === "USD" && Number(amt) > 0 && (
             <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(fx) || usdRate))}đ</p>

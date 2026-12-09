@@ -15,7 +15,6 @@ import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
 import { bookingInvoiceCalcs } from "../invoice-view";
-import type { BookingAdjustment, BookingBudget, FinAccount, FinCategory, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
 import { sql } from "./sql";
@@ -43,7 +42,7 @@ export const db = cache(async (): Promise<DB> => {
          FROM app.app_user ORDER BY created_at`,
       )
     ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices, supplierProducts, finCategories] =
+  const [users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, customerInvoices, supplierProducts] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -76,18 +75,9 @@ export const db = cache(async (): Promise<DB> => {
       s.query(`SELECT id, booking_id, supplier_id, supplier_name, token, channel, message, created_by_id, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS viewed_at, to_char(responded_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS responded_at FROM app.supplier_request ORDER BY created_at`).then((r) => r.map((x) => fromRow<SupplierRequest>(x))),
       all<Resource>("resource", "ORDER BY kind, name"),
       all<Assignment>("resource_assignment", "ORDER BY date_from"),
-      all<FinAccount>("fin_account", "ORDER BY sort, name"),
-      all<GuideLedgerEntry>("guide_ledger", "ORDER BY date, created_at"),
-      all<BookingBudget>("booking_budget"),
-      all<BookingAdjustment>("booking_adjustment", "ORDER BY date, created_at"),
-      all<SalesInvoice>("sales_invoice", "ORDER BY invoice_date, invoice_no"),
-      s.query(`SELECT id, month, locked_by_id, note, to_char(locked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS locked_at FROM app.fin_period ORDER BY month`).then((r) => r.map((x) => fromRow<FinPeriod>(x))),
-      all<FinEntry>("fin_entry", "ORDER BY date, created_at"),
-      all<FinStatement>("fin_statement", "ORDER BY date"),
       s.query(`SELECT *, ${["sent_at", "first_viewed_at", "last_viewed_at", "created_at", "updated_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
                FROM app.customer_invoice ORDER BY app.customer_invoice.created_at`).then((r) => r.map((x) => fromRow<CustomerInvoice>(x))),
       all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
-      all<FinCategory>("fin_category", "ORDER BY sort, name"),
     ]);
   const today = todayISO();
   // Lịch thu dự kiến sinh từ các đợt trong invoice (không còn bảng payment_due)
@@ -97,7 +87,7 @@ export const db = cache(async (): Promise<DB> => {
   const paymentDues: PaymentDue[] = bookings.flatMap((b) => (invBy.has(b.id) ? bookingInvoiceCalcs(b, invBy.get(b.id)!, payBy.get(b.id) ?? [], today).flatMap((x) => x.dues) : []));
   return {
     users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
-    finAccounts, guideLedger, budgets, adjustments, salesInvoices, finPeriods, finEntries, finStatements, customerInvoices, supplierProducts, finCategories,
+    customerInvoices, supplierProducts,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
   };
 });
@@ -134,7 +124,7 @@ export interface BookingView {
 export function computeView(d: DB, b: Booking, today = todayISO()): BookingView {
   const services = d.services.filter((s) => s.bookingId === b.id);
   const payments = d.payments.filter((p) => p.bookingId === b.id);
-  const finance = bookingFinance(b, services, payments, d.supplierPayments, d.settings, today, d.adjustments.filter((a) => a.bookingId === b.id));
+  const finance = bookingFinance(b, services, payments, d.supplierPayments, d.settings, today);
   const commission = bookingCommission(b, finance, new Map(d.users.map((u) => [u.id, u])));
   return { booking: b, finance, commission };
 }

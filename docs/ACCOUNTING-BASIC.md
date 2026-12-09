@@ -117,6 +117,8 @@ Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_paymen
 
 ## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tài chính mới)
 
+> **Trạng thái (12/2026): đã xoá code (bước xoá code xong).** Người dùng chọn xoá thẳng, không tắt cờ trên production trước. Còn lại: dọn bảng DB cũ — làm ở GĐ6 sau khi người dùng xác nhận.
+
 Code đã được viết để chạy khi **tắt** cờ `settlement` (mọi chỗ kiểm tra `settlementEnabled()` đều có nhánh "chế độ đơn giản"), nên gỡ theo thứ tự: **tắt cờ → dùng thử → xoá code → (sau) dọn dữ liệu**.
 
 ### Bước 1 — Tắt cờ trên production (không code, hoàn tác được)

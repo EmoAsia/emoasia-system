@@ -1,10 +1,8 @@
-import { settlementEnabled } from "@/lib/features";
 import { InfoTip } from "@/components/info-tip";
 import { TripBar } from "@/components/trip-bar";
 import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
-import { Receipt } from "lucide-react";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
@@ -108,9 +106,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         actions={
           <>
             <PrintButton />
-            {settlementEnabled(d.settings) && (
-              <Button asChild variant="outline" size="sm" className="print:hidden"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
-            )}
             {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} />}

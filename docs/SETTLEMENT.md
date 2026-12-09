@@ -1,3 +1,5 @@
+> ⚠️ **Đã gỡ (12/2026)**: module này (cờ `settlement`, trang quyết toán, sổ quỹ, khoá sổ, MISA, P&L) đã bị xoá khỏi code. Giữ file làm tài liệu tham khảo; thiết kế thay thế: [`ACCOUNTING-BASIC.md`](ACCOUNTING-BASIC.md). Bảng DB cũ vẫn còn, app không dùng.
+
 # Kế toán & Quyết toán tour (F1–F3) — spec
 
 Trạng thái: **đã code F1–F3** (branch `feature/settlement`), tắt bằng feature flag `features.settlement` (Quản trị › Tính năng). Quy tắc hạch toán (mục "Cần kế toán xác nhận") sẽ chốt khi có kế toán in-house.

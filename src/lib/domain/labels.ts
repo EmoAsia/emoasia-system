@@ -1,5 +1,3 @@
-import type { AdjustmentKind, CashLine, FinAccountKind, FinDirection, FinEntryKind, GuideLedgerKind, InvoiceState, PlGroup } from "./accounting";
-import type { SettlementStatus } from "./types";
 import type {
   BookingStatus, DocumentKind, OpsStatus, PaymentKind, RequestStatus, Role, ServiceCategory, ServiceStatus, Team,
 } from "./types";
@@ -85,65 +83,3 @@ export const VAT_LABEL: Record<import("./types").VatOption, string> = { VAT: "C�
 
 // ---------------- Kế toán (F1–F3) ----------------
 
-export const FIN_ACCOUNT_KIND_LABEL: Record<FinAccountKind, string> = {
-  CASH: "Tiền mặt",
-  BANK: "Ngân hàng",
-  GATEWAY: "Cổng thanh toán",
-  POS: "POS thẻ",
-  PERSONAL: "TK cá nhân",
-};
-
-export const GUIDE_LEDGER_KIND_LABEL: Record<GuideLedgerKind, string> = {
-  ADVANCE: "Tạm ứng cho guide",
-  SPEND: "Guide chi hộ",
-  RETURN: "Guide nộp lại",
-  TOPUP: "Công ty trả thêm guide",
-};
-
-export const ADJUSTMENT_KIND_LABEL: Record<AdjustmentKind, string> = {
-  EXTRA: "Thu thêm của khách",
-  DISCOUNT: "Giảm giá cho khách",
-  CANCEL_FEE: "Phí huỷ khách chịu",
-};
-
-export const SETTLEMENT_STATUS_LABEL: Record<SettlementStatus, string> = {
-  OPEN: "Chưa quyết toán",
-  SUBMITTED: "Chờ duyệt",
-  APPROVED: "Đã quyết toán",
-};
-
-export const FIN_ENTRY_KIND_LABEL: Record<FinEntryKind, string> = {
-  OPENING: "Số dư đầu kỳ",
-  TRANSFER: "Chuyển quỹ",
-  OTHER_IN: "Thu khác",
-  OTHER_OUT: "Chi khác",
-  BANK_FEE: "Phí ngân hàng",
-};
-
-export const PL_GROUP_LABEL: Record<PlGroup, string> = {
-  SELLING: "Chi phí bán hàng",
-  ADMIN: "Chi phí quản lý",
-  FINANCE: "Tài chính",
-  OTHER: "Thu nhập / chi phí khác",
-  NON_PL: "Không vào lãi lỗ",
-};
-
-export const FIN_DIRECTION_LABEL: Record<FinDirection, string> = { IN: "Thu", OUT: "Chi" };
-
-export const CASH_LINE_KIND_LABEL: Record<CashLine["kind"], string> = {
-  ...FIN_ENTRY_KIND_LABEL,
-  PAYMENT: "Thu khách",
-  PAYMENT_FEE: "Phí thu tiền",
-  REFUND: "Hoàn tiền khách",
-  SUPPLIER: "Trả NCC",
-  GUIDE_ADVANCE: "Tạm ứng guide",
-  GUIDE_RETURN: "Guide nộp lại",
-  GUIDE_TOPUP: "Trả thêm guide",
-};
-
-export const INVOICE_STATE_LABEL: Record<InvoiceState, string> = {
-  NOT_REQUIRED: "Không lấy VAT",
-  UNKNOWN: "Chưa rõ",
-  PENDING: "Chờ xuất",
-  ISSUED: "Đã xuất",
-};

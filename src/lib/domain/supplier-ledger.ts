@@ -1,6 +1,6 @@
 /**
  * Sổ công nợ nhà cung cấp — một nguồn tính duy nhất cho mọi trang:
- * Trả NCC (/operations/payables), Công nợ NCC (/finance/suppliers), phải trả & dòng tiền (/finance),
+ * Trả NCC (/operations/payables), phải trả & dòng tiền (/finance),
  * danh sách / hồ sơ NCC (/suppliers) và cảnh báo NCC.
  *
  * Quy tắc tính một dịch vụ vào nợ NCC (`countsAsSupplierCost`):

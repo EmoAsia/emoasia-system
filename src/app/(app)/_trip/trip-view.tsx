@@ -1,9 +1,7 @@
-import { quotesEnabled, settlementEnabled } from "@/lib/features";
+import { quotesEnabled } from "@/lib/features";
 import { InfoTip } from "@/components/info-tip";
 import { tourOptions, toursData } from "@/lib/data/tours";
-import { paymentFinanceOptions } from "@/lib/data/finance-view";
 import { handoffChecks } from "@/lib/data/handoff";
-import { SETTLEMENT_STATUS_LABEL } from "@/lib/domain/labels";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -138,9 +136,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   // Trang booking chỉ có bản đã chốt + bản sửa sau chốt; trang request có toàn bộ lịch sử chào giá
   const quotes = b ? bookingPhaseQuotes(allQuotes, b.closedAt) : allQuotes;
   const quotesOn = quotesEnabled(d.settings);
-  const settleOn = settlementEnabled(d.settings);
-  const payFin = b ? paymentFinanceOptions(d, b.id) : undefined;
-  const payLocked = !!b && settleOn && (b.settlementStatus === "APPROVED" || b.settlementStatus === "SUBMITTED");
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   const sentQuotes = quotes.filter((x) => x.status === "SENT").sort((a, c) => c.revision - a.revision);
@@ -236,7 +231,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               quotesCount: quotes.length,
               travellersCount: d.travellers.filter((t) => t.bookingId === b.id).length,
               servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
-              canSettle: settleOn && (showProfit || can(user, "ops.edit")),
               chatCount,
               chatAlways,
             }) : requestNavItems({
@@ -252,9 +246,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <>
                 {b ? <BookingStatusBadge s={b.status} /> : <RequestStatusBadge s={r.status} />}
             {b && <OpsStatusBadge s={b.opsStatus} />}
-            {b && settleOn && b.settlementStatus && b.settlementStatus !== "OPEN" && (
-              <ToneBadge t={b.settlementStatus === "APPROVED" ? "green" : "amber"}>{SETTLEMENT_STATUS_LABEL[b.settlementStatus]}</ToneBadge>
-            )}
             {!closedLead && <FollowUpAlert date={r.nextFollowUpAt} today={today} />}
             {b && b.opsStatus !== "NOT_SENT" && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> code & giá đã khoá</span>}
             {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
@@ -292,7 +283,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                 )}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, view!.finance.paid)} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
-                {step.kind === "payment" && b && payOk && !payLocked && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} />}
+                {step.kind === "payment" && b && payOk && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} />}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}
                 </div>
               </div>
@@ -458,7 +449,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
 
             {b && view && (
               <TabsContent value="payments">
-                <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} locked={payLocked} payFin={payFin} />
+                <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
               </TabsContent>
             )}
 

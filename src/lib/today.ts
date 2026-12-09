@@ -32,8 +32,6 @@ export type TaskKind =
   | "cutoff"
   | "import_cost"
   | "margin"
-  | "settle"
-  | "settle_review"
   | "departing"
   | "review";
 
@@ -53,8 +51,6 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   import_cost: "Chi phí chưa chi tiết",
   checklist: "Trước khởi hành",
   margin: "Margin bất thường",
-  settle: "Lập quyết toán",
-  settle_review: "Duyệt quyết toán",
   departing: "Sắp khởi hành",
   review: "Xin review",
 };
@@ -85,8 +81,6 @@ export interface TodayInput {
   travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry" | "visaStatus">[];
   /** Chuyến bay của đoàn (nhắc đón / tiễn, thiếu chuyến bay) */
   flights?: Flight[];
-  /** Bật Kế toán & quyết toán (features.settlement) */
-  settlement?: boolean;
 }
 
 /** Nhắc sales xin thông tin đoàn khi còn ≤ N ngày khởi hành */
@@ -96,7 +90,7 @@ const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [], settlement = false }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -265,33 +259,6 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  // 5b. Quyết toán (khi bật Kế toán): điều hành lập sau khi tour kết thúc > 3 ngày; kế toán duyệt phiếu chờ
-  if (settlement) {
-    const all = bookings.filter((b) => canSeeBooking(user, b) && b.opsStatus !== "NOT_SENT");
-    if (can(user, "ops.edit")) {
-      for (const b of all) {
-        if ((b.settlementStatus ?? "OPEN") !== "OPEN" || b.settlementLegacy) continue;
-        if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
-        const after = diffDays(b.endDate, today);
-        if (b.status !== "CANCELLED" && after <= 3) continue;
-        tasks.push({
-          key: `stl-${b.id}`, kind: "settle", urgency: after > 10 ? 0 : 1, due: addDays(b.endDate, 3), href: `/bookings/${b.id}/settlement`,
-          title: label(b.customerName, b.code),
-          detail: b.status === "CANCELLED" ? "Booking huỷ — quyết toán phí huỷ / hoàn tiền" : `Tour kết thúc ${after} ngày — nhập chi phí thực tế, sổ guide, gửi kế toán`,
-        });
-      }
-    }
-    if (can(user, "finance.manage")) {
-      for (const b of all) {
-        if (b.settlementStatus !== "SUBMITTED") continue;
-        tasks.push({
-          key: `apv-${b.id}`, kind: "settle_review", urgency: 1, due: b.settlementSubmittedAt?.slice(0, 10), href: `/bookings/${b.id}/settlement`,
-          title: label(b.customerName, b.code), detail: "Quyết toán chờ duyệt",
-        });
-      }
-    }
-  }
-
   // 6. Margin bất thường (người xem được lợi nhuận toàn công ty)
   if (can(user, "finance.view_all")) {
     for (const b of live) {
@@ -345,16 +312,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  // Tour đã kết thúc: "Chốt phiếu điều tour" và "Lập quyết toán" cùng 1 booking → gộp thành 1 việc (quyết toán)
-  const settleIds = new Set(tasks.filter((t) => t.kind === "settle").map((t) => t.key.slice(4)));
-  const merged = tasks
-    .filter((t) => !(t.kind === "ops_close" && settleIds.has(t.key.slice(6))))
-    .map((t) =>
-      t.kind === "settle" && tasks.some((x) => x.kind === "ops_close" && x.key === `close-${t.key.slice(4)}`)
-        ? { ...t, detail: `${t.detail.replace(/ — .*/, "")} — bấm Điều xong, nhập chi phí thực tế, sổ guide, gửi kế toán` }
-        : t,
-    );
-  return merged.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  return tasks.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 }
 
 /** "Quá hạn 3 ngày" / "Hôm nay" / "Còn 2 ngày" */

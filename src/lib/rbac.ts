@@ -163,14 +163,9 @@ export function canRecordPayment(user: User, b: Booking): boolean {
   return can(user, "booking.edit_any") || can(user, "finance.manage") || (user.role === "SALES" && b.salesId === user.id);
 }
 
-/** Quỹ, duyệt / mở lại quyết toán, khoá sổ, hoá đơn, xuất MISA */
+/** Quản lý tài chính (Kế toán / Quản lý / Quản trị) */
 export function canManageFinance(user: User): boolean {
   return can(user, "finance.manage");
-}
-
-/** Điều hành lập quyết toán (sổ guide, chi phí thực tế) và gửi duyệt */
-export function canPrepareSettlement(user: User, b: Booking): boolean {
-  return canOperateBooking(user, b) || can(user, "finance.manage");
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */

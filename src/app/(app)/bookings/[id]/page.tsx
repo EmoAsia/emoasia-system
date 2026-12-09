@@ -1,6 +1,5 @@
-import { settlementEnabled } from "@/lib/features";
 import { InfoTip } from "@/components/info-tip";
-import { FileText, Receipt } from "lucide-react";
+import { FileText } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ClipboardList, Lock } from "lucide-react";
@@ -43,7 +42,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
-  const settleOn = settlementEnabled(d.settings);
 
   return (
     <>
@@ -61,9 +59,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               </Button>
             )}
             <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Thanh toán & invoice</Link></Button>
-            {settleOn && b.opsStatus !== "NOT_SENT" && (
-              <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
-            )}
           </>
         }
       />

@@ -56,10 +56,8 @@ export function bookingFinance(
   supplierPayments: SupplierPayment[],
   settings: Settings,
   today: ISODate,
-  adjustments: { kind: string; amount: number }[] = [],
 ): BookingFinance {
-  const delta = adjustments.reduce((t, a) => t + (a.kind === "EXTRA" ? a.amount : a.kind === "DISCOUNT" ? -a.amount : 0), 0);
-  const price = sellingPrice(b) + delta;
+  const price = sellingPrice(b);
   const cost = opsCost(services);
   const fees = payments.reduce((t, p) => t + (p.fee || 0), 0);
   const profit = price - cost - fees;

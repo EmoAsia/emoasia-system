@@ -59,10 +59,6 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     for (const t of ["fin_entry", "fin_statement", "fin_period"]) await q(`DELETE FROM app.${t}`);
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
-    await q("UPDATE app.payment SET account_id = NULL");
-    await q("UPDATE app.supplier_payment SET account_id = NULL");
-    await q("DELETE FROM app.fin_account");
-    await insertMany(q, "fin_account", seed.finAccounts.map(remap));
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "customer", seed.customers.map(remap));
     await insertMany(q, "supplier", seed.suppliers.map(remap));
@@ -133,27 +129,6 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));
-    // Kế toán (F1–F3)
-    await insertMany(q, "booking_budget", seed.budgets.map((x) => ({ ...remap(x), lines: JSON.stringify(x.lines) })));
-    await insertMany(q, "booking_adjustment", seed.adjustments.map(remap));
-    await insertMany(q, "guide_ledger", seed.guideLedger.map(remap));
-    await insertMany(q, "sales_invoice", seed.salesInvoices.map(remap));
-    await insertMany(q, "fin_entry", seed.finEntries.map(remap));
-    // Chi phí công ty mẫu (danh mục có sẵn từ migration 0124): tháng trước + tháng này, 1 khoản trả trước phân bổ 12 tháng
-    await q(`INSERT INTO app.fin_entry (account_id, date, kind, amount, note, category_id, counterparty, allocate_months, period_month)
-      SELECT a.id, d.date::date, d.kind, d.amount, d.note, c.id, d.who, d.months, d.period
-      FROM (VALUES
-        (date_trunc('month', CURRENT_DATE) - interval '1 month' + interval '4 days', 'OTHER_OUT', -25000000, 'Thuê văn phòng', 'Thuê văn phòng', 'Chủ nhà (mẫu)', 1, NULL),
-        (date_trunc('month', CURRENT_DATE) + interval '4 days', 'OTHER_OUT', -25000000, 'Thuê văn phòng', 'Thuê văn phòng', 'Chủ nhà (mẫu)', 1, NULL),
-        (date_trunc('month', CURRENT_DATE) - interval '1 month' + interval '9 days', 'OTHER_OUT', -12000000, 'Quảng cáo Google / Facebook', 'Quảng cáo & marketing', NULL, 1, NULL),
-        (date_trunc('month', CURRENT_DATE) + interval '1 day', 'OTHER_OUT', -36000000, 'Phần mềm CRM gói năm', 'Phần mềm & dịch vụ online', NULL, 12, NULL),
-        (date_trunc('month', CURRENT_DATE) - interval '1 month' + interval '27 days', 'OTHER_OUT', -150000, 'Phí SMS banking', 'Phí ngân hàng', NULL, 1, NULL),
-        (date_trunc('month', CURRENT_DATE) - interval '1 month' + interval '27 days', 'OTHER_IN', 320000, 'Lãi tiền gửi không kỳ hạn', 'Lãi tiền gửi', NULL, 1, NULL)
-      ) AS d(date, kind, amount, note, cat, who, months, period)
-      JOIN app.fin_category c ON c.name = d.cat
-      JOIN app.fin_account a ON a.name = 'TK công ty VND'`);
-    await insertMany(q, "fin_statement", seed.finStatements.map(remap));
-    await insertMany(q, "fin_period", seed.finPeriods.map(remap));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
