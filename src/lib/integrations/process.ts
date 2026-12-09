@@ -83,6 +83,14 @@ export async function upsertMessage(q: Query, conversationId: string, m: ParsedM
       [conversationId, m.sentAt, m.phones[0] ?? null, m.emails[0] ?? null],
     );
   }
+  // Khách bấm quảng cáo để nhắn → giữ quảng cáo gần nhất của hội thoại
+  if (m.adId) {
+    await q(
+      `UPDATE app.chat_conversation SET ad_id = $2, ad_clicked_at = $3::timestamptz, updated_at = now()
+        WHERE id = $1 AND (ad_clicked_at IS NULL OR ad_clicked_at <= $3::timestamptz)`,
+      [conversationId, m.adId, m.sentAt],
+    );
+  }
   if (inserted) {
     await q("UPDATE app.chat_conversation SET last_message_at = GREATEST(last_message_at, $2::timestamptz), updated_at = now() WHERE id = $1", [conversationId, m.sentAt]);
   }

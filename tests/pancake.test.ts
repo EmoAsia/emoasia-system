@@ -174,3 +174,26 @@ describe("Pancake — người được gán / nhân viên", async () => {
     expect([...m]).toEqual([["s1", "a"]]);
   });
 });
+
+describe("Pancake — quảng cáo", async () => {
+  const { parseChatMessage, adIdOf, pancakeAdsUrl, parseAdsResponse, adsSource } = await import("@/lib/integrations/pancake");
+  it("lấy ad_id từ đính kèm ad_click (cái cuối)", () => {
+    expect(adIdOf([{ type: "photo", url: "https://x" }, { type: "ad_click", ad_id: "111", click_from: "facebook" }, { type: "ad_click", ad_id: "222" }])).toBe("222");
+    expect(adIdOf([{ type: "photo" }])).toBeUndefined();
+    expect(adIdOf(undefined)).toBeUndefined();
+    const m = parseChatMessage({ id: "m1", from: { id: "P1" }, message: "", attachments: [{ type: "ad_click", ad_id: "333" }], inserted_at: "2026-12-01T00:00:00" }, "P1");
+    expect(m.adId).toBe("333");
+  });
+  it("URL + đọc kết quả tra quảng cáo", () => {
+    expect(pancakeAdsUrl("P1", "tok", ["1", "2"])).toBe("https://pages.fm/api/public_api/v1/pages/P1/ads?page_access_token=tok&ad_ids=1%2C2");
+    expect(parseAdsResponse({ success: true, data: [{ id: "1", name: "Ad A", campaign_name: "C", image_url: "http://insecure" }, { id: "2" }, { name: "x" }] })).toEqual([
+      { id: "1", name: "Ad A", campaignId: undefined, campaignName: "C", accountId: undefined, imageUrl: undefined },
+      { id: "2", name: undefined, campaignId: undefined, campaignName: undefined, accountId: undefined, imageUrl: undefined },
+    ]);
+  });
+  it("nguồn mặc định FB Ads", () => {
+    expect(adsSource(["Fanpage", "FB Ads", "Website"])).toBe("FB Ads");
+    expect(adsSource(["Fanpage", "Facebook Ads"])).toBe("Facebook Ads");
+    expect(adsSource(["Fanpage", "Website"])).toBeUndefined();
+  });
+});

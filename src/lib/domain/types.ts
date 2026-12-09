@@ -66,6 +66,8 @@ export interface Lead {
   star?: string;
   customerNotes?: string;
   source?: string;
+  /** Ads ID quảng cáo Facebook khách bấm để nhắn (từ Pancake) */
+  adId?: string;
   quoteSentAt?: ISODate;
   status: RequestStatus;
   nextFollowUpAt?: ISODate;

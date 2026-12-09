@@ -171,10 +171,13 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
     "INSERT INTO app.pancake_staff (id, name, user_id) VALUES ('demo-staff-1', 'Admin Pancake (mẫu)', $1), ('demo-staff-2', 'Sales Pancake (mẫu)', NULL)",
     [firstUser?.id ?? null],
   );
+  // Quảng cáo mẫu (khách bấm quảng cáo để nhắn)
+  await q("DELETE FROM app.pancake_ad WHERE id = '120200000000000001'");
+  await q("INSERT INTO app.pancake_ad (id, name, campaign_name) VALUES ('120200000000000001', 'Vietnam family tour — video 01 (mẫu)', 'Family 2027 (mẫu)')");
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  const convs: { ext: string; type: string; name: string; phone?: string; email?: string; post?: string; linkTo?: string; assignees?: string[]; msgs: [boolean, string, number][] }[] = [
+  const convs: { ext: string; type: string; name: string; phone?: string; email?: string; post?: string; linkTo?: string; assignees?: string[]; adId?: string; msgs: [boolean, string, number][] }[] = [
     {
-      ext: "demo_c1", type: "INBOX", name: "Liam Walker", phone: "+44 7700 900123", email: "liam.walker@example.com", assignees: ["demo-staff-1"],
+      ext: "demo_c1", type: "INBOX", name: "Liam Walker", phone: "+44 7700 900123", email: "liam.walker@example.com", assignees: ["demo-staff-1"], adId: "120200000000000001",
       msgs: [
         [true, "Hi! We are a family of 4 (2 kids) looking at 10 days in Vietnam next April — Hanoi, Halong, Hoi An.", 5],
         [false, "Hello Liam, thanks for reaching out! Could you share your email or WhatsApp so our travel consultant can send a proposal?", 4.8],
@@ -204,10 +207,11 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
   for (const c of convs) {
     const cust = c.msgs.filter((m) => m[0]);
     const [row] = await q<{ id: string }>(
-      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count, status, request_id, handled_at, assignee_ids)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb) RETURNING id`,
+      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count, status, request_id, handled_at, assignee_ids, ad_id, ad_clicked_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17) RETURNING id`,
       [ch.id, c.ext, c.type, c.name, c.phone ?? null, c.email ?? null, c.post ?? null, c.msgs.at(-1)![1], ago(c.msgs.at(-1)![2]), ago(cust.at(-1)![2]), cust.length,
-        c.linkTo ? "LINKED" : "NEW", c.linkTo ?? null, c.linkTo ? ago(c.msgs.at(-1)![2]) : null, c.assignees ? JSON.stringify(c.assignees) : null],
+        c.linkTo ? "LINKED" : "NEW", c.linkTo ?? null, c.linkTo ? ago(c.msgs.at(-1)![2]) : null, c.assignees ? JSON.stringify(c.assignees) : null,
+        c.adId ?? null, c.adId ? ago(c.msgs[0][2]) : null],
     );
     let i = 0;
     for (const [fromCustomer, body, h] of c.msgs) {
