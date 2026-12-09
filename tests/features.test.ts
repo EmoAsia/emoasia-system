@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { chatReplyEnabled, quotesEnabled, settlementEnabled } from "@/lib/features";
+import { chatReplyEnabled, mcpEnabled, quotesEnabled, settlementEnabled } from "@/lib/features";
 
 describe("feature flag", () => {
   it("mặc định tắt khi chưa đặt", () => {
-    for (const f of [quotesEnabled, settlementEnabled, chatReplyEnabled]) {
+    for (const f of [quotesEnabled, settlementEnabled, chatReplyEnabled, mcpEnabled]) {
       expect(f(undefined)).toBe(false);
       expect(f({ features: {} })).toBe(false);
     }
@@ -11,5 +11,9 @@ describe("feature flag", () => {
   it("gửi tin Pancake từ app chỉ bật khi chatReply = true", () => {
     expect(chatReplyEnabled({ features: { chatReply: true } })).toBe(true);
     expect(chatReplyEnabled({ features: { chatReply: false, quotes: true } })).toBe(false);
+  });
+  it("MCP chỉ bật khi mcp = true", () => {
+    expect(mcpEnabled({ features: { mcp: true } })).toBe(true);
+    expect(mcpEnabled({ features: { quotes: true, chatReply: true } })).toBe(false);
   });
 });
