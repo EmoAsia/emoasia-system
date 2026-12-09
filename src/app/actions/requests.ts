@@ -11,6 +11,7 @@ import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { audit, db, getRequest, getUser } from "@/lib/data/repo";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
@@ -84,18 +85,8 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || user.role === "OPERATOR" || user.role === "ACCOUNTANT")) return { error: "Hội thoại Pancake không hợp lệ" };
   let chatTaken = false;
   const id = await s.tx(async (q) => {
-    const customerId =
-      match?.id ??
-      (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
-    const rid = await insertRow(q, "request", {
-      ...v,
-      customerId,
-      salesId: sales?.id,
-      code,
-      receivedAt: v.receivedAt ?? todayISO(),
-      status: "NEW",
-      legacySource: "2026",
-    });
+    const { salesId: _s, code: _c, ...input } = v;
+    const rid = await writeNewRequest(q, input, { customerId: match?.id, salesId: sales?.id, code, today: todayISO() });
     if (chatId) {
       const rows = await q(
         `UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
@@ -187,13 +178,7 @@ export async function addFollowUp(requestId: string, _: FormState, form: FormDat
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
   const s = await sql();
-  await s.tx(async (q) => {
-    await insertRow(q, "follow_up", { requestId, date: v.date, feedback: v.feedback, byId: user.id });
-    await updateRow(q, "request", requestId, {
-      status: ["NEW", "CONTACTED", "QUOTED"].includes(r.status) ? "FOLLOW_UP" : undefined,
-      nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date, 3),
-    });
-  });
+  await s.tx((q) => writeFollowUp(q, user, r, v));
   touch(requestId);
   return { ok: true };
 }

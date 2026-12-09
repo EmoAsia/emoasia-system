@@ -372,4 +372,6 @@ export interface Settings {
   quoteValidDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
   features?: { quotes?: boolean; settlement?: boolean; chatReply?: boolean; mcp?: boolean };
+  /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */
+  mcpAccess?: Partial<Record<Role, { read?: boolean; write?: boolean }>>;
 }

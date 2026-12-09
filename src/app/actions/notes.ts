@@ -2,9 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { db, getBooking, getRequest } from "@/lib/data/repo";
-import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { mentionedIds } from "@/lib/domain/mention";
+import { writeInternalNote } from "@/lib/data/trip-writes";
 import { canSeeTrip } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -27,15 +26,8 @@ export async function addInternalNote(target: { requestId?: string; bookingId?: 
 
   const d = await db();
   const audience = d.users.filter((u) => canSeeTrip(u, r, b));
-  const mentions = mentionedIds(body, audience, user.id);
-
   const s = await sql();
-  await s.tx(async (q) => {
-    const noteId = await insertRow(q, "internal_note", b ? { bookingId: b.id, authorId: user.id, body } : { requestId: r!.id, authorId: user.id, body });
-    for (const uid of mentions) {
-      await insertRow(q, "notification", { userId: uid, actorId: user.id, kind: "MENTION", noteId, requestId: r?.id, bookingId: b?.id });
-    }
-  });
+  const mentioned = await s.tx((q) => writeInternalNote(q, user, { r, b }, body, audience));
   revalidatePath("/", "layout");
-  return { ok: true, at: Date.now(), mentioned: mentions.length };
+  return { ok: true, at: Date.now(), mentioned };
 }

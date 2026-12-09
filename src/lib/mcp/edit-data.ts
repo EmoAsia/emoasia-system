@@ -1,0 +1,148 @@
+import type { City } from "../domain/city";
+import { ROLE_LABEL, TEAM_LABEL } from "../domain/labels";
+import type { TourDay, TourLine, TourProduct } from "../domain/tour";
+import { canManageTours, canViewCatalog, canViewQuotes, canViewRequests, canViewSuppliers, canViewTours } from "../rbac";
+import { leadQuoteUrl } from "../trip-nav";
+import { ToolError, type ToolCtx } from "./tools";
+
+/**
+ * Tool đọc phục vụ ghi (docs/MCP.md "Cầu nối action"): dữ liệu đúng dạng save_quote / save_tour nhận,
+ * tìm dịch vụ trong danh mục (id + giá), danh sách id (người dùng, tour, thành phố, NCC, guide…). Kiểm quyền như trang tương ứng.
+ */
+
+const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
+const bySort = <T extends { sort?: number }>(a: T, b: T) => (a.sort ?? 0) - (b.sort ?? 0);
+
+/** Báo giá ở dạng save_quote nhận (giống trình soạn báo giá gửi lên) */
+export function quoteForEdit(c: ToolCtx, quoteId: string) {
+  const q = c.d.quotes.find((x) => x.id === quoteId.trim());
+  const r = q ? c.d.requests.find((x) => x.id === q.requestId) : undefined;
+  const b = r?.bookingId ? c.d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  if (!q || !r || !canViewQuotes(c.user, r, b)) throw new ToolError(`Không tìm thấy báo giá "${quoteId}" (hoặc bạn không có quyền xem)`);
+  const days = c.d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, z) => a.dayNo - z.dayNo);
+  const lines = c.d.quoteLines.filter((x) => x.quoteId === q.id).sort(bySort);
+  const blocks = c.d.quoteBlocks.filter((x) => x.quoteId === q.id).sort(bySort);
+  return {
+    quoteId: q.id,
+    revision: q.revision,
+    status: q.status,
+    editable: q.status === "DRAFT",
+    url: link(c, leadQuoteUrl(r, q.revision)),
+    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
+    input: {
+      updatedAt: q.updatedAt,
+      title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, rooms: q.rooms,
+      marginLand: q.marginLand, marginFlight: q.marginFlight, marginOverseas: q.marginOverseas, usdRate: q.usdRate,
+      singleSupplement: q.singleSupplement ?? null, note: q.note ?? "",
+      introEn: q.introEn ?? "", coverImageUrl: q.coverImageUrl ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
+      pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD", rounding: q.rounding ?? "UP",
+      depositPercent: q.depositPercent ?? null, fxRate: q.fxRate ?? null,
+      days: days.map((x) => ({
+        dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null,
+        descriptionEn: x.descriptionEn ?? "", route: x.route ?? "", imageUrl: x.imageUrl ?? "",
+      })),
+      lines: lines.map((l, i) => ({
+        dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
+        unitCost: l.unitCost, quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
+      })),
+      blocks: blocks.map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
+      priceLines: (q.priceLines ?? []).map((l) => ({ ...l, label: l.label ?? "" })),
+      paxTiers: (q.paxTiers ?? []).map((t) => ({ pax: t.pax, price: t.price, auto: !!t.auto })),
+    },
+  };
+}
+
+/** Tour mẫu ở dạng save_tour nhận */
+export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: { kind: string; title: string; bodyEn: string; sort?: number }[] } | undefined, tourId: string) {
+  if (!canViewTours(c.user) || !t) throw new ToolError(`Không tìm thấy tour "${tourId}" (hoặc bạn không có quyền xem)`);
+  return {
+    tourId: t.tour.id,
+    editable: canManageTours(c.user),
+    url: link(c, `/tours/${t.tour.id}`),
+    hint: "Sửa trong input rồi gọi run_action save_tour { tourId, input }. quantity / times null = app tự tính theo số khách khi tạo báo giá.",
+    input: {
+      updatedAt: t.tour.updatedAt ?? "",
+      code: t.tour.code ?? "", name: t.tour.name, durationDays: t.tour.durationDays, regions: t.tour.regions ?? [],
+      introEn: t.tour.introEn ?? "", coverImageUrl: t.tour.coverImageUrl ?? "", note: t.tour.note ?? "", active: t.tour.active,
+      days: [...t.days].sort((a, z) => a.dayNo - z.dayNo).map((x) => ({
+        dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null,
+        descriptionEn: x.descriptionEn ?? "", route: x.route ?? "", imageUrl: x.imageUrl ?? "",
+      })),
+      lines: [...t.lines].sort(bySort).map((l, i) => ({
+        dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
+        unitCost: l.unitCost, quantity: l.quantity ?? null, times: l.times ?? null, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
+      })),
+      blocks: [...t.blocks].sort(bySort).map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
+    },
+  };
+}
+
+export interface SearchCatalogArgs {
+  query?: string;
+  category?: string;
+  cityCode?: string;
+  limit?: number;
+}
+
+/** Dịch vụ trong danh mục + giá chuẩn còn hiệu lực (để soạn báo giá / tour) */
+export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) {
+  if (!canViewCatalog(c.user)) throw new ToolError("Bạn không có quyền xem danh mục");
+  const k = a.query?.trim().toLowerCase();
+  const city = a.cityCode ? cities.find((x) => x.code.toLowerCase() === a.cityCode!.trim().toLowerCase()) : undefined;
+  if (a.cityCode && !city) throw new ToolError(`Không có thành phố mã "${a.cityCode}" — xem list_items kind=cities`);
+  const rows = c.d.products.filter(
+    (p) =>
+      p.active &&
+      (!a.category || p.category === a.category) &&
+      (!city || (p.cityIds ?? []).includes(city.id)) &&
+      (!k || [p.name, p.nameEn, p.code, p.serviceCode, p.optionLabel].some((x) => x?.toLowerCase().includes(k))),
+  );
+  const n = Math.min(Math.max(a.limit ?? 30, 1), 100);
+  const supplierName = (id?: string) => (id ? c.d.suppliers.find((s) => s.id === id)?.name ?? null : null);
+  const cityCode = new Map(cities.map((x) => [x.id, x.code]));
+  return {
+    total: rows.length,
+    shown: Math.min(n, rows.length),
+    results: rows.slice(0, n).map((p) => ({
+      productId: p.id, code: p.code ?? null, name: p.name, option: p.optionLabel ?? null, category: p.category, unit: p.unit,
+      region: p.region ?? null, cities: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean), supplier: supplierName(p.supplierId),
+      km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null, needsReview: !!p.needsReview,
+      prices: c.d.productPrices
+        .filter((x) => x.productId === p.id && !x.supplierId && x.validTo >= c.today)
+        .map((x) => ({ priceId: x.id, season: x.season, validFrom: x.validFrom, validTo: x.validTo, dayType: x.dayType, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost: x.cost, currency: x.currency ?? "VND" })),
+    })),
+  };
+}
+
+export const LIST_KINDS = ["staff", "tours", "cities", "suppliers", "resources", "content_blocks", "templates"] as const;
+export type ListKind = (typeof LIST_KINDS)[number];
+
+/** Danh sách id để điền tham số action (người phụ trách, tour, thành phố, NCC, guide / tài xế, đoạn nội dung, mẫu tin) */
+export function listItems(c: ToolCtx, x: { tours: TourProduct[]; cities: City[] }, kind: ListKind, query?: string) {
+  const k = query?.trim().toLowerCase();
+  const hit = (...xs: (string | undefined)[]) => !k || xs.some((v) => v?.toLowerCase().includes(k));
+  const no = () => {
+    throw new ToolError("Bạn không có quyền xem danh sách này");
+  };
+  switch (kind) {
+    case "staff":
+      return c.d.users.filter((u) => u.active && hit(u.name)).map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role], teams: (u.teams ?? []).map((t) => TEAM_LABEL[t]) }));
+    case "tours":
+      if (!canViewTours(c.user)) no();
+      return x.tours.filter((t) => hit(t.name, t.code)).map((t) => ({ id: t.id, code: t.code ?? null, name: t.name, days: t.durationDays, active: t.active }));
+    case "cities":
+      return x.cities.filter((t) => hit(t.code, t.nameEn, t.nameVi, ...t.aliases)).map((t) => ({ id: t.id, code: t.code, nameEn: t.nameEn, nameVi: t.nameVi, region: t.region ?? null, active: t.active }));
+    case "suppliers":
+      if (!canViewSuppliers(c.user)) no();
+      return c.d.suppliers.filter((s) => hit(s.name, s.code)).map((s) => ({ id: s.id, code: s.code, name: s.name, types: s.types ?? [], status: s.status ?? null }));
+    case "resources":
+      if (!canViewCatalog(c.user)) no();
+      return c.d.resources.filter((r) => hit(r.name)).map((r) => ({ id: r.id, kind: r.kind, name: r.name, region: r.region ?? null, languages: r.languages ?? null, active: r.active }));
+    case "content_blocks":
+      if (!canViewCatalog(c.user)) no();
+      return c.d.contentBlocks.filter((b) => hit(b.title)).map((b) => ({ id: b.id, kind: b.kind, title: b.title, isDefault: !!b.isDefault, active: b.active }));
+    case "templates":
+      if (!canViewRequests(c.user)) no();
+      return c.d.messageTemplates.filter((t) => hit(t.name)).map((t) => ({ id: t.id, name: t.name, stage: t.stage ?? null, active: t.active }));
+  }
+}

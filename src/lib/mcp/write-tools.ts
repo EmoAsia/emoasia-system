@@ -1,0 +1,119 @@
+import { writeFollowUp, writeInternalNote, writeNewRequest } from "../data/trip-writes";
+import { buildTourCode, salesTag } from "../domain/code";
+import { normalizeNationality } from "../domain/countries";
+import { findCustomer } from "../domain/customer";
+import type { Query } from "../data/sql";
+import type { ISODate, User } from "../domain/types";
+import { can, canEditRequest, canSeeRequest, canSeeTrip, isSalesTeam } from "../rbac";
+import { bookingUrl, leadUrl } from "../trip-nav";
+import { ToolError, type ToolCtx } from "./tools";
+
+/**
+ * Tool ghi của MCP (docs/MCP.md) — làm được đúng như người dùng trên giao diện. Dùng chung hàm ghi với giao diện (trip-writes.ts),
+ * kiểm quyền từng request / booking như nút trên giao diện.
+ */
+export type Tx = <T>(fn: (q: Query) => Promise<T>) => Promise<T>;
+
+const find = <T extends { id: string; code?: string }>(xs: T[], key: string) => {
+  const k = key.trim().toLowerCase();
+  return xs.find((x) => x.id === key.trim()) ?? xs.find((x) => x.code?.toLowerCase() === k);
+};
+const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
+
+export interface AddFollowUpArgs {
+  requestIdOrCode: string;
+  feedback: string;
+  /** Ngày follow-up (mặc định hôm nay) */
+  date?: ISODate;
+  /** Hẹn lần sau (mặc định date + 3 ngày) */
+  nextFollowUpAt?: ISODate;
+}
+
+export async function addFollowUp(c: ToolCtx, tx: Tx, a: AddFollowUpArgs) {
+  const r = find(c.d.requests, a.requestIdOrCode);
+  if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
+  if (!canEditRequest(c.user, r)) throw new ToolError("Bạn không có quyền ghi follow-up cho request này");
+  const feedback = a.feedback.trim();
+  if (feedback.length < 2) throw new ToolError("Thiếu nội dung feedback của khách");
+  const date = a.date ?? c.today;
+  if (a.nextFollowUpAt && a.nextFollowUpAt < date) throw new ToolError("Ngày hẹn follow-up lần sau phải sau ngày follow-up");
+  await tx((q) => writeFollowUp(q, c.user, r, { date, feedback, nextFollowUpAt: a.nextFollowUpAt }));
+  return { ok: true, request: r.code ?? r.id, date, url: link(c, leadUrl(r, "follow-up")) };
+}
+
+export interface AddNoteArgs {
+  requestIdOrCode?: string;
+  bookingIdOrCode?: string;
+  body: string;
+}
+
+export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
+  if (!!a.requestIdOrCode === !!a.bookingIdOrCode) throw new ToolError("Chọn đúng 1 trong 2: request hoặc booking");
+  const b = a.bookingIdOrCode ? find(c.d.bookings, a.bookingIdOrCode) : undefined;
+  const r = a.requestIdOrCode ? find(c.d.requests, a.requestIdOrCode) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;
+  if ((a.bookingIdOrCode && !b) || (a.requestIdOrCode && !r) || !canSeeTrip(c.user, r, b)) {
+    throw new ToolError(`Không tìm thấy "${a.bookingIdOrCode ?? a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
+  }
+  const body = a.body.trim();
+  if (!body) throw new ToolError("Thiếu nội dung ghi chú");
+  const audience = c.d.users.filter((u) => u.active && canSeeTrip(u, r, b));
+  const mentioned = await tx((q) => writeInternalNote(q, c.user, { r, b }, body, audience));
+  return { ok: true, mentioned, url: link(c, b ? bookingUrl(b) : leadUrl(r!)) };
+}
+
+export interface CreateRequestArgs {
+  customerName: string;
+  email?: string;
+  phone?: string;
+  nationality?: string;
+  travelStart?: ISODate;
+  travelDateText?: string;
+  pax?: number;
+  days?: number;
+  source?: string;
+  refPackage?: string;
+  customerNotes?: string;
+  /** Sales phụ trách (tên) — chỉ người được giao request; mặc định chính mình */
+  salesName?: string;
+}
+
+/** Tạo request mới như form Tạo request (trạng thái Mới; trùng SĐT / email → gắn khách cũ) */
+export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
+  const u = c.user;
+  if (!can(u, "request.create")) throw new ToolError("Bạn không có quyền tạo request");
+  const customerName = a.customerName.trim();
+  if (customerName.length < 2) throw new ToolError("Thiếu tên khách");
+  const email = a.email?.trim() || undefined;
+  if (email && !/.+@.+\..+/.test(email)) throw new ToolError("Email không hợp lệ");
+  const nationality = a.nationality?.trim() ? normalizeNationality(a.nationality) : undefined;
+  if (a.nationality?.trim() && !nationality) throw new ToolError(`Không nhận ra quốc tịch "${a.nationality}"`);
+  let source: string | undefined;
+  if (a.source?.trim()) {
+    const list = c.d.settings.requestSources ?? [];
+    source = list.find((x) => x.toLowerCase() === a.source!.trim().toLowerCase());
+    if (!source) throw new ToolError(`Nguồn "${a.source}" không có trong danh sách: ${list.join(", ")}`);
+  }
+
+  let sales: User | undefined;
+  if (a.salesName?.trim()) {
+    const k = a.salesName.trim().toLowerCase();
+    const team = c.d.users.filter((x) => x.active && (x.id === u.id || isSalesTeam(x)));
+    const hits = team.filter((x) => x.name.toLowerCase() === k);
+    const picked = hits.length ? hits : team.filter((x) => x.name.toLowerCase().includes(k));
+    if (picked.length !== 1) throw new ToolError(picked.length ? `Có nhiều người tên "${a.salesName}": ${picked.map((x) => x.name).join(", ")}` : `Không tìm thấy sales "${a.salesName}"`);
+    sales = picked[0];
+    if (sales.id !== u.id && !can(u, "request.assign")) throw new ToolError("Bạn chỉ tạo được request cho chính mình");
+  } else {
+    sales = can(u, "request.assign") ? (isSalesTeam(u) ? u : undefined) : u;
+  }
+
+  const v = {
+    customerName, email, phone: a.phone?.trim() || undefined, nationality, source,
+    travelStart: a.travelStart, travelDateText: a.travelDateText?.trim() || undefined, pax: a.pax, days: a.days,
+    refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
+  };
+  const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName, days: v.days, pax: v.pax }) : undefined;
+  const match = findCustomer(c.d.customers, { phone: v.phone, email: v.email });
+  const id = await tx((q) => writeNewRequest(q, v, { customerId: match?.id, salesId: sales?.id, code, today: c.today }));
+  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: !!match, url: link(c, leadUrl({ id })) };
+}

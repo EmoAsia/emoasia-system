@@ -5,27 +5,52 @@ import {
   ToolError, followUpsDue, getBooking, getRequest, receivableList, searchBookings, searchRequests, todayTaskList, upcomingDepartures, whoami,
   type ToolCtx,
 } from "./tools";
+import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
+import { ACTION_NAMES, describeAction } from "./action-specs";
+import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
+import type { City } from "../domain/city";
+import type { TourDay, TourLine, TourProduct } from "../domain/tour";
 
 /**
- * MCP server (chỉ đọc) — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
+ * MCP server — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
  * `ctx()` nạp người dùng + dữ liệu khi tool được gọi; `log()` ghi nhật ký mỗi lần gọi tool.
  */
 export const MCP_SERVER_NAME = "emoasia";
 
 const INSTRUCTIONS = `Dữ liệu nội bộ EmoAsia Travel (công ty du lịch inbound Việt Nam): request (khách hỏi tour / lead) → báo giá → booking (tour đã chốt) → điều hành → thanh toán.
-Mọi tool chỉ đọc và chỉ trả dữ liệu người dùng này được xem theo vai trò của họ. Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
+Bạn hành động thay người dùng này: chỉ thấy / làm được những gì vai trò của họ làm được. Tool đọc không thay đổi gì; tool ghi (nếu có, gồm run_action) chỉ gọi khi người dùng yêu cầu rõ ràng, nhắc lại nội dung sẽ ghi trước khi gọi. Việc ghi không có tool riêng: list_actions để xem thao tác + tham số, rồi run_action; id lấy từ các tool đọc (get_request, get_booking, list_items, search_catalog). Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
 Trả lời người dùng bằng tiếng Việt, ngắn gọn; kèm link (trường url) khi nhắc đến một request / booking cụ thể. Không có thông tin liên hệ / giấy tờ của khách qua kênh này — người dùng mở app để xem.`;
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày dạng YYYY-MM-DD");
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
-export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}) {
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+
+export interface McpLoaders {
+  cities: () => Promise<City[]>;
+  tours: () => Promise<TourProduct[]>;
+  tour: (id: string) => Promise<{ tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: { kind: string; title: string; bodyEn: string; sort?: number }[] } | undefined>;
+}
+
+export interface McpServerOpts {
+  /** Nạp dữ liệu ngoài db() (thành phố, tour mẫu) — không có → không khai báo tool cần nó */
+  loaders?: McpLoaders;
+  /** Chạy server action thay người dùng (cầu nối, actions.ts) — chỉ khi vai trò được Ghi */
+  runAction?: (c: ToolCtx, input: { action: string; args?: Record<string, unknown>; fields?: Record<string, unknown> }) => Promise<unknown>;
+  /** Transaction ghi DB; không có (vai trò chưa được Ghi) → không khai báo tool ghi */
+  tx?: Tx;
+  /** Gọi sau khi tool ghi thành công (làm mới cache trang) */
+  afterWrite?: () => void;
+}
+
+export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}, opts: McpServerOpts = {}) {
   const server = new McpServer({ name: MCP_SERVER_NAME, version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  const reg = server.registerTool.bind(server) as typeof server.registerTool;
 
   const run = async (tool: string, args: unknown, fn: (c: ToolCtx) => unknown) => {
     try {
       const c = await ctx();
-      const out = fn(c);
+      const out = await fn(c);
       await log(tool, args);
       return { content: [{ type: "text" as const, text: JSON.stringify(out) }] };
     } catch (e) {
@@ -34,13 +59,13 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     }
   };
 
-  server.registerTool(
+  reg(
     "whoami",
     { title: "Tôi là ai", description: "Người dùng đang kết nối, vai trò, phạm vi dữ liệu được xem và ngày hôm nay.", annotations: READ },
     async () => run("whoami", {}, (c) => whoami(c)),
   );
 
-  server.registerTool(
+  reg(
     "search_requests",
     {
       title: "Tìm request",
@@ -57,7 +82,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("search_requests", a, (c) => searchRequests(c, a)),
   );
 
-  server.registerTool(
+  reg(
     "get_request",
     {
       title: "Xem request",
@@ -68,13 +93,13 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("get_request", a, (c) => getRequest(c, a.idOrCode)),
   );
 
-  server.registerTool(
+  reg(
     "follow_ups_due",
     { title: "Follow-up cần làm", description: "Request cần follow-up hôm nay hoặc đã quá hẹn (kèm lần follow-up gần nhất) và request đã báo giá nhưng chưa đặt lịch follow-up.", annotations: READ },
     async () => run("follow_ups_due", {}, (c) => followUpsDue(c)),
   );
 
-  server.registerTool(
+  reg(
     "search_bookings",
     {
       title: "Tìm booking",
@@ -91,7 +116,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("search_bookings", a, (c) => searchBookings(c, a)),
   );
 
-  server.registerTool(
+  reg(
     "get_booking",
     {
       title: "Xem booking",
@@ -102,7 +127,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("get_booking", a, (c) => getBooking(c, a.idOrCode)),
   );
 
-  server.registerTool(
+  reg(
     "upcoming_departures",
     {
       title: "Đoàn sắp khởi hành",
@@ -113,13 +138,13 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("upcoming_departures", a, (c) => upcomingDepartures(c, a)),
   );
 
-  server.registerTool(
+  reg(
     "today_tasks",
     { title: "Việc hôm nay", description: "Danh sách việc cần làm của người dùng (giống trang Hôm nay của app): follow-up, thu tiền, gửi điều hành, dịch vụ chưa xác nhận…", annotations: READ },
     async () => run("today_tasks", {}, (c) => todayTaskList(c)),
   );
 
-  server.registerTool(
+  reg(
     "receivables",
     {
       title: "Công nợ phải thu",
@@ -129,6 +154,154 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     },
     async (a) => run("receivables", a, (c) => receivableList(c, a)),
   );
+
+  const L = opts.loaders;
+  if (L) {
+    reg(
+      "get_quote_for_edit",
+      {
+        title: "Báo giá để sửa",
+        description: "Toàn bộ báo giá (ngày, dịch vụ, bảng giá, đoạn nội dung) đúng dạng run_action save_quote nhận. id báo giá lấy từ get_request (quotes).",
+        inputSchema: { quoteId: z.string().min(1).max(100) },
+        annotations: READ,
+      },
+      async (a) => run("get_quote_for_edit", a, (c) => quoteForEdit(c, a.quoteId)),
+    );
+    reg(
+      "get_tour_for_edit",
+      {
+        title: "Tour mẫu để sửa",
+        description: "Toàn bộ tour mẫu đúng dạng run_action save_tour nhận. id tour lấy từ list_items kind=tours.",
+        inputSchema: { tourId: z.string().min(1).max(100) },
+        annotations: READ,
+      },
+      async (a) => run("get_tour_for_edit", a, async (c) => tourForEdit(c, await L.tour(a.tourId.trim()), a.tourId)),
+    );
+    reg(
+      "search_catalog",
+      {
+        title: "Tìm dịch vụ trong danh mục",
+        description: "Dịch vụ (khách sạn, xe, guide, vé…) kèm giá vốn chuẩn còn hiệu lực — dùng productId / unitCost khi soạn báo giá, tour mẫu.",
+        inputSchema: {
+          query: z.string().max(200).optional(),
+          category: z.string().max(50).optional().describe("Nhóm dịch vụ (mã nhóm)"),
+          cityCode: z.string().max(50).optional().describe("Mã thành phố (list_items kind=cities)"),
+          limit: z.number().int().min(1).max(100).optional(),
+        },
+        annotations: READ,
+      },
+      async (a) => run("search_catalog", a, async (c) => searchCatalog(c, await L.cities(), a)),
+    );
+    reg(
+      "list_items",
+      {
+        title: "Danh sách id",
+        description: "id để điền tham số khi ghi: staff (người dùng), tours, cities, suppliers, resources (guide / tài xế), content_blocks, templates.",
+        inputSchema: { kind: z.enum(LIST_KINDS), query: z.string().max(200).optional() },
+        annotations: READ,
+      },
+      async (a) => run("list_items", a, async (c) => listItems(c, { tours: await L.tours(), cities: await L.cities() }, a.kind as ListKind, a.query)),
+    );
+  }
+
+  if (opts.runAction) {
+    const runAction = opts.runAction;
+    reg(
+      "list_actions",
+      {
+        title: "Các thao tác ghi",
+        description: "Danh sách thao tác ghi AI làm được thay người dùng (giống các nút trong app) và tham số của từng thao tác. Gọi trước run_action.",
+        inputSchema: { group: z.string().max(100).optional().describe("Lọc theo nhóm"), action: z.string().max(100).optional().describe("Xem 1 thao tác") },
+        annotations: READ,
+      },
+      async (a) =>
+        run("list_actions", a, () => {
+          const all = ACTION_NAMES.map(describeAction).filter((x) => (!a.group || x.group === a.group) && (!a.action || x.action === a.action));
+          return { count: all.length, groups: [...new Set(ACTION_NAMES.map((n) => describeAction(n).group))], actions: all };
+        }),
+    );
+    reg(
+      "run_action",
+      {
+        title: "Chạy thao tác ghi",
+        description: "Chạy 1 thao tác trong list_actions thay người dùng — đúng như bấm nút trong app (cùng quy tắc, cùng quyền, có nhật ký). args = tham số, fields = các ô của form. Nhắc lại nội dung với người dùng trước khi gọi.",
+        inputSchema: {
+          action: z.string().min(1).max(100),
+          args: z.record(z.unknown()).optional(),
+          fields: z.record(z.unknown()).optional(),
+        },
+        annotations: WRITE,
+      },
+      async (a) =>
+        run(`run_action:${a.action}`, a, async (c) => {
+          const out = await runAction(c, a);
+          opts.afterWrite?.();
+          return out;
+        }),
+    );
+  }
+
+  if (opts.tx) {
+    const tx = opts.tx;
+    const write = (tool: string, args: unknown, fn: (c: ToolCtx) => Promise<unknown>) =>
+      run(tool, args, async (c) => {
+        const out = await fn(c);
+        opts.afterWrite?.();
+        return out;
+      });
+    reg(
+      "create_request",
+      {
+        title: "Tạo request",
+        description: "Tạo request mới (khách hỏi tour) như nút Tạo request trong app: trạng thái Mới, mã tự sinh, trùng SĐT / email thì gắn khách cũ. Nhắc lại thông tin cho người dùng xác nhận trước khi tạo; tìm search_requests trước để tránh tạo trùng.",
+        inputSchema: {
+          customerName: z.string().min(2).max(200),
+          email: z.string().max(200).optional(),
+          phone: z.string().max(50).optional(),
+          nationality: z.string().max(100).optional().describe("Quốc tịch, vd. Australia"),
+          travelStart: DATE.optional().describe("Ngày đi dự kiến"),
+          travelDateText: z.string().max(200).optional().describe("Thời gian đi dạng chữ khi chưa rõ ngày, vd. cuối tháng 3"),
+          pax: z.number().int().min(0).max(1000).optional().describe("Số khách"),
+          days: z.number().int().min(0).max(365).optional().describe("Số ngày"),
+          source: z.string().max(100).optional().describe("Nguồn request — phải nằm trong danh sách nguồn của công ty"),
+          refPackage: z.string().max(500).optional().describe("Tour / gói khách tham khảo"),
+          customerNotes: z.string().max(5000).optional().describe("Yêu cầu của khách"),
+          salesName: z.string().max(200).optional().describe("Sales phụ trách; bỏ trống = chính người dùng"),
+        },
+        annotations: WRITE,
+      },
+      async (a) => write("create_request", a, (c) => createRequest(c, tx, a)),
+    );
+    reg(
+      "add_follow_up",
+      {
+        title: "Ghi follow-up",
+        description: "Ghi 1 lần follow-up vào request (feedback của khách, hẹn lần sau) — như nút Ghi follow-up trong app. Request đang Mới / Đã liên hệ / Đã báo giá chuyển sang Đang follow-up.",
+        inputSchema: {
+          requestIdOrCode: z.string().min(1).max(100),
+          feedback: z.string().min(2).max(2000).describe("Feedback / nội dung trao đổi với khách"),
+          date: DATE.optional().describe("Ngày follow-up, mặc định hôm nay"),
+          nextFollowUpAt: DATE.optional().describe("Hẹn follow-up lần sau, mặc định sau 3 ngày"),
+        },
+        annotations: WRITE,
+      },
+      async (a) => write("add_follow_up", a, (c) => addFollowUp(c, tx, a)),
+    );
+    reg(
+      "add_internal_note",
+      {
+        title: "Ghi chú nội bộ",
+        description: "Gửi ghi chú nội bộ vào request hoặc booking (chỉ thêm, không sửa / xoá được). Viết @Tên đầy đủ của đồng nghiệp để báo cho họ.",
+        inputSchema: {
+          requestIdOrCode: z.string().min(1).max(100).optional(),
+          bookingIdOrCode: z.string().min(1).max(100).optional(),
+          body: z.string().min(1).max(5000),
+        },
+        annotations: WRITE,
+      },
+      async (a) => write("add_internal_note", a, (c) => addInternalNote(c, tx, a)),
+    );
+  }
 
   return server;
 }

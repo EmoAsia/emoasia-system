@@ -41,6 +41,9 @@ const matches = (q: string | undefined, ...fields: (string | undefined | null)[]
 };
 const round = (n: number) => Math.round(n);
 const nameOf = (d: DB, id?: string | null) => (id ? d.users.find((u) => u.id === id)?.name : undefined);
+/** Nhóm quyền AI chưa được Quản trị cấp cho vai trò này → lỗi */
+const seeFinance = (c: ToolCtx, b: Booking) => canSeeProfit(c.user, b);
+const seeOps = (c: ToolCtx) => can(c.user, "ops.view");
 const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 
 function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
@@ -69,6 +72,7 @@ export function whoami(c: ToolCtx) {
     name: u.name,
     role: ROLE_LABEL[u.role],
     today: c.today,
+    // Phạm vi AI thực sự xem được = nhóm được cấp ∩ quyền vai trò
     canSee: {
       requests: canViewRequests(u) ? (can(u, "request.view_all") ? "tất cả request" : "request mình phụ trách") : "không",
       bookings: can(u, "booking.view_all") ? "tất cả booking" : can(u, "booking.view") ? "booking mình phụ trách / hỗ trợ / điều hành" : "không",
@@ -97,7 +101,8 @@ const requestSummary = (c: ToolCtx, r: Lead) => ({
   url: link(c, leadUrl(r)),
 });
 
-function assertRequests(u: User) {
+function assertRequests(c: ToolCtx) {
+  const u = c.user;
   if (!canViewRequests(u)) throw new ToolError("Vai trò của bạn không xem được request");
 }
 
@@ -110,7 +115,7 @@ export interface SearchRequestsArgs {
 }
 
 export function searchRequests(c: ToolCtx, a: SearchRequestsArgs) {
-  assertRequests(c.user);
+  assertRequests(c);
   const rows = c.d.requests.filter(
     (r) =>
       canSeeRequest(c.user, r) &&
@@ -125,7 +130,7 @@ export function searchRequests(c: ToolCtx, a: SearchRequestsArgs) {
 }
 
 export function getRequest(c: ToolCtx, key: string) {
-  assertRequests(c.user);
+  assertRequests(c);
   const r = byIdOrCode(c.d.requests, key);
   if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không có quyền xem)`);
   const followUps = c.d.followUps.filter((f) => f.requestId === r.id).sort((x, y) => (x.date < y.date ? 1 : -1));
@@ -143,6 +148,7 @@ export function getRequest(c: ToolCtx, key: string) {
     followUpCount: followUps.length,
     internalNotes: notes.slice(0, 10).map((x) => ({ at: x.createdAt, by: nameOf(c.d, x.authorId) ?? null, body: x.body })),
     quotes: quotes.map((q) => ({
+      id: q.id,
       revision: q.revision,
       status: QUOTE_STATUS_LABEL[q.status],
       title: q.title ?? null,
@@ -177,12 +183,13 @@ export function followUpsDue(c: ToolCtx) {
 
 // ---------------------------------------------------------------- booking
 
-function assertBookings(u: User) {
+function assertBookings(c: ToolCtx) {
+  const u = c.user;
   if (!can(u, "booking.view")) throw new ToolError("Vai trò của bạn không xem được booking");
 }
 
 const bookingSummary = (c: ToolCtx, b: Booking) => {
-  const f = canSeeProfit(c.user, b) ? financeOf(c.d, b, c.today) : null;
+  const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
   return {
     id: b.id,
     code: b.code,
@@ -208,7 +215,7 @@ export interface SearchBookingsArgs {
 }
 
 export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
-  assertBookings(c.user);
+  assertBookings(c);
   const rows = c.d.bookings.filter(
     (b) =>
       canSeeBooking(c.user, b) &&
@@ -222,12 +229,11 @@ export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
 }
 
 export function getBooking(c: ToolCtx, key: string) {
-  assertBookings(c.user);
+  assertBookings(c);
   const b = byIdOrCode(c.d.bookings, key);
   if (!b || !canSeeBooking(c.user, b)) throw new ToolError(`Không tìm thấy booking "${key}" (hoặc bạn không có quyền xem)`);
-  const showOps = can(c.user, "ops.view");
-  const services = showOps ? c.d.services.filter((s) => s.bookingId === b.id) : [];
-  const f = canSeeProfit(c.user, b) ? financeOf(c.d, b, c.today) : null;
+  const services = seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id) : [];
+  const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
   const dues = f ? scheduleStatus(c.d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, c.today) : [];
   const req = b.requestId ? c.d.requests.find((r) => r.id === b.requestId) : undefined;
   return {
@@ -244,10 +250,13 @@ export function getBooking(c: ToolCtx, key: string) {
     otherNotes: b.otherNotes ?? null,
     request: req && canSeeRequest(c.user, req) ? { code: req.code ?? null, url: link(c, leadUrl(req)) } : null,
     travellerCount: c.d.travellers.filter((t) => t.bookingId === b.id).length,
+    // Không có hộ chiếu / ngày sinh — chỉ id + tên + phòng để AI gọi action
+    travellers: c.d.travellers.filter((t) => t.bookingId === b.id).map((t) => ({ id: t.id, name: t.name, room: t.room ?? null })),
     flights: c.d.flights
       .filter((x) => x.bookingId === b.id)
-      .map((x) => ({ direction: FLIGHT_DIRECTION_LABEL[x.direction], flightNo: x.flightNo, from: x.depAirport, to: x.arrAirport, dep: `${x.depDate} ${x.depTime}`, arr: `${x.arrDate} ${x.arrTime}` })),
+      .map((x) => ({ id: x.id, direction: FLIGHT_DIRECTION_LABEL[x.direction], flightNo: x.flightNo, from: x.depAirport, to: x.arrAirport, dep: `${x.depDate} ${x.depTime}`, arr: `${x.arrDate} ${x.arrTime}` })),
     services: services.map((s) => ({
+      id: s.id,
       date: s.date ?? null,
       category: SERVICE_CATEGORY_LABEL[s.category],
       description: s.description,
@@ -333,7 +342,7 @@ export function receivableList(c: ToolCtx, a: { overdueOnly?: boolean; limit?: n
 
 /** Booking khởi hành trong N ngày tới (lịch đoàn) */
 export function upcomingDepartures(c: ToolCtx, a: { days?: number }) {
-  assertBookings(c.user);
+  assertBookings(c);
   const days = Math.min(Math.max(1, Math.round(a.days ?? 14)), 90);
   const to = addDays(c.today, days);
   const rows = c.d.bookings
@@ -345,7 +354,7 @@ export function upcomingDepartures(c: ToolCtx, a: { days?: number }) {
     count: rows.length,
     results: rows.map((b) => ({
       ...bookingSummary(c, b),
-      pendingServices: can(c.user, "ops.view") ? c.d.services.filter((s) => s.bookingId === b.id && s.status !== "BOOKED" && s.status !== "CANCELLED").length : null,
+      pendingServices: seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id && s.status !== "BOOKED" && s.status !== "CANCELLED").length : null,
     })),
   };
 }

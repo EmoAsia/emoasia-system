@@ -120,3 +120,4 @@ describe("công nợ / việc hôm nay / whoami", () => {
     expect(whoami(ctx(ops)).canSee.finance).toBe("không");
   });
 });
+
