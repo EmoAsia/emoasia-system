@@ -4,7 +4,7 @@ import { Receipt } from "lucide-react";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
 import {
-  AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star, Truck,
+  AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star, Truck, X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FileSpreadsheet, Users } from "lucide-react";
@@ -56,9 +56,12 @@ const INTERNAL_KINDS = new Map<string, string>([["BOOKING_CHANGED", "✏️"], [
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default async function TodayPage() {
+export default async function TodayPage({ searchParams }: { searchParams: Promise<{ k?: string }> }) {
   const user = await requireUser();
   const today = todayISO();
+  const { k } = await searchParams;
+  /** Lọc theo loại việc (bấm chip) — ?k=follow_up thay trang "Follow-up hôm nay" cũ */
+  const kind = k && k in TASK_KIND_LABEL ? (k as TaskKind) : undefined;
   const d = await db();
   const views = await allBookingViews(today);
   const tasks = todayTasks({
@@ -84,9 +87,10 @@ export default async function TodayPage() {
   const users = new Map(d.users.map((u) => [u.id, u]));
   const people = d.users.map((u) => ({ id: u.id, name: u.name }));
 
-  const urgent = tasks.filter((t) => t.urgency === 0);
-  const todayList = tasks.filter((t) => t.urgency === 1);
-  const later = tasks.filter((t) => t.urgency === 2);
+  const shown = kind ? tasks.filter((t) => t.kind === kind) : tasks;
+  const urgent = shown.filter((t) => t.urgency === 0);
+  const todayList = shown.filter((t) => t.urgency === 1);
+  const later = shown.filter((t) => t.urgency === 2);
   const counts = new Map<TaskKind, number>();
   for (const t of tasks) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
   const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
@@ -100,15 +104,21 @@ export default async function TodayPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName} 👋</h1>
             <p className="text-sm text-muted-foreground first-letter:uppercase">
-              {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${urgent.length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
+              {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${tasks.filter((t) => t.urgency === 0).length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
             </p>
           </div>
           {counts.size > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {[...counts].map(([k, n]) => (
-                <span key={k} className="inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-0.5 text-xs">
-                  {TASK_KIND_LABEL[k]} <b>{n}</b>
-                </span>
+              {[...counts].map(([c, n]) => (
+                <Link
+                  key={c}
+                  href={kind === c ? "/" : `/?k=${c}`}
+                  aria-pressed={kind === c}
+                  className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors", kind === c ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}
+                >
+                  {TASK_KIND_LABEL[c]} <b>{n}</b>
+                  {kind === c && <X className="size-3" aria-label="Bỏ lọc" />}
+                </Link>
               ))}
             </div>
           )}
@@ -116,21 +126,28 @@ export default async function TodayPage() {
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-4">
-            {newChatLeads > 0 && (
+            {!kind && newChatLeads > 0 && (
               <Link href="/leads" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-blue-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
                 <MessagesSquare className="size-5 shrink-0 text-blue-600" />
                 <span className="flex-1"><b>{newChatLeads} lead mới từ Pancake</b> — tạo request và giao sales, hoặc bỏ qua tin rác</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
-            {supAlerts.length > 0 && (
+            {!kind && supAlerts.length > 0 && (
               <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-amber-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
                 <Truck className="size-5 shrink-0 text-amber-600" />
                 <span className="flex-1"><b>Nhà cung cấp cần xử lý ({supCount})</b> — {[...supKinds].map(([k, n]) => `${ALERT_KIND_LABEL[k]} ${n}`).join(" · ")}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
-            {tasks.length === 0 && newChatLeads === 0 && supAlerts.length === 0 && (
+            {kind && shown.length === 0 && (
+              <Card>
+                <CardContent className="py-8 text-center text-sm text-muted-foreground">
+                  Không có việc “{TASK_KIND_LABEL[kind]}” nào đang chờ · <Link href="/" className="underline">Xem tất cả</Link>
+                </CardContent>
+              </Card>
+            )}
+            {!kind && tasks.length === 0 && newChatLeads === 0 && supAlerts.length === 0 && (
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
                   <PartyPopper className="size-8 text-primary" />

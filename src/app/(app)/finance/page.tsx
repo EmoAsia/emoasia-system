@@ -13,7 +13,8 @@ import { UrlTabs } from "@/components/url-tabs";
 import { settlementEnabled } from "@/lib/features";
 import { pickTab } from "@/lib/tabs";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { AGING_BUCKETS, AGING_LABEL, cashflowWeeks, payables, receivables, type AgingBucket, type Receivable } from "@/lib/domain/cashflow";
+import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
+import { AGING_BUCKETS, AGING_LABEL, cashflowWeeks, receivables, type AgingBucket, type Receivable } from "@/lib/domain/cashflow";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort } from "@/lib/format";
 import { can } from "@/lib/rbac";
@@ -54,8 +55,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const holding = views.reduce((t, v) => t + (v.booking.status !== "CANCELLED" ? Math.max(0, v.finance.holding) : 0), 0);
 
   // Phải trả NCC
-  const live = new Set(d.bookings.filter((b) => b.status !== "CANCELLED").map((b) => b.id));
-  const ap = payables(d.services.filter((s) => live.has(s.bookingId)), d.supplierPayments, new Map(d.bookings.map((b) => [b.id, b.startDate])));
+  const supById = new Map(d.suppliers.map((x) => [x.id, x]));
+  const ap = supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id))
+    .filter(isOutstanding)
+    .map((l) => ({ dueDate: l.dueDate ?? today, amount: l.due }));
   const apTotal = ap.reduce((t, x) => t + x.amount, 0);
   const apOverdue = ap.filter((x) => x.dueDate < today).reduce((t, x) => t + x.amount, 0);
 

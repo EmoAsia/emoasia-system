@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { addDays, todayISO } from "../domain/dates";
-import { outstandingBySupplier } from "../domain/ops-docs";
+import { outstandingBySupplier } from "../domain/supplier-ledger";
 import { supplierAlerts } from "../domain/supplier-alerts";
 import { db } from "./repo";
 import { supplierExtras } from "./suppliers";

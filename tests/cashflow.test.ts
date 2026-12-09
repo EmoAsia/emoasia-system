@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agingBucket, cashflowWeeks, payables, receivables } from "@/lib/domain/cashflow";
-import type { OpsService } from "@/lib/domain/types";
+import { agingBucket, cashflowWeeks, receivables } from "@/lib/domain/cashflow";
 
 const today = "2026-11-30"; // thứ Hai
 describe("công nợ & dòng tiền", () => {
@@ -21,11 +20,6 @@ describe("công nợ & dòng tiền", () => {
       ["Chưa lên lịch", 20, "CURRENT"],
     ]);
     expect(receivables({ id: "b", status: "CANCELLED", startDate: today }, 100, 0, [], today)).toEqual([]);
-  });
-  it("phải trả NCC bỏ dịch vụ huỷ và phần đã trả", () => {
-    const svc = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "b", category: "HOTEL", description: "H", status: "BOOKED", unitPrice: 10, quantity: 2, ...p }) as OpsService;
-    const p = payables([svc({ id: "s1", date: "2026-12-05" }), svc({ id: "s2", status: "CANCELLED" }), svc({ id: "s3" })], [{ id: "p", opsServiceId: "s1", date: today, amount: 5 }], new Map([["b", "2026-12-20"]]));
-    expect(p.map((x) => [x.serviceId, x.amount, x.dueDate])).toEqual([["s1", 15, "2026-12-05"], ["s3", 20, "2026-12-20"]]);
   });
   it("dòng tiền theo tuần, quá hạn dồn tuần đầu", () => {
     const w = cashflowWeeks([{ dueDate: "2026-11-01", amount: 100 }, { dueDate: "2026-12-08", amount: 50 }], [{ dueDate: "2026-12-02", amount: 30 }], today, 3);

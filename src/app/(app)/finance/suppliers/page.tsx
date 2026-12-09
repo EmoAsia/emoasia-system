@@ -4,7 +4,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { supplierReconciliation } from "@/lib/domain/accounting";
+import { supplierLines, supplierReconciliation } from "@/lib/domain/supplier-ledger";
 import { fmtMonth } from "@/lib/domain/dates";
 import { money, moneyShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -18,11 +18,7 @@ export default async function SupplierReconPage({ searchParams }: { searchParams
   const { d, today } = await requireFinancePage();
   const { m } = await searchParams;
   const month = m && /^\d{4}-\d{2}$/.test(m) ? m : today.slice(0, 7);
-  const bk = new Map(d.bookings.map((b) => [b.id, b]));
-  const services = d.services
-    .filter((s) => bk.get(s.bookingId)?.opsStatus !== "NOT_SENT")
-    .map((s) => ({ ...s, bookingEndDate: bk.get(s.bookingId)?.endDate ?? s.date ?? today }));
-  const rows = supplierReconciliation(month, services, d.supplierPayments);
+  const rows = supplierReconciliation(month, supplierLines(d.services, d.supplierPayments, d.bookings));
   const t = (k: "incurred" | "paidInPeriod" | "balance") => rows.reduce((x, r) => x + r[k], 0);
   const missing = rows.reduce((x, r) => x + r.missingInvoices, 0);
   const csv: (string | number)[][] = [
