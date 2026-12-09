@@ -5,6 +5,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable } from "@/components/data-table";
 import { FollowUpAlert, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { fmtDate } from "@/lib/domain/dates";
+import { FOLLOW_UP_COUNT_LABEL, FOLLOW_UP_STATE_LABEL, followUpCountBucket, followUpState, type FollowUpCountBucket } from "@/lib/domain/follow-up";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { QUOTE_STATE_LABEL, type QuoteState } from "@/lib/domain/quote";
 import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
@@ -27,6 +28,8 @@ export interface RequestRow {
   status: RequestStatus;
   nextFollowUpAt: string;
   followUps: number;
+  /** Ngày ghi follow-up gần nhất */
+  lastFollowUpAt: string;
   phone: string;
   email: string;
   quoteState: QuoteState;
@@ -125,6 +128,8 @@ export function RequestsTable({
       accessorKey: "nextFollowUpAt",
       header: "Follow-up",
       meta: { label: "Follow-up" },
+      // Bộ lọc theo tình trạng lịch (Quá hạn / Hôm nay / Đã hẹn / Chưa đặt lịch), cột vẫn sắp theo ngày hẹn
+      filterFn: (row, _id, v) => !v || v === "__all" || followUpState(row.original, today) === v,
       cell: ({ row }) =>
         ["WON", "LOST"].includes(row.original.status) ? null : (
           <div className="flex items-center gap-2 whitespace-nowrap">
@@ -133,7 +138,18 @@ export function RequestsTable({
           </div>
         ),
     },
-    { accessorKey: "followUps", header: "FL", meta: { label: "Số lần FL", align: "right" } },
+    {
+      accessorKey: "followUps",
+      header: "FL",
+      meta: { label: "Số lần FL", align: "right" },
+      filterFn: (row, _id, v) => !v || v === "__all" || followUpCountBucket(row.original.followUps) === v,
+      cell: ({ row }) => (
+        <div className="text-right whitespace-nowrap tabular-nums">
+          {row.original.followUps}
+          {row.original.lastFollowUpAt && <div className="text-xs text-muted-foreground">gần nhất {fmtDate(row.original.lastFollowUpAt)}</div>}
+        </div>
+      ),
+    },
     {
       accessorKey: "converted",
       header: "Booking",
@@ -160,11 +176,13 @@ export function RequestsTable({
       searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingCode}`}
       searchPlaceholder="Tìm tên, code, phone, email…"
       initialSorting={[{ id: "receivedAt", desc: true }]}
-      initialHidden={{ salesId: showSales, days: false, followUps: false }}
+      initialHidden={{ salesId: showSales, days: false, followUps: showSales }}
       facets={[
         { columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) },
         ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
         ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
+        { columnId: "nextFollowUpAt", label: "Follow-up", options: Object.entries(FOLLOW_UP_STATE_LABEL).map(([value, label]) => ({ value, label })) },
+        { columnId: "followUps", label: "Số lần FL", options: (Object.keys(FOLLOW_UP_COUNT_LABEL) as FollowUpCountBucket[]).map((value) => ({ value, label: FOLLOW_UP_COUNT_LABEL[value] })) },
         { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
         { columnId: "converted", label: "Convert", options: [{ value: "YES", label: "Đã ra booking" }, { value: "NO", label: "Chưa ra booking" }] },
       ]}

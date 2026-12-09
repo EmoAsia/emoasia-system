@@ -26,7 +26,11 @@ export default async function RequestsPage() {
   const d = await db();
   const quotesOn = quotesEnabled(d.settings);
   const fuCount = new Map<string, number>();
-  for (const f of d.followUps) fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
+  const fuLast = new Map<string, string>();
+  for (const f of d.followUps) {
+    fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
+    if (f.date > (fuLast.get(f.requestId) ?? "")) fuLast.set(f.requestId, f.date);
+  }
   const quotesOf = new Map<string, typeof d.quotes>();
   for (const q of d.quotes) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
 
@@ -52,6 +56,7 @@ export default async function RequestsPage() {
       status: r.status,
       nextFollowUpAt: r.nextFollowUpAt ?? "",
       followUps: fuCount.get(r.id) ?? 0,
+      lastFollowUpAt: fuLast.get(r.id) ?? "",
       phone: r.phone ?? "",
       email: r.email ?? "",
       quoteState: qb?.state ?? "NONE",
