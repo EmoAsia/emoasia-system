@@ -5,10 +5,9 @@ import { hrData } from "@/lib/hr/repo";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { canManageChatLeads, managesSales } from "@/lib/rbac";
+import { canManageChatLeads } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { mcpEnabled, quotesEnabled, settlementEnabled } from "@/lib/features";
@@ -16,22 +15,12 @@ import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 
 async function navFor(user: User): Promise<NavGroup[]> {
-  const today = todayISO();
-  const myDue = (await db()).requests.filter(
-    (r) =>
-      (managesSales(user) || r.salesId === user.id) &&
-      r.nextFollowUpAt &&
-      r.nextFollowUpAt <= today &&
-      !["WON", "LOST"].includes(r.status),
-  ).length;
 
   const sales: NavGroup = { label: "Bán hàng", items: [] };
   if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (canManageChatLeads(user) && (await hasChatChannels()))
     sales.items.push({ href: "/leads", label: "Lead từ Pancake", icon: "message", badge: await countNewChatLeads() });
-  if (managesSales(user) || user.role === "SALES")
-    sales.items.push({ href: "/follow-ups", label: "Follow-up hôm nay", icon: "phone", badge: myDue });
   // Người không làm bán hàng (điều hành, kế toán…): Bookings nằm trong nhóm Điều hành
   const bookingsInOps = !canViewRequests(user) && can(user, "ops.view");
   if (can(user, "booking.view") && !bookingsInOps) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });

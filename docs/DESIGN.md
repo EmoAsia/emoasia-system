@@ -277,7 +277,7 @@ flowchart LR
 | **Dashboard Sales** | Tháng/năm: số request, booking chốt, tỷ lệ chốt, doanh thu KPI (theo ngày chốt) vs mức 120tr + bậc thưởng, hoa hồng tháng (theo ngày đi) ước tính / chốt, follow-up hôm nay & quá hạn |
 | **Dashboard Quản lý** | Lọc tháng/năm/sales: booking, pax, doanh thu, vé MB, chi phí, LN, tỷ suất TB, đã thu, còn phải thu, còn phải chi NCC; số booking chưa điều xong & margin bất thường; bảng theo sales; biểu đồ 12 tháng; request theo nguồn & tỷ lệ chốt |
 | **Requests** | Bảng lọc + "Today's requests"; form nhanh; chi tiết có timeline follow-up, danh sách link báo giá theo revision, nút **Chuyển thành booking** |
-| **Follow-up hôm nay** | Quá hạn / hôm nay; ghi feedback + đặt lịch tiếp ngay trên dòng |
+| **Follow-up** (lọc trong Hôm nay, `/?k=follow_up`) | Quá hạn / hôm nay; bấm vào để ghi feedback + đặt lịch tiếp ở mục Follow-up của request |
 | **Bookings** | Bảng có dòng tổng; chi tiết: tài chính, thanh toán, link tài liệu, hoa hồng, ghi chú |
 | **Điều hành** | Danh sách tour theo trạng thái điều hành / BKK; **lịch tháng dạng Gantt**; **Phiếu điều tour** theo đúng các khối của template; in Rooming list / Phiếu điều tour PDF |
 | **Hoa hồng & KPI** | Bảng tháng × sales, mỗi dòng có nhãn Tạm tính / Chốt và trạng thái điều hành; xác nhận điều kiện; xuất Excel cho kế toán |

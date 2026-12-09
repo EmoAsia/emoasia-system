@@ -5,7 +5,7 @@ import { db } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { outstandingBySupplier } from "@/lib/domain/ops-docs";
+import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
 import { moneyShort } from "@/lib/format";
 import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";

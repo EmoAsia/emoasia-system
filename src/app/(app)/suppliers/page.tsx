@@ -12,7 +12,7 @@ import { supplierAlertsData } from "@/lib/data/supplier-alerts";
 import { alertAudience } from "@/lib/domain/supplier-alerts";
 import { serviceAmount } from "@/lib/domain/finance";
 import { todayISO } from "@/lib/domain/dates";
-import { outstandingBySupplier } from "@/lib/domain/ops-docs";
+import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import {
   bookingContact, contractState, currentContract, missingInfo, payBank, paymentTermsLabel, similarSupplier, supplierKey, supplierStatus, supplierTypes,
 } from "@/lib/domain/suppliers";

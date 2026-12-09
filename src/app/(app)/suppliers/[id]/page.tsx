@@ -17,7 +17,7 @@ import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, priceFor } from "@/li
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
-import { outstandingBySupplier } from "@/lib/domain/ops-docs";
+import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import {
   CONTACT_ROLE_LABEL, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, agingBuckets, contractState, maskAccount, missingInfo, paymentTermsLabel, supplierStatus, supplierTypes,
   type ContactRole, type SupplierStatus,

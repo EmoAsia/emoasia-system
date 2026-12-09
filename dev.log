@@ -1,0 +1,24 @@
+   ▲ Next.js 15.5.29
+   - Local:        http://localhost:3100
+   - Network:      http://192.0.2.2:3100
+   - Experiments (use with caution):
+     · serverActions
+
+ ✓ Starting...
+ ✓ Ready in 1623ms
+ ✓ Compiled /middleware in 158ms (115 modules)
+ ○ Compiling /login ...
+ ✓ Compiled /login in 2.1s (957 modules)
+ GET /login 200 in 5392ms
+ ○ Compiling / ...
+ ✓ Compiled / in 1323ms (1361 modules)
+ GET / 200 in 1938ms
+ POST /login 303 in 2053ms
+ GET / 200 in 240ms
+ ○ Compiling /overview ...
+ ✓ Compiled /overview in 578ms (1376 modules)
+ GET /overview 200 in 1226ms
+ GET /overview?m=2026-11 200 in 431ms
+ GET /overview?m=2026-10 200 in 259ms
+ GET /overview?m=2026-10 200 in 340ms
+[?25h

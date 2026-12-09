@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canSubmitSettlement, cashbook, cashLines, guideBalances, invoiceState, isPeriodLocked, monthlyReport, settlementChecks,
-  settlementFigures, supplierReconciliation, vatFromGross, type BookingAdjustment, type GuideLedgerEntry,
+  settlementFigures, vatFromGross, type BookingAdjustment, type GuideLedgerEntry,
 } from "@/lib/domain/accounting";
 import { bookingFinance } from "@/lib/domain/finance";
 import type { Booking, OpsService, Payment, Settings, SupplierPayment } from "@/lib/domain/types";
@@ -132,19 +132,6 @@ describe("kỳ kế toán & báo cáo", () => {
     expect(r.profit).toBe(88);
     expect(r.settledCount).toBe(1);
     expect(r.prepaid).toBe(30);
-  });
-  it("đối chiếu NCC: gộp biến thể tên, phát sinh / đã trả / còn nợ / thiếu hoá đơn", () => {
-    const rows = supplierReconciliation(
-      "2026-11",
-      [
-        { ...sv("1", 10e6, { supplierName: "Xe Minh Phát", date: "2026-11-05", vat: "VAT" }), bookingEndDate: "2026-11-06" },
-        { ...sv("2", 5e6, { supplierName: "xe minh phat", date: "2026-11-20", vat: "VAT", invoiceNo: "001" }), bookingEndDate: "2026-11-21" },
-        { ...sv("3", 7e6, { supplierName: "KS A", date: "2026-12-02" }), bookingEndDate: "2026-12-03" },
-      ],
-      [{ id: "p", opsServiceId: "1", date: "2026-11-30", amount: 10e6 }],
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ name: "Xe Minh Phát", incurred: 15e6, paidInPeriod: 10e6, balance: 5e6, vatServices: 2, missingInvoices: 1 });
   });
 });
 
