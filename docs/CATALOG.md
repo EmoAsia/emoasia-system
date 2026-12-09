@@ -269,6 +269,14 @@ Mọi kiểm tra ở server (`src/lib/rbac.ts`: thêm `canEditSupplierRates`, `c
 
 Mỗi GĐ: domain thuần + test trong `tests/` (`supplier.test.ts`, `catalog.test.ts` mở rộng, `catalog-template-import.test.ts`), migration chạy lên Supabase trước khi merge.
 
+## 8b. Dịch vụ → lựa chọn: lưới giá + tạo nhanh (12/2026)
+
+Người dùng chọn cách A + C (bỏ cách "thuộc tính tự sinh tổ hợp"). **Không thêm bảng dịch vụ**: mã dịch vụ (`product.service_code`) là "cha", mỗi dòng `product` là một lựa chọn — mọi bảng giao dịch vẫn trỏ `product_id` như cũ.
+
+- **Trường của dịch vụ** (sửa ở 1 lựa chọn → áp cho mọi lựa chọn cùng mã dịch vụ): tên dịch vụ, mã dịch vụ, nhóm, vùng, đơn vị, NCC sở hữu, thành phố. Trường của lựa chọn: nhãn, mã lựa chọn, tên tiếng Anh, loại xe / số chỗ, km, ghi chú, mô tả, trạng thái. Tên lưu = `Tên dịch vụ — nhãn` (`optionName` / `serviceBaseName`, `src/lib/domain/catalog-grid.ts`); form dịch vụ có ô **Tên dịch vụ** riêng, không phải tự gõ "— nhãn".
+- **A. Lưới lựa chọn × giá** ở trang dịch vụ `/catalog/<id>` (`options-grid.tsx`): dòng = lựa chọn cùng mã dịch vụ, cột = *khung giá* (mùa + thời gian + loại ngày + loại khách + khoảng khách + tiền tệ) của năm đang chọn, ô = giá chuẩn. Gõ rồi Enter / rời ô để lưu, xoá trắng = bỏ dòng giá, dán khối từ Excel / Sheet. "+ Thêm lựa chọn" (tuỳ chọn chép bảng giá của lựa chọn đang xem) kế thừa trường của dịch vụ + NCC đang cung cấp (dịch vụ chung); xe: số chỗ đọc từ nhãn "45 chỗ". "Khung giá" thêm cột. Giá riêng NCC (dịch vụ chung) vẫn ở thẻ *Nhà cung cấp*; bảng giá chi tiết từng dòng (ghi chú, hợp đồng, VAT) giữ bên dưới. Quyền: Quản lý / Quản trị; dịch vụ thuộc 1 NCC (hạng phòng, cabin…) thêm Ops Manager (`canEditServiceOptions`). Action: `src/app/actions/catalog-grid.ts` (`setGridPrices`, `addServiceOption`).
+- **C. Tạo lựa chọn ngay khi soạn báo giá / tour mẫu**: ô *Lựa chọn* ở bảng tick có "+ Lựa chọn mới…" → nhập tên + giá vốn → tạo trong dịch vụ đó (trùng tên thì dùng lựa chọn có sẵn), giá ghi vào khung đang phủ ngày của dòng (`slotForDate`; chưa có thì cả năm, mùa Thường) và dòng báo giá chuyển sang lựa chọn mới. Lựa chọn tạo nhanh có cờ `product.needs_review` (`0128_product_review.sql`): trang Danh mục hiện danh sách **cần rà** cho Ops Manager / Quản lý; bấm "Cần rà ✓" ở lưới sau khi sửa tên / bổ sung giá các mùa. Quyền tạo nhanh: Sales, Sales Manager, Ops Manager, Quản lý / Quản trị (`canQuickCreateOption`).
+
 ## 9. Quyết định mặc định (đổi được khi duyệt)
 
 1. Guide / tài xế giữ ở `resource` để phân công; tiền trả qua NCC liên kết (`resource.supplier_id`).
