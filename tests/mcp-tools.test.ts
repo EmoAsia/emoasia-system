@@ -6,7 +6,6 @@ import {
   ToolError, followUpsDue, getBooking, getRequest, plain, receivableList, searchBookings, searchRequests, todayTaskList, upcomingDepartures, whoami,
   type ToolCtx,
 } from "@/lib/mcp/tools";
-import { AI_SCOPES, type AiScope } from "@/lib/mcp/scopes";
 
 /** Tool MCP chỉ đọc: lọc theo quyền như giao diện, không trả email / điện thoại khách */
 const today = todayISO();
@@ -26,7 +25,7 @@ d.requests.push(ownReq, otherReq);
 const bk = d.bookings[0];
 bk.salesId = sales.id;
 
-const ctx = (user: User, scopes: readonly AiScope[] = AI_SCOPES): ToolCtx => ({ user, d, today, baseUrl: "https://app.example.com", scopes: new Set(scopes) });
+const ctx = (user: User): ToolCtx => ({ user, d, today, baseUrl: "https://app.example.com" });
 const json = (x: unknown) => JSON.stringify(x);
 
 describe("tìm / xem request", () => {
@@ -122,22 +121,3 @@ describe("công nợ / việc hôm nay / whoami", () => {
   });
 });
 
-describe("nhóm quyền AI (Quản trị cấp theo vai trò)", () => {
-  it("không có nhóm → tool báo chưa được cấp", () => {
-    expect(() => searchRequests(ctx(admin, ["bookings"]), {})).toThrow(/Request & follow-up/);
-    expect(() => receivableList(ctx(admin, ["bookings"]), {})).toThrow(ToolError);
-    expect(() => todayTaskList(ctx(admin, []))).toThrow(ToolError);
-  });
-  it("có booking nhưng không có tài chính / dịch vụ → ẩn phần đó", () => {
-    const b = getBooking(ctx(admin, ["bookings"]), bk.code);
-    expect(b.finance).toBeNull();
-    expect(b).not.toHaveProperty("priceVnd");
-    expect(b.services).toEqual([]);
-    expect(searchBookings(ctx(admin, ["bookings"]), { query: bk.code }).results[0]).not.toHaveProperty("receivableVnd");
-    expect(upcomingDepartures(ctx(admin, ["bookings"]), { days: 365 }).results.every((x) => x.pendingServices === null)).toBe(true);
-  });
-  it("whoami liệt kê nhóm được cấp", () => {
-    expect(whoami(ctx(sales, ["today", "requests"])).aiPermissions).toEqual(["Việc hôm nay", "Request & follow-up"]);
-    expect(whoami(ctx(admin, ["today"])).canSee).toEqual({ requests: "không", bookings: "không", finance: "không" });
-  });
-});

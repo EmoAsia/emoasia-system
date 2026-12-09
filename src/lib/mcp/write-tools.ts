@@ -3,10 +3,10 @@ import type { Query } from "../data/sql";
 import type { ISODate } from "../domain/types";
 import { canEditRequest, canSeeRequest, canSeeTrip } from "../rbac";
 import { bookingUrl, leadUrl } from "../trip-nav";
-import { ToolError, need, type ToolCtx } from "./tools";
+import { ToolError, type ToolCtx } from "./tools";
 
 /**
- * Tool ghi của MCP (docs/MCP.md) — chỉ khi Quản trị cấp nhóm ghi cho vai trò. Dùng chung hàm ghi với giao diện (trip-writes.ts),
+ * Tool ghi của MCP (docs/MCP.md) — làm được đúng như người dùng trên giao diện. Dùng chung hàm ghi với giao diện (trip-writes.ts),
  * kiểm quyền từng request / booking như nút trên giao diện.
  */
 export type Tx = <T>(fn: (q: Query) => Promise<T>) => Promise<T>;
@@ -27,7 +27,6 @@ export interface AddFollowUpArgs {
 }
 
 export async function addFollowUp(c: ToolCtx, tx: Tx, a: AddFollowUpArgs) {
-  need(c, "followup_write");
   const r = find(c.d.requests, a.requestIdOrCode);
   if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
   if (!canEditRequest(c.user, r)) throw new ToolError("Bạn không có quyền ghi follow-up cho request này");
@@ -46,7 +45,6 @@ export interface AddNoteArgs {
 }
 
 export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
-  need(c, "note_write");
   if (!!a.requestIdOrCode === !!a.bookingIdOrCode) throw new ToolError("Chọn đúng 1 trong 2: request hoặc booking");
   const b = a.bookingIdOrCode ? find(c.d.bookings, a.bookingIdOrCode) : undefined;
   const r = a.requestIdOrCode ? find(c.d.requests, a.requestIdOrCode) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;

@@ -5,17 +5,16 @@ import {
   ToolError, followUpsDue, getBooking, getRequest, receivableList, searchBookings, searchRequests, todayTaskList, upcomingDepartures, whoami,
   type ToolCtx,
 } from "./tools";
-import { TOOL_SCOPE, type AiScope } from "./scopes";
 import { addFollowUp, addInternalNote, type Tx } from "./write-tools";
 
 /**
- * MCP server (chỉ đọc) — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
+ * MCP server — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
  * `ctx()` nạp người dùng + dữ liệu khi tool được gọi; `log()` ghi nhật ký mỗi lần gọi tool.
  */
 export const MCP_SERVER_NAME = "emoasia";
 
 const INSTRUCTIONS = `Dữ liệu nội bộ EmoAsia Travel (công ty du lịch inbound Việt Nam): request (khách hỏi tour / lead) → báo giá → booking (tour đã chốt) → điều hành → thanh toán.
-Bạn hành động thay người dùng này: chỉ thấy / làm được những gì vai trò của họ làm được và Quản trị đã cấp cho AI. Tool đọc không thay đổi gì; tool ghi (nếu có) chỉ gọi khi người dùng yêu cầu rõ ràng, nhắc lại nội dung sẽ ghi trước khi gọi. Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
+Bạn hành động thay người dùng này: chỉ thấy / làm được những gì vai trò của họ làm được. Tool đọc không thay đổi gì; tool ghi (nếu có) chỉ gọi khi người dùng yêu cầu rõ ràng, nhắc lại nội dung sẽ ghi trước khi gọi. Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
 Trả lời người dùng bằng tiếng Việt, ngắn gọn; kèm link (trường url) khi nhắc đến một request / booking cụ thể. Không có thông tin liên hệ / giấy tờ của khách qua kênh này — người dùng mở app để xem.`;
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày dạng YYYY-MM-DD");
@@ -24,23 +23,15 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 export interface McpServerOpts {
-  /** Nhóm quyền AI của vai trò người dùng (aiScopesFor) — tool ngoài nhóm không được khai báo */
-  scopes: ReadonlySet<AiScope>;
   /** Transaction ghi DB; không có → không khai báo tool ghi */
   tx?: Tx;
   /** Gọi sau khi tool ghi thành công (làm mới cache trang) */
   afterWrite?: () => void;
 }
 
-export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}, opts: McpServerOpts) {
+export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}, opts: McpServerOpts = {}) {
   const server = new McpServer({ name: MCP_SERVER_NAME, version: "1.0.0" }, { instructions: INSTRUCTIONS });
-  const allowed = (tool: string) => {
-    const sc = TOOL_SCOPE[tool];
-    return sc === null || (sc !== undefined && opts.scopes.has(sc));
-  };
-  // Chỉ khai báo tool thuộc nhóm được cấp (AI không thấy tool ngoài quyền)
-  const reg = ((name: string, config: unknown, cb: unknown) =>
-    allowed(name) ? (server.registerTool.bind(server) as (n: string, c: unknown, f: unknown) => unknown)(name, config, cb) : undefined) as typeof server.registerTool;
+  const reg = server.registerTool.bind(server) as typeof server.registerTool;
 
   const run = async (tool: string, args: unknown, fn: (c: ToolCtx) => unknown) => {
     try {

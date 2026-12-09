@@ -10,7 +10,6 @@ import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { mcpEnabled } from "@/lib/features";
 import { configSnippets } from "@/lib/mcp/config";
-import { AI_SCOPE_LABEL, AI_WRITE_SCOPES, aiScopesFor } from "@/lib/mcp/scopes";
 import { isAdmin } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
 import { CopyBlock, CreateTokenForm, RevokeButton } from "./token-ui";
@@ -36,13 +35,12 @@ export default async function AiConnectPage() {
   const all = admin ? (await listApiTokens(q)).filter((t) => t.userId !== user.id) : [];
   const nameOf = (id: string) => d.users.find((u) => u.id === id)?.name ?? "—";
   const snip = configSnippets(url);
-  const scopes = aiScopesFor(d.settings, user.role);
 
   return (
     <>
       <PageHeader
         title="Kết nối AI"
-        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, trong phạm vi Quản trị cấp cho vai trò của bạn và không vượt quyền của bạn trong app. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
+        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, theo đúng quyền của bạn trong app: tìm request / booking, follow-up, việc hôm nay, công nợ; ghi follow-up và ghi chú nội bộ khi bạn yêu cầu. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
       />
       <PageBody>
         {!on && (
@@ -50,22 +48,6 @@ export default async function AiConnectPage() {
             <CardContent className="text-sm">
               Kết nối AI (MCP) đang tắt.{" "}
               {admin ? <Link href="/admin/features" className="underline">Bật ở Quản trị › Tính năng</Link> : "Liên hệ Quản trị để bật."}
-            </CardContent>
-          </Card>
-        )}
-
-        {on && (
-          <Card>
-            <CardHeader>
-              <CardTitle>AI của bạn được làm<InfoTip>Theo vai trò của bạn — Quản trị đặt ở Quản trị › Tính năng.</InfoTip></CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-1.5">
-              {scopes.length === 0 && <span className="text-sm text-muted-foreground">Chưa được cấp nhóm nào — AI chỉ xem được bạn là ai.</span>}
-              {scopes.map((x) => (
-                <ToneBadge key={x} t={AI_WRITE_SCOPES.includes(x) ? "amber" : "blue"}>
-                  {AI_SCOPE_LABEL[x]}{AI_WRITE_SCOPES.includes(x) ? " (ghi)" : ""}
-                </ToneBadge>
-              ))}
             </CardContent>
           </Card>
         )}

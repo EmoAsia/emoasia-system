@@ -8,7 +8,6 @@ import { sql } from "@/lib/data/sql";
 import { ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
 import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
-import { AI_SCOPES, roleSupportsScope } from "@/lib/mcp/scopes";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
@@ -173,20 +172,6 @@ export async function saveFeatures(_: FormState, form: FormData): Promise<FormSt
   const features = { ...oldFeatures, quotes: !!form.get("featureQuotes"), settlement: !!form.get("featureSettlement"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp") };
   await writeSettings({ ...old, features });
   await audit(me.id, "setting", undefined, "features", { from: oldFeatures, to: features });
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
-/** Quyền AI (MCP) theo vai trò — ô `ai:<ROLE>:<nhóm>`; nhóm vai trò không làm được thì bỏ qua (docs/MCP.md) */
-export async function saveAiScopes(_: FormState, form: FormData): Promise<FormState> {
-  const me = await requireUser();
-  if (!isAdmin(me)) return { error: "Chỉ Quản trị được đặt quyền AI" };
-  const blocked = await forbidWhileImpersonating();
-  if (blocked) return { error: blocked };
-  const old = await currentSettings();
-  const mcpScopes = Object.fromEntries(ROLES.map((r) => [r, AI_SCOPES.filter((x) => roleSupportsScope(r, x) && !!form.get(`ai:${r}:${x}`))]));
-  await writeSettings({ ...old, mcpScopes });
-  await audit(me.id, "setting", undefined, "ai_scopes", { from: old.mcpScopes ?? null, to: mcpScopes });
   revalidatePath("/", "layout");
   return { ok: true };
 }

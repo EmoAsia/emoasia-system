@@ -4,7 +4,6 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { DB } from "@/lib/data/seed";
 import type { Booking, Lead, User } from "@/lib/domain/types";
-import { AI_SCOPES, type AiScope } from "@/lib/mcp/scopes";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 import { addFollowUp, addInternalNote, type Tx } from "@/lib/mcp/write-tools";
 
@@ -47,7 +46,7 @@ beforeAll(async () => {
   d = { users: [sales, other, ops], requests: [req, otherReq], bookings: [bk] } as unknown as DB;
 }, 60_000);
 
-const ctx = (u: User, scopes: readonly AiScope[] = AI_SCOPES): ToolCtx => ({ user: u, d, today, baseUrl: "https://x", scopes: new Set(scopes) });
+const ctx = (u: User): ToolCtx => ({ user: u, d, today, baseUrl: "https://x" });
 
 describe("ghi follow-up", () => {
   it("sales phụ trách ghi được: thêm follow-up, request chuyển Đang follow-up, hẹn mặc định +3 ngày", async () => {
@@ -59,7 +58,6 @@ describe("ghi follow-up", () => {
   });
   it("request người khác / không có nhóm ghi / hẹn trước ngày → lỗi, không ghi gì", async () => {
     await expect(addFollowUp(ctx(sales), tx, { requestIdOrCode: "REQ-B", feedback: "abc" })).rejects.toThrow(ToolError);
-    await expect(addFollowUp(ctx(sales, ["requests"]), tx, { requestIdOrCode: "REQ-A", feedback: "abc" })).rejects.toThrow(/Ghi follow-up/);
     await expect(addFollowUp(ctx(sales), tx, { requestIdOrCode: "REQ-A", feedback: "abc", nextFollowUpAt: "2026-12-01" })).rejects.toThrow(ToolError);
     expect(await q("SELECT 1 FROM app.follow_up WHERE request_id = $1", [otherReq.id])).toHaveLength(0);
     expect(await q("SELECT 1 FROM app.follow_up")).toHaveLength(1);
@@ -76,7 +74,6 @@ describe("ghi chú nội bộ", () => {
   it("không thấy request / chọn cả hai / không có nhóm → lỗi", async () => {
     await expect(addInternalNote(ctx(sales), tx, { requestIdOrCode: "REQ-B", body: "x" })).rejects.toThrow(ToolError);
     await expect(addInternalNote(ctx(sales), tx, { requestIdOrCode: "REQ-A", bookingIdOrCode: "BK-A", body: "x" })).rejects.toThrow(ToolError);
-    await expect(addInternalNote(ctx(other, ["requests"]), tx, { requestIdOrCode: "REQ-B", body: "x" })).rejects.toThrow(/Ghi chú nội bộ/);
     expect(await q("SELECT 1 FROM app.internal_note")).toHaveLength(1);
   });
 });

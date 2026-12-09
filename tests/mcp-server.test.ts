@@ -3,21 +3,19 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import { createSeed } from "@/lib/data/seed";
 import { todayISO } from "@/lib/domain/dates";
-import { AI_SCOPES, type AiScope } from "@/lib/mcp/scopes";
 import { createMcpServer } from "@/lib/mcp/server";
 import type { ToolCtx } from "@/lib/mcp/tools";
 import type { Tx } from "@/lib/mcp/write-tools";
 
-/** MCP server qua client thật của SDK: tool theo nhóm quyền, gọi tool, lỗi quyền, ghi nhật ký */
-async function connect(o: { role?: ToolCtx["user"]["role"]; scopes?: readonly AiScope[]; tx?: Tx } = {}) {
+/** MCP server qua client thật của SDK: khai báo tool, gọi tool, lỗi quyền, ghi nhật ký */
+async function connect(o: { role?: ToolCtx["user"]["role"]; tx?: Tx } = {}) {
   const d = createSeed();
   const u = { ...d.users[0], role: o.role ?? d.users[0].role };
-  const scopes = new Set(o.scopes ?? AI_SCOPES);
   const calls: { tool: string; args: unknown }[] = [];
   const server = createMcpServer(
-    async () => ({ user: u, d, today: todayISO(), baseUrl: "https://x", scopes }),
+    async () => ({ user: u, d, today: todayISO(), baseUrl: "https://x" }),
     async (tool, args) => { calls.push({ tool, args }); },
-    { scopes, tx: o.tx },
+    { tx: o.tx },
   );
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "1" });
@@ -28,25 +26,19 @@ const READ_TOOLS = ["follow_ups_due", "get_booking", "get_request", "receivables
 const names = async (c: Client) => (await c.listTools()).tools.map((t) => t.name).sort();
 
 describe("MCP server", () => {
-  it("đủ nhóm đọc, không có transaction → chỉ tool đọc", async () => {
+  it("không có transaction → chỉ tool đọc", async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(READ_TOOLS.sort());
     expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
-    expect(client.getInstructions()).toContain("Quản trị đã cấp cho AI");
+    expect(client.getInstructions()).toContain("vai trò của họ");
   });
 
-  it("chỉ khai báo tool thuộc nhóm được cấp", async () => {
-    expect(await names((await connect({ scopes: ["bookings"] })).client)).toEqual(["get_booking", "search_bookings", "upcoming_departures", "whoami"]);
-    expect(await names((await connect({ scopes: [] })).client)).toEqual(["whoami"]);
-  });
-
-  it("tool ghi: cần cả nhóm ghi và transaction; đánh dấu không chỉ đọc", async () => {
+  it("có transaction → thêm tool ghi, đánh dấu không chỉ đọc", async () => {
     const tx: Tx = async () => { throw new Error("không gọi"); };
-    expect(await names((await connect({ scopes: ["followup_write", "note_write"] })).client)).toEqual(["whoami"]);
-    const { client } = await connect({ scopes: ["followup_write", "note_write"], tx });
+    const { client } = await connect({ tx });
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["add_follow_up", "add_internal_note", "whoami"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["add_follow_up", "add_internal_note", ...READ_TOOLS].sort());
     expect(tools.find((t) => t.name === "add_follow_up")?.annotations?.readOnlyHint).toBe(false);
   });
 
