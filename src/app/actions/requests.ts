@@ -11,6 +11,7 @@ import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { audit, db, getRequest, getUser } from "@/lib/data/repo";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { writeFollowUp } from "@/lib/data/trip-writes";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
@@ -187,13 +188,7 @@ export async function addFollowUp(requestId: string, _: FormState, form: FormDat
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
   const s = await sql();
-  await s.tx(async (q) => {
-    await insertRow(q, "follow_up", { requestId, date: v.date, feedback: v.feedback, byId: user.id });
-    await updateRow(q, "request", requestId, {
-      status: ["NEW", "CONTACTED", "QUOTED"].includes(r.status) ? "FOLLOW_UP" : undefined,
-      nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date, 3),
-    });
-  });
+  await s.tx((q) => writeFollowUp(q, user, r, v));
   touch(requestId);
   return { ok: true };
 }

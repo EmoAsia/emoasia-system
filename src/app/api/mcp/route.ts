@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { bearerToken, verifyApiToken } from "@/lib/auth/api-token";
 import { audit, db } from "@/lib/data/repo";
@@ -11,6 +12,7 @@ import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 /**
  * MCP server cho Claude Desktop / Claude Code (docs/MCP.md): Streamable HTTP, stateless, chỉ POST.
  * Xác thực bằng token cá nhân `Authorization: Bearer emo_…` (tạo ở trang Kết nối AI). Không qua middleware đăng nhập.
+ * AI đại diện người tạo token: thấy / làm đúng những gì người đó làm được trong app (rbac.ts).
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -27,7 +29,7 @@ export async function POST(req: Request) {
   const token = bearerToken(req.headers.get("authorization"));
   const auth = token ? await verifyApiToken(s.query, token) : null;
   if (!auth) return rpcError(401, "Token không hợp lệ, đã hết hạn hoặc đã bị thu hồi — tạo token mới trong app (Kết nối AI)", { "WWW-Authenticate": 'Bearer realm="emoasia"' });
-  if (auth.scope !== "read") return rpcError(403, "Token không có quyền đọc");
+
 
   const baseUrl = new URL(req.url).origin;
   const ctx = async (): Promise<ToolCtx> => {
@@ -38,7 +40,7 @@ export async function POST(req: Request) {
   };
   const log = (tool: string, args: unknown) => audit(auth.userId, "mcp", auth.tokenId, tool, { args });
 
-  const server = createMcpServer(ctx, log);
+  const server = createMcpServer(ctx, log, { tx: (fn) => s.tx(fn), afterWrite: () => revalidatePath("/", "layout") });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {

@@ -5,27 +5,38 @@ import {
   ToolError, followUpsDue, getBooking, getRequest, receivableList, searchBookings, searchRequests, todayTaskList, upcomingDepartures, whoami,
   type ToolCtx,
 } from "./tools";
+import { addFollowUp, addInternalNote, type Tx } from "./write-tools";
 
 /**
- * MCP server (chỉ đọc) — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
+ * MCP server — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
  * `ctx()` nạp người dùng + dữ liệu khi tool được gọi; `log()` ghi nhật ký mỗi lần gọi tool.
  */
 export const MCP_SERVER_NAME = "emoasia";
 
 const INSTRUCTIONS = `Dữ liệu nội bộ EmoAsia Travel (công ty du lịch inbound Việt Nam): request (khách hỏi tour / lead) → báo giá → booking (tour đã chốt) → điều hành → thanh toán.
-Mọi tool chỉ đọc và chỉ trả dữ liệu người dùng này được xem theo vai trò của họ. Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
+Bạn hành động thay người dùng này: chỉ thấy / làm được những gì vai trò của họ làm được. Tool đọc không thay đổi gì; tool ghi (nếu có) chỉ gọi khi người dùng yêu cầu rõ ràng, nhắc lại nội dung sẽ ghi trước khi gọi. Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
 Trả lời người dùng bằng tiếng Việt, ngắn gọn; kèm link (trường url) khi nhắc đến một request / booking cụ thể. Không có thông tin liên hệ / giấy tờ của khách qua kênh này — người dùng mở app để xem.`;
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày dạng YYYY-MM-DD");
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
-export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}) {
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+
+export interface McpServerOpts {
+  /** Transaction ghi DB; không có → không khai báo tool ghi */
+  tx?: Tx;
+  /** Gọi sau khi tool ghi thành công (làm mới cache trang) */
+  afterWrite?: () => void;
+}
+
+export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}, opts: McpServerOpts = {}) {
   const server = new McpServer({ name: MCP_SERVER_NAME, version: "1.0.0" }, { instructions: INSTRUCTIONS });
+  const reg = server.registerTool.bind(server) as typeof server.registerTool;
 
   const run = async (tool: string, args: unknown, fn: (c: ToolCtx) => unknown) => {
     try {
       const c = await ctx();
-      const out = fn(c);
+      const out = await fn(c);
       await log(tool, args);
       return { content: [{ type: "text" as const, text: JSON.stringify(out) }] };
     } catch (e) {
@@ -34,13 +45,13 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     }
   };
 
-  server.registerTool(
+  reg(
     "whoami",
     { title: "Tôi là ai", description: "Người dùng đang kết nối, vai trò, phạm vi dữ liệu được xem và ngày hôm nay.", annotations: READ },
     async () => run("whoami", {}, (c) => whoami(c)),
   );
 
-  server.registerTool(
+  reg(
     "search_requests",
     {
       title: "Tìm request",
@@ -57,7 +68,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("search_requests", a, (c) => searchRequests(c, a)),
   );
 
-  server.registerTool(
+  reg(
     "get_request",
     {
       title: "Xem request",
@@ -68,13 +79,13 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("get_request", a, (c) => getRequest(c, a.idOrCode)),
   );
 
-  server.registerTool(
+  reg(
     "follow_ups_due",
     { title: "Follow-up cần làm", description: "Request cần follow-up hôm nay hoặc đã quá hẹn (kèm lần follow-up gần nhất) và request đã báo giá nhưng chưa đặt lịch follow-up.", annotations: READ },
     async () => run("follow_ups_due", {}, (c) => followUpsDue(c)),
   );
 
-  server.registerTool(
+  reg(
     "search_bookings",
     {
       title: "Tìm booking",
@@ -91,7 +102,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("search_bookings", a, (c) => searchBookings(c, a)),
   );
 
-  server.registerTool(
+  reg(
     "get_booking",
     {
       title: "Xem booking",
@@ -102,7 +113,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("get_booking", a, (c) => getBooking(c, a.idOrCode)),
   );
 
-  server.registerTool(
+  reg(
     "upcoming_departures",
     {
       title: "Đoàn sắp khởi hành",
@@ -113,13 +124,13 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     async (a) => run("upcoming_departures", a, (c) => upcomingDepartures(c, a)),
   );
 
-  server.registerTool(
+  reg(
     "today_tasks",
     { title: "Việc hôm nay", description: "Danh sách việc cần làm của người dùng (giống trang Hôm nay của app): follow-up, thu tiền, gửi điều hành, dịch vụ chưa xác nhận…", annotations: READ },
     async () => run("today_tasks", {}, (c) => todayTaskList(c)),
   );
 
-  server.registerTool(
+  reg(
     "receivables",
     {
       title: "Công nợ phải thu",
@@ -129,6 +140,45 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     },
     async (a) => run("receivables", a, (c) => receivableList(c, a)),
   );
+
+  if (opts.tx) {
+    const tx = opts.tx;
+    const write = (tool: string, args: unknown, fn: (c: ToolCtx) => Promise<unknown>) =>
+      run(tool, args, async (c) => {
+        const out = await fn(c);
+        opts.afterWrite?.();
+        return out;
+      });
+    reg(
+      "add_follow_up",
+      {
+        title: "Ghi follow-up",
+        description: "Ghi 1 lần follow-up vào request (feedback của khách, hẹn lần sau) — như nút Ghi follow-up trong app. Request đang Mới / Đã liên hệ / Đã báo giá chuyển sang Đang follow-up.",
+        inputSchema: {
+          requestIdOrCode: z.string().min(1).max(100),
+          feedback: z.string().min(2).max(2000).describe("Feedback / nội dung trao đổi với khách"),
+          date: DATE.optional().describe("Ngày follow-up, mặc định hôm nay"),
+          nextFollowUpAt: DATE.optional().describe("Hẹn follow-up lần sau, mặc định sau 3 ngày"),
+        },
+        annotations: WRITE,
+      },
+      async (a) => write("add_follow_up", a, (c) => addFollowUp(c, tx, a)),
+    );
+    reg(
+      "add_internal_note",
+      {
+        title: "Ghi chú nội bộ",
+        description: "Gửi ghi chú nội bộ vào request hoặc booking (chỉ thêm, không sửa / xoá được). Viết @Tên đầy đủ của đồng nghiệp để báo cho họ.",
+        inputSchema: {
+          requestIdOrCode: z.string().min(1).max(100).optional(),
+          bookingIdOrCode: z.string().min(1).max(100).optional(),
+          body: z.string().min(1).max(5000),
+        },
+        annotations: WRITE,
+      },
+      async (a) => write("add_internal_note", a, (c) => addInternalNote(c, tx, a)),
+    );
+  }
 
   return server;
 }

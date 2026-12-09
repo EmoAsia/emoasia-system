@@ -40,7 +40,7 @@ export default async function AiConnectPage() {
     <>
       <PageHeader
         title="Kết nối AI"
-        info="Cho Claude Desktop / Claude Code đọc dữ liệu app theo đúng quyền của bạn (chỉ đọc): tìm request / booking, follow-up, việc hôm nay, công nợ. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
+        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, theo đúng quyền của bạn trong app: tìm request / booking, follow-up, việc hôm nay, công nợ; ghi follow-up và ghi chú nội bộ khi bạn yêu cầu. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
       />
       <PageBody>
         {!on && (

@@ -1,9 +1,14 @@
 # Kết nối AI — MCP server (Claude Desktop / Claude Code)
 
-App mở một **MCP server chỉ đọc** ở `POST /api/mcp`. Mỗi người tự tạo **token cá nhân** để Claude Desktop / Claude Code
-đọc dữ liệu app **đúng theo quyền của mình** (sales chỉ thấy request / booking của mình, kế toán thấy công nợ toàn công ty…).
+App mở một **MCP server** ở `POST /api/mcp`. Mỗi người tự tạo **token cá nhân**; Claude Desktop / Claude Code dùng token đó
+**làm việc thay người tạo token**: AI thấy / làm được **đúng những gì người đó làm được trong app** — không có bảng quyền riêng cho AI.
+Mỗi tool kiểm quyền bằng chính các hàm của giao diện (`src/lib/rbac.ts`): sales chỉ thấy request / booking của mình, kế toán thấy công nợ toàn công ty…
 
-Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), tool ghi dữ liệu, khung chat AI trong app.
+Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), khung chat AI trong app, tạo báo giá / tour mẫu.
+
+Tool ghi dùng chung hàm ghi với giao diện (`src/lib/data/trip-writes.ts`: `writeFollowUp`, `writeInternalNote`) — cùng quy tắc
+(follow-up chuyển request sang Đang follow-up, hẹn mặc định +3 ngày; ghi chú @Tên → thông báo), kiểm `canEditRequest` / `canSeeTrip`.
+AI được dặn chỉ gọi tool ghi khi người dùng yêu cầu rõ và nhắc lại nội dung trước khi ghi. Muốn ai đó không dùng AI: không bật flag, hoặc thu hồi token.
 
 ## Bật / tắt
 
@@ -49,7 +54,7 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 
 (`mcp-remote` làm cầu nối từ Claude Desktop tới server HTTP; token để trong `env` để tránh lỗi dấu cách trong `args` trên Windows.)
 
-## Tool (đều chỉ đọc, `readOnlyHint`)
+## Tool
 
 | Tool | Nội dung | Ai dùng được |
 |---|---|---|
@@ -62,6 +67,8 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `upcoming_departures` | Booking khởi hành trong N ngày tới (mặc định 14) + số dịch vụ chưa xác nhận | như trên |
 | `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`) | Mọi người |
 | `receivables` | Công nợ phải thu theo booking, quá hạn (cùng logic trang Tài chính, `receivables()`) | `finance.view_all`: toàn công ty; Sales: booking của mình |
+| `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |
+| `add_internal_note` (ghi) | Ghi chú nội bộ vào request **hoặc** booking (chỉ thêm) | Người xem được request / booking đó |
 
 Quy tắc dữ liệu:
 - Lọc quyền bằng đúng các hàm của giao diện (`src/lib/rbac.ts`); không thấy = báo "không tìm thấy (hoặc không có quyền)".
@@ -74,15 +81,16 @@ Quy tắc dữ liệu:
 - `src/app/api/mcp/route.ts`: `@modelcontextprotocol/sdk`, `WebStandardStreamableHTTPServerTransport` **stateless**
   (`sessionIdGenerator: undefined`, `enableJsonResponse: true`) — mỗi POST tạo server mới, hợp với Vercel serverless. GET / DELETE trả 405.
   Không qua middleware đăng nhập (`api/mcp` nằm trong danh sách loại trừ của `src/middleware.ts`).
-- Thứ tự kiểm tra: flag `mcp` → token (`bearerToken` + `verifyApiToken`: chưa thu hồi, chưa hết hạn, tài khoản hoạt động) → scope `read`.
+- Thứ tự kiểm tra: flag `mcp` → token (`bearerToken` + `verifyApiToken`: chưa thu hồi, chưa hết hạn, tài khoản hoạt động). Cột `api_token.scope` hiện không dùng.
+- Tool ghi chạy trong transaction (`sql().tx`), xong thì `revalidatePath`. Test: `tests/mcp-write-db.test.ts` (PGlite).
 - `src/lib/mcp/server.ts`: khai báo tool + hướng dẫn cho AI; `src/lib/mcp/tools.ts`: hàm thuần (user + `db()` → JSON), test trong
   `tests/mcp-tools.test.ts`, `tests/mcp-server.test.ts` (client SDK thật qua InMemoryTransport); token: `src/lib/auth/api-token.ts`,
   `tests/api-token-db.test.ts`.
-- Thêm tool: viết hàm trong `tools.ts` (luôn kiểm quyền + không trả thông tin liên hệ / giấy tờ), đăng ký ở `server.ts`, thêm test.
+- Thêm tool: viết hàm trong `tools.ts` / `write-tools.ts` (kiểm quyền như giao diện, không trả thông tin liên hệ / giấy tờ), đăng ký ở `server.ts`, thêm test.
 
 ## Có thể làm tiếp
 
 - Tool thống kê (doanh thu / request theo sales, theo tháng) dùng lại logic trang Tổng quan.
-- Tool ghi có xác nhận (ghi follow-up, ghi chú nội bộ) — cần scope `write` riêng cho token.
+- Tool ghi tiếp theo: tạo tour mẫu / báo giá **nháp**.
 - OAuth để thêm làm connector trên claude.ai (web / mobile).
 - Khung chat AI trong app dùng lại cùng bộ tool (`tools.ts`).
