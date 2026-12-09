@@ -5,6 +5,7 @@ import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { QuickOptionDialog } from "./quick-option-dialog";
 import {
   AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
@@ -66,7 +67,7 @@ let seq = 0;
 const newKey = () => `n${++seq}`;
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products, prices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour, cities,
+  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour, cities, canQuickOption,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -91,8 +92,22 @@ export function QuoteEditor({
   canSaveAsTour?: boolean;
   /** Thành phố (điểm đến) cho ô Điểm đến của từng ngày + lọc dịch vụ */
   cities?: City[];
+  /** Cho tạo nhanh lựa chọn mới (hạng phòng, loại xe…) ngay ở bảng tick — CATALOG.md §8b */
+  canQuickOption?: boolean;
 }) {
   const router = useRouter();
+  // Lựa chọn vừa tạo nhanh: dùng ngay, không chờ tải lại danh mục
+  const [extraProducts, setExtraProducts] = useState<Product[]>([]);
+  const [extraPrices, setExtraPrices] = useState<ProductPrice[]>([]);
+  const products = useMemo(() => {
+    const ids = new Set(catalogProducts.map((p) => p.id));
+    return [...catalogProducts, ...extraProducts.filter((p) => !ids.has(p.id))];
+  }, [catalogProducts, extraProducts]);
+  const prices = useMemo(() => {
+    const ids = new Set(catalogPrices.map((p) => p.id));
+    return [...catalogPrices, ...extraPrices.filter((p) => !ids.has(p.id))];
+  }, [catalogPrices, extraPrices]);
+  const [quickFor, setQuickFor] = useState<{ lineKey: string; fromId: string; groupName: string; dayNo: number | null; cost: number } | null>(null);
   const [h, setH] = useState<Header>({
     title: quote.title, startDate: quote.startDate, adults: quote.adults, children: quote.children, rooms: quote.rooms,
     marginLand: quote.marginLand, marginFlight: quote.marginFlight, marginOverseas: quote.marginOverseas, usdRate: quote.usdRate,
@@ -707,6 +722,24 @@ export function QuoteEditor({
             onRemove={(key) => edit<Tier[]>((ts) => ts.filter((t) => t.key !== key), setTiers)}
           />)}
 
+          {quickFor && (
+            <QuickOptionDialog
+              fromId={quickFor.fromId}
+              groupName={quickFor.groupName}
+              date={(quickFor.dayNo ? dayDate(h.startDate, quickFor.dayNo) : h.startDate) ?? undefined}
+              cost={quickFor.cost}
+              onClose={() => setQuickFor(null)}
+              onCreated={(p, price, cost) => {
+                const key = quickFor.lineKey;
+                setExtraProducts((x) => [...x, p]);
+                if (price) setExtraPrices((x) => [...x, price]);
+                swapProduct(key, p);
+                if (cost !== null) setLine(key, { unitCost: cost });
+                setQuickFor(null);
+                router.refresh();
+              }}
+            />
+          )}
           {!manual && <ViewSwitch view={view} onChange={setView} />}
           {!manual && view === "tick" && (
             <TickBoard
@@ -725,6 +758,7 @@ export function QuoteEditor({
               onAdd={addProduct}
               onAddManual={(c) => addManual(null, c)}
               onSwap={swapProduct}
+              onQuickOption={editable && canQuickOption ? (l, g) => setQuickFor({ lineKey: l.key, fromId: l.productId ?? g.options[0].product.id, groupName: g.name, dayNo: l.dayNo ?? null, cost: l.unitCost }) : undefined}
               onMove={moveLine}
               onChange={setLine}
               onRemove={removeLine}
@@ -1666,7 +1700,7 @@ const TICK_SECTIONS: { title: string; cats: ProductCategory[]; add: ProductCateg
 ];
 
 function TickBoard({
-  tripCities = [], ctx, groups, groupOf, lines, days, startDate, pax, editable, priceOf, catalogOf, nightsWarning, onAdd, onAddManual, onSwap, onMove, onChange, onRemove,
+  tripCities = [], ctx, groups, groupOf, lines, days, startDate, pax, editable, priceOf, catalogOf, nightsWarning, onAdd, onAddManual, onSwap, onQuickOption, onMove, onChange, onRemove,
 }: {
   /** Các điểm đến đã chọn trong lịch trình — nút lọc nhanh */
   tripCities?: City[];
@@ -1684,6 +1718,7 @@ function TickBoard({
   onAdd: (p: Product, dayNo: number | null) => void;
   onAddManual: (c: ProductCategory) => void;
   onSwap: (key: string, p: Product) => void;
+  onQuickOption?: (l: Line, g: ProductGroup) => void;
   onMove: (key: string, dayNo: number | null) => void;
   onChange: (key: string, p: Partial<QuoteLine>) => void;
   onRemove: (key: string) => void;
@@ -1811,7 +1846,7 @@ function TickBoard({
                             </tr>,
                           );
                         } else {
-                          for (const l of ls) rows.push(<TickLineRow key={l.key} l={l} group={g} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} onAgain={(p) => onAdd(p, null)} />);
+                          for (const l of ls) rows.push(<TickLineRow key={l.key} l={l} group={g} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onQuickOption={onQuickOption} onMove={onMove} onChange={onChange} onRemove={onRemove} onAgain={(p) => onAdd(p, null)} />);
                         }
                         return rows;
                       })}
@@ -1842,7 +1877,7 @@ function TickBoard({
 }
 
 function TickLineRow({
-  l, group, cats, days, startDate, editable, catalog, ctx, onSwap, onMove, onChange, onRemove, onAgain,
+  l, group, cats, days, startDate, editable, catalog, ctx, onSwap, onQuickOption, onMove, onChange, onRemove, onAgain,
 }: {
   l: Line;
   ctx: AutoCtx;
@@ -1854,6 +1889,7 @@ function TickLineRow({
   editable: boolean;
   catalog?: number;
   onSwap: (key: string, p: Product) => void;
+  onQuickOption?: (l: Line, g: ProductGroup) => void;
   onMove: (key: string, dayNo: number | null) => void;
   onChange: (key: string, p: Partial<QuoteLine>) => void;
   onRemove: (key: string) => void;
@@ -1882,15 +1918,20 @@ function TickLineRow({
         )}
       </td>
       {group && <td className="pr-2">
-        {group.options.length > 1 ? (
+        {group.options.length > 1 || onQuickOption ? (
           <select
             aria-label={`Lựa chọn ${group.name}`}
             value={l.productId ?? ""}
             disabled={!editable}
-            onChange={(e) => { const o = group.options.find((x) => x.product.id === e.target.value); if (o) onSwap(l.key, o.product); }}
+            onChange={(e) => {
+              if (e.target.value === "__new") { onQuickOption?.(l, group); return; }
+              const o = group.options.find((x) => x.product.id === e.target.value);
+              if (o) onSwap(l.key, o.product);
+            }}
             className="h-8 w-full rounded-md border bg-transparent px-1 text-xs disabled:opacity-60"
           >
-            {group.options.map((o) => <option key={o.product.id} value={o.product.id}>{o.label || "—"}</option>)}
+            {group.options.map((o) => <option key={o.product.id} value={o.product.id}>{o.label || "—"}{o.product.needsReview ? " (mới)" : ""}</option>)}
+            {onQuickOption && <option value="__new">+ Lựa chọn mới…</option>}
           </select>
         ) : (
           <span className="text-xs text-muted-foreground">{group.options[0]?.label || `/${UNIT_LABEL[l.unit as Unit]}`}</span>

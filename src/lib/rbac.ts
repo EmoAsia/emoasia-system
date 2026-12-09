@@ -216,6 +216,18 @@ export function canManageSupplierStatus(user: User): boolean {
 export function canEditSupplierRates(user: User): boolean {
   return canManageSupplierStatus(user);
 }
+/** Sửa lưới lựa chọn × giá chuẩn + thêm lựa chọn của dịch vụ: Quản lý / Quản trị; dịch vụ thuộc 1 NCC (hạng phòng…) → thêm Ops Manager */
+export function canEditServiceOptions(user: User, product: { supplierId?: string }): boolean {
+  return canManageCatalog(user) || (!!product.supplierId && canEditSupplierRates(user));
+}
+/** Tạo nhanh lựa chọn khi soạn báo giá (CATALOG.md §8b): người soạn báo giá / tour + Ops Manager; lựa chọn mới gắn cờ "cần rà" */
+export function canQuickCreateOption(user: User): boolean {
+  return canEditSupplierRates(user) || (user.active && (user.role === "SALES" || user.role === "SALES_MANAGER"));
+}
+/** Rà lựa chọn tạo nhanh (bỏ cờ cần rà, gộp / ngưng): Quản lý / Quản trị + Ops Manager */
+export function canReviewOptions(user: User): boolean {
+  return canEditSupplierRates(user);
+}
 /** Import danh mục theo mẫu (D22 GĐ3): Quản lý / Quản trị */
 export function canImportCatalog(user: User): boolean {
   return can(user, "catalog.manage");

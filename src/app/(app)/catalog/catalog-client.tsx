@@ -20,6 +20,7 @@ import {
   DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
   priceFor, type Product, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
+import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 
@@ -33,7 +34,7 @@ export interface CityOpt {
   active: boolean;
 }
 
-export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; suppliers: Supplier[]; cities?: CityOpt[] }) {
+export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { p?: Product; suppliers: Supplier[]; cities?: CityOpt[]; optionCount?: number }) {
   return (
     <ActionDialog
       trigger={p ? <Button variant="outline" size="sm"><Pencil /> Sửa</Button> : <Button size="sm"><Plus /> Thêm sản phẩm</Button>}
@@ -45,8 +46,8 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p?: Product; supp
     >
       {(e) => (
         <>
-          <Field label="Tên *" htmlFor="name" error={e.name} className="sm:col-span-2">
-            <Input id="name" name="name" defaultValue={p?.name} placeholder="Hà Nội – Sapa 1 chiều" />
+          <Field label="Tên dịch vụ *" htmlFor="name" error={e.name} className="sm:col-span-2" info={optionCount > 1 ? `Tên dịch vụ, mã dịch vụ, nhóm, vùng, đơn vị, NCC và thành phố áp cho cả ${optionCount} lựa chọn. Tên đầy đủ = Tên dịch vụ — Nhãn lựa chọn.` : "Tên đầy đủ = Tên dịch vụ — Nhãn lựa chọn (vd Khách sạn ABC — Deluxe)."}>
+            <Input id="name" name="name" defaultValue={p ? serviceBaseName(p.name, p.optionLabel) : undefined} placeholder="Hà Nội – Sapa 1 chiều" />
           </Field>
           <Field label="Mã dịch vụ" htmlFor="serviceCode" error={e.serviceCode} info="Gom các lựa chọn của cùng một dịch vụ (vd các loại xe của một tuyến, các hạng phòng của một khách sạn). Để trống: lấy theo dịch vụ cùng tên đã có, không có thì app tự gợi ý.">
             <Input id="serviceCode" name="serviceCode" defaultValue={p?.serviceCode} placeholder="Tự gợi ý" className="font-mono uppercase" />
@@ -319,7 +320,7 @@ export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; supplie
       columns={columns}
       data={rows}
       rowHref={(r) => `/catalog/${r.id}`}
-      searchText={(r) => `${r.name} ${r.vehicle ?? ""} ${r.supplier} ${r.cities}`}
+      searchText={(r) => `${r.name} ${r.vehicle ?? ""} ${r.supplier} ${r.cities} ${r.warn}`}
       searchPlaceholder="Tìm sản phẩm, NCC…"
       initialHidden={{ active: false, prices: false }}
       facets={[
