@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { passwordPolicyError, hashPassword, verifyPassword } from "@/lib/auth/password";
+import { takeReturn } from "@/lib/auth/return-to";
 import { createSession, destroySession, revokeUserSessions } from "@/lib/auth/session";
 import { audit, getUser } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -18,7 +19,7 @@ export async function signInAs(userId: string) {
   const u = await getUser(userId);
   if (!u || !u.active) throw new Error("Tài khoản không tồn tại hoặc đã khoá");
   await createSession(u.id, "demo");
-  redirect("/");
+  redirect((await takeReturn()) ?? "/");
 }
 
 export type LoginState = { error?: string };
@@ -65,7 +66,8 @@ export async function signInWithPassword(_: LoginState, form: FormData): Promise
     return { error: lock ? `Sai mật khẩu ${MAX_FAILED} lần — tài khoản bị khoá ${LOCK_MINUTES} phút.` : GENERIC };
   }
   await createSession(u.id, "password");
-  redirect(u.must_change_password ? "/change-password" : "/");
+  // Phải đổi mật khẩu trước: giữ trang cần quay lại cho bước đổi mật khẩu
+  redirect(u.must_change_password ? "/change-password" : ((await takeReturn()) ?? "/"));
 }
 
 export async function signOut() {
@@ -97,7 +99,7 @@ export async function changePassword(_: ChangePasswordState, form: FormData): Pr
   await s.query(`UPDATE app.app_user SET password_hash = $2, must_change_password = false WHERE id = $1`, [me.id, await hashPassword(next)]);
   await revokeUserSessions(me.id, true);
   await audit(me.id, "auth", me.id, "password_changed");
-  redirect("/");
+  redirect((await takeReturn()) ?? "/");
 }
 
 /** Chỉ cho môi trường demo (DEMO_SEED=1) và tài khoản Quản trị */

@@ -34,12 +34,14 @@ export interface ApiTokenRow {
   createdById: string | null;
   claimedAt: string | null;
   validDays: number | null;
+  /** Kết nối OAuth (Claude / ChatGPT tự kết nối) — null = token Quản trị cấp */
+  clientId: string | null;
 }
 
 const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 const COLS = `id, user_id AS "userId", name, prefix, scope, ${ts("created_at")} AS "createdAt", ${ts("expires_at")} AS "expiresAt",
   ${ts("last_used_at")} AS "lastUsedAt", ${ts("revoked_at")} AS "revokedAt", created_by_id AS "createdById", ${ts("claimed_at")} AS "claimedAt",
-  valid_days AS "validDays"`;
+  valid_days AS "validDays", client_id AS "clientId"`;
 
 /** Lấy token từ header `Authorization: Bearer emo_…` (null nếu sai dạng) */
 export function bearerToken(header: string | null | undefined): string | null {
@@ -52,8 +54,8 @@ export const tokenActive = (t: Pick<ApiTokenRow, "revokedAt" | "expiresAt">, now
 /** Chờ người dùng nhận */
 export const tokenPending = (t: Pick<ApiTokenRow, "revokedAt" | "expiresAt" | "claimedAt">, now = new Date()) => !t.claimedAt && tokenActive(t, now);
 
-const newToken = () => API_TOKEN_PREFIX + randomBytes(32).toString("base64url");
-const prefixOf = (token: string) => token.slice(0, API_TOKEN_PREFIX.length + 6);
+export const newToken = () => API_TOKEN_PREFIX + randomBytes(32).toString("base64url");
+export const prefixOf = (token: string) => token.slice(0, API_TOKEN_PREFIX.length + 6);
 const clampDays = (days: number) => Math.min(Math.max(1, Math.round(days)), API_TOKEN_MAX_DAYS);
 
 /** Quản trị cấp token cho `userId`: dòng chờ nhận (chưa có token), hết hạn nếu không nhận trong API_TOKEN_CLAIM_DAYS ngày */
@@ -98,7 +100,8 @@ export async function verifyApiToken(q: Query, token: string): Promise<{ tokenId
   const [t] = await q<{ id: string; userId: string; scope: string; stale: boolean }>(
     `SELECT t.id, t.user_id AS "userId", t.scope, (t.last_used_at IS NULL OR t.last_used_at < now() - make_interval(mins => ${TOUCH_MINUTES})) AS stale
        FROM app.api_token t JOIN app.app_user u ON u.id = t.user_id
-      WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.active`,
+      WHERE t.token_hash = $1 AND t.revoked_at IS NULL AND t.expires_at > now() AND u.active
+        AND (t.access_expires_at IS NULL OR t.access_expires_at > now())`,
     [sha256(token)],
   );
   if (!t) return null;
@@ -113,15 +116,16 @@ export async function listApiTokens(q: Query, userId?: string): Promise<ApiToken
     : q<ApiTokenRow>(`SELECT ${COLS} FROM app.api_token ORDER BY created_at DESC LIMIT 200`);
 }
 
+/** Số token Quản trị cấp còn hiệu lực (không tính kết nối OAuth) */
 export async function countActiveTokens(q: Query, userId: string): Promise<number> {
-  const [r] = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.api_token WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()", [userId]);
+  const [r] = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.api_token WHERE user_id = $1 AND client_id IS NULL AND revoked_at IS NULL AND expires_at > now()", [userId]);
   return r?.n ?? 0;
 }
 
 /** Thu hồi; onlyUserId: chỉ thu hồi nếu token thuộc người này. Trả về token đã thu hồi (null nếu không có / đã thu hồi) */
 export async function revokeApiToken(q: Query, id: string, byId: string, onlyUserId?: string): Promise<ApiTokenRow | null> {
   const [row] = await q<ApiTokenRow>(
-    `UPDATE app.api_token SET revoked_at = now(), revoked_by_id = $2
+    `UPDATE app.api_token SET revoked_at = now(), revoked_by_id = $2, refresh_hash = NULL
       WHERE id = $1 AND revoked_at IS NULL ${onlyUserId ? "AND user_id = $3" : ""} RETURNING ${COLS}`,
     onlyUserId ? [id, byId, onlyUserId] : [id, byId],
   );

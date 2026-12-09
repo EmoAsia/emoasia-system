@@ -15,7 +15,8 @@ import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 
 /**
  * MCP server cho Claude Desktop / Claude Code (docs/MCP.md): Streamable HTTP, stateless, chỉ POST.
- * Xác thực bằng token cá nhân `Authorization: Bearer emo_…` (tạo ở trang Kết nối AI). Không qua middleware đăng nhập.
+ * Xác thực `Authorization: Bearer emo_…`: token Quản trị cấp (trang Kết nối AI) hoặc access token OAuth (connector tùy chỉnh
+ * của Claude / ChatGPT — src/lib/auth/oauth.ts). Không qua middleware đăng nhập.
  * AI đại diện người dùng sở hữu token: thấy / làm đúng những gì người đó làm được trong app (rbac.ts),
  * trong giới hạn Đọc / Ghi Quản trị đặt cho vai trò (Quản trị › Tính năng, `aiAccessFor`).
  */
@@ -33,7 +34,13 @@ export async function POST(req: Request) {
 
   const token = bearerToken(req.headers.get("authorization"));
   const auth = token ? await verifyApiToken(s.query, token) : null;
-  if (!auth) return rpcError(401, "Token không hợp lệ, đã hết hạn hoặc đã bị thu hồi — nhờ Quản trị cấp token mới (Kết nối AI)", { "WWW-Authenticate": 'Bearer realm="emoasia"' });
+  if (!auth) {
+    // OAuth (RFC 9728): Claude / ChatGPT đọc resource_metadata để tự mở trang đăng nhập
+    const meta = `${new URL(req.url).origin}/.well-known/oauth-protected-resource/api/mcp`;
+    return rpcError(401, "Chưa đăng nhập, hoặc token không hợp lệ / hết hạn / đã thu hồi — kết nối lại, hoặc nhờ Quản trị cấp token mới (Kết nối AI)", {
+      "WWW-Authenticate": `Bearer realm="emoasia", resource_metadata="${meta}"`,
+    });
+  }
 
   const [owner] = await s.query<{ role: Role }>("SELECT role FROM app.app_user WHERE id = $1", [auth.userId]);
   const access = aiAccessFor(setting?.value, owner.role);
