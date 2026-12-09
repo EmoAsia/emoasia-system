@@ -280,6 +280,16 @@ export function canManageChatLeads(user: User): boolean {
   return user.active && can(user, "request.assign") && user.role !== "MARKETING";
 }
 
+/**
+ * Lead từ Pancake: "ALL" = mọi hội thoại, chia cho sales (`canManageChatLeads`);
+ * "MINE" = Sales chỉ thấy / xử lý hội thoại Pancake đang gán cho mình (qua bảng ghép nhân viên Pancake), request tạo ra giao cho chính mình.
+ */
+export function chatLeadScope(user: User): "ALL" | "MINE" | undefined {
+  if (canManageChatLeads(user)) return "ALL";
+  if (user.active && user.role === "SALES") return "MINE";
+  return undefined;
+}
+
 /** Xem chat Pancake của chuyến đi: ai xem được chuyến đi (trừ Marketing) — điều hành chỉ xem */
 export function canViewChat(user: User, r: Lead | undefined, b: Booking | undefined): boolean {
   return user.role !== "MARKETING" && canSeeTrip(user, r, b);

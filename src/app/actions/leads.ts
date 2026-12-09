@@ -9,7 +9,9 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
-import { canManageChatLeads, isSalesTeam } from "@/lib/rbac";
+import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
+import { isChatAssignedTo } from "@/lib/integrations/leads";
+import type { User } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 
 export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string };
@@ -52,6 +54,13 @@ function fieldErrors(e: z.ZodError): Record<string, string> {
   return out;
 }
 
+/** Được xử lý hội thoại này không: quản lý → mọi hội thoại; Sales → chỉ hội thoại Pancake gán cho mình */
+async function mayHandle(user: User, conversationId: string): Promise<"ALL" | "MINE" | undefined> {
+  const scope = chatLeadScope(user);
+  if (scope === "MINE" && !(await isChatAssignedTo(conversationId, user.id))) return undefined;
+  return scope;
+}
+
 function touch() {
   revalidatePath("/", "layout");
 }
@@ -59,12 +68,14 @@ function touch() {
 /** Tạo request từ hội thoại Pancake, gán sales, báo cho sales được gán */
 export async function createLeadFromChat(conversationId: string, _: LeadFormState, form: FormData): Promise<LeadFormState> {
   const user = await requireUser();
-  if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
+  const scope = await mayHandle(user, conversationId);
+  if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const { note, ...v } = parsed.data;
-  const sales = await getUser(v.salesId);
-  if (!sales || !isSalesTeam(sales)) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
+  // Sales tự nhận lead của mình: request giao cho chính mình
+  const sales = scope === "MINE" ? user : await getUser(v.salesId);
+  if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
   const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
   const d = await db();
   const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
@@ -115,12 +126,13 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
 /** Gắn hội thoại vào request có sẵn (khách cũ nhắn lại / trùng) — nhập code request hoặc chọn từ gợi ý */
 export async function linkChatToRequest(conversationId: string, requestRef: string): Promise<{ error?: string; ok?: boolean; requestId?: string }> {
   const user = await requireUser();
-  if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
+  const scope = await mayHandle(user, conversationId);
+  if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const ref = requestRef.trim().replace(/^.*\/requests\//, "").replace(/[/?#].*$/, "");
   if (!ref) return { error: "Nhập code request" };
   const d = await db();
   const r = d.requests.find((x) => x.id === ref) ?? d.requests.find((x) => (x.code ?? "").toLowerCase() === ref.toLowerCase());
-  if (!r) return { error: `Không tìm thấy request "${ref}"` };
+  if (!r || (scope === "MINE" && r.salesId !== user.id)) return { error: `Không tìm thấy request "${ref}"` };
   const rows = await (await sql()).query(
     "UPDATE app.chat_conversation SET status = 'LINKED', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status IN ('NEW','IGNORED') RETURNING id",
     [conversationId, r.id, user.id],
@@ -134,7 +146,7 @@ export async function linkChatToRequest(conversationId: string, requestRef: stri
 /** Bỏ qua (spam, hỏi vu vơ…) hoặc khôi phục về "mới" */
 export async function setChatIgnored(conversationId: string, ignored: boolean): Promise<{ error?: string; ok?: boolean }> {
   const user = await requireUser();
-  if (!canManageChatLeads(user)) return { error: "Bạn không có quyền xử lý lead" };
+  if (!(await mayHandle(user, conversationId))) return { error: "Bạn không có quyền xử lý lead" };
   const rows = await (await sql()).query(
     ignored
       ? "UPDATE app.chat_conversation SET status = 'IGNORED', handled_by_id = $2::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status = 'NEW' RETURNING id"

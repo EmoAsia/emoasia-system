@@ -13,7 +13,7 @@ import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl,
 import { adsSource, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { refreshAdNames } from "@/lib/integrations/ads";
 import { processChatEvents } from "@/lib/integrations/process";
-import { canManageChatLeads, canReplyChat, isSalesTeam } from "@/lib/rbac";
+import { canReplyChat, canSeeRequest, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { chatReplyEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { requestUrl } from "@/lib/trip-nav";
@@ -33,7 +33,10 @@ const TYPE_FILTERS = ["ALL", "INBOX", "COMMENT"];
  */
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; type?: string; c?: string }> }) {
   const user = await requireUser();
-  if (!canManageChatLeads(user)) notFound();
+  // Quản lý: mọi hội thoại; Sales: chỉ hội thoại Pancake đang gán cho mình
+  const scope = chatLeadScope(user);
+  if (!scope) notFound();
+  const mine = scope === "MINE" ? user.id : undefined;
   // Xử lý nốt sự kiện webhook chưa xử lý (sự kiện cũ / lỗi tạm thời)
   await processChatEvents({ limit: 500 }).catch(() => 0);
   // Tra tên quảng cáo mới (Pancake API) — lỗi thì bỏ qua
@@ -42,7 +45,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;
   const type = TYPE_FILTERS.find((t) => t === sp.type) ?? "ALL";
-  const [leads, counts, hasChannel, d] = await Promise.all([listChatLeads({ status, type }), countChatLeads(), hasChatChannels(), db()]);
+  const [leads, counts, hasChannel, d] = await Promise.all([listChatLeads({ status, type, assignedTo: mine }), countChatLeads(mine), hasChatChannels(), db()]);
   const now = Date.now();
 
   const href = (patch: { status?: string; type?: string; c?: string }) => {
@@ -82,7 +85,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const selectedId = sp.c;
   let detail: LeadDetail | undefined;
   if (selectedId && /^[0-9a-f-]{36}$/i.test(selectedId)) {
-    const [lead] = leads.find((l) => l.id === selectedId) ? [leads.find((l) => l.id === selectedId)!] : await listChatLeads({ id: selectedId, status: "ALL" });
+    const [lead] = leads.find((l) => l.id === selectedId) ? [leads.find((l) => l.id === selectedId)!] : await listChatLeads({ id: selectedId, status: "ALL", assignedTo: mine });
     const [conv] = await chatConversations({ ids: [selectedId] });
     if (lead && conv) {
       const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
@@ -91,14 +94,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const em = lead.email?.toLowerCase();
       const people = d.customers.filter((c) => (pk && (c.phoneKey ?? phoneKey(c.phone)) === pk) || (em && c.email?.toLowerCase() === em));
       const ids = new Set(people.map((c) => c.id));
-      const theirRequests = d.requests.filter((r) => r.customerId && ids.has(r.customerId));
+      // Sales chỉ thấy request của mình
+      const theirRequests = d.requests.filter((r) => r.customerId && ids.has(r.customerId) && canSeeRequest(user, r));
       const linked = lead.requestId ? d.requests.find((r) => r.id === lead.requestId) : undefined;
       const linkedBooking = linked?.bookingId ? bookingById.get(linked.bookingId) : undefined;
       const customerTexts = conv.messages.filter((m) => m.fromCustomer && m.body).map((m) => m.body!);
       const nb = neighbors(items.map((i) => i.id), selectedId);
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
       const replyOn = chatReplyEnabled(d.settings);
-      const canReply = canReplyChat(user, linked, linkedBooking);
+      const canReply = canReplyChat(user, linked, linkedBooking) || (!!mine && !linked);
       const vars = messageVars({ customer: lead.customerName ?? "", code: linked?.code });
       detail = {
         id: lead.id,
@@ -139,7 +143,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           : undefined,
         assignees: lead.assignees.map((a) => a.name),
         // Sales mặc định = người được gán trên Pancake (đã ghép với người dùng thuộc team Sales)
-        suggestedSalesId: lead.assignees.map((a) => a.userId).find((uid) => uid && d.users.some((u) => u.id === uid && u.active && isSalesTeam(u))),
+        suggestedSalesId: mine ?? lead.assignees.map((a) => a.userId).find((uid) => uid && d.users.some((u) => u.id === uid && u.active && isSalesTeam(u))),
         handledBy: lead.handledByName,
         handledAt: relTime(lead.handledAt, now),
         conv,
@@ -161,7 +165,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const openLoad = new Map<string, number>();
   for (const r of d.requests) if (r.salesId && !r.bookingId && r.status !== "WON" && r.status !== "LOST") openLoad.set(r.salesId, (openLoad.get(r.salesId) ?? 0) + 1);
   const sales = d.users
-    .filter(isSalesTeam)
+    .filter((u) => (mine ? u.id === mine : isSalesTeam(u)))
     .map((u) => ({ id: u.id, name: u.name, load: openLoad.get(u.id) ?? 0 }))
     .sort((a, b) => a.name.localeCompare(b.name, "vi"));
 
@@ -184,6 +188,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         closeHref={href({ c: "" })}
         sales={sales}
         sources={d.settings.requestSources}
+        selfOnly={!!mine}
       />
     </>
   );
