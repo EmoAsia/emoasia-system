@@ -2,6 +2,7 @@
  * Import danh mục theo mẫu chuẩn (D22 GĐ3, docs/CATALOG.md §5) — phần thuần: đọc các tab đã chuyển thành chữ,
  * kiểm tra, so với dữ liệu hiện có và lập kế hoạch ghi. Không đụng DB (writer ở catalog-template-write.ts).
  */
+import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import {
   DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, overlappingPrices, uncoveredRanges,
   type Product, type ProductPrice, type Supplier, type SupplierProduct,
@@ -263,11 +264,8 @@ function onlyPresent(values: Vals, present: (col: string) => boolean, colOf: Rec
 }
 
 /** Tên gốc của dịch vụ (bỏ phần lựa chọn ở cuối: "X — 16 chỗ", "X – Deluxe") */
-export function baseProductName(name: string, option?: string | null): string {
-  if (!option) return name;
-  const m = name.match(new RegExp(`^(.*?)\\s*[—–-]\\s*${option.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
-  return m && m[1] ? m[1] : name;
-}
+/** Tên dịch vụ = tên bỏ phần "— nhãn lựa chọn" (dùng chung với lưới lựa chọn) */
+export const baseProductName = serviceBaseName;
 
 // ---------------- Lập kế hoạch ----------------
 

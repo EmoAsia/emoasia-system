@@ -9,7 +9,7 @@ import { defaultMargins, type Quote } from "@/lib/domain/quote";
 import { groupProducts } from "@/lib/domain/quote-auto";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
-import { canManageTours, canViewTours } from "@/lib/rbac";
+import { canManageTours, canQuickCreateOption, canViewTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { QuoteEditor } from "../../quotes/[id]/quote-editor";
 
@@ -61,6 +61,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           margins={d.settings}
           tripHref="/tours"
           tourMode={{ tour: t.tour }}
+          canQuickOption={canQuickCreateOption(user)}
           dayTours={editable ? (await tourBlocksData()).filter((x) => x.tour.id !== t.tour.id) : undefined}
           cities={await citiesData()}
         />

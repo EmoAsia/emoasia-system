@@ -12,7 +12,9 @@ import { pickTab } from "@/lib/tabs";
 import { db } from "@/lib/data/repo";
 import { REGION_LABEL, overlappingPrices, priceFor, standardPrices, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { canExportCatalog, canManageCatalog, canViewCatalog } from "@/lib/rbac";
+import { canExportCatalog, canManageCatalog, canReviewOptions, canViewCatalog } from "@/lib/rbac";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, type ProductRow } from "./catalog-client";
 import { citiesData } from "@/lib/data/cities";
@@ -44,7 +46,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     const ps = byProduct.get(p.id) ?? [];
     const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
     const cur = priceFor(general.length ? general : ps, p.unit, today);
-    const warns: string[] = [];
+    const warns: string[] = p.needsReview ? ["Cần rà (tạo nhanh)"] : [];
     if (overlappingPrices(ps).length) warns.push("Dòng giá chồng nhau");
     const gaps = uncoveredRanges(ps, today, horizon, addDays);
     if (gaps.length) warns.push(ps.length ? `Thiếu giá từ ${gaps[0][0].split("-").reverse().join("/")}` : "Chưa có giá");
@@ -55,6 +57,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       warn: p.active ? warns.join(" · ") : "", active: p.active ? "yes" : "no",
     };
   });
+  const review = d.products.filter((p) => p.needsReview && p.active);
   // Sản phẩm chưa gắn thành phố (trừ dịch vụ chung không có vùng)
   const untagged = d.products.filter((p) => p.active && p.region && !p.cityIds?.length).length;
   const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
@@ -67,6 +70,18 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         actions={<><PriceLookupDialog products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></>}</>}
       />
       <PageBody>
+        {canReviewOptions(user) && review.length > 0 && (
+          <Alert>
+            <ClipboardCheck />
+            <AlertTitle>{review.length} lựa chọn tạo nhanh từ báo giá cần rà<InfoTip>Sales tạo khi soạn báo giá (hạng phòng, loại xe… chưa có). Mở từng lựa chọn: sửa tên, bổ sung giá các mùa, rồi bấm “Cần rà ✓”. Trùng với lựa chọn có sẵn thì chuyển sang Ngưng dùng.</InfoTip></AlertTitle>
+            <AlertDescription>
+              <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                {review.slice(0, 12).map((p) => <li key={p.id}><Link href={`/catalog/${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link></li>)}
+                {review.length > 12 && <li>… và {review.length - 12} lựa chọn khác (gõ “cần rà” vào ô tìm)</li>}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
         <UrlTabs value={tab} first={TABS[0]}>
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>

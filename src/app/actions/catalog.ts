@@ -8,6 +8,7 @@ import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
+import { optionName, serviceBaseName, serviceOptions } from "@/lib/domain/catalog-grid";
 import { suggestProductCities } from "@/lib/domain/city";
 import {
   DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, suggestProductCode, suggestServiceCode, type Product,
@@ -67,16 +68,33 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
   if (p.data.serviceCode && !PRODUCT_CODE_RE.test(p.data.serviceCode)) return { fieldErrors: { serviceCode: "Chỉ chữ in hoa, số, - và _" } };
   if (p.data.code && d.products.some((x) => x.id !== id && x.code?.toUpperCase() === p.data.code)) return { fieldErrors: { code: "Mã đã dùng cho dịch vụ khác" } };
   if (["HOTEL", "CRUISE"].includes(p.data.category) && !p.data.supplierId) return { fieldErrors: { supplierId: "Khách sạn / du thuyền phải thuộc một NCC" } };
-  const serviceCode = resolveServiceCode(d.products, p.data, id);
+  // Ô "Tên" là tên dịch vụ; tên lưu = "Tên dịch vụ — nhãn lựa chọn" (CATALOG.md §8b)
+  const baseName = serviceBaseName(p.data.name, p.data.optionLabel);
+  p.data.name = optionName(baseName, p.data.optionLabel);
+  const serviceCode = resolveServiceCode(d.products, { ...p.data, name: baseName }, id);
   const code = p.data.code || (id ? d.products.find((x) => x.id === id)?.code : undefined)
     || suggestProductCode(serviceCode, p.data.optionLabel ?? p.data.vehicle ?? undefined, p.data.vehicleSeats ?? undefined, d.products.map((x) => x.code ?? ""));
   const v = { ...p.data, code, serviceCode, active: p.data.active === "on", ...(form.has("cityForm") ? { cityIds } : {}) };
   const q = (await sql()).query;
   let pid = id;
   if (id) {
-    if (!d.products.some((x) => x.id === id)) return { error: "Không tìm thấy" };
-    await updateRow(q, "product", id, { ...v, updatedAt: new Date() });
-    await audit(user.id, "product", id, "update", { name: v.name });
+    const old = d.products.find((x) => x.id === id);
+    if (!old) return { error: "Không tìm thấy" };
+    // Trường của dịch vụ (tên, nhóm, vùng, đơn vị, NCC, thành phố, mã dịch vụ) áp cho mọi lựa chọn cùng dịch vụ
+    const siblings = serviceOptions(d.products, old).filter((x) => x.id !== id);
+    const oldBase = serviceBaseName(old.name, old.optionLabel);
+    await (await sql()).tx(async (tq) => {
+      await updateRow(tq, "product", id, { ...v, updatedAt: new Date() });
+      for (const x of siblings) {
+        const xBase = serviceBaseName(x.name, x.optionLabel);
+        const name = xBase === oldBase ? optionName(baseName, x.optionLabel ?? (x.name.startsWith(oldBase) ? x.name.slice(oldBase.length).replace(/^\s*[—–-]\s*/, "") : "")) : x.name;
+        await updateRow(tq, "product", x.id, {
+          name, serviceCode, category: v.category, region: v.region, unit: v.unit, supplierId: v.supplierId,
+          ...(form.has("cityForm") ? { cityIds } : {}), updatedAt: new Date(),
+        });
+      }
+    });
+    await audit(user.id, "product", id, "update", { name: v.name, ...(siblings.length ? { siblings: siblings.length } : {}) });
   } else {
     pid = await insertRow(q, "product", v);
     await audit(user.id, "product", pid, "create", { name: v.name });

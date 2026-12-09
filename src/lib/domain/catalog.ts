@@ -102,6 +102,8 @@ export interface Product {
   descriptionEn?: string;
   /** Thành phố (bảng city) — rỗng = chưa gắn / dịch vụ chung */
   cityIds?: string[];
+  /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
+  needsReview?: boolean;
   active: boolean;
 }
 
