@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 const fmtTs = (iso: string | null) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }) : "—");
 
-/** Kết nối AI (MCP): token cá nhân cho Claude Desktop / Claude Code — docs/MCP.md */
+/** Kết nối AI (MCP): kết nối OAuth (Claude / ChatGPT) + token Quản trị cấp — docs/MCP.md */
 export default async function AiConnectPage() {
   const user = await requireUser();
   const d = await db();
@@ -44,7 +44,7 @@ export default async function AiConnectPage() {
     <>
       <PageHeader
         title="Kết nối AI"
-        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, theo đúng quyền của bạn trong app và mức Quản trị cho phép với vai trò của bạn (Đọc / Ghi): tìm request / booking, follow-up, việc hôm nay, công nợ; khi được Ghi: làm các việc bạn làm được trong app (request, booking, báo giá, tour mẫu, điều hành…) khi bạn yêu cầu — trừ tiền, xoá / huỷ, quản trị, nhân sự. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
+        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, theo đúng quyền của bạn trong app và mức Quản trị cho phép với vai trò của bạn (Đọc / Ghi): tìm request / booking, follow-up, việc hôm nay, công nợ; khi được Ghi: làm các việc bạn làm được trong app (request, booking, báo giá, tour mẫu, điều hành…) khi bạn yêu cầu — trừ tiền, xoá / huỷ, quản trị, nhân sự. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký. Kết nối: thêm connector tùy chỉnh trong Claude / ChatGPT rồi bấm Cho phép (OAuth), hoặc dùng token Quản trị cấp."
       />
       <PageBody>
         {!on && (
@@ -101,7 +101,7 @@ export default async function AiConnectPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Token của bạn</CardTitle>
+            <CardTitle>Token &amp; kết nối của bạn<InfoTip>OAuth: kết nối bạn tự cho phép từ Claude / ChatGPT; không dùng quá 90 ngày thì hết hạn, dùng thì tự gia hạn. Kết nối lại cùng ứng dụng thì kết nối cũ tự thu hồi.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <TokenTable rows={mine} />
@@ -111,10 +111,10 @@ export default async function AiConnectPage() {
         {on && (
           <Card>
             <CardHeader>
-              <CardTitle>Cài vào Claude<InfoTip>Thay &lt;token&gt; bằng token của bạn (lúc nhận token đã có sẵn bản điền đủ). Claude Desktop cần Node.js; sau khi lưu file cấu hình, thoát hẳn và mở lại Claude Desktop. Hướng dẫn chi tiết: docs/MCP.md.</InfoTip></CardTitle>
+              <CardTitle>Cài vào Claude / ChatGPT<InfoTip>Cách 1 (không cần token): trong Claude (web, Desktop, điện thoại) vào Settings › Connectors › Add custom connector; trong ChatGPT bật Developer mode rồi thêm connector — dán địa chỉ MCP, đăng nhập app và bấm Cho phép. Cách 2 (token Quản trị cấp): thay &lt;token&gt; bằng token của bạn (lúc nhận token đã có sẵn bản điền đủ); Claude Desktop cần Node.js, lưu file cấu hình xong thoát hẳn và mở lại. Hướng dẫn chi tiết: docs/MCP.md.</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-sm">Địa chỉ MCP: <code className="rounded bg-muted px-1.5 py-0.5">{url}</code></p>
+              <CopyBlock label="Connector tùy chỉnh (OAuth) — Claude / ChatGPT" text={url} />
               <CopyBlock label="Claude Code — chạy trong terminal" text={snip.claudeCode} />
               <CopyBlock label="Claude Desktop — dán vào claude_desktop_config.json" text={snip.claudeDesktop} />
             </CardContent>
@@ -161,7 +161,7 @@ function TokenTable({ rows, owner }: { rows: ApiTokenRow[]; owner?: (id: string)
               <TableRow key={t.id}>
                 {owner && <TableCell className="px-6">{owner(t.userId)}</TableCell>}
                 <TableCell className={owner ? "font-medium" : "px-6 font-medium"}>{t.name}</TableCell>
-                <TableCell className="font-mono text-xs">{t.prefix ? `${t.prefix}…` : "—"}</TableCell>
+                <TableCell className="font-mono text-xs">{t.clientId ? <ToneBadge t="violet">OAuth</ToneBadge> : t.prefix ? `${t.prefix}…` : "—"}</TableCell>
                 <TableCell className="tabular-nums">{fmtTs(t.createdAt)}</TableCell>
                 <TableCell className="tabular-nums">{fmtTs(t.expiresAt)}</TableCell>
                 <TableCell className="tabular-nums">{fmtTs(t.lastUsedAt)}</TableCell>

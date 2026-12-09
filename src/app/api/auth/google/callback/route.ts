@@ -1,3 +1,4 @@
+import { RETURN_COOKIE, safeReturn } from "@/lib/auth/return-to";
 import { NextResponse, type NextRequest } from "next/server";
 import { googleConfig, OAUTH_COOKIE } from "@/lib/auth/google";
 import { createSession } from "@/lib/auth/session";
@@ -57,7 +58,9 @@ export async function GET(req: NextRequest) {
     return fail("not_allowed");
   }
   await createSession(u.id, "google");
-  const res = NextResponse.redirect(new URL("/", origin));
+  const back = safeReturn(req.cookies.get(RETURN_COOKIE)?.value);
+  const res = NextResponse.redirect(new URL(back ?? "/", origin));
   res.cookies.delete(OAUTH_COOKIE);
+  res.cookies.delete(RETURN_COOKIE);
   return res;
 }

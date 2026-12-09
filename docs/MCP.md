@@ -1,10 +1,10 @@
-# Kết nối AI — MCP server (Claude Desktop / Claude Code)
+# Kết nối AI — MCP server (Claude / ChatGPT)
 
-App mở một **MCP server** ở `POST /api/mcp`. Mỗi người tự tạo **token cá nhân**; Claude Desktop / Claude Code dùng token đó
-**làm việc thay người dùng sở hữu token**: AI thấy / làm được **đúng những gì người đó làm được trong app**, trong giới hạn Quản trị đặt cho vai trò.
+App mở một **MCP server** ở `POST /api/mcp`. Kết nối bằng 2 cách: **OAuth** (người dùng tự thêm connector tùy chỉnh trong
+Claude / ChatGPT, đăng nhập app rồi bấm Cho phép) hoặc **token cá nhân** do Quản trị cấp. AI **làm việc thay người dùng sở hữu kết nối / token**: AI thấy / làm được **đúng những gì người đó làm được trong app**, trong giới hạn Quản trị đặt cho vai trò.
 Mỗi tool kiểm quyền bằng chính các hàm của giao diện (`src/lib/rbac.ts`): sales chỉ thấy request / booking của mình, kế toán thấy công nợ toàn công ty…
 
-Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), khung chat AI trong app.
+Chưa hỗ trợ: khung chat AI trong app.
 
 ## Đọc / Ghi theo vai trò — Quản trị › Tính năng ("Quyền của AI theo vai trò")
 
@@ -56,7 +56,36 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
 - Nhật ký (`audit_log`): `entity = 'api_token'` (issue / claim / revoke); mỗi lần AI gọi tool: `entity = 'mcp'`, `entity_id` = id token,
   `action` = tên tool, `detail.args` = tham số. Cột `last_used_at` cập nhật tối đa 5 phút / lần.
 
-## Cài vào Claude
+## Kết nối bằng OAuth (connector tùy chỉnh) — `db/0131_oauth.sql`, `src/lib/auth/oauth.ts`
+
+Không cần token, không cài gì trên máy; connector gắn với tài khoản Claude nên có trên mọi máy, bản web và điện thoại.
+
+- **Claude** (web / Desktop / điện thoại): Settings › Connectors › *Add custom connector* → dán `https://<domain production>/api/mcp`.
+  Gói Team / Enterprise có thể chỉ chủ tổ chức thêm được.
+- **ChatGPT**: bật Developer mode → thêm connector → dán cùng địa chỉ, chọn xác thực OAuth.
+- Claude / ChatGPT mở trang `/oauth/authorize` của app: chưa đăng nhập thì đăng nhập (xong tự quay lại), rồi bấm **Cho phép**.
+- **Ai kết nối được**: mọi người dùng đang hoạt động có vai trò được bật **Đọc** (Quản trị › Tính năng) — không cần Quản trị cấp.
+  Không kết nối được khi đang "Đăng nhập thay". Mức Đọc / Ghi vẫn theo vai trò, kiểm mỗi lần gọi.
+- Mỗi kết nối là 1 dòng `api_token` có `client_id` (cột Token hiện **OAuth**), thu hồi ở `/ai-connect` như token thường.
+  Kết nối lại cùng ứng dụng → kết nối cũ tự thu hồi. Không tính vào giới hạn 5 token Quản trị cấp.
+- Hạn: access token 1 giờ (`token_hash`, `access_expires_at`), refresh token xoay vòng mỗi lần làm mới (`refresh_hash`, dùng lại token cũ
+  → bị từ chối). Kết nối không làm mới quá 90 ngày thì hết hạn (`expires_at`), dùng thường xuyên thì tự gia hạn.
+- Luồng kỹ thuật (OAuth 2.1 + PKCE S256, như đặc tả MCP):
+  1. `POST /api/mcp` không token → 401 `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/api/mcp"`.
+  2. `/.well-known/oauth-protected-resource[/api/mcp]` (RFC 9728) → `/.well-known/oauth-authorization-server` (RFC 8414).
+  3. `POST /api/oauth/register` — đăng ký client động (RFC 7591), bảng `app.oauth_client`. Mặc định client công khai (PKCE);
+     xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` phải https (hoặc http://localhost).
+  4. `GET /oauth/authorize` (`src/app/oauth/authorize/page.tsx`, server action `answerOAuth`): kiểm client + redirect_uri khớp đã đăng ký
+     (sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
+     Cho phép → mã dùng 1 lần, 10 phút (`app.oauth_code`). Từ chối → `error=access_denied`.
+  5. `POST /api/oauth/token`: `authorization_code` (kiểm code_verifier, redirect_uri, client) và `refresh_token`.
+- Quay lại sau đăng nhập: `/api/oauth/login?next=…` lưu cookie `emo_return` 15 phút; đăng nhập mật khẩu / Google / demo / đổi mật khẩu
+  xong thì chuyển về đó (`src/lib/auth/return-to.ts` — chỉ nhận `/oauth/authorize?…`).
+- Nhật ký: `entity = 'mcp'`, action `oauth_allow` / `oauth_deny` (trang cho phép), `oauth_connect` (đổi mã thành công).
+- Middleware đăng nhập bỏ qua `api/oauth`, `oauth/` (trang tự xử lý đăng nhập) và `.well-known` (đường dẫn có dấu chấm).
+- Test: `tests/oauth-db.test.ts`.
+
+## Cài bằng token (Claude Desktop / Claude Code)
 
 Trang `/ai-connect` hiện sẵn 2 đoạn cấu hình (đã điền địa chỉ và token ngay lúc nhận token). Chỉ dùng **domain production**
 (bản preview có Vercel SSO chặn).
@@ -111,7 +140,7 @@ Quy tắc dữ liệu:
 - `src/app/api/mcp/route.ts`: `@modelcontextprotocol/sdk`, `WebStandardStreamableHTTPServerTransport` **stateless**
   (`sessionIdGenerator: undefined`, `enableJsonResponse: true`) — mỗi POST tạo server mới, hợp với Vercel serverless. GET / DELETE trả 405.
   Không qua middleware đăng nhập (`api/mcp` nằm trong danh sách loại trừ của `src/middleware.ts`).
-- Thứ tự kiểm tra: flag `mcp` → token (`bearerToken` + `verifyApiToken`: chưa thu hồi, chưa hết hạn, tài khoản hoạt động), vai trò bật Đọc (`aiAccessFor`). Cột `api_token.scope` hiện không dùng.
+- Thứ tự kiểm tra: flag `mcp` → token (`bearerToken` + `verifyApiToken`: chưa thu hồi, chưa hết hạn — kết nối OAuth: access token chưa quá 1 giờ —, tài khoản hoạt động), vai trò bật Đọc (`aiAccessFor`). Cột `api_token.scope` hiện không dùng.
 - Tool ghi chạy trong transaction (`sql().tx`), xong thì `revalidatePath`. Test: `tests/mcp-write-db.test.ts` (PGlite).
 - `src/lib/mcp/server.ts`: khai báo tool + hướng dẫn cho AI; `src/lib/mcp/tools.ts`: hàm thuần (user + `db()` → JSON), test trong
   `tests/mcp-tools.test.ts`, `tests/mcp-server.test.ts` (client SDK thật qua InMemoryTransport); token: `src/lib/auth/api-token.ts`,
@@ -121,5 +150,4 @@ Quy tắc dữ liệu:
 ## Có thể làm tiếp
 
 - Tool thống kê (doanh thu / request theo sales, theo tháng) dùng lại logic trang Tổng quan.
-- OAuth để thêm làm connector trên claude.ai (web / mobile).
 - Khung chat AI trong app dùng lại cùng bộ tool (`tools.ts`).
