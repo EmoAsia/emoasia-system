@@ -97,10 +97,56 @@ Cách làm: **đọc trước, ghi sau** — giai đoạn đầu chỉ gom dữ 
 | 3 | **Một cổng ghi**: bảng `money_txn` + `recordTxn()` (`actions/money.ts`), sửa / xoá có `audit_log`; form "+ Thu / chi" (gắn booking → tự là tiền khách / trả NCC); chuyển các nút ghi tiền khách, Trả NCC, trả gộp, tạm ứng / hoàn ứng guide sang `recordTxn()`; `ledger.ts` đọc bảng mới | bảng mới; xoá dữ liệu tiền cũ trên production (môi trường thử — báo trước) | không còn chỗ nào ghi vào 4 bảng cũ |
 | 4 | **Trả NCC**: nhập tổng → tự chia hạn sớm trước, bỏ tick để chia lại; lô sửa / huỷ; thẻ "Lịch sử trả NCC" ở phiếu điều tour; cảnh báo TK NCC chưa xác minh | không | ví dụ 100tr / 10 booking chạy đúng (test) |
 | 5 | **Báo cáo**: tab Tổng quan (giữ `/finance`), Công nợ (khách + NCC theo tuổi nợ), Lãi tour (Đã chốt / Tạm tính, cột chi thực tế), Báo cáo tháng (tái dùng `finance.ts`, `pnl.ts`) | không | số khớp với màn cũ |
-| 6 | **Chốt tour**: 1 nút ở điều hành thay "Điều xong" + quyết toán; checklist nhắc; chụp số liệu + khoá giá / chi phí; Quản lý mở lại. Gỡ menu Kế toán, màn quyết toán / khoá sổ / MISA / sao kê; bỏ cờ `settlement`; xoá 4 bảng cũ | xoá bảng cũ (sau khi người dùng xác nhận) | menu chỉ còn Quản lý › Tài chính |
+| 6 | **Chốt tour**: 1 nút ở điều hành thay "Điều xong"; checklist nhắc; chụp số liệu + khoá giá / chi phí; Quản lý mở lại. Xoá 4 bảng tiền cũ (module Kế toán cũ đã gỡ ở mục 7b) | xoá bảng cũ (sau khi người dùng xác nhận) | menu chỉ còn Quản lý › Tài chính |
 | 7 | (Tuỳ chọn) Import sheet thu chi cũ vào `money_txn` | không | — |
 
 Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_payment` ~6, `fin_entry` ~5, `guide_ledger` ~4, `fin_account` ~4. Mỗi GĐ có test trong `tests/` + quét Playwright 1440 / 390px.
+
+## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tiền mới)
+
+Code đã được viết để chạy khi **tắt** cờ `settlement` (mọi chỗ kiểm tra `settlementEnabled()` đều có nhánh "chế độ đơn giản"), nên gỡ theo thứ tự: **tắt cờ → dùng thử → xoá code → (sau) dọn dữ liệu**.
+
+### Bước 1 — Tắt cờ trên production (không code, hoàn tác được)
+
+Quản trị › Tính năng › tắt "Kế toán & quyết toán". Dữ liệu giữ nguyên, bật lại là về như cũ.
+
+| Chỗ | Khi tắt |
+|---|---|
+| Menu "Kế toán" (Quyết toán, Báo cáo & khoá sổ, Kết quả kinh doanh, Sổ quỹ, Công nợ NCC, Hoá đơn & MISA, Quỹ & danh mục) | Ẩn; vào thẳng link bị chặn (`finance/guard.ts`) |
+| Booking: mục Quyết toán, nhãn trạng thái quyết toán | Ẩn |
+| Ghi tiền khách (`addPayment`) | Ô "Phương thức" chữ tự do thay cho chọn quỹ / phí / guide thu hộ |
+| Trả NCC (từng dịch vụ, trả gộp) | Không chọn quỹ |
+| Sổ guide (tạm ứng / chi / hoàn) ở phiếu điều tour | Ẩn |
+| Khoá do quyết toán / khoá kỳ (`finance-guard.ts`) | Không khoá gì |
+| Lương: "Đã trả" | Đánh dấu trực tiếp, không sinh phiếu chi |
+| Hôm nay: việc "chờ quyết toán / chờ duyệt" | Ẩn |
+| MCP: trường `settlement` | `false` |
+
+**Còn dùng bình thường:** Quản lý › Tài chính `/finance` (công nợ phải thu, dòng tiền dự kiến), invoice gửi khách + ghi tiền khách, Trả NCC (phiếu điều tour + Điều hành › Trả NCC), hoa hồng (`commissionSnapshot` lấy lúc "Điều xong", không phụ thuộc quyết toán), lương.
+**Mất tạm thời** (quay lại sheet cho tới khi có module Tiền): số dư quỹ, chi phí công ty, lãi ròng tháng.
+
+Kiểm tra sau khi tắt: quét Playwright các màn trên với vai trò Sales / Ops / Kế toán / Quản lý; dùng thử 1–2 tuần.
+
+### Bước 2 — PR "gỡ giao diện Kế toán"
+
+- Xoá trang: `finance/{settlements,report,pnl,cashbook,suppliers,invoices,accounts}`, `bookings/[id]/settlement`, `api/finance/misa`.
+- Xoá mục menu Kế toán (`layout.tsx`), mục Quyết toán ở `trip-nav.ts` / `trip-bar-data.ts`, việc quyết toán ở `today.ts`, trường `settlement` ở MCP.
+- Bỏ nhánh "bật kế toán" ở: form ghi tiền khách (`booking-actions.tsx`), khối sổ guide ở `ops/page.tsx`, chọn quỹ ở `operations/payables`, dialog trả lương có quỹ (`hr/payroll/[id]`), `trip-view.tsx` / `legacy-sections.tsx` (payLocked).
+
+### Bước 3 — PR "gỡ logic Kế toán"
+
+- `actions/finance.ts` (20 action): xoá quyết toán (gửi / trả lại / duyệt / mở lại), quỹ, sổ quỹ, danh mục, sao kê, khoá kỳ, sổ guide, hoá đơn VAT. **Cần rà trước khi xoá:** `booking_adjustment` (phụ thu / giảm giá / phí huỷ) — nếu sales dùng thì chuyển sang booking.
+- Xoá `finance-guard.ts`, `settlementEnabled()` + cờ `settlement` trong `features.ts`; `bookings.ts` bỏ chặn "đang chờ duyệt quyết toán" ở mở lại điều hành; `hr.ts` bỏ `payPayroll` sinh phiếu chi.
+- Domain: `accounting.ts` giữ hàm còn được `/finance` / báo giá dùng, xoá phần quyết toán / sổ quỹ / VAT; xoá `misa.ts`, `supplier-ledger.ts`, `pnl.ts` nếu không còn ai gọi. Xoá test tương ứng.
+- Seed: `seed-cases.ts` bỏ dữ liệu kế toán (quỹ, sổ quỹ, quyết toán, sao kê, khoá kỳ); `tests/seed.test.ts` sửa theo.
+
+### Bước 4 — Dữ liệu (để sau)
+
+Theo quy tắc migration chỉ cộng thêm: **chưa xoá bảng / cột** (`fin_account`, `fin_entry`, `fin_category`, `fin_period`, `fin_statement`, `guide_ledger`, `sales_invoice`, `booking.settlement_*`, `payment.account_id / fee / collected_by_resource_id`, `supplier_payment.account_id`). Dọn khi module Tiền mới (GĐ3) thay thế, sau khi người dùng xác nhận.
+
+### Bước 5 — Tài liệu
+
+`SETTLEMENT.md` ghi "đã gỡ, xem ACCOUNTING-BASIC.md"; `INVOICE.md` bỏ phần VAT / MISA; `CLAUDE.md` bỏ cờ `settlement`, dòng "Chi phí công ty & lãi ròng", mục OnePay / MISA trong việc chờ.
 
 ## 8. Chờ người dùng quyết
 
