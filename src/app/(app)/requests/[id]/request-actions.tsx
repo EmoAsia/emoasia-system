@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ArrowRightLeft, CalendarClock, Pencil, UserRoundPen } from "lucide-react";
 import { addDocument, addFollowUp, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
-import { TravelDatesFields } from "@/components/travel-dates-fields";
+import { BookingDatesFields, TravelDatesFields } from "@/components/travel-dates-fields";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -99,7 +99,6 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
-          <TourCodeField code={code} />
           {canAssign ? (
             <Field label="Sales" htmlFor="salesId">
               <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
@@ -132,6 +131,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           ) : (
             <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
           )}
+          <TourCodeField code={code} />
           <Field label="Notes khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
         </>
   );
@@ -280,12 +280,7 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
-          <Field label="Ngày đến *" htmlFor="startDate" error={e.startDate}>
-            <Input id="startDate" name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
-          </Field>
-          <Field label="Ngày đi *" htmlFor="endDate" error={e.endDate}>
-            <Input id="endDate" name="endDate" type="date" value={end} onChange={(ev) => setEnd(ev.target.value)} />
-          </Field>
+          <BookingDatesFields required start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
           <Field label="Ngày chốt *" htmlFor="closedAt" error={e.closedAt} info="Dùng để tính doanh thu KPI">
             <Input id="closedAt" name="closedAt" type="date" defaultValue={today} />
           </Field>

@@ -58,3 +58,47 @@ export function TravelDatesFields({
     </div>
   );
 }
+
+/** Số ngày của booking = ngày đi − ngày đến + 1 */
+export function tripDays(start: string, end: string): number | undefined {
+  const re = /^\d{4}-\d{2}-\d{2}$/;
+  return re.test(start) && re.test(end) && end >= start ? diffDays(start, end) + 1 : undefined;
+}
+
+/** Ngày đến / Ngày đi của booking (lưu cả hai) + Số ngày chỉ hiện, tự tính từ hai ngày */
+export function BookingDatesFields({
+  idPrefix = "",
+  start,
+  setStart,
+  end,
+  setEnd,
+  errors = {},
+  required = false,
+}: {
+  idPrefix?: string;
+  start: string;
+  setStart: (v: string) => void;
+  end: string;
+  setEnd: (v: string) => void;
+  errors?: Record<string, string | undefined>;
+  required?: boolean;
+}) {
+  const id = (s: string) => `${idPrefix}${s}`;
+  const n = tripDays(start, end);
+  const star = required ? " *" : "";
+  return (
+    <>
+      <Field label={`Ngày đến${star}`} htmlFor={id("startDate")} error={errors.startDate}>
+        <Input id={id("startDate")} name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
+      </Field>
+      <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-4">
+        <Field label={`Ngày đi${star}`} htmlFor={id("endDate")} error={errors.endDate} className="min-w-0">
+          <Input id={id("endDate")} name="endDate" type="date" value={end} min={start || undefined} onChange={(ev) => setEnd(ev.target.value)} />
+        </Field>
+        <Field label="Số ngày" htmlFor={id("tripDays")}>
+          <Input id={id("tripDays")} value={n ?? ""} placeholder="—" readOnly tabIndex={-1} className="bg-muted/50 tabular-nums" />
+        </Field>
+      </div>
+    </>
+  );
+}

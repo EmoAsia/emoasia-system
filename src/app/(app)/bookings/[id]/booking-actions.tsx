@@ -1,6 +1,7 @@
 "use client";
 
 import { NationalitySelect } from "@/components/nationality-select";
+import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
@@ -33,8 +34,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={b.nationality} /></Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={b.phone} /></Field>
           <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
-          <Field label="Ngày đến" htmlFor="startDate" error={e.startDate}><Input id="startDate" name="startDate" type="date" defaultValue={b.startDate} /></Field>
-          <Field label="Ngày đi" htmlFor="endDate" error={e.endDate}><Input id="endDate" name="endDate" type="date" defaultValue={b.endDate} /></Field>
+          <EditBookingDates b={b} errors={e} />
           <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={b.adults} /></Field>
@@ -267,4 +267,10 @@ export function DeletePaymentButton({ bookingId, paymentId }: { bookingId: strin
       <Trash2 className="size-3.5" />
     </Button>
   );
+}
+
+function EditBookingDates({ b, errors }: { b: Booking; errors: Record<string, string | undefined> }) {
+  const [start, setStart] = useState(b.startDate);
+  const [end, setEnd] = useState(b.endDate);
+  return <BookingDatesFields start={start} setStart={setStart} end={end} setEnd={setEnd} errors={errors} />;
 }
