@@ -13,6 +13,7 @@ import { quotesEnabled, settlementEnabled } from "../features";
 import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewRequests } from "../rbac";
 import { TASK_KIND_LABEL, todayTasks } from "../today";
 import { bookingUrl, leadUrl } from "../trip-nav";
+import { AI_SCOPE_LABEL, type AiScope } from "./scopes";
 
 /**
  * Tool chỉ đọc của MCP server (docs/MCP.md). Hàm thuần: nhận người dùng + dữ liệu (db()) → kết quả JSON.
@@ -24,6 +25,8 @@ export interface ToolCtx {
   today: ISODate;
   /** Gốc URL của app (để trả link mở trang) */
   baseUrl: string;
+  /** Nhóm quyền AI của vai trò này (aiScopesFor) */
+  scopes: ReadonlySet<AiScope>;
 }
 
 /** Lỗi trả về cho AI (không có quyền, không tìm thấy…) */
@@ -41,6 +44,12 @@ const matches = (q: string | undefined, ...fields: (string | undefined | null)[]
 };
 const round = (n: number) => Math.round(n);
 const nameOf = (d: DB, id?: string | null) => (id ? d.users.find((u) => u.id === id)?.name : undefined);
+/** Nhóm quyền AI chưa được Quản trị cấp cho vai trò này → lỗi */
+export function need(c: ToolCtx, scope: AiScope) {
+  if (!c.scopes.has(scope)) throw new ToolError(`AI chưa được cấp quyền "${AI_SCOPE_LABEL[scope]}" cho vai trò của bạn (Quản trị › Tính năng)`);
+}
+const seeFinance = (c: ToolCtx, b: Booking) => c.scopes.has("finance") && canSeeProfit(c.user, b);
+const seeOps = (c: ToolCtx) => c.scopes.has("ops") && can(c.user, "ops.view");
 const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 
 function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
@@ -69,11 +78,13 @@ export function whoami(c: ToolCtx) {
     name: u.name,
     role: ROLE_LABEL[u.role],
     today: c.today,
+    // Phạm vi AI thực sự xem được = nhóm được cấp ∩ quyền vai trò
     canSee: {
-      requests: canViewRequests(u) ? (can(u, "request.view_all") ? "tất cả request" : "request mình phụ trách") : "không",
-      bookings: can(u, "booking.view_all") ? "tất cả booking" : can(u, "booking.view") ? "booking mình phụ trách / hỗ trợ / điều hành" : "không",
-      finance: can(u, "finance.view_all") ? "toàn công ty" : u.role === "SALES" ? "booking của mình" : "không",
+      requests: !c.scopes.has("requests") ? "không" : canViewRequests(u) ? (can(u, "request.view_all") ? "tất cả request" : "request mình phụ trách") : "không",
+      bookings: !c.scopes.has("bookings") ? "không" : can(u, "booking.view_all") ? "tất cả booking" : can(u, "booking.view") ? "booking mình phụ trách / hỗ trợ / điều hành" : "không",
+      finance: !c.scopes.has("finance") ? "không" : can(u, "finance.view_all") ? "toàn công ty" : u.role === "SALES" ? "booking của mình" : "không",
     },
+    aiPermissions: [...c.scopes].map((x) => AI_SCOPE_LABEL[x]),
     appUrl: c.baseUrl,
   };
 }
@@ -97,7 +108,9 @@ const requestSummary = (c: ToolCtx, r: Lead) => ({
   url: link(c, leadUrl(r)),
 });
 
-function assertRequests(u: User) {
+function assertRequests(c: ToolCtx) {
+  need(c, "requests");
+  const u = c.user;
   if (!canViewRequests(u)) throw new ToolError("Vai trò của bạn không xem được request");
 }
 
@@ -110,7 +123,7 @@ export interface SearchRequestsArgs {
 }
 
 export function searchRequests(c: ToolCtx, a: SearchRequestsArgs) {
-  assertRequests(c.user);
+  assertRequests(c);
   const rows = c.d.requests.filter(
     (r) =>
       canSeeRequest(c.user, r) &&
@@ -125,7 +138,7 @@ export function searchRequests(c: ToolCtx, a: SearchRequestsArgs) {
 }
 
 export function getRequest(c: ToolCtx, key: string) {
-  assertRequests(c.user);
+  assertRequests(c);
   const r = byIdOrCode(c.d.requests, key);
   if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không có quyền xem)`);
   const followUps = c.d.followUps.filter((f) => f.requestId === r.id).sort((x, y) => (x.date < y.date ? 1 : -1));
@@ -157,6 +170,7 @@ export function getRequest(c: ToolCtx, key: string) {
 }
 
 export function followUpsDue(c: ToolCtx) {
+  need(c, "requests");
   if (!canViewRequests(c.user) || c.user.role === "MARKETING") throw new ToolError("Vai trò của bạn không có danh sách follow-up");
   const last = new Map<string, { date: string; feedback: string }>();
   for (const f of c.d.followUps) {
@@ -177,12 +191,14 @@ export function followUpsDue(c: ToolCtx) {
 
 // ---------------------------------------------------------------- booking
 
-function assertBookings(u: User) {
+function assertBookings(c: ToolCtx) {
+  need(c, "bookings");
+  const u = c.user;
   if (!can(u, "booking.view")) throw new ToolError("Vai trò của bạn không xem được booking");
 }
 
 const bookingSummary = (c: ToolCtx, b: Booking) => {
-  const f = canSeeProfit(c.user, b) ? financeOf(c.d, b, c.today) : null;
+  const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
   return {
     id: b.id,
     code: b.code,
@@ -208,7 +224,7 @@ export interface SearchBookingsArgs {
 }
 
 export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
-  assertBookings(c.user);
+  assertBookings(c);
   const rows = c.d.bookings.filter(
     (b) =>
       canSeeBooking(c.user, b) &&
@@ -222,12 +238,11 @@ export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
 }
 
 export function getBooking(c: ToolCtx, key: string) {
-  assertBookings(c.user);
+  assertBookings(c);
   const b = byIdOrCode(c.d.bookings, key);
   if (!b || !canSeeBooking(c.user, b)) throw new ToolError(`Không tìm thấy booking "${key}" (hoặc bạn không có quyền xem)`);
-  const showOps = can(c.user, "ops.view");
-  const services = showOps ? c.d.services.filter((s) => s.bookingId === b.id) : [];
-  const f = canSeeProfit(c.user, b) ? financeOf(c.d, b, c.today) : null;
+  const services = seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id) : [];
+  const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
   const dues = f ? scheduleStatus(c.d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, c.today) : [];
   const req = b.requestId ? c.d.requests.find((r) => r.id === b.requestId) : undefined;
   return {
@@ -272,6 +287,7 @@ export function getBooking(c: ToolCtx, key: string) {
 // ---------------------------------------------------------------- hôm nay / công nợ
 
 export function todayTaskList(c: ToolCtx) {
+  need(c, "today");
   const d = c.d;
   const tasks = todayTasks({
     user: c.user,
@@ -295,6 +311,7 @@ export function todayTaskList(c: ToolCtx) {
 }
 
 export function receivableList(c: ToolCtx, a: { overdueOnly?: boolean; limit?: number }) {
+  need(c, "finance");
   const all = can(c.user, "finance.view_all");
   if (!all && c.user.role !== "SALES") throw new ToolError("Vai trò của bạn không xem được công nợ");
   const rows = c.d.bookings
@@ -333,7 +350,7 @@ export function receivableList(c: ToolCtx, a: { overdueOnly?: boolean; limit?: n
 
 /** Booking khởi hành trong N ngày tới (lịch đoàn) */
 export function upcomingDepartures(c: ToolCtx, a: { days?: number }) {
-  assertBookings(c.user);
+  assertBookings(c);
   const days = Math.min(Math.max(1, Math.round(a.days ?? 14)), 90);
   const to = addDays(c.today, days);
   const rows = c.d.bookings
@@ -345,7 +362,7 @@ export function upcomingDepartures(c: ToolCtx, a: { days?: number }) {
     count: rows.length,
     results: rows.map((b) => ({
       ...bookingSummary(c, b),
-      pendingServices: can(c.user, "ops.view") ? c.d.services.filter((s) => s.bookingId === b.id && s.status !== "BOOKED" && s.status !== "CANCELLED").length : null,
+      pendingServices: seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id && s.status !== "BOOKED" && s.status !== "CANCELLED").length : null,
     })),
   };
 }
