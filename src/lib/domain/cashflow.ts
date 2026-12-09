@@ -1,7 +1,6 @@
 import { addDays, diffDays } from "./dates";
-import { serviceAmount } from "./finance";
 import { scheduleStatus, type PaymentDue } from "./schedule";
-import type { Booking, ISODate, OpsService, SupplierPayment } from "./types";
+import type { Booking, ISODate } from "./types";
 
 /**
  * Báo cáo tài chính cho quản lý:
@@ -53,32 +52,6 @@ export function receivables(
       const daysOverdue = Math.max(0, diffDays(d.dueDate, today));
       return { bookingId: b.id, label: d.label, dueDate: d.dueDate, amount: d.remaining, daysOverdue, bucket: agingBucket(daysOverdue) };
     });
-}
-
-export interface Payable {
-  serviceId: string;
-  bookingId: string;
-  supplier: string;
-  description: string;
-  dueDate: ISODate;
-  amount: number;
-}
-
-/** Phần chưa trả nhà cung cấp của các dịch vụ không huỷ; hạn = ngày dịch vụ (hoặc ngày khởi hành) */
-export function payables(services: OpsService[], supplierPayments: SupplierPayment[], startDate: Map<string, ISODate>): Payable[] {
-  const paid = new Map<string, number>();
-  for (const p of supplierPayments) paid.set(p.opsServiceId, (paid.get(p.opsServiceId) ?? 0) + p.amount);
-  return services
-    .filter((s) => s.status !== "CANCELLED")
-    .map((s) => ({
-      serviceId: s.id,
-      bookingId: s.bookingId,
-      supplier: s.supplierName || "Chưa rõ NCC",
-      description: s.description,
-      dueDate: s.date ?? startDate.get(s.bookingId) ?? "9999-12-31",
-      amount: serviceAmount(s) - (paid.get(s.id) ?? 0),
-    }))
-    .filter((p) => p.amount > 0.5);
 }
 
 export interface CashWeek {

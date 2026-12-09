@@ -19,7 +19,7 @@ Trạng thái: **đã code F1–F3** (branch `feature/settlement`), tắt bằng
 | `/finance/settlements` | xem tài chính | Chờ duyệt (duyệt nhiều), cần lập, đã duyệt 60 ngày |
 | `/finance/report?m=` | xem tài chính | Doanh thu / giá vốn / phí / lãi theo tháng ghi nhận, theo thị trường & sales, khách trả trước; **Khoá / mở khoá sổ** |
 | `/finance/cashbook?a=&m=` | xem tài chính | Số dư từng quỹ, sổ quỹ có tồn luỹ kế, guide đang giữ tiền, bút toán khác, đối chiếu sao kê |
-| `/finance/suppliers?m=` | xem tài chính | Công nợ NCC: phát sinh / đã trả kỳ, luỹ kế, còn nợ, thiếu HĐ — xuất Excel |
+| `/finance/suppliers?m=` | xem tài chính | Công nợ NCC: phát sinh / đã trả kỳ, luỹ kế, còn nợ, thiếu HĐ — xuất Excel (cùng nguồn tính với Trả NCC / Tài chính / hồ sơ NCC: `src/lib/domain/supplier-ledger.ts`) |
 | `/finance/invoices?m=` | xem tài chính | HĐ đầu ra chờ xuất / đã xuất, HĐ NCC thiếu / đã nhận (thuế), chưa rõ VAT; **Xuất MISA** |
 | `/finance/accounts` | kế toán / admin | Quỹ & tài khoản, TK kế toán |
 | `/api/finance/misa?m=` | kế toán / admin | File .xlsx: Phiếu thu, Phiếu chi, Bán hàng, Mua hàng–giá vốn, Nghiệp vụ khác, Ghi chú (TK mặc định trong `src/lib/domain/misa.ts`) |

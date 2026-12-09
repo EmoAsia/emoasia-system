@@ -6,7 +6,6 @@ import { serviceAmount } from "./finance";
 import type {
   Booking, ID, ISODate, OpsService, Payment, ServiceCategory, SettlementSnapshot, SupplierPayment,
 } from "./types";
-import { supplierKey } from "./suppliers";
 
 // ---------------- Kiểu dữ liệu ----------------
 
@@ -476,63 +475,7 @@ export function monthlyReport(
   return { month, rows, revenue: sum("revenue"), cost: sum("cost"), fees: sum("fees"), profit: sum("profit"), settledCount: rows.filter((r) => r.settled).length, prepaid };
 }
 
-// ---------------- Đối chiếu công nợ NCC ----------------
-
-export interface SupplierRecon {
-  key: string;
-  name: string;
-  services: number;
-  /** Phát sinh trong kỳ (theo ngày dịch vụ, không có ngày → ngày kết thúc tour) */
-  incurred: number;
-  paidInPeriod: number;
-  /** Luỹ kế tới cuối kỳ */
-  totalCost: number;
-  totalPaid: number;
-  balance: number;
-  vatServices: number;
-  missingInvoices: number;
-}
-
-export function supplierReconciliation(
-  month: string,
-  services: (OpsService & { bookingEndDate: ISODate })[],
-  supplierPayments: SupplierPayment[],
-): SupplierRecon[] {
-  const end = `${month}-31`;
-  const m = new Map<string, SupplierRecon & { names: Map<string, number> }>();
-  const byService = new Map<ID, SupplierPayment[]>();
-  for (const p of supplierPayments) byService.set(p.opsServiceId, [...(byService.get(p.opsServiceId) ?? []), p]);
-  for (const s of services) {
-    if (s.status === "CANCELLED" && s.category !== "CANCELLATION") continue;
-    const name = s.supplierName?.trim() || "(Chưa ghi NCC)";
-    const key = supplierKey(name) || "unknown";
-    const r = m.get(key) ?? { key, name, services: 0, incurred: 0, paidInPeriod: 0, totalCost: 0, totalPaid: 0, balance: 0, vatServices: 0, missingInvoices: 0, names: new Map() };
-    r.names.set(name, (r.names.get(name) ?? 0) + 1);
-    const d = s.date ?? s.bookingEndDate;
-    const amt = serviceAmount(s);
-    const pays = byService.get(s.id) ?? [];
-    if (d <= end) {
-      r.totalCost += amt;
-      if (monthOf(d) === month) {
-        r.incurred += amt;
-        r.services++;
-        if (s.vat === "VAT") {
-          r.vatServices++;
-          if (!s.invoiceNo) r.missingInvoices++;
-        }
-      }
-    }
-    for (const p of pays) {
-      if (p.date <= end) r.totalPaid += p.amount;
-      if (monthOf(p.date) === month) r.paidInPeriod += p.amount;
-    }
-    m.set(key, r);
-  }
-  return [...m.values()]
-    .map(({ names, ...r }) => ({ ...r, name: [...names.entries()].sort((a, x) => x[1] - a[1])[0][0], balance: r.totalCost - r.totalPaid }))
-    .filter((r) => r.incurred || r.paidInPeriod || Math.abs(r.balance) >= 1)
-    .sort((a, x) => x.balance - a.balance);
-}
+// Đối chiếu công nợ NCC: supplierReconciliation trong ./supplier-ledger
 
 // ---------------- Hoá đơn (F3) ----------------
 
