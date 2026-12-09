@@ -1,6 +1,6 @@
 # Kế toán cơ bản — kế hoạch làm lại (bản nháp)
 
-> Trạng thái (12/2026): **đã làm code GĐ1–6** (xem "Đã làm" cuối mục 7); còn chờ: chạy `db/0134_fin_txn.sql` lên Supabase, xoá bảng DB cũ (cần người dùng xác nhận). Trước đây: Thay cho module Kế toán hiện tại (docs/SETTLEMENT.md, INVOICE.md phần VAT / MISA) — quá phức tạp, người dùng không dùng.
+> Trạng thái (12/2026): **đã làm code GĐ1–6** (xem "Đã làm" cuối mục 7); đã chạy `db/0134` lên Supabase, đã lên production, đã xoá bảng tiền cũ (`db/0135`). Trước đây: Thay cho module Kế toán hiện tại (docs/SETTLEMENT.md, INVOICE.md phần VAT / MISA) — quá phức tạp, người dùng không dùng.
 > Prototype (dữ liệu giả, 6 màn bấm thử): canvas "Prototype — Kế toán cơ bản" trên Claude (link trong phiên thảo luận).
 
 ## 1. Mục tiêu
@@ -126,7 +126,7 @@ Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_paymen
 
 ## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tài chính mới)
 
-> **Trạng thái (12/2026): đã xoá code (bước xoá code xong).** Người dùng chọn xoá thẳng, không tắt cờ trên production trước. Còn lại: dọn bảng DB cũ — làm ở GĐ6 sau khi người dùng xác nhận.
+> **Trạng thái (12/2026): đã xoá code (bước xoá code xong).** Người dùng chọn xoá thẳng, không tắt cờ trên production trước. Bảng DB cũ đã xoá ở `db/0135` (người dùng xác nhận 12/2026).
 
 Code đã được viết để chạy khi **tắt** cờ `settlement` (mọi chỗ kiểm tra `settlementEnabled()` đều có nhánh "chế độ đơn giản"), nên gỡ theo thứ tự: **tắt cờ → dùng thử → xoá code → (sau) dọn dữ liệu**.
 
@@ -166,7 +166,7 @@ Kiểm tra sau khi tắt: quét Playwright các màn trên với vai trò Sales 
 
 ### Bước 4 — Dữ liệu (để sau)
 
-Theo quy tắc migration chỉ cộng thêm: **chưa xoá bảng / cột** (`fin_account`, `fin_entry`, `fin_category`, `fin_period`, `fin_statement`, `guide_ledger`, `sales_invoice`, `booking.settlement_*`, `payment.account_id / fee / collected_by_resource_id`, `supplier_payment.account_id`). Dọn khi module Tài chính mới (GĐ3) thay thế, sau khi người dùng xác nhận.
+**Đã xoá ở `db/0135`** (trừ `fin_account`, `fin_category` — module mới dùng tiếp). Trước đó: (`fin_account`, `fin_entry`, `fin_category`, `fin_period`, `fin_statement`, `guide_ledger`, `sales_invoice`, `booking.settlement_*`, `payment.account_id / fee / collected_by_resource_id`, `supplier_payment.account_id`). Dọn khi module Tài chính mới (GĐ3) thay thế, sau khi người dùng xác nhận.
 
 ### Bước 5 — Tài liệu
 
