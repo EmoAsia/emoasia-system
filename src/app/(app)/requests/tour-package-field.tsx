@@ -38,7 +38,7 @@ export function TourPackageField({
   return (
     <div className="grid gap-1.5 sm:col-span-2">
       <div className="flex items-center"><label htmlFor="tourProductId" className="text-sm font-medium">Ref package — tour / chương trình mẫu</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>
-      <div className="grid gap-2 sm:grid-cols-[1fr_9rem]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <select
           id="tourProductId"
           name="tourProductId"
@@ -49,7 +49,7 @@ export function TourPackageField({
             const t = tours.find((x) => x.id === id);
             if (t && !ref.trim()) setRef(durationCode(t.durationDays));
           }}
-          className="h-9 rounded-md border bg-transparent px-2 text-sm"
+          className="h-9 w-full min-w-0 rounded-md border bg-transparent px-2 text-sm"
         >
           <option value="">— Chưa chọn tour —</option>
           {match.length > 0 && (

@@ -1,7 +1,7 @@
 import { writeFollowUp, writeInternalNote, writeNewRequest } from "../data/trip-writes";
 import { buildTourCode, salesTag } from "../domain/code";
 import { normalizeNationality } from "../domain/countries";
-import { findCustomer } from "../domain/customer";
+import { resolveCustomer } from "../data/customers";
 import type { Query } from "../data/sql";
 import type { ISODate, User } from "../domain/types";
 import { can, canEditRequest, canSeeRequest, canSeeTrip, isSalesTeam } from "../rbac";
@@ -113,7 +113,11 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
     refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
   };
   const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName, days: v.days, pax: v.pax }) : undefined;
-  const match = findCustomer(c.d.customers, { phone: v.phone, email: v.email });
-  const id = await tx((q) => writeNewRequest(q, v, { customerId: match?.id, salesId: sales?.id, code, today: c.today }));
-  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: !!match, url: link(c, leadUrl({ id })) };
+  let match = false;
+  const id = await tx(async (q) => {
+    const cus = await resolveCustomer(q, c.d.customers, { name: customerName, phone: v.phone, email: v.email, nationality });
+    match = cus.matched;
+    return writeNewRequest(q, v, { customerId: cus.id, salesId: sales?.id, code, today: c.today });
+  });
+  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: match, url: link(c, leadUrl({ id })) };
 }

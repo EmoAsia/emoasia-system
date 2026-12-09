@@ -64,8 +64,10 @@ export async function writeNewRequest(
 ): Promise<string> {
   const customerId =
     o.customerId ?? (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
+  // Quốc tịch lưu ở hồ sơ khách (không ghi vào request)
+  const { nationality: _n, ...fields } = v;
   return insertRow(q, "request", {
-    ...v,
+    ...fields,
     customerId,
     salesId: o.salesId,
     code: o.code,
