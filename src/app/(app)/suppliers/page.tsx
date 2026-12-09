@@ -8,6 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { citiesData } from "@/lib/data/cities";
 import { db } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
+import { supplierAlertsData } from "@/lib/data/supplier-alerts";
+import { alertAudience } from "@/lib/domain/supplier-alerts";
 import { serviceAmount } from "@/lib/domain/finance";
 import { todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/ops-docs";
@@ -15,8 +17,9 @@ import {
   bookingContact, contractState, currentContract, missingInfo, payBank, paymentTermsLabel, similarSupplier, supplierKey, supplierStatus, supplierTypes,
 } from "@/lib/domain/suppliers";
 import { moneyShort } from "@/lib/format";
-import { canChangeSupplierCode, canEditSuppliers, canManageSupplierStatus, canViewSuppliers } from "@/lib/rbac";
+import { canChangeSupplierCode, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canViewSuppliers } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { SupplierAlertsCard } from "./alerts-card";
 import { FreeTextLinker, SupplierDialog, SuppliersTable, type FreeTextRow, type SupplierRow } from "./supplier-client";
 
 export const metadata = { title: "Nhà cung cấp" };
@@ -89,6 +92,8 @@ export default async function SuppliersPage() {
   const unverified = rows.filter((r) => r.unverified).length;
   const cityOpts = cities.filter((c) => c.active).map((c) => ({ id: c.id, label: `${c.nameEn} (${c.code})` }));
   const edit = canEditSuppliers(user);
+  const seeStatus = canManageSupplierStatus(user), seeBank = canManageSupplierBank(user);
+  const alerts = seeStatus || seeBank ? (await supplierAlertsData()).alerts.filter((a) => (alertAudience(a.kind) === "bank" ? seeBank || seeStatus : seeStatus)) : [];
 
   return (
     <>
@@ -104,6 +109,7 @@ export default async function SuppliersPage() {
           <StatCard label="Hợp đồng sắp hết hạn" value={expiring} tone={expiring ? "warn" : "good"} info="Hết hạn trong 60 ngày tới" />
           <StatCard label="Công nợ quá hạn" value={moneyShort(overdue)} tone={overdue ? "bad" : "good"} hint={unverified ? `${unverified} NCC còn nợ chưa có TK đã xác minh` : undefined} />
         </div>
+        <SupplierAlertsCard alerts={alerts} names={new Map(d.suppliers.map((s) => [s.id, s.name]))} />
         {freeRows.length > 0 && edit && (
           <Card>
             <CardHeader>
