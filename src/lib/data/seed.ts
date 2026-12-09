@@ -1,10 +1,11 @@
 /**
  * Dữ liệu GIẢ cho bản demo / chạy local (không có thông tin khách / nhân viên thật).
- * Chỉ 1 tài khoản Quản trị và 1 chuyến đi mẫu đi trọn quy trình:
+ * Chuyến đi mẫu chính (Ms. Emma Carter, đứng đầu danh sách) đi trọn quy trình:
  * request (nguồn, follow-up) → báo giá RV1/RV2 có lịch trình → khách xác nhận qua link → chốt booking từ báo giá
  * → lịch thanh toán, nhận cọc, invoice gửi khách → gửi điều hành (người phụ trách, cut-off, lưu ý) → dịch vụ NCC
  * (đã xác nhận / đã gửi yêu cầu / NCC giữ chỗ / chờ), guide & tài xế, danh sách đoàn + xếp phòng → ghi chú, thông báo.
  * Ngày tương đối so với hôm nay để bản demo luôn "đang diễn ra".
+ * Các case khác (người dùng theo vai trò, request / booking ở mọi chặng, tiền, kế toán): seed-cases.ts.
  */
 import { buildTourCode, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
@@ -14,6 +15,7 @@ import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier, typ
 import { seedCatalog } from "./seed-catalog";
 import { demoItinerary } from "./seed-quotes";
 import { DEMO_ACCOUNTS } from "./seed-finance";
+import { seedCases } from "./seed-cases";
 import { bookingPricesFromQuote, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
 import type { SupplierRequest } from "../domain/ops";
@@ -318,5 +320,7 @@ export function createSeed(today = todayISO()): DB {
     { id: id("note"), bookingId: b.id, requestId: lead.id, authorId: me, body: "Nhớ đặt bánh kem sinh nhật trên du thuyền ngày 3 và báo bếp 1 suất chay.", createdAt: at(addDays(today, -1), "02:40") },
   );
 
+  // ---------- Thêm nhiều case: người dùng theo vai trò, request / booking ở mọi chặng, tiền, kế toán ----------
+  seedCases(db, { id, today, adminId: me });
   return db;
 }
