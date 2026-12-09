@@ -3,6 +3,7 @@
 import { InfoTip } from "@/components/info-tip";
 import { NationalitySelect } from "@/components/nationality-select";
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
+import { TravelDatesFields } from "@/components/travel-dates-fields";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -318,6 +319,8 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
   const [phone, setPhone] = useState(d.phone);
   const [email, setEmail] = useState(d.email);
   const [name, setName] = useState(d.customerName);
+  const [travelStart, setTravelStart] = useState("");
+  const [days, setDays] = useState("");
   const [pick, setPick] = useState<CustomerPick>({ kind: "none" });
   const [nat, setNat] = useState({ key: 0, value: "" });
   /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
@@ -489,17 +492,10 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
               <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
               <Suggest values={d.emails} current={email} onPick={setEmail} />
             </Field>
-            <Field label="Ngày đi (khách ghi)" htmlFor={id("when")}>
-              <Input id={id("when")} name="travelDateText" placeholder="April 19 to 25, mid-May…" />
+            <Field label="Số khách" htmlFor={id("pax")} error={errors.pax}>
+              <Input id={id("pax")} name="pax" inputMode="numeric" />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Số khách" htmlFor={id("pax")} error={errors.pax}>
-                <Input id={id("pax")} name="pax" inputMode="numeric" />
-              </Field>
-              <Field label="Số ngày" htmlFor={id("days")} error={errors.days}>
-                <Input id={id("days")} name="days" inputMode="numeric" />
-              </Field>
-            </div>
+            <TravelDatesFields className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
             <Field label="Notes của khách" htmlFor={id("cnotes")} info="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
               <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
             </Field>

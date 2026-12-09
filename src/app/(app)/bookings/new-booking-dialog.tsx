@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { money } from "@/lib/format";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
+import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { diffDays } from "@/lib/domain/dates";
 
 type SalesOpt = { id: string; name: string } & CodeSales;
@@ -105,14 +106,13 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
               </NativeSelect>
             </Field>
           ) : <div />}
-          <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
-          <Field label="Ngày đến *" htmlFor="nb-start" error={e.startDate}><Input id="nb-start" name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} /></Field>
-          <Field label="Ngày đi *" htmlFor="nb-end" error={e.endDate}><Input id="nb-end" name="endDate" type="date" value={end} onChange={(ev) => setEnd(ev.target.value)} /></Field>
+          <BookingDatesFields required idPrefix="nb-" start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
           <Field label="Ngày chốt *" htmlFor="nb-closed" error={e.closedAt} info="Dùng để tính doanh thu KPI"><Input id="nb-closed" name="closedAt" type="date" defaultValue={today} /></Field>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Người lớn" htmlFor="nb-adults" error={e.adults}><Input id="nb-adults" name="adults" inputMode="numeric" value={adults} onChange={num(setAdults)} /></Field>
             <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
           </div>
+          <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <Field label="Land tour VN (VND)" htmlFor="nb-vn"><Input id="nb-vn" name="landTourVN" inputMode="numeric" value={vn} onChange={num(setVn)} /></Field>
           <Field label="Land tour nước ngoài (VND)" htmlFor="nb-intl"><Input id="nb-intl" name="landTourIntl" inputMode="numeric" value={intl} onChange={num(setIntl)} /></Field>
           <Field label="Vé máy bay — giá bán (VND)" htmlFor="nb-air"><Input id="nb-air" name="airfare" inputMode="numeric" value={air} onChange={num(setAir)} /></Field>
