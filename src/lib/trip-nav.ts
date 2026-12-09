@@ -3,12 +3,12 @@
  * - Request (hồ sơ lead, vẫn mở được sau khi chốt): /requests/<id>[/quotes|/follow-up|/chat|/docs]
  * - Booking (chỉ nghiệp vụ sau chốt): /bookings/<id> — các nhóm
  *     Tổng quan · Chương trình (/quotes) · Khách & phòng (/travellers, /rooming) · Điều hành (/services, /ops)
- *     · Tài chính (/payments, /settlement; trang soạn invoice /invoices/<id>) · Chat
+ *     · Tài chính (/payments; trang soạn invoice /invoices/<id>) · Chat
  *   Nhóm có nhiều trang hiện thêm một hàng mục con. Tài liệu của booking nằm trong Tổng quan.
  * Booking cũ không có request: không có Chương trình / Chat; Tài liệu là trang riêng.
  * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
-export type TripSection = "quotes" | "follow-up" | "payments" | "invoices" | "travellers" | "ops" | "rooming" | "services" | "settlement" | "chat" | "docs";
+export type TripSection = "quotes" | "follow-up" | "payments" | "invoices" | "travellers" | "ops" | "rooming" | "services" | "chat" | "docs";
 export type TripNavKey = "overview" | TripSection;
 
 export interface TripNavItem {
@@ -95,8 +95,6 @@ export interface BookingNavInput {
   travellersCount?: number;
   /** Số dòng dịch vụ (không tính huỷ) */
   servicesCount?: number;
-  /** Được xem trang Quyết toán (bật Kế toán + quyền) */
-  canSettle?: boolean;
   /** Số hội thoại Pancake gắn với request gốc */
   chatCount?: number;
   /** Hiện mục Chat kể cả khi chưa có hội thoại */
@@ -121,7 +119,6 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
   if (i.sentToOps) opsChildren.unshift({ key: "ops", label: "Phiếu điều tour", href: sec("ops") });
   out.push(group({ key: i.sentToOps ? "ops" : "services", label: "Điều hành", count: i.servicesCount || undefined }, opsChildren));
   const finChildren: TripNavItem[] = [{ key: "payments", label: "Thanh toán & invoice", short: "Thanh toán", href: sec("payments") }];
-  if (i.sentToOps && i.canSettle) finChildren.push({ key: "settlement", label: "Quyết toán", href: sec("settlement") });
   out.push(group({ key: "payments", label: "Tài chính" }, finChildren));
   if (i.requestId && (i.chatCount || i.chatAlways)) out.push({ key: "chat", label: "Chat", count: i.chatCount && i.chatCount > 1 ? i.chatCount : undefined, href: sec("chat") });
   return out;

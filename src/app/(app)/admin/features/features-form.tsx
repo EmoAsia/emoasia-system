@@ -20,11 +20,11 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
-            <input type="checkbox" name="featureSettlement" className="mt-1" defaultChecked={s.features?.settlement === true} />
+            <input type="checkbox" name="featureFinance" className="mt-1" defaultChecked={s.features?.finance === true} />
             <span>
-              <b>Kế toán & quyết toán tour</b> (feature flag)
+              <b>Tài chính: thu chi, quỹ, báo cáo</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: quỹ tiền, phí thu tiền, guide thu hộ / tạm ứng, quyết toán (gửi · duyệt · khoá), khoá sổ tháng, sổ quỹ, hoá đơn, xuất MISA. Tắt: mọi thứ như cũ, không khoá gì.
+                Bật: Quản lý › Tài chính có Thu chi, Công nợ, Lãi tour, Báo cáo tháng, Chờ chốt, Quỹ & danh mục; chọn quỹ khi ghi tiền. Tắt: chỉ còn Tổng quan — ghi tiền khách, trả NCC, chốt tour vẫn dùng được, dữ liệu giữ nguyên.
               </span>
             </span>
           </label>

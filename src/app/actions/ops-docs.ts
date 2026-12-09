@@ -6,15 +6,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
+import { recordTxn } from "@/lib/data/fin-txn";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
-import { periodLockError } from "@/lib/data/finance-guard";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
-import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -60,9 +59,10 @@ export async function setInvoice(bookingId: string, serviceId: string, invoiceNo
 const BatchSchema = z.object({
   date: z.string().regex(date, "Chọn ngày"),
   method: z.string().trim().max(100).optional(),
-  accountId: z.string().uuid().optional().or(z.literal("")),
   note: z.string().trim().max(500).optional(),
   items: z.array(z.object({ serviceId: z.string().uuid(), amount: z.number().positive() })).min(1, "Chọn ít nhất 1 khoản").max(200),
+  /** Trả từ quỹ nào (module Tài chính) */
+  accountId: z.string().uuid().optional().or(z.literal("")),
   /** Đã xem cảnh báo TK NCC chưa xác minh (D22 GĐ4) */
   confirmUnverified: z.boolean().optional(),
 });
@@ -77,10 +77,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   const p = BatchSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
-  const lock = periodLockError(d, p.data.date);
-  if (lock) return { error: lock };
-  const account = settlementEnabled(d.settings) && p.data.accountId ? d.finAccounts.find((a) => a.id === p.data.accountId) : undefined;
-  const method = p.data.method || account?.name;
+  const method = p.data.method;
+  if (p.data.accountId && !d.finAccounts.some((x) => x.id === p.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   for (const it of p.data.items) {
@@ -101,7 +99,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   await s.tx(async (q) => {
     for (const it of p.data.items) {
       const sv = d.services.find((x) => x.id === it.serviceId)!;
-      await insertRow(q, "supplier_payment", { opsServiceId: sv.id, date: p.data.date, amount: it.amount, method: method || null, accountId: account?.id, note: p.data.note || null, batchId, createdById: user.id });
+      await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id });
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${method ? ` (${method})` : ""}`, byId: user.id });
     }
   });

@@ -1,6 +1,5 @@
-import { settlementEnabled } from "@/lib/features";
 import { InfoTip } from "@/components/info-tip";
-import { FileText, Receipt } from "lucide-react";
+import { FileText } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ClipboardList, Lock } from "lucide-react";
@@ -43,7 +42,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
-  const settleOn = settlementEnabled(d.settings);
 
   return (
     <>
@@ -61,9 +59,6 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               </Button>
             )}
             <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Thanh toán & invoice</Link></Button>
-            {settleOn && b.opsStatus !== "NOT_SENT" && (
-              <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
-            )}
           </>
         }
       />
@@ -88,7 +83,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             <AlertTitle>{f.marginFlag === "HIGH" ? `Margin ${pct(f.marginPct)} cao bất thường` : `Margin ${pct(f.marginPct)} thấp hơn mức tối thiểu ${f.minMargin}%`}</AlertTitle>
             <AlertDescription>
               {f.marginFlag === "HIGH"
-                ? "Điều hành chưa xác nhận Điều xong — chi phí trong phiếu điều tour có thể chưa nhập đủ."
+                ? "Tour chưa chốt — chi phí trong phiếu điều tour có thể chưa nhập đủ."
                 : "Cần Sales Manager / Quản lý xem lại giá bán hoặc chi phí."}
             </AlertDescription>
           </Alert>
@@ -132,7 +127,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   {b.landTourIntl > 0 && <Row k="Land tour nước ngoài" v={money(b.landTourIntl)} />}
                   <Row k="Vé máy bay (bán)" v={money(b.airfare)} />
                   <Row k="Tổng giá bán" v={money(f.price)} strong />
-                  <Row k={`Chi phí (${b.opsStatus === "COMPLETED" ? "đã điều xong" : "đang cập nhật"})`} v={money(f.cost)} />
+                  <Row k={`Chi phí (${b.opsStatus === "COMPLETED" ? "đã chốt" : "đang cập nhật"})`} v={money(f.cost)} />
                   {showProfit && (
                     <>
                       <Row k="Lợi nhuận" v={money(f.profit)} strong />
@@ -171,7 +166,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <CardTitle className="flex items-center gap-2">
                   Hoa hồng tháng {fmtMonth(c.month)}
                   {c.state === "FINAL" ? <ToneBadge t="green">Đã chốt</ToneBadge> : c.state === "ESTIMATED" ? <ToneBadge t="amber">Tạm tính</ToneBadge> : <ToneBadge t="gray">Không tính</ToneBadge>}
-                  <InfoTip>Hoa hồng chốt khi tour kết thúc và điều hành xác nhận Điều xong. Trước đó là số tạm tính theo chi phí đang có.</InfoTip>
+                  <InfoTip>Hoa hồng chốt khi tour kết thúc và được Chốt tour. Trước đó là số tạm tính theo chi phí đang có.</InfoTip>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1 text-sm">
@@ -194,7 +189,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             <CardHeader>
               <CardTitle>Điều hành</CardTitle>
               <CardDescription>
-                {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Điều xong ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${f.pendingServices} dịch vụ chưa xác nhận`}
+                {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Đã chốt ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${f.pendingServices} dịch vụ chưa xác nhận`}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">

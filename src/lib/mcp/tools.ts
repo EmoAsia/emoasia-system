@@ -9,7 +9,7 @@ import { QUOTE_STATUS_LABEL } from "../domain/quote";
 import { scheduleStatus, DUE_STATE_LABEL } from "../domain/schedule";
 import type { Booking, BookingStatus, ISODate, Lead, RequestStatus, User } from "../domain/types";
 import type { DB } from "../data/seed";
-import { quotesEnabled, settlementEnabled } from "../features";
+import { quotesEnabled } from "../features";
 import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewRequests } from "../rbac";
 import { TASK_KIND_LABEL, todayTasks } from "../today";
 import { bookingUrl, leadUrl } from "../trip-nav";
@@ -54,7 +54,6 @@ function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
     d.supplierPayments,
     d.settings,
     today,
-    d.adjustments.filter((a) => a.bookingId === b.id),
   );
 }
 
@@ -293,7 +292,6 @@ export function todayTaskList(c: ToolCtx) {
     services: d.services,
     travellers: d.travellers,
     flights: d.flights,
-    settlement: settlementEnabled(d.settings),
   });
   const URGENCY = ["Gấp", "Hôm nay", "Sắp tới"] as const;
   return {

@@ -72,6 +72,7 @@ export async function writeImport(plan: ImportPlan, opt: { wipeDemo: boolean; ac
       await q("SELECT set_config('app.demo_reset', 'on', true)");
       await q("DELETE FROM app.internal_note");
       await q("UPDATE app.request SET booking_id = NULL WHERE import_tag IS NULL");
+      await q("DELETE FROM app.fin_txn");
       await q("DELETE FROM app.booking WHERE import_tag IS NULL");
       await q("DELETE FROM app.request WHERE import_tag IS NULL");
       await q("DELETE FROM app.customer WHERE import_tag IS NULL");
@@ -136,8 +137,9 @@ export async function writeImport(plan: ImportPlan, opt: { wipeDemo: boolean; ac
       body: `Notes của Lead (Sheet): ${r.leadNotes!.trim()}`.slice(0, 5000), createdAt: `${r.receivedAt}T09:00:00+07:00`,
     })));
     await insertMany(q, "follow_up", plan.followUps.map((f) => ({ id: randomUUID(), requestId: uid(f.requestKey), date: f.date, feedback: f.feedback, byId: u(f.salesCode) })));
-    await insertMany(q, "payment", plan.bookings.flatMap((b) => b.payments.map((p) => ({
-      id: randomUUID(), bookingId: uid(b.key), date: p.date, amount: p.amount, currency: "VND", method: p.method, kind: p.kind, note: p.note,
+    await insertMany(q, "fin_txn", plan.bookings.flatMap((b) => b.payments.filter((p) => p.amount !== 0).map((p) => ({
+      id: randomUUID(), bookingId: uid(b.key), date: p.date, amount: Math.abs(p.amount), currency: "VND", method: p.method,
+      kind: p.amount < 0 ? "CUSTOMER_REFUND" : "CUSTOMER_IN", payKind: p.amount < 0 ? undefined : p.kind, note: p.note, createdById: opt.actorId,
     }))));
     await insertMany(q, "ops_service", plan.bookings.filter((b) => b.cost > 0).map((b) => ({
       id: randomUUID(), bookingId: uid(b.key), category: "OTHER", description: IMPORT_COST_DESCRIPTION, detail: "Tổng chi phí theo Manage Bookings",

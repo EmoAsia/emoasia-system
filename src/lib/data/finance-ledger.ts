@@ -1,0 +1,81 @@
+import "server-only";
+import { TXN_KIND_LABEL } from "../domain/labels";
+import { ledgerRows, type LedgerRow } from "../domain/finance/txn";
+import { TXN_KINDS, type TxnKind } from "../domain/finance/types";
+import type { DB } from "./repo";
+
+export interface LedgerFilter {
+  /** YYYY-MM, "all" = mọi tháng */
+  month: string;
+  accountId?: string;
+  kind?: TxnKind;
+  q?: string;
+  /** Hiện cả giao dịch đã huỷ */
+  voided?: boolean;
+}
+
+export function parseLedgerFilter(sp: Record<string, string | string[] | undefined>, thisMonth: string): LedgerFilter {
+  const one = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : (sp[k] as string | undefined)) || undefined;
+  const m = one("m");
+  const kind = one("kind");
+  return {
+    month: m === "all" || (m && /^\d{4}-\d{2}$/.test(m)) ? m : thisMonth,
+    accountId: one("acc"),
+    kind: TXN_KINDS.includes(kind as TxnKind) ? (kind as TxnKind) : undefined,
+    q: one("q")?.trim().toLowerCase() || undefined,
+    voided: one("voided") === "1",
+  };
+}
+
+/** Dòng sổ thu chi kèm chữ hiển thị (dùng chung cho màn hình và file Excel) */
+export interface LedgerView extends LedgerRow {
+  kindLabel: string;
+  fund: string;
+  content: string;
+  bookings: { id: string; code: string; customer: string }[];
+  by?: string;
+  parts: { id: string; bookingCode?: string; text: string; amount: number }[];
+}
+
+export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
+  const fund = new Map(d.finAccounts.map((a) => [a.id, a.name]));
+  const cat = new Map(d.finCategories.map((c) => [c.id, c.name]));
+  const bk = new Map(d.bookings.map((b) => [b.id, b]));
+  const sv = new Map(d.services.map((s) => [s.id, s]));
+  const res = new Map(d.resources.map((r) => [r.id, r.name]));
+  const users = new Map(d.users.map((u) => [u.id, u.name]));
+  const txns = d.finTxns.filter(
+    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind),
+  );
+  const svcText = (id?: string) => {
+    const s = id ? sv.get(id) : undefined;
+    return s ? `${s.supplierName ? `${s.supplierName} · ` : ""}${s.description}` : "";
+  };
+  const rows = ledgerRows(txns).map((r): LedgerView => {
+    const t = r.txns[0];
+    const bookings = r.bookingIds.map((id) => bk.get(id)).filter((b) => !!b).map((b) => ({ id: b!.id, code: b!.code, customer: b!.customerName }));
+    const bits: string[] = [];
+    if (t.categoryId) bits.push(cat.get(t.categoryId) ?? "");
+    if (r.kind === "TRANSFER") bits.push(`→ ${fund.get(t.toAccountId ?? "") ?? "?"}`);
+    if (t.resourceId) bits.push(res.get(t.resourceId) ?? "Guide");
+    if (r.batchId) {
+      const names = [...new Set(r.txns.map((x) => sv.get(x.opsServiceId ?? "")?.supplierName).filter(Boolean))];
+      bits.push(`Trả gộp ${r.txns.length} khoản${names.length ? ` · ${names.join(", ")}` : ""}`);
+    } else if (t.opsServiceId) bits.push(svcText(t.opsServiceId));
+    if (t.counterparty) bits.push(t.counterparty);
+    if (t.method) bits.push(t.method);
+    if (t.note) bits.push(t.note);
+    if (t.ref) bits.push(`Ref ${t.ref}`);
+    if (r.voided) bits.push(`ĐÃ HUỶ${t.voidReason ? `: ${t.voidReason}` : ""}`);
+    return {
+      ...r,
+      kindLabel: TXN_KIND_LABEL[r.kind],
+      fund: r.kind === "TRANSFER" ? `${fund.get(t.accountId ?? "") ?? "?"} → ${fund.get(t.toAccountId ?? "") ?? "?"}` : t.accountId ? fund.get(t.accountId) ?? "" : r.kind === "GUIDE_SPEND" ? "(guide giữ)" : "",
+      content: bits.filter(Boolean).join(" · "),
+      bookings,
+      by: t.createdById ? users.get(t.createdById) : undefined,
+      parts: r.batchId ? r.txns.map((x) => ({ id: x.id, bookingCode: bk.get(x.bookingId ?? "")?.code, text: svcText(x.opsServiceId), amount: x.amount })) : [],
+    };
+  });
+  return f.q ? rows.filter((r) => `${r.content} ${r.bookings.map((b) => `${b.code} ${b.customer}`).join(" ")} ${r.by ?? ""}`.toLowerCase().includes(f.q!)) : rows;
+}

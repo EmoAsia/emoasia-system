@@ -122,7 +122,7 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
   const { user, b } = await load(bookingId);
   if (!b || !canRequestServices(user, b)) return { error: "Bạn không có quyền" };
   if (b.status === "CANCELLED") return { error: "Booking đã huỷ" };
-  if (b.opsStatus === "COMPLETED") return { error: "Điều hành đã Điều xong — nhắn điều hành mở lại phiếu nếu cần thêm dịch vụ" };
+  if (b.opsStatus === "COMPLETED") return { error: "Tour đã chốt — nhờ Kế toán / Quản lý mở lại nếu cần thêm dịch vụ" };
   const parsed = ServiceRequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) {
     const out: Record<string, string> = {};
@@ -158,7 +158,7 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
 export async function deleteServiceRequest(bookingId: string, serviceId: string): Promise<{ error?: string }> {
   const { user, b } = await load(bookingId);
   if (!b || !canRequestServices(user, b)) return { error: "Bạn không có quyền" };
-  if (b.opsStatus === "COMPLETED") return { error: "Điều hành đã Điều xong" };
+  if (b.opsStatus === "COMPLETED") return { error: "Tour đã chốt" };
   const d = await db();
   const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
   if (!old) return { error: "Không tìm thấy dịch vụ" };

@@ -1,10 +1,8 @@
-import { settlementEnabled } from "@/lib/features";
 import { InfoTip } from "@/components/info-tip";
 import { TripBar } from "@/components/trip-bar";
 import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
 import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
-import { Receipt } from "lucide-react";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
@@ -21,10 +19,14 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
+import { CLOSE_FLAG_LABEL, closeCheck } from "@/lib/domain/finance/reports";
+import { guideAdvances } from "@/lib/domain/finance/txn";
+import { TXN_KIND_LABEL } from "@/lib/domain/labels";
+import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
+import { canCloseTour, canManageFinance, canReopenTour, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
@@ -91,6 +93,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
+  const closeWarn = closeCheck(f, services, d.finTxns, b.id).flags.filter((x) => x !== "PENDING_SERVICES").map((x) => CLOSE_FLAG_LABEL[x]).join(", ");
+  const canPay = ops || canManageFinance(user);
+  const funds = canPay ? await fundOptions() : undefined;
+  // Lịch sử trả NCC + tạm ứng guide của booking (giao dịch còn hiệu lực)
+  const svcName = new Map(services.map((s) => [s.id, `${s.supplierName ? `${s.supplierName} · ` : ""}${s.description}`]));
+  const fundName = new Map(d.finAccounts.map((a) => [a.id, a.name]));
+  const resName = new Map(d.resources.map((r) => [r.id, r.name]));
+  const moneyTxns = d.finTxns
+    .filter((t) => !t.voidedAt && t.bookingId === b.id && (t.kind === "SUPPLIER_PAY" || t.kind.startsWith("GUIDE_")))
+    .sort((a, c) => c.date.localeCompare(a.date));
+  const guideHeld = guideAdvances(d.finTxns).filter((g) => g.bookingId === b.id && g.outstanding > 0.5);
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
   const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, today });
@@ -108,13 +121,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         actions={
           <>
             <PrintButton />
-            {settlementEnabled(d.settings) && (
-              <Button asChild variant="outline" size="sm" className="print:hidden"><Link href={`/bookings/${b.id}/settlement`}><Receipt /> Quyết toán</Link></Button>
-            )}
             {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
             {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
-            {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} />}
-            {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
+            {canCloseTour(user) && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} warn={closeWarn || undefined} />}
+            {canReopenTour(user) && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
           </>
         }
       />
@@ -136,13 +146,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </span>
         </div>
         {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-600">Sales chưa gửi booking cho điều hành.</p>}
-        {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã điều xong ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name}. Bấm “Mở lại” nếu cần sửa chi phí.</p>}
+        {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã chốt tour ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name} — giá bán và chi phí đã khoá.</p>}
+        {b.opsStatus === "IN_PROGRESS" && f.ended && <p className="text-sm text-amber-700 print:hidden">Tour đã kết thúc, chờ chốt{closeWarn && <> · còn: {closeWarn}</>}.</p>}
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Tổng chi phí" value={money(f.cost)} info="Không tính dịch vụ huỷ" />
           <StatCard label="Đã trả NCC" value={money(f.supplierPaid)} />
           <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />
-          <StatCard label="Dịch vụ chưa xác nhận" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể xác nhận Điều xong" : check.reason} />
+          <StatCard label="Dịch vụ chưa xác nhận" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể chốt tour" : check.reason} />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2 print:hidden">
@@ -407,7 +418,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                              {ops && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
+                              {canPay && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
                               {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
@@ -428,6 +439,39 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </Card>
           );
         })}
+
+        {moneyTxns.length > 0 && (
+          <Card className="gap-3 print:hidden">
+            <CardHeader>
+              <CardTitle>Lịch sử trả NCC & tạm ứng guide<InfoTip>Các khoản đã ghi cho booking này. Lô trả gộp: một lần chuyển khoản cho nhiều booking — xem cả lô ở Tài chính › Thu chi.</InfoTip></CardTitle>
+              {guideHeld.length > 0 && <CardDescription className="text-amber-700">Guide còn giữ: {guideHeld.map((g) => `${resName.get(g.resourceId) ?? "Guide"} ${money(g.outstanding)}đ`).join(" · ")}</CardDescription>}
+            </CardHeader>
+            <CardContent className="overflow-x-auto px-0">
+              <Table className="min-w-[40rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-6">Ngày</TableHead>
+                    <TableHead>Loại</TableHead>
+                    <TableHead>Dịch vụ / guide</TableHead>
+                    <TableHead>Quỹ · phương thức</TableHead>
+                    <TableHead className="pr-6 text-right">Số tiền</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {moneyTxns.map((t) => (
+                    <TableRow key={t.id}>
+                      <TableCell className="pl-6 whitespace-nowrap">{fmtDate(t.date)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{TXN_KIND_LABEL[t.kind]}{t.batchId && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground">lô gộp</span>}</TableCell>
+                      <TableCell>{t.opsServiceId ? svcName.get(t.opsServiceId) : null}{t.resourceId && <span className="text-muted-foreground">{t.opsServiceId ? " · " : ""}{resName.get(t.resourceId)}</span>}{t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}</TableCell>
+                      <TableCell className="text-xs">{[t.accountId ? fundName.get(t.accountId) : undefined, t.method].filter(Boolean).join(" · ") || "—"}</TableCell>
+                      <TableCell className="pr-6 text-right tabular-nums">{money(t.amount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
 
         <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} mentionables={mentionables} className="print:hidden" />
 

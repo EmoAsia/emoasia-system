@@ -7,7 +7,8 @@ import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./doma
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
-import { can, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "./rbac";
+import { isAwaitingClose } from "./domain/finance/reports";
+import { can, canCloseTour, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
@@ -32,8 +33,6 @@ export type TaskKind =
   | "cutoff"
   | "import_cost"
   | "margin"
-  | "settle"
-  | "settle_review"
   | "departing"
   | "review";
 
@@ -46,15 +45,13 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   guest_info: "Thông tin đoàn",
   flight: "Đón / tiễn bay",
   ops_pending: "Dịch vụ chưa xác nhận",
-  ops_close: "Chốt phiếu điều tour",
+  ops_close: "Chốt tour",
   ops_unassigned: "Chưa phân công điều hành",
   supplier_hold: "Giữ chỗ / hạn cọc NCC",
   cutoff: "Cut-off",
   import_cost: "Chi phí chưa chi tiết",
   checklist: "Trước khởi hành",
   margin: "Margin bất thường",
-  settle: "Lập quyết toán",
-  settle_review: "Duyệt quyết toán",
   departing: "Sắp khởi hành",
   review: "Xin review",
 };
@@ -85,8 +82,6 @@ export interface TodayInput {
   travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry" | "visaStatus">[];
   /** Chuyến bay của đoàn (nhắc đón / tiễn, thiếu chuyến bay) */
   flights?: Flight[];
-  /** Bật Kế toán & quyết toán (features.settlement) */
-  settlement?: boolean;
 }
 
 /** Nhắc sales xin thông tin đoàn khi còn ≤ N ngày khởi hành */
@@ -96,7 +91,7 @@ const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [], settlement = false }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -175,7 +170,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  // 5. Điều hành: dịch vụ chưa xác nhận cho tour ≤ 14 ngày; tour đã xong mà chưa "Điều xong"
+  // 5. Điều hành: dịch vụ chưa xác nhận cho tour ≤ 14 ngày; tour đã xong mà chưa chốt
   //    Booking đã phân công → chỉ người phụ trách thấy (quản lý thấy tất cả)
   if (isOps && can(user, "ops.edit")) {
     for (const b of live) {
@@ -259,36 +254,20 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       if (b.opsStatus === "IN_PROGRESS" && diffDays(b.endDate, today) > 0) {
         tasks.push({
           key: `close-${b.id}`, kind: "ops_close", urgency: 1, due: b.endDate, href: `/bookings/${b.id}/ops`,
-          title: label(b.customerName, b.code), detail: "Tour đã kết thúc — nhập đủ chi phí và bấm Điều xong",
+          title: label(b.customerName, b.code), detail: canCloseTour(user) ? "Tour đã kết thúc — nhập đủ chi phí, trả NCC rồi Chốt tour" : "Tour đã kết thúc — nhập đủ chi phí, trả NCC (Kế toán / Ops Manager chốt tour)",
         });
       }
     }
   }
 
-  // 5b. Quyết toán (khi bật Kế toán): điều hành lập sau khi tour kết thúc > 3 ngày; kế toán duyệt phiếu chờ
-  if (settlement) {
-    const all = bookings.filter((b) => canSeeBooking(user, b) && b.opsStatus !== "NOT_SENT");
-    if (can(user, "ops.edit")) {
-      for (const b of all) {
-        if ((b.settlementStatus ?? "OPEN") !== "OPEN" || b.settlementLegacy) continue;
-        if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
-        const after = diffDays(b.endDate, today);
-        if (b.status !== "CANCELLED" && after <= 3) continue;
-        tasks.push({
-          key: `stl-${b.id}`, kind: "settle", urgency: after > 10 ? 0 : 1, due: addDays(b.endDate, 3), href: `/bookings/${b.id}/settlement`,
-          title: label(b.customerName, b.code),
-          detail: b.status === "CANCELLED" ? "Booking huỷ — quyết toán phí huỷ / hoàn tiền" : `Tour kết thúc ${after} ngày — nhập chi phí thực tế, sổ guide, gửi kế toán`,
-        });
-      }
-    }
-    if (can(user, "finance.manage")) {
-      for (const b of all) {
-        if (b.settlementStatus !== "SUBMITTED") continue;
-        tasks.push({
-          key: `apv-${b.id}`, kind: "settle_review", urgency: 1, due: b.settlementSubmittedAt?.slice(0, 10), href: `/bookings/${b.id}/settlement`,
-          title: label(b.customerName, b.code), detail: "Quyết toán chờ duyệt",
-        });
-      }
+  // 5b. Kế toán (chốt tour, không điều hành): một việc gom các tour chờ chốt
+  if (canCloseTour(user) && !can(user, "ops.edit")) {
+    const waiting = bookings.filter((b) => canSeeBooking(user, b) && isAwaitingClose(b, today));
+    if (waiting.length) {
+      tasks.push({
+        key: "close-queue", kind: "ops_close", urgency: waiting.some((b) => diffDays(b.endDate, today) > 14) ? 1 : 2, href: "/finance/close",
+        title: "Tour chờ chốt", detail: `${waiting.length} tour đã kết thúc chưa chốt`,
+      });
     }
   }
 
@@ -345,16 +324,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  // Tour đã kết thúc: "Chốt phiếu điều tour" và "Lập quyết toán" cùng 1 booking → gộp thành 1 việc (quyết toán)
-  const settleIds = new Set(tasks.filter((t) => t.kind === "settle").map((t) => t.key.slice(4)));
-  const merged = tasks
-    .filter((t) => !(t.kind === "ops_close" && settleIds.has(t.key.slice(6))))
-    .map((t) =>
-      t.kind === "settle" && tasks.some((x) => x.kind === "ops_close" && x.key === `close-${t.key.slice(4)}`)
-        ? { ...t, detail: `${t.detail.replace(/ — .*/, "")} — bấm Điều xong, nhập chi phí thực tế, sổ guide, gửi kế toán` }
-        : t,
-    );
-  return merged.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  return tasks.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 }
 
 /** "Quá hạn 3 ngày" / "Hôm nay" / "Còn 2 ngày" */

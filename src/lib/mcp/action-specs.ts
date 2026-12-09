@@ -202,8 +202,8 @@ export const ACTION_SPECS = {
   },
   add_ops_log: { group: "Điều hành", desc: "Ghi nhật ký điều hành.", args: [bookingId], fields: [req("content")] },
   set_ops_owner: { group: "Điều hành", desc: "Đổi người điều hành phụ trách.", args: [bookingId, arg("ownerId", "id người team Ops")] },
-  complete_ops: { group: "Điều hành", desc: "Đánh dấu điều hành xong.", args: [bookingId] },
-  reopen_ops: { group: "Điều hành", desc: "Mở lại phiếu điều hành đã xong.", args: [bookingId], fields: [req("reason")] },
+  complete_ops: { group: "Điều hành", desc: "Chốt tour (tour đã kết thúc): chốt doanh thu / chi phí, khoá phiếu điều tour. Kế toán, Ops Manager, Quản lý.", args: [bookingId] },
+  reopen_ops: { group: "Điều hành", desc: "Mở lại tour đã chốt (Kế toán / Quản lý), bắt buộc lý do.", args: [bookingId], fields: [req("reason")] },
   set_final_confirmation: { group: "Điều hành", desc: "Đánh dấu đã / chưa gửi xác nhận cuối cho khách.", args: [bookingId, arg("sent", "true / false", { type: "boolean" })] },
   create_supplier_request: {
     group: "Điều hành", desc: "Tạo link NCC xác nhận dịch vụ (không tự gửi NCC).", args: [bookingId, arg("supplierKey", "id NCC của dịch vụ, hoặc \"name:<tên NCC viết thường>\" khi dịch vụ chỉ ghi tên NCC")],

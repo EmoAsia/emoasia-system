@@ -45,7 +45,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
           <span><b className="text-foreground">{views.length}</b> tour trong tháng</span>
           {todayCol && <span><b className="text-foreground">{paxToday}</b> khách đang đi tour hôm nay</span>}
-          <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.COMPLETED)} /> Điều xong</span>
+          <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.COMPLETED)} /> Đã chốt</span>
           <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.IN_PROGRESS)} /> Đang điều</span>
           <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.NOT_SENT)} /> Chưa gửi điều hành</span>
         </div>

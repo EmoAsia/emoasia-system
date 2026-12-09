@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
-  addLeaveAdjustment, cancelLeave, createPayroll, decideLeave, deletePayroll, payPayroll, requestLeave, saveEmployee, savePayslip, setPayrollStatus,
+  addLeaveAdjustment, cancelLeave, createPayroll, decideLeave, deletePayroll, requestLeave, saveEmployee, savePayslip, setPayrollStatus,
 } from "@/app/actions/hr";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -276,36 +276,7 @@ export function CreatePayrollButton({ month, label }: { month: string; label: st
   );
 }
 
-type PayInfo = { accounts: { id: string; name: string }[]; today: string; net: number; hasEntry: boolean };
-
-/** "Đã trả lương" khi bật Kế toán: chọn ngày + quỹ chi → sinh phiếu chi trong Sổ quỹ */
-function PayPayrollDialog({ id, pay }: { id: string; pay: PayInfo }) {
-  return (
-    <ActionDialog
-      trigger={<Button size="sm">Đã trả lương</Button>}
-      title="Đánh dấu đã trả lương"
-      description={`Ghi 1 phiếu chi ${pay.net.toLocaleString("vi-VN")}đ (tổng thực lĩnh) vào Sổ quỹ.`}
-      info="Phiếu chi thuộc danh mục Trả lương nhân viên — không vào lãi lỗ (chi phí lương đã tính từ bảng lương). Bảo hiểm phần trừ lương và thuế TNCN nộp sau, ghi ở Sổ quỹ theo danh mục riêng."
-      action={payPayroll.bind(null, id)}
-      submitLabel="Đã trả"
-      successMessage="Đã trả lương — đã ghi phiếu chi"
-      formClassName="grid-cols-2"
-    >
-      {(e) => (
-        <>
-          <Field label="Ngày trả" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={pay.today} /></Field>
-          <Field label="Chi từ quỹ" htmlFor="accountId" error={e.accountId}>
-            <NativeSelect id="accountId" name="accountId" defaultValue={pay.accounts[0]?.id}>
-              {pay.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </NativeSelect>
-          </Field>
-        </>
-      )}
-    </ActionDialog>
-  );
-}
-
-export function PayrollStatusButtons({ id, status, pay }: { id: string; status: "DRAFT" | "FINAL" | "PAID"; pay?: PayInfo }) {
+export function PayrollStatusButtons({ id, status }: { id: string; status: "DRAFT" | "FINAL" | "PAID" }) {
   const { pending, run } = useRun();
   const router = useRouter();
   return (
@@ -325,17 +296,13 @@ export function PayrollStatusButtons({ id, status, pay }: { id: string; status: 
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "DRAFT"), "Đã mở lại")}>
             Mở lại để sửa
           </Button>
-          {pay ? (
-            <PayPayrollDialog id={id} pay={pay} />
-          ) : (
-            <Button size="sm" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "PAID"), "Đã đánh dấu đã trả lương")}>
-              Đã trả lương
-            </Button>
-          )}
+          <Button size="sm" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "PAID"), "Đã đánh dấu đã trả lương")}>
+            Đã trả lương
+          </Button>
         </>
       )}
       {status === "PAID" && (
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => (!pay?.hasEntry || confirm("Bỏ đánh dấu đã trả? Phiếu chi lương trong Sổ quỹ sẽ bị xoá.")) && run(() => setPayrollStatus(id, "FINAL"), pay?.hasEntry ? "Đã bỏ đánh dấu trả — đã xoá phiếu chi" : "Đã bỏ đánh dấu trả")}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "FINAL"), "Đã bỏ đánh dấu trả")}>
           Bỏ đánh dấu đã trả
         </Button>
       )}

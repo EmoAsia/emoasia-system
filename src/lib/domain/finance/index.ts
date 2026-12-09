@@ -1,5 +1,5 @@
-import { diffDays } from "./dates";
-import type { Booking, ISODate, OpsService, Payment, Settings, SupplierPayment } from "./types";
+import { diffDays } from "../dates";
+import type { Booking, ISODate, OpsService, Payment, Settings, SupplierPayment } from "../types";
 
 /** Tổng giá bán = Land tour VN + Land tour nước ngoài + Vé máy bay (D4: bỏ phát sinh) */
 export function sellingPrice(b: Pick<Booking, "landTourVN" | "landTourIntl" | "airfare">): number {
@@ -29,10 +29,8 @@ export function minMarginFor(pax: number, s: Pick<Settings, "minMarginB2C" | "mi
 export type MarginFlag = "LOW" | "HIGH" | null;
 
 export interface BookingFinance {
-  /** Giá bán + thu thêm − giảm giá (F1) */
+  /** Giá bán */
   price: number;
-  /** Phí thu tiền (cổng / ngân hàng / POS) — trừ vào lợi nhuận (F1) */
-  fees?: number;
   cost: number;
   profit: number;
   /** % trên giá bán; null khi giá bán = 0 */
@@ -56,13 +54,10 @@ export function bookingFinance(
   supplierPayments: SupplierPayment[],
   settings: Settings,
   today: ISODate,
-  adjustments: { kind: string; amount: number }[] = [],
 ): BookingFinance {
-  const delta = adjustments.reduce((t, a) => t + (a.kind === "EXTRA" ? a.amount : a.kind === "DISCOUNT" ? -a.amount : 0), 0);
-  const price = sellingPrice(b) + delta;
+  const price = sellingPrice(b);
   const cost = opsCost(services);
-  const fees = payments.reduce((t, p) => t + (p.fee || 0), 0);
-  const profit = price - cost - fees;
+  const profit = price - cost;
   const marginPct = price > 0 ? (profit / price) * 100 : null;
   const pax = b.adults + b.children;
   const minMargin = minMarginFor(pax, settings);
@@ -79,7 +74,6 @@ export function bookingFinance(
   const supplierPaid = supplierPayments.filter((p) => ids.has(p.opsServiceId)).reduce((t, p) => t + p.amount, 0);
   return {
     price,
-    fees,
     cost,
     profit,
     marginPct,
@@ -95,7 +89,7 @@ export function bookingFinance(
   };
 }
 
-/** Có xác nhận "Điều xong" được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ. */
+/** Chốt tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ. */
 export function canCompleteOps(services: OpsService[]): { ok: boolean; reason?: string } {
   if (services.filter((s) => s.status !== "CANCELLED").length === 0) return { ok: false, reason: "Chưa có dịch vụ nào" };
   const pending = services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length;
