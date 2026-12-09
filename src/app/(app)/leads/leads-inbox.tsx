@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, MessageCircle, MessagesSquare, PartyPopper, Phone, RotateCcw, Search, SquarePen, X,
+  ArrowLeft, ChevronDown, ExternalLink, Inbox, Link2, MessageCircle, MessagesSquare, PartyPopper, Phone, RotateCcw, Search, SquarePen, UserRound, X,
 } from "lucide-react";
 import { createLeadFromChat, linkChatToRequest, setChatIgnored } from "@/app/actions/leads";
 import { ChatThread, type ChatTemplateOption } from "@/components/chat-thread";
@@ -37,6 +37,8 @@ export interface InboxItem {
   status: ChatLeadStatus;
   requestCode?: string;
   hasContact: boolean;
+  /** Người được gán trên Pancake */
+  assignee?: string;
   search: string;
 }
 
@@ -61,6 +63,10 @@ export interface LeadDetail {
     requests: { id: string; code: string; name: string; status: string; date?: string; href: string }[];
   };
   linked?: { href: string; chatHref: string; code: string; name: string; status: string; salesName?: string };
+  /** Người được gán trên Pancake */
+  assignees: string[];
+  /** Sales chọn sẵn: người được gán trên Pancake đã ghép với người dùng thuộc team Sales */
+  suggestedSalesId?: string;
   handledBy?: string;
   handledAt?: string;
   conv: ChatConversationView;
@@ -196,12 +202,13 @@ export function LeadsInbox({
                     <span className={cn("line-clamp-1 flex-1 text-xs", i.awaiting && i.status === "NEW" ? "text-foreground" : "text-muted-foreground")}>{i.snippet}</span>
                     {i.awaiting && i.status === "NEW" && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Chờ trả lời" />}
                   </span>
-                  {(i.status !== "NEW" || i.hasContact) && (
+                  {(i.status !== "NEW" || i.hasContact || i.assignee) && (
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       {i.status === "LEAD" && <ToneBadge t="green" className="h-4 px-1.5 text-[10px]">Request {i.requestCode}</ToneBadge>}
                       {i.status === "LINKED" && <ToneBadge t="violet" className="h-4 px-1.5 text-[10px]">Gắn {i.requestCode}</ToneBadge>}
                       {i.status === "IGNORED" && <ToneBadge t="gray" className="h-4 px-1.5 text-[10px]">Đã bỏ qua</ToneBadge>}
                       {i.hasContact && <span className="inline-flex items-center gap-0.5"><Phone className="size-3" /> có liên hệ</span>}
+                      {i.assignee && <span className="inline-flex min-w-0 items-center gap-0.5" title="Người được gán trên Pancake"><UserRound className="size-3 shrink-0" /> <span className="truncate">{i.assignee}</span></span>}
                     </span>
                   )}
                 </span>
@@ -361,7 +368,10 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
           <h2 className="truncate font-semibold">{d.customerName || "Khách chưa rõ tên"}</h2>
           <StatusBadge s={d.status} />
         </div>
-        <p className="text-xs text-muted-foreground">{d.channelName} · {d.type === "COMMENT" ? "Comment" : "Inbox"}</p>
+        <p className="text-xs text-muted-foreground">
+          {d.channelName} · {d.type === "COMMENT" ? "Comment" : "Inbox"}
+          {d.assignees.length > 0 && <> · Pancake gán: <span className="text-foreground">{d.assignees.join(", ")}</span></>}
+        </p>
       </div>
 
       {!open ? (
@@ -425,8 +435,8 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
             <Field label="Tên khách *" htmlFor={id("name")} error={errors.customerName}>
               <Input id={id("name")} name="customerName" defaultValue={d.customerName} />
             </Field>
-            <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó">
-              <NativeSelect id={id("sales")} name="salesId" defaultValue="">
+            <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
+              <NativeSelect id={id("sales")} name="salesId" defaultValue={d.suggestedSalesId ?? ""}>
                 <option value="">— Chọn sales —</option>
                 {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}
               </NativeSelect>

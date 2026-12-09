@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Download, ExternalLink, Paperclip, Send } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Paperclip, Send, UserRound } from "lucide-react";
 import { sendChatReply, syncChatHistory } from "@/app/actions/chat";
 import { NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
@@ -124,6 +124,11 @@ export function ChatThread({
             <b className="truncate">{conv.customerName ?? "Khách"}</b>{" "}
             <ToneBadge t={conv.type === "COMMENT" ? "amber" : "gray"}>{conv.type === "COMMENT" ? "Comment" : "Inbox"}</ToneBadge>{" "}
             <span className="text-xs text-muted-foreground">{conv.channelName}</span>
+            {conv.assignees.length > 0 && (
+              <span className="ml-1 inline-flex items-center gap-1 text-xs text-muted-foreground" title="Người được gán trên Pancake">
+                <UserRound className="size-3" aria-hidden /> <span className="sr-only">Pancake gán:</span>{conv.assignees.map((a) => a.name).join(", ")}
+              </span>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1">

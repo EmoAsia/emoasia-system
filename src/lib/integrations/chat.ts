@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "../data/sql";
 import { realEmail } from "./pancake";
+import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
 
 export interface ChatMessageView {
   id: string;
@@ -27,6 +28,8 @@ export interface ChatConversationView {
   lastCustomerMessageAt?: string;
   /** Lần tải lịch sử tin từ Pancake gần nhất */
   historySyncedAt?: string;
+  /** Nhân viên đang được gán trên Pancake */
+  assignees: ChatAssignee[];
   messages: ChatMessageView[];
 }
 
@@ -62,7 +65,7 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
   try {
     rows = await s.query(
       `SELECT c.id, c.external_id, c.type, ch.name AS channel_name, ch.page_id, c.customer_name, c.phone, c.email, c.post_text, c.status, c.request_id,
-              ${ts("c.last_customer_message_at")} AS last_cust, ${ts("c.history_synced_at")} AS synced
+              ${ts("c.last_customer_message_at")} AS last_cust, ${ts("c.history_synced_at")} AS synced, c.assignee_ids
          FROM app.chat_conversation c JOIN app.integration_channel ch ON ch.id = c.channel_id
         WHERE ${f.ids?.length ? "c.id = ANY($1::uuid[])" : "c.request_id = $1::uuid"}
         ORDER BY c.last_message_at DESC NULLS LAST`,
@@ -72,6 +75,7 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
     return [];
   }
   if (rows.length === 0) return [];
+  const staff = await pancakeStaffMap();
   const msgs = await s.query(
     `SELECT x.id, x.conversation_id, x.from_customer, x.sender_name, x.body, x.attachments, ${ts("x.sent_at")} AS sent_at, u.name AS sent_by_name
        FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC) AS rn
@@ -94,6 +98,7 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
     requestId: str(r.request_id),
     lastCustomerMessageAt: str(r.last_cust),
     historySyncedAt: str(r.synced),
+    assignees: resolveAssignees(r.assignee_ids, staff),
     messages: msgs
       .filter((m) => m.conversation_id === r.id)
       .map((m) => ({

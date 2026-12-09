@@ -7,7 +7,7 @@ import { encryptSecret, encryptionAvailable, randomToken, secretHint, sha256 } f
 import { audit } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { pancakeCheckUrl, redactToken } from "@/lib/integrations/pancake";
+import { matchStaffByName, pancakeCheckUrl, pancakeUsersUrl, parsePageUsers, redactToken, type PancakeStaff } from "@/lib/integrations/pancake";
 import { channelToken } from "@/lib/integrations/store";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
@@ -101,5 +101,74 @@ export async function deleteChannel(id: string): Promise<Result> {
   await (await sql()).query("DELETE FROM app.integration_channel WHERE id = $1", [id]);
   await audit(a.me.id, "integration", id, "delete");
   revalidatePath("/admin/integrations");
+  return { ok: true };
+}
+
+/**
+ * Tải danh sách nhân viên của mọi trang có token (Pancake API "Get list of users"), lưu vào app.pancake_staff.
+ * Nhân viên chưa ghép → tự gợi ý người dùng app trùng tên (bỏ dấu; chỉ khi đúng 1 người khớp).
+ */
+export async function syncPancakeStaff(): Promise<{ ok?: boolean; error?: string; count?: number; matched?: number; failed?: string[] }> {
+  const a = await admin();
+  if ("error" in a) return { error: a.error };
+  const s = await sql();
+  const channels = await s.query<{ id: string; name: string }>("SELECT id, name FROM app.integration_channel WHERE token_enc IS NOT NULL AND active ORDER BY created_at");
+  if (channels.length === 0) return { error: "Chưa có trang nào có token" };
+  const staff = new Map<string, PancakeStaff>();
+  const failed: string[] = [];
+  for (const c of channels) {
+    let ch: { pageId: string; token: string } | null = null;
+    try {
+      ch = await channelToken(c.id);
+      if (!ch) continue;
+      const res = await fetch(pancakeUsersUrl(ch.pageId, ch.token), { signal: AbortSignal.timeout(15_000), cache: "no-store" });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || (body && body.success === false)) throw new Error(`HTTP ${res.status}`);
+      // Cùng 1 người ở nhiều trang: đang dùng ở trang nào thì coi là đang dùng
+      for (const u of parsePageUsers(body)) {
+        const prev = staff.get(u.id);
+        staff.set(u.id, prev ? { ...prev, disabled: prev.disabled && u.disabled } : u);
+      }
+    } catch (e) {
+      failed.push(`${c.name}: ${ch ? redactToken(String(e).slice(0, 150), ch.token) : "không giải mã được token ở môi trường này"}`);
+    }
+  }
+  if (staff.size === 0) return { error: failed.length ? `Không tải được: ${failed.join("; ")}` : "Pancake không trả nhân viên nào" };
+  let matched = 0;
+  await s.tx(async (q) => {
+    for (const u of staff.values()) {
+      await q(
+        `INSERT INTO app.pancake_staff (id, name, fb_id, disabled, synced_at) VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, fb_id = EXCLUDED.fb_id, disabled = EXCLUDED.disabled, synced_at = now(), updated_at = now()`,
+        [u.id, u.name, u.fbId ?? null, u.disabled],
+      );
+    }
+    const unmatched = await q<{ id: string; name: string }>("SELECT id, name FROM app.pancake_staff WHERE user_id IS NULL");
+    const users = await q<{ id: string; name: string }>("SELECT id, name FROM app.app_user WHERE active");
+    for (const [staffId, userId] of matchStaffByName(unmatched, users)) {
+      await q("UPDATE app.pancake_staff SET user_id = $2::uuid, updated_at = now() WHERE id = $1 AND user_id IS NULL", [staffId, userId]);
+      matched++;
+    }
+  });
+  await audit(a.me.id, "pancake_staff", undefined, "sync_staff", { count: staff.size, matched, failed: failed.length });
+  revalidatePath("/admin/integrations");
+  revalidatePath("/leads");
+  return { ok: true, count: staff.size, matched, failed: failed.length ? failed : undefined };
+}
+
+/** Ghép (hoặc bỏ ghép) nhân viên Pancake với người dùng app */
+export async function mapPancakeStaff(staffId: string, userId: string | null): Promise<Result> {
+  const a = await admin();
+  if ("error" in a) return { error: a.error };
+  const s = await sql();
+  if (userId) {
+    const [u] = await s.query("SELECT id FROM app.app_user WHERE id = $1::uuid", [userId]);
+    if (!u) return { error: "Người dùng không tồn tại" };
+  }
+  const rows = await s.query("UPDATE app.pancake_staff SET user_id = $2::uuid, updated_at = now() WHERE id = $1 RETURNING id", [staffId, userId]);
+  if (rows.length === 0) return { error: "Không thấy nhân viên Pancake này — tải lại danh sách" };
+  await audit(a.me.id, "pancake_staff", undefined, "map_staff", { staffId, userId });
+  revalidatePath("/admin/integrations");
+  revalidatePath("/leads");
   return { ok: true };
 }

@@ -164,10 +164,17 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
   const [ch] = await q<{ id: string }>(
     "INSERT INTO app.integration_channel (page_id, name, platform, active) VALUES ('demo-fanpage', 'EmoAsia Travel (trang mẫu)', 'facebook', true) RETURNING id",
   );
+  // Nhân viên Pancake mẫu: 1 người ghép với tài khoản đầu tiên, 1 người chưa ghép
+  await q("DELETE FROM app.pancake_staff WHERE id LIKE 'demo-staff-%'");
+  const [firstUser] = await q<{ id: string }>("SELECT id FROM app.app_user WHERE active ORDER BY created_at LIMIT 1");
+  await q(
+    "INSERT INTO app.pancake_staff (id, name, user_id) VALUES ('demo-staff-1', 'Admin Pancake (mẫu)', $1), ('demo-staff-2', 'Sales Pancake (mẫu)', NULL)",
+    [firstUser?.id ?? null],
+  );
   const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
-  const convs: { ext: string; type: string; name: string; phone?: string; email?: string; post?: string; linkTo?: string; msgs: [boolean, string, number][] }[] = [
+  const convs: { ext: string; type: string; name: string; phone?: string; email?: string; post?: string; linkTo?: string; assignees?: string[]; msgs: [boolean, string, number][] }[] = [
     {
-      ext: "demo_c1", type: "INBOX", name: "Liam Walker", phone: "+44 7700 900123", email: "liam.walker@example.com",
+      ext: "demo_c1", type: "INBOX", name: "Liam Walker", phone: "+44 7700 900123", email: "liam.walker@example.com", assignees: ["demo-staff-1"],
       msgs: [
         [true, "Hi! We are a family of 4 (2 kids) looking at 10 days in Vietnam next April — Hanoi, Halong, Hoi An.", 5],
         [false, "Hello Liam, thanks for reaching out! Could you share your email or WhatsApp so our travel consultant can send a proposal?", 4.8],
@@ -179,7 +186,7 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
       msgs: [[true, `Hi again! Can we add one more night in Hoi An? My number is ${knownPhone ?? ""}`, 2]],
     },
     {
-      ext: "demo_c3", type: "COMMENT", name: "Sofia Rossi", post: "Halong Bay overnight cruise — 2D1N from Hanoi",
+      ext: "demo_c3", type: "COMMENT", name: "Sofia Rossi", assignees: ["demo-staff-2"], post: "Halong Bay overnight cruise — 2D1N from Hanoi",
       msgs: [[true, "How much for 2 people in May?", 1]],
     },
   ];
@@ -197,10 +204,10 @@ async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: strin
   for (const c of convs) {
     const cust = c.msgs.filter((m) => m[0]);
     const [row] = await q<{ id: string }>(
-      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count, status, request_id, handled_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
+      `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, phone, email, post_text, snippet, last_message_at, last_customer_message_at, customer_message_count, status, request_id, handled_at, assignee_ids)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb) RETURNING id`,
       [ch.id, c.ext, c.type, c.name, c.phone ?? null, c.email ?? null, c.post ?? null, c.msgs.at(-1)![1], ago(c.msgs.at(-1)![2]), ago(cust.at(-1)![2]), cust.length,
-        c.linkTo ? "LINKED" : "NEW", c.linkTo ?? null, c.linkTo ? ago(c.msgs.at(-1)![2]) : null],
+        c.linkTo ? "LINKED" : "NEW", c.linkTo ?? null, c.linkTo ? ago(c.msgs.at(-1)![2]) : null, c.assignees ? JSON.stringify(c.assignees) : null],
     );
     let i = 0;
     for (const [fromCustomer, body, h] of c.msgs) {

@@ -143,3 +143,34 @@ describe("email giả của Facebook / Instagram", () => {
     expect(r?.conversation.email).toBeUndefined();
   });
 });
+
+describe("Pancake — người được gán / nhân viên", async () => {
+  const { parseChatEvent, parsePageUsers, pancakeUsersUrl, matchStaffByName, nameKey } = await import("@/lib/integrations/pancake");
+  it("đọc assignee_ids của hội thoại; không có trường → undefined (giữ giá trị cũ)", () => {
+    const base = { page_id: "P1", event_type: "conversation" };
+    expect(parseChatEvent({ ...base, data: { conversation: { id: "C1", assignee_ids: ["u-1", "u-2", "u-1"] } } })!.conversation.assigneeIds).toEqual(["u-1", "u-2"]);
+    expect(parseChatEvent({ ...base, data: { conversation: { id: "C1", assignee_ids: [] } } })!.conversation.assigneeIds).toEqual([]);
+    expect(parseChatEvent({ ...base, data: { conversation: { id: "C1" } } })!.conversation.assigneeIds).toBeUndefined();
+  });
+  it("đọc danh sách nhân viên (đang dùng + đã tắt)", () => {
+    const r = parsePageUsers({
+      success: true,
+      users: [{ id: "u-1", name: "Sales A", fb_id: "111" }, { name: "không id" }],
+      disabled_users: [{ id: "u-2", name: "Sales B" }, { id: "u-1", name: "trùng" }],
+    });
+    expect(r).toEqual([
+      { id: "u-1", name: "Sales A", fbId: "111", disabled: false },
+      { id: "u-2", name: "Sales B", fbId: undefined, disabled: true },
+    ]);
+    expect(parsePageUsers(null)).toEqual([]);
+    expect(pancakeUsersUrl("P 1", "tok")).toBe("https://pages.fm/api/public_api/v1/pages/P%201/users?page_access_token=tok");
+  });
+  it("ghép theo tên bỏ dấu, chỉ khi đúng 1 người khớp", () => {
+    expect(nameKey("  Đỗ  Thị Hằng ")).toBe("do thi hang");
+    const m = matchStaffByName(
+      [{ id: "s1", name: "do thi hang" }, { id: "s2", name: "Minh" }, { id: "s3", name: "Lan" }],
+      [{ id: "a", name: "Đỗ Thị Hằng" }, { id: "b", name: "Minh" }, { id: "c", name: "minh" }],
+    );
+    expect([...m]).toEqual([["s1", "a"]]);
+  });
+});

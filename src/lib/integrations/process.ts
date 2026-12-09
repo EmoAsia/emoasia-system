@@ -28,8 +28,8 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
           const c = parsed.conversation;
           const m = parsed.message;
           const [row] = await q<{ id: string }>(
-            `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_ext_id, pancake_customer_id, customer_name, email, snippet, post_id, post_text, last_message_at)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_ext_id, pancake_customer_id, customer_name, email, snippet, post_id, post_text, last_message_at, assignee_ids)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
              ON CONFLICT (channel_id, external_id) DO UPDATE SET
                type = EXCLUDED.type,
                customer_ext_id = COALESCE(app.chat_conversation.customer_ext_id, EXCLUDED.customer_ext_id),
@@ -40,10 +40,11 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
                post_id = COALESCE(app.chat_conversation.post_id, EXCLUDED.post_id),
                post_text = COALESCE(app.chat_conversation.post_text, EXCLUDED.post_text),
                last_message_at = GREATEST(app.chat_conversation.last_message_at, EXCLUDED.last_message_at),
+               assignee_ids = COALESCE(EXCLUDED.assignee_ids, app.chat_conversation.assignee_ids),
                updated_at = now()
              RETURNING id`,
             [ev.channel_id, c.externalId, c.type, c.customerExtId ?? null, c.pancakeCustomerId ?? null, c.customerName ?? null, c.email ?? null,
-              c.snippet ?? null, c.postId ?? null, c.postText ?? null, m?.sentAt ?? null],
+              c.snippet ?? null, c.postId ?? null, c.postText ?? null, m?.sentAt ?? null, c.assigneeIds ? JSON.stringify(c.assigneeIds) : null],
           );
           if (m) await upsertMessage(q, row.id, m);
         });
