@@ -1,6 +1,6 @@
 /**
  * Thêm nhiều case GIẢ cho bản demo / chạy local (tên khách, nhân viên hư cấu; ngày tương đối so với hôm nay):
- * request ở mọi trạng thái, booking ở mọi chặng (chưa cọc → đang đi → kết thúc còn nợ → quyết toán → huỷ / import cũ),
+ * request ở mọi trạng thái, booking ở mọi chặng (chưa cọc → đang đi → kết thúc còn nợ → chốt tour → huỷ / import cũ),
  * thanh toán USD / VND, trả NCC (một phần / đủ / trả gộp), sổ guide, thu chi công ty, khoá sổ — rải nhiều tháng
  * để báo cáo, hoa hồng & KPI có số. Booking mẫu Emma (seed.ts) giữ nguyên, đứng đầu danh sách.
  */
@@ -12,6 +12,7 @@ import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals,
 import { quoteTotals, type Quote, type QuoteLine } from "../domain/quote";
 import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
 import type { Booking, BookingStatus, ID, ISODate, Lead, OpsService, OpsStatus, Payment, ServiceStatus, User } from "../domain/types";
+import type { FinAccount, FinTxn } from "../domain/finance/types";
 import { demoItinerary } from "./seed-quotes";
 import { DEMO_USERS } from "./seed-users";
 import type { DB } from "./seed";
@@ -182,17 +183,28 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const t = invoiceTotals(inv);
     return { inv, deposit: t.totalDeposit, remaining: t.totalRemaining };
   };
+  // Quỹ mẫu (module Tài chính) — tên trùng với "tài khoản" ghi ở các khoản thu / trả dưới đây
+  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number][] = [
+    ["TK công ty VND", "BANK", "VND", 900_000_000], ["TK công ty USD", "BANK", "USD", 2_000], ["Wise", "BANK", "USD", 0],
+    ["OnePay", "GATEWAY", "VND", 0], ["9Pay", "GATEWAY", "VND", 0], ["Tiền mặt", "CASH", "VND", 20_000_000],
+  ];
+  const fundId = new Map<string, ID>();
+  FUNDS.forEach(([name, kind, currency, openingBalance], i) => {
+    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : undefined };
+    db.finAccounts.push(f);
+    fundId.set(name, f.id);
+  });
   const pay = (b: Booking, p: Omit<Payment, "id" | "bookingId" | "amount"> & { amount?: number }) => {
     const amount = p.amount ?? Math.round((p.originalAmount ?? 0) * (p.fxRate ?? rate));
     const row: Payment = { id: id("pay"), bookingId: b.id, ...p, amount };
     db.payments.push(row);
     return row;
   };
-  const usd = (b: Booking, invoiceId: ID, date: ISODate, amountUsd: number, kind: Payment["kind"], method: string, _account: string, extra: Partial<Payment> = {}) =>
-    pay(b, { invoiceId, date, currency: "USD", originalAmount: amountUsd, fxRate: rate, kind, method, ...extra });
-  const paySupplier = (svcs: OpsService[], date: ISODate, _account: string, share = 1, extra: { note?: string; batchId?: ID; createdById?: ID } = {}) => {
+  const usd = (b: Booking, invoiceId: ID, date: ISODate, amountUsd: number, kind: Payment["kind"], method: string, account: string, extra: Partial<Payment> = {}) =>
+    pay(b, { invoiceId, date, currency: "USD", originalAmount: amountUsd, fxRate: rate, kind, method, accountId: fundId.get(account), ...extra });
+  const paySupplier = (svcs: OpsService[], date: ISODate, account: string, share = 1, extra: { note?: string; batchId?: ID; createdById?: ID } = {}) => {
     for (const s of svcs) {
-      db.supplierPayments.push({ id: id("sp"), opsServiceId: s.id, date, amount: Math.round(s.unitPrice * s.quantity * share), method: "Chuyển khoản", ...extra });
+      db.supplierPayments.push({ id: id("sp"), opsServiceId: s.id, date, amount: Math.round(s.unitPrice * s.quantity * share), method: "Chuyển khoản", accountId: fundId.get(account), ...extra });
     }
   };
   const assign = (b: Booking, ...resourceIds: ID[]) => {
@@ -310,7 +322,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     assign(b, centralGuide.id, centralDriver.id);
     Object.assign(b, { finalConfirmationAt: at(T(-5)) });
   }
-  // C7. Vừa kết thúc — khách còn nợ balance, NCC chưa trả hết, chưa lập quyết toán
+  // C7. Vừa kết thúc — khách còn nợ balance, NCC chưa trả hết, chưa chốt
   {
     const { b, services } = mkTrip({ name: "Mr. William Clark", nationality: "Australia", phone: "+61 400 333 444", email: "william.clark@example.com", sales: U.sales2, ops: U.ops1, source: "Fanpage", received: -45, closed: -35, start: -9, adults: 2, plan: NORTH_7, margin: 0.2, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
     const { inv, deposit } = mkInvoice(b, T(-35));
@@ -320,7 +332,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     assign(b, guides[1].id, drivers[1].id);
     db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-4), content: "Tour kết thúc, khách hài lòng. Còn chờ khách chuyển balance.", byId: U.ops1.id });
   }
-  // C8. Kết thúc ~3 tuần trước — thu đủ (guide thu hộ balance + nộp lại), trả NCC đủ (trả gộp), phát sinh, chờ duyệt quyết toán
+  // C8. Kết thúc ~3 tuần trước — thu đủ (guide thu hộ balance + nộp lại), trả NCC đủ (trả gộp), phát sinh, chờ chốt
   const batch = id("batch");
   let c8: OpsService[] = [];
   {
@@ -335,7 +347,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     for (const s of services) Object.assign(s, { vat: "VAT", invoiceNo: `HD${String(1000 + db.services.indexOf(s)).slice(-4)}`, invoiceReceivedAt: T(-15), invoiceAmount: s.unitPrice * s.quantity, invoiceVatAmount: Math.round((s.unitPrice * s.quantity) / 11) });
     Object.assign(b, { vatRequired: true, invoiceBuyerName: "Isabella Moore", invoiceEmail: "isabella.moore@example.com" });
   }
-  // C9. Kết thúc tháng trước — quyết toán đã duyệt (cùng đợt trả gộp với C8 cho du thuyền)
+  // C9. Kết thúc tháng trước — đã chốt (cùng đợt trả gộp với C8 cho du thuyền)
   {
     const { b, services } = mkTrip({ name: "Mr. Thomas Müller", nationality: "Germany", phone: "+49 160 9876 5432", email: "thomas.mueller@example.com", sales: U.sales3, ops: U.ops1, source: "Tripadvisor", received: off(monthDay(1, 1)) - 40, closed: off(monthDay(1, 1)) - 30, start: off(monthDay(1, 8)), adults: 2, plan: NORTH_4, margin: 0.24, status: "DONE", opsStatus: "COMPLETED" });
     const { inv, deposit, remaining } = mkInvoice(b, b.closedAt);
@@ -366,7 +378,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     pay(b, { invoiceId: inv.id, date: T(-15), currency: "VND", amount: Math.round(b.landTourVN * 0.5 / 1000) * 1000, kind: "DEPOSIT", method: "Bank Transfer (cty)" });
     Object.assign(b, { vatRequired: true, invoiceBuyerName: "Sunrise Travel Co., Ltd", invoiceTaxCode: "1234567890", invoiceAddress: "Seoul, Korea", invoiceEmail: "account@sunrise-travel.example" });
   }
-  // C12. Booking cũ import từ sheet — không có request, chi phí là 1 dòng tổng, đã quyết toán trên sổ cũ
+  // C12. Booking cũ import từ sheet — không có request, chi phí là 1 dòng tổng, đã chốt trên sổ cũ
   {
     const start = monthDay(5, 10);
     const b: Booking = {
@@ -388,7 +400,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const { inv, deposit } = mkInvoice(b, T(-16));
     usd(b, inv.id, T(-14), deposit, "DEPOSIT", "9pay", "9Pay");
   }
-  // E. Rải các tháng trước: tour đã xong, thu đủ, trả NCC đủ, quyết toán đã duyệt (để báo cáo tháng / hoa hồng / KPI có số)
+  // E. Rải các tháng trước: tour đã xong, thu đủ, trả NCC đủ, đã chốt (để báo cáo tháng / hoa hồng / KPI có số)
   const past: [User, User, string, string, string, number, number][] = [
     [U.sales2, U.ops1, "Mr. Henry Evans", "United Kingdom", "+44 7700 900654", 2, 4],
     [U.salesManager, U.ops2, "Ms. Ava Thompson", "Canada", "+1 416 555 0123", 2, 2],
@@ -406,6 +418,36 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     paySupplier(services, addDays(b.endDate, 5 + i), "TK công ty VND");
     for (const s of services) if (i % 3 !== 2) Object.assign(s, { vat: "VAT", invoiceNo: `HD${7000 + db.services.indexOf(s)}`, invoiceReceivedAt: addDays(b.endDate, 10) });
   });
+
+  // F. Thu chi công ty (module Tài chính): chi cố định hằng tháng, quảng cáo, lương, lãi tiền gửi, rút tiền mặt;
+  //    danh mục lấy theo tên (có sẵn từ db/0124) — seed-db đổi "cat:<tên>" thành id
+  const txn = (t: Omit<FinTxn, "id" | "currency"> & { currency?: FinTxn["currency"] }) => db.finTxns.push({ id: id("txn"), currency: "VND", createdById: U.accountant.id, ...t });
+  const bank = fundId.get("TK công ty VND")!, cash = fundId.get("Tiền mặt")!;
+  for (let back = 5; back >= 0; back--) {
+    const day = (n: number) => { const d = addDays(monthDay(back, 1), n - 1); return d <= today ? d : undefined; };
+    const out = (n: number, cat: string, amount: number, accountId: ID, note?: string, counterparty?: string) => { const date = day(n); if (date) txn({ kind: "EXPENSE", date, amount, accountId, categoryId: `cat:${cat}`, note, counterparty, method: accountId === cash ? "Tiền mặt" : "Chuyển khoản" }); };
+    out(5, "Thuê văn phòng", 15_000_000, bank, "Tiền thuê tháng", "Chủ nhà (mẫu)");
+    out(8, "Điện, nước, internet, điện thoại", 1_200_000 + back * 50_000, bank);
+    out(10, "Phần mềm & dịch vụ online", 2_400_000, bank, "Google Workspace, hosting");
+    out(12, "Quảng cáo & marketing", 8_000_000 + (back % 3) * 2_000_000, bank, "Quảng cáo mạng xã hội");
+    out(15, "Văn phòng phẩm, công cụ dụng cụ", 600_000, cash);
+    out(20, "Tiếp khách, công tác phí", 1_500_000, cash);
+    out(28, "Phí ngân hàng", 350_000, bank);
+    if (back > 0) out(10, "Trả lương nhân viên", 95_000_000, bank, "Lương tháng trước");
+    const d3 = day(3);
+    if (d3) txn({ kind: "TRANSFER", date: d3, amount: 5_000_000, accountId: bank, toAccountId: cash, note: "Rút tiền mặt quỹ" });
+    const d25 = day(25);
+    if (d25) txn({ kind: "INCOME", date: d25, amount: 180_000, accountId: bank, categoryId: "cat:Lãi tiền gửi" });
+  }
+  // Tạm ứng guide: tour đang chạy còn giữ tiền; tour đã xong hoàn ứng phần thừa
+  const running = db.bookings.find((b) => b.opsStatus === "IN_PROGRESS" && b.startDate <= today && b.endDate >= today && db.assignments.some((a) => a.bookingId === b.id && guides.some((g) => g.id === a.resourceId)));
+  const runningGuide = running && db.assignments.find((a) => a.bookingId === running.id && guides.some((g) => g.id === a.resourceId))!.resourceId;
+  if (running && runningGuide) txn({ kind: "GUIDE_ADVANCE", date: running.startDate, amount: 6_000_000, accountId: cash, bookingId: running.id, resourceId: runningGuide, note: "Tạm ứng vé tham quan, tips" });
+  const lastDone = db.bookings.filter((b) => b.opsStatus === "COMPLETED" && b.endDate < today).sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+  if (lastDone && guides[1]) {
+    txn({ kind: "GUIDE_ADVANCE", date: addDays(lastDone.startDate, -1), amount: 4_000_000, accountId: cash, bookingId: lastDone.id, resourceId: guides[1].id, note: "Tạm ứng chi phí trên tour" });
+    txn({ kind: "GUIDE_RETURN", date: addDays(lastDone.endDate, 1), amount: 4_000_000, accountId: cash, bookingId: lastDone.id, resourceId: guides[1].id, note: "Hoàn ứng" });
+  }
 
   // Thông báo cho các vai trò
   const firstOpen = db.bookings.find((b) => b.opsOwnerId === U.ops1.id && b.opsStatus === "IN_PROGRESS");

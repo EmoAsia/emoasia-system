@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { db } from "@/lib/data/repo";
+import { fundOptions } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
 import { addDays, todayISO } from "@/lib/domain/dates";
@@ -56,7 +57,7 @@ export default async function PayablesPage() {
           <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
           <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} info="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
-        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} />
+        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} funds={await fundOptions()} />
       </PageBody>
     </>
   );

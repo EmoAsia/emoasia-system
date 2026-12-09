@@ -20,6 +20,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { auditFor, computeView, db, type AuditEntry } from "@/lib/data/repo";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
@@ -283,7 +284,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                 )}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, view!.finance.paid)} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
-                {step.kind === "payment" && b && payOk && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} />}
+                {step.kind === "payment" && b && payOk && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} funds={fundOptionsOf(d)} />}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}
                 </div>
               </div>
@@ -294,7 +295,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
         {b && showProfit && view!.finance.marginFlag && (
           <Alert className={cn(view!.finance.marginFlag === "HIGH" ? "border-amber-300 text-amber-800" : "border-rose-300 text-rose-800")}>
             <AlertTitle>{view!.finance.marginFlag === "HIGH" ? `Margin ${pct(view!.finance.marginPct)} cao bất thường` : `Margin ${pct(view!.finance.marginPct)} thấp hơn mức tối thiểu ${view!.finance.minMargin}%`}</AlertTitle>
-            <AlertDescription>{view!.finance.marginFlag === "HIGH" ? "Điều hành chưa Điều xong — chi phí có thể chưa nhập đủ." : "Cần Sales Manager / Quản lý xem lại giá bán hoặc chi phí."}</AlertDescription>
+            <AlertDescription>{view!.finance.marginFlag === "HIGH" ? "Tour chưa chốt — chi phí có thể chưa nhập đủ." : "Cần Sales Manager / Quản lý xem lại giá bán hoặc chi phí."}</AlertDescription>
           </Alert>
         )}
 
@@ -598,7 +599,7 @@ function auditText(a: AuditEntry): React.ReactNode | null {
       return keys.length ? <>Sửa booking: {keys.join(", ")}</> : null;
     }
     case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
-    case "booking.ops_completed": return <>Điều hành xác nhận <b>Điều xong</b></>;
+    case "booking.ops_completed": return <><b>Chốt tour</b></>;
     case "booking.ops_reopened": return <>Mở lại phiếu điều tour: {String(dt.reason ?? "")}</>;
     case "booking.invoice.create": return <>Tạo invoice <b className="font-mono">{String(dt.invoiceNo)}</b></>;
     case "booking.invoice.sent": return <>Gửi khách {dt.mode === "RECEIPT" ? "receipt" : "invoice"} <b className="font-mono">{String(dt.invoiceNo)}</b>{dt.n ? ` (v${String(dt.n)})` : ""}</>;

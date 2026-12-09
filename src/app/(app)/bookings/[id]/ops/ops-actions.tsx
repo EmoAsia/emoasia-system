@@ -12,6 +12,7 @@ import {
 } from "@/app/actions/bookings";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
+import { FundSelect, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -129,7 +130,7 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
   );
 }
 
-export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean }) {
+export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[] }) {
   return (
     <ActionDialog
       trigger={<Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
@@ -141,6 +142,7 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnveri
         <>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
           <Field label="Số tiền" htmlFor="amount" error={e.amount}><Input id="amount" name="amount" inputMode="numeric" defaultValue={due > 0 ? due : ""} /></Field>
+          <FundSelect funds={funds} label="Trả từ quỹ" />
           <Field label="Phương thức" htmlFor="method"><Input id="method" name="method" placeholder="Chuyển khoản cty / tiền mặt…" /></Field>
           <Field label="Thông tin chuyển khoản" htmlFor="note"><Input id="note" name="note" /></Field>
           {bankUnverified && <UnverifiedBankConfirm name="confirmUnverified" />}
@@ -164,24 +166,26 @@ export function OpsInfoDialog({ b }: { b: Booking }) {
   );
 }
 
-export function CompleteOpsButton({ bookingId, blocker }: { bookingId: string; blocker?: string }) {
+/** Chốt tour (Kế toán / Ops Manager / Quản lý). `warn`: nhãn còn vướng — chỉ nhắc, không chặn */
+export function CompleteOpsButton({ bookingId, blocker, warn, size = "sm" }: { bookingId: string; blocker?: string; warn?: string; size?: "sm" | "xs" | "default" }) {
   const [pending, start] = useTransition();
   return (
     <Button
-      size="sm"
+      size={size === "xs" ? "sm" : size}
+      className={size === "xs" ? "h-7 px-2 text-xs" : undefined}
       disabled={pending}
       title={blocker}
       onClick={() => {
         if (blocker) return toast.error(blocker);
-        if (!confirm("Xác nhận đã đặt & nhập ĐỦ chi phí cho booking này?")) return;
+        if (!confirm(warn ? `Còn: ${warn}. Vẫn chốt tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.` : "Chốt tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.")) return;
         start(async () => {
           const r = await completeOps(bookingId);
           if (r.error) toast.error(r.error);
-          else toast.success("Đã xác nhận Điều xong");
+          else toast.success("Đã chốt tour");
         });
       }}
     >
-      <CheckCircle2 /> Điều xong
+      <CheckCircle2 /> Chốt tour
     </Button>
   );
 }
@@ -190,8 +194,8 @@ export function ReopenDialog({ bookingId }: { bookingId: string }) {
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><RotateCcw /> Mở lại</Button>}
-      title="Mở lại phiếu điều tour"
-      description="Hoa hồng đã chốt (nếu có) sẽ quay về Tạm tính và Quản lý được báo."
+      title="Mở lại tour đã chốt"
+      description="Giá bán / chi phí mở khoá, hoa hồng đã chốt (nếu có) quay về Tạm tính; Quản lý, sales và điều hành được báo."
       action={reopenOps.bind(null, bookingId)}
       submitLabel="Mở lại"
       successMessage="Đã mở lại"

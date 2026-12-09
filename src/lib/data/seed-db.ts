@@ -7,7 +7,7 @@ import type { Query, Sql } from "./sql";
 
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
-  "message_log", "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
+  "fin_txn", "message_log", "supplier_payment", "ops_service", "ops_log", "traveller", "payment", "document_link", "follow_up",
 ] as const;
 
 /**
@@ -56,7 +56,10 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.resource");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
-    for (const t of ["fin_entry", "fin_statement", "fin_period"]) await q(`DELETE FROM app.${t}`);
+    for (const t of ["fin_entry", "fin_statement", "fin_period", "guide_ledger"]) await q(`DELETE FROM app.${t}`);
+    await q("UPDATE app.payment SET account_id = NULL");
+    await q("UPDATE app.supplier_payment SET account_id = NULL");
+    await q("DELETE FROM app.fin_account");
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
@@ -76,7 +79,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "product_price", seed.productPrices.map(remap));
     await insertMany(q, "supplier_product", seed.supplierProducts.map(remap));
     await insertMany(q, "request", seed.requests.map((r) => ({ ...remap(r), bookingId: undefined })));
-    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), acceptedQuoteId: undefined, settlementStatus: b.settlementStatus ?? "OPEN", settlementLegacy: b.settlementLegacy ?? false, settlementSnapshot: b.settlementSnapshot ? JSON.stringify(b.settlementSnapshot) : undefined })));
+    await insertMany(q, "booking", seed.bookings.map((b) => ({ ...remap(b), acceptedQuoteId: undefined, closeSnapshot: b.closeSnapshot ? JSON.stringify(b.closeSnapshot) : undefined })));
     await insertMany(q, "supplier_request", seed.supplierRequests.map(remap));
     for (const r of seed.requests.filter((x) => x.bookingId)) {
       await q("UPDATE app.request SET booking_id = $1 WHERE id = $2", [uuid(r.bookingId), uuid(r.id)]);
@@ -114,7 +117,6 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "customer_invoice", seed.customerInvoices.map((x) => ({
       ...remap(x), billTo: x.billTo ?? undefined, lines: JSON.stringify(x.lines), installments: JSON.stringify(x.installments), adjustments: JSON.stringify(x.adjustments), versions: JSON.stringify(x.versions),
     })));
-    await insertMany(q, "payment", seed.payments.map((p) => ({ ...remap(p), fee: p.fee ?? 0 })));
     await insertMany(q, "traveller", seed.travellers.map(remap));
     await insertMany(q, "booking_flight", seed.flights.map((f) => ({ ...remap(f), travellerIds: JSON.stringify(f.travellerIds.map(uuid)) })));
     await insertMany(q, "ops_service", seed.services.map(remap));
@@ -125,7 +127,21 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q(`INSERT INTO app.supplier_bank_account (supplier_id, bank_name, account_no, account_name, currency, is_default, verified_at)
              SELECT id, 'Ngân hàng Mẫu', '0000' || right(md5(code), 8), upper(name), 'VND', true, CASE WHEN code = 'HTL-HANOI-HOASEN' THEN now() END
              FROM app.supplier WHERE code IN ('HTL-HANOI-HOASEN', 'TRN-DA_NANG-SONGHAN', 'CRU-LAN_HA-NGOCTRAI')`);
-    await insertMany(q, "supplier_payment", seed.supplierPayments.map(remap));
+    // Tiền: mọi khoản vào bảng giao dịch chung fin_txn (module Tài chính)
+    await insertMany(q, "fin_account", seed.finAccounts.map(remap));
+    const catByName = new Map((await q<{ id: string; name: string }>("SELECT id, name FROM app.fin_category")).map((c) => [c.name.toLowerCase(), c.id]));
+    const svBooking = new Map(seed.services.map((x) => [x.id, x.bookingId]));
+    await insertMany(q, "fin_txn", [
+      ...seed.payments.map((p) => remap({
+        id: p.id, date: p.date, kind: p.kind === "REFUND" ? "CUSTOMER_REFUND" : "CUSTOMER_IN", accountId: p.accountId, amount: Math.abs(p.amount), currency: p.currency,
+        originalAmount: p.originalAmount, fxRate: p.fxRate, method: p.method, payKind: p.kind === "REFUND" ? undefined : p.kind, bookingId: p.bookingId, invoiceId: p.invoiceId, note: p.note,
+      })),
+      ...seed.supplierPayments.map((p) => remap({
+        id: p.id, date: p.date, kind: p.byGuide ? "GUIDE_SPEND" : "SUPPLIER_PAY", accountId: p.accountId, amount: p.amount, currency: "VND", method: p.method,
+        bookingId: svBooking.get(p.opsServiceId), opsServiceId: p.opsServiceId, batchId: p.batchId, note: p.note, createdById: p.createdById,
+      })),
+      ...seed.finTxns.map((t) => ({ ...remap({ ...t, categoryId: undefined }), categoryId: t.categoryId?.startsWith("cat:") ? catByName.get(t.categoryId.slice(4).toLowerCase()) : uuid(t.categoryId) })),
+    ]);
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));

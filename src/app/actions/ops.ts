@@ -24,7 +24,7 @@ function guard(user: User, b?: Booking): string | null {
   if (!canOperateBooking(user, b)) return "Chỉ điều hành phụ trách được làm việc này";
   if (b.status === "CANCELLED") return "Booking đã huỷ";
   if (b.opsStatus === "NOT_SENT") return "Sales chưa gửi booking cho điều hành";
-  if (b.opsStatus === "COMPLETED") return "Booking đã Điều xong — bấm \"Mở lại\" để sửa";
+  if (b.opsStatus === "COMPLETED") return "Tour đã chốt — Kế toán / Quản lý mở lại nếu cần sửa";
   return null;
 }
 

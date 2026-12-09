@@ -2,9 +2,9 @@ import type { Query, Row } from "./sql";
 
 /** Bảng và tên cột: camelCase (domain) ↔ snake_case (DB) */
 export type Table =
-  | "app_user" | "request" | "follow_up" | "document_link" | "booking" | "payment" | "traveller" | "booking_flight"
-  | "ops_service" | "supplier_payment" | "ops_log" | "kpi_tier" | "audit_log" | "internal_note" | "customer" | "notification" | "message_template" | "message_log" | "supplier" | "product" | "product_price" | "quote" | "quote_day" | "quote_line" | "content_block" | "quote_block" | "supplier_request" | "resource" | "resource_assignment"
-  | "customer_invoice" | "fin_account" | "guide_ledger" | "booking_budget" | "booking_adjustment" | "sales_invoice" | "fin_period" | "fin_entry" | "fin_statement" | "fin_category"
+  | "app_user" | "request" | "follow_up" | "document_link" | "booking" | "traveller" | "booking_flight"
+  | "ops_service" | "ops_log" | "kpi_tier" | "audit_log" | "internal_note" | "customer" | "notification" | "message_template" | "message_log" | "supplier" | "product" | "product_price" | "quote" | "quote_day" | "quote_line" | "content_block" | "quote_block" | "supplier_request" | "resource" | "resource_assignment"
+  | "customer_invoice" | "fin_account" | "fin_category" | "fin_txn"
   | "supplier_product" | "supplier_contact" | "supplier_bank_account" | "supplier_contract"
   | "tour_product" | "tour_product_day" | "tour_product_line" | "tour_product_block" | "city"
   | "import_batch" | "integration_channel" | "chat_event" | "chat_conversation" | "chat_message";

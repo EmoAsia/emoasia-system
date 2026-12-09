@@ -8,6 +8,7 @@ import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
 import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
+import { FundSelect, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -149,7 +150,7 @@ export interface PaymentPreset {
 }
 
 export function AddPaymentDialog({
-  id, methods, usdRate, today, invoices, preset, trigger,
+  id, methods, usdRate, today, invoices, preset, trigger, funds,
 }: {
   id: string;
   methods: string[];
@@ -159,6 +160,8 @@ export function AddPaymentDialog({
   invoices?: { id: string; label: string }[];
   preset?: PaymentPreset;
   trigger?: React.ReactNode;
+  /** Quỹ nhận tiền (module Tài chính bật) */
+  funds?: FundOption[];
 }) {
   const [cur, setCur] = useState<"VND" | "USD">(preset?.currency ?? "USD");
   const [amt, setAmt] = useState(preset?.amount ? String(preset.amount) : "");
@@ -211,6 +214,7 @@ export function AddPaymentDialog({
                 ))}
               </NativeSelect>
             </Field>
+          <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" />
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset?.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
           {cur === "USD" && Number(amt) > 0 && (
             <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(fx) || usdRate))}đ</p>

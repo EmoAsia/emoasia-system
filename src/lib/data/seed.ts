@@ -22,6 +22,7 @@ import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
+import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
   SupplierPayment, Traveller, User,
@@ -83,6 +84,13 @@ export interface DB {
   kpiTiers: KpiTier[];
   /** Invoice thanh toán gửi khách */
   customerInvoices: CustomerInvoice[];
+  /**
+   * Giao dịch tiền (fin_txn). Khi đọc từ DB: mọi giao dịch, `payments` / `supplierPayments` suy ra từ đây.
+   * Trong seed: chỉ các giao dịch khác (chi công ty, chuyển quỹ, guide…) — seed-db ghi thêm payments / supplierPayments vào fin_txn.
+   */
+  finTxns: FinTxn[];
+  finAccounts: FinAccount[];
+  finCategories: FinCategory[];
   settings: Settings;
   /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
   seedNotifications?: SeedNotification[];
@@ -103,7 +111,7 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
-  features: { quotes: true, chatReply: true },
+  features: { quotes: true, chatReply: true, finance: true },
   companyName: "EMOASIA TRAVEL",
   companyAddress: "31 Khuc Hao, Danang, Vietnam",
   companyBranch: "63 Co Linh, Thach Ban, Hanoi, Vietnam",
@@ -124,6 +132,9 @@ export function createSeed(today = todayISO()): DB {
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
     customerInvoices: [],
+    finTxns: [],
+    finAccounts: [],
+    finCategories: [],
     kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS }, seedNotifications: [],
   };
   const me = ADMIN.id;

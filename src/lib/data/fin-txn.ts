@@ -1,0 +1,53 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import type { FinTxn } from "../domain/finance/types";
+import { insertRow } from "./rows";
+import type { Query } from "./sql";
+
+/**
+ * Cổng ghi tiền duy nhất của module Tài chính (docs/ACCOUNTING-BASIC.md mục 3): mọi khoản thu / chi
+ * (tiền khách, trả NCC, trả gộp, chi công ty, chuyển quỹ, tạm ứng guide) đều ghi vào `fin_txn` qua đây.
+ * Quyền kiểm tra ở server action gọi hàm này; ở đây chỉ kiểm tra tính hợp lệ của giao dịch.
+ */
+export type TxnInput = Omit<FinTxn, "id" | "voidedAt" | "voidedById" | "voidReason" | "createdAt" | "currency"> & { id?: string; currency?: FinTxn["currency"] };
+
+export function txnError(t: TxnInput): string | undefined {
+  if (!(t.amount > 0)) return "Số tiền phải lớn hơn 0";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t.date)) return "Ngày không hợp lệ";
+  switch (t.kind) {
+    case "CUSTOMER_IN":
+    case "CUSTOMER_REFUND":
+      return t.bookingId ? undefined : "Tiền khách phải gắn booking";
+    case "SUPPLIER_PAY":
+      return t.opsServiceId ? undefined : "Trả NCC phải gắn dịch vụ";
+    case "TRANSFER":
+      if (!t.accountId || !t.toAccountId) return "Chọn quỹ chuyển và quỹ nhận";
+      return t.accountId === t.toAccountId ? "Quỹ chuyển và quỹ nhận phải khác nhau" : undefined;
+    case "GUIDE_ADVANCE":
+    case "GUIDE_RETURN":
+    case "GUIDE_SPEND":
+      return t.resourceId ? undefined : "Chọn guide";
+    case "EXPENSE":
+    case "INCOME":
+      return t.categoryId ? undefined : "Chọn danh mục";
+  }
+}
+
+/** Ghi một giao dịch (trong transaction của action). Trả về id. */
+export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
+  const err = txnError(t);
+  if (err) throw new Error(err);
+  const id = t.id ?? randomUUID();
+  await insertRow(q, "fin_txn", { ...t, id, currency: t.currency ?? "VND", amount: Math.round(t.amount * 100) / 100 });
+  return id;
+}
+
+/** Huỷ giao dịch (không xoá cứng) — người gọi ghi audit_log */
+export async function voidTxns(q: Query, ids: string[], userId: string, reason?: string) {
+  if (!ids.length) return 0;
+  const r = await q(
+    "UPDATE app.fin_txn SET voided_at = now(), voided_by_id = $2, void_reason = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND voided_at IS NULL RETURNING id",
+    [ids, userId, reason ?? null],
+  );
+  return r.length;
+}

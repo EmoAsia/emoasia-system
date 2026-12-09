@@ -72,7 +72,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Tổng hoa hồng tháng" value={moneyShort(totalCom)} hint={`${views.length} tour kết thúc trong tháng`} />
           <StatCard label="Tổng thưởng KPI" value={moneyShort(totalBonus)} info="Doanh thu theo ngày chốt booking" />
-          <StatCard label="Booking hoa hồng tạm tính" value={notFinal.length} tone={notFinal.length ? "warn" : "good"} info="Tour chưa kết thúc hoặc chưa Điều xong" />
+          <StatCard label="Booking hoa hồng tạm tính" value={notFinal.length} tone={notFinal.length ? "warn" : "good"} info="Tour chưa kết thúc hoặc chưa chốt" />
           <StatCard label="Margin cao bất thường" value={flagged.length} tone={flagged.length ? "warn" : undefined} info="Có thể chi phí chưa nhập đủ" />
         </div>
 
@@ -114,7 +114,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
         <Card>
           <CardHeader>
-            <CardTitle>Chi tiết booking<InfoTip>Hoa hồng chốt khi tour đã kết thúc và điều hành xác nhận Điều xong</InfoTip></CardTitle>
+            <CardTitle>Chi tiết booking<InfoTip>Hoa hồng chốt khi tour đã kết thúc và được Chốt tour</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>

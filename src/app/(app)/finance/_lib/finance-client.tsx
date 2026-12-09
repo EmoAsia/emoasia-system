@@ -1,0 +1,235 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import { Ban, Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
+import { saveCategory, saveFund, saveTxn, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
+import { ActionDialog } from "@/components/action-dialog";
+import { Field, NativeSelect } from "@/components/form-field";
+import { FundSelect, type FundOption } from "@/components/fund-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { FIN_ACCOUNT_KIND_LABEL, PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
+import { FIN_ACCOUNT_KINDS, PL_GROUPS, type FinAccount, type FinCategory, type TxnKind } from "@/lib/domain/finance/types";
+import { money } from "@/lib/format";
+
+export interface TxnFormData {
+  funds: FundOption[];
+  categories: { id: string; name: string; direction: "IN" | "OUT" }[];
+  guides: { id: string; name: string }[];
+  bookings: { code: string; customer: string }[];
+  /** Dịch vụ còn nợ NCC (trả NCC / guide chi) */
+  payables: { id: string; bookingCode: string; label: string; due: number; unverified?: boolean }[];
+  usdRate: number;
+  today: string;
+}
+
+const KINDS: TxnKind[] = ["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_PAY", "CUSTOMER_IN", "CUSTOMER_REFUND", "GUIDE_ADVANCE", "GUIDE_SPEND", "GUIDE_RETURN"];
+
+/** "+ Thu / chi": một form cho mọi loại giao dịch — ô hiện theo loại */
+export function TxnDialog({ data }: { data: TxnFormData }) {
+  const [kind, setKind] = useState<TxnKind>("EXPENSE");
+  const [cur, setCur] = useState<"VND" | "USD">("VND");
+  const [code, setCode] = useState("");
+  const [svc, setSvc] = useState("");
+  const isGuide = kind.startsWith("GUIDE_");
+  const needService = kind === "SUPPLIER_PAY" || kind === "GUIDE_SPEND";
+  const payables = useMemo(() => {
+    const c = code.trim().toLowerCase();
+    return c ? data.payables.filter((p) => p.bookingCode.toLowerCase().includes(c)) : data.payables;
+  }, [code, data.payables]);
+  const picked = data.payables.find((p) => p.id === svc);
+  return (
+    <ActionDialog
+      trigger={<Button size="sm"><Plus /> Thu / chi</Button>}
+      title="Ghi thu / chi"
+      info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour. Chi trả lương: chọn danh mục Trả lương (không tính lãi lỗ hai lần — chi phí lương lấy từ bảng lương)."
+      action={saveTxn}
+      successMessage="Đã ghi"
+      formClassName="sm:grid-cols-2"
+      className="sm:max-w-2xl"
+    >
+      {(e) => (
+        <>
+          <Field label="Loại" htmlFor="kind" className="sm:col-span-2">
+            <NativeSelect id="kind" name="kind" value={kind} onChange={(ev) => { setKind(ev.target.value as TxnKind); setSvc(""); }}>
+              {KINDS.map((k) => <option key={k} value={k}>{TXN_KIND_LABEL[k]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={data.today} /></Field>
+          {kind !== "GUIDE_SPEND" && (
+            <FundSelect funds={data.funds} label={kind === "TRANSFER" ? "Từ quỹ" : kind === "GUIDE_RETURN" || kind === "CUSTOMER_IN" || kind === "INCOME" ? "Vào quỹ" : "Từ quỹ"} required={["EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
+          )}
+          {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
+          {kind === "TRANSFER" && (
+            <Field label="Sang quỹ" htmlFor="toAccountId" error={e.toAccountId}>
+              <NativeSelect id="toAccountId" name="toAccountId" defaultValue="">
+                <option value="" disabled>— Chọn quỹ —</option>
+                {data.funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {(kind === "EXPENSE" || kind === "INCOME") && (
+            <Field label="Danh mục" htmlFor="categoryId" error={e.categoryId}>
+              <NativeSelect id="categoryId" name="categoryId" defaultValue="">
+                <option value="" disabled>— Chọn —</option>
+                {data.categories.filter((c) => c.direction === (kind === "EXPENSE" ? "OUT" : "IN")).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {isGuide && (
+            <Field label="Guide" htmlFor="resourceId" error={e.resourceId}>
+              <NativeSelect id="resourceId" name="resourceId" defaultValue="">
+                <option value="" disabled>— Chọn guide —</option>
+                {data.guides.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {(kind.startsWith("CUSTOMER") || isGuide || needService) && (
+            <Field label={needService ? "Lọc theo code booking" : "Code booking"} htmlFor="bookingCode" error={e.bookingCode}>
+              <Input id="bookingCode" name={needService ? undefined : "bookingCode"} list="fin-bookings" value={code} onChange={(ev) => setCode(ev.target.value)} autoComplete="off" />
+              <datalist id="fin-bookings">{data.bookings.map((b) => <option key={b.code} value={b.code}>{b.customer}</option>)}</datalist>
+            </Field>
+          )}
+          {needService && (
+            <Field label="Dịch vụ" htmlFor="serviceId" error={e.serviceId} className="sm:col-span-2">
+              <NativeSelect id="serviceId" name="serviceId" value={svc} onChange={(ev) => setSvc(ev.target.value)}>
+                <option value="">{kind === "GUIDE_SPEND" ? "— Không gắn dịch vụ —" : "— Chọn dịch vụ còn nợ —"}</option>
+                {payables.slice(0, 300).map((p) => <option key={p.id} value={p.id}>{p.bookingCode} · {p.label} · còn {money(p.due)}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          {kind === "CUSTOMER_IN" && (
+            <Field label="Đợt" htmlFor="payKind">
+              <NativeSelect id="payKind" name="payKind" defaultValue="BALANCE">
+                <option value="DEPOSIT">Cọc</option>
+                <option value="BALANCE">Phần còn lại</option>
+              </NativeSelect>
+            </Field>
+          )}
+          {kind.startsWith("CUSTOMER") && (
+            <Field label="Tiền tệ" htmlFor="currency">
+              <NativeSelect id="currency" name="currency" value={cur} onChange={(ev) => setCur(ev.target.value as "VND" | "USD")}>
+                <option>VND</option>
+                <option>USD</option>
+              </NativeSelect>
+            </Field>
+          )}
+          <Field label={`Số tiền (${kind.startsWith("CUSTOMER") ? cur : "VND"})`} htmlFor="amount" error={e.amount}>
+            <Input id="amount" name="amount" inputMode="decimal" defaultValue={picked ? String(Math.round(picked.due)) : ""} key={picked?.id ?? "x"} />
+          </Field>
+          {kind.startsWith("CUSTOMER") && cur === "USD" && <Field label="Tỉ giá" htmlFor="fxRate"><Input id="fxRate" name="fxRate" inputMode="numeric" defaultValue={String(data.usdRate)} /></Field>}
+          <Field label="Phương thức" htmlFor="method"><Input id="method" name="method" placeholder="CK / tiền mặt…" /></Field>
+          {(kind === "EXPENSE" || kind === "INCOME") && <Field label="Đối tượng" htmlFor="counterparty"><Input id="counterparty" name="counterparty" placeholder="Người nhận / người nộp" /></Field>}
+          <Field label="Mã giao dịch NH" htmlFor="ref"><Input id="ref" name="ref" /></Field>
+          <Field label="Nội dung" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" /></Field>
+          {kind === "SUPPLIER_PAY" && picked?.unverified && (
+            <label className="flex items-start gap-2 text-sm text-amber-800 sm:col-span-2">
+              <input type="checkbox" name="confirmUnverified" className="mt-1" /> TK ngân hàng của NCC chưa xác minh — tôi đã kiểm tra số TK, vẫn ghi
+            </label>
+          )}
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+/** Huỷ giao dịch / cả lô (hỏi lý do) */
+export function VoidTxnButton({ id, batchId, label }: { id?: string; batchId?: string; label: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-7 text-muted-foreground"
+      aria-label={`Huỷ ${label}`}
+      title="Huỷ giao dịch"
+      disabled={pending}
+      onClick={() => {
+        const reason = prompt(batchId ? "Huỷ cả lô trả gộp — lý do:" : "Huỷ giao dịch — lý do:");
+        if (!reason?.trim()) return;
+        start(async () => {
+          const r = await voidTxn({ id, batchId }, reason);
+          if (r.error) toast.error(r.error);
+          else toast.success(`Đã huỷ ${r.count} giao dịch`);
+        });
+      }}
+    >
+      <Ban className="size-3.5" />
+    </Button>
+  );
+}
+
+/** Thêm / sửa quỹ + số dư đầu kỳ */
+export function FundDialog({ fund }: { fund?: FinAccount }) {
+  return (
+    <ActionDialog
+      trigger={fund ? <Button variant="ghost" size="icon" className="size-7" aria-label={`Sửa ${fund.name}`}><Pencil className="size-3.5" /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm quỹ</Button>}
+      title={fund ? "Sửa quỹ" : "Thêm quỹ"}
+      info="Số dư đầu kỳ = số tiền thực có trong quỹ vào ngày bắt đầu dùng app; giao dịch trước ngày đó không tính vào số dư."
+      action={saveFund.bind(null, fund?.id ?? null)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên quỹ" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={fund?.name} placeholder="TK công ty VND, Tiền mặt văn phòng…" /></Field>
+          <Field label="Loại" htmlFor="kind">
+            <NativeSelect id="kind" name="kind" defaultValue={fund?.kind ?? "BANK"}>
+              {FIN_ACCOUNT_KINDS.map((k) => <option key={k} value={k}>{FIN_ACCOUNT_KIND_LABEL[k]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Tiền tệ" htmlFor="currency" error={e.currency}>
+            <NativeSelect id="currency" name="currency" defaultValue={fund?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect>
+          </Field>
+          <Field label="Người giữ" htmlFor="holder"><Input id="holder" name="holder" defaultValue={fund?.holder} /></Field>
+          <Field label="Số dư đầu kỳ" htmlFor="openingBalance" error={e.openingBalance}><Input id="openingBalance" name="openingBalance" inputMode="decimal" defaultValue={fund ? String(fund.openingBalance) : "0"} /></Field>
+          <Field label="Ngày bắt đầu" htmlFor="openingDate" error={e.openingDate}><Input id="openingDate" name="openingDate" type="date" defaultValue={fund?.openingDate} /></Field>
+          <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={fund?.note} /></Field>
+          {fund && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={fund.active} /> Đang dùng</label>}
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+/** Thêm / sửa danh mục thu chi */
+export function CategoryDialog({ cat }: { cat?: FinCategory }) {
+  return (
+    <ActionDialog
+      trigger={cat ? <Button variant="ghost" size="icon" className="size-7" aria-label={`Sửa ${cat.name}`}><Pencil className="size-3.5" /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm danh mục</Button>}
+      title={cat ? "Sửa danh mục" : "Thêm danh mục"}
+      info="Nhóm quyết định dòng trong Báo cáo tháng. Không tính lãi lỗ: trả lương (lương lấy từ bảng lương), nộp thuế, vay / góp vốn."
+      action={saveCategory.bind(null, cat?.id ?? null)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={cat?.name} /></Field>
+          <Field label="Thu / chi" htmlFor="direction" error={e.direction}>
+            <NativeSelect id="direction" name="direction" defaultValue={cat?.direction ?? "OUT"}><option value="OUT">Chi</option><option value="IN">Thu</option></NativeSelect>
+          </Field>
+          <Field label="Nhóm" htmlFor="plGroup" error={e.plGroup}>
+            <NativeSelect id="plGroup" name="plGroup" defaultValue={cat?.plGroup ?? "ADMIN"}>
+              {PL_GROUPS.map((g) => <option key={g} value={g}>{PL_GROUP_LABEL[g]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Mã TK kế toán" htmlFor="ledgerCode" info="Để trống được — dùng khi có module Kế toán"><Input id="ledgerCode" name="ledgerCode" defaultValue={cat?.ledgerCode} /></Field>
+          {cat && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="active" defaultChecked={cat.active} /> Đang dùng</label>}
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+/** Số HĐ VAT đầu ra của booking */
+export function VatInvoiceDialog({ bookingId, value }: { bookingId: string; value?: string }) {
+  return (
+    <ActionDialog
+      trigger={<button type="button" className="text-xs underline-offset-2 hover:underline">{value ? `HĐ ${value}` : <span className="text-muted-foreground">+ số HĐ</span>}</button>}
+      title="Số hoá đơn VAT đầu ra"
+      action={setVatInvoiceNo.bind(null, bookingId)}
+    >
+      {() => <Field label="Số HĐ" htmlFor="vatInvoiceNo"><Input id="vatInvoiceNo" name="vatInvoiceNo" defaultValue={value} /></Field>}
+    </ActionDialog>
+  );
+}

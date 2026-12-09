@@ -20,6 +20,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureFinance" className="mt-1" defaultChecked={s.features?.finance === true} />
+            <span>
+              <b>Tài chính: thu chi, quỹ, báo cáo</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: Quản lý › Tài chính có Thu chi, Công nợ, Lãi tour, Báo cáo tháng, Chờ chốt, Quỹ & danh mục; chọn quỹ khi ghi tiền. Tắt: chỉ còn Tổng quan — ghi tiền khách, trả NCC, chốt tour vẫn dùng được, dữ liệu giữ nguyên.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureChatReply" className="mt-1" defaultChecked={s.features?.chatReply === true} />
             <span>
               <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)

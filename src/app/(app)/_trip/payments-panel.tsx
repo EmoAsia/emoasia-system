@@ -5,6 +5,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DB } from "@/lib/data/repo";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, fmtInv, priceGap, toVnd } from "@/lib/domain/invoice";
@@ -30,7 +31,6 @@ export function PaymentsPanel({
   finance: BookingFinance;
   today: string;
   canPay: boolean;
-  /** Quyết toán đã nộp / duyệt: không ghi thêm tiền */
 }) {
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today);
   const active = views.filter((x) => x.inv.status !== "VOID");
@@ -42,7 +42,7 @@ export function PaymentsPanel({
   const unassigned = active.length > 1 ? payments.filter((p) => !p.invoiceId || !active.some((x) => x.inv.id === p.invoiceId)) : [];
   const canAdd = canPay;
   const payDialog = (extra: Partial<Parameters<typeof AddPaymentDialog>[0]> = {}) => (
-    <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} invoices={invOptions} {...extra} />
+    <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} invoices={invOptions} funds={fundOptionsOf(d)} {...extra} />
   );
 
   return (

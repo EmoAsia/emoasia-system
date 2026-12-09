@@ -436,7 +436,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
   if (nameMatched) assumptions.push(`${nameMatched} request được ghép với booking theo khách (SĐT / email / tên) + cùng sales vì code đã đổi sau khi chốt.`);
   if (staleLost) assumptions.push(`${staleLost} request cũ không có follow-up/booking được đánh dấu "Không chốt" (đã qua ngày đi hoặc > ${STALE_DAYS} ngày không hoạt động) để Pipeline không bị dồn.`);
   if (orphan) assumptions.push(`${orphan} booking không tìm thấy request cùng code (hoặc request ngoài phạm vi ngày) — vẫn nhập, hiện như chuyến đi chỉ có booking.`);
-  assumptions.push("Booking đã kết thúc: điều hành = Điều xong, coi như đã thu đủ tiền, hoa hồng chốt đúng số trên sheet.");
+  assumptions.push("Booking đã kết thúc: điều hành = Đã chốt, coi như đã thu đủ tiền, hoa hồng chốt đúng số trên sheet.");
   assumptions.push('Chi phí mỗi booking = 1 dòng "Chi phí chuẩn (import)" trong Phiếu điều tour; tour sắp đi cần điều hành nhập chi tiết dịch vụ.');
 
   /* ---------- Tài khoản ---------- */

@@ -20,7 +20,7 @@ export type Permission =
   | "dashboard.sales_team"
   | "catalog.manage"
   | "settings.manage"
-  /** Quỹ, duyệt quyết toán, khoá sổ, hoá đơn, xuất MISA (F1–F3) */
+  /** Ghi thu chi, mọi quỹ, chốt / mở lại tour (module Tài chính) */
   | "finance.manage";
 
 const MATRIX: Record<Role, Permission[]> = {
@@ -47,7 +47,7 @@ const MATRIX: Record<Role, Permission[]> = {
   /** Ops: xem mọi booking, chỉ điều hành (sửa) booking mình phụ trách (booking.opsOwnerId); không xem request */
   OPERATOR: ["booking.view_all", "booking.view", "ops.view", "ops.edit"],
   MARKETING: ["request.view_all", "request.create", "request.assign"],
-  /** Kế toán: xem toàn bộ booking & tài chính, ghi thu/chi, duyệt quyết toán; không sửa phần bán / điều hành */
+  /** Kế toán: xem toàn bộ booking & tài chính, ghi thu chi, chốt / mở lại tour; không sửa phần bán / điều hành */
   ACCOUNTANT: ["booking.view_all", "booking.view", "finance.view_all", "ops.view", "commission.view_all", "dashboard.company", "finance.manage"],
   /** User: role mặc định khi tạo người dùng — chỉ Hôm nay, thông báo, nhân sự của mình; không xem request / booking / tài chính / danh mục */
   USER: [],
@@ -163,8 +163,28 @@ export function canRecordPayment(user: User, b: Booking): boolean {
   return can(user, "booking.edit_any") || can(user, "finance.manage") || (user.role === "SALES" && b.salesId === user.id);
 }
 
-/** Quản lý tài chính (Kế toán / Quản lý / Quản trị) */
+/** Quản lý tài chính (Kế toán / Quản lý / Quản trị): ghi thu chi, thấy và ghi mọi quỹ (quyết định 8.1) */
 export function canManageFinance(user: User): boolean {
+  return can(user, "finance.manage");
+}
+
+/** Quỹ & danh mục thu chi, số dư đầu kỳ: Quản lý / Quản trị */
+export function canManageFunds(user: User): boolean {
+  return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
+}
+
+/** Huỷ giao dịch tiền: người ghi (có quyền tài chính) huỷ khoản của mình; Quản lý / Quản trị huỷ mọi khoản (có nhật ký) */
+export function canVoidTxn(user: User, t: { createdById?: string }): boolean {
+  return canManageFunds(user) || (canManageFinance(user) && t.createdById === user.id);
+}
+
+/** Chốt tour (thay "Điều xong" cũ): Kế toán, Ops Manager, Quản lý / Quản trị */
+export function canCloseTour(user: User): boolean {
+  return user.active && (can(user, "finance.manage") || can(user, "ops.edit_all"));
+}
+
+/** Mở lại tour đã chốt (bắt ghi lý do): Kế toán, Quản lý / Quản trị */
+export function canReopenTour(user: User): boolean {
   return can(user, "finance.manage");
 }
 

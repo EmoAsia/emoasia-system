@@ -41,7 +41,7 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
 export const OPS_STATUS_LABEL: Record<OpsStatus, string> = {
   NOT_SENT: "Chưa nhận",
   IN_PROGRESS: "Đang điều",
-  COMPLETED: "Điều xong",
+  COMPLETED: "Đã chốt",
 };
 
 export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {
@@ -83,3 +83,32 @@ export const VAT_LABEL: Record<import("./types").VatOption, string> = { VAT: "C�
 
 // ---------------- Kế toán (F1–F3) ----------------
 
+
+// ---------------- Tài chính (module finance) ----------------
+export const TXN_KIND_LABEL: Record<import("./finance/types").TxnKind, string> = {
+  CUSTOMER_IN: "Tiền khách",
+  CUSTOMER_REFUND: "Hoàn tiền khách",
+  SUPPLIER_PAY: "Trả NCC",
+  EXPENSE: "Chi công ty",
+  INCOME: "Thu khác",
+  TRANSFER: "Chuyển quỹ",
+  GUIDE_ADVANCE: "Tạm ứng guide",
+  GUIDE_SPEND: "Guide chi",
+  GUIDE_RETURN: "Guide hoàn ứng",
+};
+
+export const FIN_ACCOUNT_KIND_LABEL: Record<import("./finance/types").FinAccountKind, string> = {
+  CASH: "Tiền mặt",
+  BANK: "Ngân hàng",
+  GATEWAY: "Cổng thanh toán",
+  POS: "POS",
+  PERSONAL: "TK cá nhân",
+};
+
+export const PL_GROUP_LABEL: Record<import("./finance/types").PlGroup, string> = {
+  SELLING: "Chi phí bán hàng",
+  ADMIN: "Chi phí quản lý",
+  FINANCE: "Tài chính",
+  OTHER: "Khác",
+  NON_PL: "Không tính lãi lỗ",
+};

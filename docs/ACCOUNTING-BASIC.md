@@ -1,6 +1,6 @@
 # Kế toán cơ bản — kế hoạch làm lại (bản nháp)
 
-> Trạng thái: **đề xuất, chưa làm code**. Thay cho module Kế toán hiện tại (docs/SETTLEMENT.md, INVOICE.md phần VAT / MISA) — quá phức tạp, người dùng không dùng.
+> Trạng thái (12/2026): **đã làm code GĐ1–6** (xem "Đã làm" cuối mục 7); còn chờ: chạy `db/0134_fin_txn.sql` lên Supabase, xoá bảng DB cũ (cần người dùng xác nhận). Trước đây: Thay cho module Kế toán hiện tại (docs/SETTLEMENT.md, INVOICE.md phần VAT / MISA) — quá phức tạp, người dùng không dùng.
 > Prototype (dữ liệu giả, 6 màn bấm thử): canvas "Prototype — Kế toán cơ bản" trên Claude (link trong phiên thảo luận).
 
 ## 1. Mục tiêu
@@ -114,6 +114,15 @@ Cách làm: **đọc trước, ghi sau** — giai đoạn đầu chỉ gom dữ 
 | 6 | **Chốt tour**: trạng thái Chưa chốt / Đã chốt thay "Điều xong"; nút ở điều hành + danh sách Chờ chốt ở Tài chính (Kế toán / Ops Manager / Quản lý); checklist nhắc; chụp số liệu + khoá giá / chi phí; Kế toán / Quản lý mở lại (ghi lý do). Xoá 4 bảng tiền cũ (module Kế toán cũ đã gỡ ở mục 7b) | xoá bảng cũ (sau khi người dùng xác nhận) | menu chỉ còn Quản lý › Tài chính |
 
 Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_payment` ~6, `fin_entry` ~5, `guide_ledger` ~4, `fin_account` ~4. Mỗi GĐ có test trong `tests/` + quét Playwright 1440 / 390px.
+
+### Đã làm (12/2026)
+
+- **Bảng chung `fin_txn`** (`db/0134_fin_txn.sql`): 9 loại giao dịch (tiền khách / hoàn tiền / trả NCC / chi / thu công ty / chuyển quỹ / tạm ứng – chi – hoàn ứng guide), huỷ = `voided_at` + lý do (không xoá). Migration chép dữ liệu `payment` + `supplier_payment` sang (chạy lại được). App chỉ đọc / ghi `fin_txn`; `d.payments` / `d.supplierPayments` là dữ liệu suy ra (`toPayments` / `toSupplierPayments` trong `src/lib/domain/finance/txn.ts`). Ghi qua `recordTxn` / `voidTxns` (`src/lib/data/fin-txn.ts`).
+- **Quỹ**: `fin_account` thêm người giữ, số dư đầu kỳ + ngày; số dư = đầu kỳ + giao dịch từ ngày đó (`fundBalances`). Chọn quỹ khi ghi tiền khách, trả NCC (lẻ / gộp) — chỉ khi bật cờ `finance`.
+- **Màn** (tab dạng link, không dùng `UrlTabs`): `/finance` Tổng quan · `/finance/txns` Thu chi (+ xuất Excel `/api/finance/txns`) · `/finance/debts` Công nợ · `/finance/tours` Lãi tour · `/finance/monthly` Báo cáo tháng (lương lấy từ bảng lương HR) · `/finance/close` Chờ chốt · `/finance/funds` Quỹ & danh mục. Quyền: `financeTabs` trong `src/app/(app)/finance/_lib/context.ts`.
+- **Trả NCC gộp**: ô "Tổng tiền đã chuyển" → chia vào các khoản, hạn sớm trước (`allocateTotal`); lô gộp hiện 1 dòng ở Thu chi, mở ra xem từng khoản.
+- **Chốt tour** = `opsStatus COMPLETED` (nhãn "Đã chốt") + `booking.close_snapshot`; Kế toán / Ops Manager / Quản lý chốt (`canCloseTour`), Kế toán / Quản lý mở lại có lý do (`canReopenTour`). Cảnh báo trước khi chốt: `closeCheck` (khách còn nợ, còn nợ NCC, guide còn giữ tiền, dịch vụ chưa xác nhận, thiếu số HĐ VAT). VAT chỉ ghi số HĐ (`booking.vat_invoice_no`).
+- Hàm thuần + test: `src/lib/domain/finance/{txn,reports,types}.ts`, `tests/finance-txn.test.ts`.
 
 ## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tài chính mới)
 

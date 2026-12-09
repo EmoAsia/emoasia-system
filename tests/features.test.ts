@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { chatReplyEnabled, mcpEnabled, quotesEnabled } from "@/lib/features";
+import { chatReplyEnabled, mcpEnabled, quotesEnabled, financeEnabled } from "@/lib/features";
 
 describe("feature flag", () => {
   it("mặc định tắt khi chưa đặt", () => {
-    for (const f of [quotesEnabled, chatReplyEnabled, mcpEnabled]) {
+    for (const f of [quotesEnabled, financeEnabled, chatReplyEnabled, mcpEnabled]) {
       expect(f(undefined)).toBe(false);
       expect(f({ features: {} })).toBe(false);
     }

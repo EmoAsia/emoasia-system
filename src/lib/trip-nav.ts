@@ -95,7 +95,6 @@ export interface BookingNavInput {
   travellersCount?: number;
   /** Số dòng dịch vụ (không tính huỷ) */
   servicesCount?: number;
-  /** Được xem trang Quyết toán (bật Kế toán + quyền) */
   /** Số hội thoại Pancake gắn với request gốc */
   chatCount?: number;
   /** Hiện mục Chat kể cả khi chưa có hội thoại */

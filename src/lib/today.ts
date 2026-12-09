@@ -7,7 +7,8 @@ import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./doma
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
-import { can, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "./rbac";
+import { isAwaitingClose } from "./domain/finance/reports";
+import { can, canCloseTour, canSeeBooking, canSeeRequest, isManagerRole, managesSales } from "./rbac";
 
 /**
  * Trang "Hôm nay": danh sách việc cần làm theo vai trò, sắp theo độ gấp.
@@ -44,7 +45,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   guest_info: "Thông tin đoàn",
   flight: "Đón / tiễn bay",
   ops_pending: "Dịch vụ chưa xác nhận",
-  ops_close: "Chốt phiếu điều tour",
+  ops_close: "Chốt tour",
   ops_unassigned: "Chưa phân công điều hành",
   supplier_hold: "Giữ chỗ / hạn cọc NCC",
   cutoff: "Cut-off",
@@ -169,7 +170,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
-  // 5. Điều hành: dịch vụ chưa xác nhận cho tour ≤ 14 ngày; tour đã xong mà chưa "Điều xong"
+  // 5. Điều hành: dịch vụ chưa xác nhận cho tour ≤ 14 ngày; tour đã xong mà chưa chốt
   //    Booking đã phân công → chỉ người phụ trách thấy (quản lý thấy tất cả)
   if (isOps && can(user, "ops.edit")) {
     for (const b of live) {
@@ -253,9 +254,20 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       if (b.opsStatus === "IN_PROGRESS" && diffDays(b.endDate, today) > 0) {
         tasks.push({
           key: `close-${b.id}`, kind: "ops_close", urgency: 1, due: b.endDate, href: `/bookings/${b.id}/ops`,
-          title: label(b.customerName, b.code), detail: "Tour đã kết thúc — nhập đủ chi phí và bấm Điều xong",
+          title: label(b.customerName, b.code), detail: canCloseTour(user) ? "Tour đã kết thúc — nhập đủ chi phí, trả NCC rồi Chốt tour" : "Tour đã kết thúc — nhập đủ chi phí, trả NCC (Kế toán / Ops Manager chốt tour)",
         });
       }
+    }
+  }
+
+  // 5b. Kế toán (chốt tour, không điều hành): một việc gom các tour chờ chốt
+  if (canCloseTour(user) && !can(user, "ops.edit")) {
+    const waiting = bookings.filter((b) => canSeeBooking(user, b) && isAwaitingClose(b, today));
+    if (waiting.length) {
+      tasks.push({
+        key: "close-queue", kind: "ops_close", urgency: waiting.some((b) => diffDays(b.endDate, today) > 14) ? 1 : 2, href: "/finance/close",
+        title: "Tour chờ chốt", detail: `${waiting.length} tour đã kết thúc chưa chốt`,
+      });
     }
   }
 

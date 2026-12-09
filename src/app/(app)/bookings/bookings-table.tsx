@@ -89,13 +89,13 @@ function inTab(r: BookingRow, tab: TabId, today: string): boolean {
   }
 }
 
-/** Hạn cut-off: đỏ khi đã qua mà chưa điều xong, cam khi còn ≤ 7 ngày */
+/** Hạn cut-off: đỏ khi đã qua mà chưa chốt, cam khi còn ≤ 7 ngày */
 export function CutOff({ date, done, today }: { date: string; done: boolean; today: string }) {
   if (!date) return null;
   const left = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
   const tone = done ? "text-muted-foreground" : left < 0 ? "font-medium text-rose-600" : left <= 7 ? "font-medium text-amber-700" : "";
   return (
-    <span className={cn("whitespace-nowrap tabular-nums", tone)} title={done ? "Đã điều xong" : left < 0 ? `Quá cut-off ${-left} ngày` : `Còn ${left} ngày`}>
+    <span className={cn("whitespace-nowrap tabular-nums", tone)} title={done ? "Đã chốt" : left < 0 ? `Quá cut-off ${-left} ngày` : `Còn ${left} ngày`}>
       {fmtDate(date)}
     </span>
   );

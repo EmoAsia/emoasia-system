@@ -1,53 +1,39 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
-import { notFound } from "next/navigation";
-import { bookingUrl } from "@/lib/trip-nav";
+import { FinanceNav } from "./_lib/finance-nav";
+import { ArTable, arRowsOf } from "./_lib/ar-table";
+import { financePage } from "./_lib/context";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
-import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
-import { allBookingViews, db } from "@/lib/data/repo";
+import { allBookingViews } from "@/lib/data/repo";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
-import { AGING_BUCKETS, AGING_LABEL, cashflowWeeks, receivables, type AgingBucket, type Receivable } from "@/lib/domain/cashflow";
-import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { money, moneyShort } from "@/lib/format";
-import { can } from "@/lib/rbac";
-import { requireUser } from "@/lib/session";
+import { cashflowWeeks, receivables, type Receivable } from "@/lib/domain/cashflow";
+import { diffDays, fmtDate } from "@/lib/domain/dates";
+import { moneyShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Tài chính" };
 export const dynamic = "force-dynamic";
 
-const BUCKET_TONE: Record<AgingBucket, "gray" | "amber" | "red"> = { CURRENT: "gray", D1_30: "amber", D31_60: "red", D60P: "red" };
 
 const TABS = ["ar", "cash"] as const;
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const user = await requireUser();
-  if (!can(user, "finance.view_all")) notFound();
+  const { d, today, tabs, closeCount } = await financePage("overview");
   const tab = pickTab((await searchParams).tab, TABS);
-  const today = todayISO();
-  const d = await db();
   const views = await allBookingViews(today);
   const users = new Map(d.users.map((u) => [u.id, u]));
   const byId = new Map(d.bookings.map((b) => [b.id, b]));
-  const href = (bookingId: string) => bookingUrl({ id: bookingId });
 
   // Phải thu
   const ar: Receivable[] = views.flatMap((v) => receivables(v.booking, v.finance.price, v.finance.paid, d.paymentDues, today));
-  const arTotal = ar.reduce((t, x) => t + x.amount, 0);
-  const byBucket = new Map<AgingBucket, number>(AGING_BUCKETS.map((k) => [k, 0]));
-  for (const x of ar) byBucket.set(x.bucket, byBucket.get(x.bucket)! + x.amount);
-  const arByBooking = new Map<string, Receivable[]>();
-  for (const x of ar) arByBooking.set(x.bookingId, [...(arByBooking.get(x.bookingId) ?? []), x]);
-  const arRows = [...arByBooking]
-    .map(([id, xs]) => ({ id, xs, total: xs.reduce((t, x) => t + x.amount, 0), worst: Math.max(...xs.map((x) => x.daysOverdue)) }))
-    .sort((a, b) => b.worst - a.worst || b.total - a.total);
+  const { rows: arRows, byBucket, total: arTotal } = arRowsOf(ar);
   const holding = views.reduce((t, v) => t + (v.booking.status !== "CANCELLED" ? Math.max(0, v.finance.holding) : 0), 0);
 
   // Phải trả NCC
@@ -68,7 +54,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="Tài chính"
-        info="Phải trả NCC chi tiết từng khoản (và ghi đã trả) ở Trả nhà cung cấp; công nợ NCC theo kỳ kế toán ở Kế toán › Công nợ NCC."
+        info="Phải trả NCC chi tiết từng khoản (và ghi đã trả) ở Trả nhà cung cấp."
         actions={
           <>
             <Button asChild variant="outline" size="sm"><Link href="/operations/payables">Trả nhà cung cấp</Link></Button>
@@ -76,6 +62,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         }
       />
       <PageBody>
+        <FinanceNav tabs={tabs} active="overview" closeCount={closeCount} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Khách còn phải trả" value={moneyShort(arTotal)} hint={`${arRows.length} booking`} />
           <StatCard label="Quá hạn thu" value={moneyShort(arTotal - byBucket.get("CURRENT")!)} tone={arTotal - byBucket.get("CURRENT")! > 0 ? "bad" : "good"} hint={`${arRows.filter((r) => r.worst > 0).length} booking quá hạn`} />
@@ -90,62 +77,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </TabsList>
 
           <TabsContent value="ar" className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-4">
-              {AGING_BUCKETS.map((k) => (
-                <div key={k} className="rounded-lg border p-3">
-                  <div className="text-xs text-muted-foreground">{AGING_LABEL[k]}</div>
-                  <div className={cn("text-lg font-semibold tabular-nums", k !== "CURRENT" && byBucket.get(k)! > 0 && "text-rose-600")}>{money(byBucket.get(k))}</div>
-                  <div className="mt-1 h-1.5 rounded bg-muted"><div className={cn("h-full rounded", k === "CURRENT" ? "bg-muted-foreground/40" : "bg-rose-500")} style={{ width: `${arTotal ? (byBucket.get(k)! / arTotal) * 100 : 0}%` }} /></div>
-                </div>
-              ))}
-            </div>
-            <Card className="py-0">
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Booking</TableHead>
-                      <TableHead>Sales</TableHead>
-                      <TableHead>Các đợt còn thu</TableHead>
-                      <TableHead className="text-right">Còn phải thu</TableHead>
-                      <TableHead className="pr-4 text-right">Tuổi nợ</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {arRows.map((r) => {
-                      const b = byId.get(r.id)!;
-                      const worst = r.xs.find((x) => x.daysOverdue === r.worst)!;
-                      return (
-                        <TableRow key={r.id}>
-                          <TableCell className="pl-4">
-                            <Link href={href(r.id)} className="font-medium hover:underline">{b.customerName}</Link>
-                            <div className="font-mono text-xs text-muted-foreground">{b.code} · đi {fmtDate(b.startDate)}</div>
-                          </TableCell>
-                          <TableCell>{users.get(b.salesId)?.name}</TableCell>
-                          <TableCell className="text-xs">
-                            {r.xs.map((x) => (
-                              <div key={x.label + x.dueDate}>{x.label}: {money(x.amount)} · hạn {fmtDate(x.dueDate)}</div>
-                            ))}
-                          </TableCell>
-                          <TableCell className="text-right font-medium tabular-nums">{money(r.total)}</TableCell>
-                          <TableCell className="pr-4 text-right">
-                            <ToneBadge t={BUCKET_TONE[worst.bucket]}>{r.worst > 0 ? `${r.worst} ngày` : "Chưa đến hạn"}</ToneBadge>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                    {arRows.length === 0 && <TableRow><TableCell colSpan={5} className="py-8 text-center text-muted-foreground">Không có công nợ</TableCell></TableRow>}
-                  </TableBody>
-                  <TableFooter>
-                    <TableRow>
-                      <TableCell colSpan={3} className="pl-4">Tổng</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(arTotal)}</TableCell>
-                      <TableCell />
-                    </TableRow>
-                  </TableFooter>
-                </Table>
-              </CardContent>
-            </Card>
+            <ArTable rows={arRows} byBucket={byBucket} total={arTotal} users={users} bookings={byId} />
           </TabsContent>
 
 

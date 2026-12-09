@@ -158,16 +158,11 @@ export interface Booking {
   guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
-  // --- Quyết toán (F1) ---
-  settlementStatus?: SettlementStatus;
-  settlementSubmittedAt?: string;
-  settlementSubmittedById?: ID;
-  settledAt?: string;
-  settledById?: ID;
-  settlementSnapshot?: SettlementSnapshot;
-  /** Đã quyết toán trên sổ cũ (trước khi dùng app) */
-  settlementLegacy?: boolean;
-  settlementNote?: string;
+  // --- Chốt tour (module Tài chính) ---
+  /** Số liệu chụp lúc Chốt tour (opsStatus = COMPLETED) */
+  closeSnapshot?: CloseSnapshot;
+  /** Số hoá đơn VAT đầu ra (chỉ ghi số, không tính thuế) */
+  vatInvoiceNo?: string;
   // --- Hoá đơn đầu ra (F3) ---
   /** Khách lấy hoá đơn VAT? undefined = chưa rõ */
   vatRequired?: boolean;
@@ -177,18 +172,15 @@ export interface Booking {
   invoiceEmail?: string;
 }
 
-export const SETTLEMENT_STATUSES = ["OPEN", "SUBMITTED", "APPROVED"] as const;
-export type SettlementStatus = (typeof SETTLEMENT_STATUSES)[number];
-
-/** Số liệu chốt lúc duyệt quyết toán */
-export interface SettlementSnapshot {
-  approvedAt: string;
+/** Số liệu chụp lúc Chốt tour */
+export interface CloseSnapshot {
+  closedAt: string;
   revenue: number;
   cost: number;
-  fees: number;
   profit: number;
-  budgetCost?: number;
-  budgetProfit?: number;
+  /** Tiền khách đã trả / đã trả NCC lúc chốt (để so) */
+  paid: number;
+  supplierPaid: number;
 }
 
 export const PAYMENT_KINDS = ["DEPOSIT", "BALANCE", "REFUND"] as const;
@@ -206,14 +198,8 @@ export interface Payment {
   method?: string;
   kind: PaymentKind;
   note?: string;
-  /** Quỹ nhận tiền (F1) */
+  /** Quỹ nhận tiền (module Tài chính) */
   accountId?: ID;
-  /** Phí cổng thanh toán / ngân hàng / POS (VND) — trừ vào lãi tour */
-  fee?: number;
-  /** Guide thu hộ (tiền nằm ở guide tới khi nộp lại) */
-  collectedByResourceId?: ID;
-  /** Nhân viên văn phòng thu */
-  collectedByUserId?: ID;
   /** Invoice mà khoản này trả cho (booking có nhiều invoice) */
   invoiceId?: ID;
   createdAt?: string;
@@ -299,8 +285,10 @@ export interface SupplierPayment {
   method?: string;
   batchId?: ID;
   createdById?: ID;
-  /** Trả từ quỹ nào (F2) */
+  /** Trả từ quỹ nào */
   accountId?: ID;
+  /** Guide chi từ tạm ứng (không qua quỹ) */
+  byGuide?: boolean;
 }
 
 export interface OpsLog {
@@ -373,7 +361,7 @@ export interface Settings {
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
-  features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean };
+  features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */
   mcpAccess?: Partial<Record<Role, { read?: boolean; write?: boolean }>>;
 }

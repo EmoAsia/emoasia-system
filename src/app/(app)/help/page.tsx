@@ -27,7 +27,7 @@ const OPS: Step[] = [
   { title: "Phiếu điều tour", body: <>Thêm dịch vụ (khách sạn, xe, guide, vé…) theo <b>Chương trình đã chốt</b>, gửi yêu cầu cho NCC, cập nhật trạng thái xác nhận, nhập <b>ngày cut-off</b>. Danh sách khách, chuyến bay, visa do sales nhập ở tab <b>Danh sách khách</b>; dịch vụ cần đặt sales ghi ở tab <b>Yêu cầu dịch vụ</b> (hiện luôn trong phiếu) — bạn cũng sửa được, sales được báo. Trang Hôm nay nhắc <b>đón / tiễn bay</b> hôm nay và ngày mai.</> },
   { title: "Khi có thay đổi", body: <>Sales sửa ngày / số khách / danh sách khách, gửi chương trình mới, huỷ booking → bạn nhận thông báo và dòng trong Operation notes. Cần hỏi khách thì nhờ sales (gõ <b>@tên</b> ở Hoạt động) — điều hành không liên hệ khách trực tiếp.</> },
   { title: "Theo dõi", body: <><Link href="/operations/board" className="underline">Điều hành hôm nay</Link> và <Link href="/operations/calendar" className="underline">Lịch tour</Link>; trang Hôm nay nhắc giữ chỗ / hạn cọc NCC, cut-off, dịch vụ chưa xác nhận.</> },
-  { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế → <b>Điều xong</b>; khi bật Kế toán thì lập quyết toán và gửi kế toán duyệt.</> },
+  { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế, trả NCC → Kế toán / Ops Manager / Quản lý <b>Chốt tour</b> (Tài chính › Chờ chốt); mở lại: Kế toán / Quản lý, ghi lý do.</> },
 ];
 
 function Steps({ steps }: { steps: Step[] }) {
