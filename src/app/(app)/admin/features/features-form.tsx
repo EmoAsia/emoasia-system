@@ -40,9 +40,9 @@ export function FeaturesForm({ s }: { s: Settings }) {
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
-              <b>Kết nối AI qua MCP (Claude Desktop / Claude Code)</b> (feature flag)
+              <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: Quản trị cấp token cá nhân cho từng người (trang Kết nối AI) để AI làm việc thay người đó, theo đúng quyền của người đó trong app và ô Đọc / Ghi của vai trò (bảng bên dưới). Dữ liệu được hỏi sẽ gửi sang nhà cung cấp AI. Tắt: /api/mcp ngừng trả dữ liệu, token giữ nguyên.
+                Bật: người dùng có vai trò được Đọc tự kết nối Claude / ChatGPT (connector tùy chỉnh, đăng nhập app rồi bấm Cho phép), hoặc dùng token Quản trị cấp (trang Kết nối AI); AI làm việc thay người đó, theo đúng quyền của người đó trong app và ô Đọc / Ghi của vai trò (bảng bên dưới). Dữ liệu được hỏi sẽ gửi sang nhà cung cấp AI. Tắt: /api/mcp ngừng trả dữ liệu, token / kết nối giữ nguyên.
               </span>
             </span>
           </label>
