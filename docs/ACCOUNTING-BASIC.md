@@ -85,12 +85,22 @@ Quy trình quyết toán nộp → duyệt (thay bằng Chốt tour), khoá kỳ
 
 Hiện tại nhãn VAT trên dịch vụ phiếu điều tour **không ảnh hưởng số tiền nào** — chỉ dùng để nhắc thiếu HĐ NCC (checklist quyết toán, Hoá đơn & MISA, Công nợ NCC).
 
-## 7. Các bước
+## 7. Kế hoạch triển khai (mỗi giai đoạn = 1 PR, chạy được độc lập)
 
-1. **Tiền**: bảng giao dịch mới + quỹ (người được ghi) + `recordTxn()`; màn Thu chi; chuyển nút ghi tiền khách / trả NCC sang `recordTxn()`. Migration xoá dữ liệu tiền cũ trên production (môi trường thử — báo trước khi chạy).
-2. **Trả NCC**: nhập tổng → tự chia; lô hiện 1 dòng, sửa / huỷ lô; thẻ "Lịch sử trả NCC" ở phiếu điều tour; tạm ứng / hoàn ứng guide là dòng thu chi.
-3. **Báo cáo + Chốt tour**: tab Công nợ, Lãi tour, Báo cáo tháng; nút Chốt tour thay "Điều xong" + quyết toán; gỡ các màn cũ.
-4. (Tuỳ chọn) Import dữ liệu từ sheet thu chi cũ.
+Cách làm: **đọc trước, ghi sau** — giai đoạn đầu chỉ gom dữ liệu tiền đang có (4 bảng) để hiện màn Thu chi, chưa đổi nghiệp vụ; khi màn mới ổn mới chuyển chỗ ghi sang bảng mới và gỡ bảng / màn cũ. Cờ mới `money` (Quản trị › Tính năng) bật màn mới; cờ `settlement` cũ giữ đến GĐ6.
+
+| GĐ | Làm gì | Migration | Xong khi |
+|---|---|---|---|
+| 0 | Chốt 8 điểm ở mục 8; cập nhật prototype + file này | — | người dùng duyệt |
+| 1 | **Thu chi (chỉ đọc)**: `lib/domain/money/ledger.ts` gom `payment` + `supplier_payment` + `guide_ledger` + `fin_entry` thành một danh sách giao dịch chuẩn (ngày, quỹ, thu / chi / chuyển, danh mục, liên kết, lô, người ghi); số dư quỹ; tab Thu chi ở Quản lý › Tài chính: lưới số dư + sổ chung, lọc, lô trả gộp hiện 1 dòng, xuất Excel | không | số dư khớp Sổ quỹ cũ (test) |
+| 2 | **Quỹ & quyền**: `fin_account` thêm người giữ + danh sách người được ghi; lọc theo quyền (1b); tab Quỹ & danh mục | cộng thêm cột | Ops / guide chỉ thấy quỹ mình |
+| 3 | **Một cổng ghi**: bảng `money_txn` + `recordTxn()` (`actions/money.ts`), sửa / xoá có `audit_log`; form "+ Thu / chi" (gắn booking → tự là tiền khách / trả NCC); chuyển các nút ghi tiền khách, Trả NCC, trả gộp, tạm ứng / hoàn ứng guide sang `recordTxn()`; `ledger.ts` đọc bảng mới | bảng mới; xoá dữ liệu tiền cũ trên production (môi trường thử — báo trước) | không còn chỗ nào ghi vào 4 bảng cũ |
+| 4 | **Trả NCC**: nhập tổng → tự chia hạn sớm trước, bỏ tick để chia lại; lô sửa / huỷ; thẻ "Lịch sử trả NCC" ở phiếu điều tour; cảnh báo TK NCC chưa xác minh | không | ví dụ 100tr / 10 booking chạy đúng (test) |
+| 5 | **Báo cáo**: tab Tổng quan (giữ `/finance`), Công nợ (khách + NCC theo tuổi nợ), Lãi tour (Đã chốt / Tạm tính, cột chi thực tế), Báo cáo tháng (tái dùng `finance.ts`, `pnl.ts`) | không | số khớp với màn cũ |
+| 6 | **Chốt tour**: 1 nút ở điều hành thay "Điều xong" + quyết toán; checklist nhắc; chụp số liệu + khoá giá / chi phí; Quản lý mở lại. Gỡ menu Kế toán, màn quyết toán / khoá sổ / MISA / sao kê; bỏ cờ `settlement`; xoá 4 bảng cũ | xoá bảng cũ (sau khi người dùng xác nhận) | menu chỉ còn Quản lý › Tài chính |
+| 7 | (Tuỳ chọn) Import sheet thu chi cũ vào `money_txn` | không | — |
+
+Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_payment` ~6, `fin_entry` ~5, `guide_ledger` ~4, `fin_account` ~4. Mỗi GĐ có test trong `tests/` + quét Playwright 1440 / 390px.
 
 ## 8. Chờ người dùng quyết
 
