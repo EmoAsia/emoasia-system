@@ -276,7 +276,6 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
             </fieldset>
           )}
           {q && <input type="hidden" name="quoteId" value={q.id} />}
-          <TourCodeField code={code} label="Code tour *" error={e.code} />
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName}>
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
@@ -311,6 +310,7 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
               </p>
             )
           ))}
+          <TourCodeField code={code} label="Code tour *" error={e.code} />
           <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>
           <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" value={air} onChange={(ev) => setAir(ev.target.value.replace(/\D/g, ""))} /></Field>

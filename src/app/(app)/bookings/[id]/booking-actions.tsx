@@ -29,9 +29,6 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
     >
       {(e) => (
         <>
-          <Field label="Code tour" htmlFor="code" error={e.code} hint={codeLocked ? "Đã khoá sau khi gửi điều hành" : undefined} className="sm:col-span-2">
-            <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked} />
-          </Field>
           <Field label="Tên khách" htmlFor="customerName" error={e.customerName}><Input id="customerName" name="customerName" defaultValue={b.customerName} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={b.nationality} /></Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={b.phone} /></Field>
@@ -43,6 +40,9 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
             <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={b.adults} /></Field>
             <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={b.children} /></Field>
           </div>
+          <Field label="Code tour" htmlFor="code" error={e.code} hint={codeLocked ? "Đã khoá sau khi gửi điều hành" : undefined} className="sm:col-span-2">
+            <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked} />
+          </Field>
           <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><Input id="landTourVN" name="landTourVN" inputMode="numeric" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
           <Field label="Land tour nước ngoài" htmlFor="landTourIntl" error={e.landTourIntl}><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
           <Field label="Vé máy bay (giá bán)" htmlFor="airfare" error={e.airfare}><Input id="airfare" name="airfare" inputMode="numeric" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
