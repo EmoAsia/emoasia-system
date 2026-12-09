@@ -17,8 +17,13 @@ describe("mã hoá bí mật (AES-256-GCM)", () => {
     expect(a).not.toContain("page-token");
     expect(encryptSecret("page-token-123456")).not.toBe(a);
     expect(decryptSecret(a)).toBe("page-token-123456");
-    const broken = a.slice(0, -2) + (a.endsWith("A") ? "B" : "A") + a.slice(-1);
-    expect(() => decryptSecret(broken)).toThrow();
+    // Đổi hẳn 1 bit của dữ liệu (không sửa ký tự base64 — có thể chỉ trúng bit đệm, dữ liệu không đổi → test chập chờn)
+    const [prefix, b64] = [a.slice(0, a.indexOf(":") + 1), a.slice(a.indexOf(":") + 1)];
+    for (const pos of [0, 12, -1]) { // IV, auth tag, ciphertext
+      const buf = Buffer.from(b64, "base64");
+      buf[pos < 0 ? buf.length + pos : pos] ^= 1;
+      expect(() => decryptSecret(prefix + buf.toString("base64"))).toThrow();
+    }
     expect(secretHint("page-token-123456")).toBe("3456");
   });
 
