@@ -9,6 +9,7 @@ import { API_TOKEN_DAYS, API_TOKEN_MAX_DAYS, listApiTokens, tokenActive, type Ap
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { mcpEnabled } from "@/lib/features";
+import { aiAccessFor, aiAccessLabel } from "@/lib/mcp/access";
 import { configSnippets } from "@/lib/mcp/config";
 import { isAdmin } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
@@ -35,12 +36,13 @@ export default async function AiConnectPage() {
   const all = admin ? (await listApiTokens(q)).filter((t) => t.userId !== user.id) : [];
   const nameOf = (id: string) => d.users.find((u) => u.id === id)?.name ?? "—";
   const snip = configSnippets(url);
+  const access = aiAccessFor(d.settings, user.role);
 
   return (
     <>
       <PageHeader
         title="Kết nối AI"
-        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, theo đúng quyền của bạn trong app: tìm request / booking, follow-up, việc hôm nay, công nợ; ghi follow-up và ghi chú nội bộ khi bạn yêu cầu. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
+        info="Claude Desktop / Claude Code dùng token của bạn để làm việc thay bạn, theo đúng quyền của bạn trong app và mức Quản trị cho phép với vai trò của bạn (Đọc / Ghi): tìm request / booking, follow-up, việc hôm nay, công nợ; tạo request, ghi follow-up, ghi chú nội bộ khi bạn yêu cầu. Không có email, điện thoại, hộ chiếu của khách. Dữ liệu AI đọc được gửi sang nhà cung cấp AI. Mỗi lần AI gọi đều ghi nhật ký."
       />
       <PageBody>
         {!on && (
@@ -52,7 +54,16 @@ export default async function AiConnectPage() {
           </Card>
         )}
 
-        {on && !imp && (
+        {on && (
+          <Card>
+            <CardContent className="flex flex-wrap items-center gap-2 text-sm">
+              AI của bạn: <ToneBadge t={access.write ? "amber" : access.read ? "blue" : "gray"}>{aiAccessLabel(access)}</ToneBadge>
+              {!access.read && <span className="text-muted-foreground">Vai trò của bạn chưa được dùng AI — liên hệ Quản trị.</span>}
+            </CardContent>
+          </Card>
+        )}
+
+        {on && !imp && access.read && (
           <Card>
             <CardHeader>
               <CardTitle>Tạo token<InfoTip>Token chạy dưới quyền của bạn: AI thấy đúng những gì bạn thấy trong app. Mỗi người tối đa 5 token còn hiệu lực; mỗi máy / ứng dụng nên dùng 1 token riêng để thu hồi riêng được.</InfoTip></CardTitle>

@@ -176,6 +176,25 @@ export async function saveFeatures(_: FormState, form: FormData): Promise<FormSt
   return { ok: true };
 }
 
+/** AI (MCP) theo vai trò: ô `ai:<ROLE>:read` / `ai:<ROLE>:write` — Ghi cần Đọc (docs/MCP.md) */
+export async function saveAiAccess(_: FormState, form: FormData): Promise<FormState> {
+  const me = await requireUser();
+  if (!isAdmin(me)) return { error: "Chỉ Quản trị được đặt quyền AI" };
+  const blocked = await forbidWhileImpersonating();
+  if (blocked) return { error: blocked };
+  const old = await currentSettings();
+  const mcpAccess = Object.fromEntries(
+    ROLES.map((r) => {
+      const read = !!form.get(`ai:${r}:read`);
+      return [r, { read, write: read && !!form.get(`ai:${r}:write`) }];
+    }),
+  );
+  await writeSettings({ ...old, mcpAccess });
+  await audit(me.id, "setting", undefined, "ai_access", { from: old.mcpAccess ?? null, to: mcpAccess });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 export type TempPasswordState = { error?: string; tempPassword?: string };
 
 /** Quản trị đặt mật khẩu tạm: người dùng phải đổi ở lần đăng nhập đầu; mọi phiên cũ bị thu hồi */

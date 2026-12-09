@@ -5,6 +5,7 @@ import { API_TOKEN_DAYS, API_TOKEN_MAX_ACTIVE, API_TOKEN_MAX_DAYS, countActiveTo
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { mcpEnabled } from "@/lib/features";
+import { aiAccessFor } from "@/lib/mcp/access";
 import { isAdmin } from "@/lib/rbac";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
@@ -15,7 +16,9 @@ export async function createMyApiToken(_: CreateTokenState, form: FormData): Pro
   const me = await requireUser();
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
-  if (!mcpEnabled((await db()).settings)) return { error: "Kết nối AI (MCP) đang tắt" };
+  const d = await db();
+  if (!mcpEnabled(d.settings)) return { error: "Kết nối AI (MCP) đang tắt" };
+  if (!aiAccessFor(d.settings, me.role).read) return { error: "Vai trò của bạn chưa được dùng AI — liên hệ Quản trị" };
   const name = String(form.get("name") ?? "").trim();
   if (!name) return { error: "Đặt tên để nhận ra token (vd. Claude Desktop máy công ty)" };
   const days = Number(form.get("days") ?? API_TOKEN_DAYS);

@@ -4,15 +4,17 @@ import { bearerToken, verifyApiToken } from "@/lib/auth/api-token";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
-import type { Settings } from "@/lib/domain/types";
+import type { Role, Settings } from "@/lib/domain/types";
 import { mcpEnabled } from "@/lib/features";
+import { aiAccessFor } from "@/lib/mcp/access";
 import { createMcpServer } from "@/lib/mcp/server";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 
 /**
  * MCP server cho Claude Desktop / Claude Code (docs/MCP.md): Streamable HTTP, stateless, chỉ POST.
  * Xác thực bằng token cá nhân `Authorization: Bearer emo_…` (tạo ở trang Kết nối AI). Không qua middleware đăng nhập.
- * AI đại diện người tạo token: thấy / làm đúng những gì người đó làm được trong app (rbac.ts).
+ * AI đại diện người tạo token: thấy / làm đúng những gì người đó làm được trong app (rbac.ts),
+ * trong giới hạn Đọc / Ghi Quản trị đặt cho vai trò (Quản trị › Tính năng, `aiAccessFor`).
  */
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -30,17 +32,21 @@ export async function POST(req: Request) {
   const auth = token ? await verifyApiToken(s.query, token) : null;
   if (!auth) return rpcError(401, "Token không hợp lệ, đã hết hạn hoặc đã bị thu hồi — tạo token mới trong app (Kết nối AI)", { "WWW-Authenticate": 'Bearer realm="emoasia"' });
 
+  const [owner] = await s.query<{ role: Role }>("SELECT role FROM app.app_user WHERE id = $1", [auth.userId]);
+  const access = aiAccessFor(setting?.value, owner.role);
+  if (!access.read) return rpcError(403, "Vai trò của bạn chưa được dùng AI — liên hệ Quản trị (Quản trị › Tính năng)");
 
   const baseUrl = new URL(req.url).origin;
   const ctx = async (): Promise<ToolCtx> => {
     const d = await db();
     const user = d.users.find((u) => u.id === auth.userId);
     if (!user?.active) throw new ToolError("Tài khoản đã ngưng hoạt động");
+    if (user.role !== owner.role) throw new ToolError("Vai trò của bạn vừa thay đổi — thử lại");
     return { user, d, today: todayISO(), baseUrl };
   };
   const log = (tool: string, args: unknown) => audit(auth.userId, "mcp", auth.tokenId, tool, { args });
 
-  const server = createMcpServer(ctx, log, { tx: (fn) => s.tx(fn), afterWrite: () => revalidatePath("/", "layout") });
+  const server = createMcpServer(ctx, log, { tx: access.write ? (fn) => s.tx(fn) : undefined, afterWrite: () => revalidatePath("/", "layout") });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {

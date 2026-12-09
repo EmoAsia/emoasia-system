@@ -38,7 +38,7 @@ describe("MCP server", () => {
     const tx: Tx = async () => { throw new Error("không gọi"); };
     const { client } = await connect({ tx });
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["add_follow_up", "add_internal_note", ...READ_TOOLS].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual(["add_follow_up", "add_internal_note", "create_request", ...READ_TOOLS].sort());
     expect(tools.find((t) => t.name === "add_follow_up")?.annotations?.readOnlyHint).toBe(false);
   });
 

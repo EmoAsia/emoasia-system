@@ -1,7 +1,10 @@
-import { writeFollowUp, writeInternalNote } from "../data/trip-writes";
+import { writeFollowUp, writeInternalNote, writeNewRequest } from "../data/trip-writes";
+import { buildTourCode, salesTag } from "../domain/code";
+import { normalizeNationality } from "../domain/countries";
+import { findCustomer } from "../domain/customer";
 import type { Query } from "../data/sql";
-import type { ISODate } from "../domain/types";
-import { canEditRequest, canSeeRequest, canSeeTrip } from "../rbac";
+import type { ISODate, User } from "../domain/types";
+import { can, canEditRequest, canSeeRequest, canSeeTrip, isSalesTeam } from "../rbac";
 import { bookingUrl, leadUrl } from "../trip-nav";
 import { ToolError, type ToolCtx } from "./tools";
 
@@ -56,4 +59,61 @@ export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
   const audience = c.d.users.filter((u) => u.active && canSeeTrip(u, r, b));
   const mentioned = await tx((q) => writeInternalNote(q, c.user, { r, b }, body, audience));
   return { ok: true, mentioned, url: link(c, b ? bookingUrl(b) : leadUrl(r!)) };
+}
+
+export interface CreateRequestArgs {
+  customerName: string;
+  email?: string;
+  phone?: string;
+  nationality?: string;
+  travelStart?: ISODate;
+  travelDateText?: string;
+  pax?: number;
+  days?: number;
+  source?: string;
+  refPackage?: string;
+  customerNotes?: string;
+  /** Sales phụ trách (tên) — chỉ người được giao request; mặc định chính mình */
+  salesName?: string;
+}
+
+/** Tạo request mới như form Tạo request (trạng thái Mới; trùng SĐT / email → gắn khách cũ) */
+export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
+  const u = c.user;
+  if (!can(u, "request.create")) throw new ToolError("Bạn không có quyền tạo request");
+  const customerName = a.customerName.trim();
+  if (customerName.length < 2) throw new ToolError("Thiếu tên khách");
+  const email = a.email?.trim() || undefined;
+  if (email && !/.+@.+\..+/.test(email)) throw new ToolError("Email không hợp lệ");
+  const nationality = a.nationality?.trim() ? normalizeNationality(a.nationality) : undefined;
+  if (a.nationality?.trim() && !nationality) throw new ToolError(`Không nhận ra quốc tịch "${a.nationality}"`);
+  let source: string | undefined;
+  if (a.source?.trim()) {
+    const list = c.d.settings.requestSources ?? [];
+    source = list.find((x) => x.toLowerCase() === a.source!.trim().toLowerCase());
+    if (!source) throw new ToolError(`Nguồn "${a.source}" không có trong danh sách: ${list.join(", ")}`);
+  }
+
+  let sales: User | undefined;
+  if (a.salesName?.trim()) {
+    const k = a.salesName.trim().toLowerCase();
+    const team = c.d.users.filter((x) => x.active && (x.id === u.id || isSalesTeam(x)));
+    const hits = team.filter((x) => x.name.toLowerCase() === k);
+    const picked = hits.length ? hits : team.filter((x) => x.name.toLowerCase().includes(k));
+    if (picked.length !== 1) throw new ToolError(picked.length ? `Có nhiều người tên "${a.salesName}": ${picked.map((x) => x.name).join(", ")}` : `Không tìm thấy sales "${a.salesName}"`);
+    sales = picked[0];
+    if (sales.id !== u.id && !can(u, "request.assign")) throw new ToolError("Bạn chỉ tạo được request cho chính mình");
+  } else {
+    sales = can(u, "request.assign") ? (isSalesTeam(u) ? u : undefined) : u;
+  }
+
+  const v = {
+    customerName, email, phone: a.phone?.trim() || undefined, nationality, source,
+    travelStart: a.travelStart, travelDateText: a.travelDateText?.trim() || undefined, pax: a.pax, days: a.days,
+    refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
+  };
+  const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName, days: v.days, pax: v.pax }) : undefined;
+  const match = findCustomer(c.d.customers, { phone: v.phone, email: v.email });
+  const id = await tx((q) => writeNewRequest(q, v, { customerId: match?.id, salesId: sales?.id, code, today: c.today }));
+  return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: !!match, url: link(c, leadUrl({ id })) };
 }

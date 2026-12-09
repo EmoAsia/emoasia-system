@@ -5,7 +5,7 @@ import {
   ToolError, followUpsDue, getBooking, getRequest, receivableList, searchBookings, searchRequests, todayTaskList, upcomingDepartures, whoami,
   type ToolCtx,
 } from "./tools";
-import { addFollowUp, addInternalNote, type Tx } from "./write-tools";
+import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
 
 /**
  * MCP server — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
@@ -23,7 +23,7 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 export interface McpServerOpts {
-  /** Transaction ghi DB; không có → không khai báo tool ghi */
+  /** Transaction ghi DB; không có (vai trò chưa được Ghi) → không khai báo tool ghi */
   tx?: Tx;
   /** Gọi sau khi tool ghi thành công (làm mới cache trang) */
   afterWrite?: () => void;
@@ -149,6 +149,29 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         opts.afterWrite?.();
         return out;
       });
+    reg(
+      "create_request",
+      {
+        title: "Tạo request",
+        description: "Tạo request mới (khách hỏi tour) như nút Tạo request trong app: trạng thái Mới, mã tự sinh, trùng SĐT / email thì gắn khách cũ. Nhắc lại thông tin cho người dùng xác nhận trước khi tạo; tìm search_requests trước để tránh tạo trùng.",
+        inputSchema: {
+          customerName: z.string().min(2).max(200),
+          email: z.string().max(200).optional(),
+          phone: z.string().max(50).optional(),
+          nationality: z.string().max(100).optional().describe("Quốc tịch, vd. Australia"),
+          travelStart: DATE.optional().describe("Ngày đi dự kiến"),
+          travelDateText: z.string().max(200).optional().describe("Thời gian đi dạng chữ khi chưa rõ ngày, vd. cuối tháng 3"),
+          pax: z.number().int().min(0).max(1000).optional().describe("Số khách"),
+          days: z.number().int().min(0).max(365).optional().describe("Số ngày"),
+          source: z.string().max(100).optional().describe("Nguồn request — phải nằm trong danh sách nguồn của công ty"),
+          refPackage: z.string().max(500).optional().describe("Tour / gói khách tham khảo"),
+          customerNotes: z.string().max(5000).optional().describe("Yêu cầu của khách"),
+          salesName: z.string().max(200).optional().describe("Sales phụ trách; bỏ trống = chính người dùng"),
+        },
+        annotations: WRITE,
+      },
+      async (a) => write("create_request", a, (c) => createRequest(c, tx, a)),
+    );
     reg(
       "add_follow_up",
       {

@@ -1,14 +1,22 @@
 # Kết nối AI — MCP server (Claude Desktop / Claude Code)
 
 App mở một **MCP server** ở `POST /api/mcp`. Mỗi người tự tạo **token cá nhân**; Claude Desktop / Claude Code dùng token đó
-**làm việc thay người tạo token**: AI thấy / làm được **đúng những gì người đó làm được trong app** — không có bảng quyền riêng cho AI.
+**làm việc thay người tạo token**: AI thấy / làm được **đúng những gì người đó làm được trong app**, trong giới hạn Quản trị đặt cho vai trò.
 Mỗi tool kiểm quyền bằng chính các hàm của giao diện (`src/lib/rbac.ts`): sales chỉ thấy request / booking của mình, kế toán thấy công nợ toàn công ty…
 
 Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), khung chat AI trong app, tạo báo giá / tour mẫu.
 
-Tool ghi dùng chung hàm ghi với giao diện (`src/lib/data/trip-writes.ts`: `writeFollowUp`, `writeInternalNote`) — cùng quy tắc
-(follow-up chuyển request sang Đang follow-up, hẹn mặc định +3 ngày; ghi chú @Tên → thông báo), kiểm `canEditRequest` / `canSeeTrip`.
-AI được dặn chỉ gọi tool ghi khi người dùng yêu cầu rõ và nhắc lại nội dung trước khi ghi. Muốn ai đó không dùng AI: không bật flag, hoặc thu hồi token.
+## Đọc / Ghi theo vai trò — Quản trị › Tính năng ("Quyền của AI theo vai trò")
+
+Mỗi vai trò có 2 ô, lưu ở `app.setting.value.mcpAccess` (`{ ROLE: { read, write } }`), helper `aiAccessFor` (`src/lib/mcp/access.ts`). Có hiệu lực ngay.
+
+- **Đọc**: AI xem được những gì người dùng xem được. Tắt → token của vai trò đó bị từ chối (403) và không tạo được token mới.
+- **Ghi**: AI ghi được những gì người dùng ghi được (cần bật Đọc). Tắt → tool ghi không được khai báo với AI.
+- Chưa lưu lần nào: Đọc bật, Ghi tắt. Trang `/ai-connect` hiện "AI của bạn: Tắt / Chỉ đọc / Đọc + ghi".
+
+Tool ghi dùng chung hàm ghi với giao diện (`src/lib/data/trip-writes.ts`: `writeNewRequest`, `writeFollowUp`, `writeInternalNote`) — cùng quy tắc
+(request mới trạng thái Mới, trùng SĐT / email gắn khách cũ; follow-up chuyển request sang Đang follow-up, hẹn mặc định +3 ngày; ghi chú @Tên → thông báo),
+kiểm `request.create` / `request.assign` / `canEditRequest` / `canSeeTrip`. AI được dặn chỉ gọi tool ghi khi người dùng yêu cầu rõ và nhắc lại nội dung trước khi ghi.
 
 ## Bật / tắt
 
@@ -67,6 +75,7 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `upcoming_departures` | Booking khởi hành trong N ngày tới (mặc định 14) + số dịch vụ chưa xác nhận | như trên |
 | `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`) | Mọi người |
 | `receivables` | Công nợ phải thu theo booking, quá hạn (cùng logic trang Tài chính, `receivables()`) | `finance.view_all`: toàn công ty; Sales: booking của mình |
+| `create_request` (ghi) | Tạo request mới: tên khách, liên hệ, quốc tịch, ngày đi, số khách / ngày, nguồn (phải có trong danh sách), yêu cầu; sales phụ trách (mặc định mình) | `request.create`; giao cho người khác cần `request.assign` |
 | `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |
 | `add_internal_note` (ghi) | Ghi chú nội bộ vào request **hoặc** booking (chỉ thêm) | Người xem được request / booking đó |
 
@@ -81,7 +90,7 @@ Quy tắc dữ liệu:
 - `src/app/api/mcp/route.ts`: `@modelcontextprotocol/sdk`, `WebStandardStreamableHTTPServerTransport` **stateless**
   (`sessionIdGenerator: undefined`, `enableJsonResponse: true`) — mỗi POST tạo server mới, hợp với Vercel serverless. GET / DELETE trả 405.
   Không qua middleware đăng nhập (`api/mcp` nằm trong danh sách loại trừ của `src/middleware.ts`).
-- Thứ tự kiểm tra: flag `mcp` → token (`bearerToken` + `verifyApiToken`: chưa thu hồi, chưa hết hạn, tài khoản hoạt động). Cột `api_token.scope` hiện không dùng.
+- Thứ tự kiểm tra: flag `mcp` → token (`bearerToken` + `verifyApiToken`: chưa thu hồi, chưa hết hạn, tài khoản hoạt động), vai trò bật Đọc (`aiAccessFor`). Cột `api_token.scope` hiện không dùng.
 - Tool ghi chạy trong transaction (`sql().tx`), xong thì `revalidatePath`. Test: `tests/mcp-write-db.test.ts` (PGlite).
 - `src/lib/mcp/server.ts`: khai báo tool + hướng dẫn cho AI; `src/lib/mcp/tools.ts`: hàm thuần (user + `db()` → JSON), test trong
   `tests/mcp-tools.test.ts`, `tests/mcp-server.test.ts` (client SDK thật qua InMemoryTransport); token: `src/lib/auth/api-token.ts`,

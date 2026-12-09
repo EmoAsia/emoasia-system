@@ -42,7 +42,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Kết nối AI qua MCP (Claude Desktop / Claude Code)</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: mỗi người tạo token cá nhân để AI làm việc thay mình, theo đúng quyền của người đó trong app (đọc + ghi follow-up / ghi chú nội bộ). Dữ liệu được hỏi sẽ gửi sang nhà cung cấp AI. Tắt: /api/mcp ngừng trả dữ liệu, token giữ nguyên.
+                Bật: mỗi người tạo token cá nhân để AI làm việc thay mình, theo đúng quyền của người đó trong app và ô Đọc / Ghi của vai trò (bảng bên dưới). Dữ liệu được hỏi sẽ gửi sang nhà cung cấp AI. Tắt: /api/mcp ngừng trả dữ liệu, token giữ nguyên.
               </span>
             </span>
           </label>
