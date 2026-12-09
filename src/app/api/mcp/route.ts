@@ -16,7 +16,7 @@ import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 /**
  * MCP server cho Claude Desktop / Claude Code (docs/MCP.md): Streamable HTTP, stateless, chỉ POST.
  * Xác thực bằng token cá nhân `Authorization: Bearer emo_…` (tạo ở trang Kết nối AI). Không qua middleware đăng nhập.
- * AI đại diện người tạo token: thấy / làm đúng những gì người đó làm được trong app (rbac.ts),
+ * AI đại diện người dùng sở hữu token: thấy / làm đúng những gì người đó làm được trong app (rbac.ts),
  * trong giới hạn Đọc / Ghi Quản trị đặt cho vai trò (Quản trị › Tính năng, `aiAccessFor`).
  */
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
 
   const token = bearerToken(req.headers.get("authorization"));
   const auth = token ? await verifyApiToken(s.query, token) : null;
-  if (!auth) return rpcError(401, "Token không hợp lệ, đã hết hạn hoặc đã bị thu hồi — tạo token mới trong app (Kết nối AI)", { "WWW-Authenticate": 'Bearer realm="emoasia"' });
+  if (!auth) return rpcError(401, "Token không hợp lệ, đã hết hạn hoặc đã bị thu hồi — nhờ Quản trị cấp token mới (Kết nối AI)", { "WWW-Authenticate": 'Bearer realm="emoasia"' });
 
   const [owner] = await s.query<{ role: Role }>("SELECT role FROM app.app_user WHERE id = $1", [auth.userId]);
   const access = aiAccessFor(setting?.value, owner.role);

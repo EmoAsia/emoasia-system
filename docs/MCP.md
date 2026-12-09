@@ -1,7 +1,7 @@
 # Kết nối AI — MCP server (Claude Desktop / Claude Code)
 
 App mở một **MCP server** ở `POST /api/mcp`. Mỗi người tự tạo **token cá nhân**; Claude Desktop / Claude Code dùng token đó
-**làm việc thay người tạo token**: AI thấy / làm được **đúng những gì người đó làm được trong app**, trong giới hạn Quản trị đặt cho vai trò.
+**làm việc thay người dùng sở hữu token**: AI thấy / làm được **đúng những gì người đó làm được trong app**, trong giới hạn Quản trị đặt cho vai trò.
 Mỗi tool kiểm quyền bằng chính các hàm của giao diện (`src/lib/rbac.ts`): sales chỉ thấy request / booking của mình, kế toán thấy công nợ toàn công ty…
 
 Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), khung chat AI trong app.
@@ -23,7 +23,7 @@ kiểm `request.create` / `request.assign` / `canEditRequest` / `canSeeTrip`. AI
 Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_follow_up`, `add_internal_note`) AI có 2 tool chung:
 
 - `list_actions` — danh mục thao tác (nhóm, mô tả, tham số `args`, ô form `fields` + giá trị cho phép).
-- `run_action { action, args, fields }` — chạy đúng **server action của nút trên giao diện** (`src/lib/mcp/actions.ts`) dưới tên người tạo token:
+- `run_action { action, args, fields }` — chạy đúng **server action của nút trên giao diện** (`src/lib/mcp/actions.ts`) dưới tên người dùng sở hữu token:
   `actAs(userId, …)` trong `src/lib/session.ts` (AsyncLocalStorage) làm `requireUser()` trả người đó, không đọc cookie, không tính là "đăng nhập thay".
   Vì vậy cùng quy tắc nghiệp vụ, cùng kiểm quyền, cùng thông báo / nhật ký như giao diện. Mỗi lần gọi ghi `audit_log` (`run_action:<tên>`).
 - Danh mục + tham số: `src/lib/mcp/action-specs.ts` (`ACTION_SPECS`, ~60 thao tác: request, booking, khách & bay, điều hành, báo giá & tour mẫu,
@@ -42,20 +42,23 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
 - Tắt: `/api/mcp` trả 403 cho mọi token; trang *Kết nối AI* không tạo được token mới. Token cũ giữ nguyên, bật lại là dùng tiếp.
 - Bật: menu tài khoản (góc dưới thanh bên) có mục **Kết nối AI** (`/ai-connect`).
 
-## Token cá nhân (`app.api_token`, `db/0129_api_token.sql`)
+## Token cá nhân (`app.api_token`, `db/0129_api_token.sql`, `db/0130_api_token_issue.sql`)
 
-- Tạo ở `/ai-connect`: đặt tên (vd. "Claude Desktop máy công ty"), hạn dùng (mặc định 90 ngày, tối đa 365).
-  Token dạng `emo_…` **chỉ hiện 1 lần**; DB chỉ lưu SHA-256 + vài ký tự đầu để nhận diện.
-- Mỗi người tối đa **5 token còn hiệu lực**; mỗi máy / ứng dụng nên dùng 1 token riêng.
-- Token chạy dưới quyền **hiện tại** của người tạo: đổi vai trò là phạm vi đổi theo; tài khoản ngưng hoạt động → token hết dùng được.
-- Không tạo được token khi đang "đăng nhập thay".
-- **Thu hồi**: người dùng thu hồi token của mình; Quản trị thấy và thu hồi được token của mọi người (cùng trang). Có hiệu lực ngay.
-- Nhật ký (`audit_log`): `entity = 'api_token'` (create / revoke); mỗi lần AI gọi tool: `entity = 'mcp'`, `entity_id` = id token,
+- **Chỉ Quản trị cấp** token, ở `/ai-connect` › "Cấp token cho người dùng": chọn người dùng (vai trò phải được bật Đọc), đặt tên
+  (vd. "Claude Desktop máy công ty"), hạn dùng (mặc định 90 ngày, tối đa 365 — tính từ lúc nhận). Người dùng không tự tạo token.
+- Cấp xong là dòng **chờ nhận** (`token_hash` null, chưa dùng được). Người dùng mở `/ai-connect` › "Token chờ bạn nhận" › **Nhận token**:
+  lúc này app mới sinh token `emo_…` và **hiện 1 lần** cho chính người đó (kèm cấu hình Claude điền sẵn). Quản trị không bao giờ thấy token;
+  DB chỉ lưu SHA-256 + vài ký tự đầu để nhận diện. Chưa nhận sau 30 ngày → hết hạn (`issueApiToken`, `claimApiToken` trong `src/lib/auth/api-token.ts`).
+- Mỗi người tối đa **5 token còn hiệu lực** (kể cả chờ nhận); mỗi máy / ứng dụng nên dùng 1 token riêng.
+- Token chạy dưới quyền **hiện tại** của người nhận: đổi vai trò là phạm vi đổi theo; tài khoản ngưng hoạt động → token hết dùng được.
+- Không cấp / nhận được token khi đang "đăng nhập thay" (Quản trị đăng nhập thay không lấy được token của người dùng).
+- **Thu hồi**: người dùng thu hồi token của mình; Quản trị thấy và thu hồi được token của mọi người, kể cả token chờ nhận. Có hiệu lực ngay.
+- Nhật ký (`audit_log`): `entity = 'api_token'` (issue / claim / revoke); mỗi lần AI gọi tool: `entity = 'mcp'`, `entity_id` = id token,
   `action` = tên tool, `detail.args` = tham số. Cột `last_used_at` cập nhật tối đa 5 phút / lần.
 
 ## Cài vào Claude
 
-Trang `/ai-connect` hiện sẵn 2 đoạn cấu hình (đã điền địa chỉ và token ngay sau khi tạo). Chỉ dùng **domain production**
+Trang `/ai-connect` hiện sẵn 2 đoạn cấu hình (đã điền địa chỉ và token ngay lúc nhận token). Chỉ dùng **domain production**
 (bản preview có Vercel SSO chặn).
 
 **Claude Code** (terminal):

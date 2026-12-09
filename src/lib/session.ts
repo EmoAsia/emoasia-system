@@ -8,7 +8,7 @@ import { audit, getUser } from "./data/repo";
 import type { User } from "./domain/types";
 
 /**
- * AI (MCP) chạy server action thay người tạo token (src/lib/mcp/actions.ts): trong `actAs`, phiên = người đó,
+ * AI (MCP) chạy server action thay người dùng sở hữu token (src/lib/mcp/actions.ts): trong `actAs`, phiên = người đó,
  * không đọc cookie, không phải "đăng nhập thay". Chỉ route /api/mcp gọi.
  */
 const acting = new AsyncLocalStorage<{ userId: string }>();

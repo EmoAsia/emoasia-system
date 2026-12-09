@@ -30,7 +30,7 @@ export default async function AdminFeaturesPage() {
         </Card>
         <Card id="ai">
           <CardHeader>
-            <CardTitle>Quyền của AI theo vai trò<InfoTip>AI (Claude Desktop / Claude Code qua token cá nhân) làm thay người tạo token, không bao giờ vượt quyền của người đó trong app. Đọc tắt: token của vai trò này không dùng được. Chưa lưu lần nào: Đọc bật, Ghi tắt. Có hiệu lực ngay.</InfoTip></CardTitle>
+            <CardTitle>Quyền của AI theo vai trò<InfoTip>AI (Claude Desktop / Claude Code qua token cá nhân) làm thay người dùng sở hữu token, không bao giờ vượt quyền của người đó trong app. Đọc tắt: token của vai trò này không dùng được. Chưa lưu lần nào: Đọc bật, Ghi tắt. Có hiệu lực ngay.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             <AiAccessForm rows={ROLES.map((r) => ({ role: r, label: ROLE_LABEL[r], ...aiAccessFor(d.settings, r) }))} />

@@ -27,7 +27,7 @@ import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type Args } from "
 import { ToolError } from "./tools";
 
 /**
- * Cầu nối AI → server action (docs/MCP.md): chạy đúng hàm của nút trên giao diện, dưới tên người tạo token (`actAs`),
+ * Cầu nối AI → server action (docs/MCP.md): chạy đúng hàm của nút trên giao diện, dưới tên người dùng sở hữu token (`actAs`),
  * nên cùng quy tắc nghiệp vụ, cùng kiểm quyền, cùng nhật ký. Danh mục + tham số: action-specs.ts.
  */
 

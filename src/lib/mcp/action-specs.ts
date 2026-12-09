@@ -9,7 +9,7 @@ import { BOOKING_STATUSES, DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES,
 
 /**
  * Danh mục thao tác ghi AI gọi được qua `run_action` (docs/MCP.md "Cầu nối action").
- * Mỗi mục = đúng 1 server action của giao diện (src/lib/mcp/actions.ts), chạy dưới tên người tạo token → cùng quy tắc, cùng kiểm quyền.
+ * Mỗi mục = đúng 1 server action của giao diện (src/lib/mcp/actions.ts), chạy dưới tên người dùng sở hữu token → cùng quy tắc, cùng kiểm quyền.
  * Không có ở đây (Quản trị đã chọn loại trừ): quản trị hệ thống, tiền (thu / chi, sổ quỹ, trả NCC, invoice, quyết toán),
  * xoá / huỷ, nhân sự & lương; cùng các thao tác gửi ra ngoài (trả lời khách qua Pancake) và thao tác hàng loạt.
  *

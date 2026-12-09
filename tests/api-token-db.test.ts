@@ -3,7 +3,8 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-  API_TOKEN_MAX_DAYS, bearerToken, countActiveTokens, createApiToken, listApiTokens, revokeApiToken, tokenActive, verifyApiToken,
+  API_TOKEN_MAX_DAYS, bearerToken, claimApiToken, countActiveTokens, createApiToken, issueApiToken, listApiTokens, revokeApiToken, tokenActive, tokenPending,
+  verifyApiToken,
 } from "@/lib/auth/api-token";
 
 /** Token cá nhân cho MCP (chạy trên Postgres nhúng với toàn bộ migration) */
@@ -73,5 +74,36 @@ describe("tạo / kiểm tra / thu hồi", () => {
     expect(await verifyApiToken(q, token)).toBeNull();
     expect(await countActiveTokens(q, u1)).toBe(before - 1);
     expect(await revokeApiToken(q, row.id, u1)).toBeNull();
+  });
+});
+
+describe("Quản trị cấp → người dùng nhận", () => {
+  it("cấp: chờ nhận, chưa có token, chưa dùng được; chỉ người được cấp nhận được, 1 lần", async () => {
+    const admin = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role) VALUES ('ad@x', 'Ad', 'ADMIN') RETURNING id"))[0].id;
+    const row = await issueApiToken(q, u2, "Claude Code", 30, admin);
+    expect(row).toMatchObject({ userId: u2, prefix: null, claimedAt: null, validDays: 30, createdById: admin });
+    expect(tokenPending(row)).toBe(true);
+    const [raw] = await q<{ token_hash: string | null }>("SELECT token_hash FROM app.api_token WHERE id = $1", [row.id]);
+    expect(raw.token_hash).toBeNull();
+
+    expect(await claimApiToken(q, row.id, u1)).toBeNull();
+    const got = await claimApiToken(q, row.id, u2);
+    expect(got?.token.startsWith("emo_")).toBe(true);
+    expect(got?.row.claimedAt).toBeTruthy();
+    expect(tokenPending(got!.row)).toBe(false);
+    // hạn tính từ lúc nhận
+    const days = (new Date(got!.row.expiresAt).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+    expect((await verifyApiToken(q, got!.token))?.userId).toBe(u2);
+    expect(await claimApiToken(q, row.id, u2)).toBeNull();
+  });
+  it("token chờ nhận bị thu hồi / quá hạn nhận thì không nhận được", async () => {
+    const a = await issueApiToken(q, u2, "x", 10, u1);
+    await revokeApiToken(q, a.id, u1);
+    expect(await claimApiToken(q, a.id, u2)).toBeNull();
+    const b = await issueApiToken(q, u2, "y", 10, u1);
+    await q("UPDATE app.api_token SET expires_at = now() - interval '1 minute' WHERE id = $1", [b.id]);
+    expect(await claimApiToken(q, b.id, u2)).toBeNull();
   });
 });
