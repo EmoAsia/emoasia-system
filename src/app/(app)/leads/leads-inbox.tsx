@@ -2,6 +2,7 @@
 
 import { InfoTip } from "@/components/info-tip";
 import { NationalitySelect } from "@/components/nationality-select";
+import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -316,6 +317,20 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
   const [error, setError] = useState<string>();
   const [phone, setPhone] = useState(d.phone);
   const [email, setEmail] = useState(d.email);
+  const [name, setName] = useState(d.customerName);
+  const [pick, setPick] = useState<CustomerPick>({ kind: "none" });
+  const [nat, setNat] = useState({ key: 0, value: "" });
+  /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
+  const pickCustomer = (v: CustomerPick) => {
+    setPick(v);
+    if (v.kind === "existing") {
+      const c = v.customer;
+      setName(c.name);
+      if (c.phone) setPhone(c.phone);
+      if (c.email) setEmail(c.email);
+      setNat((n) => ({ key: n.key + 1, value: c.nationality }));
+    } else if (v.kind === "new" && v.name) setName(v.name);
+  };
   const [linkOpen, setLinkOpen] = useState(false);
   const [ref, setRef] = useState("");
   const open = d.status === "NEW" || d.status === "IGNORED";
@@ -454,8 +469,11 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
             )}
             {error && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
 
+            <Field label="Khách hàng" htmlFor={id("customer")} className="min-w-0" info="Chọn khách có sẵn: request gắn vào hồ sơ đó, thông tin sửa bên dưới cập nhật hồ sơ. Không chọn: tự ghép theo SĐT / email, không thấy thì tạo khách mới.">
+              <CustomerPicker id={id("customer")} value={pick} onChange={pickCustomer} newHint="tạo hồ sơ khách khi tạo request" />
+            </Field>
             <Field label="Tên khách *" htmlFor={id("name")} error={errors.customerName}>
-              <Input id={id("name")} name="customerName" defaultValue={d.customerName} />
+              <Input id={id("name")} name="customerName" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
               <NativeSelect id={id("sales")} name="salesId" defaultValue={d.suggestedSalesId ?? ""}>
@@ -493,7 +511,7 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
               <div className="mt-3 space-y-3">
                 {!d.adId && sourceFields}
                 <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
-                  <NationalitySelect id={id("nat")} />
+                  <NationalitySelect key={nat.key} id={id("nat")} defaultValue={nat.value} />
                 </Field>
                 <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt}>
                   <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />

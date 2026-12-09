@@ -2,7 +2,8 @@
 
 import { TourPackageField, type TourOption } from "./tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
+import { CustomerPicker, type CustomerOption, type CustomerPick } from "@/components/customer-picker";
 import { MessageSquare, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { getChatPrefill, matchChatsByContact } from "@/app/actions/chat-link";
@@ -36,6 +37,8 @@ export function NewRequestDialog({
   today,
   hasChat = false,
   tours,
+  customer,
+  trigger,
 }: {
   canAssign: boolean;
   sales: SalesOpt[];
@@ -46,15 +49,20 @@ export function NewRequestDialog({
   hasChat?: boolean;
   /** Tour / chương trình mẫu (khi bật báo giá) → ô Ref package chọn tour */
   tours?: TourOption[];
+  /** Mở từ hồ sơ khách → chọn sẵn khách này */
+  customer?: CustomerOption;
+  trigger?: ReactNode;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createRequest, {});
-  const [name, setName] = useState("");
+  const [pick, setPick] = useState<CustomerPick>(customer ? { kind: "existing", customer } : { kind: "none" });
+  const [name, setName] = useState(customer?.name ?? "");
+  const [nat, setNat] = useState({ key: 0, value: customer?.nationality ?? "" });
   const [salesId, setSalesId] = useState(canAssign ? "" : me.id);
   const [start, setStart] = useState("");
   const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState(customer?.phone ?? "");
+  const [email, setEmail] = useState(customer?.email ?? "");
   const [source, setSource] = useState("");
   const [receivedAt, setReceivedAt] = useState(today);
   const [notes, setNotes] = useState("");
@@ -62,8 +70,20 @@ export function NewRequestDialog({
   // Hội thoại Pancake gắn vào request khi tạo
   const [chat, setChat] = useState<{ id: string; label: string } | null>(null);
   const [chatMatch, setChatMatch] = useState<LinkableChat[]>([]);
+  /** Chọn khách có sẵn → điền tên / SĐT / email / quốc tịch theo hồ sơ */
+  const pickCustomer = (v: CustomerPick) => {
+    setPick(v);
+    setReturning(null);
+    if (v.kind === "existing") {
+      const c = v.customer;
+      setName(c.name);
+      setPhone(c.phone);
+      setEmail(c.email);
+      setNat((n) => ({ key: n.key + 1, value: c.nationality }));
+    } else if (v.kind === "new" && v.name) setName(v.name);
+  };
   const check = async () => {
-    setReturning(await lookupCustomer(phone, email));
+    setReturning(pick.kind === "none" ? await lookupCustomer(phone, email) : null);
     if (hasChat) setChatMatch(await matchChatsByContact(phone, email));
   };
   /** Chọn hội thoại: điền các ô còn trống (tên, SĐT, email, nguồn, notes) + ngày khách nhắn đầu tiên */
@@ -88,16 +108,18 @@ export function NewRequestDialog({
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus /> Request mới
-        </Button>
+        {trigger ?? (
+          <Button size="sm">
+            <Plus /> Request mới
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Request mới</DialogTitle>
           <DialogDescription>Code tour được gợi ý tự động, có thể sửa.</DialogDescription>
         </DialogHeader>
-        <form action={action} className="grid gap-4 sm:grid-cols-2">
+        <form action={action} className="grid gap-4 sm:grid-cols-2 [&>*]:min-w-0">
           {hasChat && (
             <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm sm:col-span-2">
               <MessageSquare className="size-4 text-muted-foreground" />
@@ -115,6 +137,14 @@ export function NewRequestDialog({
               )}
             </div>
           )}
+          <Field
+            label="Khách hàng"
+            htmlFor="customerPick"
+            className="min-w-0 sm:col-span-2"
+            info="Chọn khách có sẵn: request gắn vào hồ sơ đó, sửa tên / SĐT / email / quốc tịch bên dưới sẽ cập nhật hồ sơ. Không chọn: app tự ghép theo SĐT / email, không thấy thì tạo khách mới."
+          >
+            <CustomerPicker id="customerPick" value={pick} onChange={pickCustomer} newHint="tạo hồ sơ khách khi lưu request" />
+          </Field>
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="Ms. Alice Walker" />
           </Field>
@@ -172,13 +202,13 @@ export function NewRequestDialog({
               ))}
             </div>
           )}
-          {returning && (
+          {returning && pick.kind === "none" && (
             <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 sm:col-span-2 dark:bg-violet-950/30 dark:text-violet-200">
               Khách cũ: <b>{returning.name}</b> — đã có {returning.trips} chuyến. Request mới sẽ được gắn vào hồ sơ khách này.
             </div>
           )}
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}>
-            <NationalitySelect id="nationality" />
+            <NationalitySelect key={nat.key} id="nationality" defaultValue={nat.value} />
           </Field>
           <Field label="Ngày nhận" htmlFor="receivedAt">
             <Input id="receivedAt" name="receivedAt" type="date" value={receivedAt} onChange={(ev) => setReceivedAt(ev.target.value)} />

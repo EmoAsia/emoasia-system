@@ -12,7 +12,14 @@ import { computeView, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money } from "@/lib/format";
-import { canSeeRequest } from "@/lib/rbac";
+import { can, canSeeRequest, isSalesTeam } from "@/lib/rbac";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { canSeeCustomer, customerOption } from "@/lib/data/customers";
+import { tourOptions } from "@/lib/data/tours";
+import { hasChatChannels } from "@/lib/integrations/leads";
+import { NewRequestDialog } from "../../requests/new-request-dialog";
+import { NewBookingDialog } from "../../bookings/new-booking-dialog";
 import { requireUser } from "@/lib/session";
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,7 +29,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const c = d.customers.find((x) => x.id === id);
   if (!c) notFound();
   const trips = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r)).sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1));
-  if (trips.length === 0) notFound();
+  if (!canSeeCustomer(user, c.id, d.requests)) notFound();
   const today = todayISO();
   const users = new Map(d.users.map((u) => [u.id, u]));
   const rows = trips.map((r) => {
@@ -31,15 +38,51 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   });
   const revenue = rows.reduce((t, x) => t + x.price, 0);
   const booked = rows.filter((x) => x.b && x.b.status !== "CANCELLED").length;
+  const canCreate = can(user, "request.create");
+  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
+  const option = customerOption(c, d);
   const kind = customerKindOf(c.id, d.requests, new Map(d.bookings.map((b) => [b.id, b])));
 
   return (
     <>
-      <PageHeader title={c.name} crumbs={[{ href: "/customers", label: "Khách hàng" }]} actions={<CustomerKindBadge kind={kind} />} />
+      <PageHeader
+        title={c.name}
+        crumbs={[{ href: "/customers", label: "Khách hàng" }]}
+        actions={
+          <>
+            <CustomerKindBadge kind={kind} />
+            {canCreate && (
+              <NewRequestDialog
+                hasChat={await hasChatChannels()}
+                canAssign={can(user, "request.assign")}
+                sales={salesList}
+                me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
+                sources={d.settings.requestSources}
+                today={today}
+                tours={await tourOptions()}
+                customer={option}
+                trigger={<Button size="sm"><Plus /> Tạo request</Button>}
+              />
+            )}
+            {canCreate && user.role !== "MARKETING" && (
+              <NewBookingDialog
+                sources={d.settings.requestSources}
+                sales={salesList}
+                me={user.id}
+                meTag={{ tag: user.codeTag, salesCode: user.salesCode }}
+                canAssign={can(user, "request.assign")}
+                today={today}
+                customer={option}
+                trigger={<Button size="sm" variant="outline"><Plus /> Tạo booking</Button>}
+              />
+            )}
+          </>
+        }
+      />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard label="Số chuyến (request)" value={trips.length} hint={trips.length > 1 ? "Khách quay lại" : "Khách mới"} />
-          <StatCard label="Đã chốt" value={booked} hint={`Tỷ lệ chốt ${Math.round((booked / trips.length) * 100)}%`} />
+          <StatCard label="Đã chốt" value={booked} hint={trips.length ? `Tỷ lệ chốt ${Math.round((booked / trips.length) * 100)}%` : undefined} />
           <StatCard label="Tổng doanh thu" value={money(revenue)} />
         </div>
         <div className="grid gap-4 lg:grid-cols-3">

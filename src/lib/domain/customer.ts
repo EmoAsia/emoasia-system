@@ -53,3 +53,52 @@ export function customerKindOf(
     .filter((b): b is { status: string } => !!b);
   return customerKind(bks);
 }
+
+export type CustomerFields = {
+  name?: string;
+  phone?: string;
+  email?: string;
+  nationality?: string;
+};
+
+/**
+ * Phần cần cập nhật vào hồ sơ khách từ thông tin nhập ở form.
+ * - `overwrite` (người dùng chọn khách có sẵn): ô có nhập mà khác hồ sơ → ghi đè. Ô để trống không xoá.
+ * - `fill` (tự khớp theo SĐT / email): chỉ điền ô hồ sơ đang trống.
+ */
+export function customerPatch(current: CustomerFields, input: CustomerFields, mode: "overwrite" | "fill"): CustomerFields & { phoneKey?: string } {
+  const out: CustomerFields & { phoneKey?: string } = {};
+  for (const k of ["name", "phone", "email", "nationality"] as const) {
+    const v = input[k]?.trim();
+    if (!v) continue;
+    const cur = current[k]?.trim() ?? "";
+    if (mode === "fill" ? !cur : v !== cur) out[k] = v;
+  }
+  if (out.phone) out.phoneKey = phoneKey(out.phone);
+  return out;
+}
+
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Tìm khách theo tên (gõ không dấu được) / SĐT (≥3 số) / email. Khớp đầu tên xếp trước. */
+export function searchCustomers<T extends CustomerLike & { createdAt?: string }>(customers: T[], query: string, limit = 8): T[] {
+  const q = fold(query);
+  if (q.length < 2) return [];
+  const digits = query.replace(/\D/g, "");
+  const mail = query.trim().toLowerCase();
+  const out: { c: T; score: number }[] = [];
+  for (const c of customers) {
+    const name = fold(c.name);
+    let score = 0;
+    if (name.startsWith(q)) score = 4;
+    else if (name.split(" ").some((w) => w.startsWith(q))) score = 3;
+    else if (digits.length >= 3 && (c.phone ?? "").replace(/\D/g, "").includes(digits)) score = 3;
+    else if (mail.length >= 3 && (c.email ?? "").toLowerCase().includes(mail)) score = 2;
+    else if (name.includes(q)) score = 1;
+    if (score) out.push({ c, score });
+  }
+  return out
+    .sort((a, b) => b.score - a.score || (b.c.createdAt ?? "").localeCompare(a.c.createdAt ?? ""))
+    .slice(0, limit)
+    .map((x) => x.c);
+}
