@@ -6,6 +6,10 @@ import {
   type ToolCtx,
 } from "./tools";
 import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-tools";
+import { ACTION_NAMES, describeAction } from "./action-specs";
+import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
+import type { City } from "../domain/city";
+import type { TourDay, TourLine, TourProduct } from "../domain/tour";
 
 /**
  * MCP server — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
@@ -14,7 +18,7 @@ import { addFollowUp, addInternalNote, createRequest, type Tx } from "./write-to
 export const MCP_SERVER_NAME = "emoasia";
 
 const INSTRUCTIONS = `Dữ liệu nội bộ EmoAsia Travel (công ty du lịch inbound Việt Nam): request (khách hỏi tour / lead) → báo giá → booking (tour đã chốt) → điều hành → thanh toán.
-Bạn hành động thay người dùng này: chỉ thấy / làm được những gì vai trò của họ làm được. Tool đọc không thay đổi gì; tool ghi (nếu có) chỉ gọi khi người dùng yêu cầu rõ ràng, nhắc lại nội dung sẽ ghi trước khi gọi. Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
+Bạn hành động thay người dùng này: chỉ thấy / làm được những gì vai trò của họ làm được. Tool đọc không thay đổi gì; tool ghi (nếu có, gồm run_action) chỉ gọi khi người dùng yêu cầu rõ ràng, nhắc lại nội dung sẽ ghi trước khi gọi. Việc ghi không có tool riêng: list_actions để xem thao tác + tham số, rồi run_action; id lấy từ các tool đọc (get_request, get_booking, list_items, search_catalog). Tiền tính bằng VND trừ khi tên trường ghi USD. Ngày dạng YYYY-MM-DD (giờ Việt Nam).
 Trả lời người dùng bằng tiếng Việt, ngắn gọn; kèm link (trường url) khi nhắc đến một request / booking cụ thể. Không có thông tin liên hệ / giấy tờ của khách qua kênh này — người dùng mở app để xem.`;
 
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày dạng YYYY-MM-DD");
@@ -22,7 +26,17 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
+export interface McpLoaders {
+  cities: () => Promise<City[]>;
+  tours: () => Promise<TourProduct[]>;
+  tour: (id: string) => Promise<{ tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: { kind: string; title: string; bodyEn: string; sort?: number }[] } | undefined>;
+}
+
 export interface McpServerOpts {
+  /** Nạp dữ liệu ngoài db() (thành phố, tour mẫu) — không có → không khai báo tool cần nó */
+  loaders?: McpLoaders;
+  /** Chạy server action thay người dùng (cầu nối, actions.ts) — chỉ khi vai trò được Ghi */
+  runAction?: (c: ToolCtx, input: { action: string; args?: Record<string, unknown>; fields?: Record<string, unknown> }) => Promise<unknown>;
   /** Transaction ghi DB; không có (vai trò chưa được Ghi) → không khai báo tool ghi */
   tx?: Tx;
   /** Gọi sau khi tool ghi thành công (làm mới cache trang) */
@@ -140,6 +154,92 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     },
     async (a) => run("receivables", a, (c) => receivableList(c, a)),
   );
+
+  const L = opts.loaders;
+  if (L) {
+    reg(
+      "get_quote_for_edit",
+      {
+        title: "Báo giá để sửa",
+        description: "Toàn bộ báo giá (ngày, dịch vụ, bảng giá, đoạn nội dung) đúng dạng run_action save_quote nhận. id báo giá lấy từ get_request (quotes).",
+        inputSchema: { quoteId: z.string().min(1).max(100) },
+        annotations: READ,
+      },
+      async (a) => run("get_quote_for_edit", a, (c) => quoteForEdit(c, a.quoteId)),
+    );
+    reg(
+      "get_tour_for_edit",
+      {
+        title: "Tour mẫu để sửa",
+        description: "Toàn bộ tour mẫu đúng dạng run_action save_tour nhận. id tour lấy từ list_items kind=tours.",
+        inputSchema: { tourId: z.string().min(1).max(100) },
+        annotations: READ,
+      },
+      async (a) => run("get_tour_for_edit", a, async (c) => tourForEdit(c, await L.tour(a.tourId.trim()), a.tourId)),
+    );
+    reg(
+      "search_catalog",
+      {
+        title: "Tìm dịch vụ trong danh mục",
+        description: "Dịch vụ (khách sạn, xe, guide, vé…) kèm giá vốn chuẩn còn hiệu lực — dùng productId / unitCost khi soạn báo giá, tour mẫu.",
+        inputSchema: {
+          query: z.string().max(200).optional(),
+          category: z.string().max(50).optional().describe("Nhóm dịch vụ (mã nhóm)"),
+          cityCode: z.string().max(50).optional().describe("Mã thành phố (list_items kind=cities)"),
+          limit: z.number().int().min(1).max(100).optional(),
+        },
+        annotations: READ,
+      },
+      async (a) => run("search_catalog", a, async (c) => searchCatalog(c, await L.cities(), a)),
+    );
+    reg(
+      "list_items",
+      {
+        title: "Danh sách id",
+        description: "id để điền tham số khi ghi: staff (người dùng), tours, cities, suppliers, resources (guide / tài xế), content_blocks, templates.",
+        inputSchema: { kind: z.enum(LIST_KINDS), query: z.string().max(200).optional() },
+        annotations: READ,
+      },
+      async (a) => run("list_items", a, async (c) => listItems(c, { tours: await L.tours(), cities: await L.cities() }, a.kind as ListKind, a.query)),
+    );
+  }
+
+  if (opts.runAction) {
+    const runAction = opts.runAction;
+    reg(
+      "list_actions",
+      {
+        title: "Các thao tác ghi",
+        description: "Danh sách thao tác ghi AI làm được thay người dùng (giống các nút trong app) và tham số của từng thao tác. Gọi trước run_action.",
+        inputSchema: { group: z.string().max(100).optional().describe("Lọc theo nhóm"), action: z.string().max(100).optional().describe("Xem 1 thao tác") },
+        annotations: READ,
+      },
+      async (a) =>
+        run("list_actions", a, () => {
+          const all = ACTION_NAMES.map(describeAction).filter((x) => (!a.group || x.group === a.group) && (!a.action || x.action === a.action));
+          return { count: all.length, groups: [...new Set(ACTION_NAMES.map((n) => describeAction(n).group))], actions: all };
+        }),
+    );
+    reg(
+      "run_action",
+      {
+        title: "Chạy thao tác ghi",
+        description: "Chạy 1 thao tác trong list_actions thay người dùng — đúng như bấm nút trong app (cùng quy tắc, cùng quyền, có nhật ký). args = tham số, fields = các ô của form. Nhắc lại nội dung với người dùng trước khi gọi.",
+        inputSchema: {
+          action: z.string().min(1).max(100),
+          args: z.record(z.unknown()).optional(),
+          fields: z.record(z.unknown()).optional(),
+        },
+        annotations: WRITE,
+      },
+      async (a) =>
+        run(`run_action:${a.action}`, a, async (c) => {
+          const out = await runAction(c, a);
+          opts.afterWrite?.();
+          return out;
+        }),
+    );
+  }
 
   if (opts.tx) {
     const tx = opts.tx;

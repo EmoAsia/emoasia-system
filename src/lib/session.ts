@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -6,8 +7,21 @@ import { sessionInfo } from "./auth/session";
 import { audit, getUser } from "./data/repo";
 import type { User } from "./domain/types";
 
+/**
+ * AI (MCP) chạy server action thay người tạo token (src/lib/mcp/actions.ts): trong `actAs`, phiên = người đó,
+ * không đọc cookie, không phải "đăng nhập thay". Chỉ route /api/mcp gọi.
+ */
+const acting = new AsyncLocalStorage<{ userId: string }>();
+export const actAs = <T,>(userId: string, fn: () => Promise<T>) => acting.run({ userId }, fn);
+export const actingUserId = () => acting.getStore()?.userId;
+
 /** Người dùng của phiên hiện tại (phiên còn hạn + tài khoản đang hoạt động) */
 export async function currentUser(): Promise<User | null> {
+  const aid = actingUserId();
+  if (aid) {
+    const u = await getUser(aid);
+    return u && u.active ? u : null;
+  }
   const info = await sessionInfo();
   const u = await getUser(info?.userId);
   return u && u.active ? u : null;
@@ -15,6 +29,7 @@ export async function currentUser(): Promise<User | null> {
 
 /** Đang "đăng nhập thay": quản trị thật + giờ hết hạn (null nếu không) */
 export const impersonation = cache(async (): Promise<{ admin: User; expiresAt: string } | null> => {
+  if (actingUserId()) return null;
   const info = await sessionInfo();
   if (!info?.impersonatorId) return null;
   const admin = await getUser(info.impersonatorId);

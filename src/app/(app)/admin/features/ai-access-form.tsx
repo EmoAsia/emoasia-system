@@ -25,7 +25,7 @@ export function AiAccessForm({ rows }: { rows: AiAccessRow[] }) {
                   <span className="inline-flex items-center gap-0.5">Đọc<InfoTip>AI xem được những gì người dùng xem được trong app.</InfoTip></span>
                 </th>
                 <th className="px-3 py-2 text-center font-medium">
-                  <span className="inline-flex items-center gap-0.5">Ghi<InfoTip>AI ghi được những gì người dùng ghi được: tạo request, ghi follow-up, ghi chú nội bộ. Cần bật Đọc.</InfoTip></span>
+                  <span className="inline-flex items-center gap-0.5">Ghi<InfoTip>AI ghi được những gì người dùng ghi được trong app (request, booking, báo giá, tour mẫu, điều hành, danh mục, NCC…), trừ quản trị hệ thống, tiền, xoá / huỷ, nhân sự & lương. Cần bật Đọc.</InfoTip></span>
                 </th>
               </tr>
             </thead>

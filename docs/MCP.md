@@ -4,19 +4,37 @@ App mở một **MCP server** ở `POST /api/mcp`. Mỗi người tự tạo **t
 **làm việc thay người tạo token**: AI thấy / làm được **đúng những gì người đó làm được trong app**, trong giới hạn Quản trị đặt cho vai trò.
 Mỗi tool kiểm quyền bằng chính các hàm của giao diện (`src/lib/rbac.ts`): sales chỉ thấy request / booking của mình, kế toán thấy công nợ toàn công ty…
 
-Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), khung chat AI trong app, tạo báo giá / tour mẫu.
+Chưa hỗ trợ: connector trên claude.ai web / mobile (cần OAuth), khung chat AI trong app.
 
 ## Đọc / Ghi theo vai trò — Quản trị › Tính năng ("Quyền của AI theo vai trò")
 
 Mỗi vai trò có 2 ô, lưu ở `app.setting.value.mcpAccess` (`{ ROLE: { read, write } }`), helper `aiAccessFor` (`src/lib/mcp/access.ts`). Có hiệu lực ngay.
 
 - **Đọc**: AI xem được những gì người dùng xem được. Tắt → token của vai trò đó bị từ chối (403) và không tạo được token mới.
-- **Ghi**: AI ghi được những gì người dùng ghi được (cần bật Đọc). Tắt → tool ghi không được khai báo với AI.
+- **Ghi**: AI ghi được những gì người dùng ghi được (cần bật Đọc) — qua 3 tool ghi riêng và cầu nối action bên dưới. Tắt → tool ghi không được khai báo với AI.
 - Chưa lưu lần nào: Đọc bật, Ghi tắt. Trang `/ai-connect` hiện "AI của bạn: Tắt / Chỉ đọc / Đọc + ghi".
 
 Tool ghi dùng chung hàm ghi với giao diện (`src/lib/data/trip-writes.ts`: `writeNewRequest`, `writeFollowUp`, `writeInternalNote`) — cùng quy tắc
 (request mới trạng thái Mới, trùng SĐT / email gắn khách cũ; follow-up chuyển request sang Đang follow-up, hẹn mặc định +3 ngày; ghi chú @Tên → thông báo),
 kiểm `request.create` / `request.assign` / `canEditRequest` / `canSeeTrip`. AI được dặn chỉ gọi tool ghi khi người dùng yêu cầu rõ và nhắc lại nội dung trước khi ghi.
+
+## Cầu nối action — AI ghi như bấm nút (`list_actions` / `run_action`)
+
+Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_follow_up`, `add_internal_note`) AI có 2 tool chung:
+
+- `list_actions` — danh mục thao tác (nhóm, mô tả, tham số `args`, ô form `fields` + giá trị cho phép).
+- `run_action { action, args, fields }` — chạy đúng **server action của nút trên giao diện** (`src/lib/mcp/actions.ts`) dưới tên người tạo token:
+  `actAs(userId, …)` trong `src/lib/session.ts` (AsyncLocalStorage) làm `requireUser()` trả người đó, không đọc cookie, không tính là "đăng nhập thay".
+  Vì vậy cùng quy tắc nghiệp vụ, cùng kiểm quyền, cùng thông báo / nhật ký như giao diện. Mỗi lần gọi ghi `audit_log` (`run_action:<tên>`).
+- Danh mục + tham số: `src/lib/mcp/action-specs.ts` (`ACTION_SPECS`, ~60 thao tác: request, booking, khách & bay, điều hành, báo giá & tour mẫu,
+  danh mục & giá, NCC / guide, chat & mẫu tin). Thao tác sửa có `prefill`: lấy giá trị hiện tại rồi ghép trường AI gửi → AI chỉ gửi trường cần đổi,
+  trường khác giữ nguyên (form giao diện luôn gửi đủ ô). `checkArgs` chặn tham số thiếu / sai kiểu / trường lạ.
+- **Không có trong danh mục** (Quản trị chọn loại trừ): quản trị hệ thống (người dùng, đăng nhập thay, token, tích hợp, tính năng, cài đặt, import),
+  **tiền** (thu / chi, sổ quỹ, trả NCC, tài khoản ngân hàng NCC, invoice, quyết toán), **xoá / huỷ** (kể cả đổi trạng thái sang Huỷ — `deny`),
+  **nhân sự & lương**; thêm: trả lời khách qua Pancake (gửi ra ngoài) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
+- Tool đọc phục vụ ghi: `get_quote_for_edit` / `get_tour_for_edit` (đúng dạng `save_quote` / `save_tour` nhận), `search_catalog` (dịch vụ + giá vốn chuẩn),
+  `list_items` (id người dùng, tour, thành phố, NCC, guide / tài xế, đoạn nội dung, mẫu tin); `get_request` / `get_booking` trả id báo giá, dịch vụ, khách, chuyến bay.
+- Thêm thao tác mới: viết spec trong `action-specs.ts` + 1 dòng trong `RUN` (`actions.ts`); test `tests/mcp-actions.test.ts`.
 
 ## Bật / tắt
 
@@ -100,6 +118,5 @@ Quy tắc dữ liệu:
 ## Có thể làm tiếp
 
 - Tool thống kê (doanh thu / request theo sales, theo tháng) dùng lại logic trang Tổng quan.
-- Tool ghi tiếp theo: tạo tour mẫu / báo giá **nháp**.
 - OAuth để thêm làm connector trên claude.ai (web / mobile).
 - Khung chat AI trong app dùng lại cùng bộ tool (`tools.ts`).

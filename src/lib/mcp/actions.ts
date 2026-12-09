@@ -1,0 +1,152 @@
+import "server-only";
+import { addServiceOption, markOptionReviewed } from "@/app/actions/catalog-grid";
+import { saveCity, saveContentBlock, savePrice, saveProduct } from "@/app/actions/catalog";
+import { importChatToRequest, linkChat, moveChat } from "@/app/actions/chat-link";
+import { syncChatHistory } from "@/app/actions/chat";
+import { createLeadFromChat, setChatIgnored } from "@/app/actions/leads";
+import { logMessage, saveTemplate } from "@/app/actions/messages";
+import { markAllNotificationsRead } from "@/app/actions/notifications";
+import { createBookingLink, saveRooms } from "@/app/actions/ops-docs";
+import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
+import { createQuote, declineQuote, saveQuote, sendQuote, shareQuote, type SaveQuoteInput } from "@/app/actions/quotes";
+import { linkSupplierProduct, setPreferredSupplier, setSupplierCost } from "@/app/actions/rates";
+import { addDocument, convertToBooking, createDirectBooking, linkRequestBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { assignResource, saveResource, shiftTour } from "@/app/actions/resources";
+import { linkFreeTextSupplier, quickCreateSupplier, saveContact, saveContract, saveSupplier, setSupplierStatus } from "@/app/actions/suppliers";
+import { createTour, duplicateTour, saveQuoteAsTour, saveTour, type SaveTourInput } from "@/app/actions/tours";
+import { saveFlight, saveServiceRequest } from "@/app/actions/trip-info";
+import {
+  addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, setBookingStatus, updateBooking, updateGuestInfo,
+  updateOpsInfo, updateTraveller,
+} from "@/app/actions/bookings";
+import type { DB } from "@/lib/data/seed";
+import type { PricingMode } from "@/lib/domain/quote-price";
+import type { SupplierStatus, SupplierType } from "@/lib/domain/suppliers";
+import { actAs } from "@/lib/session";
+import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type Args } from "./action-specs";
+import { ToolError } from "./tools";
+
+/**
+ * Cầu nối AI → server action (docs/MCP.md): chạy đúng hàm của nút trên giao diện, dưới tên người tạo token (`actAs`),
+ * nên cùng quy tắc nghiệp vụ, cùng kiểm quyền, cùng nhật ký. Danh mục + tham số: action-specs.ts.
+ */
+
+const S = (v: unknown) => (typeof v === "string" ? v : "");
+const O = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+const st = {};
+type Run = (a: Args, form: FormData) => Promise<unknown>;
+
+const RUN: Record<ActionName, Run> = {
+  update_request: (a, f) => updateRequest(S(a.requestId), st, f),
+  set_request_status: (a, f) => setRequestStatus(S(a.requestId), st, f),
+  add_document: (a, f) => addDocument({ requestId: O(a.requestId), bookingId: O(a.bookingId) }, st, f),
+  convert_to_booking: (a, f) => convertToBooking(S(a.requestId), st, f),
+  create_direct_booking: (_, f) => createDirectBooking(st, f),
+  link_request_booking: (a) => linkRequestBooking(S(a.requestId), S(a.bookingId)),
+
+  update_booking: (a, f) => updateBooking(S(a.bookingId), st, f),
+  set_booking_status: (a, f) => setBookingStatus(S(a.bookingId), st, f),
+  change_booking_code: (a, f) => changeBookingCode(S(a.bookingId), st, f),
+  send_to_ops: (a) => sendToOps(S(a.bookingId), S(a.ownerId)),
+  update_guest_info: (a, f) => updateGuestInfo(S(a.bookingId), st, f),
+  add_traveller: (a, f) => addTraveller(S(a.bookingId), st, f),
+  update_traveller: (a, f) => updateTraveller(S(a.bookingId), S(a.travellerId), st, f),
+  save_rooms: (a) => saveRooms(S(a.bookingId), (a.rooms ?? {}) as Record<string, string>),
+  save_flight: (a, f) => saveFlight(S(a.bookingId), O(a.flightId) ?? null, st, f),
+  save_service_request: (a, f) => saveServiceRequest(S(a.bookingId), O(a.serviceId) ?? null, st, f),
+
+  save_service: (a, f) => saveService(S(a.bookingId), O(a.serviceId) ?? null, st, f),
+  update_ops_info: (a, f) => updateOpsInfo(S(a.bookingId), st, f),
+  add_ops_log: (a, f) => addOpsLog(S(a.bookingId), st, f),
+  set_ops_owner: (a) => setOpsOwner(S(a.bookingId), S(a.ownerId)),
+  complete_ops: (a) => completeOps(S(a.bookingId)),
+  reopen_ops: (a, f) => reopenOps(S(a.bookingId), st, f),
+  set_final_confirmation: (a) => setFinalConfirmation(S(a.bookingId), a.sent === true),
+  create_supplier_request: (a) => createSupplierRequest(S(a.bookingId), S(a.supplierKey)),
+  create_booking_link: (a) => createBookingLink(S(a.bookingId), a.kind === "guide" ? "guide" : "voucher"),
+  assign_resource: (a, f) => assignResource(S(a.bookingId), st, f),
+  shift_tour: (a, f) => shiftTour(S(a.bookingId), st, f),
+
+  create_quote: (a) => createQuote(S(a.requestId), O(a.fromId), O(a.mode) as PricingMode | undefined),
+  save_quote: (a) => saveQuote(S(a.quoteId), a.input as SaveQuoteInput),
+  send_quote: (a) => sendQuote(S(a.quoteId)),
+  decline_quote: (a) => declineQuote(S(a.quoteId)),
+  share_quote: (a) => shareQuote(S(a.quoteId)),
+  create_tour: () => createTour(),
+  save_tour: (a) => saveTour(S(a.tourId), a.input as SaveTourInput),
+  duplicate_tour: (a) => duplicateTour(S(a.tourId)),
+  save_quote_as_tour: (a) => saveQuoteAsTour(S(a.quoteId), S(a.name)),
+
+  save_product: (a, f) => saveProduct(O(a.productId), st, f),
+  save_price: (a, f) => savePrice(S(a.productId), O(a.priceId), st, f),
+  add_service_option: (a) => addServiceOption(S(a.fromId), S(a.label), a.copyPrices === true),
+  mark_option_reviewed: (a) => markOptionReviewed(S(a.productId)),
+  save_content_block: (a, f) => saveContentBlock(O(a.blockId), st, f),
+  create_city: (_, f) => saveCity(undefined, st, f),
+  link_supplier_product: (a) => linkSupplierProduct({ supplierId: S(a.supplierId), productId: S(a.productId), preferred: a.preferred === true, supplierRef: O(a.supplierRef) }),
+  set_preferred_supplier: (a) => setPreferredSupplier(S(a.linkId), a.preferred === true),
+  set_supplier_cost: (a) => setSupplierCost({ supplierId: S(a.supplierId), productId: S(a.productId), priceId: O(a.priceId), cost: Number(a.cost) }),
+
+  save_supplier: (a, f) => saveSupplier(O(a.supplierId), st, f),
+  quick_create_supplier: (a) => quickCreateSupplier({ name: S(a.name), type: S(a.type), cityId: O(a.cityId), phone: O(a.phone), force: a.force === true }),
+  set_supplier_status: (a) => setSupplierStatus(S(a.supplierId), S(a.status) as SupplierStatus),
+  create_supplier_contact: (a, f) => saveContact(S(a.supplierId), null, st, f),
+  create_supplier_contract: (a, f) => saveContract(S(a.supplierId), null, st, f),
+  link_free_text_supplier: (a) => linkFreeTextSupplier(S(a.name), S(a.supplierId), O(a.type) as SupplierType | undefined),
+  save_resource: (a, f) => saveResource(O(a.resourceId), st, f),
+
+  create_lead_from_chat: (a, f) => createLeadFromChat(S(a.conversationId), st, f),
+  link_chat: (a) => linkChat(S(a.conversationId), S(a.requestId)),
+  move_chat: (a) => moveChat(S(a.conversationId), S(a.requestRef)),
+  import_chat_to_request: (a) => importChatToRequest(S(a.requestId), S(a.input)),
+  set_chat_ignored: (a) => setChatIgnored(S(a.conversationId), a.ignored === true),
+  sync_chat_history: (a) => syncChatHistory(S(a.conversationId)),
+  save_template: (a, f) => saveTemplate(O(a.templateId), st, f),
+  log_message: (a) =>
+    logMessage({ requestId: O(a.requestId), bookingId: O(a.bookingId), templateId: O(a.templateId), channel: S(a.channel) as "WHATSAPP" | "EMAIL" | "COPY", body: S(a.body) }),
+  mark_all_notifications_read: () => markAllNotificationsRead(),
+};
+
+/** Next.js `redirect()` / `notFound()` ném lỗi có digest — đổi thành kết quả */
+function navigation(e: unknown): { redirectTo?: string; notFound?: boolean } | null {
+  const digest = (e as { digest?: unknown })?.digest;
+  if (typeof digest !== "string") return null;
+  if (digest.startsWith("NEXT_REDIRECT")) return { redirectTo: digest.split(";")[2] };
+  if (digest.startsWith("NEXT_HTTP_ERROR_FALLBACK;404") || digest === "NEXT_NOT_FOUND") return { notFound: true };
+  return null;
+}
+
+export interface RunActionInput {
+  action: string;
+  args?: Args;
+  fields?: Record<string, unknown>;
+}
+
+/** Chạy 1 action thay người dùng `userId`; lỗi nghiệp vụ / quyền → ToolError (câu báo như giao diện) */
+export async function runAction(userId: string, d: DB, baseUrl: string, input: RunActionInput) {
+  const name = input.action as ActionName;
+  const spec = ACTION_SPECS[name];
+  if (!spec) throw new ToolError(`Không có action "${input.action}" — xem list_actions`);
+  const a = input.args ?? {};
+  const fields = input.fields ?? {};
+  const bad = checkArgs(spec, a, fields);
+  if (bad) throw new ToolError(bad);
+  const prefill = "prefill" in spec ? spec.prefill(d, a) : undefined;
+  const form = buildForm(spec, prefill, fields);
+
+  let out: unknown;
+  try {
+    out = await actAs(userId, () => RUN[name](a, form));
+  } catch (e) {
+    const nav = navigation(e);
+    if (!nav) throw e;
+    if (nav.notFound) throw new ToolError("Không tìm thấy (hoặc bạn không có quyền)");
+    out = { ok: true, url: nav.redirectTo ? baseUrl.replace(/\/$/, "") + nav.redirectTo : undefined };
+  }
+  const r = (out ?? { ok: true }) as { error?: string; fieldErrors?: Record<string, string> } & Record<string, unknown>;
+  if (r.fieldErrors && Object.keys(r.fieldErrors).length) {
+    throw new ToolError(`Dữ liệu chưa hợp lệ: ${Object.entries(r.fieldErrors).map(([k, v]) => `${k}: ${v}`).join("; ")}`);
+  }
+  if (r.error) throw new ToolError(r.error);
+  return { ok: true, action: name, ...r };
+}

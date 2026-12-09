@@ -7,7 +7,10 @@ import { todayISO } from "@/lib/domain/dates";
 import type { Role, Settings } from "@/lib/domain/types";
 import { mcpEnabled } from "@/lib/features";
 import { aiAccessFor } from "@/lib/mcp/access";
+import { runAction } from "@/lib/mcp/actions";
 import { createMcpServer } from "@/lib/mcp/server";
+import { citiesData } from "@/lib/data/cities";
+import { tourDetail, toursData } from "@/lib/data/tours";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
 
 /**
@@ -46,7 +49,11 @@ export async function POST(req: Request) {
   };
   const log = (tool: string, args: unknown) => audit(auth.userId, "mcp", auth.tokenId, tool, { args });
 
-  const server = createMcpServer(ctx, log, { tx: access.write ? (fn) => s.tx(fn) : undefined, afterWrite: () => revalidatePath("/", "layout") });
+  const server = createMcpServer(ctx, log, {
+    tx: access.write ? (fn) => s.tx(fn) : undefined,
+    runAction: access.write ? (c, input) => runAction(c.user.id, c.d, baseUrl, input) : undefined,
+    loaders: { cities: citiesData, tours: async () => (await toursData()).tours, tour: tourDetail },
+    afterWrite: () => revalidatePath("/", "layout") });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   try {
