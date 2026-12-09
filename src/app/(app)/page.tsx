@@ -18,7 +18,7 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
-import { canManageChatLeads, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
+import { chatLeadScope, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
 import { supplierAlertsData } from "@/lib/data/supplier-alerts";
 import { ALERT_KIND_LABEL, alertAudience, type SupplierAlertKind } from "@/lib/domain/supplier-alerts";
 import { countNewChatLeads } from "@/lib/integrations/leads";
@@ -78,7 +78,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     settlement: settlementEnabled(d.settings),
   });
   const mentions = await listNotifications(user.id, { unreadOnly: true, limit: 20 });
-  const newChatLeads = canManageChatLeads(user) ? await countNewChatLeads() : 0;
+  const leadScope = chatLeadScope(user);
+  const newChatLeads = leadScope ? await countNewChatLeads(leadScope === "MINE" ? user.id : undefined) : 0;
   const seeSupStatus = canManageSupplierStatus(user), seeSupBank = canManageSupplierBank(user);
   const supAlerts = seeSupStatus || seeSupBank ? (await supplierAlertsData()).alerts.filter((a) => (alertAudience(a.kind) === "bank" ? true : seeSupStatus)) : [];
   const supKinds = new Map<SupplierAlertKind, number>();
@@ -129,7 +130,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             {!kind && newChatLeads > 0 && (
               <Link href="/leads" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-blue-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
                 <MessagesSquare className="size-5 shrink-0 text-blue-600" />
-                <span className="flex-1"><b>{newChatLeads} lead mới từ Pancake</b> — tạo request và giao sales, hoặc bỏ qua tin rác</span>
+                <span className="flex-1"><b>{newChatLeads} lead mới từ Pancake</b>{leadScope === "MINE" ? " đang gán cho bạn — tạo request hoặc bỏ qua tin rác" : " — tạo request và giao sales, hoặc bỏ qua tin rác"}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}

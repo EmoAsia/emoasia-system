@@ -47,10 +47,11 @@ const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:M
 const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
 
 /** Hội thoại có tin của khách, mới nhất trước (kèm tối đa 8 tin gần nhất) */
-export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE"; type?: string; id?: string; limit?: number } = {}): Promise<ChatLead[]> {
+export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE"; type?: string; id?: string; limit?: number; assignedTo?: string } = {}): Promise<ChatLead[]> {
   const s = await sql();
   const where = ["c.customer_message_count > 0"];
   const args: unknown[] = [];
+  if (f.assignedTo) where.push(assignedSql(`$${args.push(f.assignedTo)}`));
   if (f.id) where.push(`c.id = $${args.push(f.id)}::uuid`);
   if (f.status === "DONE") where.push("c.status IN ('LEAD','LINKED')");
   else if (f.status && f.status !== "ALL") where.push(`c.status = $${args.push(f.status)}`);
@@ -108,12 +109,27 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
   }));
 }
 
-/** Số hội thoại theo trạng thái (tab lọc) */
-export async function countChatLeads(): Promise<Record<ChatLeadStatus, number>> {
+/** Điều kiện SQL: hội thoại (bí danh `c`) đang được gán trên Pancake cho người dùng app `param` (đã ghép nhân viên Pancake) */
+const assignedSql = (param: string) =>
+  `EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(c.assignee_ids, '[]'::jsonb)) x JOIN app.pancake_staff p ON p.id = x WHERE p.user_id = ${param}::uuid)`;
+
+/** Hội thoại có đang gán cho người dùng này trên Pancake không */
+export async function isChatAssignedTo(conversationId: string, userId: string): Promise<boolean> {
+  try {
+    const rows = await (await sql()).query(`SELECT 1 FROM app.chat_conversation c WHERE c.id = $1::uuid AND ${assignedSql("$2")}`, [conversationId, userId]);
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Số hội thoại theo trạng thái (tab lọc); `assignedTo` → chỉ hội thoại gán cho người đó */
+export async function countChatLeads(assignedTo?: string): Promise<Record<ChatLeadStatus, number>> {
   const out: Record<ChatLeadStatus, number> = { NEW: 0, LEAD: 0, LINKED: 0, IGNORED: 0 };
   try {
     const rows = await (await sql()).query<{ status: ChatLeadStatus; n: number }>(
-      "SELECT status, count(*)::int AS n FROM app.chat_conversation WHERE customer_message_count > 0 GROUP BY status",
+      `SELECT c.status, count(*)::int AS n FROM app.chat_conversation c WHERE c.customer_message_count > 0 ${assignedTo ? `AND ${assignedSql("$1")}` : ""} GROUP BY c.status`,
+      assignedTo ? [assignedTo] : [],
     );
     for (const r of rows) out[r.status] = Number(r.n);
   } catch {
@@ -123,8 +139,8 @@ export async function countChatLeads(): Promise<Record<ChatLeadStatus, number>> 
 }
 
 /** Số lead mới chưa xử lý (badge menu, trang Hôm nay); 0 nếu chưa có bảng */
-export async function countNewChatLeads(): Promise<number> {
-  return (await countChatLeads()).NEW;
+export async function countNewChatLeads(assignedTo?: string): Promise<number> {
+  return (await countChatLeads(assignedTo)).NEW;
 }
 
 export async function hasChatChannels(): Promise<boolean> {

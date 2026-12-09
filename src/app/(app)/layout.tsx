@@ -7,7 +7,7 @@ import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
-import { canManageChatLeads } from "@/lib/rbac";
+import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { mcpEnabled, quotesEnabled, settlementEnabled } from "@/lib/features";
@@ -19,8 +19,9 @@ async function navFor(user: User): Promise<NavGroup[]> {
   const sales: NavGroup = { label: "Bán hàng", items: [] };
   if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
-  if (canManageChatLeads(user) && (await hasChatChannels()))
-    sales.items.push({ href: "/leads", label: "Lead từ Pancake", icon: "message", badge: await countNewChatLeads() });
+  const leadScope = chatLeadScope(user);
+  if (leadScope && (await hasChatChannels()))
+    sales.items.push({ href: "/leads", label: "Lead từ Pancake", icon: "message", badge: await countNewChatLeads(leadScope === "MINE" ? user.id : undefined) });
   // Người không làm bán hàng (điều hành, kế toán…): Bookings nằm trong nhóm Điều hành
   const bookingsInOps = !canViewRequests(user) && can(user, "ops.view");
   if (can(user, "booking.view") && !bookingsInOps) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });

@@ -102,7 +102,7 @@ const STATUS_LABEL: Record<StatusFilter, string> = { NEW: "Mới", DONE: "Đã x
 const TYPE_LABEL: Record<string, string> = { ALL: "Tất cả", INBOX: "Inbox", COMMENT: "Comment" };
 
 export function LeadsInbox({
-  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources,
+  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources, selfOnly = false,
 }: {
   items: InboxItem[];
   detail?: LeadDetail;
@@ -115,6 +115,8 @@ export function LeadsInbox({
   closeHref: string;
   sales: SalesOpt[];
   sources: string[];
+  /** Sales tự nhận lead của mình: request giao cho chính mình, không có ô chọn sales */
+  selfOnly?: boolean;
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -141,7 +143,7 @@ export function LeadsInbox({
   }, [detail, items, router]);
 
   const selected = !!selectedId;
-  const panel = detail && <LeadPanel key={detail.id} d={detail} sales={sales} sources={sources} />;
+  const panel = detail && <LeadPanel key={detail.id} d={detail} sales={sales} sources={sources} selfOnly={selfOnly} />;
   const actionLabel = detail?.status === "NEW" || detail?.status === "IGNORED" ? "Tạo request" : "Thông tin";
 
   return (
@@ -309,7 +311,7 @@ export function LeadsInbox({
 
 /* ================= Panel xử lý ================= */
 
-function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; sources: string[] }) {
+function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: SalesOpt[]; sources: string[]; selfOnly: boolean }) {
   const router = useRouter();
   const uid = useId();
   const id = (s: string) => `${uid}-${s}`;
@@ -349,7 +351,7 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
       setErrors({});
       const salesName = sales.find((s) => s.id === fd.get("salesId"))?.name;
       toast.success(`Đã tạo request cho ${fd.get("customerName")}`, {
-        description: salesName ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
+        description: salesName && !selfOnly ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
         action: res.requestId ? { label: "Mở", onClick: () => router.push(`/requests/${res.requestId}`) } : undefined,
       });
       goNext();
@@ -478,12 +480,16 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
             <Field label="Tên khách *" htmlFor={id("name")} error={errors.customerName}>
               <Input id={id("name")} name="customerName" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
-            <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
-              <NativeSelect id={id("sales")} name="salesId" defaultValue={d.suggestedSalesId ?? ""}>
-                <option value="">— Chọn sales —</option>
-                {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}
-              </NativeSelect>
-            </Field>
+            {selfOnly ? (
+              <input type="hidden" name="salesId" value={sales[0]?.id ?? ""} />
+            ) : (
+              <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
+                <NativeSelect id={id("sales")} name="salesId" defaultValue={d.suggestedSalesId ?? ""}>
+                  <option value="">— Chọn sales —</option>
+                  {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}
+                </NativeSelect>
+              </Field>
+            )}
             <Field label="Phone / WhatsApp" htmlFor={id("phone")}>
               <Input id={id("phone")} name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
               <Suggest values={d.phones} current={phone} onPick={setPhone} />
@@ -521,7 +527,7 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
 
           <div className="space-y-2 border-t bg-background p-3">
             <Button type="submit" className="w-full" disabled={pending}>
-              {pending ? "Đang xử lý…" : "Tạo request & giao sales"}
+              {pending ? "Đang xử lý…" : selfOnly ? "Tạo request" : "Tạo request & giao sales"}
             </Button>
             {linkOpen ? (
               <div className="flex gap-2">
