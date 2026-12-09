@@ -8,7 +8,8 @@ import { buildReplyBody, pancakeMessagesUrl, redactToken } from "@/lib/integrati
 import { fetchPancakeMessages, storeMessages } from "@/lib/integrations/fetch-history";
 import { upsertMessage } from "@/lib/integrations/process";
 import { channelToken } from "@/lib/integrations/store";
-import { canManageChatLeads, canReplyChat, canViewChat } from "@/lib/rbac";
+import { canManageChatLeads, canReplyChat, canViewChat, chatLeadScope } from "@/lib/rbac";
+import { isChatAssignedTo } from "@/lib/integrations/leads";
 import { requireUser } from "@/lib/session";
 import { chatReplyEnabled } from "@/lib/features";
 import type { User } from "@/lib/domain/types";
@@ -40,15 +41,20 @@ async function tripOf(c: ConvRow) {
   return { r, b };
 }
 
+/** Sales: hội thoại chưa gắn request mà Pancake đang gán cho mình */
+async function mineOnPancake(user: User, c: ConvRow): Promise<boolean> {
+  return chatLeadScope(user) === "MINE" && (await isChatAssignedTo(c.id, user.id));
+}
+
 async function mayView(user: User, c: ConvRow): Promise<boolean> {
   const { r, b } = await tripOf(c);
   if (r) return canViewChat(user, r, b) || canManageChatLeads(user);
-  return canManageChatLeads(user);
+  return canManageChatLeads(user) || (await mineOnPancake(user, c));
 }
 
 async function mayReply(user: User, c: ConvRow): Promise<boolean> {
   const { r, b } = await tripOf(c);
-  return canReplyChat(user, r, b);
+  return canReplyChat(user, r, b) || (!r && (await mineOnPancake(user, c)));
 }
 
 async function tokenFor(c: ConvRow): Promise<{ pageId: string; token: string } | { error: string }> {
