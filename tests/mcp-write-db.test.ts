@@ -5,9 +5,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { DB } from "@/lib/data/seed";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { ToolError, type ToolCtx } from "@/lib/mcp/tools";
-import { addFollowUp, addInternalNote, type Tx } from "@/lib/mcp/write-tools";
+import { addFollowUp, addInternalNote, createRequest, type Tx } from "@/lib/mcp/write-tools";
 
-/** Tool ghi của AI: ghi follow-up / ghi chú nội bộ đúng như nút trên giao diện, kiểm quyền từng request (Postgres nhúng) */
+/** Tool ghi của AI: tạo request / ghi follow-up / ghi chú nội bộ đúng như nút trên giao diện, kiểm quyền từng request (Postgres nhúng) */
 let pg: PGlite;
 const q = async <T,>(text: string, params?: unknown[]) => (await pg.query<T>(text, params)).rows;
 const tx: Tx = (fn) => pg.transaction((t) => fn(async (text, params) => (await t.query(text, params)).rows as never));
@@ -43,7 +43,12 @@ beforeAll(async () => {
     `INSERT INTO app.booking (code, customer_name, sales_id, adults, closed_at, start_date, end_date, ops_status, ops_owner_id, request_id)
      VALUES ('BK-A', 'K', $1, 2, $2, '2026-12-20', '2026-12-25', 'IN_PROGRESS', $3, $4) RETURNING id`, [sales.id, today, ops.id, req.id]);
   bk = { id: b.id, code: "BK-A", salesId: sales.id, opsOwnerId: ops.id, requestId: req.id, opsStatus: "IN_PROGRESS" } as Booking;
-  d = { users: [sales, other, ops], requests: [req, otherReq], bookings: [bk] } as unknown as DB;
+  const [cu] = await q<{ id: string }>("INSERT INTO app.customer (name, phone, phone_key) VALUES ('Khách Cũ', '+84 912 345 678', '912345678') RETURNING id");
+  d = {
+    users: [sales, other, ops], requests: [req, otherReq], bookings: [bk],
+    customers: [{ id: cu.id, name: "Khách Cũ", phone: "+84 912 345 678", phoneKey: "912345678" }],
+    settings: { requestSources: ["Website", "Facebook"] },
+  } as unknown as DB;
 }, 60_000);
 
 const ctx = (u: User): ToolCtx => ({ user: u, d, today, baseUrl: "https://x" });
@@ -75,5 +80,32 @@ describe("ghi chú nội bộ", () => {
     await expect(addInternalNote(ctx(sales), tx, { requestIdOrCode: "REQ-B", body: "x" })).rejects.toThrow(ToolError);
     await expect(addInternalNote(ctx(sales), tx, { requestIdOrCode: "REQ-A", bookingIdOrCode: "BK-A", body: "x" })).rejects.toThrow(ToolError);
     expect(await q("SELECT 1 FROM app.internal_note")).toHaveLength(1);
+  });
+});
+
+describe("tạo request", () => {
+  it("sales tạo request cho chính mình: trạng thái Mới, khách mới, nguồn chuẩn hoá", async () => {
+    const r = await createRequest(ctx(sales), tx, { customerName: "Ms. Test", pax: 2, days: 5, travelStart: "2027-03-01", source: "website", nationality: "Australia" });
+    expect(r).toMatchObject({ ok: true, sales: "Sales An", returningCustomer: false });
+    expect(r.url).toMatch(/^https:\/\/x\/requests\/[0-9a-f-]{36}$/);
+    const [row] = await q<{ status: string; sales_id: string; source: string; customer_id: string; code: string | null }>(
+      "SELECT status, sales_id, source, customer_id, code FROM app.request WHERE id = $1", [r.url.split("/").pop()]);
+    expect(row).toMatchObject({ status: "NEW", sales_id: sales.id, source: "Website" });
+    expect(row.code).toBe(r.code);
+    expect(row.customer_id).toBeTruthy();
+  });
+  it("trùng SĐT → gắn khách cũ, không tạo khách mới", async () => {
+    const [{ n: before }] = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.customer");
+    const r = await createRequest(ctx(sales), tx, { customerName: "Khách Cũ", phone: "0912345678" });
+    expect(r.returningCustomer).toBe(true);
+    const [{ n: after }] = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.customer");
+    expect(after).toBe(before);
+  });
+  it("không vượt quyền: sales không giao cho người khác, Ops không tạo được, dữ liệu sai bị chặn", async () => {
+    await expect(createRequest(ctx(sales), tx, { customerName: "X Y", salesName: "Sales Bình" })).rejects.toThrow(/chính mình|Không tìm thấy/);
+    await expect(createRequest(ctx(ops), tx, { customerName: "X Y" })).rejects.toThrow(/không có quyền/);
+    await expect(createRequest(ctx(sales), tx, { customerName: "X Y", source: "TikTok" })).rejects.toThrow(/Website, Facebook/);
+    await expect(createRequest(ctx(sales), tx, { customerName: "X Y", email: "abc" })).rejects.toThrow(ToolError);
+    await expect(createRequest(ctx(sales), tx, { customerName: "X Y", nationality: "Narnia" })).rejects.toThrow(ToolError);
   });
 });

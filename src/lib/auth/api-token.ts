@@ -3,14 +3,17 @@ import type { Query } from "../data/sql";
 
 /**
  * Token cá nhân cho MCP server (/api/mcp) — docs/MCP.md.
- * Token gốc chỉ hiện 1 lần lúc tạo; DB lưu SHA-256. Token chạy dưới quyền người tạo (vai trò hiện tại, tài khoản phải còn hoạt động).
+ * Quản trị cấp (`issueApiToken`: dòng "chờ nhận", chưa có token) → người dùng nhận (`claimApiToken`: lúc này mới sinh token, hiện 1 lần).
+ * DB chỉ lưu SHA-256; Quản trị không thấy token. Token chạy dưới quyền người dùng nhận (vai trò hiện tại, tài khoản phải còn hoạt động).
  * Hàm nhận `q` (kết nối) để test được trên Postgres nhúng.
  */
 export const API_TOKEN_PREFIX = "emo_";
-/** Hạn mặc định; tối đa 1 năm */
+/** Hạn dùng mặc định (ngày, tính từ lúc nhận); tối đa 1 năm */
 export const API_TOKEN_DAYS = 90;
 export const API_TOKEN_MAX_DAYS = 365;
-/** Mỗi người tối đa bao nhiêu token còn hiệu lực */
+/** Token chờ nhận quá N ngày thì hết hạn */
+export const API_TOKEN_CLAIM_DAYS = 30;
+/** Mỗi người tối đa bao nhiêu token còn hiệu lực (kể cả chờ nhận) */
 export const API_TOKEN_MAX_ACTIVE = 5;
 /** Ghi last_used_at tối đa 1 lần / N phút (tránh ghi DB mỗi lần gọi tool) */
 const TOUCH_MINUTES = 5;
@@ -21,17 +24,22 @@ export interface ApiTokenRow {
   id: string;
   userId: string;
   name: string;
-  prefix: string;
+  /** null = chờ nhận */
+  prefix: string | null;
   scope: string;
   createdAt: string;
   expiresAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  createdById: string | null;
+  claimedAt: string | null;
+  validDays: number | null;
 }
 
 const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 const COLS = `id, user_id AS "userId", name, prefix, scope, ${ts("created_at")} AS "createdAt", ${ts("expires_at")} AS "expiresAt",
-  ${ts("last_used_at")} AS "lastUsedAt", ${ts("revoked_at")} AS "revokedAt"`;
+  ${ts("last_used_at")} AS "lastUsedAt", ${ts("revoked_at")} AS "revokedAt", created_by_id AS "createdById", ${ts("claimed_at")} AS "claimedAt",
+  valid_days AS "validDays"`;
 
 /** Lấy token từ header `Authorization: Bearer emo_…` (null nếu sai dạng) */
 export function bearerToken(header: string | null | undefined): string | null {
@@ -39,15 +47,45 @@ export function bearerToken(header: string | null | undefined): string | null {
   return m && m[1].startsWith(API_TOKEN_PREFIX) && m[1].length >= 40 ? m[1] : null;
 }
 
-/** Token còn dùng được (chưa thu hồi, chưa hết hạn) */
+/** Token còn hiệu lực (chưa thu hồi, chưa hết hạn) — gồm cả token chờ nhận */
 export const tokenActive = (t: Pick<ApiTokenRow, "revokedAt" | "expiresAt">, now = new Date()) => !t.revokedAt && new Date(t.expiresAt) > now;
+/** Chờ người dùng nhận */
+export const tokenPending = (t: Pick<ApiTokenRow, "revokedAt" | "expiresAt" | "claimedAt">, now = new Date()) => !t.claimedAt && tokenActive(t, now);
 
-export async function createApiToken(q: Query, userId: string, name: string, days = API_TOKEN_DAYS): Promise<{ token: string; row: ApiTokenRow }> {
-  const token = API_TOKEN_PREFIX + randomBytes(32).toString("base64url");
-  const d = Math.min(Math.max(1, Math.round(days)), API_TOKEN_MAX_DAYS);
+const newToken = () => API_TOKEN_PREFIX + randomBytes(32).toString("base64url");
+const prefixOf = (token: string) => token.slice(0, API_TOKEN_PREFIX.length + 6);
+const clampDays = (days: number) => Math.min(Math.max(1, Math.round(days)), API_TOKEN_MAX_DAYS);
+
+/** Quản trị cấp token cho `userId`: dòng chờ nhận (chưa có token), hết hạn nếu không nhận trong API_TOKEN_CLAIM_DAYS ngày */
+export async function issueApiToken(q: Query, userId: string, name: string, days: number, byId: string): Promise<ApiTokenRow> {
   const [row] = await q<ApiTokenRow>(
-    `INSERT INTO app.api_token (user_id, name, token_hash, prefix, expires_at) VALUES ($1, $2, $3, $4, now() + make_interval(days => $5::int)) RETURNING ${COLS}`,
-    [userId, name.trim().slice(0, 80), sha256(token), token.slice(0, API_TOKEN_PREFIX.length + 6), d],
+    `INSERT INTO app.api_token (user_id, name, valid_days, created_by_id, expires_at)
+     VALUES ($1, $2, $3, $4, now() + make_interval(days => ${API_TOKEN_CLAIM_DAYS})) RETURNING ${COLS}`,
+    [userId, name.trim().slice(0, 80), clampDays(days), byId],
+  );
+  return row;
+}
+
+/** Người dùng nhận token được cấp: sinh token, hạn tính từ lúc nhận. Null nếu không phải của người này / đã nhận / thu hồi / quá hạn nhận */
+export async function claimApiToken(q: Query, id: string, userId: string): Promise<{ token: string; row: ApiTokenRow } | null> {
+  const token = newToken();
+  const [row] = await q<ApiTokenRow>(
+    `UPDATE app.api_token SET token_hash = $3, prefix = $4, claimed_at = now(),
+            expires_at = now() + make_interval(days => COALESCE(valid_days, ${API_TOKEN_DAYS}))
+      WHERE id = $1 AND user_id = $2 AND claimed_at IS NULL AND token_hash IS NULL AND revoked_at IS NULL AND expires_at > now()
+      RETURNING ${COLS}`,
+    [id, userId, sha256(token), prefixOf(token)],
+  );
+  return row ? { token, row } : null;
+}
+
+/** Tạo token dùng ngay (test / công cụ nội bộ) — giao diện dùng issue + claim */
+export async function createApiToken(q: Query, userId: string, name: string, days = API_TOKEN_DAYS): Promise<{ token: string; row: ApiTokenRow }> {
+  const token = newToken();
+  const [row] = await q<ApiTokenRow>(
+    `INSERT INTO app.api_token (user_id, name, token_hash, prefix, claimed_at, valid_days, expires_at)
+     VALUES ($1, $2, $3, $4, now(), $5::int, now() + make_interval(days => $5::int)) RETURNING ${COLS}`,
+    [userId, name.trim().slice(0, 80), sha256(token), prefixOf(token), clampDays(days)],
   );
   return { token, row };
 }

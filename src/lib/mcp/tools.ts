@@ -148,6 +148,7 @@ export function getRequest(c: ToolCtx, key: string) {
     followUpCount: followUps.length,
     internalNotes: notes.slice(0, 10).map((x) => ({ at: x.createdAt, by: nameOf(c.d, x.authorId) ?? null, body: x.body })),
     quotes: quotes.map((q) => ({
+      id: q.id,
       revision: q.revision,
       status: QUOTE_STATUS_LABEL[q.status],
       title: q.title ?? null,
@@ -249,10 +250,13 @@ export function getBooking(c: ToolCtx, key: string) {
     otherNotes: b.otherNotes ?? null,
     request: req && canSeeRequest(c.user, req) ? { code: req.code ?? null, url: link(c, leadUrl(req)) } : null,
     travellerCount: c.d.travellers.filter((t) => t.bookingId === b.id).length,
+    // Không có hộ chiếu / ngày sinh — chỉ id + tên + phòng để AI gọi action
+    travellers: c.d.travellers.filter((t) => t.bookingId === b.id).map((t) => ({ id: t.id, name: t.name, room: t.room ?? null })),
     flights: c.d.flights
       .filter((x) => x.bookingId === b.id)
-      .map((x) => ({ direction: FLIGHT_DIRECTION_LABEL[x.direction], flightNo: x.flightNo, from: x.depAirport, to: x.arrAirport, dep: `${x.depDate} ${x.depTime}`, arr: `${x.arrDate} ${x.arrTime}` })),
+      .map((x) => ({ id: x.id, direction: FLIGHT_DIRECTION_LABEL[x.direction], flightNo: x.flightNo, from: x.depAirport, to: x.arrAirport, dep: `${x.depDate} ${x.depTime}`, arr: `${x.arrDate} ${x.arrTime}` })),
     services: services.map((s) => ({
+      id: s.id,
       date: s.date ?? null,
       category: SERVICE_CATEGORY_LABEL[s.category],
       description: s.description,

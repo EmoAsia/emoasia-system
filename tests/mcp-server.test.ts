@@ -3,19 +3,19 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
 import { createSeed } from "@/lib/data/seed";
 import { todayISO } from "@/lib/domain/dates";
-import { createMcpServer } from "@/lib/mcp/server";
+import { createMcpServer, type McpServerOpts } from "@/lib/mcp/server";
 import type { ToolCtx } from "@/lib/mcp/tools";
 import type { Tx } from "@/lib/mcp/write-tools";
 
 /** MCP server qua client thật của SDK: khai báo tool, gọi tool, lỗi quyền, ghi nhật ký */
-async function connect(o: { role?: ToolCtx["user"]["role"]; tx?: Tx } = {}) {
+async function connect(o: { role?: ToolCtx["user"]["role"]; tx?: Tx; runAction?: McpServerOpts["runAction"]; loaders?: McpServerOpts["loaders"] } = {}) {
   const d = createSeed();
   const u = { ...d.users[0], role: o.role ?? d.users[0].role };
   const calls: { tool: string; args: unknown }[] = [];
   const server = createMcpServer(
     async () => ({ user: u, d, today: todayISO(), baseUrl: "https://x" }),
     async (tool, args) => { calls.push({ tool, args }); },
-    { tx: o.tx },
+    { tx: o.tx, runAction: o.runAction, loaders: o.loaders },
   );
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "1" });
@@ -38,8 +38,25 @@ describe("MCP server", () => {
     const tx: Tx = async () => { throw new Error("không gọi"); };
     const { client } = await connect({ tx });
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["add_follow_up", "add_internal_note", ...READ_TOOLS].sort());
+    expect(tools.map((t) => t.name).sort()).toEqual(["add_follow_up", "add_internal_note", "create_request", ...READ_TOOLS].sort());
     expect(tools.find((t) => t.name === "add_follow_up")?.annotations?.readOnlyHint).toBe(false);
+  });
+
+  it("cầu nối action: list_actions / run_action chỉ khi được Ghi; tool đọc phục vụ ghi khi có loaders", async () => {
+    const seen: unknown[] = [];
+    const { client, calls } = await connect({
+      runAction: async (_c, input) => { seen.push(input); return { ok: true }; },
+      loaders: { cities: async () => [], tours: async () => [], tour: async () => undefined },
+    });
+    const ns = await names(client);
+    expect(ns).toEqual(expect.arrayContaining(["list_actions", "run_action", "get_quote_for_edit", "get_tour_for_edit", "search_catalog", "list_items"]));
+    const la = JSON.parse(((await client.callTool({ name: "list_actions", arguments: { action: "update_request" } })).content as { text: string }[])[0].text);
+    expect(la.actions[0].fields.some((f: { name: string }) => f.name === "customerName")).toBe(true);
+    const r = await client.callTool({ name: "run_action", arguments: { action: "add_ops_log", args: { bookingId: "b" }, fields: { content: "x" } } });
+    expect(r.isError).toBeFalsy();
+    expect(seen).toEqual([{ action: "add_ops_log", args: { bookingId: "b" }, fields: { content: "x" } }]);
+    expect(calls.at(-1)?.tool).toBe("run_action:add_ops_log");
+    expect(await names((await connect()).client)).not.toContain("run_action");
   });
 
   it("gọi tool → JSON + ghi nhật ký", async () => {
