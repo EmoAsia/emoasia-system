@@ -10,6 +10,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { UnverifiedBankConfirm } from "@/app/(app)/bookings/[id]/ops/ops-actions";
+import { FundSelect, type FundOption } from "@/components/fund-select";
+import { allocateTotal } from "@/lib/domain/finance/reports";
 import type { AgingRow } from "@/lib/domain/supplier-alerts";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
@@ -45,7 +47,7 @@ export interface PayGroup {
 }
 
 /** Trả NCC gộp: chọn các khoản của 1 NCC (nhiều booking) → ghi một lần chuyển khoản */
-export function PayablesBoard({ groups, aging, today, canPay, accounts }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; accounts?: { id: string; name: string }[] }) {
+export function PayablesBoard({ groups, aging, today, canPay, funds }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; funds?: FundOption[] }) {
   const [open, setOpen] = useState<string | null>(groups[0]?.key ?? null);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const overdueKeys = new Set(aging.filter((a) => a.overdue > 0).map((a) => a.key));
@@ -75,22 +77,31 @@ export function PayablesBoard({ groups, aging, today, canPay, accounts }: { grou
             </div>
             <div className="text-right font-semibold tabular-nums">{money(g.total)}</div>
           </button>
-          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} accounts={accounts} />}
+          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} funds={funds} />}
         </Card>
       ))}
     </div>
   );
 }
 
-function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; canPay: boolean; accounts?: { id: string; name: string }[] }) {
-  const [accountId, setAccountId] = useState("");
+function GroupPay({ g, today, canPay, funds }: { g: PayGroup; today: string; canPay: boolean; funds?: FundOption[] }) {
   const [sel, setSel] = useState<Record<string, number>>(Object.fromEntries(g.items.filter((i) => (i.dueDate ?? "9") <= today || g.items.length <= 5).map((i) => [i.serviceId, i.due])));
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [confirmBank, setConfirmBank] = useState(false);
+  const [accountId, setAccountId] = useState("");
+  const [lump, setLump] = useState("");
   const [pending, start] = useTransition();
   const total = useMemo(() => Object.values(sel).reduce((t, x) => t + (x || 0), 0), [sel]);
+  const payable = g.items.filter((i) => canPay && i.canPay !== false);
+  // Nhập tổng số tiền đã chuyển → chia vào các khoản, hạn sớm trước
+  const split = () => {
+    const n = Number(lump.replace(/\D/g, "")) || 0;
+    const { amounts, left } = allocateTotal(n, payable.map((i) => ({ id: i.serviceId, due: i.due, dueDate: i.dueDate })));
+    setSel(amounts);
+    if (left > 0) toast.warning(`Còn thừa ${money(left)}đ — tổng các khoản còn nợ nhỏ hơn số tiền nhập`);
+  };
   return (
     <CardContent className="space-y-3 border-t px-0 pb-4">
       {(g.phone || g.bank) && <p className="px-4 pt-3 text-xs text-muted-foreground">{g.phone && <>SĐT: {g.phone}</>}{g.bank && <> · TK: {g.bank}</>}</p>}
@@ -123,20 +134,17 @@ function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; 
           </tbody>
         </table>
       </div>
+      {canPay && payable.length > 1 && (
+        <div className="flex flex-wrap items-end gap-2 px-4">
+          <div className="grid gap-1"><Label htmlFor={`t-${g.key}`}>Tổng tiền đã chuyển</Label><Input id={`t-${g.key}`} inputMode="numeric" value={lump} onChange={(e) => setLump(e.target.value.replace(/\D/g, "") ? money(Number(e.target.value.replace(/\D/g, ""))) : "")} className="h-8 w-40 text-right tabular-nums" /></div>
+          <Button type="button" size="sm" variant="secondary" disabled={!lump} onClick={split}>Chia vào các khoản (hạn sớm trước)</Button>
+        </div>
+      )}
       {canPay && (
         <div className="flex flex-wrap items-end gap-3 px-4">
+          <FundSelect funds={funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={setAccountId} className="w-48" />
           <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
-          {accounts ? (
-            <div className="grid gap-1">
-              <Label htmlFor={`a-${g.key}`}>Trả từ quỹ</Label>
-              <select id={`a-${g.key}`} value={accountId} onChange={(e) => setAccountId(e.target.value)} className="h-8 w-48 rounded-md border bg-transparent px-2 text-sm">
-                <option value="">— Chưa rõ —</option>
-                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
-            </div>
-          ) : (
-            <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><Input id={`m-${g.key}`} value={method} onChange={(e) => setMethod(e.target.value)} className="h-8 w-48" placeholder="CK công ty / tiền mặt" /></div>
-          )}
+          <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><Input id={`m-${g.key}`} value={method} onChange={(e) => setMethod(e.target.value)} className="h-8 w-48" placeholder="CK công ty / tiền mặt" /></div>
           <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
           {g.bankUnverified && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
           <Button
@@ -144,7 +152,7 @@ function GroupPay({ g, today, canPay, accounts }: { g: PayGroup; today: string; 
             onClick={() =>
               start(async () => {
                 const items = Object.entries(sel).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));
-                const r = await paySupplierBatch({ date, method, accountId, note, items, confirmUnverified: confirmBank });
+                const r = await paySupplierBatch({ date, method, note, items, confirmUnverified: confirmBank, accountId: accountId || undefined });
                 if ("error" in r && r.error) toast.error(r.error);
                 else toast.success(`Đã ghi ${r.count} khoản · ${money(r.total)}đ`);
               })

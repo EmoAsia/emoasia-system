@@ -23,18 +23,18 @@ describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt
 
 describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
   it("đã gửi điều hành: Tổng quan · Chương trình · Khách & phòng · Điều hành · Tài chính · Chat", () => {
-    const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true, showQuotes: true, canSettle: true, chatCount: 2 });
+    const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true, showQuotes: true, chatCount: 2 });
     expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Chương trình", "Khách & phòng", "Điều hành", "Tài chính", "Chat"]);
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.some((x) => x.key === "follow-up" || x.key === "docs")).toBe(false);
     const ops = it.find((x) => x.label === "Điều hành")!;
     expect(ops.href).toBe("/bookings/b/ops");
     expect(ops.children!.map((x) => x.key)).toEqual(["ops", "services"]);
-    expect(it.find((x) => x.label === "Tài chính")!.children!.map((x) => x.key)).toEqual(["payments", "settlement"]);
+    expect(it.find((x) => x.label === "Tài chính")!.children).toBeUndefined();
     expect(it.find((x) => x.label === "Khách & phòng")!.children!.map((x) => x.href)).toEqual(["/bookings/b/travellers", "/bookings/b/rooming"]);
   });
-  it("chưa gửi điều hành: Điều hành = Yêu cầu dịch vụ, Tài chính không có Quyết toán (không có hàng con)", () => {
-    const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: false, canSettle: true, servicesCount: 4 });
+  it("chưa gửi điều hành: Điều hành = Yêu cầu dịch vụ, Tài chính = Thanh toán", () => {
+    const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: false, servicesCount: 4 });
     const ops = it.find((x) => x.label === "Điều hành")!;
     expect(ops).toMatchObject({ key: "services", href: "/bookings/b/services", count: 4 });
     expect(ops.children).toBeUndefined();
@@ -45,9 +45,8 @@ describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
     expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Khách & phòng", "Điều hành", "Tài chính"]);
   });
   it("mục con đang mở → tô nhóm chứa nó", () => {
-    const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true, canSettle: true });
+    const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true });
     expect(activeNav(it, "rooming").top!.label).toBe("Khách & phòng");
-    expect(activeNav(it, "settlement").top!.label).toBe("Tài chính");
     expect(activeNav(it, "services").sub!.map((x) => x.key)).toEqual(["ops", "services"]);
     expect(activeNav(it, "overview").sub).toBeUndefined();
   });

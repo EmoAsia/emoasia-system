@@ -17,7 +17,7 @@ export interface BookingCommission {
  * Hoa hồng tính theo LN hiện tại (chi phí đang có trong Phiếu điều tour — D11).
  * - Sales chính: LN × (cặp-chính nếu có sales hỗ trợ, ngược lại solo)
  * - Sales hỗ trợ: LN × cặp-phụ của người hỗ trợ
- * - FINAL khi tour đã kết thúc VÀ điều hành đã "Điều xong"; dùng snapshot nếu đã chốt.
+ * - FINAL khi tour đã kết thúc VÀ tour đã được chốt; dùng snapshot nếu đã chốt.
  */
 export function bookingCommission(
   b: Booking,

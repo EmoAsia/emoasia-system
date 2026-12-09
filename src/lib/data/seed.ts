@@ -14,7 +14,6 @@ import type { MessageLog, MessageTemplate } from "../domain/message";
 import { PRODUCT_TO_SERVICE, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "../domain/catalog";
 import { seedCatalog } from "./seed-catalog";
 import { demoItinerary } from "./seed-quotes";
-import { DEMO_ACCOUNTS } from "./seed-finance";
 import { seedCases } from "./seed-cases";
 import { bookingPricesFromQuote, quoteTotals, type Quote, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { ContentBlock, QuoteBlock } from "../domain/program";
@@ -23,7 +22,7 @@ import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import { addDays, todayISO } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice } from "../domain/invoice";
-import type { BookingAdjustment, BookingBudget, FinAccount, FinCategory, FinEntry, FinPeriod, FinStatement, GuideLedgerEntry, SalesInvoice } from "../domain/accounting";
+import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
   Booking, Customer, DocumentLink, FollowUp, InternalNote, KpiTier, PaymentDue, Lead, OpsLog, OpsService, Payment, ServiceStatus, Settings,
   SupplierPayment, Traveller, User,
@@ -83,19 +82,15 @@ export interface DB {
   resources: Resource[];
   assignments: Assignment[];
   kpiTiers: KpiTier[];
-  // --- Kế toán (F1–F3) ---
-  finAccounts: FinAccount[];
-  guideLedger: GuideLedgerEntry[];
-  budgets: BookingBudget[];
-  adjustments: BookingAdjustment[];
-  salesInvoices: SalesInvoice[];
-  finPeriods: FinPeriod[];
-  finEntries: FinEntry[];
-  finStatements: FinStatement[];
-  /** Danh mục thu / chi — nạp bởi migration 0124, dữ liệu mẫu không tạo */
-  finCategories: FinCategory[];
   /** Invoice thanh toán gửi khách */
   customerInvoices: CustomerInvoice[];
+  /**
+   * Giao dịch tiền (fin_txn). Khi đọc từ DB: mọi giao dịch, `payments` / `supplierPayments` suy ra từ đây.
+   * Trong seed: chỉ các giao dịch khác (chi công ty, chuyển quỹ, guide…) — seed-db ghi thêm payments / supplierPayments vào fin_txn.
+   */
+  finTxns: FinTxn[];
+  finAccounts: FinAccount[];
+  finCategories: FinCategory[];
   settings: Settings;
   /** Chỉ dùng khi nạp dữ liệu mẫu (thông báo demo) */
   seedNotifications?: SeedNotification[];
@@ -116,7 +111,7 @@ const SETTINGS: Settings = {
   minMarginGroup20: 12,
   requestSources: ["FB Ads", "Fanpage", "Whatsapp", "Website", "Email", "Tripadvisor", "Giới thiệu", "Khách cũ", "B2B"],
   depositPercent: 30,
-  features: { quotes: true, settlement: true, chatReply: true },
+  features: { quotes: true, chatReply: true, finance: true },
   companyName: "EMOASIA TRAVEL",
   companyAddress: "31 Khuc Hao, Danang, Vietnam",
   companyBranch: "63 Co Linh, Thach Ban, Hanoi, Vietnam",
@@ -136,15 +131,16 @@ export function createSeed(today = todayISO()): DB {
     users: [{ ...ADMIN }],
     requests: [], followUps: [], documents: [], bookings: [], payments: [], travellers: [], flights: [], services: [],
     supplierPayments: [], opsLogs: [], internalNotes: [], customers: [], paymentDues: [], messageTemplates: [], messageLogs: [], suppliers: [], products: [], productPrices: [], supplierProducts: [], quotes: [], quoteDays: [], quoteLines: [], contentBlocks: [], quoteBlocks: [], supplierRequests: [], resources: [], assignments: [],
-    finAccounts: [], guideLedger: [], budgets: [], adjustments: [], salesInvoices: [], finPeriods: [], finEntries: [], finStatements: [], finCategories: [], customerInvoices: [],
+    customerInvoices: [],
+    finTxns: [],
+    finAccounts: [],
+    finCategories: [],
     kpiTiers: DEFAULT_KPI_TIERS.map((t) => ({ ...t })), settings: { ...SETTINGS }, seedNotifications: [],
   };
   const me = ADMIN.id;
 
   // ---------- Danh mục & giá, quỹ, guide / tài xế (dữ liệu nền) ----------
   Object.assign(db, seedCatalog(id, Number(today.slice(0, 4))));
-  db.finAccounts = DEMO_ACCOUNTS.map((a) => ({ ...a, id: id("acc") }));
-  const acc = (name: string) => db.finAccounts.find((a) => a.name === name)!.id;
   const R = (kind: "GUIDE" | "DRIVER", name: string, extra: Partial<Resource> = {}): Resource => ({ id: id("res"), kind, name, active: true, ...extra });
   db.resources.push(
     R("GUIDE", "Nguyễn Văn Bình", { phone: "0900 111 001", region: "NORTH", languages: "English", dailyRate: 800_000 }),
@@ -241,12 +237,11 @@ export function createSeed(today = todayISO()): DB {
   db.customerInvoices.push(inv1);
 
   // Đã nhận đủ cọc (Wise, USD) theo invoice INV1
-  const total = b.landTourVN + b.landTourIntl + b.airfare;
   const depositUsd = invoiceTotals(inv1).totalDeposit;
   const deposit = depositUsd * SETTINGS.usdRate;
   db.payments.push({
     id: id("pay"), bookingId: b.id, invoiceId: inv1.id, date: addDays(confirmed, 1), amount: deposit, currency: "USD", originalAmount: depositUsd, fxRate: SETTINGS.usdRate,
-    method: "Wise", kind: "DEPOSIT", accountId: acc("Wise"), fee: Math.round(deposit * 0.006), note: "Cọc theo invoice INV1",
+    method: "Wise", kind: "DEPOSIT", note: "Cọc theo invoice INV1",
   });
 
   db.messageLogs.push(
@@ -254,11 +249,6 @@ export function createSeed(today = todayISO()): DB {
     { id: id("msg"), requestId: lead.id, userId: me, channel: "EMAIL", body: "Dear Emma, here is the updated itinerary RV2 without the Ninh Binh join-in tour.", createdAt: at(rv2Sent, "02:10") },
   );
 
-  // Dự toán lúc gửi điều hành
-  db.budgets.push({
-    id: id("bud"), bookingId: b.id, price: total, cost: qLines.reduce((t, l) => t + l.unitCost * l.quantity * l.times, 0),
-    lines: qLines.map((l) => ({ category: l.category, description: l.name, amount: l.unitCost * l.quantity * l.times })), source: "SEND_TO_OPS", createdById: me,
-  } as BookingBudget);
 
   // ---------- Phiếu điều tour: dịch vụ sinh từ báo giá, nhiều trạng thái ----------
   const status: ServiceStatus[] = ["BOOKED", "BOOKED", "REQUESTED", "ON_HOLD", "BOOKED", "PENDING", "BOOKED", "BOOKED"];
@@ -289,7 +279,7 @@ export function createSeed(today = todayISO()): DB {
   });
   // Đã cọc 1 dịch vụ cho NCC
   const paidSvc = db.services.find((s) => s.bookingId === b.id && s.status === "BOOKED" && s.category === "HOTEL") ?? db.services.find((s) => s.bookingId === b.id && s.status === "BOOKED");
-  if (paidSvc) db.supplierPayments.push({ id: id("sp"), opsServiceId: paidSvc.id, date: addDays(confirmed, 3), amount: Math.round(paidSvc.unitPrice * paidSvc.quantity * 0.5), method: "Chuyển khoản", accountId: acc("TK công ty VND"), note: "Cọc 50%" } as SupplierPayment);
+  if (paidSvc) db.supplierPayments.push({ id: id("sp"), opsServiceId: paidSvc.id, date: addDays(confirmed, 3), amount: Math.round(paidSvc.unitPrice * paidSvc.quantity * 0.5), method: "Chuyển khoản", note: "Cọc 50%" } as SupplierPayment);
 
   // Đoàn khách + xếp phòng
   const pp = [["CARTER EMMA", "F", "1985-04-12", "Tour leader"], ["CARTER JAMES", "M", "1983-09-03"], ["CARTER LILY", "F", "2014-06-21", "Ăn chay"], ["CARTER NOAH", "M", "2011-02-08"]];

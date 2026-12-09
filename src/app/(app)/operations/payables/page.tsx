@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { db } from "@/lib/data/repo";
+import { fundOptions } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
 import { addDays, todayISO } from "@/lib/domain/dates";
@@ -9,7 +10,6 @@ import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
 import { moneyShort } from "@/lib/format";
 import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
-import { settlementEnabled } from "@/lib/features";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
 
@@ -57,7 +57,7 @@ export default async function PayablesPage() {
           <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
           <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} info="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
-        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} accounts={settlementEnabled(d.settings) ? d.finAccounts.filter((a) => a.active && a.kind !== "PERSONAL").map((a) => ({ id: a.id, name: a.name })) : undefined} />
+        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} funds={await fundOptions()} />
       </PageBody>
     </>
   );

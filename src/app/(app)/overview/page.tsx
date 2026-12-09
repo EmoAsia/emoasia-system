@@ -181,7 +181,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
         <StatCard
           label="Lợi nhuận tour kết thúc trong tháng"
           value={moneyShort(profitEnding)}
-          hint={<>Margin TB {pct(revenueEnding ? (profitEnding / revenueEnding) * 100 : null)} · {notCompleted.length > 0 ? <span className="text-amber-600">{notCompleted.length} tour chưa điều xong</span> : "tất cả đã điều xong"}</>}
+          hint={<>Margin TB {pct(revenueEnding ? (profitEnding / revenueEnding) * 100 : null)} · {notCompleted.length > 0 ? <span className="text-amber-600">{notCompleted.length} tour chưa chốt</span> : "tất cả đã chốt"}</>}
         />
         <StatCard label="Còn phải thu của khách" value={moneyShort(receivable)} tone={receivable > 0 ? "warn" : undefined} info="Tất cả booking đang hoạt động" />
       </div>
@@ -189,7 +189,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
       {flagged.length > 0 && (
         <Card className="border-amber-300 bg-amber-50/50 dark:bg-amber-950/20">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-amber-700"><AlertTriangle className="size-4" /> Booking cần kiểm tra margin<InfoTip>Margin cao bất thường khi điều hành chưa điều xong (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</InfoTip></CardTitle>
+            <CardTitle className="flex items-center gap-2 text-amber-700"><AlertTriangle className="size-4" /> Booking cần kiểm tra margin<InfoTip>Margin cao bất thường khi tour chưa chốt (chi phí có thể chưa nhập đủ), hoặc thấp hơn mức tối thiểu.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>

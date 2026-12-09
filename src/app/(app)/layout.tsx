@@ -9,8 +9,8 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageFinance, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { mcpEnabled, quotesEnabled, settlementEnabled } from "@/lib/features";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
+import { mcpEnabled, quotesEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 
@@ -57,20 +57,6 @@ async function navFor(user: User): Promise<NavGroup[]> {
     admin.items.push({ href: "/admin/import", label: "Import dữ liệu", icon: "upload" });
   }
 
-  // Kế toán (F1–F3, bật bằng features.settlement)
-  const acc: NavGroup = { label: "Kế toán", items: [] };
-  const d0 = await db();
-  if (settlementEnabled(d0.settings) && can(user, "finance.view_all")) {
-    const waiting = d0.bookings.filter((b) => b.settlementStatus === "SUBMITTED").length;
-    acc.items.push({ href: "/finance/settlements", label: "Quyết toán tour", icon: "receipt", badge: canManageFinance(user) ? waiting : 0 });
-    acc.items.push({ href: "/finance/report", label: "Báo cáo tháng & khoá sổ", icon: "report" });
-    if (canManageFinance(user)) acc.items.push({ href: "/finance/pnl", label: "Kết quả kinh doanh", icon: "chart" });
-    acc.items.push({ href: "/finance/cashbook", label: "Sổ quỹ", icon: "cashbook" });
-    acc.items.push({ href: "/finance/suppliers", label: "Công nợ NCC", icon: "scale" });
-    acc.items.push({ href: "/finance/invoices", label: "Hoá đơn & MISA", icon: "invoice" });
-    if (canManageFinance(user)) acc.items.push({ href: "/finance/accounts", label: "Quỹ & danh mục thu chi", icon: "bank" });
-  }
-
   // Nhân sự (module HR độc lập)
   const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "idcard" }] };
   if (isLeaveApprover(user)) {
@@ -94,7 +80,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
       ...(user.role === "USER" ? [] : [{ href: "/overview", label: "Tổng quan", icon: "dashboard" as const }]),
     ],
   };
-  return [home, sales, ops, mgmt, acc, hr, admin].filter(
+  return [home, sales, ops, mgmt, hr, admin].filter(
     (g) => g.items.length > 0,
   );
 }

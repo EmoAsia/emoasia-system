@@ -5,6 +5,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DB } from "@/lib/data/repo";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
 import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, fmtInv, priceGap, toVnd } from "@/lib/domain/invoice";
@@ -12,7 +13,7 @@ import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking } from "@/lib/domain/types";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { cn } from "@/lib/utils";
-import { AddPaymentDialog, DeletePaymentButton, type PaymentFinanceOptions } from "../bookings/[id]/booking-actions";
+import { AddPaymentDialog, DeletePaymentButton } from "../bookings/[id]/booking-actions";
 import { NewInvoiceButton } from "../bookings/[id]/invoices/invoice-client";
 import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
 
@@ -23,16 +24,13 @@ const money = (n?: number) => Math.round(n ?? 0).toLocaleString("vi-VN");
  * rồi các khoản khách đã trả. Lịch thu (nhắc trên Hôm nay, công nợ) sinh từ các đợt trong invoice.
  */
 export function PaymentsPanel({
-  d, b, finance, today, canPay, locked, payFin,
+  d, b, finance, today, canPay,
 }: {
   d: DB;
   b: Booking;
   finance: BookingFinance;
   today: string;
   canPay: boolean;
-  /** Quyết toán đã nộp / duyệt: không ghi thêm tiền */
-  locked: boolean;
-  payFin?: PaymentFinanceOptions;
 }) {
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today);
   const active = views.filter((x) => x.inv.status !== "VOID");
@@ -42,9 +40,9 @@ export function PaymentsPanel({
   const invOptions = active.map((x) => ({ id: x.inv.id, label: `${x.inv.invoiceNo}${x.inv.title ? ` · ${x.inv.title}` : ""}${x.inv.billTo?.name ? ` · ${x.inv.billTo.name}` : ""}` }));
   const gap = active.length ? priceGap(active.reduce((t, x) => t + toVnd(x.inv, x.calc.total), 0), finance.price) : undefined;
   const unassigned = active.length > 1 ? payments.filter((p) => !p.invoiceId || !active.some((x) => x.inv.id === p.invoiceId)) : [];
-  const canAdd = canPay && !locked;
+  const canAdd = canPay;
   const payDialog = (extra: Partial<Parameters<typeof AddPaymentDialog>[0]> = {}) => (
-    <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} finance={payFin} invoices={invOptions} {...extra} />
+    <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} invoices={invOptions} funds={fundOptionsOf(d)} {...extra} />
   );
 
   return (
