@@ -7,7 +7,7 @@ import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
-import { findCustomer, phoneKey } from "@/lib/domain/customer";
+import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
 import { canManageChatLeads, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -66,8 +66,11 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   const sales = await getUser(v.salesId);
   if (!sales || !isSalesTeam(sales)) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
   const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
-  const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
+  const d = await db();
+  const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
+  if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
+  let returning = false;
   const result = await s.tx(async (q) => {
     // Khoá hội thoại: chỉ tạo lead khi còn "mới" / "đã bỏ qua" (chống bấm 2 lần / 2 người cùng xử lý)
     const [conv] = await q<{ id: string }>(
@@ -75,12 +78,12 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
       [conversationId],
     );
     if (!conv) return null;
-    const customerId =
-      match?.id ??
-      (await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality }));
+    const { nationality, ...rest } = v;
+    const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
+    returning = cus.matched;
     const requestId = await insertRow(q, "request", {
-      ...v,
-      customerId,
+      ...rest,
+      customerId: cus.id,
       salesId: sales.id,
       code,
       receivedAt: v.receivedAt ?? todayISO(),
@@ -104,7 +107,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     return requestId;
   });
   if (!result) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
-  await audit(user.id, "request", result, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: !!match });
+  await audit(user.id, "request", result, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!pickedId });
   touch();
   return { ok: true, requestId: result };
 }

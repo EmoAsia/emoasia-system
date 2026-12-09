@@ -13,7 +13,8 @@ import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
 import { buildTourCode, salesTag } from "@/lib/domain/code";
-import { findCustomer, phoneKey } from "@/lib/domain/customer";
+import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/customer";
+import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
@@ -79,15 +80,20 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   if (sales && sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
   const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
   const s = await sql();
-  // Gắn khách hàng: trùng SĐT/email → dùng khách cũ, ngược lại tạo mới
-  const match = findCustomer((await db()).customers, { phone: v.phone, email: v.email });
+  // Gắn khách hàng: chọn khách có sẵn → dùng khách đó (cập nhật hồ sơ); không chọn → trùng SĐT/email dùng khách cũ, ngược lại tạo mới
+  const d = await db();
+  const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
+  if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };
+  let match = false;
   // Chọn hội thoại Pancake trong form → gắn luôn (chỉ hội thoại chưa gắn request)
   const chatId = String(form.get("chatId") ?? "").trim();
   if (chatId && (!/^[0-9a-f-]{36}$/i.test(chatId) || user.role === "OPERATOR" || user.role === "ACCOUNTANT")) return { error: "Hội thoại Pancake không hợp lệ" };
   let chatTaken = false;
   const id = await s.tx(async (q) => {
-    const { salesId: _s, code: _c, ...input } = v;
-    const rid = await writeNewRequest(q, input, { customerId: match?.id, salesId: sales?.id, code, today: todayISO() });
+    const { salesId: _s, code: _c, nationality, ...input } = v;
+    const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
+    match = cus.matched;
+    const rid = await writeNewRequest(q, input, { customerId: cus.id, salesId: sales?.id, code, today: todayISO() });
     if (chatId) {
       const rows = await q(
         `UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
@@ -113,7 +119,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
     throw e;
   });
   if (!id) return { error: "Hội thoại Pancake vừa được gắn vào request khác — bỏ chọn hoặc chọn hội thoại khác" };
-  await audit(user.id, "request", id, "create", { code, returningCustomer: !!match, fromChat: chatId || undefined });
+  await audit(user.id, "request", id, "create", { code, returningCustomer: match, pickedCustomer: !!pickedId, fromChat: chatId || undefined });
   touch();
   redirect(`/requests/${id}`);
 }
@@ -139,7 +145,12 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   if (!form.has("tourProductId")) delete (patch as Record<string, unknown>).tourProductId;
   // Form không có ô Ads ID (vd. AI / MCP) → giữ nguyên
   if (!form.has("adId")) delete (patch as Record<string, unknown>).adId;
-  await updateRow((await sql()).query, "request", id, patch);
+  // Quốc tịch là thông tin của khách hàng → ghi vào hồ sơ khách
+  delete (patch as Record<string, unknown>).nationality;
+  await (await sql()).tx(async (q) => {
+    await updateRow(q, "request", id, patch);
+    if (form.has("nationality") && r.customerId) await updateRow(q, "customer", r.customerId, { nationality: v.nationality ?? null });
+  });
   await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);
   return { ok: true };
@@ -268,6 +279,9 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     });
     await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
+    // Hồ sơ khách chưa có quốc tịch → lấy theo booking
+    const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
+    if (cus) await updateRow(q, "customer", cus.id, customerPatch(cus, { nationality: v.nationality }, "fill"));
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
     await insertDefaultInvoice(q, { ...v, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
     if (quote) {
@@ -347,23 +361,70 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const sales = await getUser(salesId);
   if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };
   if (sales.id !== user.id && !isSalesTeam(sales)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
-  const match = findCustomer(d.customers, { phone: v.phone, email: v.email });
+  const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
+  if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
   let newCustomerId: string | undefined;
+  let match = false;
   const requestId = await s.tx(async (q) => {
-    if (!match) newCustomerId = await insertRow(q, "customer", { name: v.customerName, email: v.email, phone: v.phone, phoneKey: phoneKey(v.phone), nationality: v.nationality });
-    const customerId = match?.id ?? newCustomerId;
+    const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality }, pickedId, form.get("newCustomer") === "1");
+    if (cus.created) newCustomerId = cus.id;
+    match = cus.matched;
+    const customerId = cus.id;
     return insertRow(q, "request", {
-      customerName: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality, source: v.source,
+      customerName: v.customerName, phone: v.phone, email: v.email, source: v.source,
       customerId, salesId: sales.id, code: v.code, receivedAt: v.closedAt, travelStart: v.startDate,
       pax: v.adults + v.children, status: "CONTACTED", legacySource: "2026",
     });
   });
-  await audit(user.id, "request", requestId, "create", { code: v.code, direct: true, returningCustomer: !!match });
+  await audit(user.id, "request", requestId, "create", { code: v.code, direct: true, returningCustomer: match, pickedCustomer: !!pickedId });
   // Chốt luôn bằng luồng chuẩn (lịch thanh toán, nối request ↔ booking…). Thành công → convertToBooking redirect sang chuyến đi;
   // lỗi → xoá request (và khách) vừa tạo
   const r = await convertToBooking(requestId, {}, form);
   await s.query("DELETE FROM app.request WHERE id = $1", [requestId]);
   if (newCustomerId) await s.query("DELETE FROM app.customer WHERE id = $1", [newCustomerId]);
   return r;
+}
+
+/** Ô chọn khách hàng: tìm theo tên / SĐT / email trong số khách người dùng được xem */
+export async function findCustomers(query: string): Promise<CustomerOption[]> {
+  const user = await requireUser();
+  if (!can(user, "request.create")) return [];
+  const d = await db();
+  const ids = visibleCustomerIds(user, d.requests);
+  const pool = ids ? d.customers.filter((c) => ids.has(c.id)) : d.customers;
+  return searchCustomers(pool, query).map((c) => customerOption(c, d));
+}
+
+/**
+ * Đổi khách hàng của request: request (và booking nếu có) lấy tên / SĐT / email theo hồ sơ khách mới.
+ * `deleteOld` → xoá hồ sơ khách cũ khi không còn chuyến nào.
+ */
+export async function changeRequestCustomer(requestId: string, _: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const d = await db();
+  const r = d.requests.find((x) => x.id === requestId);
+  if (!r || !canSeeRequest(user, r) || !canEditRequest(user, r)) return { error: "Bạn không có quyền sửa request này" };
+  const toId = String(form.get("customerId") ?? "").trim();
+  const to = d.customers.find((c) => c.id === toId);
+  if (!to || !canSeeCustomer(user, to.id, d.requests)) return { fieldErrors: { customerId: "Chọn khách hàng" } };
+  if (to.id === r.customerId) return { fieldErrors: { customerId: "Request đang gắn khách này" } };
+  const old = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
+  const deleteOld = form.get("deleteOld") === "1" && !!old && !d.requests.some((x) => x.customerId === old.id && x.id !== r.id);
+  const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  const contact = { customerName: to.name, phone: to.phone ?? null, email: to.email ?? null };
+  await (await sql()).tx(async (q) => {
+    await updateRow(q, "request", r.id, { customerId: to.id, ...contact });
+    if (b) await updateRow(q, "booking", b.id, { ...contact, nationality: to.nationality ?? b.nationality });
+    if (deleteOld) await q("DELETE FROM app.customer WHERE id = $1", [old!.id]);
+  });
+  await audit(user.id, "request", r.id, "change_customer", {
+    from: old ? { id: old.id, name: old.name } : undefined,
+    to: { id: to.id, name: to.name },
+    contact: { customerName: r.customerName, phone: r.phone, email: r.email },
+    // Hồ sơ cũ bị xoá: lưu lại để khôi phục được
+    deleted: deleteOld ? { name: old!.name, phone: old!.phone, email: old!.email, nationality: old!.nationality, note: old!.note } : undefined,
+  });
+  touch();
+  return { ok: true };
 }

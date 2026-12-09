@@ -93,7 +93,7 @@ const requestSummary = (c: ToolCtx, r: Lead) => ({
   travel: r.travelStart ?? r.travelDateText ?? null,
   pax: r.pax ?? null,
   days: r.days ?? null,
-  nationality: r.nationality ?? null,
+  nationality: (r.customerId ? c.d.customers.find((x) => x.id === r.customerId)?.nationality : undefined) ?? r.nationality ?? null,
   source: r.source ?? null,
   sales: nameOf(c.d, r.salesId) ?? null,
   nextFollowUp: r.nextFollowUpAt ?? null,

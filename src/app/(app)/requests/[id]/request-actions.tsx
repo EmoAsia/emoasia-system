@@ -3,8 +3,9 @@
 import { TourPackageField, type TourOption } from "../tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useState } from "react";
-import { ArrowRightLeft, CalendarClock, Pencil } from "lucide-react";
-import { addDocument, addFollowUp, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { ArrowRightLeft, CalendarClock, Pencil, UserRoundPen } from "lucide-react";
+import { addDocument, addFollowUp, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -328,5 +329,56 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
         </>
       )}
     </ActionDialog>
+  );
+}
+
+/** Đổi khách hàng của request: tên / SĐT / email trên request (và booking) lấy theo hồ sơ mới */
+export function ChangeCustomerDialog({
+  requestId,
+  current,
+  hasBooking,
+}: {
+  requestId: string;
+  /** Khách đang gắn; `otherTrips` = số chuyến khác của khách này (0 → cho xoá hồ sơ cũ) */
+  current?: { id: string; name: string; otherTrips: number };
+  hasBooking: boolean;
+}) {
+  return (
+    <ActionDialog
+      trigger={<Button variant="ghost" size="sm" className="-my-1"><UserRoundPen /> Đổi khách</Button>}
+      title="Đổi khách hàng"
+      action={changeRequestCustomer.bind(null, requestId)}
+      submitLabel="Đổi khách"
+      successMessage="Đã đổi khách hàng"
+    >
+      {(e) => <ChangeCustomerFields e={e} current={current} hasBooking={hasBooking} />}
+    </ActionDialog>
+  );
+}
+
+function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, string>; current?: { id: string; name: string; otherTrips: number }; hasBooking: boolean }) {
+  const [pick, setPick] = useState<CustomerPick>({ kind: "none" });
+  const target = pick.kind === "existing" ? pick.customer : undefined;
+  return (
+    <>
+      {current && (
+        <p className="text-sm text-muted-foreground">
+          Đang gắn: <b className="text-foreground">{current.name}</b> ({current.otherTrips ? `còn ${current.otherTrips} chuyến khác` : "không có chuyến khác"})
+        </p>
+      )}
+      <Field label="Khách hàng mới *" htmlFor="cc-customer" error={e.customerId} className="min-w-0">
+        <CustomerPicker id="cc-customer" value={pick} onChange={setPick} allowNew={false} excludeId={current?.id} />
+      </Field>
+      {target && (
+        <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+          Request{hasBooking ? " và booking" : ""} chuyển sang <b>{target.name}</b>. Tên / SĐT / email{hasBooking ? " / quốc tịch" : ""} lấy theo hồ sơ mới.
+        </p>
+      )}
+      {current && current.otherTrips === 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="deleteOld" value="1" defaultChecked /> Xoá hồ sơ cũ “{current.name}” (không còn chuyến nào)
+        </label>
+      )}
+    </>
   );
 }

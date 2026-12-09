@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils";
 import {
   AddPaymentDialog, BookingStatusDialog, EditBookingDialog, SendToOpsButton,
 } from "../bookings/[id]/booking-actions";
-import { AddDocumentForm, AddFollowUpForm, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
+import { AddDocumentForm, AddFollowUpForm, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
@@ -90,6 +90,8 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const stage = tripStage(r, bk, today);
   const step = nextStep(stage, { receivable: view?.finance.receivable, quoteSent: !!r.quoteSentAt });
   const customer = d.customers.find((c) => c.id === r.customerId);
+  // Quốc tịch là thông tin của khách hàng: form sửa / chốt lấy theo hồ sơ khách
+  const rCus = { ...r, nationality: customer?.nationality ?? r.nationality };
   const otherTrips = customer ? d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id) : [];
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
@@ -206,7 +208,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
             <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
             {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
-            {!b && editReq && <EditRequestDialog r={r} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
+            {!b && editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
             {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
             </span>
@@ -279,7 +281,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                 {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
                 {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                   <ConvertDialog
-                    r={r}
+                    r={rCus}
                     label="Chốt booking"
                     variant={step.kind === "convert" ? "default" : "outline"}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
@@ -323,13 +325,22 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   <section className="space-y-3 p-4 md:p-5">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="flex items-center gap-2 font-semibold">Khách <CustomerKindBadge kind={kind} /></h2>
-                      {customer && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+                      <div className="flex items-center gap-1">
+                        {editReq && (
+                          <ChangeCustomerDialog
+                            requestId={r.id}
+                            current={customer ? { id: customer.id, name: customer.name, otherTrips: d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id).length } : undefined}
+                            hasBooking={!!b}
+                          />
+                        )}
+                        {customer && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+                      </div>
                     </div>
                     <Dl rows={[
                       ["Tên", r.customerName],
                       ["Phone", <Contact key="p" kind="phone" value={r.phone ?? b?.phone} />],
                       ["Email", <Contact key="e" kind="email" value={r.email ?? b?.email} />],
-                      ["Quốc tịch", b?.nationality ?? r.nationality ?? "—"],
+                      ["Quốc tịch", b?.nationality ?? customer?.nationality ?? r.nationality ?? "—"],
                       ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
                     ]} />
                   </section>
