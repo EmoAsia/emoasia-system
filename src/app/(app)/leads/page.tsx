@@ -10,7 +10,8 @@ import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
 import { defaultChatSource } from "@/lib/integrations/link";
 import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
-import { findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
+import { adsSource, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
+import { refreshAdNames } from "@/lib/integrations/ads";
 import { processChatEvents } from "@/lib/integrations/process";
 import { canManageChatLeads, canReplyChat, isSalesTeam } from "@/lib/rbac";
 import { chatReplyEnabled } from "@/lib/features";
@@ -35,6 +36,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (!canManageChatLeads(user)) notFound();
   // Xử lý nốt sự kiện webhook chưa xử lý (sự kiện cũ / lỗi tạm thời)
   await processChatEvents({ limit: 500 }).catch(() => 0);
+  // Tra tên quảng cáo mới (Pancake API) — lỗi thì bỏ qua
+  await refreshAdNames().catch(() => 0);
 
   const sp = await searchParams;
   const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;
@@ -70,7 +73,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       requestCode: l.requestCode,
       hasContact: !!(l.phone || l.email),
       assignee: l.assignees.map((a) => a.name).join(", ") || undefined,
-      search: `${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.assignees.map((a) => a.name).join(" ")} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
+      fromAd: !!l.adId,
+      search: `${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.assignees.map((a) => a.name).join(" ")} ${l.adId ?? ""} ${l.adName ?? ""} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
     };
   });
 
@@ -106,7 +110,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         email: lead.email ?? "",
         phones: [...new Set(customerTexts.flatMap((t) => findPhones(t)))].slice(0, 5),
         emails: [...new Set(customerTexts.flatMap((t) => findEmails(t)))].slice(0, 5),
-        defaultSource: defaultChatSource(d.settings.requestSources, lead.platform),
+        // Khách bấm quảng cáo để nhắn → nguồn "FB Ads" + Ads ID của quảng cáo gần nhất
+        defaultSource: (lead.adId ? adsSource(d.settings.requestSources) : undefined) ?? defaultChatSource(d.settings.requestSources, lead.platform),
+        adId: lead.adId ?? "",
+        adName: lead.adName,
         receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
         customerNotes: customerTexts.join("\n").slice(0, 1500),
         match: people.length

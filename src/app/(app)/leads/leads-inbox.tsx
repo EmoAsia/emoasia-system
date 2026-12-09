@@ -39,6 +39,8 @@ export interface InboxItem {
   hasContact: boolean;
   /** Người được gán trên Pancake */
   assignee?: string;
+  /** Khách bấm quảng cáo để nhắn */
+  fromAd: boolean;
   search: string;
 }
 
@@ -54,6 +56,9 @@ export interface LeadDetail {
   phones: string[];
   emails: string[];
   defaultSource: string;
+  /** Ads ID của quảng cáo gần nhất (rỗng nếu không đến từ quảng cáo) */
+  adId: string;
+  adName?: string;
   receivedAt: string;
   customerNotes: string;
   match?: {
@@ -202,11 +207,12 @@ export function LeadsInbox({
                     <span className={cn("line-clamp-1 flex-1 text-xs", i.awaiting && i.status === "NEW" ? "text-foreground" : "text-muted-foreground")}>{i.snippet}</span>
                     {i.awaiting && i.status === "NEW" && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Chờ trả lời" />}
                   </span>
-                  {(i.status !== "NEW" || i.hasContact || i.assignee) && (
+                  {(i.status !== "NEW" || i.hasContact || i.assignee || i.fromAd) && (
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       {i.status === "LEAD" && <ToneBadge t="green" className="h-4 px-1.5 text-[10px]">Request {i.requestCode}</ToneBadge>}
                       {i.status === "LINKED" && <ToneBadge t="violet" className="h-4 px-1.5 text-[10px]">Gắn {i.requestCode}</ToneBadge>}
                       {i.status === "IGNORED" && <ToneBadge t="gray" className="h-4 px-1.5 text-[10px]">Đã bỏ qua</ToneBadge>}
+                      {i.fromAd && <ToneBadge t="blue" className="h-4 px-1.5 text-[10px]">Ads</ToneBadge>}
                       {i.hasContact && <span className="inline-flex items-center gap-0.5"><Phone className="size-3" /> có liên hệ</span>}
                       {i.assignee && <span className="inline-flex min-w-0 items-center gap-0.5" title="Người được gán trên Pancake"><UserRound className="size-3 shrink-0" /> <span className="truncate">{i.assignee}</span></span>}
                     </span>
@@ -361,6 +367,22 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
       router.refresh();
     });
 
+  // Nguồn + Ads ID: khách đến từ quảng cáo thì hiện ngay (đã điền sẵn), không thì nằm trong "Thêm chi tiết"
+  const sourceFields = (
+    <>
+      <Field label="Nguồn" htmlFor={id("source")}>
+        <NativeSelect id={id("source")} name="source" defaultValue={d.defaultSource}>
+          <option value="">—</option>
+          {sources.map((x) => <option key={x}>{x}</option>)}
+        </NativeSelect>
+      </Field>
+      <Field label="Ads ID" htmlFor={id("ad")} error={errors.adId} info="Quảng cáo gần nhất khách bấm để nhắn (Pancake)">
+        <Input id={id("ad")} name="adId" defaultValue={d.adId} className="font-mono" inputMode="numeric" />
+        {d.adName && <p className="mt-1 text-xs text-muted-foreground">{d.adName}</p>}
+      </Field>
+    </>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="border-b py-3 pr-12 pl-4 xl:pr-4">
@@ -463,17 +485,13 @@ function LeadPanel({ d, sales, sources }: { d: LeadDetail; sales: SalesOpt[]; so
             <Field label="Notes của khách" htmlFor={id("cnotes")} info="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
               <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
             </Field>
+            {d.adId && sourceFields}
             <details className="group rounded-lg border px-3 py-2">
               <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-medium">
                 Thêm chi tiết <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
               </summary>
               <div className="mt-3 space-y-3">
-                <Field label="Nguồn" htmlFor={id("source")}>
-                  <NativeSelect id={id("source")} name="source" defaultValue={d.defaultSource}>
-                    <option value="">—</option>
-                    {sources.map((x) => <option key={x}>{x}</option>)}
-                  </NativeSelect>
-                </Field>
+                {!d.adId && sourceFields}
                 <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
                   <NationalitySelect id={id("nat")} />
                 </Field>

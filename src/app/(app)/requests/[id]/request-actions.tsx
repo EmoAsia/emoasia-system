@@ -118,6 +118,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
               ))}
             </NativeSelect>
           </Field>
+          <Field label="Ads ID" htmlFor="adId" error={e.adId}><Input id="adId" name="adId" defaultValue={r.adId} className="font-mono" inputMode="numeric" /></Field>
           <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={r.phone} /></Field>
           <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>

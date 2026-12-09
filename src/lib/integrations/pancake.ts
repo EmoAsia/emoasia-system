@@ -78,6 +78,8 @@ export interface ParsedMessage {
   sentAt: string;
   phones: string[];
   emails: string[];
+  /** Khách đến từ quảng cáo: đính kèm `ad_click` (Pancake gắn vào tin khi khách bấm quảng cáo để nhắn) */
+  adId?: string;
 }
 
 /** Thời gian Pancake ("2024-12-25T11:06:07.000000", UTC, thiếu Z) → ISO */
@@ -187,7 +189,15 @@ export function parseChatMessage(raw: unknown, pageId: string): ParsedMessage {
     sentAt: pancakeTime(msg.inserted_at),
     phones: fromCustomer ? [...new Set([...phonesFromInfo(msg.phone_info), ...findPhones(text)])] : [],
     emails: fromCustomer ? findEmails(text) : [],
+    adId: adIdOf(msg.attachments),
   };
+}
+
+/** ad_id trong đính kèm `ad_click` của 1 tin (lấy cái cuối nếu có nhiều) */
+export function adIdOf(attachments: unknown): string | undefined {
+  if (!Array.isArray(attachments)) return undefined;
+  const ids = attachments.map(obj).filter((a) => str(a.type) === "ad_click").map((a) => str(a.ad_id)).filter(Boolean);
+  return ids.at(-1);
 }
 
 /** Pancake có thể trả nội dung dạng HTML (vd. <div></div> cho tin chỉ có ảnh) */
@@ -316,4 +326,47 @@ export function matchStaffByName(staff: { id: string; name: string }[], users: {
     if (hit?.length === 1) out.set(s.id, hit[0]);
   }
   return out;
+}
+
+// ---------------- Quảng cáo (tên quảng cáo / chiến dịch theo ad_id) ----------------
+
+export interface PancakeAd {
+  id: string;
+  name?: string;
+  campaignId?: string;
+  campaignName?: string;
+  accountId?: string;
+  imageUrl?: string;
+}
+
+/** Tối đa 20 ad_id mỗi lần gọi */
+export const PANCAKE_ADS_BATCH = 20;
+
+/** GET chi tiết quảng cáo theo ad_id (API v1, Facebook) */
+export const pancakeAdsUrl = (pageId: string, token: string, adIds: string[]) =>
+  `${PANCAKE_API}/v1/pages/${enc(pageId)}/ads?${new URLSearchParams({ page_access_token: token, ad_ids: adIds.join(",") })}`;
+
+/** Kết quả API Get ads → danh sách (quảng cáo Pancake chưa có thông tin chỉ có id) */
+export function parseAdsResponse(body: unknown): PancakeAd[] {
+  const list = obj(body).data;
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((raw) => {
+      const a = obj(raw);
+      const img = str(a.image_url);
+      return {
+        id: str(a.id),
+        name: str(a.name) || undefined,
+        campaignId: str(a.campaign_id) || undefined,
+        campaignName: str(a.campaign_name) || undefined,
+        accountId: str(a.account_id) || undefined,
+        imageUrl: /^https:\/\//.test(img) ? img : undefined,
+      };
+    })
+    .filter((a) => a.id);
+}
+
+/** Nguồn mặc định cho khách đến từ quảng cáo: mục "FB Ads" (hoặc mục có chữ "ads") trong danh mục nguồn */
+export function adsSource(sources: string[]): string | undefined {
+  return sources.find((s) => /\b(fb|facebook)\s*ads?\b/i.test(s)) ?? sources.find((s) => /\bads?\b/i.test(s));
 }

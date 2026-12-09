@@ -49,6 +49,8 @@ export interface NewRequestInput {
   source?: string;
   customerNotes?: string;
   receivedAt?: ISODate;
+  /** Ads ID quảng cáo Facebook khách bấm để nhắn */
+  adId?: string;
 }
 
 /**

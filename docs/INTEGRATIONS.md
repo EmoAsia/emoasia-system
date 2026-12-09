@@ -89,6 +89,17 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
   (Lead + mục Chat của request / booking). Khi tạo request từ chat, ô "Giao cho sales" chọn sẵn người được gán nếu đã ghép với người dùng team Sales.
 - App chỉ đọc việc gán; chưa gán ngược lên Pancake (API có `POST …/conversations/{id}/assign`).
 
+## Khách đến từ quảng cáo (`db/0133_chat_ads.sql`, `src/lib/integrations/ads.ts`)
+
+- Khách bấm quảng cáo Facebook để nhắn → Pancake gắn vào tin một đính kèm `{ type: "ad_click", ad_id, click_from }` (`adIdOf`).
+  Hội thoại giữ **quảng cáo gần nhất** (`chat_conversation.ad_id`, `ad_clicked_at`); migration điền lại từ tin đã lưu.
+  (Phần `conversation` của webhook không có `ad_ids`.)
+- Tên quảng cáo / chiến dịch: `GET /public_api/v1/pages/{page_id}/ads?ad_ids=…` (tối đa 20 id / lần), lưu `app.pancake_ad`.
+  Tra khi mở `/leads` cho quảng cáo chưa có; Pancake chưa có thông tin (hoặc lỗi) → tra lại sau 1 ngày.
+- Request có cột `ad_id`. Tạo request từ chat: hội thoại có quảng cáo → nguồn chọn sẵn "FB Ads" (`adsSource`) + ô Ads ID điền sẵn;
+  tạo request từ form "Request mới" có chọn chat mà không nhập Ads ID → lấy của hội thoại. Sửa được ở "Sửa request";
+  trang request hiện dòng "Quảng cáo" (tên · chiến dịch · Ads ID). Request đã tạo trước đây không cập nhật.
+
 ## Tiếp theo (chưa làm)
 
 Gửi ảnh / tệp (cần API upload_contents), trả lời riêng (private reply) cho comment, thông báo cho sales khi khách nhắn thêm vào hội thoại đã gắn.
