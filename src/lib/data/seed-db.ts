@@ -87,7 +87,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     }
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
-    await insertMany(q, "quote", seed.quotes.map((x) => remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true })));
+    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), pricingMode: x.pricingMode ?? "CATALOG", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
     for (const b of seed.bookings.filter((x) => x.acceptedQuoteId)) {
@@ -100,6 +100,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       const p = seed.products.find((x) => x.name === name);
       return p ? { id: uuid(p.id)!, category: p.category, unit: p.unit, name: p.vehicle ? `${p.name} · ${p.vehicle}` : p.name } : undefined;
     });
+    // Request hỏi theo tour mẫu (ô Ref package ghi đúng tên tour)
+    await q(`UPDATE app.request r SET tour_product_id = t.id FROM app.tour_product t WHERE r.tour_product_id IS NULL AND r.ref_package = t.name`);
     // Điểm đến: gắn thành phố cho sản phẩm demo theo tên, ngày có nơi nghỉ trùng tên thành phố
     const cities = (await q("SELECT * FROM app.city")).map((x) => fromRow<City>(x));
     for (const p of seed.products) {
@@ -123,6 +125,10 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     // D22: dịch vụ mẫu gắn hồ sơ NCC theo tên; NCC mẫu lấy thành phố từ mã ({LOẠI}-{THÀNH_PHỐ}-…)
     await q(`UPDATE app.ops_service o SET supplier_id = s.id FROM app.supplier s WHERE o.supplier_id IS NULL AND lower(o.supplier_name) = lower(s.name)`);
     await q(`UPDATE app.supplier s SET city_id = c.id FROM app.city c WHERE s.city_id IS NULL AND upper(c.code) = split_part(s.code, '-', 2)`);
+    // TK ngân hàng NCC (số giả): 1 đã xác minh, 1 chưa xác minh (trả tiền sẽ bị cảnh báo)
+    await q(`INSERT INTO app.supplier_bank_account (supplier_id, bank_name, account_no, account_name, currency, is_default, verified_at)
+             SELECT id, 'Ngân hàng Mẫu', '0000' || right(md5(code), 8), upper(name), 'VND', true, CASE WHEN code = 'HTL-HANOI-HOASEN' THEN now() END
+             FROM app.supplier WHERE code IN ('HTL-HANOI-HOASEN', 'TRN-DA_NANG-SONGHAN', 'CRU-LAN_HA-NGOCTRAI')`);
     await insertMany(q, "supplier_payment", seed.supplierPayments.map(remap));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
@@ -146,6 +152,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       ) AS d(date, kind, amount, note, cat, who, months, period)
       JOIN app.fin_category c ON c.name = d.cat
       JOIN app.fin_account a ON a.name = 'TK công ty VND'`);
+    await insertMany(q, "fin_statement", seed.finStatements.map(remap));
     await insertMany(q, "fin_period", seed.finPeriods.map(remap));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
