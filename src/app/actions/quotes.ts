@@ -190,7 +190,8 @@ const SaveSchema = z.object({
 export type SaveQuoteInput = z.input<typeof SaveSchema>;
 
 /** Lưu toàn bộ báo giá (nháp). Tổng được tính lại ở server. Chặn lưu đè khi có người sửa trước. */
-export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
+/** quiet: tự lưu khi đang soạn — không làm mới trang (trình soạn không bị dựng lại giữa lúc gõ) */
+export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quiet?: boolean }): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, d, q, r } = await loadQuote(id);
   if (!q) return { error: "Không tìm thấy báo giá" };
@@ -258,7 +259,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput): Promise<{ er
     }
     await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null })));
   });
-  touch();
+  if (!opts?.quiet) touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1`, [id]);
   return { ok: true, updatedAt: fresh[0]?.u };
 }
@@ -273,6 +274,7 @@ export async function sendQuote(id: string) {
   if (q.pricingMode === "MANUAL") {
     if (!(q.priceLines ?? []).some((l) => l.price > 0)) return { error: "Bảng giá chưa có dòng nào có giá" };
   } else if (!d.quoteLines.some((x) => x.quoteId === id)) return { error: "Báo giá chưa có dịch vụ nào" };
+  else if (!(q.pricePerPax > 0)) return { error: "Giá / khách đang là 0" };
   if (!q.startDate) return { error: "Chưa có ngày đến" };
   const s = await sql();
   await s.tx(async (tx) => {

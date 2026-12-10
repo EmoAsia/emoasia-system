@@ -5,11 +5,12 @@ import { handoffChecks } from "@/lib/data/handoff";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleDollarSign, ClipboardList, FileText, Lock, MessageSquare, PhoneCall, UserRound, Wallet,
+  ArrowRight, Calculator, CircleDollarSign, ClipboardList, Eye, FileText, Lock, MessageSquare, PhoneCall, UserRound, Wallet,
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
 import { SendMessageDialog } from "@/components/send-message-dialog";
+import { CopyLinkButton } from "@/components/copy-link-button";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -55,6 +56,7 @@ import { ChatSection } from "./chat-section";
 import { ActivityFilter, type ActivityKind } from "./trip-client";
 import { PaymentsPanel } from "./payments-panel";
 
+const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "chat" | "docs";
@@ -499,9 +501,8 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                           <TableRow>
                             <TableHead className="pl-6">Bản</TableHead>
                             <TableHead>Trạng thái</TableHead>
-                            <TableHead>Ngày đến · khách</TableHead>
                             <TableHead className="text-right">Giá / khách</TableHead>
-                            <TableHead className="pr-6 text-right">Cập nhật</TableHead>
+                            <TableHead className="w-20 pr-6"><span className="sr-only">Thao tác</span></TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -511,15 +512,23 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                                 <Link href={qUrl(x.revision)} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
                                 {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                                 {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
+                                <div className="text-xs text-muted-foreground">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.adults + x.children} khách</div>
                               </TableCell>
                               <TableCell>
                                 <ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[x.status]}</ToneBadge>
                                 {x.customerConfirmedAt && <ToneBadge t="green" className="ml-1">Khách xác nhận</ToneBadge>}
                                 {!!x.viewCount && !x.customerConfirmedAt && <span className="ml-1 text-xs text-muted-foreground">👀 {x.viewCount}</span>}
+                                <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{x.sentAt ? "gửi" : "sửa"} {shortFmt.format(new Date(x.sentAt ?? x.updatedAt))}</div>
                               </TableCell>
-                              <TableCell className="text-sm">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.adults + x.children} khách</TableCell>
                               <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}</div></> : "—"}</TableCell>
-                              <TableCell className="pr-6 text-right text-xs text-muted-foreground">{timeFmt.format(new Date(x.sentAt ?? x.updatedAt))}{x.sentAt && <div>đã gửi</div>}</TableCell>
+                              <TableCell className="pr-6">
+                                <div className="flex justify-end gap-0.5">
+                                  <Button asChild variant="ghost" size="icon" className="size-8" title="Xem như khách">
+                                    <a href={`/program-preview/${x.id}`} target="_blank" rel="noreferrer" aria-label={`Xem chương trình RV${x.revision} như khách`}><Eye /></a>
+                                  </Button>
+                                  {x.shareToken && <CopyLinkButton path={`/p/${x.shareToken}`} label={`Chép link khách RV${x.revision}`} />}
+                                </div>
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>

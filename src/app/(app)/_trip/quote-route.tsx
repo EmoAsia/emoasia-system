@@ -6,6 +6,8 @@ import { TripBar } from "@/components/trip-bar";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
+import { messageVars } from "@/lib/domain/message";
+import { quoteValidUntil } from "@/lib/domain/program";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import type { Lead } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
@@ -58,6 +60,25 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
   const today = todayISO();
   const salesList = d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name }));
   const owner = d.users.find((u) => u.id === r.salesId);
+  // Soạn tin gửi khách ngay từ báo giá: điều hành / marketing không liên hệ khách
+  const canMessage = canEdit && user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING";
+  const qDays = d.quoteDays.filter((x) => x.quoteId === q.id).length;
+  const messaging = canMessage
+    ? {
+        templates: d.messageTemplates.filter((t) => t.active),
+        vars: messageVars({
+          customer: b?.customerName ?? r.customerName,
+          sales: owner?.name,
+          code: b?.code ?? r.code,
+          startDate: q.startDate,
+          pax: q.adults + q.children,
+          days: qDays || r.days,
+        }),
+        phone: b?.phone ?? r.phone,
+        email: b?.email ?? r.email,
+        target: inBooking ? { bookingId: b!.id } : { requestId: r.id },
+      }
+    : undefined;
   const bar = inBooking ? await tripBarProps(user, b!, "quotes") : await requestTripBarProps(user, r, "quotes");
 
   return (
@@ -96,7 +117,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
         </nav>
         )}
         <QuoteEditor
-          key={`${q.id}-${q.status}-${q.updatedAt}`}
+          key={`${q.id}-${q.status}`}
           quote={q}
           initialDays={d.quoteDays.filter((x) => x.quoteId === q.id)}
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
@@ -109,6 +130,8 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
           margins={d.settings}
           tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r, "quotes")}
           customerName={r.customerName}
+          messaging={messaging}
+          validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}
           dayTours={editable ? await tourBlocksData() : undefined}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
