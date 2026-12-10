@@ -3,7 +3,8 @@ import { addDays, diffDays } from "./domain/dates";
 import { bookingUrl, quoteUrl, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
-import type { Booking, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
+import type { Booking, FollowUp, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
+import { followUpContext, noReplyStreak } from "./domain/follow-up";
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
@@ -72,6 +73,9 @@ export interface Task {
   tripId?: string;
   /** Danh sách chi tiết (vd các mục còn thiếu trước khởi hành) */
   items?: string[];
+  /** Việc follow-up: request để ghi nhanh từ Hôm nay + số lần khách im lặng liên tiếp */
+  requestId?: string;
+  noReplyStreak?: number;
 }
 
 /** Nhóm việc theo mảng — lọc nhanh ở trang Hôm nay */
@@ -91,7 +95,9 @@ export interface TodayInput {
   finance: Map<string, BookingFinance>;
   paymentDues: PaymentDue[];
   /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
-  quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName">[];
+  quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "viewCount" | "sentAt">[];
+  /** Lịch sử follow-up (ngữ cảnh cho việc follow-up: lần thứ mấy, feedback gần nhất) */
+  followUps?: Pick<FollowUp, "requestId" | "feedback" | "noReply">[];
   /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
   services?: OpsService[];
   travellers?: Pick<Traveller, "bookingId" | "name" | "passportNo" | "passportExpiry" | "visaStatus">[];
@@ -106,7 +112,7 @@ const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
 const label = (name: string, code?: string) => (code ? `${name} · ${code}` : name);
 
-export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [] }: TodayInput): Task[] {
+export function todayTasks({ user, today, requests, bookings, finance, paymentDues, quotes = [], services = [], travellers = [], flights = [], followUps = [] }: TodayInput): Task[] {
   const tasks: Task[] = [];
   const mgr = isManager(user);
   const isSales = user.role === "SALES";
@@ -148,9 +154,16 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       if (isSales && r.salesId !== user.id) continue;
       const n = days(r.nextFollowUpAt);
       if (isSales ? n > 0 : n >= 0) continue;
+      const fus = followUps.filter((f) => f.requestId === r.id);
+      const q = quotes
+        .filter((x) => x.requestId === r.id && (x.status === "SENT" || x.status === "ACCEPTED"))
+        .sort((a, b) => b.revision - a.revision)[0];
+      const sent = q?.sentAt?.slice(0, 10);
       tasks.push({
         key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: requestUrl(r, "follow-up"),
-        title: label(r.customerName, r.code), detail: "Hẹn follow-up",
+        title: label(r.customerName, r.code),
+        detail: followUpContext(fus, q ? { revision: q.revision, viewCount: q.viewCount, sentDays: sent ? diffDays(sent, today) : undefined } : null),
+        requestId: r.id, noReplyStreak: noReplyStreak(fus),
       });
     }
   }

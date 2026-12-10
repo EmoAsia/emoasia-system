@@ -20,7 +20,8 @@ import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/custo
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { DOCUMENT_KINDS, REQUEST_STATUSES } from "@/lib/domain/types";
+import { DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
+import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -208,18 +209,67 @@ const FollowUpSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),
   feedback: z.string().trim().min(2, "Ghi feedback của khách"),
   nextFollowUpAt: optDate,
+  channel: z.enum(FOLLOW_UP_CHANNELS).optional().or(z.literal("").transform(() => undefined)),
+  noReply: z.string().optional().transform((v) => v === "1" || v === "on"),
+  /** CONTINUE: hẹn lần sau · WON: khách đồng ý → sang chốt booking · LOST: không chốt (feedback = lý do) */
+  outcome: z.enum(["CONTINUE", "WON", "LOST"]).default("CONTINUE"),
 });
 
 export async function addFollowUp(requestId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const r = await getRequest(requestId);
   if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
+  if (r.status === "WON" || r.status === "LOST") return { error: "Request đã đóng" };
   const parsed = FollowUpSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const v = parsed.data;
+  const { outcome, ...v } = parsed.data;
   const s = await sql();
-  await s.tx((q) => writeFollowUp(q, user, r, v));
+  const today = todayISO();
+  await s.tx(async (q) => {
+    await writeFollowUp(q, user, r, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt });
+    if (outcome === "LOST") await updateRow(q, "request", r.id, { status: "LOST", lostReason: v.feedback, nextFollowUpAt: null });
+  });
+  if (outcome === "LOST") await audit(user.id, "request", r.id, "status", { from: r.status, to: "LOST", via: "follow_up" });
   touch(requestId);
+  return { ok: true };
+}
+
+const FollowUpEditSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),
+  feedback: z.string().trim().min(2, "Ghi feedback của khách"),
+  channel: z.enum(FOLLOW_UP_CHANNELS).optional().or(z.literal("").transform(() => undefined)),
+  noReply: z.string().optional().transform((v) => v === "1" || v === "on"),
+});
+
+async function ownFollowUp(id: string) {
+  const user = await requireUser();
+  const f = (await db()).followUps.find((x) => x.id === id);
+  if (!f) return { error: "Không tìm thấy" } as const;
+  const r = await getRequest(f.requestId);
+  if (!r || !canEditRequest(user, r) || !canEditFollowUpEntry(f, user.id)) return { error: `Chỉ người ghi được sửa / xoá trong ${FOLLOW_UP_EDIT_HOURS} giờ` } as const;
+  return { user, f } as const;
+}
+
+/** Sửa lần follow-up của mình (trong 24 giờ) — ghi audit_log để xem lại bản cũ */
+export async function updateFollowUp(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const o = await ownFollowUp(id);
+  if ("error" in o) return { error: o.error };
+  const parsed = FollowUpEditSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
+  const v = parsed.data;
+  await updateRow((await sql()).query, "follow_up", id, { date: v.date, feedback: v.feedback, channel: v.channel ?? null, noReply: v.noReply });
+  await audit(o.user.id, "follow_up", id, "update", { requestId: o.f.requestId, before: { date: o.f.date, feedback: o.f.feedback, channel: o.f.channel, noReply: o.f.noReply } });
+  touch();
+  return { ok: true };
+}
+
+/** Xoá lần follow-up ghi nhầm (người ghi, trong 24 giờ) — bản cũ giữ trong audit_log */
+export async function deleteFollowUp(id: string): Promise<FormState> {
+  const o = await ownFollowUp(id);
+  if ("error" in o) return { error: o.error };
+  await (await sql()).query(`DELETE FROM app.follow_up WHERE id = $1`, [id]);
+  await audit(o.user.id, "follow_up", id, "delete", { requestId: o.f.requestId, before: { date: o.f.date, feedback: o.f.feedback, channel: o.f.channel, noReply: o.f.noReply } });
+  touch();
   return { ok: true };
 }
 
