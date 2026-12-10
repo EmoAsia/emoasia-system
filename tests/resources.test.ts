@@ -21,7 +21,7 @@ describe("guide / tài xế", () => {
   });
 });
 
-import { boardForDay } from "@/lib/domain/board";
+import { boardForDay, serviceTime, sortDayServices } from "@/lib/domain/board";
 import type { Booking, OpsService } from "@/lib/domain/types";
 describe("bảng điều hành theo ngày", () => {
   const bk = (p: Partial<Booking>): Booking => ({ id: "b1", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2027-01-01", startDate: "2027-03-10", endDate: "2027-03-12", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...p });
@@ -37,5 +37,19 @@ describe("bảng điều hành theo ngày", () => {
     expect(e[0].stay?.description).toBe("KS");
     expect(e[0].staff.map((x) => x.resource.name)).toEqual(["Bình"]);
     expect(e[0].alerts).toEqual(["1 dịch vụ hôm nay chưa được NCC xác nhận", "Có xe nhưng chưa phân công tài xế", "Chưa có chuyến bay đến"]);
+  });
+});
+
+describe("giờ dịch vụ trong ngày", () => {
+  const sv = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "b1", category: "TRANSPORT", description: "Xe", status: "BOOKED", unitPrice: 0, quantity: 1, ...p }) as OpsService;
+  it("đọc giờ từ mô tả / ghi chú", () => {
+    expect(serviceTime(sv({ description: "Đón 8h30 tại KS" }))).toBe("08:30");
+    expect(serviceTime(sv({ description: "Xe", note: "14:00 trả khách" }))).toBe("14:00");
+    expect(serviceTime(sv({ description: "Hanoi → Sapa 5h by limousine" }))).toBeUndefined();
+    expect(serviceTime(sv({ description: "Xe 7 chỗ 2N1Đ" }))).toBeUndefined();
+  });
+  it("sắp theo giờ, không giờ thì theo loại", () => {
+    const list = sortDayServices([sv({ id: "h", category: "HOTEL" }), sv({ id: "t", category: "TICKET", description: "Vé 9:00" }), sv({ id: "x" })]);
+    expect(list.map((x) => x.id)).toEqual(["t", "x", "h"]);
   });
 });

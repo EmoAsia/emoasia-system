@@ -174,10 +174,26 @@ describe("việc hôm nay", () => {
     const m = user({ id: "m", role: "MANAGER" });
     const tasks = todayTasks({ user: m, today, requests: [lead({ id: "r9", status: "NEW" })], bookings: [], finance: new Map(), paymentDues: [] });
     expect(tasks.map((t) => t.key)).toEqual(["lead-r9"]);
+    expect(tasks[0].ownerId).toBeUndefined();
+    expect(tasks[0].tripId).toBe("r9");
+  });
+  it("gắn người phụ trách: việc bán hàng → sales, việc điều hành → điều hành phụ trách", () => {
+    const m = user({ id: "m", role: "MANAGER" });
+    const tasks = todayTasks({
+      user: m, today, requests: [lead({ id: "r1", nextFollowUpAt: "2026-11-28", salesId: "s1" })],
+      bookings: [bk({ id: "b1", salesId: "s1", opsOwnerId: "o1", opsStatus: "IN_PROGRESS", startDate: "2026-12-02", endDate: "2026-12-05", cutOffDate: "2026-11-29" })],
+      finance: new Map([["b1", fin({ receivable: 0 })]]), paymentDues: [],
+    });
+    expect(tasks.find((t) => t.kind === "follow_up")?.ownerId).toBe("s1");
+    const cod = tasks.find((t) => t.kind === "cutoff");
+    expect(cod?.ownerId).toBe("o1");
+    expect(cod?.tripId).toBe("b1");
   });
   it("nhãn hạn", () => {
     expect(dueLabel("2026-11-27", today)?.text).toBe("Quá hạn 3 ngày");
     expect(dueLabel(today, today)?.text).toBe("Hôm nay");
+    expect(dueLabel("2026-12-01", today)?.text).toBe("Ngày mai");
+    expect(dueLabel("2026-12-03", today)?.text).toBe("Còn 3 ngày");
   });
 });
 

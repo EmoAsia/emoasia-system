@@ -66,7 +66,22 @@ export interface Task {
   due?: ISODate;
   /** 0 = gấp nhất */
   urgency: 0 | 1 | 2;
+  /** Người phụ trách việc này (sales của request / booking, điều hành phụ trách) — quản lý xem việc của ai */
+  ownerId?: string;
+  /** Chuyến đi (booking / request) — gộp các việc cùng chuyến */
+  tripId?: string;
+  /** Danh sách chi tiết (vd các mục còn thiếu trước khởi hành) */
+  items?: string[];
 }
+
+/** Nhóm việc theo mảng — lọc nhanh ở trang Hôm nay */
+export type TaskSide = "sales" | "ops" | "review";
+export const TASK_SIDE_LABEL: Record<TaskSide, string> = { sales: "Bán hàng", ops: "Điều hành", review: "Cần rà" };
+export const TASK_SIDE: Record<TaskKind, TaskSide> = {
+  confirmed: "sales", new_lead: "sales", follow_up: "sales", payment: "sales", send_to_ops: "sales", guest_info: "sales", departing: "sales", review: "sales",
+  flight: "ops", ops_pending: "ops", ops_close: "ops", ops_unassigned: "ops", supplier_hold: "ops", checklist: "ops", cutoff: "ops", import_cost: "ops",
+  margin: "review",
+};
 
 export interface TodayInput {
   user: User;
@@ -99,6 +114,8 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   const mineB = (b: Booking) => b.salesId === user.id || b.supportSalesId === user.id;
   const live = bookings.filter((b) => b.status !== "CANCELLED" && canSeeBooking(user, b));
   const days = (date: ISODate) => diffDays(today, date); // >0: còn N ngày, <0: quá hạn
+  const reqById = new Map(requests.map((r) => [r.id, r]));
+  const bkById = new Map(bookings.map((b) => [b.id, b]));
 
   // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
   for (const q of quotes) {
@@ -201,7 +218,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
         if (miss.length) {
           tasks.push({
             key: `chk-${b.id}`, kind: "checklist", urgency: days(b.startDate) <= 3 ? 0 : 1, due: b.startDate, href: `/bookings/${b.id}/ops`,
-            title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · còn thiếu: ${miss.map((m) => m.label.toLowerCase()).join(", ")}`,
+            title: label(b.customerName, b.code), detail: `Khởi hành ${fmtDay(b.startDate)} · còn thiếu ${miss.length} mục`, items: miss.map((m) => m.label),
           });
         }
       }
@@ -324,14 +341,24 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     }
   }
 
+  // Gắn người phụ trách + chuyến đi cho từng việc (theo id trong href)
+  for (const t of tasks) {
+    const bid = t.href.match(/\/bookings\/([^/?#]+)/)?.[1];
+    const b = bid ? bkById.get(bid) : undefined;
+    const rid = !b ? t.href.match(/\/requests\/([^/?#]+)/)?.[1] : undefined;
+    const r = rid ? reqById.get(rid) : undefined;
+    t.tripId ??= b?.id ?? r?.id;
+    if (t.ownerId === undefined) t.ownerId = b ? (TASK_SIDE[t.kind] === "ops" ? b.opsOwnerId : b.salesId) : r?.salesId;
+  }
   return tasks.sort((a, b) => a.urgency - b.urgency || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 }
 
-/** "Quá hạn 3 ngày" / "Hôm nay" / "Còn 2 ngày" */
+/** "Quá hạn 3 ngày" / "Hôm nay" / "Ngày mai" / "Còn 2 ngày" */
 export function dueLabel(due: ISODate | undefined, today: ISODate): { text: string; tone: "red" | "amber" | "gray" } | null {
   if (!due) return null;
   const n = diffDays(today, due);
   if (n < 0) return { text: `Quá hạn ${-n} ngày`, tone: "red" };
   if (n === 0) return { text: "Hôm nay", tone: "amber" };
+  if (n === 1) return { text: "Ngày mai", tone: "amber" };
   return { text: `Còn ${n} ngày`, tone: "gray" };
 }

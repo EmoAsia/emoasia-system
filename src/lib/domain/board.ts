@@ -23,6 +23,18 @@ export interface BoardEntry {
   alerts: string[];
 }
 
+/** Giờ ghi trong mô tả / chi tiết / ghi chú dịch vụ ("08:30", "8h30"; "5h" là thời lượng nên bỏ qua) → "08:30"; không có → undefined */
+export function serviceTime(s: Pick<OpsService, "description" | "detail" | "note">): string | undefined {
+  const m = `${s.description} ${s.detail ?? ""} ${s.note ?? ""}`.match(/(?<![\d:])([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)(?!\d)/);
+  if (!m) return undefined;
+  return `${m[1].padStart(2, "0")}:${m[2]}`;
+}
+
+/** Thứ tự trong ngày khi không có giờ: đi lại → guide → tour ghép → vé → khác → nhận phòng */
+const DAY_ORDER: Record<string, number> = { FLIGHT: 0, TRANSPORT: 1, GUIDE: 2, JOIN_TOUR: 3, TICKET: 4, OTHER: 5, HOTEL: 6, CANCELLATION: 7 };
+export const sortDayServices = <T extends OpsService>(list: T[]): T[] =>
+  [...list].sort((a, c) => (serviceTime(a) ?? "99:99").localeCompare(serviceTime(c) ?? "99:99") || (DAY_ORDER[a.category] ?? 9) - (DAY_ORDER[c.category] ?? 9));
+
 /** Bảng điều hành 1 ngày: mọi đoàn đang trong tour hôm đó, kèm việc trong ngày và cảnh báo */
 export function boardForDay(day: ISODate, bookings: Booking[], services: OpsService[], assignments: Assignment[], resources: Resource[], flights: Flight[] = []): BoardEntry[] {
   const res = new Map(resources.map((r) => [r.id, r]));
@@ -30,7 +42,7 @@ export function boardForDay(day: ISODate, bookings: Booking[], services: OpsServ
     .filter((b) => b.status !== "CANCELLED" && b.startDate <= day && day <= b.endDate)
     .map((b) => {
       const svs = services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
-      const today = svs.filter((s) => s.date === day);
+      const today = sortDayServices(svs.filter((s) => s.date === day));
       const stay = svs.find((s) => s.category === "HOTEL" && s.date && s.checkOut && s.date <= day && day < s.checkOut);
       const checkOuts = svs.filter((s) => s.category === "HOTEL" && s.checkOut === day);
       const staff = assignments
@@ -52,5 +64,6 @@ export function boardForDay(day: ISODate, bookings: Booking[], services: OpsServ
         services: today, stay, checkOuts, staff, pickups, dropoffs, alerts,
       };
     })
-    .sort((a, c) => Number(c.arriving) - Number(a.arriving) || c.alerts.length - a.alerts.length || a.booking.code.localeCompare(c.booking.code));
+    // Đoàn có cảnh báo lên đầu, rồi đoàn đến / về trong ngày
+    .sort((a, c) => Number(c.alerts.length > 0) - Number(a.alerts.length > 0) || Number(c.arriving || c.departing) - Number(a.arriving || a.departing) || c.alerts.length - a.alerts.length || a.booking.code.localeCompare(c.booking.code));
 }

@@ -20,7 +20,7 @@ import { chatLeadScope, canManageSupplierBank, canManageSupplierStatus } from "@
 import { supplierAlertsData } from "@/lib/data/supplier-alerts";
 import { ALERT_KIND_LABEL, alertAudience, type SupplierAlertKind } from "@/lib/domain/supplier-alerts";
 import { countNewChatLeads } from "@/lib/integrations/leads";
-import { TASK_KIND_LABEL, dueLabel, todayTasks, type Task, type TaskKind } from "@/lib/today";
+import { TASK_KIND_LABEL, TASK_SIDE, TASK_SIDE_LABEL, dueLabel, todayTasks, type Task, type TaskKind, type TaskSide } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { MarkAllReadButton } from "./notifications/mark-read-button";
 
@@ -52,12 +52,25 @@ const INTERNAL_KINDS = new Map<string, string>([["BOOKING_CHANGED", "✏️"], [
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default async function TodayPage({ searchParams }: { searchParams: Promise<{ k?: string }> }) {
+type TodayParams = { k?: string; s?: string; u?: string; g?: string };
+
+export default async function TodayPage({ searchParams }: { searchParams: Promise<TodayParams> }) {
   const user = await requireUser();
   const today = todayISO();
-  const { k } = await searchParams;
+  const sp = await searchParams;
   /** Lọc theo loại việc (bấm chip) — ?k=follow_up thay trang "Follow-up hôm nay" cũ */
-  const kind = k && k in TASK_KIND_LABEL ? (k as TaskKind) : undefined;
+  const kind = sp.k && sp.k in TASK_KIND_LABEL ? (sp.k as TaskKind) : undefined;
+  /** Mảng: bán hàng / điều hành / cần rà */
+  const side = sp.s && sp.s in TASK_SIDE_LABEL ? (sp.s as TaskSide) : undefined;
+  /** Người phụ trách: "me" / id / "none" (chưa giao) */
+  const owner = sp.u || undefined;
+  const grouped = sp.g === "trip";
+  const href = (patch: Partial<TodayParams>) => {
+    const p = new URLSearchParams();
+    for (const [key, v] of Object.entries({ k: kind, s: side, u: owner, g: grouped ? "trip" : undefined, ...patch })) if (v) p.set(key, v);
+    const q = p.toString();
+    return q ? `/?${q}` : "/";
+  };
   const d = await db();
   const views = await allBookingViews(today);
   const tasks = todayTasks({
@@ -83,12 +96,24 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const users = new Map(d.users.map((u) => [u.id, u]));
   const people = d.users.map((u) => ({ id: u.id, name: u.name }));
 
-  const shown = kind ? tasks.filter((t) => t.kind === kind) : tasks;
-  const urgent = shown.filter((t) => t.urgency === 0);
-  const todayList = shown.filter((t) => t.urgency === 1);
-  const later = shown.filter((t) => t.urgency === 2);
+  const ownerMatch = (t: Task) => !owner || (owner === "none" ? !t.ownerId : (owner === "me" ? user.id : owner) === t.ownerId);
+  const byOwner = tasks.filter(ownerMatch);
+  const bySide = side ? byOwner.filter((t) => TASK_SIDE[t.kind] === side) : byOwner;
+  const shown = kind ? bySide.filter((t) => t.kind === kind) : bySide;
+  // Margin bất thường không gắn hạn → nhóm riêng "Cần rà", không lẫn vào việc trong ngày
+  const review = shown.filter((t) => TASK_SIDE[t.kind] === "review");
+  const work = shown.filter((t) => TASK_SIDE[t.kind] !== "review");
+  const urgent = work.filter((t) => t.urgency === 0);
+  const todayList = work.filter((t) => t.urgency === 1);
+  const later = work.filter((t) => t.urgency === 2);
   const counts = new Map<TaskKind, number>();
-  for (const t of tasks) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
+  for (const t of byOwner) counts.set(t.kind, (counts.get(t.kind) ?? 0) + 1);
+  const sides = (Object.keys(TASK_SIDE_LABEL) as TaskSide[]).map((x) => [x, [...counts].filter(([c]) => TASK_SIDE[c] === x)] as const).filter(([, cs]) => cs.length > 0);
+  // Quản lý thấy việc của nhiều người → hiện người phụ trách + lọc theo người
+  const owners = new Map<string, number>();
+  for (const t of tasks) owners.set(t.ownerId ?? "none", (owners.get(t.ownerId ?? "none") ?? 0) + 1);
+  const multiOwner = owners.size > 1 || (owners.size === 1 && !owners.has(user.id));
+  const ownerName = (id?: string) => (!id ? "Chưa giao" : id === user.id ? "Tôi" : (users.get(id)?.name ?? "?"));
   const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
   const firstName = user.name.replace(/\(.*\)/, "").trim().split(/\s+/).at(-1);
 
@@ -103,43 +128,59 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${tasks.filter((t) => t.urgency === 0).length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
             </p>
           </div>
-          {counts.size > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {[...counts].map(([c, n]) => (
-                <Link
-                  key={c}
-                  href={kind === c ? "/" : `/?k=${c}`}
-                  aria-pressed={kind === c}
-                  className={cn("inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs transition-colors", kind === c ? "border-primary bg-primary text-primary-foreground" : "bg-background hover:bg-muted")}
-                >
-                  {TASK_KIND_LABEL[c]} <b>{n}</b>
-                  {kind === c && <X className="size-3" aria-label="Bỏ lọc" />}
-                </Link>
-              ))}
-            </div>
-          )}
         </div>
+        {tasks.length > 0 && (
+          <div className="space-y-2 text-xs">
+            {multiOwner && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="w-16 shrink-0 text-muted-foreground">Người</span>
+                <Chip href={href({ u: undefined })} active={!owner}>Mọi người <b>{tasks.length}</b></Chip>
+                {[...owners].sort((a, b) => (a[0] === user.id ? -1 : b[0] === user.id ? 1 : b[1] - a[1])).map(([id, n]) => (
+                  <Chip key={id} href={href({ u: owner === (id === user.id ? "me" : id) ? undefined : id === user.id ? "me" : id })} active={owner === (id === user.id ? "me" : id)} warn={id === "none"}>
+                    {ownerName(id === "none" ? undefined : id)} <b>{n}</b>
+                  </Chip>
+                ))}
+              </div>
+            )}
+            {sides.map(([x, cs]) => (
+              <div key={x} className="flex flex-wrap items-center gap-1.5">
+                <Link href={href({ s: side === x ? undefined : x, k: undefined })} aria-pressed={side === x} className={cn("w-16 shrink-0 hover:underline", side === x ? "font-medium text-primary" : "text-muted-foreground")}>{TASK_SIDE_LABEL[x]}</Link>
+                {cs.map(([c, n]) => (
+                  <Chip key={c} href={href({ k: kind === c ? undefined : c })} active={kind === c}>
+                    {TASK_KIND_LABEL[c]} <b>{n}</b>
+                    {kind === c && <X className="size-3" aria-label="Bỏ lọc" />}
+                  </Chip>
+                ))}
+              </div>
+            ))}
+            <div className="flex items-center gap-1.5">
+              <span className="w-16 shrink-0 text-muted-foreground">Hiển thị</span>
+              <Chip href={href({ g: undefined })} active={!grouped}>Từng việc</Chip>
+              <Chip href={href({ g: "trip" })} active={grouped}>Gộp theo chuyến</Chip>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-4">
-            {!kind && newChatLeads > 0 && (
+            {!kind && !side && !owner && newChatLeads > 0 && (
               <Link href="/leads" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-blue-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
                 <MessagesSquare className="size-5 shrink-0 text-blue-600" />
                 <span className="flex-1"><b>{newChatLeads} tin mới ở Pancake chat</b>{leadScope === "MINE" ? " đang gán cho bạn — tạo request hoặc bỏ qua tin rác" : " — tạo request và giao sales, hoặc bỏ qua tin rác"}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
-            {!kind && supAlerts.length > 0 && (
+            {!kind && !side && !owner && supAlerts.length > 0 && (
               <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-amber-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
                 <Truck className="size-5 shrink-0 text-amber-600" />
                 <span className="flex-1"><b>Nhà cung cấp cần xử lý ({supCount})</b> — {[...supKinds].map(([k, n]) => `${ALERT_KIND_LABEL[k]} ${n}`).join(" · ")}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
-            {kind && shown.length === 0 && (
+            {(kind || side || owner) && shown.length === 0 && (
               <Card>
                 <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                  Không có việc “{TASK_KIND_LABEL[kind]}” nào đang chờ · <Link href="/" className="underline">Xem tất cả</Link>
+                  Không có việc nào khớp bộ lọc · <Link href={grouped ? "/?g=trip" : "/"} className="underline">Xem tất cả</Link>
                 </CardContent>
               </Card>
             )}
@@ -152,9 +193,17 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 </CardContent>
               </Card>
             )}
-            <TaskSection title="Gấp" desc="Quá hạn hoặc cần làm ngay" tasks={urgent} today={today} accent="border-l-red-500" />
-            <TaskSection title="Trong hôm nay" desc="Đến hạn hôm nay / cần xử lý" tasks={todayList} today={today} accent="border-l-amber-500" />
-            <TaskSection title="Sắp tới" desc="Chuẩn bị trước" tasks={later} today={today} accent="border-l-sky-500" />
+            {(() => {
+              const common = { today, grouped, owner: multiOwner ? ownerName : undefined };
+              return (
+                <>
+                  <TaskSection title="Gấp" desc="Quá hạn hoặc cần làm ngay" tasks={urgent} accent="border-l-red-500" {...common} />
+                  <TaskSection title="Trong hôm nay" desc="Đến hạn hôm nay / cần xử lý" tasks={todayList} accent="border-l-amber-500" {...common} />
+                  <TaskSection title="Sắp tới" desc="Chuẩn bị trước" tasks={later} accent="border-l-sky-500" {...common} />
+                  <TaskSection title="Cần rà" desc="Không có hạn — kiểm tra lại khi rảnh (margin bất thường…)" tasks={review} accent="border-l-slate-400" {...common} />
+                </>
+              );
+            })()}
           </div>
 
           <Card className="gap-3 self-start xl:sticky xl:top-18">
@@ -204,8 +253,45 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   );
 }
 
-function TaskSection({ title, desc, tasks, today, accent }: { title: string; desc: string; tasks: Task[]; today: string; accent: string }) {
+function Chip({ href, active, warn, children }: { href: string; active?: boolean; warn?: boolean; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-pressed={!!active}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors",
+        active ? "border-primary bg-primary text-primary-foreground" : cn("bg-background hover:bg-muted", warn && "border-amber-300 text-amber-700 dark:text-amber-300"),
+      )}
+    >
+      {children}
+    </Link>
+  );
+}
+
+const NO_DUE_BADGE: TaskKind[] = ["review", "departing", "margin"];
+
+function DueBadge({ t, today }: { t: Task; today: string }) {
+  const due = dueLabel(t.due, today);
+  if (!due || NO_DUE_BADGE.includes(t.kind)) return t.due ? <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline"><CalendarClock className="mr-1 inline size-3" />{fmtDate(t.due)}</span> : null;
+  return <ToneBadge t={due.tone} className="shrink-0">{due.text}</ToneBadge>;
+}
+
+function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { title: string; desc: string; tasks: Task[]; today: string; accent: string; grouped: boolean; owner?: (id?: string) => string }) {
   if (tasks.length === 0) return null;
+  // Gộp theo chuyến: giữ thứ tự việc gấp nhất của mỗi chuyến
+  const groups: Task[][] = [];
+  if (grouped) {
+    const at = new Map<string, Task[]>();
+    for (const t of tasks) {
+      const g = t.tripId ? at.get(t.tripId) : undefined;
+      if (g) g.push(t);
+      else {
+        const ng = [t];
+        groups.push(ng);
+        if (t.tripId) at.set(t.tripId, ng);
+      }
+    }
+  } else groups.push(...tasks.map((t) => [t]));
   return (
     <Card className="gap-2">
       <CardHeader>
@@ -213,10 +299,35 @@ function TaskSection({ title, desc, tasks, today, accent }: { title: string; des
       </CardHeader>
       <CardContent className="px-3">
         <ul className="divide-y">
-          {tasks.map((t) => {
+          {groups.map((g) => {
+            const t = g[0];
+            if (g.length > 1) {
+              return (
+                <li key={`g-${t.key}`} className={cn("rounded-md border-l-2 px-3 py-2.5", accent)}>
+                  <div className="flex flex-wrap items-center gap-x-2 text-sm">
+                    <Link href={t.href.replace(/\/(ops|follow-up|travellers)$/, "")} className="font-medium hover:underline">{t.title}</Link>
+                    <span className="text-xs text-muted-foreground">{g.length} việc</span>
+                    {owner && <span className="ml-auto text-xs text-muted-foreground">{owner(t.ownerId)}</span>}
+                  </div>
+                  <ul className="mt-1 space-y-1">
+                    {g.map((x) => {
+                      const Icon = ICON[x.kind];
+                      return (
+                        <li key={x.key}>
+                          <Link href={x.href} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
+                            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                            <span className="shrink-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">{TASK_KIND_LABEL[x.kind]}</span>
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.detail}{x.items?.length ? `: ${x.items.join(", ").toLowerCase()}` : ""}</span>
+                            <DueBadge t={x} today={today} />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              );
+            }
             const Icon = ICON[t.kind];
-            const due = dueLabel(t.due, today);
-            const showDue = due && !["review", "departing"].includes(t.kind) && !(t.kind === "new_lead" && due.tone !== "red");
             return (
               <li key={t.key}>
                 <Link href={t.href} className={cn("group flex items-center gap-3 rounded-md border-l-2 px-3 py-2.5 transition-colors hover:bg-muted/50", accent)}>
@@ -227,12 +338,14 @@ function TaskSection({ title, desc, tasks, today, accent }: { title: string; des
                       <span className="min-w-0 max-w-full truncate font-medium">{t.title}</span>
                     </div>
                     <div className="line-clamp-2 text-sm text-muted-foreground sm:line-clamp-1">{t.detail}</div>
+                    {t.items && t.items.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {t.items.map((i) => <span key={i} className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{i}</span>)}
+                      </div>
+                    )}
                   </div>
-                  {showDue ? (
-                    <ToneBadge t={due.tone} className="shrink-0">{due.tone === "gray" && t.due ? fmtDate(t.due) : due.text}</ToneBadge>
-                  ) : (
-                    t.due && <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline"><CalendarClock className="mr-1 inline size-3" />{fmtDate(t.due)}</span>
-                  )}
+                  {owner && <span className={cn("hidden shrink-0 text-xs sm:inline", t.ownerId ? "text-muted-foreground" : "text-amber-600")}>{owner(t.ownerId)}</span>}
+                  <DueBadge t={t} today={today} />
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                 </Link>
               </li>
