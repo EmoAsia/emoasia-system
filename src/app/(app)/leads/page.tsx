@@ -9,7 +9,7 @@ import { messageVars, renderTemplate } from "@/lib/domain/message";
 import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
 import { defaultChatSource } from "@/lib/integrations/link";
-import { countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
+import { chatLeadPulse, countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
 import { adsSource, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { refreshAdNames } from "@/lib/integrations/ads";
 import { processChatEvents } from "@/lib/integrations/process";
@@ -45,7 +45,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const sp = await searchParams;
   const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;
   const type = TYPE_FILTERS.find((t) => t === sp.type) ?? "ALL";
-  const [leads, counts, hasChannel, d] = await Promise.all([listChatLeads({ status, type, assignedTo: mine }), countChatLeads(mine), hasChatChannels(), db()]);
+  const [leads, counts, hasChannel, d, pulse] = await Promise.all([listChatLeads({ status, type, assignedTo: mine }), countChatLeads(mine), hasChatChannels(), db(), chatLeadPulse(todayISO(), mine)]);
   const now = Date.now();
 
   const href = (patch: { status?: string; type?: string; c?: string }) => {
@@ -189,6 +189,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         sales={sales}
         sources={d.settings.requestSources}
         selfOnly={!!mine}
+        pulse={pulse}
       />
     </>
   );
