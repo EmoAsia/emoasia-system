@@ -1,4 +1,4 @@
-import type { ISODate, RequestStatus } from "./types";
+import type { FollowUp, FollowUpChannel, ISODate, RequestStatus } from "./types";
 
 /** Tình trạng lịch follow-up của một request (bộ lọc ở Requests) */
 export type FollowUpState = "OVERDUE" | "TODAY" | "SCHEDULED" | "UNSCHEDULED" | "NEW" | "CLOSED";
@@ -86,4 +86,70 @@ export function followUpBySales(
       lostNoFollowUp: lost.filter((r) => n(r) === 0).length,
     };
   });
+}
+
+/* ---------- Ghi follow-up: kênh, mẫu feedback, gợi ý hẹn ---------- */
+
+
+export const FOLLOW_UP_CHANNEL_LABEL: Record<FollowUpChannel, string> = {
+  CALL: "Gọi",
+  WHATSAPP: "WhatsApp",
+  EMAIL: "Email",
+  CHAT: "Chat",
+  OTHER: "Khác",
+};
+
+/** Câu feedback hay gặp — bấm để điền nhanh; "Không trả lời" đánh dấu noReply */
+export const FEEDBACK_TEMPLATES = ["Không trả lời", "Đang cân nhắc", "Đang so sánh giá", "Hẹn trả lời sau", "Đợi bàn với gia đình / bạn đi cùng"] as const;
+export const NO_REPLY_TEMPLATE = FEEDBACK_TEMPLATES[0];
+
+/** Hẹn nhanh: số ngày kể từ hôm nay */
+export const NEXT_PRESETS = [
+  { days: 1, label: "Mai" },
+  { days: 3, label: "3 ngày" },
+  { days: 7, label: "1 tuần" },
+  { days: 14, label: "2 tuần" },
+] as const;
+
+/** Số lần follow-up gần nhất liên tiếp khách không trả lời (danh sách theo ngày tăng dần) */
+export function noReplyStreak(fus: Pick<FollowUp, "noReply">[]): number {
+  let n = 0;
+  for (let i = fus.length - 1; i >= 0 && fus[i].noReply; i--) n++;
+  return n;
+}
+
+/** Ngưỡng gợi ý đóng request khi khách im lặng */
+export const SILENT_CLOSE_AFTER = 3;
+
+/** Gợi ý số ngày hẹn lần sau: khách im lặng từ 2 lần → giãn ra 1 tuần */
+export function suggestNextDays(streak: number): number {
+  return streak >= 2 ? 7 : 3;
+}
+
+/** Sửa / xoá lần follow-up: người ghi, trong 24 giờ */
+export const FOLLOW_UP_EDIT_HOURS = 24;
+export function canEditFollowUpEntry(f: Pick<FollowUp, "byId" | "createdAt">, userId: string, now: Date = new Date()): boolean {
+  if (!f.byId || f.byId !== userId || !f.createdAt) return false;
+  const t = Date.parse(f.createdAt);
+  return Number.isFinite(t) && now.getTime() - t <= FOLLOW_UP_EDIT_HOURS * 3600_000;
+}
+
+/** Ngữ cảnh ngắn cho việc follow-up ở Hôm nay: lần thứ mấy · feedback gần nhất · báo giá */
+export function followUpContext(
+  fus: Pick<FollowUp, "feedback" | "noReply">[],
+  quote: { revision: number; viewCount?: number; sentDays?: number } | null,
+): string {
+  const parts: string[] = [];
+  if (fus.length) {
+    const last = fus[fus.length - 1];
+    const fb = last.feedback.length > 60 ? `${last.feedback.slice(0, 57)}…` : last.feedback;
+    parts.push(`Lần ${fus.length + 1} · “${fb}”`);
+    const streak = noReplyStreak(fus);
+    if (streak >= 2) parts.push(`${streak} lần không trả lời`);
+  } else parts.push("Lần đầu");
+  if (quote) {
+    const v = quote.viewCount ?? 0;
+    parts.push(`RV${quote.revision} ${v > 0 ? `khách xem ${v} lần` : "khách chưa mở"}${quote.sentDays !== undefined ? ` · gửi ${quote.sentDays} ngày trước` : ""}`);
+  }
+  return parts.join(" · ");
 }

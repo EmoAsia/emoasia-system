@@ -292,6 +292,7 @@ export function todayTaskList(c: ToolCtx) {
     services: d.services,
     travellers: d.travellers,
     flights: d.flights,
+    followUps: d.followUps,
   });
   const URGENCY = ["Gấp", "Hôm nay", "Sắp tới"] as const;
   return {

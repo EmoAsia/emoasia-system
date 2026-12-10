@@ -37,7 +37,10 @@ export function ActionDialog({
   className,
   formClassName,
   children,
+  defaultOpen = false,
 }: {
+  /** Mở sẵn khi vào trang (vd. ?chot=1 sau khi ghi follow-up "Khách đồng ý") */
+  defaultOpen?: boolean;
   trigger: React.ReactNode;
   title: string;
   description?: string;
@@ -50,7 +53,7 @@ export function ActionDialog({
   formClassName?: string;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [key, setKey] = useState(0);
   return (
     <Dialog

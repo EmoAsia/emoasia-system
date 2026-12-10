@@ -37,7 +37,9 @@ import { cn } from "@/lib/utils";
 import {
   BookingStatusDialog, EditBookingDialog, SendToOpsButton,
 } from "../bookings/[id]/booking-actions";
-import { AddDocumentForm, AddFollowUpForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
+import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
+import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
+import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
@@ -157,8 +159,11 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const day = (s: string) => `${s}T00:00:00.000Z`;
   if (!b) {
     evs.push({ at: day(r.receivedAt), kind: "system", title: <>Nhận request{r.source && <> từ <b>{r.source}</b></>}</> });
-    if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
-    fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}</>, body: f.feedback }));
+    // Ở tab Follow-up đã có thẻ lịch sử riêng → không lặp lại trong Hoạt động
+    if (activeTab !== "follow-up") {
+      if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
+      fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback }));
+    }
     if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>Chốt thành booking <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.code}</Link> — nhật ký tiếp theo ở booking</> });
   }
   docs.forEach((x) => evs.push({ at: day(x.createdAt), kind: "system", title: <>Thêm {DOCUMENT_KIND_LABEL[x.kind]} {x.label}</> }));
@@ -200,9 +205,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {canMessage && templates.length > 0 && (
               <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={b?.phone ?? r.phone} email={b?.email ?? r.email} target={b ? { bookingId: b.id } : { requestId: r.id }} />
             )}
-            {/* Điện thoại: nút phụ chỉ còn icon (chữ vẫn trong DOM làm nhãn) để đầu trang còn 1 hàng */}
-            <span className="contents max-sm:[&_:is(button,a)]:gap-0 max-sm:[&_:is(button,a)]:px-2 max-sm:[&_:is(button,a)]:text-[0px]">
-            {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} nextFollowUpAt={r.nextFollowUpAt} />}
+            {/* Điện thoại: nút phụ gọn (padding nhỏ) nhưng vẫn giữ chữ — icon trơn khó đoán */}
+            <span className="contents max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
+            {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} />}
             {!b && editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
             {b && (editBk || payOk) && <BookingStatusDialog b={b} />}
             {b && editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
@@ -408,22 +413,24 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               {!closedLead && editReq && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Ghi follow-up</CardTitle>
-                    <CardDescription className="flex flex-wrap items-center gap-2">
-                      {r.nextFollowUpAt ? `Hẹn lần tiếp theo: ${fmtDate(r.nextFollowUpAt)}` : "Chưa đặt lịch follow-up"}
+                    <CardTitle className="flex flex-wrap items-center gap-2">
+                      Ghi follow-up
+                      {r.nextFollowUpAt ? <ToneBadge t="gray">Đang hẹn {fmtDate(r.nextFollowUpAt)}</ToneBadge> : <ToneBadge t="amber">Chưa đặt lịch</ToneBadge>}
                       <FollowUpAlert date={r.nextFollowUpAt} today={today} />
-                    </CardDescription>
+                    </CardTitle>
                   </CardHeader>
-                  <CardContent><AddFollowUpForm requestId={r.id} today={today} /></CardContent>
+                  <CardContent>
+                    <FollowUpForm requestId={r.id} today={today} streak={noReplyStreak(fus)} leadHref={leadUrl(r)} />
+                  </CardContent>
                 </Card>
               )}
               <Card>
                 <CardHeader>
-                  <CardTitle>Lịch sử follow-up</CardTitle>
-                  <CardDescription>
-                    {r.quoteSentAt ? `Gửi báo giá ngày ${fmtDate(r.quoteSentAt)}` : "Chưa ghi ngày gửi báo giá"}
-                    {closedLead && (b ? " · đã chốt booking" : " · không chốt")}
-                  </CardDescription>
+                  <CardTitle className="flex flex-wrap items-center gap-2">
+                    Lịch sử follow-up
+                    {r.quoteSentAt && <ToneBadge t="blue">Gửi báo giá {fmtDate(r.quoteSentAt)}</ToneBadge>}
+                    {closedLead && (b ? <ToneBadge t="green">Đã chốt booking</ToneBadge> : <ToneBadge t="gray">Không chốt</ToneBadge>)}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   {fus.length === 0 ? (
@@ -435,15 +442,23 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                         .reverse()
                         .map(({ f, n }) => (
                           <li key={f.id} className="rounded-lg border p-3 text-sm">
-                            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-muted-foreground">
-                              <span><b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}</span>
-                              {f.byId && <span>{users.get(f.byId)?.name}</span>}
+                            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                              <span className="flex flex-wrap items-center gap-1.5">
+                                <b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}
+                                {f.channel && <ToneBadge t="gray">{FOLLOW_UP_CHANNEL_LABEL[f.channel]}</ToneBadge>}
+                                {f.noReply && <ToneBadge t="amber">Không trả lời</ToneBadge>}
+                              </span>
+                              <span className="flex items-center gap-1">
+                                {f.byId && users.get(f.byId)?.name}
+                                {canEditFollowUpEntry(f, user.id) && editReq && <FollowUpEntryActions f={f} />}
+                              </span>
                             </div>
                             <p className="mt-1 whitespace-pre-wrap">{f.feedback}</p>
                           </li>
                         ))}
                     </ol>
                   )}
+                  {!b && r.status === "LOST" && r.lostReason && <p className="mt-3 text-sm"><span className="text-muted-foreground">Lý do không chốt:</span> {r.lostReason}</p>}
                 </CardContent>
               </Card>
             </TabsContent>

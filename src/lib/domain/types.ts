@@ -77,12 +77,21 @@ export interface Lead {
   legacySource?: "OLD" | "2026";
 }
 
+export const FOLLOW_UP_CHANNELS = ["CALL", "WHATSAPP", "EMAIL", "CHAT", "OTHER"] as const;
+export type FollowUpChannel = (typeof FOLLOW_UP_CHANNELS)[number];
+
 export interface FollowUp {
   id: ID;
   requestId: ID;
   date: ISODate;
   feedback: string;
   byId?: ID;
+  /** Kênh liên hệ (không bắt buộc) */
+  channel?: FollowUpChannel;
+  /** Khách không trả lời lần này */
+  noReply?: boolean;
+  /** ISO, để giới hạn sửa / xoá trong 24 giờ */
+  createdAt?: string;
 }
 
 export const DOCUMENT_KINDS = ["PRICING", "PROGRAM", "INVOICE", "FOLDER", "OTHER"] as const;

@@ -1,5 +1,7 @@
 "use client";
 
+import { FollowUpDialog } from "@/components/follow-up-form";
+
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
@@ -46,6 +48,9 @@ export interface RequestRow {
   bookingCancelled: boolean;
   /** Giá bán booking (null nếu không được xem) */
   bookingPrice: number | null;
+  /** Ghi follow-up nhanh từ danh sách (request còn mở, người xem sửa được) */
+  canFollowUp: boolean;
+  noReplyStreak: number;
 }
 
 const OPEN = (r: RequestRow) => r.status !== "WON" && r.status !== "LOST";
@@ -196,6 +201,15 @@ export function RequestsTable({
           <div className="flex items-center gap-2 whitespace-nowrap">
             <FollowUpAlert date={row.original.nextFollowUpAt || undefined} today={today} />
             {row.original.nextFollowUpAt && <span className="text-xs text-muted-foreground">{fmtDate(row.original.nextFollowUpAt)}</span>}
+            {row.original.canFollowUp && (
+              <FollowUpDialog
+                requestId={row.original.id}
+                title={row.original.code ? `${row.original.customerName} · ${row.original.code}` : row.original.customerName}
+                today={today}
+                streak={row.original.noReplyStreak}
+                leadHref={`/requests/${row.original.id}`}
+              />
+            )}
           </div>
         ),
     },

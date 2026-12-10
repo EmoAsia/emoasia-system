@@ -472,6 +472,8 @@ export function DataTable<T>({
                 className={cn("group/row", rowHref && "cursor-pointer")}
                 onClick={(e) => {
                   if (!rowHref) return;
+                  // Click trong dialog / menu (portal) vẫn nổi bọt qua React tới dòng — bỏ qua nếu không nằm trong dòng
+                  if (!e.currentTarget.contains(e.target as Node)) return;
                   if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
                   router.push(rowHref(row.original));
                 }}

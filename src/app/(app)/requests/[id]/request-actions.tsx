@@ -3,7 +3,8 @@
 import { MoneyInput } from "@/components/money-input";
 import { TourPackageField, type TourOption } from "../tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRightLeft, CalendarClock, Pencil, UserRoundPen } from "lucide-react";
 import { addDocument, addFollowUp, assignRequestSales, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
@@ -20,7 +21,7 @@ import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 
-export function StatusDialog({ id, status, nextFollowUpAt }: { id: string; status: RequestStatus; nextFollowUpAt?: string }) {
+export function StatusDialog({ id, status }: { id: string; status: RequestStatus }) {
   const [s, setS] = useState<RequestStatus>(status);
   return (
     <ActionDialog
@@ -37,13 +38,9 @@ export function StatusDialog({ id, status, nextFollowUpAt }: { id: string; statu
               ))}
             </NativeSelect>
           </Field>
-          {s === "LOST" ? (
+          {s === "LOST" && (
             <Field label="Lý do không chốt *" htmlFor="lostReason" error={e.lostReason}>
               <Textarea id="lostReason" name="lostReason" rows={2} />
-            </Field>
-          ) : (
-            <Field label="Ngày follow-up tiếp theo" htmlFor="nextFollowUpAt">
-              <Input id="nextFollowUpAt" name="nextFollowUpAt" type="date" defaultValue={nextFollowUpAt} />
             </Field>
           )}
         </>
@@ -139,26 +136,6 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   );
 }
 
-export function AddFollowUpForm({ requestId, today }: { requestId: string; today: string }) {
-  return (
-    <InlineActionForm action={addFollowUp.bind(null, requestId)} submitLabel="Ghi follow-up" successMessage="Đã ghi follow-up" className="rounded-lg border bg-muted/30 p-4 sm:grid-cols-2">
-      {(e) => (
-        <>
-          <Field label="Ngày follow-up" htmlFor="date" error={e.date}>
-            <Input id="date" name="date" type="date" defaultValue={today} />
-          </Field>
-          <Field label="Hẹn lần tiếp theo" htmlFor="nextFollowUpAt" hint="Bỏ trống = sau 3 ngày">
-            <Input id="nextFollowUpAt" name="nextFollowUpAt" type="date" defaultValue={addDays(today, 3)} />
-          </Field>
-          <Field label="Feedback của khách" htmlFor="feedback" error={e.feedback} className="sm:col-span-2">
-            <Textarea id="feedback" name="feedback" rows={2} placeholder="Khách đang so sánh giá, hẹn trả lời cuối tuần…" />
-          </Field>
-        </>
-      )}
-    </InlineActionForm>
-  );
-}
-
 export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; bookingId?: string }) {
   return (
     <ActionDialog
@@ -223,6 +200,14 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   variant?: "default" | "outline";
   label?: string;
 }) {
+  // ?chot=1: vừa ghi follow-up "Khách đồng ý" → mở sẵn dialog, rồi bỏ tham số khỏi URL
+  const autoOpen = useSearchParams().get("chot") === "1";
+  useEffect(() => {
+    if (!autoOpen) return;
+    const u = new URL(window.location.href);
+    u.searchParams.delete("chot");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  }, [autoOpen]);
   const [pickedSales, setPickedSales] = useState(assignable?.length === 1 ? assignable[0].id : "");
   const picked = assignable?.find((s) => s.id === pickedSales);
   const owner = ownerProp ?? (picked ? { tag: picked.tag, salesCode: picked.salesCode } : undefined);
@@ -272,6 +257,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
           : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}
+      defaultOpen={autoOpen}
       submitLabel="Tạo booking"
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
