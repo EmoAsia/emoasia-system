@@ -1,5 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/info-tip";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export function StatCard({
@@ -9,6 +10,7 @@ export function StatCard({
   info,
   tone,
   children,
+  href,
 }: {
   label: string;
   value: React.ReactNode;
@@ -17,11 +19,16 @@ export function StatCard({
   info?: React.ReactNode;
   tone?: "warn" | "bad" | "good";
   children?: React.ReactNode;
+  /** Cả thẻ bấm được (link phủ thẻ; ⓘ vẫn bấm riêng) */
+  href?: string;
 }) {
   return (
-    <Card className="gap-2 py-4">
+    <Card className={cn("gap-2 py-4", href && "relative transition-colors hover:bg-muted/40 hover:ring-primary/30")}>
       <CardHeader className="px-4">
-        <CardDescription>{label}{info && <InfoTip>{info}</InfoTip>}</CardDescription>
+        <CardDescription>
+          {href ? <Link href={href} className="after:absolute after:inset-0 after:rounded-xl">{label}</Link> : label}
+          {info && <span className="relative z-10"><InfoTip>{info}</InfoTip></span>}
+        </CardDescription>
         <CardTitle
           className={cn(
             "text-2xl font-semibold tabular-nums",
