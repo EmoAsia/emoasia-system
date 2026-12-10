@@ -60,3 +60,12 @@ export function periodCounts<T>(rows: T[], date: (r: T) => string | null | undef
   };
   return { today: count("today"), week: count("7d"), month: count("month") };
 }
+
+/** Tháng "YYYY-MM" dời n tháng */
+export function shiftMonth(month: string, n: number): string {
+  return monthStart(`${month}-01`, n).slice(0, 7);
+}
+/** Khoảng tuỳ chọn trọn một tháng — để link sang danh sách lọc sẵn */
+export function monthPeriodKey(month: string): PeriodKey {
+  return `custom:${month}-01:${monthEnd(`${month}-01`)}`;
+}

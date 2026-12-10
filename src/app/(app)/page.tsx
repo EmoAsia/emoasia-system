@@ -16,7 +16,9 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
-import { chatLeadScope, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
+import { can, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
+import { monthFigures } from "@/lib/domain/overview";
+import { moneyShort } from "@/lib/format";
 import { supplierAlertsData } from "@/lib/data/supplier-alerts";
 import { ALERT_KIND_LABEL, alertAudience, type SupplierAlertKind } from "@/lib/domain/supplier-alerts";
 import { countNewChatLeads } from "@/lib/integrations/leads";
@@ -116,6 +118,21 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const ownerName = (id?: string) => (!id ? "Chưa giao" : id === user.id ? "Tôi" : (users.get(id)?.name ?? "?"));
   const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
   const firstName = user.name.replace(/\(.*\)/, "").trim().split(/\s+/).at(-1);
+  // Quản lý: vài số chính của tháng, bấm sang Tổng quan
+  const pulse = can(user, "dashboard.company") || can(user, "dashboard.sales_team")
+    ? (() => {
+        const month = today.slice(0, 7);
+        const mine = views.filter((v) => canSeeBooking(user, v.booking));
+        const reqs = canViewRequests(user) ? d.requests.filter((r) => canSeeRequest(user, r)) : null;
+        return {
+          month,
+          revenue: monthFigures(mine, month).revenueClosed,
+          reqMonth: reqs?.filter((r) => r.receivedAt.startsWith(month)).length,
+          reqToday: reqs?.filter((r) => r.receivedAt === today).length,
+          receivable: mine.filter((v) => v.booking.status !== "CANCELLED").reduce((t, v) => t + Math.max(0, v.finance.receivable), 0),
+        };
+      })()
+    : null;
 
   return (
     <>
@@ -128,6 +145,20 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${tasks.filter((t) => t.urgency === 0).length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
             </p>
           </div>
+          {pulse && (
+            <Link
+              href="/overview"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/40"
+            >
+              <span>Tháng {Number(pulse.month.slice(5))}</span>
+              <span>Doanh thu chốt <b className="text-foreground tabular-nums">{moneyShort(pulse.revenue)}</b></span>
+              {pulse.reqMonth !== undefined && (
+                <span>Request <b className="text-foreground tabular-nums">{pulse.reqMonth}</b> · hôm nay <b className="text-foreground tabular-nums">{pulse.reqToday}</b></span>
+              )}
+              <span>Còn phải thu <b className="text-amber-600 tabular-nums">{moneyShort(pulse.receivable)}</b></span>
+              <span className="text-primary">Tổng quan →</span>
+            </Link>
+          )}
         </div>
         {tasks.length > 0 && (
           <div className="space-y-2 text-xs">
