@@ -1,7 +1,7 @@
 import { addDays } from "../domain/dates";
 import { phoneKey } from "../domain/customer";
 import { mentionedIds } from "../domain/mention";
-import type { Booking, ISODate, Lead, User } from "../domain/types";
+import type { Booking, FollowUpChannel, ISODate, Lead, User } from "../domain/types";
 import { insertRow, updateRow } from "./rows";
 import type { Query } from "./sql";
 
@@ -10,8 +10,13 @@ import type { Query } from "./sql";
  * Kiểm quyền do nơi gọi làm (canEditRequest / canSeeTrip).
  */
 
-export async function writeFollowUp(q: Query, user: Pick<User, "id">, r: Pick<Lead, "id" | "status">, v: { date: ISODate; feedback: string; nextFollowUpAt?: ISODate }) {
-  await insertRow(q, "follow_up", { requestId: r.id, date: v.date, feedback: v.feedback, byId: user.id });
+export async function writeFollowUp(
+  q: Query,
+  user: Pick<User, "id">,
+  r: Pick<Lead, "id" | "status">,
+  v: { date: ISODate; feedback: string; nextFollowUpAt?: ISODate; channel?: FollowUpChannel; noReply?: boolean },
+) {
+  await insertRow(q, "follow_up", { requestId: r.id, date: v.date, feedback: v.feedback, byId: user.id, channel: v.channel, noReply: v.noReply ?? false });
   await updateRow(q, "request", r.id, {
     status: ["NEW", "CONTACTED", "QUOTED"].includes(r.status) ? "FOLLOW_UP" : undefined,
     nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date, 3),

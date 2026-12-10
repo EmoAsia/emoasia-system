@@ -7,6 +7,8 @@ import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { sellingPrice } from "@/lib/domain/finance";
+import { canEditRequest } from "@/lib/rbac";
+import { noReplyStreak } from "@/lib/domain/follow-up";
 import { can, canLinkTrips, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
@@ -26,6 +28,8 @@ export default async function RequestsPage() {
   const d = await db();
   const quotesOn = quotesEnabled(d.settings);
   const fuCount = new Map<string, number>();
+  const fusOf = new Map<string, typeof d.followUps>();
+  for (const f of d.followUps) fusOf.set(f.requestId, [...(fusOf.get(f.requestId) ?? []), f]);
   const fuLast = new Map<string, string>();
   for (const f of d.followUps) {
     fuCount.set(f.requestId, (fuCount.get(f.requestId) ?? 0) + 1);
@@ -68,6 +72,8 @@ export default async function RequestsPage() {
       bookingCode: b?.code ?? "",
       bookingCancelled: b?.status === "CANCELLED",
       bookingPrice: b && b.status !== "CANCELLED" && canSeeProfit(user, b) ? sellingPrice(b) : null,
+      canFollowUp: !["WON", "LOST"].includes(r.status) && canEditRequest(user, r),
+      noReplyStreak: noReplyStreak(fusOf.get(r.id) ?? []),
     };
     });
 

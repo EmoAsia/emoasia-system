@@ -25,6 +25,8 @@ import { countNewChatLeads } from "@/lib/integrations/leads";
 import { TASK_KIND_LABEL, TASK_SIDE, TASK_SIDE_LABEL, dueLabel, todayTasks, type Task, type TaskKind, type TaskSide } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { MarkAllReadButton } from "./notifications/mark-read-button";
+import { FollowUpDialog } from "@/components/follow-up-form";
+import { leadUrl } from "@/lib/trip-nav";
 
 export const metadata = { title: "Hôm nay" };
 export const dynamic = "force-dynamic";
@@ -83,6 +85,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     finance: new Map(views.map((v) => [v.booking.id, v.finance])),
     paymentDues: d.paymentDues,
     quotes: quotesEnabled(d.settings) ? d.quotes : [],
+    followUps: d.followUps,
     services: d.services,
     travellers: d.travellers,
     flights: d.flights,
@@ -344,13 +347,14 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
                     {g.map((x) => {
                       const Icon = ICON[x.kind];
                       return (
-                        <li key={x.key}>
-                          <Link href={x.href} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
+                        <li key={x.key} className="flex items-center gap-2">
+                          <Link href={x.href} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
                             <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                             <span className="shrink-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">{TASK_KIND_LABEL[x.kind]}</span>
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.detail}{x.items?.length ? `: ${x.items.join(", ").toLowerCase()}` : ""}</span>
                             <DueBadge t={x} today={today} />
                           </Link>
+                          <QuickFollowUp t={x} today={today} />
                         </li>
                       );
                     })}
@@ -360,8 +364,8 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
             }
             const Icon = ICON[t.kind];
             return (
-              <li key={t.key}>
-                <Link href={t.href} className={cn("group flex items-center gap-3 rounded-md border-l-2 px-3 py-2.5 transition-colors hover:bg-muted/50", accent)}>
+              <li key={t.key} className={cn("flex items-center rounded-md border-l-2 transition-colors hover:bg-muted/50", accent)}>
+                <Link href={t.href} className="group flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="size-4" /></span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 text-sm">
@@ -379,11 +383,22 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
                   <DueBadge t={t} today={today} />
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                 </Link>
+                <QuickFollowUp t={t} today={today} className="mr-2" />
               </li>
             );
           })}
         </ul>
       </CardContent>
     </Card>
+  );
+}
+
+/** Ghi follow-up ngay từ Hôm nay (không phải mở request) */
+function QuickFollowUp({ t, today, className }: { t: Task; today: string; className?: string }) {
+  if (t.kind !== "follow_up" || !t.requestId) return null;
+  return (
+    <span className={cn("shrink-0", className)}>
+      <FollowUpDialog requestId={t.requestId} title={t.title} today={today} streak={t.noReplyStreak} leadHref={leadUrl({ id: t.requestId })} />
+    </span>
   );
 }
