@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QuickOptionDialog } from "./quick-option-dialog";
 import {
-  AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
+  AlertTriangle, Ban, Check, Copy, CopyPlus, Eye, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
@@ -23,6 +23,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
@@ -34,7 +35,7 @@ import {
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
-  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, fmtMoney, lineTotal, manualTotals, newPriceLine,
+  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine,
   type ManualPriceLine, type PricingMode, type QuoteCurrency,
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
@@ -67,7 +68,7 @@ let seq = 0;
 const newKey = () => `n${++seq}`;
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour, cities, canQuickOption,
+  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -82,6 +83,8 @@ export function QuoteEditor({
   /** Thông số kinh doanh: margin tối thiểu + quy tắc chọn xe */
   margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number };
   tripHref: string;
+  /** Tên khách — gợi ý lời mở đầu */
+  customerName?: string;
   /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
   acceptSlot?: React.ReactNode;
   /** Sửa tour / chương trình mẫu bằng chính màn soạn này (quote là bản xem thử dựng từ tour) */
@@ -281,6 +284,9 @@ export function QuoteEditor({
   const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
   const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand, h.rounding);
+  // Phụ thu phòng đơn lưu bằng VND; giá tay nhập theo đơn vị giá của bản (USD / INR…)
+  const ssCur = manual ? h.currency : "VND";
+  const ssRate = manual ? manualRate(h) : 1;
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
   const grid = useMemo(() => {
     if (!tourMode) return [];
@@ -476,14 +482,9 @@ export function QuoteEditor({
         {!editable && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> {lockedNote || "Chỉ xem"}</span>}
         {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{dirty ? "● Chưa lưu (Ctrl+S)" : "Đã lưu"}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
-          {acceptSlot}
+          {acceptSlot && <span className="contents">{acceptSlot}</span>}
           {editable && (
             <>
-              {!manual && (
-                <Button variant="outline" size="sm" onClick={refreshPrices} disabled={pending} title="Lấy lại giá vốn theo ngày và số khách hiện tại">
-                  <RefreshCw /> Cập nhật giá danh mục
-                </Button>
-              )}
               <Button size="sm" variant={dirty ? "default" : "outline"} disabled={pending || !dirty} onClick={() => run(() => save())}>
                 <Save /> Lưu
               </Button>
@@ -510,42 +511,50 @@ export function QuoteEditor({
             </>
           )}
           <Button asChild size="sm" variant="outline">
-            <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem chương trình</a>
+            <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> <span className="max-sm:sr-only">Xem chương trình</span></a>
           </Button>
-          {canRevise && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} />}
-          {canSaveAsTour && !manual && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              title="Lưu lịch trình, nội dung và dịch vụ của bản này thành tour / chương trình mẫu để dùng lại"
-              onClick={() =>
-                run(async () => {
-                  const name = prompt("Tên tour mẫu:", h.title ?? "");
-                  if (name === null) return;
-                  if (dirty && editable && !(await save(true))) return;
-                  const r = await saveQuoteAsTour(quote.id, name);
-                  if (r?.error) toast.error(r.error);
-                })
-              }
-            >
-              <MapIcon /> Lưu thành tour mẫu
-            </Button>
-          )}
-          {canRevise && (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { const r = await createQuote(quote.requestId, quote.id); if (r?.error) toast.error(r.error); })}>
-              <CopyPlus /> Tạo RV mới từ bản này
-            </Button>
-          )}
-          {canRevise && quote.status === "SENT" && (
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(async () => { const r = await declineQuote(quote.id); if (r.error) toast.error(r.error); else router.refresh(); })}>
-              <Ban /> Không dùng
-            </Button>
-          )}
-          {editable && (
-            <Button size="sm" variant="ghost" disabled={pending} aria-label="Xoá bản nháp" onClick={() => run(async () => { if (!confirm(`Xoá bản nháp RV${quote.revision}?`)) return; const r = await deleteQuote(quote.id); if (r?.error) toast.error(r.error); })}>
-              <Trash2 />
-            </Button>
+          {canRevise && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} draft={quote.status === "DRAFT"} />}
+          {(editable || (canSaveAsTour && !manual) || (canRevise && quote.status !== "DRAFT")) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button size="sm" variant="outline" aria-label="Thao tác khác" disabled={pending}><MoreHorizontal /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+                {editable && !manual && (
+                  <DropdownMenuItem onSelect={refreshPrices}><RefreshCw /> Cập nhật giá danh mục</DropdownMenuItem>
+                )}
+                {canSaveAsTour && !manual && (
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      run(async () => {
+                        const name = prompt("Tên tour mẫu:", h.title ?? "");
+                        if (name === null) return;
+                        if (dirty && editable && !(await save(true))) return;
+                        const r = await saveQuoteAsTour(quote.id, name);
+                        if (r?.error) toast.error(r.error);
+                      })
+                    }
+                  >
+                    <MapIcon /> Lưu thành tour mẫu
+                  </DropdownMenuItem>
+                )}
+                {canRevise && quote.status !== "DRAFT" && (
+                  <DropdownMenuItem onSelect={() => run(async () => { const r = await createQuote(quote.requestId, quote.id); if (r?.error) toast.error(r.error); })}>
+                    <CopyPlus /> Tạo RV mới từ bản này
+                  </DropdownMenuItem>
+                )}
+                {canRevise && quote.status === "SENT" && (
+                  <DropdownMenuItem onSelect={() => run(async () => { const r = await declineQuote(quote.id); if (r.error) toast.error(r.error); else router.refresh(); })}>
+                    <Ban /> Không dùng bản này
+                  </DropdownMenuItem>
+                )}
+                {editable && (
+                  <DropdownMenuItem variant="destructive" onSelect={() => run(async () => { if (!confirm(`Xoá bản nháp RV${quote.revision}?`)) return; const r = await deleteQuote(quote.id); if (r?.error) toast.error(r.error); })}>
+                    <Trash2 /> Xoá bản nháp
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       </div>
@@ -587,8 +596,8 @@ export function QuoteEditor({
                   ? "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. Giá tay: tự nhập bảng giá bên dưới (vd. tính trên Sheet) — chương trình gửi khách hiện đúng bảng giá này."
                   : "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %), giống cách tính % lợi nhuận của booking. Số “≈ cộng lời” bên dưới là % tương ứng tính trên giá vốn (cách của bảng tính giá cũ)."}</InfoTip></CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-3 sm:grid-cols-4">
-              <div className="grid gap-1 sm:col-span-4">
+            <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid gap-1 col-span-2 sm:col-span-4">
                 <span className="text-xs font-medium text-muted-foreground">Cách tính giá</span>
                 <div className="flex flex-wrap gap-1" role="group" aria-label="Cách tính giá">
                   {(["CATALOG", "MANUAL"] as PricingMode[]).map((m) => (
@@ -605,11 +614,12 @@ export function QuoteEditor({
                   ))}
                 </div>
               </div>
-              <Fld label="Tên tour" className="sm:col-span-4">
+              <Fld label="Tên tour" className="col-span-2 sm:col-span-4">
                 <Input value={h.title ?? ""} disabled={!editable} onChange={(e) => setHeader({ title: e.target.value })} placeholder="7D Northern Vietnam Highlights" />
               </Fld>
+              <p className="border-t pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase col-span-2 sm:col-span-4">Chuyến đi</p>
               <Fld label="Ngày đến"><Input type="date" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} /></Fld>
-              <Fld label="Số ngày" hint={h.startDate ? `Về ${dayLabel(dayDate(h.startDate, days.length))}` : "Nhập rồi Enter / bấm ra ngoài"}>
+              <Fld label="Số ngày" info="Nhập rồi Enter / bấm ra ngoài; bớt ngày sẽ hỏi trước khi xoá dịch vụ của các ngày cuối" hint={h.startDate ? `Về ${dayLabel(dayDate(h.startDate, days.length))}` : undefined}>
                 <DaysInput
                   value={days.length}
                   disabled={!editable}
@@ -636,6 +646,7 @@ export function QuoteEditor({
                   />
                 </Fld>
               )}
+              <p className="border-t pt-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase col-span-2 sm:col-span-4">Giá</p>
               {manual ? (
                 <Fld label="Đơn vị giá">
                   <select value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
@@ -679,19 +690,24 @@ export function QuoteEditor({
                 />
               </Fld>
               <Fld
-                label="Phụ thu phòng đơn / khách (VND)"
-                info="Gợi ý = giá phòng ÷ 2 × số đêm của các dòng khách sạn / du thuyền theo phòng; du thuyền tính theo khách cộng thêm 1 suất; cộng % LN land."
-                className="sm:col-span-2"
+                label={`Phụ thu phòng đơn / khách (${ssCur})`}
+                info={manual ? "Hiện trên chương trình gửi khách theo đơn vị giá của bản này." : "Gợi ý = giá phòng ÷ 2 × số đêm của các dòng khách sạn / du thuyền theo phòng; du thuyền tính theo khách cộng thêm 1 suất; cộng % LN land."}
+                className="col-span-2"
                 hint={!manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement ? `Theo khách sạn / du thuyền: ${money(ssSuggest)}đ` : undefined}
               >
                 <div className="flex gap-2">
-                  <MoneyInput value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="min-w-0 flex-1" />
+                  <MoneyInput
+                    value={ssRate > 0 ? Math.round((h.singleSupplement ?? 0) / ssRate) : 0}
+                    disabled={!editable || ssRate <= 0}
+                    onChange={(v) => setHeader({ singleSupplement: v ? Math.round(v * ssRate) : undefined })}
+                    className="min-w-0 flex-1"
+                  />
                   {editable && !manual && ssSuggest > 0 && ssSuggest !== h.singleSupplement && (
                     <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</Button>
                   )}
                 </div>
               </Fld>
-              <Fld label="Ghi chú nội bộ" className="sm:col-span-2"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} /></Fld>
+              <Fld label="Ghi chú nội bộ" className="col-span-2 sm:col-span-4"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} /></Fld>
             </CardContent>
           </Card>
           )}
@@ -779,7 +795,7 @@ export function QuoteEditor({
                     {editable && (
                       <>
                         <Button variant="ghost" size="sm" onClick={() => { const r = insertDay(days, lines, d.dayNo); setDays(r.days); setLines(r.lines as Line[]); setDirty(true); }} title="Chèn 1 ngày sau ngày này">
-                          <Plus /> Ngày
+                          <Plus /> Chèn ngày sau
                         </Button>
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Xoá ngày ${d.dayNo}`} disabled={days.length <= 1} onClick={() => { if (ls.length && !confirm(`Xoá ngày ${d.dayNo} và ${ls.length} dịch vụ của ngày đó?`)) return; const r = removeDay(days, lines, d.dayNo); setDays(r.days); setLines(r.lines as Line[]); setDirty(true); }}>
                           <X />
@@ -877,6 +893,7 @@ export function QuoteEditor({
           />)}
 
           <ProgramCard
+            customerName={customerName}
             isTour={!!tourMode}
             h={h}
             setHeader={setHeader}
@@ -888,7 +905,7 @@ export function QuoteEditor({
         </div>
 
         {/* Tổng kết */}
-        <aside className="space-y-4 xl:sticky xl:top-30 xl:self-start">
+        <aside id="quote-price" className="scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start">
           {manual ? (
             <ManualSummary t={mTotals} usdRate={h.usdRate} fxRate={h.fxRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (
@@ -935,9 +952,18 @@ export function QuoteEditor({
           </Card>
           )}
           {tourMode && <PriceGridCard rows={grid} startDate={h.startDate} />}
-          <Link href={tripHref} className="block text-sm text-muted-foreground hover:underline">{tourMode ? "← Danh sách tour mẫu" : "← Về chuyến đi"}</Link>
+          {tourMode && <Link href={tripHref} className="block text-sm text-muted-foreground hover:underline">← Danh sách tour mẫu</Link>}
         </aside>
       </div>
+      {/* Màn hẹp: khung giá nằm cuối trang → thanh giá dính đáy */}
+      {!tourMode && (
+        <a href="#quote-price" className="sticky bottom-0 z-20 -mx-4 flex items-center gap-3 border-t bg-background/95 px-4 py-2 text-sm shadow-[0_-2px_8px_rgba(0,0,0,0.06)] backdrop-blur md:-mx-6 md:px-6 xl:hidden print:hidden">
+          <span className="text-xs text-muted-foreground">Giá / khách</span>
+          <span className="font-semibold tabular-nums">{manual ? fmtMoney(mTotals.perPax, mTotals.currency) : `${money(totals.pricePerPax)}đ`}</span>
+          <span className="tabular-nums text-primary">{manual ? (mTotals.currency === "USD" ? "" : `≈ USD ${mTotals.pricePerPaxUsd.toLocaleString("en-US")}`) : `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}`}</span>
+          <span className="ml-auto text-xs text-muted-foreground">Chi tiết ↓</span>
+        </a>
+      )}
     </div>
   );
 }
@@ -1337,11 +1363,11 @@ function LinesTable({
         </thead>
         <tbody>
           {lines.map((l) => (
-            <tr key={l.key} className="border-b last:border-0">
+            <tr key={l.key} className="border-b align-top last:border-0">
               <td className="py-1.5 pl-6">
                 {editable && !l.productId ? (
                   <div className="flex gap-1.5">
-                    <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-28 rounded-md border bg-transparent px-1 text-xs">
+                    <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-24 shrink-0 rounded-md border bg-transparent px-1 text-xs">
                       {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{PRODUCT_CATEGORY_LABEL[c]}</option>)}
                     </select>
                     <Input aria-label="Tên dịch vụ" value={l.name} onChange={(e) => onChange(l.key, { name: e.target.value })} placeholder="Tên dịch vụ" className="h-8" />
@@ -1358,11 +1384,11 @@ function LinesTable({
                 {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums">{money(l.unitCost)}</span>}
                 <StaleHint line={l} catalog={catalogOf(l)} editable={editable} onUse={(c) => onChange(l.key, { unitCost: c })} />
               </td>
-              <td className="py-1.5 pl-2 text-right align-top"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
-              <td className="py-1.5 pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={1} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
-              <td className="py-1.5 pr-2 text-right font-medium tabular-nums">{money(lineAmount(l))}</td>
+              <td className="py-1.5 pl-2 text-right"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
+              <td className="py-1.5 pl-2 text-right leading-8">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={1} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
+              <td className="py-1.5 pr-2 text-right font-medium leading-8 tabular-nums">{money(lineAmount(l))}</td>
               {editable && (
-                <td className="pr-4 text-right">
+                <td className="py-1.5 pr-4 text-right">
                   <Button variant="ghost" size="icon" className="size-7" aria-label={`Xoá ${l.name || "dòng"}`} onClick={() => onRemove(l.key)}><X className="size-3.5" /></Button>
                 </td>
               )}
@@ -1478,9 +1504,10 @@ function ProductPicker({
 // ---------------- Chương trình gửi khách ----------------
 
 function ProgramCard({
-  h, setHeader, blocks, setBlocks, library, editable, isTour,
+  h, setHeader, blocks, setBlocks, library, editable, isTour, customerName,
 }: {
   isTour?: boolean;
+  customerName?: string;
   h: Header;
   setHeader: (p: Partial<Header>) => void;
   blocks: Block[];
@@ -1498,7 +1525,7 @@ function ProgramCard({
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Fld label="Lời mở đầu (tiếng Anh)" className="sm:col-span-2">
-            <Textarea value={h.introEn ?? ""} disabled={!editable} onChange={(e) => setHeader({ introEn: e.target.value })} rows={3} placeholder="Dear Alice, thank you for choosing EmoAsia Travel. Here is your tailor-made itinerary…" />
+            <Textarea value={h.introEn ?? ""} disabled={!editable} onChange={(e) => setHeader({ introEn: e.target.value })} rows={3} placeholder={`Dear ${customerName?.trim() || "…"}, thank you for choosing EmoAsia Travel. Here is your tailor-made itinerary…`} />
           </Fld>
           <Fld label="Ảnh bìa (link https://)">
             <Input value={h.coverImageUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ coverImageUrl: e.target.value })} placeholder="https://…" />
@@ -1571,7 +1598,7 @@ function ProgramCard({
 const viewFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** Bật / sao chép / tắt link chương trình cho khách */
-function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt }: { quoteId: string; token?: string; onChange: (t?: string) => void; viewCount: number; lastViewedAt?: string }) {
+function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft }: { quoteId: string; token?: string; onChange: (t?: string) => void; viewCount: number; lastViewedAt?: string; draft?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [copied, setCopied] = useState(false);
@@ -1579,7 +1606,7 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt }: { qu
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="outline"><Link2 /> Link cho khách{viewCount > 0 && <span className="ml-1 rounded bg-emerald-100 px-1 text-[11px] text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">👀 {viewCount}</span>}</Button>
+        <Button size="sm" variant="outline" aria-label="Link cho khách"><Link2 /> <span className="max-sm:sr-only">Link cho khách</span>{viewCount > 0 && <span className="ml-1 rounded bg-emerald-100 px-1 text-[11px] text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">👀 {viewCount}</span>}</Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 space-y-3 text-sm">
         {token ? (
@@ -1616,10 +1643,12 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt }: { qu
         ) : (
           <>
             <p className="text-muted-foreground">Tạo link riêng (khó đoán, không hiện trên Google) để khách xem chương trình của bản này.</p>
+            {draft && <p className="text-xs text-amber-700 dark:text-amber-300">Bản này còn là nháp: khách sẽ thấy mọi chỉnh sửa tiếp theo. Nên bấm “Gửi khách” (khoá giá) trước khi gửi link.</p>}
             <Button
               size="sm"
               disabled={pending}
               onClick={() => start(async () => {
+                if (draft && !confirm("Tạo link cho bản nháp? Khách sẽ thấy mọi chỉnh sửa tiếp theo của bản này.")) return;
                 const r = await shareQuote(quoteId);
                 if ("error" in r && r.error) toast.error(r.error);
                 else onChange(r.token);
@@ -1810,13 +1839,13 @@ function TickBoard({
                       <tr className="border-b">
                         <th className="w-11 pl-6 font-normal"><span className="sr-only">Chọn</span></th>
                         <th className="py-1.5 text-left font-normal">Dịch vụ</th>
-                        <th className="w-32 text-left font-normal">Lựa chọn</th>
-                        <th className="w-28 text-left font-normal">Ngày</th>
+                        <th className="w-28 text-left font-normal">Lựa chọn</th>
+                        <th className="w-24 text-left font-normal">Ngày</th>
                         <th className="w-24 text-right font-normal">{sec.add === "HOTEL" ? "Phòng" : "SL"}</th>
-                        <th className="w-16 text-right font-normal">{sec.add === "HOTEL" ? "Đêm" : "× lần"}</th>
-                        <th className="w-32 text-right font-normal">Giá vốn</th>
-                        <th className="w-28 pr-2 text-right font-normal">Thành tiền</th>
-                        <th className="w-10 pr-3" />
+                        <th className="w-14 text-right font-normal">{sec.add === "HOTEL" ? "Đêm" : "× lần"}</th>
+                        <th className="w-28 text-right font-normal">Giá vốn</th>
+                        <th className="w-24 pr-2 text-right font-normal">Thành tiền</th>
+                        <th className="w-9 pr-3" />
                       </tr>
                     </thead>
                     <tbody>
@@ -1898,13 +1927,13 @@ function TickLineRow({
   const manualLine = !l.productId;
   const dayText = (n: number) => `Ngày ${n}${startDate ? ` · ${fmtDate(dayDate(startDate, n)!).slice(0, 5)}` : ""}`;
   return (
-    <tr className="border-b last:border-0">
-      <td className="pl-6"><input type="checkbox" checked disabled={!editable} onChange={() => onRemove(l.key)} aria-label={`Bỏ chọn ${l.name || "dòng"}`} className="size-4" /></td>
+    <tr className="border-b align-top last:border-0">
+      <td className="py-1.5 pl-6"><input type="checkbox" checked disabled={!editable} onChange={() => onRemove(l.key)} aria-label={`Bỏ chọn ${l.name || "dòng"}`} className="mt-2 size-4" /></td>
       <td className="py-1.5 pr-2" colSpan={group ? 1 : 2}>
         {manualLine && editable ? (
           <div className="flex gap-1.5">
             {cats && cats.length > 1 && (
-              <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-24 rounded-md border bg-transparent px-1 text-xs">
+              <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-24 shrink-0 rounded-md border bg-transparent px-1 text-xs">
                 {cats.map((c) => <option key={c} value={c}>{PRODUCT_CATEGORY_LABEL[c]}</option>)}
               </select>
             )}
@@ -1912,12 +1941,12 @@ function TickLineRow({
           </div>
         ) : (
           <>
-            <span className="font-medium">{group?.name ?? l.name}</span>
+            <span className="font-medium leading-8">{group?.name ?? l.name}</span>
             <KmInput l={l} editable={editable} onChange={(p) => onChange(l.key, p)} />
           </>
         )}
       </td>
-      {group && <td className="pr-2">
+      {group && <td className="py-1.5 pr-2">
         {group.options.length > 1 || onQuickOption ? (
           <select
             aria-label={`Lựa chọn ${group.name}`}
@@ -1934,10 +1963,10 @@ function TickLineRow({
             {onQuickOption && <option value="__new">+ Lựa chọn mới…</option>}
           </select>
         ) : (
-          <span className="text-xs text-muted-foreground">{group.options[0]?.label || `/${UNIT_LABEL[l.unit as Unit]}`}</span>
+          <span className="text-xs leading-8 text-muted-foreground">{group.options[0]?.label || `/${UNIT_LABEL[l.unit as Unit]}`}</span>
         )}
       </td>}
-      <td className="pr-2">
+      <td className="py-1.5 pr-2">
         <select
           aria-label={`Ngày của ${l.name || "dòng"}`}
           value={l.dayNo ?? ""}
@@ -1949,14 +1978,14 @@ function TickLineRow({
           {Array.from({ length: days }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{dayText(n)}</option>)}
         </select>
       </td>
-      <td className="pl-2 text-right align-top"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
-      <td className="pl-2 text-right">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={0.5} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
-      <td className="pl-2 text-right">
-        {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums">{money(l.unitCost)}</span>}
+      <td className="py-1.5 pl-2 text-right"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
+      <td className="py-1.5 pl-2 text-right leading-8">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={0.5} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
+      <td className="py-1.5 pl-2 text-right">
+        {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums leading-8">{money(l.unitCost)}</span>}
         <StaleHint line={l} catalog={catalog} editable={editable} onUse={(c) => onChange(l.key, { unitCost: c })} />
       </td>
-      <td className="pr-2 text-right font-medium tabular-nums">{money(lineAmount(l))}</td>
-      <td className="pr-3 text-right">
+      <td className="py-1.5 pr-2 text-right font-medium leading-8 tabular-nums">{money(lineAmount(l))}</td>
+      <td className="py-1.5 pr-3 text-right">
         {editable && onAgain && l.productId && group && (
           <Button variant="ghost" size="icon" className="size-7" title="Thêm 1 dòng nữa (dùng ở ngày khác)" aria-label={`Thêm 1 dòng nữa ${l.name}`} onClick={() => onAgain(group.options.find((o) => o.product.id === l.productId)!.product)}>
             <Plus className="size-3.5" />

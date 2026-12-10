@@ -17,11 +17,12 @@ import { ImpersonationBanner } from "@/components/impersonation-banner";
 async function navFor(user: User): Promise<NavGroup[]> {
 
   const sales: NavGroup = { label: "Bán hàng", items: [] };
-  if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
-  if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
+  // Pancake chat đứng đầu: tin khách mới → tạo request
   const leadScope = chatLeadScope(user);
   if (leadScope && (await hasChatChannels()))
-    sales.items.push({ href: "/leads", label: "Lead từ Pancake", icon: "message", badge: await countNewChatLeads(leadScope === "MINE" ? user.id : undefined) });
+    sales.items.push({ href: "/leads", label: "Pancake chat", icon: "message", badge: await countNewChatLeads(leadScope === "MINE" ? user.id : undefined) });
+  if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
+  if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   // Người không làm bán hàng (điều hành, kế toán…): Bookings nằm trong nhóm Điều hành
   const bookingsInOps = !canViewRequests(user) && can(user, "ops.view");
   if (can(user, "booking.view") && !bookingsInOps) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });

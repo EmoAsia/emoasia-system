@@ -296,7 +296,7 @@ export function canManageChatLeads(user: User): boolean {
 }
 
 /**
- * Lead từ Pancake: "ALL" = mọi hội thoại, chia cho sales (`canManageChatLeads`);
+ * Pancake chat: "ALL" = mọi hội thoại, chia cho sales (`canManageChatLeads`);
  * "MINE" = Sales chỉ thấy / xử lý hội thoại Pancake đang gán cho mình (qua bảng ghép nhân viên Pancake), request tạo ra giao cho chính mình.
  */
 export function chatLeadScope(user: User): "ALL" | "MINE" | undefined {

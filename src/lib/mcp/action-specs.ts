@@ -303,7 +303,7 @@ export const ACTION_SPECS = {
   link_chat: { group: "Chat & mẫu tin", desc: "Gắn hội thoại Pancake vào request.", args: [arg("conversationId", "id hội thoại"), requestId] },
   move_chat: { group: "Chat & mẫu tin", desc: "Chuyển hội thoại sang request khác (mã hoặc link request).", args: [arg("conversationId", "id hội thoại"), arg("requestRef", "mã / link request")] },
   import_chat_to_request: { group: "Chat & mẫu tin", desc: "Gắn hội thoại vào request bằng link / id Pancake.", args: [requestId, arg("input", "link hoặc id hội thoại Pancake")] },
-  set_chat_ignored: { group: "Chat & mẫu tin", desc: "Bỏ qua / bỏ bỏ qua hội thoại ở Lead từ Pancake.", args: [arg("conversationId", "id hội thoại"), arg("ignored", "true / false", { type: "boolean" })] },
+  set_chat_ignored: { group: "Chat & mẫu tin", desc: "Bỏ qua / bỏ bỏ qua hội thoại ở Pancake chat.", args: [arg("conversationId", "id hội thoại"), arg("ignored", "true / false", { type: "boolean" })] },
   sync_chat_history: { group: "Chat & mẫu tin", desc: "Tải lại lịch sử hội thoại từ Pancake.", args: [arg("conversationId", "id hội thoại")] },
   save_template: {
     group: "Chat & mẫu tin", desc: "Thêm / sửa mẫu tin nhắn gửi khách.", args: [opt("templateId", "id mẫu để sửa")], fields: TEMPLATE_FIELDS,
