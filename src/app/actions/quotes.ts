@@ -97,7 +97,7 @@ export async function createQuote(requestId: string, fromId?: string, mode?: Pri
       : undefined;
     const days = draft ? draft.days.length : Math.min(60, Math.max(1, r!.days ?? 1));
     const nid = await insertRow(q, "quote", {
-      requestId, revision, status: "DRAFT", title: tour?.name || r!.refPackage || r!.customerNotes?.split("\n")[0]?.slice(0, 120) || undefined,
+      requestId, revision, status: "DRAFT", title: tour?.name || r!.refPackage || undefined,
       startDate: r!.travelStart, adults: pax, children: 0, rooms,
       ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: d.settings.quoteRounding ?? "UP",
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",

@@ -4,6 +4,7 @@ import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, destinations, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
 import { toUsd, type Quote } from "@/lib/domain/quote";
 import { programPriceTable } from "@/lib/domain/quote-tiers";
+import { fmtMoney, manualRate } from "@/lib/domain/quote-price";
 import { cn } from "@/lib/utils";
 import { ConfirmBox, PrintButton } from "./program-client";
 
@@ -143,7 +144,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             </table>
             <ul className="space-y-1 text-sm opacity-95">
               {!manual && <li>Equivalent to {vnd(q.pricePerPax)} per person.</li>}
-              {q.singleSupplement ? <li>Single room supplement: {usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))} per person</li> : null}
+              {q.singleSupplement ? <li>Single room supplement: {manual && (q.currency ?? "USD") !== "USD" && manualRate(q) > 0 ? fmtMoney(q.singleSupplement / manualRate(q), q.currency ?? "USD") : usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))} per person</li> : null}
               <li>Payment: {depositPct}% deposit to confirm, balance on arrival in Vietnam.</li>
               {hasFlight ? <li>{manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included."}</li> : <li>International flights are not included.</li>}
               {validUntil && <li className={cn(expired && "font-semibold text-amber-200")}>{expired ? "This quotation expired on" : "Valid until"} {dFull(validUntil)}{expired && " — please ask us to re-confirm prices."}</li>}

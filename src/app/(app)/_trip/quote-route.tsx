@@ -76,6 +76,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
           stage={undefined}
           badges={inBooking ? <><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></> : <RequestStatusBadge s={r.status} />}
         />
+        {quotes.length > 1 && (
         <nav aria-label="Các bản báo giá" className="-mt-1 flex flex-wrap items-center gap-1.5 print:hidden">
           {quotes.map((x) => (
             <Link
@@ -93,6 +94,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
             </Link>
           ))}
         </nav>
+        )}
         <QuoteEditor
           key={`${q.id}-${q.status}-${q.updatedAt}`}
           quote={q}
@@ -106,6 +108,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
           canRevise={canEdit}
           margins={d.settings}
           tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r, "quotes")}
+          customerName={r.customerName}
           dayTours={editable ? await tourBlocksData() : undefined}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
