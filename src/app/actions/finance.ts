@@ -4,6 +4,7 @@
  * Module Tài chính (docs/ACCOUNTING-BASIC.md): form "+ Thu / chi", huỷ giao dịch / lô trả gộp,
  * quỹ & số dư đầu kỳ, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
  */
+import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
@@ -39,7 +40,7 @@ const TxnSchema = z.object({
   kind: z.enum(FORM_KINDS),
   date,
   currency: z.enum(["VND", "USD"]).default("VND"),
-  amount: z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Nhập số tiền"),
+  amount: z.preprocess(stripThousands, z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Nhập số tiền")),
   fxRate: z.coerce.number().optional(),
   accountId: uuidOpt,
   toAccountId: uuidOpt,

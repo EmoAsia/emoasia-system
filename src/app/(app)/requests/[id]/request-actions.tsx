@@ -1,10 +1,12 @@
 "use client";
 
+import { MoneyInput } from "@/components/money-input";
 import { TourPackageField, type TourOption } from "../tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { ArrowRightLeft, CalendarClock, Pencil, UserRoundPen } from "lucide-react";
-import { addDocument, addFollowUp, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { addDocument, addFollowUp, assignRequestSales, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
 import { BookingDatesFields, TravelDatesFields } from "@/components/travel-dates-fields";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
@@ -28,7 +30,7 @@ export function StatusDialog({ id, status, nextFollowUpAt }: { id: string; statu
     >
       {(e) => (
         <>
-          <Field label="Trạng thái" htmlFor="status" error={e.status}>
+          <Field label="Trạng thái" htmlFor="status" error={e.status} info="Tự chuyển: gửi báo giá trong app → Đã gửi báo giá; ghi follow-up → Đang follow up; chốt booking → Đã chốt. Chỉ chọn tay khi làm ngoài app (vd. báo giá gửi qua Sheet).">
             <NativeSelect id="status" name="status" value={s} onChange={(ev) => setS(ev.target.value as RequestStatus)}>
               {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", "LOST"] as const).map((x) => (
                 <option key={x} value={x}>{REQUEST_STATUS_LABEL[x]}</option>
@@ -209,7 +211,21 @@ export interface QuoteForBooking {
  * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
  * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
  */
-export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, label }: { r: Lead; sales: { id: string; name: string }[]; /** Sales phụ trách (tag trong code) */ owner?: CodeSales; today: string; fromQuote?: QuoteForBooking; variant?: "default" | "outline"; label?: string }) {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, variant, label }: {
+  r: Lead;
+  sales: { id: string; name: string }[];
+  /** Sales phụ trách (tag trong code) */
+  owner?: CodeSales;
+  /** Request chưa chia sales → chọn sales phụ trách ngay trong dialog (danh sách người được chọn) */
+  assignable?: SalesWithTag[];
+  today: string;
+  fromQuote?: QuoteForBooking;
+  variant?: "default" | "outline";
+  label?: string;
+}) {
+  const [pickedSales, setPickedSales] = useState(assignable?.length === 1 ? assignable[0].id : "");
+  const picked = assignable?.find((s) => s.id === pickedSales);
+  const owner = ownerProp ?? (picked ? { tag: picked.tag, salesCode: picked.salesCode } : undefined);
   const [useQuote, setUseQuote] = useState(!!fromQuote);
   const q = useQuote ? fromQuote : undefined;
   const [vn, setVn] = useState(q ? String(q.landTourVN) : "");
@@ -276,6 +292,14 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
             </fieldset>
           )}
           {q && <input type="hidden" name="quoteId" value={q.id} />}
+          {!r.salesId && assignable && (
+            <Field label="Sales phụ trách *" htmlFor="salesId" error={e.salesId} className="sm:col-span-2">
+              <NativeSelect id="salesId" name="salesId" value={pickedSales} onChange={(ev) => setPickedSales(ev.target.value)}>
+                <option value="">— Chọn sales —</option>
+                {assignable.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName}>
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
@@ -306,13 +330,13 @@ export function ConvertDialog({ r, sales, owner, today, fromQuote, variant, labe
             )
           ))}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
-          <Field label="Land tour VN (VND)" htmlFor="landTourVN"><Input id="landTourVN" name="landTourVN" inputMode="numeric" value={vn} onChange={(ev) => setVn(ev.target.value.replace(/\D/g, ""))} /></Field>
-          <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" value={intl} onChange={(ev) => setIntl(ev.target.value.replace(/\D/g, ""))} /></Field>
-          <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><Input id="airfare" name="airfare" inputMode="numeric" value={air} onChange={(ev) => setAir(ev.target.value.replace(/\D/g, ""))} /></Field>
+          <Field label="Land tour VN (VND)" htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
+          <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
+          <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>
-              {sales.map((s) => (
+              {sales.filter((s) => s.id !== pickedSales).map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </NativeSelect>
@@ -374,5 +398,28 @@ function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, st
         </label>
       )}
     </>
+  );
+}
+
+/** Chia sales ngay ở thẻ Chuyến đi (Tổng quan request) */
+export function AssignSalesSelect({ requestId, value, options }: { requestId: string; value?: string; options: { id: string; name: string }[] }) {
+  const [pending, start] = useTransition();
+  return (
+    <NativeSelect
+      aria-label="Sales phụ trách"
+      className="h-7 w-40 px-2"
+      value={value ?? ""}
+      disabled={pending}
+      onChange={(e) =>
+        start(async () => {
+          const r = await assignRequestSales(requestId, e.target.value || null);
+          if (r.error) toast.error(r.error);
+          else toast.success("Đã chia sales");
+        })
+      }
+    >
+      <option value="">— Chưa chia —</option>
+      {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+    </NativeSelect>
   );
 }

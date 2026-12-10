@@ -16,6 +16,8 @@ export function opsServicesFromQuote(
   suppliers: Map<string, Supplier>,
   /** D22 GĐ2: NCC mặc định (sở hữu → ưu tiên → duy nhất) + giá riêng của NCC đó; không có giá NCC → giữ giá vốn báo giá */
   rates?: { links: SupplierProduct[]; prices: ProductPrice[]; usdRate: number; pax?: number },
+  /** Ngày (dayNo) → tên thành phố điểm đến của ngày trong báo giá → ô Vùng của dịch vụ */
+  dayCity?: Map<number, string>,
 ): Omit<OpsService, "id" | "bookingId">[] {
   return lines
     .filter((l) => lineAmount(l) > 0 || l.unitCost > 0)
@@ -34,6 +36,7 @@ export function opsServicesFromQuote(
       const usdNote = sp?.currency === "USD" ? `Giá NCC ${sp.cost} USD` : undefined;
       return {
         category,
+        region: l.dayNo ? dayCity?.get(l.dayNo) : undefined,
         supplierId: sup?.id,
         supplierName: sup?.name,
         date,
