@@ -74,6 +74,7 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, onDo
   const [state, action, pending] = useActionState<AState, FormData>(assignResource.bind(null, bookingId), {});
   const [from, setFrom] = useState(start);
   const [to, setTo] = useState(end);
+  const [kind, setKind] = useState<(typeof RESOURCE_KINDS)[number]>(RESOURCE_KINDS[0]);
   useEffect(() => {
     if (!state.ok) return;
     if (state.warning) toast.warning(state.warning, { duration: 8000 });
@@ -86,17 +87,22 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, onDo
     [...new Set(assignments.filter((a) => a.resourceId === rid && a.bookingId !== bookingId && a.dateFrom <= to && from <= a.dateTo).map((a) => codes[a.bookingId] ?? "?"))].join(", ");
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
-      <Field label="Người *" htmlFor="resourceId" error={e.resourceId} className="sm:col-span-2">
-        <NativeSelect id="resourceId" name="resourceId" defaultValue="">
-          <option value="" disabled>— Chọn guide / tài xế —</option>
-          {RESOURCE_KINDS.map((k) => (
-            <optgroup key={k} label={RESOURCE_KIND_LABEL[k]}>
-              {resources.filter((r) => r.kind === k && r.active).map((r) => {
-                const busy = isAvailable(r.id, from, to, assignments, bookingId) ? "" : ` — bận: ${busyWhere(r.id)}`;
-                return <option key={r.id} value={r.id}>{r.name}{r.languages ? ` · ${r.languages}` : ""}{r.vehicle ? ` · ${r.vehicle}` : ""}{busy}</option>;
-              })}
-            </optgroup>
-          ))}
+      <Field label="Loại" htmlFor="resourceKind">
+        <NativeSelect id="resourceKind" value={kind} onChange={(ev) => setKind(ev.target.value as (typeof RESOURCE_KINDS)[number])}>
+          {RESOURCE_KINDS.map((k) => <option key={k} value={k}>{RESOURCE_KIND_LABEL[k]}</option>)}
+        </NativeSelect>
+      </Field>
+      <Field label={`${RESOURCE_KIND_LABEL[kind]} *`} htmlFor="resourceId" error={e.resourceId}>
+        <NativeSelect id="resourceId" name="resourceId" defaultValue="" key={kind}>
+          <option value="" disabled>— Chọn —</option>
+          {/* Người rảnh lên trước, người bận trùng ngày xuống cuối */}
+          {resources
+            .filter((r) => r.kind === kind && r.active)
+            .map((r) => ({ r, free: isAvailable(r.id, from, to, assignments, bookingId) }))
+            .sort((x, y) => Number(y.free) - Number(x.free) || x.r.name.localeCompare(y.r.name))
+            .map(({ r, free }) => (
+              <option key={r.id} value={r.id}>{r.name}{r.languages ? ` · ${r.languages}` : ""}{r.vehicle ? ` · ${r.vehicle}` : ""}{free ? "" : ` — bận: ${busyWhere(r.id)}`}</option>
+            ))}
         </NativeSelect>
       </Field>
       <Field label="Từ ngày" htmlFor="dateFrom" error={e.dateFrom}><Input id="dateFrom" name="dateFrom" type="date" value={from} onChange={(ev) => setFrom(ev.target.value)} /></Field>

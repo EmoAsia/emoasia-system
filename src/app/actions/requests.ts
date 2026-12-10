@@ -1,5 +1,6 @@
 "use server";
 
+import { stripThousands } from "@/lib/domain/money-text";
 import { toursData } from "@/lib/data/tours";
 
 import { nationalityField } from "@/lib/nationality-field";
@@ -8,6 +9,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { quotesEnabled } from "@/lib/features";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
+import { citiesData } from "@/lib/data/cities";
+import type { QuoteDay } from "@/lib/domain/quote";
 import { audit, db, getRequest, getUser } from "@/lib/data/repo";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -156,6 +159,22 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   return { ok: true };
 }
 
+/** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — request chưa có code thì sinh code theo sales */
+export async function assignRequestSales(id: string, salesId: string | null): Promise<FormState> {
+  const user = await requireUser();
+  const r = await getRequest(id);
+  if (!r || !canEditRequest(user, r) || !can(user, "request.assign")) return { error: "Bạn không có quyền chia sales" };
+  if (r.bookingId) return { error: "Request đã chốt booking — đổi sales ở booking" };
+  if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
+  const sales = salesId ? await getUser(salesId) : undefined;
+  if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
+  const code = r.code ?? (sales ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : undefined);
+  await updateRow((await sql()).query, "request", id, { salesId: salesId ?? null, ...(code && !r.code ? { code } : {}) });
+  await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code && !r.code ? { code: [null, code] } : {}) });
+  touch(id);
+  return { ok: true };
+}
+
 const StatusSchema = z.object({
   status: z.enum(REQUEST_STATUSES),
   lostReason: opt,
@@ -232,10 +251,12 @@ const ConvertSchema = z
     closedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày chốt"),
     adults: z.coerce.number().int().min(1, "Ít nhất 1 người lớn"),
     children: z.coerce.number().int().min(0),
-    landTourVN: z.coerce.number().min(0),
-    landTourIntl: z.coerce.number().min(0),
-    airfare: z.coerce.number().min(0),
+    landTourVN: z.preprocess(stripThousands, z.coerce.number().min(0)),
+    landTourIntl: z.preprocess(stripThousands, z.coerce.number().min(0)),
+    airfare: z.preprocess(stripThousands, z.coerce.number().min(0)),
     supportSalesId: opt,
+    /** Request chưa chia sales → sales phụ trách chọn lúc chốt */
+    salesId: opt,
     nationality: nationalityField,
     /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
     quoteId: opt,
@@ -247,11 +268,19 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const r = await getRequest(requestId);
   if (!r || !canEditRequest(user, r) || user.role === "MARKETING") return { error: "Bạn không có quyền chốt request này" };
   if (r.bookingId) return { error: "Request đã có booking" };
-  if (!r.salesId) return { error: "Request chưa được chia cho sales" };
   const parsed = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
-  if (v.supportSalesId && v.supportSalesId !== r.salesId) {
+  // Request chưa chia sales → chọn ngay lúc chốt (người không có quyền chia chỉ tự nhận)
+  let salesId = r.salesId;
+  if (!salesId) {
+    const pick = can(user, "request.assign") ? v.salesId : user.id;
+    if (!pick) return { fieldErrors: { salesId: "Chọn sales phụ trách" } };
+    const sp = await getUser(pick);
+    if (!sp?.active || (sp.id !== user.id && !isSalesTeam(sp))) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+    salesId = sp.id;
+  }
+  if (v.supportSalesId && v.supportSalesId !== salesId) {
     const sp = await getUser(v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
@@ -270,14 +299,14 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       ...bookingData,
       acceptedQuoteId: quote?.id,
       requestId: r.id,
-      salesId: r.salesId,
-      supportSalesId: v.supportSalesId && v.supportSalesId !== r.salesId ? v.supportSalesId : undefined,
+      salesId,
+      supportSalesId: v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined,
       phone: r.phone,
       email: r.email,
       status: "PENDING",
       opsStatus: "NOT_SENT",
     });
-    await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null });
+    await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null, ...(r.salesId ? {} : { salesId }) });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
     // Hồ sơ khách chưa có quốc tịch → lấy theo booking
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
@@ -297,6 +326,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
         new Map(d.products.map((p) => [p.id, p])),
         new Map(d.suppliers.map((x) => [x.id, x])),
         { links: d.supplierProducts, prices: d.productPrices, usdRate: quote.usdRate || settings.usdRate, pax: v.adults + v.children },
+        await quoteDayCities(quote.id, d.quoteDays),
       );
       await insertMany(q, "ops_service", services.map((x) => ({ ...x, bookingId: id })));
     }
@@ -427,4 +457,10 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
   });
   touch();
   return { ok: true };
+}
+
+/** Ngày của báo giá → tên thành phố (tiếng Việt) để điền ô Vùng của dòng Phiếu điều tour */
+async function quoteDayCities(quoteId: string, days: QuoteDay[]): Promise<Map<number, string>> {
+  const cities = new Map((await citiesData()).map((c) => [c.id, c.nameVi]));
+  return new Map(days.filter((x) => x.quoteId === quoteId && x.cityId && cities.has(x.cityId)).map((x) => [x.dayNo, cities.get(x.cityId!)!]));
 }

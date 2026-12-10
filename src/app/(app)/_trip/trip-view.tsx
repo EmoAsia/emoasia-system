@@ -5,7 +5,7 @@ import { handoffChecks } from "@/lib/data/handoff";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleDollarSign, ClipboardList, FileText, Lock, MessageSquare, PhoneCall, UserRound,
+  ArrowRight, Calculator, CircleDollarSign, ClipboardList, FileText, Lock, MessageSquare, PhoneCall, UserRound, Wallet,
 } from "lucide-react";
 import { NoteComposer, NotesAutoRefresh } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
@@ -20,7 +20,6 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { auditFor, computeView, db, type AuditEntry } from "@/lib/data/repo";
-import { fundOptionsOf } from "@/lib/data/funds";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
@@ -36,9 +35,9 @@ import {
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
-  AddPaymentDialog, BookingStatusDialog, EditBookingDialog, SendToOpsButton,
+  BookingStatusDialog, EditBookingDialog, SendToOpsButton,
 } from "../bookings/[id]/booking-actions";
-import { AddDocumentForm, AddFollowUpForm, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
+import { AddDocumentForm, AddFollowUpForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
@@ -278,13 +277,15 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     variant={step.kind === "convert" ? "default" : "outline"}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
                     owner={ownerTag}
+                    assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
                     today={today}
                     fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                   />
                 )}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, view!.finance.paid)} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
-                {step.kind === "payment" && b && payOk && <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} funds={fundOptionsOf(d)} />}
+                {/* Ghi tiền theo đợt invoice ở tab Tài chính (gán đúng invoice) — không mở dialog riêng ở đây */}
+                {step.kind === "payment" && b && payOk && activeTab !== "payments" && <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "payments")}><Wallet /> Ghi thanh toán</Link></Button>}
                 {step.kind === "review" && <Button asChild size="sm" variant="outline"><a href="#activity"><MessageSquare /> Ghi lại feedback</a></Button>}
                 </div>
               </div>
@@ -349,7 +350,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Ngày", r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `Đến ${fmtDate(r.travelStart)}`) : "—"],
                       ["Số khách", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
                       ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
-                      ["Sales", users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
+                      ["Sales", !bk && editReq && can(user, "request.assign") ? <AssignSalesSelect requestId={r.id} value={r.salesId} options={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList} /> : users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
                       ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
                       ["Notes khách", r.customerNotes ?? "—"],
@@ -387,11 +388,10 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   <Card className="gap-3">
                     <CardHeader>
                       <CardTitle>Nguồn gốc</CardTitle>
-                      <CardAction><Button asChild variant="ghost" size="sm" className="-my-1"><Link href={leadUrl(r)}>Request gốc <ArrowRight /></Link></Button></CardAction>
                     </CardHeader>
                     <CardContent>
                       <Dl rows={[
-                        ["Request", <>{r.code ?? "—"} · nhận {fmtDate(r.receivedAt)}</>],
+                        ["Request", <><Link href={leadUrl(r)} className="text-primary hover:underline">{r.code ?? "Mở request"}</Link> · nhận {fmtDate(r.receivedAt)}</>],
                         ["Nguồn", r.source ?? "—"],
                         ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
                         ["Follow-up", fus.length ? `${fus.length} lần` : "—"],

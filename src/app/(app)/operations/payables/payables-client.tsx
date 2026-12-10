@@ -1,5 +1,7 @@
 "use client";
 
+import { MethodSelect } from "@/components/method-select";
+import { MoneyInput } from "@/components/money-input";
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, Wallet } from "lucide-react";
@@ -47,7 +49,7 @@ export interface PayGroup {
 }
 
 /** Trả NCC gộp: chọn các khoản của 1 NCC (nhiều booking) → ghi một lần chuyển khoản */
-export function PayablesBoard({ groups, aging, today, canPay, funds }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; funds?: FundOption[] }) {
+export function PayablesBoard({ groups, aging, today, canPay, funds, methods }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; funds?: FundOption[]; methods: string[] }) {
   const [open, setOpen] = useState<string | null>(groups[0]?.key ?? null);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const overdueKeys = new Set(aging.filter((a) => a.overdue > 0).map((a) => a.key));
@@ -77,14 +79,14 @@ export function PayablesBoard({ groups, aging, today, canPay, funds }: { groups:
             </div>
             <div className="text-right font-semibold tabular-nums">{money(g.total)}</div>
           </button>
-          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} funds={funds} />}
+          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} funds={funds} methods={methods} />}
         </Card>
       ))}
     </div>
   );
 }
 
-function GroupPay({ g, today, canPay, funds }: { g: PayGroup; today: string; canPay: boolean; funds?: FundOption[] }) {
+function GroupPay({ g, today, canPay, funds, methods }: { g: PayGroup; today: string; canPay: boolean; funds?: FundOption[]; methods: string[] }) {
   const [sel, setSel] = useState<Record<string, number>>(Object.fromEntries(g.items.filter((i) => (i.dueDate ?? "9") <= today || g.items.length <= 5).map((i) => [i.serviceId, i.due])));
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState("");
@@ -125,8 +127,8 @@ function GroupPay({ g, today, canPay, funds }: { g: PayGroup; today: string; can
                   <td className="text-right tabular-nums">{money(i.amount)}</td>
                   <td className="text-right tabular-nums text-muted-foreground">{money(i.paid)}</td>
                   <td className="pr-4 text-right">
-                    <Input aria-label={`Số tiền trả ${i.description}`} inputMode="numeric" className="ml-auto h-8 w-32 text-right tabular-nums" disabled={!on || !canPay}
-                      value={on ? String(sel[i.serviceId]) : ""} onChange={(e) => setSel((s) => ({ ...s, [i.serviceId]: Math.min(i.due, Number(e.target.value.replace(/\D/g, "")) || 0) }))} />
+                    <MoneyInput aria-label={`Số tiền trả ${i.description}`} className="ml-auto h-8 w-32 text-right" disabled={!on || !canPay}
+                      value={on ? String(sel[i.serviceId]) : ""} onChange={(v) => setSel((s) => ({ ...s, [i.serviceId]: Math.min(i.due, Number(v) || 0) }))} />
                   </td>
                 </tr>
               );
@@ -144,7 +146,7 @@ function GroupPay({ g, today, canPay, funds }: { g: PayGroup; today: string; can
         <div className="flex flex-wrap items-end gap-3 px-4">
           <FundSelect funds={funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={setAccountId} className="w-48" />
           <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
-          <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><Input id={`m-${g.key}`} value={method} onChange={(e) => setMethod(e.target.value)} className="h-8 w-48" placeholder="CK công ty / tiền mặt" /></div>
+          <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><MethodSelect id={`m-${g.key}`} name="" methods={methods} value={method} onChange={setMethod} className="h-8 w-48" /></div>
           <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
           {g.bankUnverified && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
           <Button

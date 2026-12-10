@@ -1,5 +1,7 @@
 "use client";
 
+import { MethodSelect } from "@/components/method-select";
+import { MoneyInput } from "@/components/money-input";
 import { useMemo, useState, useTransition } from "react";
 import { Ban, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +24,8 @@ export interface TxnFormData {
   payables: { id: string; bookingCode: string; label: string; due: number; unverified?: boolean }[];
   usdRate: number;
   today: string;
+  /** Phương thức thanh toán (Thông số kinh doanh) */
+  methods: string[];
 }
 
 const KINDS: TxnKind[] = ["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_PAY", "CUSTOMER_IN", "CUSTOMER_REFUND", "GUIDE_ADVANCE", "GUIDE_SPEND", "GUIDE_RETURN"];
@@ -116,10 +120,14 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
             </Field>
           )}
           <Field label={`Số tiền (${kind.startsWith("CUSTOMER") ? cur : "VND"})`} htmlFor="amount" error={e.amount}>
-            <Input id="amount" name="amount" inputMode="decimal" defaultValue={picked ? String(Math.round(picked.due)) : ""} key={picked?.id ?? "x"} />
+            {kind.startsWith("CUSTOMER") && cur === "USD" ? (
+              <Input id="amount" name="amount" inputMode="decimal" defaultValue={picked ? String(Math.round(picked.due)) : ""} key={picked?.id ?? "x"} />
+            ) : (
+              <MoneyInput id="amount" name="amount" defaultValue={picked ? Math.round(picked.due) : ""} key={(picked?.id ?? "x") + cur} />
+            )}
           </Field>
           {kind.startsWith("CUSTOMER") && cur === "USD" && <Field label="Tỉ giá" htmlFor="fxRate"><Input id="fxRate" name="fxRate" inputMode="numeric" defaultValue={String(data.usdRate)} /></Field>}
-          <Field label="Phương thức" htmlFor="method"><Input id="method" name="method" placeholder="CK / tiền mặt…" /></Field>
+          <Field label="Phương thức" htmlFor="method"><MethodSelect methods={data.methods} /></Field>
           {(kind === "EXPENSE" || kind === "INCOME") && <Field label="Đối tượng" htmlFor="counterparty"><Input id="counterparty" name="counterparty" placeholder="Người nhận / người nộp" /></Field>}
           <Field label="Mã giao dịch NH" htmlFor="ref"><Input id="ref" name="ref" /></Field>
           <Field label="Nội dung" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" /></Field>

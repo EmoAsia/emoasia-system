@@ -49,6 +49,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
       .sort((a, c) => (a.dueDate ?? "9").localeCompare(c.dueDate ?? "9"))
       .map((l) => ({ id: l.service.id, bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []) })),
     usdRate: d.settings.usdRate,
+    methods: d.settings.paymentMethods,
     today,
   };
   const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "" }).filter(([, v]) => v));

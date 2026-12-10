@@ -32,10 +32,10 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
 };
 
 export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
-  PENDING: "Pending",
-  RECEIVED: "Received",
-  DONE: "Done",
-  CANCELLED: "Cancelled",
+  PENDING: "Chưa cọc",
+  RECEIVED: "Đã cọc",
+  DONE: "Hoàn thành",
+  CANCELLED: "Đã huỷ",
 };
 
 export const OPS_STATUS_LABEL: Record<OpsStatus, string> = {

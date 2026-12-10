@@ -1,5 +1,7 @@
 "use client";
 
+import { MethodSelect } from "@/components/method-select";
+import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { useState, useTransition } from "react";
@@ -41,12 +43,12 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
             <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" defaultValue={b.adults} /></Field>
             <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" defaultValue={b.children} /></Field>
           </div>
-          <Field label="Code tour" htmlFor="code" error={e.code} hint={codeLocked ? "Đã khoá sau khi gửi điều hành" : undefined} className="sm:col-span-2">
-            <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked} />
+          <Field label="Code tour" htmlFor="code" error={e.code} hint={b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành — đổi code ở Phiếu điều tour (báo sales / NCC)" : codeLocked ? "Đã khoá" : undefined} className="sm:col-span-2">
+            <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked || b.opsStatus !== "NOT_SENT"} />
           </Field>
-          <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><Input id="landTourVN" name="landTourVN" inputMode="numeric" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
-          <Field label="Land tour nước ngoài" htmlFor="landTourIntl" error={e.landTourIntl}><Input id="landTourIntl" name="landTourIntl" inputMode="numeric" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
-          <Field label="Vé máy bay (giá bán)" htmlFor="airfare" error={e.airfare}><Input id="airfare" name="airfare" inputMode="numeric" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
+          <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
+          <Field label="Land tour nước ngoài" htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
+          <Field label="Vé máy bay (giá bán)" htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue={b.supportSalesId ?? ""}>
               <option value="">— Không —</option>
@@ -201,18 +203,17 @@ export function AddPaymentDialog({
             </NativeSelect>
           </Field>
           <Field label={`Số tiền (${cur})`} htmlFor="originalAmount" error={e.originalAmount}>
-            <Input id="originalAmount" name="originalAmount" inputMode="decimal" value={amt} onChange={(ev) => setAmt(ev.target.value)} />
+            {cur === "VND" ? (
+              <MoneyInput id="originalAmount" name="originalAmount" value={amt} onChange={setAmt} />
+            ) : (
+              <Input id="originalAmount" name="originalAmount" inputMode="decimal" value={amt} onChange={(ev) => setAmt(ev.target.value)} />
+            )}
           </Field>
           {cur === "USD" && (
             <Field label="Tỉ giá" htmlFor="fxRate"><Input id="fxRate" name="fxRate" inputMode="numeric" value={fx} onChange={(ev) => setFx(ev.target.value)} /></Field>
           )}
             <Field label="Phương thức" htmlFor="method">
-              <NativeSelect id="method" name="method" defaultValue="">
-                <option value="">—</option>
-                {methods.map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </NativeSelect>
+              <MethodSelect methods={methods} />
             </Field>
           <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" />
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset?.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>

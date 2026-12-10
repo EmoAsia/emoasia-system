@@ -30,7 +30,6 @@ import { canCloseTour, canManageFinance, canReopenTour, canEditSuppliers, canCha
 import { markTripRead } from "@/lib/data/notifications";
 import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
-import { GuestInfoDialog } from "../travellers/travellers-client";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow, InvoiceButton } from "./docs-client";
@@ -48,7 +47,6 @@ import {
   ReopenDialog, ServiceDialog,
 } from "./ops-actions";
 
-const REGIONS = ["Hà Nội", "Sapa", "Hạ Long", "Ninh Bình", "Hà Giang", "Đà Nẵng", "Hội An", "Huế", "HCM", "Mekong", "Phú Quốc"];
 
 export default async function OpsSheetPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -58,7 +56,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const today = todayISO();
   const d = await db();
   const payGuard = await supplierExtras();
-  const cityName = new Map((await citiesData()).map((c) => [c.id, c.nameEn]));
+  const cities = await citiesData();
+  const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
+  // Ô Vùng của dịch vụ = thành phố trong danh mục điểm đến
+  const REGIONS = cities.filter((c) => c.active).map((c) => c.nameVi);
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
@@ -71,7 +72,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
     // NCC chọn được + NCC đang gắn ở booking này (kể cả đã ngưng, để còn hiện)
     suppliers: d.suppliers
       .filter((x) => selectableSupplier(x) || d.services.some((v) => v.bookingId === b.id && v.supplierId === x.id))
-      .map((x) => ({ id: x.id, name: x.name, code: x.code, types: supplierTypes(x), status: supplierStatus(x), city: x.cityId ? cityName.get(x.cityId) : undefined })),
+      .map((x) => ({ id: x.id, name: x.name, code: x.code, types: supplierTypes(x), status: supplierStatus(x), city: x.cityId ? cityName.get(x.cityId) : undefined, contact: [x.contactName, x.phone].filter(Boolean).join(" · ") || undefined })),
     canCreateSupplier: canEditSuppliers(user),
     pax: b.adults + b.children,
     defaultDate: b.startDate,
@@ -118,18 +119,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       <PageHeader
         title="Phiếu điều tour"
         crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]}
-        actions={
-          <>
-            <PrintButton />
-            {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
-            {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
-            {canCloseTour(user) && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} blocker={check.ok ? undefined : check.reason} warn={closeWarn || undefined} />}
-            {canReopenTour(user) && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
-          </>
-        }
       />
       <PageBody>
         <TripBar {...await tripBarProps(user, b, "ops")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
+        {/* Thao tác của phiếu điều tour: nằm trong trang (đầu trang giữ chung cho mọi tab của booking) */}
+        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+          <PrintButton />
+          {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
+          {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
+          {canCloseTour(user) && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended} blocker={check.ok ? undefined : check.reason} warn={closeWarn || undefined} />}
+          {canReopenTour(user) && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
+        </div>
         {importCost && b.opsStatus !== "COMPLETED" && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
             <b>Chi phí đang là tổng lấy từ sheet</b> ({(importCost.unitPrice * importCost.quantity).toLocaleString("vi-VN")}đ — {IMPORT_COST_DESCRIPTION}), chưa có chi tiết dịch vụ.
@@ -258,8 +258,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <div className="grid gap-4 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Thông tin khách</CardTitle>
-              {ops && <CardAction className="print:hidden"><OpsInfoDialog b={b} /></CardAction>}
+              <CardTitle>Thông tin điều hành</CardTitle>
+              {ops && <CardAction className="print:hidden"><OpsInfoDialog b={b} bkkOptions={[...new Set(["Booking", "Booked", ...d.bookings.map((x) => x.bkkStatus?.trim()).filter((x): x is string => !!x)])].sort()} /></CardAction>}
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <p><span className="text-muted-foreground">Phone: </span>{b.phone ?? "—"}</p>
@@ -274,7 +274,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
-              {canEditTravellers(user, b) && <CardAction className="print:hidden"><GuestInfoDialog b={b} /></CardAction>}
+              {/* Sửa ở tab Khách & phòng (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
+              <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "travellers")}>{canEditTravellers(user, b) ? "Sửa" : "Xem"}</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
               {([
@@ -293,7 +294,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
-        <FlightsCard b={b} flights={flights} travellers={travellers} edit={canEditTravellers(user, b)} />
+        <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
 
         {acceptedQuote && programDays.length > 0 && (
           <Card className="gap-3">
@@ -418,7 +419,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                              {canPay && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
+                              {canPay && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
                               {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
@@ -473,10 +474,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         )}
 
-        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} mentionables={mentionables} className="print:hidden" />
-
+        {/* 2 loại ghi chú đặt cạnh nhau: Operation notes = yêu cầu cho điều hành (in kèm phiếu); Internal note = trao đổi (cùng luồng với khung Hoạt động) */}
+        <div className="grid items-start gap-4 lg:grid-cols-2 print:block">
         <Card>
-          <CardHeader><CardTitle>Operation notes</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp dùng Internal note (cùng luồng với khung Hoạt động của booking).</InfoTip></CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {canWriteOpsLog(user, b) && b.opsStatus !== "NOT_SENT" && <OpsLogForm bookingId={b.id} sales={!ops} />}
             <ul className="space-y-2 text-sm">
@@ -489,6 +490,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
+        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} mentionables={mentionables} className="print:hidden" />
+        </div>
         <Link href={bookingUrl(b)} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
       </PageBody>
     </>

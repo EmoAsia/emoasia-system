@@ -1,5 +1,6 @@
 "use client";
 
+import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useState, type ReactNode } from "react";
 import { CustomerPicker, type CustomerOption, type CustomerPick } from "@/components/customer-picker";
@@ -113,9 +114,9 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
             <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
           </div>
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
-          <Field label="Land tour VN (VND)" htmlFor="nb-vn"><Input id="nb-vn" name="landTourVN" inputMode="numeric" value={vn} onChange={num(setVn)} /></Field>
-          <Field label="Land tour nước ngoài (VND)" htmlFor="nb-intl"><Input id="nb-intl" name="landTourIntl" inputMode="numeric" value={intl} onChange={num(setIntl)} /></Field>
-          <Field label="Vé máy bay — giá bán (VND)" htmlFor="nb-air"><Input id="nb-air" name="airfare" inputMode="numeric" value={air} onChange={num(setAir)} /></Field>
+          <Field label="Land tour VN (VND)" htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
+          <Field label="Land tour nước ngoài (VND)" htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
+          <Field label="Vé máy bay — giá bán (VND)" htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>
           <div className="self-end rounded-lg bg-muted px-4 py-3 text-sm">Tổng giá bán: <b className="tabular-nums">{money(total)}đ</b></div>
         </>
   );
