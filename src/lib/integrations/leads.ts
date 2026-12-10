@@ -138,6 +138,28 @@ export async function countChatLeads(assignedTo?: string): Promise<Record<ChatLe
   return out;
 }
 
+/**
+ * Nhịp hộp thư cho quản lý: hội thoại mới từ đầu ngày (giờ VN) và hội thoại chưa xử lý mà khách nhắn cuối,
+ * chờ quá `waitHours` giờ chưa ai trả lời.
+ */
+export async function chatLeadPulse(today: string, assignedTo?: string, waitHours = 2): Promise<{ newToday: number; waiting: number }> {
+  try {
+    const args: unknown[] = [`${today}T00:00:00+07:00`, new Date(Date.now() - waitHours * 3_600_000).toISOString()];
+    const mine = assignedTo ? `AND ${assignedSql(`$${args.push(assignedTo)}`)}` : "";
+    const [r] = await (await sql()).query<{ new_today: number; waiting: number }>(
+      `SELECT count(*) FILTER (WHERE c.created_at >= $1::timestamptz)::int AS new_today,
+              count(*) FILTER (WHERE c.status = 'NEW' AND c.last_customer_message_at IS NOT NULL
+                AND c.last_customer_message_at >= coalesce(c.last_message_at, c.last_customer_message_at)
+                AND c.last_customer_message_at < $2::timestamptz)::int AS waiting
+       FROM app.chat_conversation c WHERE c.customer_message_count > 0 ${mine}`,
+      args,
+    );
+    return { newToday: Number(r?.new_today ?? 0), waiting: Number(r?.waiting ?? 0) };
+  } catch {
+    return { newToday: 0, waiting: 0 };
+  }
+}
+
 /** Số lead mới chưa xử lý (badge menu, trang Hôm nay); 0 nếu chưa có bảng */
 export async function countNewChatLeads(assignedTo?: string): Promise<number> {
   return (await countChatLeads(assignedTo)).NEW;

@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable } from "@/components/data-table";
+import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
+import { ListTabs, useListTab } from "@/components/list-tabs";
+import { SumCard, SumGrid } from "@/components/summary-cards";
 import { OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import { fmtDate } from "@/lib/domain/dates";
 import { OPS_STATUS_LABEL } from "@/lib/domain/labels";
 import { OPS_STATUSES, type OpsStatus } from "@/lib/domain/types";
-import { money } from "@/lib/format";
+import { money, moneyShort } from "@/lib/format";
 
 export interface OpsRow {
   id: string;
@@ -31,7 +33,43 @@ export interface OpsRow {
 
 const PHASE = { UPCOMING: "Sắp chạy", RUNNING: "Đang chạy", ENDED: "Đã kết thúc" } as const;
 
-export function OpsTable({ rows, owners }: { rows: OpsRow[]; owners: { value: string; label: string }[] }) {
+const TABS = [
+  { id: "active", label: "Sắp chạy & đang chạy" },
+  { id: "UPCOMING", label: "Sắp chạy" },
+  { id: "RUNNING", label: "Đang chạy" },
+  { id: "ENDED", label: "Đã kết thúc" },
+  { id: "all", label: "Tất cả" },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+const inTab = (r: OpsRow, t: TabId) => t === "all" || (t === "active" ? r.phase !== "ENDED" : r.phase === t);
+
+const QUICK: QuickFilter<OpsRow>[] = [
+  { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase === "UPCOMING" && r.daysToStart <= 7 },
+  { key: "noowner", label: "Chưa phân công", test: (r) => r.ownerId === "none" && r.phase !== "ENDED" },
+  { key: "pending", label: "Có dịch vụ chưa XN", test: (r) => r.pending > 0 },
+  { key: "roster", label: "Thiếu danh sách đoàn", test: (r) => r.travellers < r.pax && r.phase !== "ENDED" },
+  { key: "due", label: "Còn trả NCC", test: (r) => r.supplierDue > 0 },
+];
+
+function Summary({ rows, ctl }: { rows: OpsRow[]; ctl: SummaryCtl }) {
+  const q = Object.fromEntries(QUICK.map((f) => [f.key, rows.filter(f.test)]));
+  const due = q.due.reduce((t, r) => t + r.supplierDue, 0);
+  const pending = q.pending.reduce((t, r) => t + r.pending, 0);
+  return (
+    <SumGrid>
+      <SumCard label="Khởi hành 7 ngày tới" value={q.soon.length} quick="soon" ctl={ctl} />
+      <SumCard label="Chưa phân công" value={q.noowner.length} tone={q.noowner.length ? "warn" : undefined} quick="noowner" ctl={ctl} />
+      <SumCard label="Dịch vụ chưa xác nhận" value={pending} hint={`${q.pending.length} tour`} tone={pending ? "warn" : undefined} quick="pending" ctl={ctl} />
+      <SumCard label="Thiếu danh sách đoàn" value={q.roster.length} tone={q.roster.length ? "warn" : undefined} quick="roster" ctl={ctl} />
+      <SumCard label="Còn trả NCC" value={moneyShort(due)} hint={`${q.due.length} tour`} quick="due" ctl={ctl} />
+    </SumGrid>
+  );
+}
+
+export function OpsTable({ rows, owners, today }: { rows: OpsRow[]; owners: { value: string; label: string }[]; today: string }) {
+  const [tab, setTab] = useListTab<TabId>("dt:operations:tab", TABS.map((t) => t.id), "active");
+  const counts = Object.fromEntries(TABS.map((t) => [t.id, rows.filter((r) => inTab(r, t.id)).length])) as Record<TabId, number>;
+  const data = rows.filter((r) => inTab(r, tab));
   const columns: ColumnDef<OpsRow, unknown>[] = [
     {
       accessorKey: "code",
@@ -72,19 +110,24 @@ export function OpsTable({ rows, owners }: { rows: OpsRow[]; owners: { value: st
     { accessorKey: "bkk", header: "BKK", meta: { label: "BKK" } },
   ];
   return (
+    <div className="space-y-3">
+    <ListTabs label="Nhóm tour" tabs={TABS} value={tab} onChange={setTab} counts={counts} />
     <DataTable
       storageKey="operations"
       columns={columns}
-      data={rows}
+      data={data}
+      summary={(r, ctl) => <Summary rows={r} ctl={ctl} />}
+      quickFilters={QUICK}
+      period={{ today, fields: [{ key: "startDate", label: "Ngày đến", date: (r) => r.startDate, dir: "future" }] }}
       showTotals
       rowHref={(r) => `/bookings/${r.id}/ops`}
       searchText={(r) => `${r.code} ${r.customerName} ${r.salesName}`}
       initialSorting={[{ id: "startDate", desc: false }]}
       facets={[
         { columnId: "opsStatus", label: "Điều hành", options: OPS_STATUSES.map((s) => ({ value: s, label: OPS_STATUS_LABEL[s] })) },
-        { columnId: "phase", label: "Tour", options: Object.entries(PHASE).map(([value, label]) => ({ value, label })) },
         { columnId: "ownerId", label: "Phụ trách", options: [{ value: "none", label: "Chưa phân công" }, ...owners] },
       ]}
     />
+    </div>
   );
 }

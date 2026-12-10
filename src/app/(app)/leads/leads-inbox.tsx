@@ -102,7 +102,7 @@ const STATUS_LABEL: Record<StatusFilter, string> = { NEW: "Mới", DONE: "Đã x
 const TYPE_LABEL: Record<string, string> = { ALL: "Tất cả", INBOX: "Inbox", COMMENT: "Comment" };
 
 export function LeadsInbox({
-  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources, selfOnly = false,
+  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, pulse,
 }: {
   items: InboxItem[];
   detail?: LeadDetail;
@@ -111,6 +111,8 @@ export function LeadsInbox({
   status: StatusFilter;
   type: string;
   counts: Record<StatusFilter, number>;
+  /** Hội thoại mới hôm nay · chưa xử lý, khách chờ quá 2 giờ */
+  pulse?: { newToday: number; waiting: number };
   filterHrefs: { status: Record<StatusFilter, string>; type: Record<string, string> };
   closeHref: string;
   sales: SalesOpt[];
@@ -168,6 +170,14 @@ export function LeadsInbox({
               </Link>
             ))}
           </nav>
+          {pulse && (
+            <p className="flex flex-wrap gap-x-3 px-1 text-xs text-muted-foreground">
+              <span>Hôm nay <b className="text-foreground tabular-nums">{pulse.newToday}</b> hội thoại mới</span>
+              <Link href={filterHrefs.status.NEW} scroll={false} className={cn("hover:underline", pulse.waiting > 0 && "font-medium text-amber-700 dark:text-amber-300")}>
+                {pulse.waiting} chờ trả lời quá 2 giờ
+              </Link>
+            </p>
+          )}
           <nav aria-label="Lọc theo loại" className="flex gap-3 px-1 text-xs">
             {Object.keys(TYPE_LABEL).map((t) => (
               <Link

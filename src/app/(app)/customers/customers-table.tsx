@@ -3,11 +3,13 @@
 import { nationalityOptions } from "@/lib/domain/countries";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable } from "@/components/data-table";
+import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
+import { PeriodCountsBar, SumCard, SumGrid } from "@/components/summary-cards";
+import { periodCounts, periodRange, inPeriod } from "@/lib/domain/period";
 import { CustomerKindBadge, ToneBadge } from "@/components/status-badge";
 import { CUSTOMER_KIND_LABEL, type CustomerKind } from "@/lib/domain/customer";
 import { fmtDate } from "@/lib/domain/dates";
-import { money } from "@/lib/format";
+import { money, moneyShort } from "@/lib/format";
 
 export interface CustomerRow {
   id: string;
@@ -20,9 +22,36 @@ export interface CustomerRow {
   kind: CustomerKind;
   revenue: number;
   lastAt: string;
+  /** Ngày nhận request đầu tiên = lần đầu liên hệ */
+  firstAt: string;
 }
 
-export function CustomersTable({ rows }: { rows: CustomerRow[] }) {
+function quickFilters(today: string): QuickFilter<CustomerRow>[] {
+  const month = periodRange("month", today);
+  return [
+    { key: "new", label: "Khách mới tháng này", test: (r) => inPeriod(r.firstAt, month) },
+    { key: "repeat", label: "Khách quay lại", test: (r) => r.trips > 1 },
+    { key: "customer", label: "Đã chốt booking", test: (r) => r.kind === "CUSTOMER" },
+  ];
+}
+
+function Summary({ rows, all, today, ctl }: { rows: CustomerRow[]; all: CustomerRow[]; today: string; ctl: SummaryCtl }) {
+  const q = Object.fromEntries(quickFilters(today).map((f) => [f.key, rows.filter(f.test).length]));
+  return (
+    <div className="space-y-2">
+      <PeriodCountsBar label="Khách mới" counts={periodCounts(all, (r) => r.firstAt, today)} ctl={ctl} field="firstAt" />
+      <SumGrid className="lg:grid-cols-5">
+        <SumCard label="Tổng khách" value={rows.length.toLocaleString("vi-VN")} />
+        <SumCard label="Khách mới tháng này" value={q.new} info="Lần đầu liên hệ (request đầu tiên) trong tháng" quick="new" ctl={ctl} />
+        <SumCard label="Đã chốt booking" value={q.customer} hint={`${rows.length - q.customer} lead`} quick="customer" ctl={ctl} />
+        <SumCard label="Khách quay lại" value={q.repeat} info="Có từ 2 chuyến (request) trở lên" quick="repeat" ctl={ctl} />
+        <SumCard label="Doanh thu" value={moneyShort(rows.reduce((t, r) => t + r.revenue, 0))} />
+      </SumGrid>
+    </div>
+  );
+}
+
+export function CustomersTable({ rows, today }: { rows: CustomerRow[]; today: string }) {
   const columns: ColumnDef<CustomerRow, unknown>[] = [
     {
       accessorKey: "name",
@@ -59,6 +88,15 @@ export function CustomersTable({ rows }: { rows: CustomerRow[] }) {
       columns={columns}
       data={rows}
       showTotals
+      summary={(r, ctl) => <Summary rows={r} all={rows} today={today} ctl={ctl} />}
+      quickFilters={quickFilters(today)}
+      period={{
+        today,
+        fields: [
+          { key: "firstAt", label: "Lần đầu liên hệ", date: (r) => r.firstAt },
+          { key: "lastAt", label: "Liên hệ gần nhất", date: (r) => r.lastAt },
+        ],
+      }}
       rowHref={(r) => `/customers/${r.id}`}
       searchText={(r) => `${r.name} ${r.phone} ${r.email} ${r.nationality}`}
       searchPlaceholder="Tìm tên, SĐT, email…"

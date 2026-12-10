@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
 
 export interface Facet {
   columnId: string;
@@ -39,6 +40,33 @@ interface ViewState {
   filters?: ColumnFiltersState;
   visibility?: VisibilityState;
   query?: string;
+  period?: PeriodState;
+  quick?: string;
+}
+interface PeriodState {
+  field?: string;
+  key?: PeriodKey;
+}
+
+/** Lọc theo khoảng thời gian trên một (hoặc vài) cột ngày */
+export interface PeriodField<T> {
+  key: string;
+  label: string;
+  date: (row: T) => string | null | undefined;
+  dir?: PeriodDir;
+}
+/** Bộ lọc nhanh (thường gắn với ô số liệu bấm được) */
+export interface QuickFilter<T> {
+  key: string;
+  label: string;
+  test: (row: T) => boolean;
+}
+/** Điều khiển cho khối tổng hợp: bấm ô số liệu để lọc */
+export interface SummaryCtl {
+  quick?: string;
+  toggleQuick: (key: string) => void;
+  period?: PeriodKey;
+  setPeriod: (key: PeriodKey | undefined, field?: string) => void;
 }
 interface SavedView {
   name: string;
@@ -86,6 +114,8 @@ export function DataTable<T>({
   empty = "Không có dữ liệu",
   storageKey,
   summary,
+  period,
+  quickFilters = [],
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -102,14 +132,19 @@ export function DataTable<T>({
   empty?: string;
   /** Nhớ bộ lọc / sắp xếp / cột của bảng trên trình duyệt này, và cho lưu bộ lọc có tên */
   storageKey?: string;
-  /** Khối tổng hợp phía trên bảng, tính từ các dòng đang lọc */
-  summary?: (rows: T[]) => React.ReactNode;
+  /** Khối tổng hợp phía trên bảng, tính từ các dòng đang lọc (chưa áp bộ lọc nhanh) */
+  summary?: (rows: T[], ctl: SummaryCtl) => React.ReactNode;
+  /** Bộ lọc thời gian: hôm nay / 7 ngày / tháng này… trên cột ngày */
+  period?: { today: string; fields: PeriodField<T>[] };
+  quickFilters?: QuickFilter<T>[];
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const [visibility, setVisibility] = useState<VisibilityState>(initialHidden);
   const [query, setQuery] = useState("");
+  const [per, setPer] = useState<PeriodState>({});
+  const [quick, setQuick] = useState<string | undefined>();
   const [views, setViews] = useState<SavedView[]>([]);
   const loaded = useRef(false);
 
@@ -122,19 +157,40 @@ export function DataTable<T>({
       setFilters(last.filters ?? []);
       setVisibility(last.visibility ?? initialHidden);
       setQuery(last.query ?? "");
+      setPer(last.period ?? {});
+      setQuick(last.quick);
     }
     setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
     loaded.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
   useEffect(() => {
-    if (storageKey && loaded.current) writeLS(`dt:${storageKey}:last`, { sorting, filters, visibility, query });
-  }, [storageKey, sorting, filters, visibility, query]);
+    if (storageKey && loaded.current) writeLS(`dt:${storageKey}:last`, { sorting, filters, visibility, query, period: per, quick });
+  }, [storageKey, sorting, filters, visibility, query, per, quick]);
   const applyView = (v: ViewState) => {
     setSorting(v.sorting ?? []);
     setFilters(v.filters ?? []);
     setVisibility(v.visibility ?? initialHidden);
     setQuery(v.query ?? "");
+    setPer(v.period ?? {});
+    setQuick(v.quick);
+  };
+
+  // Lọc thời gian áp trước bảng; bộ lọc nhanh đi cùng ô tìm kiếm (global filter)
+  const perField = period?.fields.find((f) => f.key === per.field) ?? period?.fields[0];
+  const range = period && perField ? periodRange(per.key, period.today, perField.dir) : undefined;
+  const periodRows = useMemo(
+    () => (range && perField ? data.filter((r) => inPeriod(perField.date(r), range)) : data),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- perField.date đổi identity mỗi lần render; theo key là đủ
+    [data, range?.[0], range?.[1], perField?.key],
+  );
+  const quickDef = quickFilters.find((q) => q.key === quick);
+  const hasQuick = !!quickDef;
+  const matchQuery = (row: T) => {
+    if (!query) return true;
+    const hay = searchText(row).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const needle = query.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+    return needle.split(/\s+/).every((w) => hay.includes(w));
   };
   const saveViews = (next: SavedView[]) => {
     setViews(next);
@@ -146,23 +202,17 @@ export function DataTable<T>({
     [columns],
   );
 
+  // Giữ identity ổn định — object mới mỗi lần render làm bảng lọc lại + reset trang liên tục
+  const globalFilter = useMemo(() => (query || hasQuick ? { query, quick } : undefined), [query, quick, hasQuick]);
   const table = useReactTable({
-    data,
+    data: periodRows,
     columns: cols,
-    state: { sorting, columnFilters: filters, columnVisibility: visibility, globalFilter: query },
+    state: { sorting, columnFilters: filters, columnVisibility: visibility, globalFilter },
     onSortingChange: setSorting,
     onColumnFiltersChange: setFilters,
     onColumnVisibilityChange: setVisibility,
-    onGlobalFilterChange: setQuery,
-    globalFilterFn: (row, _id, value: string) => {
-      if (!value) return true;
-      const hay = searchText(row.original)
-        .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
-        .toLowerCase();
-      const needle = value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-      return needle.split(/\s+/).every((w) => hay.includes(w));
-    },
+    getColumnCanGlobalFilter: () => true,
+    globalFilterFn: (row) => matchQuery(row.original) && (!quickDef || quickDef.test(row.original)),
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -171,7 +221,26 @@ export function DataTable<T>({
   });
 
   const filteredRows = table.getFilteredRowModel().rows.map((r) => r.original);
-  const activeFilters = filters.filter((f) => f.value !== "__all").length + (query ? 1 : 0);
+  // Dòng cho khối tổng hợp: như bảng nhưng chưa áp bộ lọc nhanh (để các ô số vẫn đếm đúng)
+  const baseRows = !summary
+    ? []
+    : !quickDef
+      ? filteredRows
+      : table.getCoreRowModel().rows
+          .filter((r) => matchQuery(r.original) && filters.every((f) => {
+            if (f.value === undefined || f.value === "__all") return true;
+            const fn = table.getColumn(f.id)?.getFilterFn();
+            return !fn || fn(r, f.id, f.value, () => undefined);
+          }))
+          .map((r) => r.original);
+  const activeFilters = filters.filter((f) => f.value !== "__all").length + (query ? 1 : 0) + (range ? 1 : 0) + (quickDef ? 1 : 0);
+  const ctl: SummaryCtl = {
+    quick,
+    toggleQuick: (k) => setQuick((q) => (q === k ? undefined : k)),
+    period: per.key,
+    setPeriod: (key, field) => setPer((p) => ({ field: field ?? p.field, key })),
+  };
+  const custom = per.key?.startsWith("custom:") ? per.key.split(":") : undefined;
 
   return (
     <div className="space-y-3">
@@ -204,6 +273,41 @@ export function DataTable<T>({
             </SelectContent>
           </Select>
         ))}
+        {period && perField && (
+          <>
+            {period.fields.length > 1 && (
+              <Select value={perField.key} onValueChange={(v) => setPer((p) => ({ ...p, field: v }))}>
+                <SelectTrigger size="sm" aria-label="Lọc thời gian theo"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {period.fields.map((f) => <SelectItem key={f.key} value={f.key}>{f.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
+            <Select
+              value={custom ? "custom" : (per.key ?? "__all")}
+              onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
+            >
+              <SelectTrigger size="sm" className="min-w-36" aria-label="Thời gian"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
+                {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
+                <SelectItem value="custom">Tuỳ chọn…</SelectItem>
+              </SelectContent>
+            </Select>
+            {custom && (
+              <span className="flex items-center gap-1">
+                <Input type="date" aria-label="Từ ngày" value={custom[1]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${e.target.value}:${custom[2]}` }))} className="h-8 w-36" />
+                <span className="text-muted-foreground">–</span>
+                <Input type="date" aria-label="Đến ngày" value={custom[2]} onChange={(e) => setPer((p) => ({ ...p, key: `custom:${custom[1]}:${e.target.value}` }))} className="h-8 w-36" />
+              </span>
+            )}
+          </>
+        )}
+        {quickDef && (
+          <Button variant="secondary" size="sm" onClick={() => setQuick(undefined)} aria-label={`Bỏ lọc ${quickDef.label}`}>
+            {quickDef.label} <X />
+          </Button>
+        )}
         {activeFilters > 0 && (
           <Button
             variant="ghost"
@@ -211,6 +315,8 @@ export function DataTable<T>({
             onClick={() => {
               setFilters([]);
               setQuery("");
+              setPer((p) => ({ field: p.field }));
+              setQuick(undefined);
             }}
           >
             Xoá lọc <X />
@@ -249,7 +355,7 @@ export function DataTable<T>({
                   onSelect={() => {
                     const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
                     if (!name) return;
-                    saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query } }].slice(-10));
+                    saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
                   }}
                 >
                   <BookmarkPlus /> Lưu bộ lọc hiện tại…
@@ -285,7 +391,7 @@ export function DataTable<T>({
         </div>
       </div>
 
-      {summary?.(filteredRows)}
+      {summary?.(baseRows, ctl)}
 
       <div className="overflow-hidden rounded-lg border">
         <Table>
