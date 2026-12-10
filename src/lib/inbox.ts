@@ -1,4 +1,4 @@
-/** Hàm thuần cho hộp thư Lead từ Pancake (có test: tests/inbox.test.ts) */
+/** Hàm thuần cho hộp thư Pancake chat (có test: tests/inbox.test.ts) */
 
 const VN = "Asia/Ho_Chi_Minh";
 const dayKey = (t: number) => new Intl.DateTimeFormat("en-CA", { timeZone: VN }).format(new Date(t));
