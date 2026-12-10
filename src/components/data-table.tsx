@@ -89,6 +89,30 @@ function writeLS(key: string, value: unknown) {
   }
 }
 
+/** Bộ lọc truyền qua URL; xoá khỏi thanh địa chỉ sau khi đọc để tải lại không áp lần nữa */
+function readUrlFilters(): ViewState | null {
+  const sp = new URLSearchParams(window.location.search);
+  const filters: ColumnFiltersState = [];
+  let hit = false;
+  for (const [k, v] of [...sp.entries()]) {
+    if (k.startsWith("f.")) filters.push({ id: k.slice(2), value: v });
+    if (k.startsWith("f.") || k === "quick" || k === "per" || k === "pf") {
+      sp.delete(k);
+      hit = true;
+    }
+  }
+  if (!hit) return null;
+  const cur = new URLSearchParams(window.location.search);
+  const state: ViewState = {
+    filters,
+    quick: cur.get("quick") ?? undefined,
+    period: cur.get("per") ? { key: cur.get("per") as PeriodKey, field: cur.get("pf") ?? undefined } : {},
+  };
+  const qs = sp.toString();
+  window.history.replaceState(window.history.state, "", window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash);
+  return state;
+}
+
 /** Cột đầu (code / tên) đứng yên khi cuộn ngang bảng */
 const STICKY_HEAD = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
 const STICKY_CELL = "sticky left-0 z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
@@ -150,17 +174,26 @@ export function DataTable<T>({
 
   // Khôi phục trạng thái lần trước (sau khi mount để không lệch hydrate)
   useEffect(() => {
-    if (!storageKey) return;
-    const last = readLS<ViewState>(`dt:${storageKey}:last`);
-    if (last) {
-      setSorting(last.sorting ?? initialSorting);
-      setFilters(last.filters ?? []);
-      setVisibility(last.visibility ?? initialHidden);
-      setQuery(last.query ?? "");
-      setPer(last.period ?? {});
-      setQuick(last.quick);
+    const fromUrl = readUrlFilters();
+    if (storageKey) {
+      const last = readLS<ViewState>(`dt:${storageKey}:last`);
+      if (last) {
+        setSorting(last.sorting ?? initialSorting);
+        setFilters(last.filters ?? []);
+        setVisibility(last.visibility ?? initialHidden);
+        setQuery(last.query ?? "");
+        setPer(last.period ?? {});
+        setQuick(last.quick);
+      }
+      setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
     }
-    setViews(readLS<SavedView[]>(`dt:${storageKey}:views`) ?? []);
+    // Link từ trang khác (vd. Tổng quan): ?quick=…&per=…&pf=…&f.<cột>=… — thay bộ lọc đang nhớ
+    if (fromUrl) {
+      setFilters(fromUrl.filters ?? []);
+      setQuery("");
+      setPer(fromUrl.period ?? {});
+      setQuick(fromUrl.quick);
+    }
     loaded.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
