@@ -153,7 +153,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
   return true;
 }
 
-/** Trang Pancake mẫu + vài hội thoại để thử "Lead từ Pancake" (chỉ xoá / tạo lại trang mẫu, không đụng trang thật) */
+/** Trang Pancake mẫu + vài hội thoại để thử "Pancake chat" (chỉ xoá / tạo lại trang mẫu, không đụng trang thật) */
 async function seedChatDemo(q: Query, knownPhone?: string, emmaRequestId?: string) {
   await q("DELETE FROM app.integration_channel WHERE page_id = 'demo-fanpage'");
   const [ch] = await q<{ id: string }>(

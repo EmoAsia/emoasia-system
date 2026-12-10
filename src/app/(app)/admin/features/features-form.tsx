@@ -33,7 +33,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: sales / quản lý trả lời khách ngay trong app (Lead từ Pancake, mục Chat của chuyến đi). Tắt: nút gửi bị khoá — trả lời trên Pancake; xem chat, tạo request, gắn, bỏ qua vẫn dùng được.
+                Bật: sales / quản lý trả lời khách ngay trong app (Pancake chat, mục Chat của chuyến đi). Tắt: nút gửi bị khoá — trả lời trên Pancake; xem chat, tạo request, gắn, bỏ qua vẫn dùng được.
               </span>
             </span>
           </label>

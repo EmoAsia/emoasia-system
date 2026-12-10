@@ -125,7 +125,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             {!kind && newChatLeads > 0 && (
               <Link href="/leads" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-blue-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
                 <MessagesSquare className="size-5 shrink-0 text-blue-600" />
-                <span className="flex-1"><b>{newChatLeads} lead mới từ Pancake</b>{leadScope === "MINE" ? " đang gán cho bạn — tạo request hoặc bỏ qua tin rác" : " — tạo request và giao sales, hoặc bỏ qua tin rác"}</span>
+                <span className="flex-1"><b>{newChatLeads} tin mới ở Pancake chat</b>{leadScope === "MINE" ? " đang gán cho bạn — tạo request hoặc bỏ qua tin rác" : " — tạo request và giao sales, hoặc bỏ qua tin rác"}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}

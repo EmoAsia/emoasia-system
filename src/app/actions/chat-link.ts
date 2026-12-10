@@ -141,7 +141,7 @@ export async function moveChat(conversationId: string, requestRef: string): Prom
   return linkChat(conversationId, r.id);
 }
 
-/** Gỡ hội thoại khỏi chuyến đi → quay về "Mới" ở Lead từ Pancake */
+/** Gỡ hội thoại khỏi chuyến đi → quay về "Mới" ở Pancake chat */
 export async function unlinkChat(conversationId: string): Promise<Result> {
   const user = await requireUser();
   const c = await loadConv(conversationId);

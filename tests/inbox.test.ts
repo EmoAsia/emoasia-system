@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
 
-describe("hộp thư Lead từ Pancake", () => {
+describe("hộp thư Pancake chat", () => {
   const now = Date.parse("2026-12-03T10:00:00Z"); // 17:00 giờ VN
   it("thời gian ngắn", () => {
     expect(relTime("2026-12-03T09:59:40Z", now)).toBe("vừa xong");
