@@ -4,7 +4,9 @@ import { nationalityOptions } from "@/lib/domain/countries";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
-import { DataTable } from "@/components/data-table";
+import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
+import { PeriodCountsBar, SumCard, SumGrid } from "@/components/summary-cards";
+import { periodCounts } from "@/lib/domain/period";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -101,18 +103,18 @@ export function CutOff({ date, done, today }: { date: string; done: boolean; tod
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "amber" | "rose" | "green" }) {
-  return (
-    <div className="min-w-0 rounded-lg border bg-card px-3 py-2">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={cn("truncate text-lg font-semibold tabular-nums", tone === "amber" && "text-amber-700", tone === "rose" && "text-rose-600", tone === "green" && "text-emerald-700")}>{value}</div>
-      {sub && <div className="truncate text-[11px] text-muted-foreground tabular-nums">{sub}</div>}
-    </div>
-  );
+const live = (r: BookingRow) => r.status !== "CANCELLED";
+function quickFilters(today: string): QuickFilter<BookingRow>[] {
+  return [
+    { key: "deposit", label: "Chưa cọc", test: (r) => r.status === "PENDING" },
+    { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
+    { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsOwnerId === "none" && r.endDate >= today },
+    { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
+  ];
 }
 
-/** Dòng tổng theo bộ lọc hiện tại (giống dòng 1 file Manage Bookings) */
-function Summary({ rows, showFinance }: { rows: BookingRow[]; showFinance: boolean }) {
+/** Dòng tổng theo bộ lọc hiện tại (giống dòng 1 file Manage Bookings) + ô việc cần xử lý (bấm để lọc) */
+function Summary({ rows, all, today, ctl, showFinance }: { rows: BookingRow[]; all: BookingRow[]; today: string; ctl: SummaryCtl; showFinance: boolean }) {
   const price = total(rows, "price");
   const withProfit = rows.filter((r) => r.profit !== null);
   const profit = total(withProfit, "profit");
@@ -120,23 +122,34 @@ function Summary({ rows, showFinance }: { rows: BookingRow[]; showFinance: boole
   const margin = profitBase ? (profit / profitBase) * 100 : null;
   const paid = total(rows, "paid");
   const receivable = total(rows, "receivable");
+  const q = Object.fromEntries(quickFilters(today).map((f) => [f.key, rows.filter(f.test)]));
   return (
-    <div className={cn("grid grid-cols-2 gap-2 sm:grid-cols-3", showFinance ? "lg:grid-cols-4 2xl:grid-cols-7" : "lg:grid-cols-2 lg:max-w-md")}>
-      <Stat label="Booking" value={rows.length.toLocaleString("vi-VN")} />
-      <Stat label="Số khách" value={total(rows, "pax").toLocaleString("vi-VN")} />
-      {showFinance && (
-        <>
-          <Stat
-            label="Tổng giá bán"
-            value={money(price)}
-            sub={`VN ${moneyShort(total(rows, "landTourVN"))} · NN ${moneyShort(total(rows, "landTourIntl"))} · Vé ${moneyShort(total(rows, "airfare"))}`}
-          />
-          <Stat label="Chi phí" value={money(total(rows, "cost"))} />
-          <Stat label="Lợi nhuận" value={money(profit)} sub={`Tỷ suất ${pct(margin)}`} tone={profit < 0 ? "rose" : undefined} />
-          <Stat label="Đã thu" value={money(paid)} sub={price ? `${pct((paid / price) * 100)} giá bán` : undefined} tone="green" />
-          <Stat label="Còn phải thu" value={money(receivable)} tone={receivable > 0 ? "amber" : undefined} />
-        </>
-      )}
+    <div className="space-y-2">
+      <PeriodCountsBar label="Booking chốt" counts={periodCounts(all.filter(live), (r) => r.closedAt, today)} ctl={ctl} field="closedAt" />
+      <SumGrid className="lg:grid-cols-4">
+        <SumCard label="Chưa cọc" value={q.deposit.length} tone={q.deposit.length ? "warn" : undefined} quick="deposit" ctl={ctl} />
+        <SumCard label="Quá cut-off" value={q.cutoff.length} info="Đã qua hạn chốt dịch vụ mà điều hành chưa chốt xong" tone={q.cutoff.length ? "bad" : undefined} quick="cutoff" ctl={ctl} />
+        <SumCard label="Chưa giao điều hành" value={q.noops.length} tone={q.noops.length ? "warn" : undefined} quick="noops" ctl={ctl} />
+        {showFinance ? (
+          <SumCard label="Còn phải thu" value={money(receivable)} hint={`${q.receivable.length} booking · đã thu ${money(paid)}${price ? ` (${pct((paid / price) * 100)})` : ""}`} tone={receivable > 0 ? "warn" : undefined} quick="receivable" ctl={ctl} />
+        ) : (
+          <SumCard label="Còn phải thu" value={q.receivable.length} hint="booking" quick="receivable" ctl={ctl} />
+        )}
+      </SumGrid>
+      <SumGrid className={showFinance ? "lg:grid-cols-4" : "lg:max-w-md lg:grid-cols-2"}>
+        <SumCard label="Booking" value={rows.length.toLocaleString("vi-VN")} />
+        <SumCard label="Số khách" value={total(rows, "pax").toLocaleString("vi-VN")} />
+        {showFinance && (
+          <>
+            <SumCard
+              label="Tổng giá bán"
+              value={money(price)}
+              hint={`VN ${moneyShort(total(rows, "landTourVN"))} · NN ${moneyShort(total(rows, "landTourIntl"))} · Vé ${moneyShort(total(rows, "airfare"))}`}
+            />
+            <SumCard label="Lợi nhuận" value={money(profit)} hint={`Tỷ suất ${pct(margin)} · chi phí ${moneyShort(total(rows, "cost"))}`} tone={profit < 0 ? "bad" : undefined} />
+          </>
+        )}
+      </SumGrid>
     </div>
   );
 }
@@ -378,7 +391,15 @@ export function BookingsTable({
         storageKey="bookings"
         columns={columns}
         data={data}
-        summary={(r) => <Summary rows={r} showFinance={showFinance} />}
+        summary={(r, ctl) => <Summary rows={r} all={rows} today={today} ctl={ctl} showFinance={showFinance} />}
+        period={{
+          today,
+          fields: [
+            { key: "startDate", label: "Ngày đến", date: (r) => r.startDate, dir: "future" },
+            { key: "closedAt", label: "Ngày chốt", date: (r) => r.closedAt },
+          ],
+        }}
+        quickFilters={quickFilters(today)}
         showTotals
         rowHref={(r) => r.href}
         searchText={(r) => `${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}

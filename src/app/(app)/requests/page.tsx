@@ -72,7 +72,6 @@ export default async function RequestsPage() {
     });
 
   const salesOptions = d.users.filter(isSalesTeam).map((u) => ({ value: u.id, label: u.name }));
-  const todayCount = rows.filter((r) => r.receivedAt === today).length;
 
   return (
     <>
@@ -98,9 +97,6 @@ export default async function RequestsPage() {
         }
       />
       <PageBody>
-        <p className="text-sm text-muted-foreground">
-          Hôm nay có <b className="text-foreground">{todayCount}</b> request mới.
-        </p>
         <RequestsTable rows={rows} today={today} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
       </PageBody>
     </>
