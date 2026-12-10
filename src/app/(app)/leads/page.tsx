@@ -19,7 +19,7 @@ import { requireUser } from "@/lib/session";
 import { requestUrl } from "@/lib/trip-nav";
 import { LeadsInbox, type InboxItem, type LeadDetail } from "./leads-inbox";
 
-export const metadata = { title: "Lead từ Pancake" };
+export const metadata = { title: "Pancake chat" };
 export const dynamic = "force-dynamic";
 
 type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
@@ -28,7 +28,7 @@ const TYPE_FILTERS = ["ALL", "INBOX", "COMMENT"];
 
 
 /**
- * Hộp thư Lead từ Pancake — 3 cột: danh sách hội thoại · chat · xử lý (tạo request / gắn / bỏ qua).
+ * Hộp thư Pancake chat — 3 cột: danh sách hội thoại · chat · xử lý (tạo request / gắn / bỏ qua).
  * Hội thoại đang mở nằm trên địa chỉ (?c=) để back / chia sẻ link được.
  */
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ status?: string; type?: string; c?: string }> }) {
@@ -171,7 +171,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Lead từ Pancake" />
+      <PageHeader title="Pancake chat" />
       <NotesAutoRefresh intervalMs={20_000} />
       <LeadsInbox
         items={items}

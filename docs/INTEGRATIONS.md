@@ -30,7 +30,7 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - `app.integration_channel`: trang, `token_enc` (mã hoá), `token_hint`, `webhook_secret_hash`, trạng thái kiểm tra, lần cuối nhận sự kiện.
 - `app.chat_event`: sự kiện webhook thô (`payload` jsonb), `processed_at` cho bước xử lý sau.
 
-## GĐ1 — Lead từ Pancake (`/leads`)
+## GĐ1 — Pancake chat (`/leads`)
 
 **Giao diện hộp thư 3 cột** (`src/app/(app)/leads/leads-inbox.tsx`):
 
@@ -43,7 +43,7 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 
 - **Xử lý sự kiện** (`src/lib/integrations/process.ts`): webhook lưu `chat_event` rồi xử lý ngay; trang `/leads` xử lý nốt sự kiện còn tồn. Mỗi sự kiện → upsert `chat_conversation` (theo kênh + id hội thoại Pancake) và `chat_message` (theo id tin, không trùng). Tin của trang / nhân viên (`from.id` = page_id hoặc có `admin_id`) không tính là tin của khách.
 - **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones`, `findEmails` — bỏ qua chuỗi giống ngày tháng). Chỉ là gợi ý, người tạo request kiểm tra lại.
-- **Ai dùng**: Sales Manager / Quản lý / Quản trị (`canManageChatLeads`). Menu "Lead từ Pancake" (badge số mới) chỉ hiện khi đã nối ít nhất 1 trang; trang Hôm nay hiện "N lead mới từ Pancake".
+- **Ai dùng**: Sales Manager / Quản lý / Quản trị (`canManageChatLeads`). Menu "Pancake chat" (đầu nhóm Bán hàng, badge số mới) chỉ hiện khi đã nối ít nhất 1 trang; trang Hôm nay hiện "N tin mới ở Pancake chat".
 - **Chỉ hiện hội thoại có tin của khách.** Lọc trạng thái Mới / Đã tạo request / Đã gắn request / Đã bỏ qua / Tất cả, và loại Inbox / Comment.
 - **Tạo request** (trước gọi là "Tạo lead" — chính là tạo request `NEW`): form điền sẵn tên, SĐT, email, nguồn (theo nền tảng, từ danh sách nguồn ở Thông số kinh doanh), ngày nhận = tin đầu của khách, notes = tin của khách. **Bắt buộc chọn sales**; sales được gán nhận thông báo `LEAD_ASSIGNED`. Tạo khách (hoặc dùng khách cũ trùng SĐT / email) + request `NEW` như form Request mới. Khoá hàng hội thoại để 2 người không tạo trùng.
 - **Chống trùng**: nếu SĐT / email trùng người có sẵn → ghi rõ là **lead** hay **khách hàng** (đã đặt N chuyến), gợi ý các request của người đó, nút **Gắn vào request** (chọn gợi ý hoặc nhập code / dán link request) → trạng thái `LINKED`.

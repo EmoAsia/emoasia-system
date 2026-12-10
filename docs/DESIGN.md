@@ -590,4 +590,4 @@ Cần trước giai đoạn 7 (không chặn MVP):
 
 - **Lead**: người chỉ có request, chưa chốt booking nào (kể cả request đã đóng hoặc booking đã huỷ).
 - **Khách hàng**: có ít nhất 1 booking không huỷ.
-- Tính bằng `customerKind` / `customerKindOf` (`src/lib/domain/customer.ts`, có test), hiện bằng `CustomerKindBadge`: trang Khách hàng (cột + bộ lọc "Loại"), hồ sơ khách, thẻ "Thông tin khách" của request / booking, gợi ý trùng ở trang Lead từ Pancake.
+- Tính bằng `customerKind` / `customerKindOf` (`src/lib/domain/customer.ts`, có test), hiện bằng `CustomerKindBadge`: trang Khách hàng (cột + bộ lọc "Loại"), hồ sơ khách, thẻ "Thông tin khách" của request / booking, gợi ý trùng ở trang Pancake chat.
