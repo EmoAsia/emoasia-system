@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { InfoTip } from "@/components/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -7,7 +9,8 @@ import type { Booking, Traveller } from "@/lib/domain/types";
 import { DeleteFlightButton, FlightDialog } from "./travellers-client";
 
 /** Bảng chuyến bay của đoàn (tab Danh sách khách + phiếu điều tour) — cảnh báo lệch lịch tour, chỉ cảnh báo */
-export function FlightsCard({ b, flights, travellers, edit }: { b: Pick<Booking, "id" | "startDate" | "endDate">; flights: Flight[]; travellers: Traveller[]; edit: boolean }) {
+/** `manageHref`: chỉ xem ở đây, sửa ở trang khác (phiếu điều tour → tab Khách & phòng) */
+export function FlightsCard({ b, flights, travellers, edit, manageHref }: { b: Pick<Booking, "id" | "startDate" | "endDate">; flights: Flight[]; travellers: Traveller[]; edit: boolean; manageHref?: string }) {
   const warnings = flightWarnings(flights, b, travellers);
   const list = sortFlights(flights);
   return (
@@ -15,6 +18,7 @@ export function FlightsCard({ b, flights, travellers, edit }: { b: Pick<Booking,
       <CardHeader>
         <CardTitle>Chuyến bay ({flights.length})<InfoTip>Giờ địa phương tại từng sân bay, đúng như trên vé — điều hành dùng để sắp đón tiễn, đặt vé nội địa.</InfoTip></CardTitle>
         {edit && <CardAction><FlightDialog bookingId={b.id} travellers={travellers} /></CardAction>}
+        {!edit && manageHref && <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={manageHref}>Sửa</Link></Button></CardAction>}
       </CardHeader>
       <CardContent className="space-y-3 px-0">
         {warnings.length > 0 && (

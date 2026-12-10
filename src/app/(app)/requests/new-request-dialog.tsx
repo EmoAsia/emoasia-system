@@ -167,6 +167,12 @@ export function NewRequestDialog({
               ))}
             </NativeSelect>
           </Field>
+          {/* Ads ID: chỉ hỏi khi nguồn là quảng cáo; gắn chat Pancake thì tự lấy quảng cáo của hội thoại */}
+          {/ads/i.test(source) && (
+            <Field label="Ads ID" htmlFor="adId" error={e.adId} info="ID quảng cáo Facebook khách bấm để nhắn — để trống nếu gắn chat Pancake (tự lấy)">
+              <Input id="adId" name="adId" className="font-mono" inputMode="numeric" />
+            </Field>
+          )}
           <Field label="Phone / WhatsApp" htmlFor="phone">
             <Input id="phone" name="phone" value={phone} onChange={(ev) => setPhone(ev.target.value)} onBlur={check} />
           </Field>

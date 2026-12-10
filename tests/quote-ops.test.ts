@@ -26,6 +26,13 @@ describe("báo giá → booking", () => {
     expect(s[0]).toMatchObject({ category: "HOTEL", date: "2027-03-12", checkOut: "2027-03-13", supplierName: "Du thuyền Ngọc Trai", supplierId: "s1", unitPrice: 3_900_000, quantity: 2, status: "PENDING", quoteLineId: "a" });
     expect(s[1]).toMatchObject({ category: "OTHER", date: "2027-03-10", quantity: 4, quoteLineId: "b" });
   });
+  it("ô Vùng lấy theo điểm đến của ngày trong báo giá", () => {
+    const s = opsServicesFromQuote(
+      [L({ id: "a", dayNo: 2, unitCost: 100 }), L({ id: "b", dayNo: 5, unitCost: 100 }), L({ id: "c", dayNo: null, unitCost: 100 })],
+      "2027-03-10", new Map(), new Map(), undefined, new Map([[2, "Hội An"]]),
+    );
+    expect(s.map((x) => x.region)).toEqual(["Hội An", undefined, undefined]);
+  });
   it("GĐ2: dịch vụ chung → NCC ưu tiên + giá NCC (USD đổi VND); NCC chưa có giá → giữ giá báo", () => {
     const products = new Map<string, Product>([["x", { id: "x", category: "TRANSPORT", name: "Xe sân bay", unit: "VEHICLE_TRIP", active: true }]]);
     const suppliers = new Map<string, Supplier>([

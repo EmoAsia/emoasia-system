@@ -16,6 +16,8 @@ export interface SupplierOption {
   types: SupplierType[];
   city?: string;
   status: SupplierStatus;
+  /** Người liên hệ · SĐT — tự điền ô Liên hệ ở phiếu điều tour */
+  contact?: string;
 }
 
 /** Sự kiện để chỗ khác trong form (vd chọn từ danh mục) đặt NCC cho ô chọn */

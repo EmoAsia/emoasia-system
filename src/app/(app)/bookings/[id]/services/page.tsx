@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { citiesData } from "@/lib/data/cities";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
 import { TripBar } from "@/components/trip-bar";
@@ -20,7 +21,6 @@ import { DeleteServiceRequestButton, ServiceRequestDialog } from "./services-cli
 
 export const dynamic = "force-dynamic";
 
-const REGIONS = ["Hà Nội", "Sapa", "Hạ Long", "Ninh Bình", "Hà Giang", "Đà Nẵng", "Hội An", "Huế", "HCM", "Mekong", "Phú Quốc"];
 
 /**
  * Yêu cầu dịch vụ (thay phần dưới Booking Form trên sheet): sales ghi cần đặt gì — khách sạn + hạng phòng, xe / tour riêng,
@@ -39,7 +39,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
   const owner = b.opsOwnerId ? users.get(b.opsOwnerId)?.name : undefined;
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
-  const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: REGIONS, pax: b.adults + b.children };
+  const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: (await citiesData()).filter((c) => c.active).map((c) => c.nameVi), pax: b.adults + b.children };
 
   return (
     <>

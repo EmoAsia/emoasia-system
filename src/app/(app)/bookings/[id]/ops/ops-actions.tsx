@@ -1,5 +1,8 @@
 "use client";
 
+import { RegionSelect } from "@/components/region-select";
+import { MethodSelect } from "@/components/method-select";
+import { MoneyInput } from "@/components/money-input";
 import {
   PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, defaultSupplierFor, priceFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type SupplierProduct,
 } from "@/lib/domain/catalog";
@@ -23,7 +26,7 @@ import { SERVICE_STATUSES, VAT_OPTIONS, type Booking, type OpsService, type Serv
 
 const DATE_LABEL: Partial<Record<ServiceCategory, [string, string]>> = { HOTEL: ["Check-in", "Check-out"] };
 const DETAIL_LABEL: Partial<Record<ServiceCategory, string>> = {
-  HOTEL: "SL + hạng phòng",
+  HOTEL: "Hạng phòng / loại giường",
   TRANSPORT: "Loại xe",
   GUIDE: "Số ngày / lưu đêm",
   FLIGHT: "Chặng / giờ bay",
@@ -65,11 +68,10 @@ export function ServiceDialog({
             <Input id="description" name="description" defaultValue={s?.description} placeholder={category === "HOTEL" ? "Babylon Grand" : "Đón bay + city tour 1/2 ngày"} />
           </Field>
           <Field label="Nhà cung cấp" htmlFor="supplierName" error={e.supplierName}>
-            <SupplierPicker options={catalog?.suppliers ?? []} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={catalog?.canCreateSupplier} error={e.supplierName} onPick={catalog ? (sid, f) => applySupplierPrice(catalog, sid, f) : undefined} />
+            <SupplierPicker options={catalog?.suppliers ?? []} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={catalog?.canCreateSupplier} error={e.supplierName} onPick={catalog ? (sid, f) => { fillContact(catalog, sid, f); applySupplierPrice(catalog, sid, f); } : undefined} />
           </Field>
           <Field label="Vùng" htmlFor="region">
-            <Input id="region" name="region" list="regions" defaultValue={s?.region} />
-            <datalist id="regions">{regions.map((r) => <option key={r} value={r} />)}</datalist>
+            <RegionSelect regions={regions} defaultValue={s?.region} />
           </Field>
           <Field label={d1} htmlFor="date"><Input id="date" name="date" type="date" defaultValue={s?.date} /></Field>
           {d2 ? (
@@ -94,8 +96,8 @@ export function ServiceDialog({
             <Input id="contactInfo" name="contactInfo" defaultValue={s?.contactInfo} />
           </Field>
           <div className="grid grid-cols-2 gap-4">
-            <Field label={category === "FLIGHT" ? "Giá vốn / khách" : "Đơn giá"} htmlFor="unitPrice" error={e.unitPrice}><Input id="unitPrice" name="unitPrice" inputMode="numeric" defaultValue={s?.unitPrice ?? 0} /></Field>
-            <Field label={category === "HOTEL" ? "Số phòng × đêm" : "Số lượng"} htmlFor="quantity" error={e.quantity}><Input id="quantity" name="quantity" inputMode="decimal" defaultValue={s?.quantity ?? 1} /></Field>
+            <Field label={category === "FLIGHT" ? "Giá vốn / khách" : "Đơn giá"} htmlFor="unitPrice" error={e.unitPrice}><MoneyInput id="unitPrice" name="unitPrice" defaultValue={s?.unitPrice ?? 0} /></Field>
+            <Field label={category === "HOTEL" ? "Phòng × đêm" : "Số lượng"} htmlFor="quantity" error={e.quantity} info={category === "HOTEL" ? "Số phòng nhân số đêm — vd 2 phòng × 4 đêm = 8" : undefined}><Input id="quantity" name="quantity" inputMode="decimal" defaultValue={s?.quantity ?? 1} /></Field>
           </div>
           <Field label="NCC giữ chỗ đến" htmlFor="holdUntil" hint="Khi tình trạng là “NCC giữ chỗ”"><Input id="holdUntil" name="holdUntil" type="date" defaultValue={s?.holdUntil} /></Field>
           <Field label="Hạn cọc / thanh toán NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
@@ -130,7 +132,7 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
   );
 }
 
-export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[] }) {
+export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[] }) {
   return (
     <ActionDialog
       trigger={<Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
@@ -141,9 +143,9 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnveri
       {(e) => (
         <>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
-          <Field label="Số tiền" htmlFor="amount" error={e.amount}><Input id="amount" name="amount" inputMode="numeric" defaultValue={due > 0 ? due : ""} /></Field>
+          <Field label="Số tiền" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" defaultValue={due > 0 ? due : ""} /></Field>
           <FundSelect funds={funds} label="Trả từ quỹ" />
-          <Field label="Phương thức" htmlFor="method"><Input id="method" name="method" placeholder="Chuyển khoản cty / tiền mặt…" /></Field>
+          <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
           <Field label="Thông tin chuyển khoản" htmlFor="note"><Input id="note" name="note" /></Field>
           {bankUnverified && <UnverifiedBankConfirm name="confirmUnverified" />}
         </>
@@ -152,12 +154,31 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnveri
   );
 }
 
-export function OpsInfoDialog({ b }: { b: Booking }) {
+/** Trạng thái BKK: chọn trong các giá trị đã dùng (từ sheet / booking khác); "Khác…" để gõ giá trị mới */
+function BkkStatusField({ value, options }: { value?: string; options: string[] }) {
+  const list = [...new Set([...(value ? [value] : []), ...options])];
+  const [custom, setCustom] = useState(false);
+  return (
+    <Field label="Trạng thái BKK" htmlFor="bkkStatus">
+      {custom ? (
+        <Input id="bkkStatus" name="bkkStatus" autoFocus />
+      ) : (
+        <NativeSelect id="bkkStatus" name="bkkStatus" defaultValue={value ?? ""} onChange={(e) => e.target.value === "__custom" && setCustom(true)}>
+          <option value="">—</option>
+          {list.map((o) => <option key={o} value={o}>{o}</option>)}
+          <option value="__custom">Khác…</option>
+        </NativeSelect>
+      )}
+    </Field>
+  );
+}
+
+export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: string[] }) {
   return (
     <ActionDialog trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>} title="Thông tin điều hành" info="Chuyến bay / visa / ăn uống sửa ở tab Danh sách khách" action={updateOpsInfo.bind(null, b.id)} className="sm:max-w-2xl" formClassName="sm:grid-cols-2">
       {() => (
         <>
-          <Field label="Trạng thái BKK" htmlFor="bkkStatus"><Input id="bkkStatus" name="bkkStatus" defaultValue={b.bkkStatus} placeholder="Booked" /></Field>
+          <BkkStatusField value={b.bkkStatus} options={bkkOptions} />
           <Field label="Cut-off date" htmlFor="cutOffDate"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
           <Field label="VAT" htmlFor="vatNote"><Textarea id="vatNote" name="vatNote" rows={2} defaultValue={b.vatNote} /></Field>
         </>
@@ -167,17 +188,20 @@ export function OpsInfoDialog({ b }: { b: Booking }) {
 }
 
 /** Chốt tour (Kế toán / Ops Manager / Quản lý). `warn`: nhãn còn vướng — chỉ nhắc, không chặn */
-export function CompleteOpsButton({ bookingId, blocker, warn, size = "sm" }: { bookingId: string; blocker?: string; warn?: string; size?: "sm" | "xs" | "default" }) {
+/** `ended` = tour đã kết thúc → nút chính; chưa kết thúc → nút phụ, hỏi lại trước khi chốt */
+export function CompleteOpsButton({ bookingId, blocker, warn, ended = true, size = "sm" }: { bookingId: string; blocker?: string; warn?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
   const [pending, start] = useTransition();
   return (
     <Button
       size={size === "xs" ? "sm" : size}
+      variant={ended ? "default" : "outline"}
       className={size === "xs" ? "h-7 px-2 text-xs" : undefined}
       disabled={pending}
       title={blocker}
       onClick={() => {
         if (blocker) return toast.error(blocker);
-        if (!confirm(warn ? `Còn: ${warn}. Vẫn chốt tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.` : "Chốt tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.")) return;
+        const head = ended ? "" : "Tour chưa kết thúc. ";
+        if (!confirm(`${head}${warn ? `Còn: ${warn}. Vẫn chốt tour?` : "Chốt tour?"} Giá bán + chi phí sẽ khoá, hoa hồng chốt.`)) return;
         start(async () => {
           const r = await completeOps(bookingId);
           if (r.error) toast.error(r.error);
@@ -259,6 +283,13 @@ const priceHint = (price: ProductPrice, supplierName: string | undefined, date: 
     price.currency === "USD" ? `${price.cost} USD ≈ ${priceVnd(price, usdRate).toLocaleString("vi-VN")}đ` : `${price.cost.toLocaleString("vi-VN")}đ`
   }/${UNIT_LABEL[p.unit]}`;
 
+/** Chọn NCC → ô Liên hệ trống thì điền người liên hệ · SĐT của NCC */
+function fillContact(catalog: CatalogOptions, supplierId: string, f: HTMLFormElement | null) {
+  const i = f?.elements.namedItem("contactInfo") as HTMLInputElement | null;
+  const c = catalog.suppliers.find((x) => x.id === supplierId)?.contact;
+  if (i && c && !i.value.trim()) i.value = c;
+}
+
 /** Đổi NCC khi đã chọn dịch vụ danh mục → lấy giá của NCC đó (nếu có) */
 function applySupplierPrice(catalog: CatalogOptions, supplierId: string, f: HTMLFormElement | null) {
   if (!f) return;
@@ -310,7 +341,10 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
           }
           set("description", p.name);
           if (p.vehicle && !el("detail")?.value.trim()) set("detail", p.vehicle);
-          if (sup) pickSupplierIn(f, sup);
+          if (sup) {
+            pickSupplierIn(f, sup);
+            fillContact(catalog, sup.id, f);
+          }
           if (price) set("unitPrice", String(priceVnd(price, catalog.usdRate)));
           // Số lượng: chỉ điền khi đang trống / 1 (giữ số đã tính từ yêu cầu của sales)
           if ((p.unit === "PAX" || p.unit === "TICKET") && Number(el("quantity")?.value || 0) <= 1) set("quantity", String(catalog.pax));

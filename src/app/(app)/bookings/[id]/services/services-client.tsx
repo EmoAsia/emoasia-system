@@ -1,5 +1,6 @@
 "use client";
 
+import { RegionSelect } from "@/components/region-select";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Pencil, Plus, Trash2 } from "lucide-react";
@@ -65,9 +66,8 @@ function RequestFields({ e, s, start, end, regions, pax }: { e: Record<string, s
             </NativeSelect>
           </Field>
           <Field label="Vùng" htmlFor="region">
-            <Input id="region" name="region" defaultValue={s?.region} list="regions" autoComplete="off" />
+            <RegionSelect regions={regions} defaultValue={s?.region} />
           </Field>
-          <datalist id="regions">{regions.map((r) => <option key={r} value={r} />)}</datalist>
           <Field label="Nội dung *" htmlFor="description" error={e.description} className="sm:col-span-2">
             <Input id="description" name="description" defaultValue={s?.description} placeholder={h.description} required />
           </Field>
