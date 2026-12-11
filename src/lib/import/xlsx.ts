@@ -1,9 +1,9 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import type { City } from "../domain/city";
-import { REF_LISTS, TEMPLATE_COLUMNS, TEMPLATE_TABS, type ExportCell, type RefList, type TemplateBook, type TemplateRow, type TemplateTab } from "./catalog-template";
+import { REF_LISTS, TEMPLATE_COLUMNS, TEMPLATE_TABS, type ExportCell, type RefList, type TemplateBook, type TemplateRow, type TemplateSheet, type TemplateTab } from "./catalog-template";
 
-/** Đọc / ghi file .xlsx theo mẫu danh mục (D22 GĐ3) */
+/** Đọc / ghi file .xlsx theo mẫu (danh mục — D22 GĐ3; request / booking — docs/IMPORT.md) */
 
 const MAX_ROWS = 20_000;
 
@@ -26,22 +26,33 @@ function cellText(v: ExcelJS.CellValue, dateCol: boolean): string {
   return String(v).trim();
 }
 
-/** File .xlsx → các tab của mẫu (tab khác bị bỏ qua) */
-export async function readTemplateXlsx(buf: ArrayBuffer): Promise<{ book: TemplateBook; ignored: string[] }> {
+/** Một mẫu .xlsx: tên tab + cột cố định (dùng chung cho mẫu danh mục và mẫu request / booking) */
+export interface XlsxSpec {
+  title: string;
+  /** Các dòng hướng dẫn đầu tab HUONG_DAN */
+  intro: string[];
+  tabs: readonly string[];
+  columns: Record<string, { key: string; required?: boolean; ref?: string; type?: "date" | "number"; help?: string }[]>;
+  /** Danh sách chọn ở tab _REF (khoá → giá trị) */
+  lists: [string, readonly string[]][];
+}
+
+/** File .xlsx → các tab theo mẫu (tab khác bị bỏ qua) */
+export async function readSpecXlsx(buf: ArrayBuffer, spec: Pick<XlsxSpec, "tabs" | "columns">): Promise<{ book: Record<string, TemplateSheet>; ignored: string[] }> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
-  const book: TemplateBook = {};
+  const book: Record<string, TemplateSheet> = {};
   const ignored: string[] = [];
   for (const ws of wb.worksheets) {
     const name = ws.name.trim().toUpperCase();
-    const tab = TEMPLATE_TABS.find((t) => t === name);
+    const tab = spec.tabs.find((t) => t === name);
     if (!tab) {
       if (!name.startsWith("_") && name !== "HUONG_DAN") ignored.push(ws.name);
       continue;
     }
     const headers: string[] = [];
     ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { headers[i - 1] = cellText(c.value, false).toLowerCase(); });
-    const dateCols = new Set(TEMPLATE_COLUMNS[tab].filter((c) => c.type === "date").map((c) => c.key));
+    const dateCols = new Set(spec.columns[tab].filter((c) => c.type === "date").map((c) => c.key));
     const rows: TemplateRow[] = [];
     const last = Math.min(ws.actualRowCount + 50, ws.rowCount, MAX_ROWS + 1);
     for (let r = 2; r <= last; r++) {
@@ -62,11 +73,53 @@ export async function readTemplateXlsx(buf: ArrayBuffer): Promise<{ book: Templa
   return { book, ignored };
 }
 
+/** File .xlsx → tất cả các tab dạng bảng chữ (đọc sheet cũ, không theo mẫu). Ô ngày → yyyy-mm-dd. */
+export async function readRawXlsx(buf: ArrayBuffer): Promise<{ name: string; rows: string[][] }[]> {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf);
+  return wb.worksheets.map((ws) => {
+    if (ws.actualRowCount > MAX_ROWS + 50) throw new Error(`Tab ${ws.name} quá ${MAX_ROWS} dòng`);
+    const rows: string[][] = [];
+    const cols = Math.min(ws.columnCount, 200);
+    for (let r = 1; r <= ws.rowCount && r <= MAX_ROWS + 50; r++) {
+      const row = ws.getRow(r);
+      const out: string[] = [];
+      for (let c = 1; c <= cols; c++) out.push(cellText(row.getCell(c).value, false));
+      rows.push(out);
+    }
+    while (rows.length && rows[rows.length - 1].every((c) => !c)) rows.pop();
+    return { name: ws.name, rows };
+  });
+}
+
+/** File .xlsx → các tab của mẫu danh mục */
+export async function readTemplateXlsx(buf: ArrayBuffer): Promise<{ book: TemplateBook; ignored: string[] }> {
+  return readSpecXlsx(buf, { tabs: TEMPLATE_TABS, columns: TEMPLATE_COLUMNS }) as Promise<{ book: TemplateBook; ignored: string[] }>;
+}
+
 const HEAD_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF11656D" } };
 const REQ_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B4A50" } };
 
-/** Tải mẫu (data trống) / Xuất dữ liệu (data có) — cùng một bố cục */
+/** Tải mẫu / Xuất dữ liệu danh mục — cùng một bố cục */
 export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "active">[], data?: Partial<Record<TemplateTab, Record<string, ExportCell>[]>>): Promise<Buffer> {
+  return buildSpecXlsx(
+    {
+      title: "Mẫu import Nhà cung cấp & Danh mục — EmoAsia",
+      intro: [
+        "Tên tab và tên cột cố định; dòng 1 là tiêu đề. Ngày: yyyy-mm-dd. Số: không dấu phân cách. Đúng / sai: TRUE / FALSE. Danh sách: phân cách dấu phẩy.",
+        "Thứ tự xử lý: SUPPLIERS → CONTACTS → CONTRACTS → PRODUCTS → SUPPLIER_PRODUCTS → RATES. Tab bắt đầu bằng _ và tab này bị bỏ qua khi nhập.",
+        "Sửa theo mã (code). Ô trống ở cột có trong file = xoá giá trị cũ; cột không có trong file = giữ nguyên. Tài khoản ngân hàng NCC không nằm trong file.",
+      ],
+      tabs: TEMPLATE_TABS,
+      columns: TEMPLATE_COLUMNS,
+      lists: [["city_code", cities.filter((c) => c.active).map((c) => c.code)], ...(Object.entries(REF_LISTS) as [RefList, readonly string[]][])],
+    },
+    data,
+  );
+}
+
+/** Dựng file .xlsx theo mẫu: HUONG_DAN + _REF + các tab (data trống = mẫu trống) */
+export async function buildSpecXlsx(spec: XlsxSpec, data?: Partial<Record<string, Record<string, ExportCell>[]>>): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "EmoAsia System";
   wb.created = new Date();
@@ -74,19 +127,16 @@ export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "
   // Hướng dẫn
   const guide = wb.addWorksheet("HUONG_DAN");
   guide.columns = [{ width: 22 }, { width: 22 }, { width: 12 }, { width: 80 }];
-  guide.addRow(["Mẫu import Nhà cung cấp & Danh mục — EmoAsia"]).font = { bold: true, size: 14 };
-  guide.addRow(["Tên tab và tên cột cố định; dòng 1 là tiêu đề. Ngày: yyyy-mm-dd. Số: không dấu phân cách. Đúng / sai: TRUE / FALSE. Danh sách: phân cách dấu phẩy."]);
-  guide.addRow(["Thứ tự xử lý: SUPPLIERS → CONTACTS → CONTRACTS → PRODUCTS → SUPPLIER_PRODUCTS → RATES. Tab bắt đầu bằng _ và tab này bị bỏ qua khi nhập."]);
-  guide.addRow(["Sửa theo mã (code). Ô trống ở cột có trong file = xoá giá trị cũ; cột không có trong file = giữ nguyên. Tài khoản ngân hàng NCC không nằm trong file."]);
+  guide.addRow([spec.title]).font = { bold: true, size: 14 };
+  for (const line of spec.intro) guide.addRow([line]);
   guide.addRow([]);
   guide.addRow(["Tab", "Cột", "Bắt buộc", "Ghi chú"]).font = { bold: true };
-  for (const tab of TEMPLATE_TABS) for (const c of TEMPLATE_COLUMNS[tab]) guide.addRow([tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
+  for (const tab of spec.tabs) for (const c of spec.columns[tab]) guide.addRow([tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
 
   // Danh sách chọn
   const ref = wb.addWorksheet("_REF");
-  const lists: [RefList, readonly string[]][] = [["city_code", cities.filter((c) => c.active).map((c) => c.code)], ...(Object.entries(REF_LISTS) as [RefList, readonly string[]][])];
-  const refRange = new Map<RefList, string>();
-  lists.forEach(([key, vals], i) => {
+  const refRange = new Map<string, string>();
+  spec.lists.forEach(([key, vals], i) => {
     const col = ref.getColumn(i + 1);
     col.width = 18;
     ref.getCell(1, i + 1).value = key;
@@ -96,8 +146,8 @@ export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "
     refRange.set(key, `_REF!$${letter}$2:$${letter}$${Math.max(2, vals.length + 1)}`);
   });
 
-  for (const tab of TEMPLATE_TABS) {
-    const cols = TEMPLATE_COLUMNS[tab];
+  for (const tab of spec.tabs) {
+    const cols = spec.columns[tab];
     const ws = wb.addWorksheet(tab, { views: [{ state: "frozen", ySplit: 1 }] });
     ws.columns = cols.map((c) => ({ header: c.key, key: c.key, width: Math.max(12, Math.min(40, c.key.length + 6)), style: c.type === "date" ? { numFmt: "yyyy-mm-dd" } : {} }));
     ws.getRow(1).eachCell((cell, i) => {
