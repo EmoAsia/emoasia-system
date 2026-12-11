@@ -1,4 +1,5 @@
 import { receivables } from "../domain/cashflow";
+import { findBookingByRef } from "../domain/code";
 import { addDays } from "../domain/dates";
 import { FLIGHT_DIRECTION_LABEL } from "../domain/flights";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
@@ -191,6 +192,7 @@ const bookingSummary = (c: ToolCtx, b: Booking) => {
   const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
   return {
     id: b.id,
+    bookingNo: b.bookingNo,
     code: b.code,
     customer: b.customerName,
     status: BOOKING_STATUS_LABEL[b.status],
@@ -221,7 +223,7 @@ export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
       (!a.status?.length || a.status.includes(b.status)) &&
       (!a.startFrom || b.startDate >= a.startFrom) &&
       (!a.startTo || b.startDate <= a.startTo) &&
-      matches(a.query, b.customerName, b.code, b.email, b.phone?.replace(/\D/g, ""), b.nationality),
+      matches(a.query, b.customerName, b.bookingNo, b.code, b.email, b.phone?.replace(/\D/g, ""), b.nationality),
   );
   const n = lim(a.limit);
   return { total: rows.length, shown: Math.min(n, rows.length), results: rows.slice(0, n).map((b) => bookingSummary(c, b)) };
@@ -229,7 +231,9 @@ export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
 
 export function getBooking(c: ToolCtx, key: string) {
   assertBookings(c);
-  const b = byIdOrCode(c.d.bookings, key);
+  const hit = c.d.bookings.find((x) => x.id === key.trim()) ?? findBookingByRef(c.d.bookings, key);
+  if (hit === "AMBIGUOUS") throw new ToolError(`Code "${key}" trùng nhiều booking — dùng số booking (EA26-0142) hoặc id`);
+  const b = hit;
   if (!b || !canSeeBooking(c.user, b)) throw new ToolError(`Không tìm thấy booking "${key}" (hoặc bạn không có quyền xem)`);
   const services = seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id) : [];
   const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
@@ -324,6 +328,7 @@ export function receivableList(c: ToolCtx, a: { overdueOnly?: boolean; limit?: n
     totalOverdueVnd: round(rows.reduce((t, x) => t + sum(x.overdue), 0)),
     bookingCount: rows.length,
     results: rows.slice(0, n).map(({ b, f, xs, overdue, worst }) => ({
+      bookingNo: b.bookingNo,
       code: b.code,
       customer: b.customerName,
       startDate: b.startDate,

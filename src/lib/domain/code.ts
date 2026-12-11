@@ -83,3 +83,70 @@ export const CODE_ISSUE_LABEL: Record<CodeIssue, string> = {
   DAYS_MISMATCH: "Số ngày trong code khác lịch trình",
   PAX_MISMATCH: "Số khách trong code khác số khách",
 };
+
+/**
+ * Số booking cố định: EA{YY}-{NNNN} (YY = năm khởi hành, đếm lại mỗi năm). DB cấp khi tạo (trigger `booking_no_assign`,
+ * db/0137) và không đổi; hàm dưới dùng cho dữ liệu mẫu / test và để nhận dạng số người dùng gõ.
+ */
+export const BOOKING_NO_RE = /^EA\d{2}-\d{4,}$/i;
+
+export function formatBookingNo(start: ISODate, n: number): string {
+  return `EA${start.slice(2, 4)}-${String(n).padStart(4, "0")}`;
+}
+
+/** Chuẩn hoá số người dùng gõ / dán ("ea26-142" → "EA26-0142"); không phải số booking → undefined */
+export function normalizeBookingNo(s: string): string | undefined {
+  const m = s.trim().match(/^EA(\d{2})-?(\d{1,})$/i);
+  return m ? `EA${m[1]}-${m[2].padStart(4, "0")}` : undefined;
+}
+
+/** So code tour không phân biệt hoa thường / khoảng trắng đầu cuối (giống unique index trong DB) */
+export const codeEq = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toUpperCase() === b.trim().toUpperCase();
+
+/** Tìm booking theo số booking hoặc code tour (bỏ booking huỷ nếu có bản đang chạy cùng code) */
+export function findBookingByRef<T extends { bookingNo: string; code: string; status: string }>(
+  bookings: T[],
+  ref: string,
+): T | "AMBIGUOUS" | undefined {
+  const no = normalizeBookingNo(ref);
+  if (no) {
+    const b = bookings.find((x) => x.bookingNo === no);
+    if (b) return b;
+  }
+  const xs = bookings.filter((x) => codeEq(x.code, ref));
+  const live = xs.filter((x) => x.status !== "CANCELLED");
+  if (live.length === 1) return live[0];
+  if (live.length > 1) return "AMBIGUOUS";
+  return xs.length === 1 ? xs[0] : xs.length ? "AMBIGUOUS" : undefined;
+}
+
+/** Số tiếp theo của năm khởi hành (giống trigger DB) — dùng cho dữ liệu mẫu / test */
+export function nextBookingNo(existing: string[], start: ISODate): string {
+  const prefix = formatBookingNo(start, 0).slice(0, 5);
+  const max = existing.filter((x) => x.startsWith(prefix)).reduce((m, x) => Math.max(m, Number(x.slice(5)) || 0), 0);
+  return formatBookingNo(start, max + 1);
+}
+
+/**
+ * Tìm request theo chuỗi người dùng nhập: id request, id / số booking, code request, code booking.
+ * Code trùng nhiều request → "AMBIGUOUS" (bắt dán link / số booking), không chọn bừa.
+ */
+export function findRequestByRef<
+  R extends { id: string; code?: string | null; bookingId?: string },
+  B extends { id: string; bookingNo: string; code: string; status: string },
+>(requests: R[], bookings: B[], ref: string): R | "AMBIGUOUS" | undefined {
+  const byId = requests.find((x) => x.id === ref);
+  if (byId) return byId;
+  const ofBooking = (b: B) => requests.find((x) => x.bookingId === b.id);
+  const bkById = bookings.find((b) => b.id === ref);
+  if (bkById) return ofBooking(bkById);
+  const no = normalizeBookingNo(ref);
+  const bkByNo = no ? bookings.find((b) => b.bookingNo === no) : undefined;
+  if (bkByNo) return ofBooking(bkByNo);
+  const xs = requests.filter((x) => codeEq(x.code, ref));
+  if (xs.length > 1) return "AMBIGUOUS";
+  if (xs.length === 1) return xs[0];
+  const b = findBookingByRef(bookings, ref);
+  if (b === "AMBIGUOUS") return b;
+  return b ? ofBooking(b) : undefined;
+}

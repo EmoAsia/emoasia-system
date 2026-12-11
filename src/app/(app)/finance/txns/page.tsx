@@ -43,11 +43,11 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     funds: d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency })),
     categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })),
     guides: d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name })),
-    bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ code: b.code, customer: b.customerName })),
+    bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ bookingNo: b.bookingNo, code: b.code, customer: b.customerName })),
     payables: supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id))
       .filter(isOutstanding)
       .sort((a, c) => (a.dueDate ?? "9").localeCompare(c.dueDate ?? "9"))
-      .map((l) => ({ id: l.service.id, bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []) })),
+      .map((l) => ({ id: l.service.id, bookingNo: bk.get(l.service.bookingId)?.bookingNo ?? "", bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []) })),
     usdRate: d.settings.usdRate,
     methods: d.settings.paymentMethods,
     today,

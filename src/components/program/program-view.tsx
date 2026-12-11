@@ -80,7 +80,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         <div className="mx-auto flex min-h-[70svh] max-w-4xl flex-col px-5 py-8 print:min-h-[250mm]">
           <div className="flex items-center justify-between text-sm">
             <span className="font-serif text-xl tracking-wide">EmoAsia <span className="font-sans text-xs uppercase tracking-[0.3em] opacity-80">Travel</span></span>
-            <span className="rounded-full bg-white/15 px-3 py-1 font-mono text-xs backdrop-blur">{[b?.code ?? r.code, `RV${q.revision}`].filter(Boolean).join(" · ")}</span>
+            <span className="rounded-full bg-white/15 px-3 py-1 font-mono text-xs backdrop-blur">{[b?.bookingNo, `RV${q.revision}`].filter(Boolean).join(" · ")}</span>
           </div>
           <div className="mt-auto space-y-4 pb-4">
             <p className="text-sm uppercase tracking-[0.25em] opacity-90">Prepared for {r.customerName}</p>

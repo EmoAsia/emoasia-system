@@ -19,9 +19,9 @@ export interface TxnFormData {
   funds: FundOption[];
   categories: { id: string; name: string; direction: "IN" | "OUT" }[];
   guides: { id: string; name: string }[];
-  bookings: { code: string; customer: string }[];
+  bookings: { bookingNo: string; code: string; customer: string }[];
   /** Dịch vụ còn nợ NCC (trả NCC / guide chi) */
-  payables: { id: string; bookingCode: string; label: string; due: number; unverified?: boolean }[];
+  payables: { id: string; bookingNo: string; bookingCode: string; label: string; due: number; unverified?: boolean }[];
   usdRate: number;
   today: string;
   /** Phương thức thanh toán (Thông số kinh doanh) */
@@ -40,7 +40,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   const needService = kind === "SUPPLIER_PAY" || kind === "GUIDE_SPEND";
   const payables = useMemo(() => {
     const c = code.trim().toLowerCase();
-    return c ? data.payables.filter((p) => p.bookingCode.toLowerCase().includes(c)) : data.payables;
+    return c ? data.payables.filter((p) => p.bookingNo.toLowerCase().includes(c) || p.bookingCode.toLowerCase().includes(c)) : data.payables;
   }, [code, data.payables]);
   const picked = data.payables.find((p) => p.id === svc);
   return (
@@ -90,16 +90,16 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
             </Field>
           )}
           {(kind.startsWith("CUSTOMER") || isGuide || needService) && (
-            <Field label={needService ? "Lọc theo code booking" : "Code booking"} htmlFor="bookingCode" error={e.bookingCode}>
+            <Field label={needService ? "Lọc theo booking" : "Booking"} htmlFor="bookingCode" error={e.bookingCode} info="Số booking (EA26-0142) hoặc code tour">
               <Input id="bookingCode" name={needService ? undefined : "bookingCode"} list="fin-bookings" value={code} onChange={(ev) => setCode(ev.target.value)} autoComplete="off" />
-              <datalist id="fin-bookings">{data.bookings.map((b) => <option key={b.code} value={b.code}>{b.customer}</option>)}</datalist>
+              <datalist id="fin-bookings">{data.bookings.map((b) => <option key={b.bookingNo} value={b.bookingNo}>{b.code} · {b.customer}</option>)}</datalist>
             </Field>
           )}
           {needService && (
             <Field label="Dịch vụ" htmlFor="serviceId" error={e.serviceId} className="sm:col-span-2">
               <NativeSelect id="serviceId" name="serviceId" value={svc} onChange={(ev) => setSvc(ev.target.value)}>
                 <option value="">{kind === "GUIDE_SPEND" ? "— Không gắn dịch vụ —" : "— Chọn dịch vụ còn nợ —"}</option>
-                {payables.slice(0, 300).map((p) => <option key={p.id} value={p.id}>{p.bookingCode} · {p.label} · còn {money(p.due)}</option>)}
+                {payables.slice(0, 300).map((p) => <option key={p.id} value={p.id}>{p.bookingNo} · {p.bookingCode} · {p.label} · còn {money(p.due)}</option>)}
               </NativeSelect>
             </Field>
           )}

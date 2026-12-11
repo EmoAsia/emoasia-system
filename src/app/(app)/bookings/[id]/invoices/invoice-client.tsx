@@ -61,7 +61,7 @@ const signed = (v: string) => (v.trim().startsWith("-") ? -num(v) : num(v));
 
 export interface InvoiceBookingInfo {
   id: string;
-  code: string;
+  bookingNo: string;
   customerName: string;
   email?: string;
   phone?: string;
@@ -149,8 +149,8 @@ export function InvoiceEditor({
       `Dear ${firstName},`,
       "",
       receipt
-        ? `Thank you for your payment. Please find your receipt for booking ${booking.code} (${inv.invoiceNo}):`
-        : `Please find below your invoice ${inv.invoiceNo} for booking ${booking.code}:`,
+        ? `Thank you for your payment. Please find your receipt for booking ${booking.bookingNo} (${inv.invoiceNo}):`
+        : `Please find below your invoice ${inv.invoiceNo} for booking ${booking.bookingNo}:`,
       url,
       "",
       `Total: ${f(calc.total)}`,
@@ -164,9 +164,9 @@ export function InvoiceEditor({
       sales,
       settings.companyName || "EmoAsia Travel",
     ].filter((x, i, a) => x !== "" || a[i - 1] !== "");
-    return { id: `inv-${d.docMode}`, name: receipt ? "Gửi receipt" : "Gửi invoice", subject: `${receipt ? "Receipt" : "Invoice"} ${inv.invoiceNo} - ${booking.code}`, body: lines.join("\n"), stage: "BOOKING", sort: 0, active: true } as never;
+    return { id: `inv-${d.docMode}`, name: receipt ? "Gửi receipt" : "Gửi invoice", subject: `${receipt ? "Receipt" : "Invoice"} ${inv.invoiceNo} - ${booking.bookingNo}`, body: lines.join("\n"), stage: "BOOKING", sort: 0, active: true } as never;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [firstName, inv.invoiceNo, booking.code, url, calc, d.docMode, d.currency, settings.invoicePaymentInfo, settings.companyName, sales]);
+  }, [firstName, inv.invoiceNo, booking.bookingNo, url, calc, d.docMode, d.currency, settings.invoicePaymentInfo, settings.companyName, sales]);
 
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,36rem)_1fr]">

@@ -22,6 +22,7 @@ export default async function BookingsPage() {
       return {
         id: b.id,
         href: bookingUrl(b),
+        bookingNo: b.bookingNo,
         code: b.code,
         customerName: b.customerName,
         salesId: b.salesId,

@@ -18,7 +18,7 @@ function user(id: string, p: Partial<User> = {}): User {
 
 function booking(p: Partial<Booking>): Booking {
   return {
-    id: "b1", code: "X", salesId: "s2", customerName: "A", adults: 2, children: 0, closedAt: "2026-07-14",
+    id: "b1", bookingNo: "EA26-0001", code: "X", salesId: "s2", customerName: "A", adults: 2, children: 0, closedAt: "2026-07-14",
     startDate: "2026-11-14", endDate: "2026-11-21", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0,
     opsStatus: "IN_PROGRESS", ...p,
   };

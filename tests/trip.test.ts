@@ -6,7 +6,7 @@ import type { Booking, Lead } from "@/lib/domain/types";
 
 const lead = (p: Partial<Lead> = {}): Lead => ({ id: "r", customerName: "A", receivedAt: "2026-11-01", status: "NEW", ...p });
 const bk = (p: Partial<Booking> = {}): Booking => ({
-  id: "b", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
+  id: "b", bookingNo: "EA26-0001", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
   startDate: "2026-12-10", endDate: "2026-12-15", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0,
   opsStatus: "NOT_SENT", ...p,
 });

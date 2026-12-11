@@ -24,7 +24,7 @@ describe("guide / tài xế", () => {
 import { boardForDay, serviceTime, sortDayServices } from "@/lib/domain/board";
 import type { Booking, OpsService } from "@/lib/domain/types";
 describe("bảng điều hành theo ngày", () => {
-  const bk = (p: Partial<Booking>): Booking => ({ id: "b1", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2027-01-01", startDate: "2027-03-10", endDate: "2027-03-12", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...p });
+  const bk = (p: Partial<Booking>): Booking => ({ id: "b1", bookingNo: "EA27-0001", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2027-01-01", startDate: "2027-03-10", endDate: "2027-03-12", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...p });
   const sv = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "b1", category: "TRANSPORT", description: "Xe", status: "BOOKED", unitPrice: 0, quantity: 1, ...p }) as OpsService;
   it("ngày đến: cảnh báo chưa có tài xế, chưa có chuyến bay; đêm nay ở đâu", () => {
     const e = boardForDay("2027-03-10", [bk({}), bk({ id: "b2", startDate: "2027-03-20", endDate: "2027-03-22" })], [

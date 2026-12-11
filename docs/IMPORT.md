@@ -1,7 +1,7 @@
 # Import request · booking theo mẫu chuẩn (.xlsx)
 
 Trang **Quản trị › Import dữ liệu** (`/admin/import`, chỉ Quản trị). File chỉ được đọc trên server khi bấm nút, **không lưu lại**, không qua repo.
-Thay cho bản import CSV từ Google Sheets cũ (12/2026): nhập lại / sửa hàng loạt theo **code**, không xoá gì.
+Thay cho bản import CSV từ Google Sheets cũ (12/2026): nhập lại / sửa hàng loạt theo **mã** (`booking_no` / `request_id`, có sẵn khi xuất) hoặc **code** (dòng mới, chuyển từ sheet cũ), không xoá gì.
 
 Code: phần thuần `src/lib/import/trip-template.ts` (mẫu, kiểm tra, so chênh lệch, xuất, chuyển từ sheet cũ — test `tests/trip-template.test.ts`),
 ghi DB `src/lib/import/trip-write.ts`, action `src/app/actions/trip-import.ts`, tải mẫu / xuất `GET /api/admin/import/template[?data=1]`.
@@ -21,18 +21,18 @@ mã sales / email tài khoản, nguồn request, phương thức thanh toán, qu
 
 | Tab | Khoá | Ghi chú |
 |---|---|---|
-| REQUESTS | `code` | Khách ghép theo SĐT / email (như form tạo request), không thấy → tạo khách mới. `nationality` lưu ở hồ sơ khách. `internal_note` thêm 1 ghi chú nội bộ (bỏ qua nếu đã có ghi chú cùng nội dung). |
-| FOLLOW_UPS | `request_code` + `date` + `feedback` | Chỉ thêm; dòng đã có giữ nguyên. |
-| BOOKINGS | `code` | `request_code` gắn request 1-1 (request → WON nếu booking chưa huỷ); đổi request đã gắn làm trong app. `status = CANCELLED` được (cảnh báo). `commission_profit / main / support`: chốt hoa hồng theo số này (tour cũ). `program_url` thêm link chương trình nếu chưa có. Ops `IN_PROGRESS` / `COMPLETED` tự điền ngày gửi / xong điều hành nếu trống. |
-| PAYMENTS | `booking_code` + `date` + thu/hoàn + tiền tệ + số tiền | Chỉ thêm, ghi qua `recordTxn` (`fin_txn`). Trùng nhiều dòng giống nhau: chỉ thêm phần dư so với app. USD không có `fx_rate` → tỉ giá trong Thông số kinh doanh. `account` = tên quỹ. Sửa / huỷ khoản tiền làm trong app. |
-| COSTS | `booking_code` + `line_id` (8 ký tự đầu id, có sẵn khi xuất) hoặc `description` | Dòng Phiếu điều tour. Trống `line_id` → ghép theo mô tả; booking có nhiều dòng cùng mô tả → phải điền `line_id`. |
+| REQUESTS | `request_id` (8 ký tự đầu id, dài hơn nếu trùng — có sẵn khi xuất), không có thì `code` | Có `request_id` thì **sửa được code** (trống = giữ). Khách ghép theo SĐT / email (như form tạo request), không thấy → tạo khách mới. `nationality` lưu ở hồ sơ khách. `internal_note` thêm 1 ghi chú nội bộ (bỏ qua nếu đã có ghi chú cùng nội dung). |
+| FOLLOW_UPS | (`request_id` hoặc `request_code`) + `date` + `feedback` | Chỉ thêm; dòng đã có giữ nguyên. |
+| BOOKINGS | `booking_no` (EA26-0142), không có thì `code` | Có `booking_no` thì **sửa được code tour** (cảnh báo "Đổi code" — file cũ sẽ ghi đè code đã đổi trong app); booking mới để trống `booking_no`, DB tự cấp. `request_id` / `request_code` gắn request 1-1 (request → WON nếu booking chưa huỷ); đổi request đã gắn làm trong app. `status = CANCELLED` được (cảnh báo). `commission_profit / main / support`: chốt hoa hồng theo số này (tour cũ). `program_url` thêm link chương trình nếu chưa có. Ops `IN_PROGRESS` / `COMPLETED` tự điền ngày gửi / xong điều hành nếu trống. |
+| PAYMENTS | (`booking_no` hoặc `booking_code`) + `date` + thu/hoàn + tiền tệ + số tiền | Chỉ thêm, ghi qua `recordTxn` (`fin_txn`). Trùng nhiều dòng giống nhau: chỉ thêm phần dư so với app. USD không có `fx_rate` → tỉ giá trong Thông số kinh doanh. `account` = tên quỹ. Sửa / huỷ khoản tiền làm trong app. |
+| COSTS | (`booking_no` hoặc `booking_code`) + `line_id` (8 ký tự đầu id, có sẵn khi xuất) hoặc `description` | Dòng Phiếu điều tour. Trống `line_id` → ghép theo mô tả; booking có nhiều dòng cùng mô tả → phải điền `line_id`. |
 
 Quy tắc chung:
 - Ô trống ở cột có trong file = **xoá** giá trị cũ; cột không có trong file = giữ nguyên. Cột bắt buộc / có mặc định (ngày nhận, tên khách, trạng thái, số khách, giá bán…) để trống = giữ nguyên (sửa) hoặc mặc định (tạo).
 - Tiêu đề chỉ bắt buộc cột khoá (+ các cột của FOLLOW_UPS / PAYMENTS); cột bắt buộc khác chỉ cần khi **tạo mới** (báo lỗi ở từng dòng).
 - Ngày `yyyy-mm-dd` hoặc `dd/mm/yyyy`; số kiểu VN được (`1.234.567`); trạng thái không phân biệt hoa thường; mã sales hoặc email tài khoản.
 - Mã sales chưa có tài khoản → **tài khoản tạm đã khoá** (`<mã> (import)`), báo trước ở chạy thử. `ops_code` phải là tài khoản có sẵn.
-- Code trùng nhiều request / booking trong app → lỗi (sửa trong app trước). Code trùng trong file → lỗi dòng sau.
+- Tham chiếu theo code (không có mã): code trùng nhiều request / booking trong app → lỗi (điền `request_id` / `booking_no`). Code trùng trong file → lỗi dòng sau. Code tour mới trùng booking đang chạy khác → lỗi. Code tham chiếu được tìm trong file trước (dòng đổi code vẫn tìm được bằng code mới), rồi đến app.
 - **Không xoá gì**: không xoá request / booking / follow-up / tiền / dòng chi phí.
 - Xuất → nhập lại cùng file = không đổi gì (có test).
 

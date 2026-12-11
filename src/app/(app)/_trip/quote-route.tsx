@@ -69,6 +69,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
         vars: messageVars({
           customer: b?.customerName ?? r.customerName,
           sales: owner?.name,
+          bookingNo: b?.bookingNo,
           code: b?.code ?? r.code,
           startDate: q.startDate,
           pax: q.adults + q.children,
@@ -140,7 +141,7 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
             canAccept ? (
               <ConvertDialog r={r} sales={salesList} owner={owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
             ) : b && q.status === "ACCEPTED" ? (
-              <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b)}>Đã thành booking {b.code} →</Link></Button>
+              <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b)}>Đã thành booking {b.bookingNo} →</Link></Button>
             ) : null
           }
         />

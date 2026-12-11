@@ -67,7 +67,7 @@ export function InvoiceDocument({
         <div className="text-right">
           <div><span className="text-[#5b6b6c]">{receipt ? "Date:" : "Issued date:"}</span> <b>{enDate(receipt ? data.asOf : data.issuedDate)}</b></div>
           <div><span className="text-[#5b6b6c]">Invoice no.:</span> <b className="font-mono">{data.invoiceNo}</b></div>
-          <div><span className="text-[#5b6b6c]">Booking:</span> <span className="font-mono">{data.code}</span></div>
+          <div><span className="text-[#5b6b6c]">Booking No.:</span> <span className="font-mono">{data.code}</span></div>
         </div>
       </div>
 

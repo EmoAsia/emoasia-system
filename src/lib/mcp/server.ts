@@ -121,7 +121,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     {
       title: "Xem booking",
       description: "Chi tiết 1 booking: ngày, số khách, người phụ trách, ghi chú điều hành, chuyến bay, dịch vụ và trạng thái đặt với nhà cung cấp, tài chính và lịch thu (nếu được xem).",
-      inputSchema: { idOrCode: z.string().min(1).max(100).describe("id hoặc mã booking") },
+      inputSchema: { idOrCode: z.string().min(1).max(100).describe("id, số booking (EA26-0142) hoặc code tour") },
       annotations: READ,
     },
     async (a) => run("get_booking", a, (c) => getBooking(c, a.idOrCode)),

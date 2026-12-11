@@ -21,7 +21,8 @@ export async function generateMetadata({ params }: { params: Promise<{ token: st
   const x = await load((await params).token);
   if (!x) return { title: "EmoAsia Travel" };
   const r = x.d.requests.find((y) => y.id === x.q.requestId);
-  return { title: { absolute: programTitle(x.q, r?.code) }, robots: { index: false, follow: false } };
+  const b = r?.bookingId ? x.d.bookings.find((y) => y.id === r.bookingId) : undefined;
+  return { title: { absolute: programTitle(x.q, b?.bookingNo) }, robots: { index: false, follow: false } };
 }
 
 /** Link riêng gửi khách: không cần đăng nhập; mã ngẫu nhiên 24 ký tự */

@@ -1,5 +1,6 @@
 "use server";
 
+import { codeEq } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { nationalityField } from "@/lib/nationality-field";
@@ -93,7 +94,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (!canChangeCode(user, b)) return { fieldErrors: { code: "Code đã khoá sau khi gửi điều hành" } };
     // Sau khi gửi điều hành chỉ đổi qua "Đổi code" ở Phiếu điều tour (có báo sales / nhắc NCC)
     if (b.opsStatus !== "NOT_SENT") return { fieldErrors: { code: "Đã gửi điều hành — đổi code ở Phiếu điều tour" } };
-    if ((await db()).bookings.some((x) => x.id !== b.id && x.code === v.code && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
+    if ((await db()).bookings.some((x) => x.id !== b.id && codeEq(x.code, v.code) && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
   }
   if (v.supportSalesId && v.supportSalesId !== b.salesId && v.supportSalesId !== b.supportSalesId) {
     const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
@@ -314,7 +315,7 @@ export async function changeBookingCode(bookingId: string, _: FormState, form: F
   const code = String(form.get("code") ?? "").trim();
   if (code.length < 5) return { fieldErrors: { code: "Nhập code" } };
   if (code === b.code) return { ok: true };
-  if ((await db()).bookings.some((x) => x.id !== b.id && x.code === code && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
+  if ((await db()).bookings.some((x) => x.id !== b.id && codeEq(x.code, code) && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
   const query = await q();
   await updateRow(query, "booking", b.id, { code });
   await audit(user.id, "booking", b.id, "update", { code: [b.code, code] });
