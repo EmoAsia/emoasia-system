@@ -44,7 +44,7 @@ const REQ: Lead = {
   receivedAt: "2026-11-20", status: "CONTACTED", pax: 2, days: 5,
 };
 const BK: Booking = {
-  id: "b1", code: "101226-S5-BOB-6D-4P", salesId: "u5", customerName: "Bob Stone", adults: 4, children: 0, closedAt: "2026-11-05", startDate: "2026-12-10", endDate: "2026-12-15",
+  id: "b1", bookingNo: "EA26-0007", code: "101226-S5-BOB-6D-4P", salesId: "u5", customerName: "Bob Stone", adults: 4, children: 0, closedAt: "2026-11-05", startDate: "2026-12-10", endDate: "2026-12-15",
   status: "RECEIVED", landTourVN: 30_000_000, landTourIntl: 0, airfare: 10_000_000, opsStatus: "IN_PROGRESS", sentToOpsAt: "2026-11-05",
 };
 
@@ -93,7 +93,7 @@ describe("mẫu request / booking: tạo mới", () => {
   });
   it("booking: gắn request, mặc định, ngày điều hành, chốt hoa hồng", () => {
     const b = p.ops.bookings[0];
-    expect(b.linkRequestKey).toBe("NA0326-S7-CARA-4D-3P");
+    expect(b.linkRequestKey).toBe("c:NA0326-S7-CARA-4D-3P");
     expect(b.values).toMatchObject({ status: "RECEIVED", children: 0, landTourVN: 12_000_000, opsStatus: "COMPLETED", sentToOpsAt: "2026-11-01", opsCompletedAt: "2026-12-24" });
     expect(b.values.commissionSnapshot).toMatchObject({ profit: 4_000_000, mainAmount: 320_000, mainRate: 0.08, supportAmount: 0, finalizedAt: "2026-12-24" });
   });
@@ -153,7 +153,7 @@ describe("mẫu request / booking: sửa theo code", () => {
       ]),
     }, ex, TODAY);
     expect(p.issues.filter((i) => i.level === "error").map((i) => i.row)).toEqual([2]);
-    expect(p.ops.costs).toEqual([{ bookingKey: "101226-S5-BOB-6D-4P", id: "bbbbbbbb-2", values: { unitPrice: 1_600_000 } }]);
+    expect(p.ops.costs).toEqual([{ bookingKey: "b:b1", id: "bbbbbbbb-2", values: { unitPrice: 1_600_000 } }]);
     expect(p.tabs.COSTS).toMatchObject({ update: 1, unchanged: 1 });
   });
   it("lỗi: request đã gắn booking khác, booking huỷ được cảnh báo, ngày ngược, trùng code trong file", () => {
@@ -258,6 +258,67 @@ describe("file .xlsx", () => {
     expect(p.tabs.BOOKINGS).toMatchObject({ create: 0, update: 0, unchanged: 1 });
     const raw = await readRawXlsx(ab);
     expect(raw.map((s) => s.name)).toEqual(["HUONG_DAN", "_REF", ...TRIP_TABS]);
-    expect(raw.find((s) => s.name === "BOOKINGS")!.rows[0][0]).toBe("code");
+    expect(raw.find((s) => s.name === "BOOKINGS")!.rows[0][0]).toBe("booking_no");
+  });
+});
+
+describe("mẫu request / booking: sửa theo mã (booking_no / request_id)", () => {
+  it("booking_no làm khoá: đổi code tour được (cảnh báo), tiền / chi phí tìm theo booking_no", () => {
+    const ex = existing({ bookings: [BK], services: [{ id: "bbbbbbbb-1", bookingId: "b1", category: "HOTEL", description: "Khách sạn", unitPrice: 1_000_000, quantity: 1, status: "BOOKED" } as OpsService] });
+    const p = planTripImport({
+      BOOKINGS: sheet([{ booking_no: "ea26-7", code: "111226-S5-BOB-6D-4P" }]),
+      PAYMENTS: sheet([{ booking_no: "EA26-0007", date: "2026-11-06", amount: "5000000", kind: "DEPOSIT" }]),
+      COSTS: sheet([{ booking_no: "EA26-0007", line_id: "bbbbbbbb-1", description: "Khách sạn", unit_price: "1200000" }]),
+    }, ex, TODAY);
+    expect(tripPlanHasErrors(p)).toBe(false);
+    expect(p.ops.bookings).toEqual([expect.objectContaining({ id: "b1", values: { code: "111226-S5-BOB-6D-4P" } })]);
+    expect(p.issues.some((i) => i.level === "warning" && i.message.includes("Đổi code"))).toBe(true);
+    expect(p.ops.payments[0].bookingKey).toBe("b:b1");
+    expect(p.ops.costs).toEqual([{ bookingKey: "b:b1", id: "bbbbbbbb-1", values: { unitPrice: 1_200_000 } }]);
+    expect(p.refs.bookings["b:b1"]).toBe("b1");
+  });
+
+  it("tiền theo code tour cũ vẫn tìm được booking đã đổi code trong cùng file", () => {
+    const p = planTripImport({
+      BOOKINGS: sheet([{ booking_no: "EA26-0007", code: "111226-S5-BOB-6D-4P" }]),
+      PAYMENTS: sheet([{ booking_code: "111226-s5-bob-6d-4p", date: "2026-11-06", amount: "5000000", kind: "DEPOSIT" }]),
+    }, existing({ bookings: [BK] }), TODAY);
+    expect(tripPlanHasErrors(p)).toBe(false);
+    expect(p.ops.payments[0].bookingKey).toBe("b:b1");
+  });
+
+  it("lỗi: booking_no không có, code trùng booking khác đang chạy", () => {
+    const other: Booking = { ...BK, id: "b2", bookingNo: "EA26-0008", code: "121226-S5-ANN-3D-2P" };
+    const p = planTripImport({
+      BOOKINGS: sheet([
+        { booking_no: "EA26-0999", code: "X" },
+        { booking_no: "EA26-0007", code: "121226-s5-ann-3d-2p" },
+      ]),
+    }, existing({ bookings: [BK, other] }), TODAY);
+    expect(p.issues.filter((i) => i.level === "error").map((i) => i.row)).toEqual([2, 3]);
+  });
+
+  it("request_id làm khoá: đổi code request; follow-up / booking gắn theo request_id", () => {
+    const p = planTripImport({
+      REQUESTS: sheet([{ request_id: "r1", code: "NA0227-S2-ALICE-5D-2P" }]),
+      FOLLOW_UPS: sheet([{ request_id: "r1", date: "2026-11-25", feedback: "Đã gọi" }]),
+      BOOKINGS: sheet([{ code: "200227-S2-ALICE-5D-2P", request_id: "r1", sales_code: "sales_2", customer_name: "Alice", adults: "2", closed_at: "2026-12-01", start_date: "2027-02-20", end_date: "2027-02-24" }]),
+    }, existing({ requests: [REQ] }), TODAY);
+    expect(tripPlanHasErrors(p)).toBe(false);
+    expect(p.ops.requests).toEqual([expect.objectContaining({ id: "r1", values: { code: "NA0227-S2-ALICE-5D-2P" } })]);
+    expect(p.ops.followUps[0].requestKey).toBe("r:r1");
+    expect(p.ops.bookings[0].linkRequestKey).toBe("r:r1");
+    expect(p.refs.requests["r:r1"]).toBe("r1");
+  });
+
+  it("xuất có booking_no / request_id; request không code vẫn xuất được và nhập lại không đổi", () => {
+    const noCode: Lead = { ...REQ, id: "r2", code: undefined, customerName: "Dan" };
+    const ex = existing({ requests: [REQ, noCode], bookings: [{ ...BK, requestId: "r1" }] });
+    const rows = exportTripRows(ex);
+    expect(rows.REQUESTS.map((r) => r.request_id)).toEqual(["r1", "r2"]);
+    expect(rows.BOOKINGS[0]).toMatchObject({ booking_no: "EA26-0007", request_id: "r1" });
+    const p = planTripImport(rowsToBook(rows), ex, TODAY);
+    expect(p.issues).toEqual([]);
+    expect(p.tabs.REQUESTS).toMatchObject({ create: 0, update: 0, unchanged: 2 });
   });
 });

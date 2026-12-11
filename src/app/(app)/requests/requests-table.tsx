@@ -44,6 +44,7 @@ export interface RequestRow {
   /** Đã ra booking (không tính booking huỷ) */
   converted: "YES" | "NO";
   bookingId: string;
+  bookingNo: string;
   bookingCode: string;
   bookingCancelled: boolean;
   /** Giá bán booking (null nếu không được xem) */
@@ -229,11 +230,11 @@ export function RequestsTable({
       accessorKey: "converted",
       header: "Booking",
       meta: { label: "Booking (đã convert)" },
-      sortingFn: (a, b) => a.original.bookingCode.localeCompare(b.original.bookingCode),
+      sortingFn: (a, b) => a.original.bookingNo.localeCompare(b.original.bookingNo),
       cell: ({ row }) =>
         row.original.bookingId ? (
           <Link href={row.original.href} className={`font-mono text-xs whitespace-nowrap hover:underline ${row.original.bookingCancelled ? "text-muted-foreground line-through" : ""}`}>
-            {row.original.bookingCode}
+            {row.original.bookingNo}
           </Link>
         ) : null,
     },
@@ -250,7 +251,7 @@ export function RequestsTable({
       summary={(r, ctl) => <ConvertSummary rows={r} all={rows} today={today} ctl={ctl} showSales={showSales} />}
       period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
       quickFilters={quickFilters(today)}
-      searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingCode}`}
+      searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode}`}
       searchPlaceholder="Tìm tên, code, phone, email…"
       initialSorting={[{ id: "receivedAt", desc: true }]}
       initialHidden={{ salesId: showSales, days: false, followUps: showSales }}

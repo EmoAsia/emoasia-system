@@ -85,7 +85,7 @@ describe("trả NCC gộp: nhập tổng → chia hạn sớm trước", () => {
 });
 
 const bk = (x: Partial<Booking>): Booking => ({
-  id: "b", code: "C", salesId: "s", customerName: "K", adults: 2, children: 0, closedAt: "2026-10-01", startDate: "2026-11-01", endDate: "2026-11-05",
+  id: "b", bookingNo: "EA26-0001", code: "C", salesId: "s", customerName: "K", adults: 2, children: 0, closedAt: "2026-10-01", startDate: "2026-11-01", endDate: "2026-11-05",
   status: "RECEIVED", landTourVN: 1000, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...x,
 });
 const fin = { price: 1000, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, holding: 0, supplierPaid: 600, supplierDue: 100, ended: true, pendingServices: 0 };

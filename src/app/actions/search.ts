@@ -31,14 +31,14 @@ export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: S
       id: r.id,
       href: requestUrl(r),
       title: b?.customerName ?? r.customerName,
-      sub: [b?.code ?? r.code, TRIP_STAGE_LABEL[tripStage(r, b, today)], start && fmtDate(start)].filter(Boolean).join(" · "),
-      hay: [r.customerName, r.code, b?.code, r.phone, r.email, b?.phone, b?.email].filter(Boolean).join(" "),
+      sub: [b?.bookingNo, b?.code ?? r.code, TRIP_STAGE_LABEL[tripStage(r, b, today)], start && fmtDate(start)].filter(Boolean).join(" · "),
+      hay: [r.customerName, r.code, b?.bookingNo, b?.code, r.phone, r.email, b?.phone, b?.email].filter(Boolean).join(" "),
     });
   }
   for (const b of d.bookings) {
     if (b.requestId && d.requests.some((r) => r.id === b.requestId)) continue;
     if (!canSeeTrip(user, undefined, b)) continue;
-    trips.push({ id: b.id, href: bookingUrl(b), title: b.customerName, sub: `${b.code} · ${fmtDate(b.startDate)}`, hay: [b.customerName, b.code, b.phone, b.email].filter(Boolean).join(" ") });
+    trips.push({ id: b.id, href: bookingUrl(b), title: b.customerName, sub: `${b.bookingNo} · ${b.code} · ${fmtDate(b.startDate)}`, hay: [b.customerName, b.bookingNo, b.code, b.phone, b.email].filter(Boolean).join(" ") });
   }
   const customers: SearchItem[] = [];
   if (canViewRequests(user) && user.role !== "MARKETING") {

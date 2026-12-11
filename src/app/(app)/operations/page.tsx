@@ -20,6 +20,7 @@ export default async function OperationsPage() {
     .filter((v) => v.booking.status !== "CANCELLED" && canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f }) => ({
       id: b.id,
+      bookingNo: b.bookingNo,
       code: b.code,
       customerName: b.customerName,
       salesName: users.get(b.salesId)?.name ?? "",

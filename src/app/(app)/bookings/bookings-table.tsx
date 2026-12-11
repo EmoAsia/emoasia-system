@@ -20,6 +20,7 @@ export interface BookingRow {
   id: string;
   /** Link trang chuyến đi (request gốc) hoặc trang booking */
   href: string;
+  bookingNo: string;
   code: string;
   customerName: string;
   salesId: string;
@@ -204,7 +205,7 @@ export function BookingsTable({
           <Link href={row.original.href} className="font-mono text-[13px] font-medium hover:underline">
             {row.original.code}
           </Link>
-          <div className="text-xs text-muted-foreground">{row.original.customerName}</div>
+          <div className="text-xs text-muted-foreground"><span className="font-mono">{row.original.bookingNo}</span> · {row.original.customerName}</div>
         </div>
       ),
     },
@@ -402,8 +403,8 @@ export function BookingsTable({
         quickFilters={quickFilters(today)}
         showTotals
         rowHref={(r) => r.href}
-        searchText={(r) => `${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}
-        searchPlaceholder="Tìm code, tên khách…"
+        searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}
+        searchPlaceholder="Tìm số booking, code, tên khách…"
         initialSorting={[{ id: "startDate", desc: false }]}
         initialHidden={{
           salesId: showSales,

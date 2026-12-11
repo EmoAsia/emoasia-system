@@ -6,7 +6,7 @@ import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { buildTourCode, salesTag } from "@/lib/domain/code";
+import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
 import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
@@ -128,10 +128,11 @@ export async function linkChatToRequest(conversationId: string, requestRef: stri
   const user = await requireUser();
   const scope = await mayHandle(user, conversationId);
   if (!scope) return { error: "Bạn không có quyền xử lý lead" };
-  const ref = requestRef.trim().replace(/^.*\/requests\//, "").replace(/[/?#].*$/, "");
+  const ref = requestRef.trim().replace(/^.*\/(requests|bookings)\//, "").replace(/[/?#].*$/, "");
   if (!ref) return { error: "Nhập code request" };
   const d = await db();
-  const r = d.requests.find((x) => x.id === ref) ?? d.requests.find((x) => (x.code ?? "").toLowerCase() === ref.toLowerCase());
+  const r = findRequestByRef(d.requests, d.bookings, ref);
+  if (r === "AMBIGUOUS") return { error: `Code "${ref}" trùng nhiều request — dán link request hoặc nhập số booking` };
   if (!r || (scope === "MINE" && r.salesId !== user.id)) return { error: `Không tìm thấy request "${ref}"` };
   const rows = await (await sql()).query(
     "UPDATE app.chat_conversation SET status = 'LINKED', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid AND status IN ('NEW','IGNORED') RETURNING id",

@@ -4,6 +4,7 @@
  * Module Tài chính (docs/ACCOUNTING-BASIC.md): form "+ Thu / chi", huỷ giao dịch / lô trả gộp,
  * quỹ & số dư đầu kỳ, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
  */
+import { findBookingByRef } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -74,8 +75,9 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   if (NEEDS_FUND.includes(v.kind) && !v.accountId) return { fieldErrors: { accountId: "Chọn quỹ" } };
   let bookingId: string | undefined;
   if (v.bookingCode) {
-    const b = d.bookings.find((x) => x.code.toLowerCase() === v.bookingCode!.toLowerCase());
-    if (!b) return { fieldErrors: { bookingCode: "Không tìm thấy booking với code này" } };
+    const b = findBookingByRef(d.bookings, v.bookingCode);
+    if (b === "AMBIGUOUS") return { fieldErrors: { bookingCode: "Code trùng nhiều booking — nhập số booking (EA26-0142)" } };
+    if (!b) return { fieldErrors: { bookingCode: "Không tìm thấy booking với số / code này" } };
     bookingId = b.id;
   }
   let unverified: string[] = [];
@@ -84,7 +86,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   switch (v.kind) {
     case "CUSTOMER_IN":
     case "CUSTOMER_REFUND":
-      if (!bookingId) return { fieldErrors: { bookingCode: "Nhập code booking" } };
+      if (!bookingId) return { fieldErrors: { bookingCode: "Nhập số booking" } };
       break;
     case "SUPPLIER_PAY": {
       if (!sv) return { fieldErrors: { serviceId: "Chọn dịch vụ cần trả" } };

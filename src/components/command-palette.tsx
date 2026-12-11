@@ -122,7 +122,7 @@ export function CommandPalette({ nav }: { nav: PaletteNav[] }) {
           <CommandInput
             value={q}
             onValueChange={setQ}
-            placeholder="Tên khách, code tour, SĐT, email, tên trang…"
+            placeholder="Tên khách, số booking, code tour, SĐT, email…"
           />
           <CommandList className="max-h-[60vh]">
             <CommandEmpty>

@@ -319,6 +319,7 @@ export interface InvoiceDocData {
   title?: string;
   issuedDate: ISODate;
   currency: InvoiceCurrency;
+  /** Số booking (EA26-0142); bản gửi trước 12/2026 lưu code tour */
   code: string;
   customer: InvoiceParty;
   lines: InvoiceLine[];

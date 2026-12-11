@@ -18,6 +18,7 @@ Theo mẫu invoice của sales: thông tin công ty, Supplier / Customer, **Pack
 
 ## Dùng
 - Tab **Thanh toán** của booking: các invoice (đợt + trạng thái, nút **Ghi tiền** điền sẵn số còn thiếu / loại / tiền tệ / invoice), rồi **Tiền khách đã trả**. Cảnh báo khi tổng các invoice (quy VND) lệch giá bán booking.
+- **Số invoice** = số booking + `-INV{n}` (`EA26-0142-INV1`, `nextInvoiceNumber`), không phụ thuộc code tour; invoice tạo trước 12/2026 giữ số cũ (ghép từ code tour).
 - **Chốt booking** tự tạo invoice nháp INV1 từ giá booking (land tour → Package, vé → Other; quy USD theo tỉ giá ở Thông số kinh doanh; cọc % ở Thông số kinh doanh + 100% vé; 1 đợt cọc hạn 3 ngày + phần còn lại ngày đến). **Tạo invoice** (USD / VND) để thêm invoice khác.
 - Trang invoice: sửa → **Lưu** → **Tạo link cho khách** → chọn **Invoice / Receipt** → **Gửi** (soạn sẵn tin WhatsApp / email kèm link + đợt tiếp theo; ghi vào Hoạt động, lưu phiên bản). Đếm số lần khách mở link.
 - **Lịch thu** (VND) cho **Hôm nay** (nhắc đợt quá hạn / sắp đến hạn), công nợ (Tài chính), Pipeline sinh từ các đợt của invoice còn hiệu lực (`invoiceDues`, đọc trong `repo.ts`).

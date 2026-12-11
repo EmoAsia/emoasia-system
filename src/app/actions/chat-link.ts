@@ -1,5 +1,6 @@
 "use server";
 
+import { findRequestByRef } from "@/lib/domain/code";
 import { revalidatePath } from "next/cache";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -133,10 +134,8 @@ export async function moveChat(conversationId: string, requestRef: string): Prom
   const ref = requestRef.trim().replace(/^.*\/(requests|bookings)\//, "").replace(/[/?#].*$/, "");
   if (!ref) return { error: "Nhập code hoặc link request" };
   const d = await db();
-  const r =
-    d.requests.find((x) => x.id === ref) ??
-    d.requests.find((x) => (x.code ?? "").toLowerCase() === ref.toLowerCase()) ??
-    d.requests.find((x) => x.bookingId && d.bookings.find((b) => b.id === x.bookingId && (b.id === ref || b.code.toLowerCase() === ref.toLowerCase())));
+  const r = findRequestByRef(d.requests, d.bookings, ref);
+  if (r === "AMBIGUOUS") return { error: `Code "${ref}" trùng nhiều chuyến đi — dán link request / booking hoặc nhập số booking` };
   if (!r) return { error: `Không tìm thấy request "${ref}"` };
   return linkChat(conversationId, r.id);
 }

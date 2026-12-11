@@ -35,7 +35,7 @@ const user = (p: Partial<User>): User =>
   ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
 const lead = (p: Partial<Lead>): Lead => ({ id: "r", customerName: "A", receivedAt: "2026-11-01", status: "QUOTED", ...p });
 const bk = (p: Partial<Booking>): Booking => ({
-  id: "b", code: "X", requestId: "r", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
+  id: "b", bookingNo: "EA26-0001", code: "X", requestId: "r", salesId: "u", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
   startDate: "2026-12-20", endDate: "2026-12-25", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", ...p,
 });
 const fin = (p: Partial<BookingFinance>): BookingFinance => ({

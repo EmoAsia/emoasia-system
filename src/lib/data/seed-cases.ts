@@ -5,7 +5,7 @@
  * để báo cáo, hoa hồng & KPI có số. Booking mẫu Emma (seed.ts) giữ nguyên, đứng đầu danh sách.
  */
 import { PRODUCT_TO_SERVICE, priceFor, type Product, type Region } from "../domain/catalog";
-import { buildTourCode, salesTag } from "../domain/code";
+import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice, type Installment } from "../domain/invoice";
@@ -145,7 +145,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const cost = services.filter((x) => x.status !== "CANCELLED").reduce((t, x) => t + x.unitPrice * x.quantity, 0);
     const landTourVN = Math.round(cost / (1 - s.margin) / 10_000) * 10_000;
     const b: Booking = {
-      id: id("bkg"), code, requestId: lead.id, salesId: s.sales.id, supportSalesId: s.support?.id, customerName: s.name, phone: s.phone, email: s.email,
+      id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code, requestId: lead.id, salesId: s.sales.id, supportSalesId: s.support?.id, customerName: s.name, phone: s.phone, email: s.email,
       nationality: s.nationality, adults: s.adults, children: s.children ?? 0, closedAt: T(s.closed), startDate: start, endDate: end, status: s.status,
       landTourVN, landTourIntl: 0, airfare: s.airfare ?? 0, note: s.note, opsStatus: s.opsStatus,
       sentToOpsAt: s.opsStatus !== "NOT_SENT" ? T(s.closed + 1) : undefined, opsOwnerId: s.opsStatus !== "NOT_SENT" ? s.ops?.id : undefined,
@@ -173,7 +173,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const mkInvoice = (b: Booking, issued: ISODate, o: { currency?: "USD" | "VND"; sent?: boolean; installments?: Installment[]; no?: number; by?: ID } = {}) => {
     const cur = o.currency ?? "USD";
     const inv: CustomerInvoice = {
-      id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.code, o.no ?? 1), issuedDate: issued, currency: cur, fxRate: rate,
+      id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.bookingNo, o.no ?? 1), issuedDate: issued, currency: cur, fxRate: rate,
       lines: defaultInvoiceLines(b, rate, cur), depositLandPct: 30, depositOtherPct: 100, installments: o.installments ?? defaultInstallments(issued, b.startDate),
       adjustments: [], docMode: "INVOICE", versions: [], status: o.sent === false ? "DRAFT" : "SENT", token: o.sent === false ? undefined : token(),
       sentAt: o.sent === false ? undefined : at(issued, "04:00"), viewCount: o.sent === false ? 0 : 1, createdById: o.by ?? b.salesId,
@@ -382,7 +382,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   {
     const start = monthDay(5, 10);
     const b: Booking = {
-      id: id("bkg"), code: buildTourCode({ start, tag: salesTag(U.sales2), name: "Mr. Peter Novak", days: 5, pax: 2 }), salesId: U.sales2.id, customerName: "Mr. Peter Novak",
+      id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code: buildTourCode({ start, tag: salesTag(U.sales2), name: "Mr. Peter Novak", days: 5, pax: 2 }), salesId: U.sales2.id, customerName: "Mr. Peter Novak",
       nationality: "Czech Republic", adults: 2, children: 0, closedAt: addDays(start, -40), startDate: start, endDate: addDays(start, 4), status: "DONE",
       landTourVN: 42_000_000, landTourIntl: 0, airfare: 0, opsStatus: "COMPLETED", opsCompletedAt: addDays(start, 6),
     };

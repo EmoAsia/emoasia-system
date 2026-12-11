@@ -31,7 +31,7 @@ export function bookingInvoiceCalcs(
 /** Dữ liệu dựng invoice / receipt hiện tại (để xem, gửi, lưu phiên bản) */
 export function invoiceDocData(
   v: Pick<InvoiceView, "inv" | "calc">,
-  b: Pick<Booking, "code" | "customerName" | "email" | "phone" | "nationality">,
+  b: Pick<Booking, "bookingNo" | "customerName" | "email" | "phone" | "nationality">,
   asOf: ISODate,
   mode: DocMode = v.inv.docMode,
 ): InvoiceDocData {
@@ -42,7 +42,7 @@ export function invoiceDocData(
     title: inv.title,
     issuedDate: inv.issuedDate,
     currency: inv.currency,
-    code: b.code,
+    code: b.bookingNo,
     customer: inv.billTo?.name ? inv.billTo : { name: b.customerName, email: b.email, phone: b.phone, address: b.nationality },
     lines: inv.lines,
     depositLandPct: inv.depositLandPct,

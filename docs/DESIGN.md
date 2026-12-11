@@ -210,6 +210,15 @@ vd: 081226-S5-ALICE-6D-7P, NA0227-S2-BELLA-5D-5P
 ```
 - App gợi ý code tự động; kiểm tra đúng định dạng khi lưu.
 - Sửa tự do khi còn là request / booking chưa gửi điều hành. Sau `sent_to_ops_at` chỉ Quản lý/Điều hành đổi được (Guideline: "KHÔNG ĐỔI CODE SAU KHI ĐÃ gửi mail cho điều hành"). Vì liên kết dùng `id` nên đổi code không làm mất dữ liệu.
+- Code tour là **nhãn nhận biết nhanh** cho sales / điều hành / NCC / guide — đổi được, nên **không** dùng làm mã cho khách, số chứng từ hay khoá tra cứu. Booking đang chạy không trùng code (không phân biệt hoa thường, unique index `booking_code_active_ci_key`); code request có thể trùng.
+
+### 5.1b Số booking (`booking.booking_no`, 12/2026)
+```
+EA{YY năm khởi hành}-{NNNN đếm lại mỗi năm}    vd: EA26-0142
+```
+- DB cấp **1 lần** khi tạo booking (trigger `booking_no_assign`, db/0137 — mọi đường: chốt từ request, tạo trực tiếp, import, dữ liệu mẫu), **không bao giờ đổi** (kể cả đổi ngày đi sang năm khác, huỷ). Request không có số riêng: phía request hiện số của booking đã nối.
+- Dùng cho: khách (chương trình `/p` sau khi chốt, voucher, email / mẫu tin `{{booking_no}}`), **số invoice** `EA26-0142-INV1` (invoice tạo trước 12/2026 giữ số cũ), Thu chi (ô booking nhận số booking hoặc code), gắn chat, tìm nhanh, **khoá import** (`booking_no` ở BOOKINGS / PAYMENTS / COSTS).
+- Tra chuỗi người dùng nhập: `findBookingByRef` / `findRequestByRef` (`src/lib/domain/code.ts`) — số booking trước, rồi code; code trùng → báo, không chọn bừa.
 
 ### 5.2 Tài chính booking
 | Chỉ số | Công thức |
