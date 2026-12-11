@@ -38,6 +38,10 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "balance", label: "Còn phải thu" },
   { key: "next_due_amount", label: "Số tiền đợt kế tiếp" },
   { key: "next_due_date", label: "Hạn đợt kế tiếp" },
+  { key: "program_link", label: "Link chương trình (báo giá)" },
+  { key: "price_per_pax", label: "Giá / khách (báo giá)" },
+  { key: "valid_until", label: "Hạn báo giá" },
+  { key: "revision", label: "Số bản báo giá (RV)" },
 ];
 
 /** Tên gọi: bỏ danh xưng, lấy từ đầu tiên ("Ms. Alice Walker" → "Alice") */
@@ -59,6 +63,11 @@ export interface MessageContext {
   total?: number;
   paid?: number;
   nextDue?: { amount: number; dueDate: string };
+  /** Gửi báo giá: link chương trình, giá / khách đã định dạng, hạn báo giá, số RV */
+  programLink?: string;
+  pricePerPax?: string;
+  validUntil?: string;
+  revision?: number;
 }
 
 export function messageVars(c: MessageContext): Record<string, string> {
@@ -77,12 +86,23 @@ export function messageVars(c: MessageContext): Record<string, string> {
     balance: balance !== undefined ? vnd(balance) : "",
     next_due_amount: c.nextDue ? vnd(c.nextDue.amount) : balance !== undefined ? vnd(balance) : "",
     next_due_date: c.nextDue ? enDate(c.nextDue.dueDate) : "",
+    program_link: c.programLink ?? "",
+    price_per_pax: c.pricePerPax ?? "",
+    valid_until: c.validUntil ? enDate(c.validUntil) : "",
+    revision: c.revision ? String(c.revision) : "",
   };
 }
 
 /** Thay {{biến}}; biến không có dữ liệu để nguyên dạng [biến] cho người gửi tự điền */
 export function renderTemplate(text: string, vars: Record<string, string>): string {
   return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, k: string) => (vars[k] ? vars[k] : `[${k}]`));
+}
+
+/** Chèn link trước lời chào cuối ("Best regards…") nếu có, không thì thêm vào cuối */
+export function insertLink(body: string, link: string): string {
+  const m = body.match(/\n\s*\n(?=(best|kind|warm)\s+regards|regards|thanks|thank you|cheers)/i);
+  if (m && m.index !== undefined) return `${body.slice(0, m.index)}\n\n${link}${body.slice(m.index)}`;
+  return `${body.trimEnd()}\n\n${link}`;
 }
 
 /** Link mở WhatsApp với nội dung soạn sẵn (số điện thoại chỉ giữ chữ số) */
