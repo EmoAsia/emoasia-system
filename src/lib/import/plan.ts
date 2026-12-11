@@ -24,11 +24,12 @@ function nat(raw: string, warn: (m: string) => void): string | undefined {
   return n ?? raw.trim();
 }
 
+/** Bảng của từng tab sheet cũ: chữ CSV hoặc bảng đã đọc từ .xlsx */
 export interface ImportFiles {
-  requests?: string;
-  followUps?: string;
-  bookings?: string;
-  opsList?: string;
+  requests?: string | string[][];
+  followUps?: string | string[][];
+  bookings?: string | string[][];
+  opsList?: string | string[][];
 }
 
 export interface ImportUser {
@@ -150,6 +151,14 @@ const REQ_COLS = ["Code Tour", "Sales", "Name", "Ngày nhận request"];
 const FU_COLS = ["Code", "Sales", "Name", "Status"];
 const BKG_COLS = ["Code", "Tên khách", "Sales", "Thời gian đến", "Thời gian đi"];
 const OPS_COLS = ["CODE", "BKK status"];
+
+/** Cột nhận diện từng tab sheet cũ (thứ tự kiểm tra: bookings trước vì tab khác cũng có Code / Sales) */
+export const LEGACY_SIGNATURES: [keyof ImportFiles, string[]][] = [
+  ["bookings", BKG_COLS],
+  ["requests", REQ_COLS],
+  ["opsList", OPS_COLS],
+  ["followUps", FU_COLS],
+];
 
 const BOOKING_STATUS: Record<string, BookingStatus> = {
   done: "DONE", cancel: "CANCELLED", cancelled: "CANCELLED", canceled: "CANCELLED", huỷ: "CANCELLED", hủy: "CANCELLED",

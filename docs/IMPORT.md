@@ -1,50 +1,62 @@
-# Import dữ liệu thật từ Google Sheets (Phase B — đợt 1)
+# Import request · booking theo mẫu chuẩn (.xlsx)
 
-Trang **Quản trị › Import dữ liệu** (`/admin/import`, chỉ Quản trị). Dữ liệu đi thẳng từ file CSV
-trên máy người dùng lên server production; **không** qua repo, không lưu file.
+Trang **Quản trị › Import dữ liệu** (`/admin/import`, chỉ Quản trị). File chỉ được đọc trên server khi bấm nút, **không lưu lại**, không qua repo.
+Thay cho bản import CSV từ Google Sheets cũ (12/2026): nhập lại / sửa hàng loạt theo **code**, không xoá gì.
 
-## Chuẩn bị (1 lần)
-1. **Tài khoản thật**: Quản trị › Người dùng — tạo từng người với **Mã sales** đúng như trên sheet
-   (`sales_1`, `sales_2`, `sales_3_QAnh`, `sales_4_NamPhuong`, `sales_5`, `sales_ani`…), vai trò và tỉ lệ hoa hồng.
-   Mã nào chưa có tài khoản sẽ được tạo **tài khoản tạm đã khoá** (`sales_x (import)`) để giữ người phụ trách — sửa sau được.
-2. **Tắt `DEMO_SEED`** trên Vercel (Production) rồi deploy lại: mất nút "Reset dữ liệu demo", trang Nhân sự không tự tạo hồ sơ mẫu.
-3. **Sao lưu**: gói Supabase Free không có backup — nên nâng Pro trước ngày chuyển, hoặc xuất dữ liệu trước khi import.
+Code: phần thuần `src/lib/import/trip-template.ts` (mẫu, kiểm tra, so chênh lệch, xuất, chuyển từ sheet cũ — test `tests/trip-template.test.ts`),
+ghi DB `src/lib/import/trip-write.ts`, action `src/app/actions/trip-import.ts`, tải mẫu / xuất `GET /api/admin/import/template[?data=1]`.
+Đọc / ghi `.xlsx` dùng chung với mẫu danh mục: `src/lib/import/xlsx.ts` (`readSpecXlsx`, `buildSpecXlsx`, `readRawXlsx`).
 
-## Các bước
-1. Trên từng Google Sheet, chọn đúng tab → **File › Download › Comma Separated Values (.csv)**:
+## Trang gồm
+1. **Mẫu chuẩn** — *Tải mẫu trống* / *Xuất dữ liệu hiện có* (có thông tin liên hệ khách → ghi `audit_log` `export_trips`).
+2. **Nhập file theo mẫu** — chọn `.xlsx` → *Chạy thử* (không ghi gì: số tạo / sửa / không đổi / lỗi theo tab, xem từng ô đổi) → tick xác nhận → *Nhập*.
+   Còn lỗi thì không cho nhập. Nhập đọc lại file (không tin kết quả chạy thử), ghi trong **1 transaction**.
+3. **Chuyển từ sheet cũ** — chọn file tải từ Manage Requests / Manage Bookings / LIST OF BOOKINGS (`.xlsx` cả file hoặc `.csv` từng tab);
+   app nhận tab theo tiêu đề cột, hiện bảng đối chiếu + mã sales + báo cáo lỗi, rồi tải về **file mẫu chuẩn** để xem / sửa / nhập ở mục 2. Không ghi gì.
+4. **Lần nhập gần đây** — bảng `import_batch` (`kind = 'trips'`); mỗi thay đổi ghi `audit_log` kèm `batchId` trong `detail` để lần lại / hoàn tác tay.
 
-   | File | Tab | Dùng cho |
-   |---|---|---|
-   | Manage Requests | All Requests | request, khách hàng |
-   | Manage Requests | Follow up 2026 | ngày follow-up, trạng thái (Follow up N / Confirmed Booking / Booked with others) |
-   | Manage Bookings | All Bookings | booking, cọc, giá bán, chi phí chuẩn, lợi nhuận, hoa hồng |
-   | LIST OF BOOKINGS | 2026 | trạng thái điều hành (BKK status), cut-off, ghi chú |
+## Mẫu
+Tab cố định (thứ tự xử lý): **REQUESTS → FOLLOW_UPS → BOOKINGS → PAYMENTS → COSTS**, kèm `HUONG_DAN` (cột + ghi chú) và `_REF` (danh sách chọn:
+mã sales / email tài khoản, nguồn request, phương thức thanh toán, quỹ, mã NCC, các trạng thái). Có thể chỉ để lại các tab / cột cần nhập.
 
-2. Tải 4 file lên, chọn **Lấy dữ liệu từ ngày** (mặc định 01/01/2026) → **Chạy thử** (không ghi gì).
-3. Xem **Báo cáo lỗi** (tải CSV được), **Mã sales → tài khoản**, **Đối chiếu** doanh thu / lợi nhuận / hoa hồng theo tháng × sales.
-   Sửa trên sheet → tải lại CSV → chạy thử lại, đến khi đối chiếu khớp.
-4. Tick xác nhận (lần đầu: tick **Xoá dữ liệu mẫu**) → **Nhập**. Toàn bộ chạy trong 1 transaction.
-5. Có thể **nhập lại** nhiều lần: phần đã import lần trước được xoá và nhập lại. Khi đã có ghi chú nội bộ trên dữ liệu
-   import (tức là app đang được dùng thật), import lại bị chặn để không mất dữ liệu.
+| Tab | Khoá | Ghi chú |
+|---|---|---|
+| REQUESTS | `code` | Khách ghép theo SĐT / email (như form tạo request), không thấy → tạo khách mới. `nationality` lưu ở hồ sơ khách. `internal_note` thêm 1 ghi chú nội bộ (bỏ qua nếu đã có ghi chú cùng nội dung). |
+| FOLLOW_UPS | `request_code` + `date` + `feedback` | Chỉ thêm; dòng đã có giữ nguyên. |
+| BOOKINGS | `code` | `request_code` gắn request 1-1 (request → WON nếu booking chưa huỷ); đổi request đã gắn làm trong app. `status = CANCELLED` được (cảnh báo). `commission_profit / main / support`: chốt hoa hồng theo số này (tour cũ). `program_url` thêm link chương trình nếu chưa có. Ops `IN_PROGRESS` / `COMPLETED` tự điền ngày gửi / xong điều hành nếu trống. |
+| PAYMENTS | `booking_code` + `date` + thu/hoàn + tiền tệ + số tiền | Chỉ thêm, ghi qua `recordTxn` (`fin_txn`). Trùng nhiều dòng giống nhau: chỉ thêm phần dư so với app. USD không có `fx_rate` → tỉ giá trong Thông số kinh doanh. `account` = tên quỹ. Sửa / huỷ khoản tiền làm trong app. |
+| COSTS | `booking_code` + `line_id` (8 ký tự đầu id, có sẵn khi xuất) hoặc `description` | Dòng Phiếu điều tour. Trống `line_id` → ghép theo mô tả; booking có nhiều dòng cùng mô tả → phải điền `line_id`. |
 
-## Quy tắc chuyển đổi
-- Số tiền kiểu `1.234.567` / `4.830.000,00`; ngày `dd/mm/yyyy`, `d/m/yy` hoặc số serial; số khách `20-25` → 20.
-- Request ↔ booking ghép theo code (không phân biệt hoa thường / khoảng trắng). Booking không có request vẫn nhập.
-- Trạng thái request:
-  - có booking → **Đã chốt**; booking huỷ → **Không chốt**;
-  - Follow up 2026: *Confirmed Booking* → Đã chốt; *Booked with others* / *no reply* → Không chốt; *Follow up N* → Follow-up;
-  - còn lại: đã qua ngày đi hoặc > 90 ngày không hoạt động → **Không chốt** (để Pipeline không bị dồn); ≤ 3 ngày → Mới; khác → Đã liên hệ.
-- Booking: Done → Done; Cancel → Cancelled; Operating / Booked / Received → Received; Pending → Pending; trống → suy theo ngày.
-- Giá bán: giữ đúng **Tổng giá bán**; phần chênh với Land VN + nước ngoài + vé MB dồn vào Land tour VN (có cảnh báo).
-- Chi phí: 1 dòng **"Chi phí chuẩn (import)"** trong Phiếu điều tour. Tour sắp đi: điều hành nhập chi tiết dịch vụ sau.
-- Thanh toán: cọc (số tiền / ngày / phương thức); tour đã kết thúc coi như đã thu đủ phần còn lại.
-- Tour đã kết thúc: điều hành = *Điều xong*, **hoa hồng chốt đúng số trên sheet** (không tính lại theo tỉ lệ hiện tại).
-- Khách hàng gộp theo 9 số cuối SĐT, rồi email.
-- **Quốc tịch** map về tên quốc gia tiếng Anh chuẩn (`src/lib/domain/countries.ts` — nhận tên tiếng Việt, cách gọi khác, demonym: *Úc*, *USA*, *British*, *Filipino*…). Không nhận ra → giữ chữ gốc + cảnh báo trong báo cáo, chọn lại trong app.
-- **Notes của Lead** → ghi chú nội bộ của request (người viết: sales của request, không có thì người import; ngày = ngày nhận). App không còn field "Notes của lead".
-- Nhập lại xoá cả ghi chú nội bộ trên phần đã import lần trước (trang Import báo trước số lượng).
-- Dòng import được đánh dấu `import_tag` (migration `0102_import.sql`).
+Quy tắc chung:
+- Ô trống ở cột có trong file = **xoá** giá trị cũ; cột không có trong file = giữ nguyên. Cột bắt buộc / có mặc định (ngày nhận, tên khách, trạng thái, số khách, giá bán…) để trống = giữ nguyên (sửa) hoặc mặc định (tạo).
+- Tiêu đề chỉ bắt buộc cột khoá (+ các cột của FOLLOW_UPS / PAYMENTS); cột bắt buộc khác chỉ cần khi **tạo mới** (báo lỗi ở từng dòng).
+- Ngày `yyyy-mm-dd` hoặc `dd/mm/yyyy`; số kiểu VN được (`1.234.567`); trạng thái không phân biệt hoa thường; mã sales hoặc email tài khoản.
+- Mã sales chưa có tài khoản → **tài khoản tạm đã khoá** (`<mã> (import)`), báo trước ở chạy thử. `ops_code` phải là tài khoản có sẵn.
+- Code trùng nhiều request / booking trong app → lỗi (sửa trong app trước). Code trùng trong file → lỗi dòng sau.
+- **Không xoá gì**: không xoá request / booking / follow-up / tiền / dòng chi phí.
+- Xuất → nhập lại cùng file = không đổi gì (có test).
 
-## Để sau (đợt 2)
-Lịch sử trước 2026 (`[OLD] Manage Requests`), chi tiết Phiếu điều tour từng file (danh sách khách, dịch vụ),
-Manage Notes / Tasks.
+## Chuyển từ sheet cũ
+Đọc như bản import cũ (`src/lib/import/plan.ts`, test `tests/import.test.ts`), rồi đổi sang mẫu (`legacyToTripRows`):
+
+| File | Tab | Dùng cho |
+|---|---|---|
+| Manage Requests | All Requests | request, khách hàng |
+| Manage Requests | Follow up 2026 | ngày follow-up, trạng thái (Follow up N / Confirmed Booking / Booked with others) |
+| Manage Bookings | All Bookings | booking, cọc, giá bán, chi phí chuẩn, lợi nhuận, hoa hồng |
+| LIST OF BOOKINGS | 2026 | trạng thái điều hành (BKK status), cut-off, ghi chú |
+
+- Nhận tab theo tiêu đề cột (không theo tên tab); 2 bảng cùng loại → báo lỗi. *Lấy dữ liệu từ ngày* (mặc định 01/01/2026): request nhận từ ngày này; booking chốt hoặc kết thúc từ ngày này (và mọi tour chưa kết thúc).
+- Số tiền kiểu `1.234.567` / `4.830.000,00`; ngày `dd/mm/yyyy`, `d/m/yy`, serial hoặc ô ngày của `.xlsx`; số khách `20-25` → 20.
+- Request ↔ booking ghép theo code, dự phòng theo khách (SĐT / email / tên) + cùng sales khi code đổi sau khi chốt.
+- Trạng thái request: có booking → WON; booking huỷ → LOST; Follow up 2026 (*Confirmed* → WON, *Booked with others* / *no reply* → LOST, *Follow up N* → FOLLOW_UP);
+  còn lại đã qua ngày đi hoặc > 90 ngày không hoạt động → LOST; ≤ 3 ngày → NEW; khác → CONTACTED.
+- Booking: Done → DONE; Cancel → CANCELLED; Operating / Booked / Received → RECEIVED; Pending → PENDING. Giữ đúng **Tổng giá bán** (chênh dồn vào Land tour VN).
+- Tiền: cọc (số tiền / ngày / phương thức); tour đã kết thúc coi như đã thu đủ phần còn lại (dòng BALANCE).
+- Chi phí: 1 dòng COSTS "Chi phí chuẩn (import)" / booking; tour sắp đi điều hành nhập chi tiết sau (trang Điều hành gợi ý xoá dòng này khi thêm chi tiết).
+- Tour đã kết thúc: điều hành COMPLETED, **hoa hồng chốt đúng số trên sheet**.
+- Quốc tịch map về tên quốc gia tiếng Anh chuẩn (`src/lib/domain/countries.ts`). *Notes của Lead* → cột `internal_note`.
+- Không chuyển được (cảnh báo): request không có code (mẫu sửa theo code), request trùng code (lấy dòng đầu), booking trùng code (giữ dòng chưa huỷ).
+
+## Để sau
+Lịch sử trước 2026 (`[OLD] Manage Requests`), danh sách khách / chi tiết dịch vụ từng Phiếu điều tour cũ, Manage Notes / Tasks.
