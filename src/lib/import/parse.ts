@@ -42,11 +42,11 @@ export function parseCsv(text: string): string[][] {
 const norm = (h: string) => h.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
 
 /**
- * Bảng có tiêu đề: tìm dòng tiêu đề (dòng đầu có đủ các cột bắt buộc — sheet hay có dòng tổng phía trên),
+ * Bảng có tiêu đề (chữ CSV hoặc bảng đã đọc từ .xlsx): tìm dòng tiêu đề (dòng đầu có đủ các cột bắt buộc — sheet hay có dòng tổng phía trên),
  * trả về các dòng dữ liệu dạng { tên cột: giá trị } kèm số dòng trên sheet (để báo lỗi).
  */
-export function readTable(text: string, required: string[]): { rows: { line: number; get: (col: string) => string }[]; missing: string[] } {
-  const all = parseCsv(text);
+export function readTable(src: string | string[][], required: string[]): { rows: { line: number; get: (col: string) => string }[]; missing: string[] } {
+  const all = typeof src === "string" ? parseCsv(src) : src;
   const req = required.map(norm);
   const hi = all.findIndex((r) => {
     const cols = new Set(r.map(norm));
@@ -138,3 +138,12 @@ export const parseBool = (v: string) => /^(true|x|✓|yes|1)$/i.test(v.trim());
 
 /** Code tour: viết hoa, bỏ khoảng trắng thừa — chỉ để ghép giữa các sheet */
 export const codeKey = (v: string) => v.trim().toUpperCase().replace(/\s+/g, "-");
+
+/** Bảng có đủ các cột này ở một trong các dòng đầu (để nhận diện tab của sheet cũ) */
+export function hasHeader(rows: string[][], required: string[], scan = 15): boolean {
+  const req = required.map(norm);
+  return rows.slice(0, scan).some((r) => {
+    const cols = new Set(r.map(norm));
+    return req.every((c) => cols.has(c));
+  });
+}
