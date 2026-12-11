@@ -12,8 +12,10 @@ import { cn } from "@/lib/utils";
  * ai · khi nào · trạng thái → giai đoạn → (bước tiếp theo, qua children) → các mục. Ẩn khi in.
  */
 export function TripBar({
-  code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children, link,
+  bookingNo, code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children, link,
 }: {
+  /** Số booking cố định (booking, hoặc request đã chốt) */
+  bookingNo?: string;
   code?: string;
   customerName: string;
   startDate?: string;
@@ -35,7 +37,8 @@ export function TripBar({
     <div className="space-y-3 print:hidden">
       <div className="space-y-0.5">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {code ? <span className="font-mono text-sm text-muted-foreground">{code}</span> : <ToneBadge t="gray">Chưa có code</ToneBadge>}
+          {bookingNo && <span className="rounded border px-1.5 font-mono text-sm font-medium" title="Số booking">{bookingNo}</span>}
+          {code ? <span className="font-mono text-sm text-muted-foreground" title="Code tour">{code}</span> : <ToneBadge t="gray">Chưa có code</ToneBadge>}
           <h1 className="text-lg leading-tight font-semibold">{customerName}</h1>
           {badges}
         </div>

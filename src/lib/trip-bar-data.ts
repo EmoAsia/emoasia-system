@@ -19,6 +19,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
   const sales = users.get(b.salesId)?.name;
   const owner = b.opsOwnerId ? users.get(b.opsOwnerId)?.name : undefined;
   return {
+    bookingNo: b.bookingNo,
     code: b.code,
     customerName: b.customerName,
     startDate: b.startDate,
@@ -49,6 +50,7 @@ export async function requestTripBarProps(user: User, r: Lead, active: TripNavKe
   const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
   const sales = users.get(r.salesId ?? "")?.name;
   return {
+    bookingNo: b?.bookingNo,
     code: r.code ?? undefined,
     customerName: r.customerName,
     startDate: r.travelStart,
@@ -56,7 +58,7 @@ export async function requestTripBarProps(user: User, r: Lead, active: TripNavKe
     people: sales ? `Sales: ${sales}` : "",
     active,
     stage: b ? undefined : tripStage(r, undefined, todayISO()),
-    link: b ? { href: bookingUrl(b), label: `Booking ${b.code}` } : undefined,
+    link: b ? { href: bookingUrl(b), label: `Booking ${b.bookingNo}` } : undefined,
     items: requestNavItems({
       requestId: r.id,
       showQuotes: quotesEnabled(d.settings) && canViewQuotes(user, r, b),

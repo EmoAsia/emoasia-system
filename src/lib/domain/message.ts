@@ -28,7 +28,8 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "first_name", label: "Tên gọi khách (bỏ Mr./Ms.)" },
   { key: "customer", label: "Tên khách đầy đủ" },
   { key: "sales", label: "Tên sales phụ trách" },
-  { key: "code", label: "Code tour" },
+  { key: "booking_no", label: "Số booking (gửi khách)" },
+  { key: "code", label: "Code tour (nội bộ)" },
   { key: "start_date", label: "Ngày bắt đầu" },
   { key: "end_date", label: "Ngày kết thúc" },
   { key: "pax", label: "Số khách" },
@@ -55,6 +56,7 @@ const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
 export interface MessageContext {
   customer: string;
   sales?: string;
+  bookingNo?: string;
   code?: string;
   startDate?: string;
   endDate?: string;
@@ -76,6 +78,7 @@ export function messageVars(c: MessageContext): Record<string, string> {
     first_name: firstName(c.customer),
     customer: c.customer,
     sales: c.sales ?? "EmoAsia Travel",
+    booking_no: c.bookingNo ?? "",
     code: c.code ?? "",
     start_date: c.startDate ? enDate(c.startDate) : "",
     end_date: c.endDate ? enDate(c.endDate) : "",

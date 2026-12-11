@@ -7,7 +7,7 @@
  * Ngày tương đối so với hôm nay để bản demo luôn "đang diễn ra".
  * Các case khác (người dùng theo vai trò, request / booking ở mọi chặng, tiền, kế toán): seed-cases.ts.
  */
-import { buildTourCode, salesTag } from "../domain/code";
+import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { DEFAULT_KPI_TIERS } from "../domain/commission";
 import { phoneKey } from "../domain/customer";
 import type { MessageLog, MessageTemplate } from "../domain/message";
@@ -211,7 +211,7 @@ export function createSeed(today = todayISO()): DB {
   // ---------- Booking chốt từ báo giá RV2 ----------
   const price = bookingPricesFromQuote(head, qLines);
   const b: Booking = {
-    id: id("bkg"), code, requestId: lead.id, acceptedQuoteId: rv2.id, salesId: me, customerName: name, phone: customer.phone, email: customer.email,
+    id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code, requestId: lead.id, acceptedQuoteId: rv2.id, salesId: me, customerName: name, phone: customer.phone, email: customer.email,
     nationality: "Australia", adults: 2, children: 2, closedAt: confirmed, startDate: start, endDate: addDays(start, days.length - 1),
     status: "RECEIVED", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
     note: "Hanoi - Ninh Binh - Lan Ha Bay", opsStatus: "IN_PROGRESS", sentToOpsAt: addDays(confirmed, 1), opsOwnerId: me, bkkStatus: "Booking",
@@ -228,7 +228,7 @@ export function createSeed(today = todayISO()): DB {
 
   // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở; đợt cọc tự tính, phần còn lại vào ngày đến
   const inv1: CustomerInvoice = {
-    id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(code, 1), issuedDate: confirmed, currency: "USD", fxRate: SETTINGS.usdRate,
+    id: id("inv"), bookingId: b.id, invoiceNo: invoiceNumber(b.bookingNo, 1), issuedDate: confirmed, currency: "USD", fxRate: SETTINGS.usdRate,
     lines: defaultInvoiceLines(b, SETTINGS.usdRate), depositLandPct: 30, depositOtherPct: 100,
     installments: defaultInstallments(confirmed, start), adjustments: [], docMode: "INVOICE", versions: [],
     notes: "Prices include all services as per the confirmed program (RV2).", status: "SENT", token: DEMO_TOKENS.invoice, sentAt: at(confirmed, "04:00"),
@@ -245,7 +245,7 @@ export function createSeed(today = todayISO()): DB {
   });
 
   db.messageLogs.push(
-    { id: id("msg"), requestId: lead.id, bookingId: b.id, userId: me, channel: "WHATSAPP", body: `Dear Emma, please find your invoice ${invoiceNumber(code, 1)} for booking ${code}. Deposit due: 30% of the land tour.`, createdAt: at(confirmed, "04:01") },
+    { id: id("msg"), requestId: lead.id, bookingId: b.id, userId: me, channel: "WHATSAPP", body: `Dear Emma, please find your invoice ${invoiceNumber(b.bookingNo, 1)} for booking ${b.bookingNo}. Deposit due: 30% of the land tour.`, createdAt: at(confirmed, "04:01") },
     { id: id("msg"), requestId: lead.id, userId: me, channel: "EMAIL", body: "Dear Emma, here is the updated itinerary RV2 without the Ninh Binh join-in tour.", createdAt: at(rv2Sent, "02:10") },
   );
 

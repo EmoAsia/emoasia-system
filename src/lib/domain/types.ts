@@ -126,6 +126,9 @@ export interface CommissionSnapshot {
 
 export interface Booking {
   id: ID;
+  /** Số booking cố định EA26-0142 (DB cấp khi tạo, không đổi) — cho khách, invoice, Thu chi, khoá import */
+  bookingNo: string;
+  /** Code tour — nhãn nhận biết nhanh cho điều hành, đổi được */
   code: string;
   requestId?: ID;
   salesId: ID;

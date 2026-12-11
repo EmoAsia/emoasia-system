@@ -72,7 +72,7 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
           <InvoiceEditor
             key={`${inv.id}-${inv.updatedAt}-${inv.status}`}
             inv={inv}
-            booking={{ id: b.id, code: b.code, customerName: b.customerName, email: b.email, phone: b.phone, nationality: b.nationality, startDate: b.startDate, price: computeView(d, b, today).finance.price }}
+            booking={{ id: b.id, bookingNo: b.bookingNo, customerName: b.customerName, email: b.email, phone: b.phone, nationality: b.nationality, startDate: b.startDate, price: computeView(d, b, today).finance.price }}
             otherInvoicesVnd={others}
             payments={view.payments.map((p) => ({ date: p.date, kind: p.kind, amount: p.amount, currency: p.currency, originalAmount: p.originalAmount }))}
             settings={d.settings}

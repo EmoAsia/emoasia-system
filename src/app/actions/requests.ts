@@ -15,7 +15,7 @@ import { audit, db, getRequest, getUser } from "@/lib/data/repo";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
-import { buildTourCode, salesTag } from "@/lib/domain/code";
+import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/customer";
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
@@ -334,7 +334,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const sp = await getUser(v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  if ((await db()).bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  if ((await db()).bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   const d = await db();
   const settings = d.settings;
   // Báo giá trong app tắt → chốt booking nhập tay như cũ, bỏ qua quoteId
@@ -436,7 +436,7 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   if (!extra.success || !main.success) return { fieldErrors: { ...(extra.success ? {} : fieldErrors(extra.error)), ...(main.success ? {} : fieldErrors(main.error)) } };
   const v = { ...main.data, ...extra.data };
   const d = await db();
-  if (d.bookings.some((b) => b.code === v.code && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  if (d.bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
   const sales = await getUser(salesId);
   if (!sales?.active) return { fieldErrors: { salesId: "Chọn sales" } };

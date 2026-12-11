@@ -114,6 +114,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
+    bookingNo: b?.bookingNo,
     code: b?.code ?? r.code,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
@@ -166,7 +167,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
       if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
       fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback }));
     }
-    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>Chốt thành booking <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.code}</Link> — nhật ký tiếp theo ở booking</> });
+    if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>Chốt thành booking <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
   }
   docs.forEach((x) => evs.push({ at: day(x.createdAt), kind: "system", title: <>Thêm {DOCUMENT_KIND_LABEL[x.kind]} {x.label}</> }));
   payments.forEach((p) =>
@@ -221,6 +222,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
         <NotesAutoRefresh />
         {/* Đầu trang: ai · khi nào · giai đoạn · bước tiếp theo · mục */}
         <TripBar
+            bookingNo={(b ?? bk)?.bookingNo}
             code={code}
             customerName={r.customerName}
             startDate={b?.startDate ?? r.travelStart}
@@ -229,7 +231,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             people={[users.get(b?.salesId ?? r.salesId ?? "")?.name && `Sales: ${users.get(b?.salesId ?? r.salesId ?? "")!.name}`, b?.opsOwnerId && users.get(b.opsOwnerId) && `Điều hành: ${users.get(b.opsOwnerId)!.name}`].filter(Boolean).join(" · ")}
             active={activeTab}
             stage={bk && !b ? undefined : stage}
-            link={b ? { href: leadUrl(r), label: `Request gốc${r.code ? ` ${r.code}` : ""}` } : bk ? { href: bookingUrl(bk), label: `Booking ${bk.code}` } : undefined}
+            link={b ? { href: leadUrl(r), label: `Request gốc${r.code ? ` ${r.code}` : ""}` } : bk ? { href: bookingUrl(bk), label: `Booking ${bk.bookingNo}` } : undefined}
             items={b ? bookingNavItems({
               bookingId: b.id,
               requestId: r.id,
@@ -263,7 +265,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {bk && !b && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2">
                 <p className="min-w-0 flex-1 basis-64 text-sm">
-                  Đã chốt thành booking <b className="font-mono">{bk.code}</b> ngày {fmtDate(bk.closedAt)}. Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).
+                  Đã chốt thành booking <b className="font-mono">{bk.bookingNo}</b> ngày {fmtDate(bk.closedAt)}. Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).
                 </p>
                 <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>
               </div>
@@ -478,7 +480,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     <CardTitle>{b ? "Chương trình" : "Chương trình & báo giá"}<InfoTip>{b ? (
                         <>Bản đã chốt và các bản sửa sau khi chốt — gửi khách / khách xác nhận bản mới thì điều hành được báo. Các bản chào giá trước đó xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                       ) : bk ? (
-                        <>Lịch sử chào giá. Đã chốt — sửa chương trình ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.code}</Link>.</>
+                        <>Lịch sử chào giá. Đã chốt — sửa chương trình ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
                       ) : (
                         "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
                       )}</InfoTip></CardTitle>

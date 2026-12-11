@@ -13,6 +13,7 @@ import { money, moneyShort } from "@/lib/format";
 
 export interface OpsRow {
   id: string;
+  bookingNo: string;
   code: string;
   customerName: string;
   salesName: string;
@@ -121,7 +122,7 @@ export function OpsTable({ rows, owners, today }: { rows: OpsRow[]; owners: { va
       period={{ today, fields: [{ key: "startDate", label: "Ngày đến", date: (r) => r.startDate, dir: "future" }] }}
       showTotals
       rowHref={(r) => `/bookings/${r.id}/ops`}
-      searchText={(r) => `${r.code} ${r.customerName} ${r.salesName}`}
+      searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName}`}
       initialSorting={[{ id: "startDate", desc: false }]}
       facets={[
         { columnId: "opsStatus", label: "Điều hành", options: OPS_STATUSES.map((s) => ({ value: s, label: OPS_STATUS_LABEL[s] })) },

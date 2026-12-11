@@ -176,7 +176,7 @@ export function ChatThreadMenu({ conversationId, name }: { conversationId: strin
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Chuyển chat sang request khác</DialogTitle>
-            <DialogDescription>Nhập code tour, code booking hoặc dán link request / booking.</DialogDescription>
+            <DialogDescription>Nhập số booking, code tour hoặc dán link request / booking.</DialogDescription>
           </DialogHeader>
           <Label htmlFor="move-ref" className="sr-only">Request đích</Label>
           <Input id="move-ref" placeholder="vd. 081226-S5-ALICE-6D-7P" value={ref} onChange={(e) => setRef(e.target.value)} />

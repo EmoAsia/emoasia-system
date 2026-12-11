@@ -14,13 +14,16 @@ export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPer
 /** Tạo 1 invoice nháp từ giá booking (lịch mặc định: cọc tự tính + phần còn lại ngày đến) */
 export async function insertDefaultInvoice(
   q: Query,
-  b: Pick<Booking, "id" | "code" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare">,
+  b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare"> & { bookingNo?: string },
   settings: Pick<Settings, "usdRate" | "depositPercent">,
   opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string },
 ): Promise<{ id: string; invoiceNo: string }> {
   const issued = todayISO();
   const currency = opts.currency ?? "USD";
-  const invoiceNo = nextInvoiceNumber(b.code, opts.existingNos);
+  // Số invoice ghép từ số booking cố định (booking vừa tạo trong cùng transaction: DB cấp số → đọc lại)
+  const bookingNo = b.bookingNo ?? (await q<{ booking_no: string }>("SELECT booking_no FROM app.booking WHERE id = $1", [b.id]))[0]?.booking_no;
+  if (!bookingNo) throw new Error("Booking chưa có số booking");
+  const invoiceNo = nextInvoiceNumber(bookingNo, opts.existingNos);
   const id = await insertRow(q, "customer_invoice", {
     bookingId: b.id,
     invoiceNo,

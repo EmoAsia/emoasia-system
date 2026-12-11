@@ -69,6 +69,7 @@ export default async function RequestsPage() {
       quoteId: qb?.quoteId ?? "",
       converted: b && b.status !== "CANCELLED" ? "YES" : "NO",
       bookingId: b?.id ?? "",
+      bookingNo: b?.bookingNo ?? "",
       bookingCode: b?.code ?? "",
       bookingCancelled: b?.status === "CANCELLED",
       bookingPrice: b && b.status !== "CANCELLED" && canSeeProfit(user, b) ? sellingPrice(b) : null,

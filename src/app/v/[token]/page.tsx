@@ -19,7 +19,7 @@ const clean = (n?: string) => n?.replace(/\s*\(.*?\)\s*/g, " ").trim();
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const b = findByToken(await db(), "voucher", (await params).token);
-  return { title: { absolute: b ? `EmoAsia Travel - Final confirmation - ${b.code}` : "EmoAsia Travel" }, robots: { index: false, follow: false } };
+  return { title: { absolute: b ? `EmoAsia Travel - Final confirmation - ${b.bookingNo}` : "EmoAsia Travel" }, robots: { index: false, follow: false } };
 }
 
 /** Xác nhận cuối / voucher gửi khách (tiếng Anh): lịch, khách sạn + mã đặt, guide / tài xế, liên hệ khẩn */
@@ -35,7 +35,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
       <header className="space-y-2 rounded-3xl bg-[#11656d] p-6 text-white">
         <p className="text-xs uppercase tracking-[0.3em] opacity-80">EmoAsia Travel · Final confirmation</p>
         <h1 className="font-serif text-3xl">{b.customerName}</h1>
-        <p className="opacity-90">{dFull(b.startDate)} – {dFull(b.endDate)} · {b.adults + b.children} traveller{b.adults + b.children > 1 ? "s" : ""} · Booking <span className="font-mono">{b.code}</span></p>
+        <p className="opacity-90">{dFull(b.startDate)} – {dFull(b.endDate)} · {b.adults + b.children} traveller{b.adults + b.children > 1 ? "s" : ""} · Booking No. <span className="font-mono">{b.bookingNo}</span></p>
         {travellers.length > 0 && <p className="text-sm opacity-90">Guests: {travellers.map((t) => t.name).join(", ")}</p>}
         {flights.map((f) => <p key={f.id} className="text-sm opacity-90">✈ {f.flightNo} · {f.depAirport} {f.depTime} ({dShort(f.depDate)}) → {f.arrAirport} {f.arrTime} ({dShort(f.arrDate)})</p>)}
       </header>
