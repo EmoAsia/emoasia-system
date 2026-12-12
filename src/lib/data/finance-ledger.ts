@@ -1,6 +1,6 @@
 import "server-only";
 import { TXN_KIND_LABEL } from "../domain/labels";
-import { awaitsApproval, ledgerRows, type LedgerRow } from "../domain/finance/txn";
+import { ledgerRows, type LedgerRow } from "../domain/finance/txn";
 import { TXN_KINDS, type TxnKind } from "../domain/finance/types";
 import type { DB } from "./repo";
 
@@ -95,7 +95,7 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   return f.q ? rows.filter((r) => `${r.content} ${r.bookings.map((b) => `${b.code} ${b.customer}`).join(" ")} ${r.by ?? ""}`.toLowerCase().includes(f.q!)) : rows;
 }
 
-/** Khoản chờ Kế toán duyệt / xác nhận gom theo booking (hộp "Duyệt cả tour") — lô gộp chỉ lấy phần của booking đó */
+/** Khoản chờ Kế toán xác nhận gom theo booking (hộp "Xác nhận cả tour") — lô gộp chỉ lấy phần của booking đó */
 export interface PendingTourItem {
   id: string;
   date: string;
@@ -103,7 +103,6 @@ export interface PendingTourItem {
   text: string;
   amount: number;
   by?: string;
-  awaiting: boolean;
   flagNote?: string;
 }
 
@@ -125,7 +124,7 @@ export function pendingByBooking(d: DB): Map<string, PendingTourItem[]> {
     ].filter(Boolean).join(" · ");
     const item: PendingTourItem = {
       id: t.id, date: t.date, kindLabel: TXN_KIND_LABEL[t.kind], text, amount: t.amount,
-      by: t.createdById ? users.get(t.createdById) : undefined, awaiting: awaitsApproval(t), flagNote: t.flagNote,
+      by: t.createdById ? users.get(t.createdById) : undefined, flagNote: t.flagNote,
     };
     out.set(t.bookingId, [...(out.get(t.bookingId) ?? []), item]);
   }
