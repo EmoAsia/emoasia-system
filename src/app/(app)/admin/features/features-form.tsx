@@ -24,7 +24,7 @@ export function FeaturesForm({ s }: { s: Settings }) {
             <span>
               <b>Tài chính: thu chi, quỹ, báo cáo</b> (feature flag)
               <span className="block text-xs text-muted-foreground">
-                Bật: Quản lý › Tài chính có Thu chi, Công nợ, Lãi tour, Báo cáo tháng, Chờ chốt, Quỹ & danh mục; chọn quỹ khi ghi tiền. Tắt: chỉ còn Tổng quan — ghi tiền khách, trả NCC, chốt tour vẫn dùng được, dữ liệu giữ nguyên.
+                Bật: Quản lý › Tài chính có Thu chi, Công nợ, Lãi tour, Báo cáo tháng, Quỹ & danh mục; chọn quỹ khi ghi tiền. Tắt: chỉ còn Tổng quan — ghi tiền khách, trả NCC, chốt tour vẫn dùng được, dữ liệu giữ nguyên.
               </span>
             </span>
           </label>

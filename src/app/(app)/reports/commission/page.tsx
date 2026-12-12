@@ -114,7 +114,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
 
         <Card>
           <CardHeader>
-            <CardTitle>Chi tiết booking<InfoTip>Hoa hồng chốt khi tour đã kết thúc và được Chốt tour</InfoTip></CardTitle>
+            <CardTitle>Chi tiết booking<InfoTip>Hoa hồng chốt khi tour đã kết thúc và được Hoàn tất tour</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <Table>

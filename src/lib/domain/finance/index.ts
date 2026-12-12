@@ -98,7 +98,7 @@ export function bookingFinance(
   };
 }
 
-/** Chốt tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ. */
+/** Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ. */
 export function canCompleteOps(services: OpsService[]): { ok: boolean; reason?: string } {
   if (services.filter((s) => s.status !== "CANCELLED").length === 0) return { ok: false, reason: "Chưa có dịch vụ nào" };
   const pending = services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length;

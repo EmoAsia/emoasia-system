@@ -153,9 +153,6 @@ export interface Booking {
   sentToOpsAt?: ISODate;
   opsCompletedAt?: ISODate;
   opsCompletedById?: ID;
-  /** Điều hành báo "Điều xong" (chỉ là trạng thái; Kế toán chốt sau) */
-  opsDoneAt?: ISODate;
-  opsDoneById?: ID;
   bkkStatus?: string;
   cutOffDate?: ISODate;
   flightsInfo?: string;
@@ -173,8 +170,8 @@ export interface Booking {
   guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
-  // --- Chốt tour (module Tài chính) ---
-  /** Số liệu chụp lúc Chốt tour (opsStatus = COMPLETED) */
+  // --- Hoàn tất tour ---
+  /** Số liệu chụp lúc Hoàn tất tour (opsStatus = COMPLETED) */
   closeSnapshot?: CloseSnapshot;
   /** Số hoá đơn VAT đầu ra (chỉ ghi số, không tính thuế) */
   vatInvoiceNo?: string;
@@ -187,7 +184,7 @@ export interface Booking {
   invoiceEmail?: string;
 }
 
-/** Số liệu chụp lúc Chốt tour */
+/** Số liệu chụp lúc Hoàn tất tour */
 export interface CloseSnapshot {
   closedAt: string;
   revenue: number;
@@ -218,10 +215,6 @@ export interface Payment {
   /** Invoice mà khoản này trả cho (booking có nhiều invoice) */
   invoiceId?: ID;
   createdAt?: string;
-  /** Chờ Kế toán xác nhận (người ngoài Kế toán ghi) */
-  needsConfirm?: boolean;
-  /** Kế toán đánh dấu sai: lý do */
-  flagNote?: string;
 }
 
 export interface Traveller {
