@@ -9,9 +9,10 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
 import { moneyShort } from "@/lib/format";
-import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking, txnNeedsConfirm } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
+import { toPendingSupplierPayments, toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 
 export const metadata = { title: "Trả nhà cung cấp" };
 export const dynamic = "force-dynamic";
@@ -26,7 +27,11 @@ export default async function PayablesPage() {
   const visible = d.bookings.filter((b) => canSeeBooking(user, b));
   const ex = await supplierExtras();
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
-  const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible, (id) => supById.get(id));
+  const visSvc = d.services.filter((s) => visible.some((b) => b.id === s.bookingId));
+  // Khoản đã đề nghị (chờ Kế toán duyệt) không hiện là còn phải trả — tránh ghi trả trùng
+  const raw = outstandingBySupplier(visSvc, toRequestedSupplierPayments(d.finTxns), visible, (id) => supById.get(id));
+  const svcIds = new Set(visSvc.map((s) => s.id));
+  const waiting = toPendingSupplierPayments(d.finTxns).filter((p) => svcIds.has(p.opsServiceId));
   const groups: PayGroup[] = raw.map((g) => {
     const sup = g.supplierId ? d.suppliers.find((x) => x.id === g.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
     const contact = sup ? bookingContact(ex.contactsOf.get(sup.id) ?? []) : undefined;
@@ -52,12 +57,12 @@ export default async function PayablesPage() {
       <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì tính theo điều khoản thanh toán của NCC (trả sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</>} title="Trả nhà cung cấp" />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={`${raw.length} nhà cung cấp · ${all.length} khoản`} />
+          <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={`${raw.length} nhà cung cấp · ${all.length} khoản${waiting.length ? ` · ${moneyShort(waiting.reduce((t, p) => t + p.amount, 0))} chờ KT duyệt` : ""}`} />
           <StatCard label="Quá hạn" value={moneyShort(sum(overdue))} tone={overdue.length ? "bad" : "good"} hint={`${overdue.length} khoản`} />
           <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
           <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} info="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
-        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} funds={await fundOptions()} methods={d.settings.paymentMethods} />
+        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} funds={await fundOptions()} methods={d.settings.paymentMethods} needsApproval={txnNeedsConfirm(user)} />
       </PageBody>
     </>
   );

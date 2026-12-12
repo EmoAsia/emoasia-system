@@ -17,6 +17,7 @@ import type { Booking, User } from "@/lib/domain/types";
 import { canEditOps, canEditTravellers, canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { FormState } from "./bookings";
+import { toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 
 /**
  * Thông tin sales giao điều hành (DESIGN.md D20): chuyến bay có cấu trúc + yêu cầu dịch vụ.
@@ -140,7 +141,7 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
   if (serviceId) {
     const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
     if (!old) return { error: "Không tìm thấy dịch vụ" };
-    const lock = serviceRequestLock(old, d.supplierPayments);
+    const lock = serviceRequestLock(old, toRequestedSupplierPayments(d.finTxns));
     if (lock) return { error: lock };
     const patch = nullify({ ...v, quantity }, ["region", "date", "checkOut", "detail", "note"]);
     await updateRow(q, "ops_service", old.id, patch);
@@ -162,7 +163,7 @@ export async function deleteServiceRequest(bookingId: string, serviceId: string)
   const d = await db();
   const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
   if (!old) return { error: "Không tìm thấy dịch vụ" };
-  const lock = serviceRequestLock(old, d.supplierPayments);
+  const lock = serviceRequestLock(old, toRequestedSupplierPayments(d.finTxns));
   if (lock) return { error: lock };
   const q = (await sql()).query;
   await q("DELETE FROM app.ops_service WHERE id = $1", [old.id]);
