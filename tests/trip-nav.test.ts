@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeNav, bookingNavItems, bookingPhaseQuotes, leadQuoteUrl, leadUrl, paymentsUrl, quoteUrl, requestNavItems, requestUrl } from "@/lib/trip-nav";
+import { activeNav, bookingActiveKey, bookingNavItems, bookingSectionLabel, bookingPhaseQuotes, leadQuoteUrl, leadUrl, paymentsUrl, quoteUrl, requestNavItems, requestUrl } from "@/lib/trip-nav";
 
 describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt)", () => {
   it("tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
@@ -82,5 +82,24 @@ describe("bookingPhaseQuotes", () => {
   it("booking nhập tay (không có bản chốt): các bản tạo từ ngày chốt", () => {
     const qs = [q(1, "SENT", "2026-10-01T08:00:00.000Z"), q(2, "DRAFT", "2026-10-10T09:00:00.000Z")];
     expect(bookingPhaseQuotes(qs, "2026-10-10").map((x) => x.revision)).toEqual([2]);
+  });
+});
+
+describe("khung chung booking: mục đang mở theo địa chỉ", () => {
+  it("đoạn địa chỉ → mục", () => {
+    expect(bookingActiveKey([])).toBe("overview");
+    expect(bookingActiveKey(["services"])).toBe("services");
+    expect(bookingActiveKey(["quotes", "3"])).toBe("quotes");
+    expect(bookingActiveKey(["invoices", "abc"])).toBe("payments");
+    expect(bookingActiveKey(["costs"])).toBe("costs");
+    expect(bookingActiveKey(["docs"])).toBe("overview");
+    expect(bookingActiveKey(["la"])).toBe("overview");
+  });
+  it("tên mục trên đầu trang", () => {
+    expect(bookingSectionLabel([])).toBe("Tổng quan");
+    expect(bookingSectionLabel(["quotes", "3"])).toBe("Chương trình · RV3");
+    expect(bookingSectionLabel(["invoices", "x"])).toBe("Invoice");
+    expect(bookingSectionLabel(["ops"])).toBe("Phiếu điều tour");
+    expect(bookingSectionLabel(["docs"])).toBe("Tài liệu");
   });
 });

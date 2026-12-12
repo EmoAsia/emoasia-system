@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { BookingStatusBadge, OpsStatusBadge, RequestStatusBadge } from "@/components/status-badge";
+import { RequestStatusBadge } from "@/components/status-badge";
 import { TripBar } from "@/components/trip-bar";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/data/repo";
@@ -16,7 +16,7 @@ import { canEditQuotes, canManageTours, canQuickCreateOption, canViewQuotes, isS
 import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl, quoteUrl } from "@/lib/trip-nav";
-import { requestTripBarProps, tripBarProps } from "@/lib/trip-bar-data";
+import { requestTripBarProps } from "@/lib/trip-bar-data";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { QuoteEditor } from "../quotes/[id]/quote-editor";
@@ -80,24 +80,10 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
         target: inBooking ? { bookingId: b!.id } : { requestId: r.id },
       }
     : undefined;
-  const bar = inBooking ? await tripBarProps(user, b!, "quotes") : await requestTripBarProps(user, r, "quotes");
 
-  return (
+
+  const inner = (
     <>
-      <PageHeader
-        title={`RV${q.revision}`}
-        crumbs={[
-          { href: inBooking ? "/bookings" : "/requests", label: inBooking ? "Bookings" : "Requests" },
-          { href: inBooking ? bookingUrl(b!) : leadUrl(r), label: r.customerName },
-        ]}
-      />
-      <PageBody>
-        {/* Thanh chuyến đi bản gọn: không hiện giai đoạn / bước tiếp theo để nhường chỗ cho trình soạn */}
-        <TripBar
-          {...bar}
-          stage={undefined}
-          badges={inBooking ? <><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></> : <RequestStatusBadge s={r.status} />}
-        />
         {quotes.length > 1 && (
         <nav aria-label="Các bản báo giá" className="-mt-1 flex flex-wrap items-center gap-1.5 print:hidden">
           {quotes.map((x) => (
@@ -145,6 +131,25 @@ async function QuoteView({ r, rv, scope }: { r: Lead; rv: string; scope: "reques
             ) : null
           }
         />
+    </>
+  );
+  // Trong booking: đầu trang + thanh chuyến đi là khung chung (bookings/[id]/layout.tsx)
+  if (inBooking) return inner;
+  const bar = await requestTripBarProps(user, r, "quotes");
+
+  return (
+    <>
+      <PageHeader
+        title={`RV${q.revision}`}
+        crumbs={[
+          { href: "/requests", label: "Requests" },
+          { href: leadUrl(r), label: r.customerName },
+        ]}
+      />
+      <PageBody>
+        {/* Thanh chuyến đi bản gọn: không hiện giai đoạn / bước tiếp theo để nhường chỗ cho trình soạn */}
+        <TripBar {...bar} stage={undefined} badges={<RequestStatusBadge s={r.status} />} />
+        {inner}
       </PageBody>
     </>
   );
