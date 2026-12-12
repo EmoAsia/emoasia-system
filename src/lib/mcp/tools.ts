@@ -3,6 +3,7 @@ import { findBookingByRef } from "../domain/code";
 import { addDays } from "../domain/dates";
 import { FLIGHT_DIRECTION_LABEL } from "../domain/flights";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
+import { bookingExtras } from "../domain/finance/txn";
 import {
   BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL, SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL,
 } from "../domain/labels";
@@ -55,6 +56,7 @@ function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
     d.supplierPayments,
     d.settings,
     today,
+    bookingExtras(d.finTxns, b.id),
   );
 }
 

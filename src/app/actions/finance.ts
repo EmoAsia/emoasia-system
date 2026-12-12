@@ -42,7 +42,7 @@ const TxnSchema = z.object({
   date,
   currency: z.enum(["VND", "USD"]).default("VND"),
   amount: z.preprocess(stripThousands, z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Nhập số tiền")),
-  fxRate: z.coerce.number().optional(),
+  fxRate: z.preprocess((v) => (v === "" ? undefined : stripThousands(v)), z.coerce.number({ invalid_type_error: "Nhập số" }).positive("Tỉ giá phải > 0").optional()),
   accountId: uuidOpt,
   toAccountId: uuidOpt,
   categoryId: uuidOpt,
@@ -54,6 +54,8 @@ const TxnSchema = z.object({
   ref: opt,
   counterparty: opt,
   note: opt,
+  recognizedMonth: z.string().optional().transform((v) => v || undefined).refine((v) => !v || /^\d{4}-(0[1-9]|1[0-2])$/.test(v), "Tháng không hợp lệ"),
+  hasInvoice: z.string().optional(),
   confirmUnverified: z.string().optional(),
 });
 
@@ -103,6 +105,8 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       const c = d.finCategories.find((x) => x.id === v.categoryId && x.active);
       if (!c) return { fieldErrors: { categoryId: "Chọn danh mục" } };
       if (c.direction !== (v.kind === "EXPENSE" ? "OUT" : "IN")) return { fieldErrors: { categoryId: v.kind === "EXPENSE" ? "Chọn danh mục chi" : "Chọn danh mục thu" } };
+      // Gắn booking = cộng vào lãi tour; tour đã chốt thì số lãi đã khoá → phải mở lại tour trước
+      if (bookingId && d.bookings.find((x) => x.id === bookingId)?.opsStatus === "COMPLETED") return { fieldErrors: { bookingCode: "Tour đã chốt — mở lại tour để ghi vào lãi tour, hoặc để trống booking" } };
       break;
     }
     case "TRANSFER":
@@ -126,6 +130,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       resourceId: v.kind.startsWith("GUIDE_") ? v.resourceId : undefined,
       payKind: v.kind === "CUSTOMER_IN" ? v.payKind ?? "BALANCE" : undefined,
       method: v.method, ref: v.ref, counterparty: v.counterparty, note: v.note, createdById: user.id,
+      ...(v.kind === "EXPENSE" || v.kind === "INCOME" ? { recognizedMonth: v.recognizedMonth, hasInvoice: v.hasInvoice === "on" } : {}),
     });
     if (v.kind === "SUPPLIER_PAY" && sv) {
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${amount.toLocaleString("vi-VN")}đ (Tài chính)`, byId: user.id });

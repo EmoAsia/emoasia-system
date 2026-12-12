@@ -147,3 +147,61 @@ export function guideAdvances(txns: FinTxn[]): GuideAdvance[] {
 export function guideOutstanding(txns: FinTxn[], bookingId: ID): number {
   return guideAdvances(txns).filter((g) => g.bookingId === bookingId).reduce((t, g) => t + g.outstanding, 0);
 }
+
+/** Tháng tính lãi lỗ của Chi / Thu khác: tháng ghi nhận nếu có, không thì tháng của ngày giao dịch */
+export function plMonthOf(t: Pick<FinTxn, "date" | "recognizedMonth">): string {
+  return t.recognizedMonth || t.date.slice(0, 7);
+}
+
+/** Chi / Thu khác gắn booking → cộng vào lãi tour (VND) */
+export function bookingExtras(txns: FinTxn[], bookingId: ID): { cost: number; income: number } {
+  let cost = 0;
+  let income = 0;
+  for (const t of txns) {
+    if (!isLive(t) || t.bookingId !== bookingId) continue;
+    if (t.kind === "EXPENSE") cost += t.amount;
+    else if (t.kind === "INCOME") income += t.amount;
+  }
+  return { cost, income };
+}
+
+/** Số dư gom theo người giữ × (loại quỹ, tiền tệ) + tổng quy VND — như Dashboard sheet cũ */
+export interface HolderBalance {
+  /** undefined = quỹ chưa gán người giữ */
+  holder?: string;
+  /** khoá `${kind}|${currency}` → số dư theo tiền tệ quỹ */
+  cells: Record<string, number>;
+  /** Tổng quy VND (USD × tỉ giá) */
+  totalVnd: number;
+}
+
+export function balancesByHolder(rows: Pick<FundBalance, "account" | "balance">[], usdRate: number): { columns: { kind: FinAccount["kind"]; currency: FinAccount["currency"] }[]; rows: HolderBalance[]; total: HolderBalance } {
+  const colKeys: string[] = [];
+  const by = new Map<string, HolderBalance>();
+  const total: HolderBalance = { cells: {}, totalVnd: 0 };
+  for (const r of rows) {
+    const key = `${r.account.kind}|${r.account.currency}`;
+    if (!colKeys.includes(key)) colKeys.push(key);
+    const h = r.account.holder ?? "";
+    const cur = by.get(h) ?? { holder: r.account.holder, cells: {}, totalVnd: 0 };
+    const vnd = r.account.currency === "USD" ? r.balance * usdRate : r.balance;
+    cur.cells[key] = (cur.cells[key] ?? 0) + r.balance;
+    cur.totalVnd += vnd;
+    total.cells[key] = (total.cells[key] ?? 0) + r.balance;
+    total.totalVnd += vnd;
+    by.set(h, cur);
+  }
+  const order = ["CASH", "BANK", "GATEWAY", "POS", "PERSONAL"];
+  colKeys.sort((a, b) => {
+    const [ka, ca] = a.split("|");
+    const [kb, cb] = b.split("|");
+    return order.indexOf(ka) - order.indexOf(kb) || ca.localeCompare(cb);
+  });
+  const named = [...by.entries()].filter(([k]) => k).map(([, v]) => v);
+  const rest = by.get("");
+  return {
+    columns: colKeys.map((k) => ({ kind: k.split("|")[0] as FinAccount["kind"], currency: k.split("|")[1] as FinAccount["currency"] })),
+    rows: rest ? [...named, rest] : named,
+    total,
+  };
+}
