@@ -7,6 +7,19 @@ import type { FinAccount, FinTxn, TxnKind } from "./types";
 
 export const isLive = (t: Pick<FinTxn, "voidedAt">) => !t.voidedAt;
 
+/**
+ * Khoản chi phải Kế toán duyệt trước khi tính (khi người ngoài Kế toán / Quản lý ghi): trả NCC, chi công ty, tạm ứng guide.
+ * Chưa duyệt = đề nghị chi: chưa trừ quỹ, chưa tính "Đã trả" / công nợ NCC / lãi tour. Các loại khác (tiền khách, guide chi…)
+ * vẫn tính ngay, Kế toán xác nhận sau.
+ */
+export const APPROVAL_KINDS: readonly TxnKind[] = ["SUPPLIER_PAY", "EXPENSE", "GUIDE_ADVANCE"];
+
+/** Đề nghị chi đang chờ Kế toán duyệt */
+export const awaitsApproval = (t: Pick<FinTxn, "kind" | "needsConfirm" | "voidedAt">) => !t.voidedAt && !!t.needsConfirm && APPROVAL_KINDS.includes(t.kind);
+
+/** Giao dịch được tính vào số liệu (quỹ, đã trả, công nợ, lãi): chưa huỷ và không phải đề nghị chi chờ duyệt */
+export const isCounted = (t: Pick<FinTxn, "kind" | "needsConfirm" | "voidedAt">) => isLive(t) && !awaitsApproval(t);
+
 /** Chiều tiền với quỹ: +1 vào quỹ, −1 ra khỏi quỹ, 0 = chuyển quỹ (2 chiều) / guide chi (không qua quỹ) */
 export const TXN_SIGN: Record<TxnKind, 1 | -1 | 0> = {
   CUSTOMER_IN: 1, INCOME: 1, GUIDE_RETURN: 1,
@@ -26,8 +39,22 @@ export function toPayments(txns: FinTxn[]): Payment[] {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Tiền đã trả cho dịch vụ (trả NCC từ quỹ + guide chi từ tạm ứng) */
+/** Tiền đã trả cho dịch vụ (trả NCC từ quỹ + guide chi từ tạm ứng) — bỏ đề nghị chi chờ duyệt */
 export function toSupplierPayments(txns: FinTxn[]): SupplierPayment[] {
+  return toSvcPayments(txns.filter(isCounted));
+}
+
+/** Đề nghị trả NCC đang chờ Kế toán duyệt (chưa tính "Đã trả", nhưng không cho ghi trả trùng) */
+export function toPendingSupplierPayments(txns: FinTxn[]): SupplierPayment[] {
+  return toSvcPayments(txns.filter(awaitsApproval));
+}
+
+/** Đã trả + đang đề nghị chờ duyệt — dùng để tính phần còn ghi trả được (không trả trùng) */
+export function toRequestedSupplierPayments(txns: FinTxn[]): SupplierPayment[] {
+  return toSvcPayments(txns);
+}
+
+function toSvcPayments(txns: FinTxn[]): SupplierPayment[] {
   return txns
     .filter((t) => isLive(t) && t.opsServiceId && (t.kind === "SUPPLIER_PAY" || t.kind === "GUIDE_SPEND"))
     .map((t): SupplierPayment => ({
@@ -45,7 +72,7 @@ export function inAccountCurrency(t: Pick<FinTxn, "amount" | "currency" | "origi
 
 /** Ảnh hưởng của giao dịch lên số dư một quỹ (theo tiền tệ quỹ) */
 export function effectOn(t: FinTxn, a: FinAccount, usdRate: number): number {
-  if (!isLive(t)) return 0;
+  if (!isCounted(t)) return 0;
   if (a.openingDate && t.date < a.openingDate) return 0;
   const v = inAccountCurrency(t, a, usdRate);
   if (t.kind === "TRANSFER") return t.accountId === a.id ? -v : t.toAccountId === a.id ? v : 0;
@@ -90,6 +117,8 @@ export interface LedgerRow {
   batchId?: ID;
   bookingIds: ID[];
   voided: boolean;
+  /** Đề nghị chi chờ Kế toán duyệt — chưa tính vào thu / chi */
+  awaiting: boolean;
 }
 
 export function ledgerRows(txns: FinTxn[]): LedgerRow[] {
@@ -115,6 +144,7 @@ function row(key: string, ts: FinTxn[]): LedgerRow {
     batchId: ts.length > 1 || key.startsWith("batch:") ? t.batchId : undefined,
     bookingIds: [...new Set(ts.map((x) => x.bookingId).filter((x): x is ID => !!x))],
     voided: live.length === 0,
+    awaiting: live.length > 0 && live.every(awaitsApproval),
   };
 }
 
@@ -132,7 +162,7 @@ export interface GuideAdvance {
 export function guideAdvances(txns: FinTxn[]): GuideAdvance[] {
   const m = new Map<string, GuideAdvance>();
   for (const t of txns) {
-    if (!isLive(t) || !t.resourceId || !(t.kind === "GUIDE_ADVANCE" || t.kind === "GUIDE_SPEND" || t.kind === "GUIDE_RETURN")) continue;
+    if (!isCounted(t) || !t.resourceId || !(t.kind === "GUIDE_ADVANCE" || t.kind === "GUIDE_SPEND" || t.kind === "GUIDE_RETURN")) continue;
     const k = `${t.resourceId}|${t.bookingId ?? ""}`;
     const g = m.get(k) ?? { resourceId: t.resourceId, bookingId: t.bookingId, advance: 0, spend: 0, returned: 0, outstanding: 0 };
     if (t.kind === "GUIDE_ADVANCE") g.advance += t.amount;
@@ -159,7 +189,7 @@ export function bookingExtras(txns: FinTxn[], bookingId: ID): { cost: number; in
   let cost = 0;
   let income = 0;
   for (const t of txns) {
-    if (!isLive(t) || t.bookingId !== bookingId) continue;
+    if (!isCounted(t) || t.bookingId !== bookingId) continue;
     if (t.kind === "EXPENSE") cost += t.amount;
     else if (t.kind === "INCOME") income += t.amount;
   }

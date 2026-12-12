@@ -11,6 +11,7 @@ import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
@@ -388,6 +389,10 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const d = await db();
+  // Không ghi quá phần còn phải trả (tính cả khoản đang chờ Kế toán duyệt — tránh trả trùng)
+  const requested = toRequestedSupplierPayments(d.finTxns).filter((x) => x.opsServiceId === sv.id).reduce((t, x) => t + x.amount, 0);
+  const left = serviceAmount(sv) - requested;
+  if (parsed.data.amount > left + 0.5) return { fieldErrors: { amount: left > 0.5 ? `Dịch vụ chỉ còn ${Math.round(left).toLocaleString("vi-VN")}đ chưa trả / chưa đề nghị` : "Dịch vụ đã trả / đề nghị trả đủ" } };
   const unverified = await unverifiedBankSuppliers([sv.supplierId]);
   if (unverified.length && form.get("confirmUnverified") !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   if (parsed.data.accountId && !d.finAccounts.some((x) => x.id === parsed.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
