@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { allocateTotal, closeCheck, isAwaitingClose, monthEnd, monthlyReport, tourProfit } from "@/lib/domain/finance/reports";
-import { awaitsApproval, bookingExtras, fundBalances, guideAdvances, isCounted, ledgerRows, toPayments, toPendingSupplierPayments, toRequestedSupplierPayments, toSupplierPayments } from "@/lib/domain/finance/txn";
+import { allocateTotal, isAwaitingClose, monthEnd, monthlyReport, tourProfit } from "@/lib/domain/finance/reports";
+import { fundBalances, guideAdvances, ledgerRows, toPayments, toSupplierPayments } from "@/lib/domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "@/lib/domain/finance/types";
-import type { Booking, OpsService } from "@/lib/domain/types";
+import type { Booking } from "@/lib/domain/types";
 
 const acc = (x: Partial<FinAccount>): FinAccount => ({ id: "a1", name: "Tiền mặt", kind: "CASH", currency: "VND", openingBalance: 0, active: true, sort: 0, ...x });
 const tx = (x: Partial<FinTxn>): FinTxn => ({ id: Math.random().toString(36).slice(2), date: "2026-11-10", kind: "EXPENSE", amount: 100, currency: "VND", ...x });
@@ -97,11 +97,6 @@ describe("chốt tour", () => {
     expect(isAwaitingClose(bk({ opsStatus: "COMPLETED" }), "2026-11-10")).toBe(false);
     expect(isAwaitingClose(bk({ opsStatus: "NOT_SENT" }), "2026-11-10")).toBe(false);
   });
-  it("nhãn còn vướng tự tính", () => {
-    const sv = (x: Partial<OpsService>) => ({ id: "s", bookingId: "b", category: "HOTEL", description: "d", unitPrice: 1, quantity: 1, status: "BOOKED", ...x }) as OpsService;
-    const c = closeCheck(fin, [sv({ vat: "VAT" }), sv({ vat: "VAT", invoiceNo: "1" })], [tx({ kind: "GUIDE_ADVANCE", resourceId: "g", bookingId: "b", amount: 50 })], "b");
-    expect(c.flags).toEqual(["SUPPLIER_DUE", "GUIDE_HOLDING", "MISSING_VAT_INVOICE"]);
-  });
   it("lãi tour: đã chốt đọc số chụp, chưa chốt tạm tính; tour huỷ = tiền khách giữ lại", () => {
     expect(tourProfit(bk({}), fin)).toMatchObject({ closed: false, revenue: 1000, cost: 700, profit: 300 });
     const closed = bk({ opsStatus: "COMPLETED", closeSnapshot: { closedAt: "x", revenue: 900, cost: 600, profit: 300, paid: 900, supplierPaid: 600 } });
@@ -130,41 +125,5 @@ describe("báo cáo tháng", () => {
   });
   it("monthEnd", () => {
     expect([monthEnd("2026-02"), monthEnd("2026-12")]).toEqual(["2026-02-28", "2026-12-31"]);
-  });
-});
-
-describe("đề nghị chi chờ Kế toán duyệt", () => {
-  const a = acc({ id: "a", openingBalance: 1000 });
-  const pendPay = tx({ id: "sp", kind: "SUPPLIER_PAY", opsServiceId: "sv", bookingId: "b", accountId: "a", amount: 300, needsConfirm: true });
-  const okPay = tx({ id: "sp2", kind: "SUPPLIER_PAY", opsServiceId: "sv", bookingId: "b", accountId: "a", amount: 100 });
-  const pendExp = tx({ id: "ex", kind: "EXPENSE", categoryId: "c", bookingId: "b", accountId: "a", amount: 50, needsConfirm: true });
-  const pendAdv = tx({ id: "ad", kind: "GUIDE_ADVANCE", resourceId: "g", bookingId: "b", accountId: "a", amount: 200, needsConfirm: true });
-  const custIn = tx({ id: "ci", kind: "CUSTOMER_IN", bookingId: "b", accountId: "a", amount: 400, needsConfirm: true });
-  const guideSpend = tx({ id: "gs", kind: "GUIDE_SPEND", opsServiceId: "sv", resourceId: "g", bookingId: "b", amount: 20, needsConfirm: true });
-  const all = [pendPay, okPay, pendExp, pendAdv, custIn, guideSpend];
-
-  it("chỉ trả NCC / chi / tạm ứng chờ duyệt; tiền khách, guide chi vẫn tính ngay", () => {
-    expect(all.filter(awaitsApproval).map((t) => t.id)).toEqual(["sp", "ex", "ad"]);
-    expect(isCounted(custIn)).toBe(true);
-    expect(isCounted(guideSpend)).toBe(true);
-    expect(awaitsApproval({ ...pendPay, voidedAt: "2026-11-11T00:00:00Z" })).toBe(false);
-  });
-  it("Đã trả NCC không gồm khoản chờ duyệt; phần đã đề nghị thì gồm (chống trả trùng)", () => {
-    expect(toSupplierPayments(all).map((p) => p.id)).toEqual(["sp2", "gs"]);
-    expect(toPendingSupplierPayments(all).map((p) => p.id)).toEqual(["sp"]);
-    expect(toRequestedSupplierPayments(all).reduce((t, p) => t + p.amount, 0)).toBe(420);
-  });
-  it("quỹ chưa trừ, guide chưa giữ, lãi tour chưa tính khi chưa duyệt", () => {
-    expect(fundBalances([a], all, 25000)[0].balance).toBe(1000 + 400 - 100);
-    expect(guideAdvances(all).find((g) => g.resourceId === "g")?.advance ?? 0).toBe(0);
-    expect(bookingExtras(all, "b").cost).toBe(0);
-    const approved = all.map((t) => ({ ...t, needsConfirm: false }));
-    expect(fundBalances([a], approved, 25000)[0].balance).toBe(1000 + 400 - 100 - 300 - 50 - 200);
-    expect(bookingExtras(approved, "b").cost).toBe(50);
-  });
-  it("sổ thu chi: dòng chờ duyệt đánh dấu awaiting", () => {
-    const rows = ledgerRows(all);
-    expect(rows.find((r) => r.key === "sp")?.awaiting).toBe(true);
-    expect(rows.find((r) => r.key === "ci")?.awaiting).toBe(false);
   });
 });

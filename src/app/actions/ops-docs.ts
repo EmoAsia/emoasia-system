@@ -7,12 +7,11 @@ import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { recordTxn } from "@/lib/data/fin-txn";
-import { toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
-import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking, txnNeedsConfirm } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -81,7 +80,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   const method = p.data.method;
   if (p.data.accountId && !d.finAccounts.some((x) => x.id === p.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
   const paid = new Map<string, number>();
-  for (const x of toRequestedSupplierPayments(d.finTxns)) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
+  for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   for (const it of p.data.items) {
     const sv = d.services.find((x) => x.id === it.serviceId);
     if (!sv) return { error: "Có dịch vụ không tồn tại" };
@@ -89,7 +88,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
     if (!canManageFinance(user) && !(svb && canOperateBooking(user, svb))) return { error: "Có dịch vụ thuộc booking bạn không phụ trách" };
     if (!sv.supplierId && sv.category !== "CANCELLATION" && !isImportCostLine(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào hồ sơ NCC trước khi trả (Điều hành › Nhà cung cấp)` };
     const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
-    if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ (đã gồm khoản chờ Kế toán duyệt)` };
+    if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
   const services = p.data.items.map((it) => d.services.find((x) => x.id === it.serviceId)!);
   const unverified = await unverifiedBankSuppliers(services.map((x) => x.supplierId));
@@ -100,7 +99,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   await s.tx(async (q) => {
     for (const it of p.data.items) {
       const sv = d.services.find((x) => x.id === it.serviceId)!;
-      await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id, needsConfirm: txnNeedsConfirm(user) });
+      await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id });
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${method ? ` (${method})` : ""}`, byId: user.id });
     }
   });

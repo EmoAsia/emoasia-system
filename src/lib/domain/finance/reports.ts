@@ -1,10 +1,10 @@
 /**
  * Báo cáo của module Tài chính — hàm thuần (docs/ACCOUNTING-BASIC.md mục 4):
- * lãi tour, chờ chốt (nhãn tự tính), báo cáo tháng, chia tiền trả NCC gộp.
+ * lãi tour, báo cáo tháng, chia tiền trả NCC gộp.
  */
 import type { BookingFinance } from "./index";
-import type { Booking, ID, ISODate, OpsService } from "../types";
-import { fundBalances, guideOutstanding, isCounted, isLive, plMonthOf, TXN_SIGN } from "./txn";
+import type { Booking, ID, ISODate } from "../types";
+import { fundBalances, isLive, plMonthOf, TXN_SIGN } from "./txn";
 import type { FinAccount, FinCategory, FinTxn, PlGroup } from "./types";
 
 export const monthOf = (d: ISODate) => d.slice(0, 7);
@@ -21,53 +21,14 @@ export function monthEnd(m: string): ISODate {
   return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, "0")}`;
 }
 
-// ---------------- Chốt tour ----------------
+// ---------------- Hoàn tất tour ----------------
 
-/** Đã chốt = opsStatus COMPLETED (thay "Điều xong" cũ) */
+/** Đã hoàn tất = opsStatus COMPLETED (điều hành bấm Hoàn tất tour) */
 export const isClosed = (b: Pick<Booking, "opsStatus">) => b.opsStatus === "COMPLETED";
 
-/** Tour chờ chốt: đã gửi điều hành, chưa chốt, đã kết thúc (hoặc đã huỷ) */
+/** Tour chờ hoàn tất: đã gửi điều hành, chưa hoàn tất, đã kết thúc (hoặc đã huỷ) */
 export function isAwaitingClose(b: Pick<Booking, "opsStatus" | "endDate" | "status">, today: ISODate): boolean {
   return b.opsStatus === "IN_PROGRESS" && (b.endDate < today || b.status === "CANCELLED");
-}
-
-export type CloseFlag = "CUSTOMER_DUE" | "SUPPLIER_DUE" | "GUIDE_HOLDING" | "PENDING_SERVICES" | "MISSING_VAT_INVOICE" | "OPS_NOT_DONE" | "UNCONFIRMED_TXN";
-
-export const CLOSE_FLAG_LABEL: Record<CloseFlag, string> = {
-  CUSTOMER_DUE: "Khách còn nợ",
-  SUPPLIER_DUE: "Còn nợ NCC",
-  GUIDE_HOLDING: "Guide chưa hoàn ứng",
-  PENDING_SERVICES: "Dịch vụ chưa xác nhận",
-  MISSING_VAT_INVOICE: "Thiếu HĐ VAT NCC",
-  OPS_NOT_DONE: "Điều hành chưa báo Điều xong",
-  UNCONFIRMED_TXN: "Khoản chờ Kế toán duyệt / xác nhận",
-};
-
-export interface CloseCheck {
-  flags: CloseFlag[];
-  customerDue: number;
-  supplierDue: number;
-  guideHolding: number;
-  pendingServices: number;
-  missingVat: number;
-  /** Khoản tiền của booking chờ Kế toán xác nhận (gồm khoản bị đánh dấu sai) */
-  unconfirmed: number;
-}
-
-/** Checklist trước khi chốt — chỉ nhắc, không chặn (trừ dịch vụ chưa xác nhận, xem canCompleteOps) */
-export function closeCheck(f: Pick<BookingFinance, "receivable" | "supplierDue" | "pendingServices">, services: OpsService[], txns: FinTxn[], bookingId: ID, booking?: Pick<Booking, "opsDoneAt">): CloseCheck {
-  const guideHolding = guideOutstanding(txns, bookingId);
-  const missingVat = services.filter((s) => s.status !== "CANCELLED" && s.vat === "VAT" && !s.invoiceNo).length;
-  const unconfirmed = txns.filter((t) => isLive(t) && t.bookingId === bookingId && t.needsConfirm).length;
-  const c: CloseCheck = { flags: [], customerDue: Math.max(0, f.receivable), supplierDue: Math.max(0, f.supplierDue), guideHolding, pendingServices: f.pendingServices, missingVat, unconfirmed };
-  if (c.customerDue > 0.5) c.flags.push("CUSTOMER_DUE");
-  if (c.supplierDue > 0.5) c.flags.push("SUPPLIER_DUE");
-  if (guideHolding > 0.5) c.flags.push("GUIDE_HOLDING");
-  if (c.pendingServices > 0) c.flags.push("PENDING_SERVICES");
-  if (missingVat > 0) c.flags.push("MISSING_VAT_INVOICE");
-  if (unconfirmed > 0) c.flags.push("UNCONFIRMED_TXN");
-  if (booking && !booking.opsDoneAt) c.flags.push("OPS_NOT_DONE");
-  return c;
 }
 
 // ---------------- Lãi tour ----------------
@@ -147,11 +108,11 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const revenue = ts.reduce((s, t) => s + t.revenue, 0);
   const cost = ts.reduce((s, t) => s + t.cost, 0);
   const cat = new Map(i.categories.map((c) => [c.id, c]));
-  const inMonth = i.txns.filter((t) => isCounted(t) && monthOf(t.date) === i.month);
+  const inMonth = i.txns.filter((t) => isLive(t) && monthOf(t.date) === i.month);
   const byCat = (kind: "EXPENSE" | "INCOME") => {
     const m = new Map<string, CategoryLine>();
     // Theo tháng ghi nhận; khoản gắn booking đã tính trong lãi tour → không tính lại ở chi / thu công ty
-    for (const t of i.txns.filter((x) => x.kind === kind && isCounted(x) && !x.bookingId && plMonthOf(x) === i.month)) {
+    for (const t of i.txns.filter((x) => x.kind === kind && isLive(x) && !x.bookingId && plMonthOf(x) === i.month)) {
       const c = t.categoryId ? cat.get(t.categoryId) : undefined;
       if (c?.plGroup === "NON_PL") continue;
       const k = c?.id ?? "none";

@@ -41,7 +41,7 @@ export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
 export const OPS_STATUS_LABEL: Record<OpsStatus, string> = {
   NOT_SENT: "Chưa nhận",
   IN_PROGRESS: "Đang điều",
-  COMPLETED: "Đã chốt",
+  COMPLETED: "Hoàn tất",
 };
 
 export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {

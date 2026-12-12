@@ -138,8 +138,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
         bookingId: svBooking.get(p.opsServiceId), opsServiceId: p.opsServiceId, batchId: p.batchId, note: p.note, createdById: p.createdById,
       })),
       ...seed.finTxns.map((t) => ({ ...remap({ ...t, categoryId: undefined }), categoryId: t.categoryId?.startsWith("cat:") ? catByName.get(t.categoryId.slice(4).toLowerCase()) : uuid(t.categoryId) })),
-      // insertMany gộp cột của mọi dòng: cột NOT NULL phải có giá trị ở mọi dòng
-    ] as Record<string, unknown>[]).map((r) => ({ ...r, needsConfirm: !!r.needsConfirm })));
+    ] as Record<string, unknown>[]));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));

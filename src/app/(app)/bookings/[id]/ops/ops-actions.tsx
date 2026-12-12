@@ -11,7 +11,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Plus, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import {
-  addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, saveService, setOpsDone, updateOpsInfo,
+  addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, saveService, updateOpsInfo,
 } from "@/app/actions/bookings";
 import { saveGuideTxn } from "@/app/actions/finance";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
@@ -133,14 +133,13 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
   );
 }
 
-export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods, needsApproval }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[]; needsApproval?: boolean }) {
+export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[] }) {
   return (
     <ActionDialog
-      trigger={<Button variant="ghost" size="icon" className="size-7" aria-label={needsApproval ? "Đề nghị trả NCC" : "Thanh toán NCC"}><Wallet className="size-3.5" /></Button>}
-      title={needsApproval ? "Đề nghị trả nhà cung cấp" : "Thanh toán nhà cung cấp"}
-      info={needsApproval ? "Kế toán duyệt xong mới tính vào Đã trả và trừ quỹ. Kế toán có thể sửa ngày, quỹ, số tiền khi duyệt." : undefined}
+      trigger={<Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
+      title="Thanh toán nhà cung cấp"
       action={paySupplier.bind(null, bookingId, serviceId)}
-      successMessage={needsApproval ? "Đã gửi đề nghị — chờ Kế toán duyệt" : "Đã ghi thanh toán NCC"}
+      successMessage="Đã ghi thanh toán NCC"
     >
       {(e) => (
         <>
@@ -189,9 +188,9 @@ export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: strin
   );
 }
 
-/** Chốt tour (Kế toán / Ops Manager / Quản lý). `warn`: nhãn còn vướng — chỉ nhắc, không chặn */
+/** Hoàn tất tour (điều hành phụ trách / Ops Manager / Quản lý) */
 /** `ended` = tour đã kết thúc → nút chính; chưa kết thúc → nút phụ, hỏi lại trước khi chốt */
-export function CompleteOpsButton({ bookingId, blocker, warn, ended = true, size = "sm" }: { bookingId: string; blocker?: string; warn?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
+export function CompleteOpsButton({ bookingId, blocker, ended = true, size = "sm" }: { bookingId: string; blocker?: string; ended?: boolean; size?: "sm" | "xs" | "default" }) {
   const [pending, start] = useTransition();
   return (
     <Button
@@ -203,15 +202,15 @@ export function CompleteOpsButton({ bookingId, blocker, warn, ended = true, size
       onClick={() => {
         if (blocker) return toast.error(blocker);
         const head = ended ? "" : "Tour chưa kết thúc. ";
-        if (!confirm(`${head}${warn ? `Còn: ${warn}. Vẫn chốt tour?` : "Chốt tour?"} Giá bán + chi phí sẽ khoá, hoa hồng chốt.`)) return;
+        if (!confirm(`${head}Hoàn tất tour? Giá bán + chi phí sẽ khoá, hoa hồng chốt.`)) return;
         start(async () => {
           const r = await completeOps(bookingId);
           if (r.error) toast.error(r.error);
-          else toast.success("Đã chốt tour");
+          else toast.success("Đã hoàn tất tour");
         });
       }}
     >
-      <CheckCircle2 /> Chốt tour
+      <CheckCircle2 /> Hoàn tất tour
     </Button>
   );
 }
@@ -220,7 +219,7 @@ export function ReopenDialog({ bookingId }: { bookingId: string }) {
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><RotateCcw /> Mở lại</Button>}
-      title="Mở lại tour đã chốt"
+      title="Mở lại tour đã hoàn tất"
       description="Giá bán / chi phí mở khoá, hoa hồng đã chốt (nếu có) quay về Tạm tính; Quản lý, sales và điều hành được báo."
       action={reopenOps.bind(null, bookingId)}
       submitLabel="Mở lại"
@@ -372,36 +371,13 @@ export function UnverifiedBankConfirm({ name, checked, onChange }: { name?: stri
   );
 }
 
-/** Điều hành báo "Điều xong" (chỉ là trạng thái, Kế toán chốt sau) / bỏ đánh dấu */
-export function OpsDoneButton({ bookingId, done }: { bookingId: string; done: boolean }) {
-  const [pending, start] = useTransition();
-  return (
-    <Button
-      size="sm"
-      variant={done ? "outline" : "default"}
-      disabled={pending}
-      onClick={() => {
-        if (!confirm(done ? "Bỏ đánh dấu Điều xong?" : "Báo Điều xong? Kế toán được báo để rà và chốt tour; sửa dịch vụ sau đó vẫn được nhưng sẽ báo Kế toán.")) return;
-        start(async () => {
-          const r = await setOpsDone(bookingId, !done);
-          if (r.error) toast.error(r.error);
-          else toast.success(done ? "Đã bỏ đánh dấu" : "Đã báo Điều xong");
-        });
-      }}
-    >
-      {done ? <RotateCcw /> : <CheckCircle2 />} {done ? "Bỏ Điều xong" : "Điều xong"}
-    </Button>
-  );
-}
-
 /** Tạm ứng / hoàn ứng / guide chi — ghi từ phiếu điều tour (điều hành phụ trách hoặc Kế toán) */
-export function GuideTxnDialog({ bookingId, guides, funds, methods, today, needsConfirm }: { bookingId: string; guides: { id: string; name: string }[]; funds?: FundOption[]; methods: string[]; today: string; needsConfirm: boolean }) {
+export function GuideTxnDialog({ bookingId, guides, funds, methods, today }: { bookingId: string; guides: { id: string; name: string }[]; funds?: FundOption[]; methods: string[]; today: string }) {
   const [kind, setKind] = useState<"GUIDE_ADVANCE" | "GUIDE_RETURN" | "GUIDE_SPEND">("GUIDE_ADVANCE");
   return (
     <ActionDialog
       trigger={<Button size="sm" variant="outline"><Wallet /> Tạm ứng guide</Button>}
       title="Tạm ứng guide"
-      info={needsConfirm ? "Tạm ứng: Kế toán duyệt xong mới trừ quỹ và tính guide đang giữ. Hoàn ứng / guide chi: tính ngay, Kế toán xác nhận sau (đối chiếu sao kê / chứng từ)." : undefined}
       action={saveGuideTxn.bind(null, bookingId)}
       successMessage="Đã ghi"
       formClassName="sm:grid-cols-2"

@@ -173,39 +173,10 @@ export function canManageFunds(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }
 
-/**
- * Huỷ giao dịch tiền: Quản lý / Quản trị huỷ mọi khoản (có nhật ký); người có quyền tài chính huỷ khoản của mình;
- * người ghi không có quyền tài chính (điều hành, sales) huỷ khoản của mình khi Kế toán chưa xác nhận.
- */
-export function canVoidTxn(user: User, t: { createdById?: string; needsConfirm?: boolean }): boolean {
+/** Huỷ giao dịch tiền: Quản lý / Quản trị huỷ mọi khoản (có nhật ký); người ghi huỷ khoản của mình */
+export function canVoidTxn(user: User, t: { createdById?: string }): boolean {
   if (canManageFunds(user)) return true;
-  if (t.createdById !== user.id || !user.active) return false;
-  return canManageFinance(user) || !!t.needsConfirm;
-}
-
-/** Khoản ghi bởi người này có phải chờ Kế toán xác nhận không: mọi người ngoài Kế toán / Quản lý / Quản trị */
-export function txnNeedsConfirm(user: User): boolean {
-  return !canManageFinance(user);
-}
-
-/** Xác nhận / đánh dấu sai khoản chờ xác nhận: Kế toán, Quản lý / Quản trị */
-export function canConfirmTxn(user: User): boolean {
-  return canManageFinance(user);
-}
-
-/** Chốt tour (khoá chi phí + lãi): chỉ Kế toán, Quản lý / Quản trị — điều hành báo "Điều xong" trước (canMarkOpsDone) */
-export function canCloseTour(user: User): boolean {
-  return user.active && can(user, "finance.manage");
-}
-
-/** Báo "Điều xong" / bỏ đánh dấu: điều hành phụ trách (+ Ops Manager, Quản lý); Kế toán bỏ được để trả lại điều hành */
-export function canMarkOpsDone(user: User, b: Booking): boolean {
-  return canOperateBooking(user, b) || can(user, "finance.manage");
-}
-
-/** Mở lại tour đã chốt (bắt ghi lý do): Kế toán, Quản lý / Quản trị */
-export function canReopenTour(user: User): boolean {
-  return can(user, "finance.manage");
+  return user.active && !!t.createdById && t.createdById === user.id;
 }
 
 /** Xem được chuyến đi (request gốc và/hoặc booking) — dùng cho trang Chuyến đi và @nhắc tên */

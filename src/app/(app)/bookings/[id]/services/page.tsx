@@ -18,7 +18,6 @@ import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { DeleteServiceRequestButton, ServiceRequestDialog } from "./services-client";
-import { toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 
 export const dynamic = "force-dynamic";
 
@@ -70,7 +69,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
                   </TableHeader>
                   <TableBody>
                     {rows.map((s) => {
-                      const lock = serviceRequestLock(s, toRequestedSupplierPayments(d.finTxns));
+                      const lock = serviceRequestLock(s, d.supplierPayments);
                       return (
                         <TableRow key={s.id} className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
                           <TableCell className="px-6 whitespace-nowrap">{fmtDate(s.date) || "—"}{s.checkOut && ` → ${fmtDate(s.checkOut)}`}</TableCell>

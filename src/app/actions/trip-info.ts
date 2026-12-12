@@ -17,7 +17,6 @@ import type { Booking, User } from "@/lib/domain/types";
 import { canEditOps, canEditTravellers, canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { FormState } from "./bookings";
-import { toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 
 /**
  * Thông tin sales giao điều hành (DESIGN.md D20): chuyến bay có cấu trúc + yêu cầu dịch vụ.
@@ -123,7 +122,7 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
   const { user, b } = await load(bookingId);
   if (!b || !canRequestServices(user, b)) return { error: "Bạn không có quyền" };
   if (b.status === "CANCELLED") return { error: "Booking đã huỷ" };
-  if (b.opsStatus === "COMPLETED") return { error: "Tour đã chốt — nhờ Kế toán / Quản lý mở lại nếu cần thêm dịch vụ" };
+  if (b.opsStatus === "COMPLETED") return { error: "Tour đã hoàn tất — nhờ điều hành phụ trách / Quản lý mở lại nếu cần thêm dịch vụ" };
   const parsed = ServiceRequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) {
     const out: Record<string, string> = {};
@@ -141,7 +140,7 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
   if (serviceId) {
     const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
     if (!old) return { error: "Không tìm thấy dịch vụ" };
-    const lock = serviceRequestLock(old, toRequestedSupplierPayments(d.finTxns));
+    const lock = serviceRequestLock(old, d.supplierPayments);
     if (lock) return { error: lock };
     const patch = nullify({ ...v, quantity }, ["region", "date", "checkOut", "detail", "note"]);
     await updateRow(q, "ops_service", old.id, patch);
@@ -159,11 +158,11 @@ export async function saveServiceRequest(bookingId: string, serviceId: string | 
 export async function deleteServiceRequest(bookingId: string, serviceId: string): Promise<{ error?: string }> {
   const { user, b } = await load(bookingId);
   if (!b || !canRequestServices(user, b)) return { error: "Bạn không có quyền" };
-  if (b.opsStatus === "COMPLETED") return { error: "Tour đã chốt" };
+  if (b.opsStatus === "COMPLETED") return { error: "Tour đã hoàn tất" };
   const d = await db();
   const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
   if (!old) return { error: "Không tìm thấy dịch vụ" };
-  const lock = serviceRequestLock(old, toRequestedSupplierPayments(d.finTxns));
+  const lock = serviceRequestLock(old, d.supplierPayments);
   if (lock) return { error: lock };
   const q = (await sql()).query;
   await q("DELETE FROM app.ops_service WHERE id = $1", [old.id]);
