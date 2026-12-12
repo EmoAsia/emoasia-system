@@ -4,7 +4,7 @@ import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleCheck, CircleDollarSign, Eye, FileText, PhoneCall, UserRound,
+  ArrowRight, Calculator, CircleDollarSign, Eye, FileText, PhoneCall, UserRound,
 } from "lucide-react";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
@@ -46,8 +46,6 @@ import { ChatSection } from "./chat-section";
 import { TripActivity } from "./activity";
 import { PaymentsPanel } from "./payments-panel";
 import { CostsPanel } from "./costs-panel";
-import { bookingAttention } from "@/lib/domain/booking-attention";
-import { guideAdvances } from "@/lib/domain/finance/txn";
 
 const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -128,20 +126,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
-  // Tổng quan booking: việc cần xử lý
-  const bkServices = b ? d.services.filter((x) => x.bookingId === b.id) : [];
-  const attention = b && view && activeTab === "overview" ? bookingAttention({
-    booking: b,
-    services: bkServices,
-    travellers: d.travellers.filter((x) => x.bookingId === b.id),
-    flights: d.flights.filter((x) => x.bookingId === b.id),
-    dues,
-    paid: view.finance.paid,
-    receivable: view.finance.receivable,
-    paidBySvc: d.supplierPayments.reduce((m, p) => m.set(p.opsServiceId, (m.get(p.opsServiceId) ?? 0) + p.amount), new Map<string, number>()),
-    guideHeld: guideAdvances(d.finTxns).filter((g) => g.bookingId === b.id).reduce((t, g) => t + Math.max(0, g.outstanding), 0),
-    today,
-  }) : undefined;
   const bkFlights = b ? d.flights.filter((x) => x.bookingId === b.id) : [];
   const flightText = (dir: "ARRIVAL" | "DEPARTURE") => {
     const f = bkFlights.filter((x) => x.direction === dir).sort((a, c) => (a.depDate < c.depDate ? -1 : 1))[dir === "ARRIVAL" ? 0 : bkFlights.filter((x) => x.direction === dir).length - 1];
@@ -164,34 +148,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             </TabsList>
 
             <TabsContent value="overview" className="space-y-4">
-              {b && attention && (
-              <Card className="gap-3">
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    Cần xử lý
-                    {attention.length > 0 && <ToneBadge t={attention.some((x) => x.tone === "red") ? "red" : "amber"}>{attention.length}</ToneBadge>}
-                    <InfoTip>Việc còn tồn của mọi người trong booking: tiền khách, trả NCC, dịch vụ chưa xác nhận, danh sách khách, giấy tờ, phòng. Bấm từng dòng để mở nơi xử lý. Trước khi gửi điều hành, các mục bàn giao nằm ở dải “Tiếp theo”.</InfoTip>
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {attention.length === 0 ? (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleCheck className="size-4 text-emerald-600" /> Không có việc tồn.</p>
-                  ) : (
-                    <ul className="-mx-2 grid gap-x-4 gap-y-0.5 lg:grid-cols-2">
-                      {attention.map((x) => (
-                        <li key={x.key}>
-                          <Link href={x.section === "ops" && b.opsStatus === "NOT_SENT" ? bookingUrl(b, "services") : bookingUrl(b, x.section)} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-                            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", x.tone === "red" ? "bg-rose-500" : "bg-amber-500")} />
-                            <span className={cn("min-w-0 flex-1", x.tone === "red" && "text-rose-700 dark:text-rose-300")}>{x.text}</span>
-                            <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </CardContent>
-              </Card>
-              )}
 
               <Card className="gap-0 py-0">
                 <CardContent className="grid p-0 md:grid-cols-2 md:divide-x max-md:divide-y">
