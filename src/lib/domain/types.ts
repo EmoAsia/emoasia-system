@@ -153,6 +153,9 @@ export interface Booking {
   sentToOpsAt?: ISODate;
   opsCompletedAt?: ISODate;
   opsCompletedById?: ID;
+  /** Điều hành báo "Điều xong" (chỉ là trạng thái; Kế toán chốt sau) */
+  opsDoneAt?: ISODate;
+  opsDoneById?: ID;
   bkkStatus?: string;
   cutOffDate?: ISODate;
   flightsInfo?: string;
@@ -215,6 +218,10 @@ export interface Payment {
   /** Invoice mà khoản này trả cho (booking có nhiều invoice) */
   invoiceId?: ID;
   createdAt?: string;
+  /** Chờ Kế toán xác nhận (người ngoài Kế toán ghi) */
+  needsConfirm?: boolean;
+  /** Kế toán đánh dấu sai: lý do */
+  flagNote?: string;
 }
 
 export interface Traveller {

@@ -69,3 +69,10 @@ export const ALL_BOOKED_TEXT = "Đã đặt xong toàn bộ dịch vụ — sale
 export async function notifyAllBooked(q: Query, b: Booking, actor: Pick<User, "id"> | undefined) {
   await notifySales(q, b, actor, ALL_BOOKED_TEXT, { kind: "SUPPLIER_REPLY", once: true });
 }
+
+/** Báo Kế toán (đang hoạt động); chưa có Kế toán thì báo Quản lý. group: gom tin cùng nhóm trong 30 phút */
+export async function notifyAccountants(q: Query, b: Booking, actor: Pick<User, "id"> | undefined, text: string, opts: { group?: string } = {}) {
+  let to = (await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND role = 'ACCOUNTANT'`)).map((r) => r.id);
+  if (!to.length) to = (await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND role = 'MANAGER'`)).map((r) => r.id);
+  await sendNotice(q, b, actor?.id, to, text, "BOOKING_CHANGED", opts.group);
+}

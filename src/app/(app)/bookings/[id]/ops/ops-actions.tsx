@@ -11,8 +11,9 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Plus, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import {
-  addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, saveService, updateOpsInfo,
+  addOpsLog, changeBookingCode, completeOps, deleteService, paySupplier, reopenOps, saveService, setOpsDone, updateOpsInfo,
 } from "@/app/actions/bookings";
+import { saveGuideTxn } from "@/app/actions/finance";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
@@ -367,5 +368,66 @@ export function UnverifiedBankConfirm({ name, checked, onChange }: { name?: stri
       <input type="checkbox" name={name} required={!!name} checked={checked} onChange={onChange && ((e) => onChange(e.target.checked))} className="mt-0.5" />
       <span>TK ngân hàng của NCC chưa được xác minh. Tôi đã kiểm tra số tài khoản với NCC — vẫn ghi (kế toán sẽ được báo).</span>
     </label>
+  );
+}
+
+/** Điều hành báo "Điều xong" (chỉ là trạng thái, Kế toán chốt sau) / bỏ đánh dấu */
+export function OpsDoneButton({ bookingId, done }: { bookingId: string; done: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button
+      size="sm"
+      variant={done ? "outline" : "default"}
+      disabled={pending}
+      onClick={() => {
+        if (!confirm(done ? "Bỏ đánh dấu Điều xong?" : "Báo Điều xong? Kế toán được báo để rà và chốt tour; sửa dịch vụ sau đó vẫn được nhưng sẽ báo Kế toán.")) return;
+        start(async () => {
+          const r = await setOpsDone(bookingId, !done);
+          if (r.error) toast.error(r.error);
+          else toast.success(done ? "Đã bỏ đánh dấu" : "Đã báo Điều xong");
+        });
+      }}
+    >
+      {done ? <RotateCcw /> : <CheckCircle2 />} {done ? "Bỏ Điều xong" : "Điều xong"}
+    </Button>
+  );
+}
+
+/** Tạm ứng / hoàn ứng / guide chi — ghi từ phiếu điều tour (điều hành phụ trách hoặc Kế toán) */
+export function GuideTxnDialog({ bookingId, guides, funds, methods, today, needsConfirm }: { bookingId: string; guides: { id: string; name: string }[]; funds?: FundOption[]; methods: string[]; today: string; needsConfirm: boolean }) {
+  const [kind, setKind] = useState<"GUIDE_ADVANCE" | "GUIDE_RETURN" | "GUIDE_SPEND">("GUIDE_ADVANCE");
+  return (
+    <ActionDialog
+      trigger={<Button size="sm" variant="outline"><Wallet /> Tạm ứng guide</Button>}
+      title="Tạm ứng guide"
+      info={needsConfirm ? "Khoản bạn ghi chờ Kế toán xác nhận (đối chiếu sao kê / chứng từ)." : undefined}
+      action={saveGuideTxn.bind(null, bookingId)}
+      successMessage="Đã ghi"
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Loại" htmlFor="gkind">
+            <NativeSelect id="gkind" name="kind" value={kind} onChange={(ev) => setKind(ev.target.value as typeof kind)}>
+              <option value="GUIDE_ADVANCE">Tạm ứng (quỹ → guide)</option>
+              <option value="GUIDE_RETURN">Hoàn ứng (guide → quỹ)</option>
+              <option value="GUIDE_SPEND">Guide chi từ tạm ứng</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Ngày" htmlFor="gdate" error={e.date}><Input id="gdate" name="date" type="date" defaultValue={today} /></Field>
+          <Field label="Guide" htmlFor="resourceId" error={e.resourceId}>
+            <NativeSelect id="resourceId" name="resourceId" defaultValue="">
+              <option value="" disabled>— Chọn guide —</option>
+              {guides.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </NativeSelect>
+          </Field>
+          {kind !== "GUIDE_SPEND" && <FundSelect funds={funds} label={kind === "GUIDE_RETURN" ? "Vào quỹ" : "Từ quỹ"} required />}
+          {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
+          <Field label="Số tiền (VND)" htmlFor="gamount" error={e.amount}><MoneyInput id="gamount" name="amount" /></Field>
+          <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
+          <Field label="Nội dung" htmlFor="gnote" className="sm:col-span-2"><Input id="gnote" name="note" /></Field>
+        </>
+      )}
+    </ActionDialog>
   );
 }

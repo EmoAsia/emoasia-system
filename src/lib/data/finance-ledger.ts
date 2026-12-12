@@ -12,6 +12,8 @@ export interface LedgerFilter {
   holder?: string;
   kind?: TxnKind;
   q?: string;
+  /** Chỉ khoản chờ Kế toán xác nhận */
+  pendingConfirm?: boolean;
   /** Chỉ Chi / Thu khác chưa có hoá đơn */
   noInvoice?: boolean;
   /** Hiện cả giao dịch đã huỷ */
@@ -30,6 +32,7 @@ export function parseLedgerFilter(sp: Record<string, string | string[] | undefin
     q: one("q")?.trim().toLowerCase() || undefined,
     voided: one("voided") === "1",
     noInvoice: one("inv") === "missing",
+    pendingConfirm: one("confirm") === "pending",
   };
 }
 
@@ -53,6 +56,7 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   const held = f.holder ? new Set(d.finAccounts.filter((a) => a.holder === f.holder).map((a) => a.id)) : undefined;
   const txns = d.finTxns.filter(
     (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? ""))
+      && (!f.pendingConfirm || !!t.needsConfirm)
       && (!f.noInvoice || ((t.kind === "EXPENSE" || t.kind === "INCOME") && !t.hasInvoice)),
   );
   const svcText = (id?: string) => {

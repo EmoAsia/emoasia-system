@@ -132,6 +132,7 @@ export function PaymentsPanel({
                     {PAYMENT_KIND_LABEL[p.kind]} · {fmtDate(p.date)}
                     {active.length + voided.length > 1 && p.invoiceId && invNo.get(p.invoiceId) && <span className="ml-1.5 font-mono text-xs font-normal text-muted-foreground">{invNo.get(p.invoiceId)}</span>}
                   </div>
+                  {p.flagNote ? <ToneBadge t="red">KT báo sai: {p.flagNote}</ToneBadge> : p.needsConfirm && <ToneBadge t="amber">Chờ KT xác nhận</ToneBadge>}
                   <div className="truncate text-xs text-muted-foreground">{[p.currency === "USD" && `${p.originalAmount} USD × ${money(p.fxRate)}`, p.method, p.note].filter(Boolean).join(" · ")}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">

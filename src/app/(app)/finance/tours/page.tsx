@@ -20,7 +20,7 @@ export const metadata = { title: "Lãi tour · Tài chính" };
 export const dynamic = "force-dynamic";
 
 export default async function ToursProfitPage({ searchParams }: { searchParams: Promise<{ m?: string; st?: string }> }) {
-  const { user, d, tabs, today, closeCount } = await financePage("tours");
+  const { user, d, tabs, today, closeCount, confirmCount } = await financePage("tours");
   const sp = await searchParams;
   const thisMonth = today.slice(0, 7);
   const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
@@ -37,7 +37,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
     <>
       <PageHeader title="Tài chính" />
       <PageBody>
-        <FinanceNav tabs={tabs} active="tours" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="tours" closeCount={closeCount} confirmCount={confirmCount} />
         <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Lọc lãi tour">
           <label className="grid gap-1 text-xs text-muted-foreground">Tháng kết thúc tour
             <NativeSelect name="m" defaultValue={month} className="h-8 w-36">
