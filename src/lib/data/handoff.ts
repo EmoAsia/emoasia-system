@@ -9,7 +9,7 @@ export function handoffChecks(d: Awaited<ReturnType<typeof db>>, b: Booking, pai
     travellers: d.travellers.filter((t) => t.bookingId === b.id),
     flights: d.flights.filter((f) => f.bookingId === b.id),
     services: d.services.filter((s) => s.bookingId === b.id),
-    hasProgram: !!b.acceptedQuoteId && d.quoteDays.some((x) => x.quoteId === b.acceptedQuoteId),
+    hasProgram: (!!b.acceptedQuoteId && d.quoteDays.some((x) => x.quoteId === b.acceptedQuoteId)) || !!b.programDocId,
     paid,
   });
 }

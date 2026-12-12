@@ -15,6 +15,7 @@ import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { DeleteServiceRequestButton, ServiceRequestDialog } from "./services-client";
+import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 
 
 export const dynamic = "force-dynamic";
@@ -39,8 +40,10 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: (await citiesData()).filter((c) => c.active).map((c) => c.nameVi), pax: b.adults + b.children };
 
+  const programDoc = programDocOf(b, d.documents);
   return (
     <>
+        {programDoc && <ProgramDocCard doc={programDoc} />}
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">
             Đã gửi điều hành — thêm / sửa được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}; dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.

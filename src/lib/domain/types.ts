@@ -170,6 +170,8 @@ export interface Booking {
   guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
+  /** Chương trình chính là file ngoài: link ở Tài liệu (document_link) */
+  programDocId?: ID;
   // --- Hoàn tất tour ---
   /** Số liệu chụp lúc Hoàn tất tour (opsStatus = COMPLETED) */
   closeSnapshot?: CloseSnapshot;
