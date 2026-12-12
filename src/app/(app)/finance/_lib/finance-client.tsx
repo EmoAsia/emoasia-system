@@ -174,7 +174,9 @@ export function VoidTxnButton({ id, batchId, label }: { id?: string; batchId?: s
 }
 
 /** Thêm / sửa quỹ + số dư đầu kỳ */
-export function FundDialog({ fund }: { fund?: FinAccount }) {
+export function FundDialog({ fund, holders }: { fund?: FinAccount; holders: string[] }) {
+  // Tên đang gán nhưng đã bỏ khỏi danh sách cấu hình: vẫn hiện để không mất khi lưu lại
+  const opts = fund?.holder && !holders.includes(fund.holder) ? [...holders, fund.holder] : holders;
   return (
     <ActionDialog
       trigger={fund ? <Button variant="ghost" size="icon" className="size-7" aria-label={`Sửa ${fund.name}`}><Pencil className="size-3.5" /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm quỹ</Button>}
@@ -194,7 +196,12 @@ export function FundDialog({ fund }: { fund?: FinAccount }) {
           <Field label="Tiền tệ" htmlFor="currency" error={e.currency}>
             <NativeSelect id="currency" name="currency" defaultValue={fund?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect>
           </Field>
-          <Field label="Người giữ" htmlFor="holder"><Input id="holder" name="holder" defaultValue={fund?.holder} /></Field>
+          <Field label="Người giữ" htmlFor="holder" error={e.holder} info="Danh sách sửa ở Thông số kinh doanh › Danh mục chọn">
+            <NativeSelect id="holder" name="holder" defaultValue={fund?.holder ?? ""}>
+              <option value="">— Không gán —</option>
+              {opts.map((h) => <option key={h} value={h}>{h}{h === fund?.holder && !holders.includes(h) ? " (đã bỏ khỏi danh sách)" : ""}</option>)}
+            </NativeSelect>
+          </Field>
           <Field label="Số dư đầu kỳ" htmlFor="openingBalance" error={e.openingBalance}><Input id="openingBalance" name="openingBalance" inputMode="decimal" defaultValue={fund ? String(fund.openingBalance) : "0"} /></Field>
           <Field label="Ngày bắt đầu" htmlFor="openingDate" error={e.openingDate}><Input id="openingDate" name="openingDate" type="date" defaultValue={fund?.openingDate} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={fund?.note} /></Field>
