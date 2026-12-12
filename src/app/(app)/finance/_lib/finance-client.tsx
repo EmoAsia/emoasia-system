@@ -5,8 +5,10 @@ import { MoneyInput } from "@/components/money-input";
 import { useMemo, useState, useTransition } from "react";
 import { Ban, Check, Flag, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { confirmTxns, flagTxns, saveCategory, saveFund, saveTxn, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
+import { approveTxnForm, confirmTxns, flagTxns, saveCategory, saveFund, saveTxn, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
 import { ActionDialog } from "@/components/action-dialog";
+import { InfoTip } from "@/components/info-tip";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
@@ -274,38 +276,73 @@ export function VatInvoiceDialog({ bookingId, value }: { bookingId: string; valu
 }
 
 /** Kế toán: xác nhận đã đối chiếu / đánh dấu sai (kèm lý do) khoản chờ xác nhận — cả lô trả gộp khi có batchId */
-export function ConfirmTxnButtons({ id, batchId, label, flagged }: { id?: string; batchId?: string; label: string; flagged?: boolean }) {
+/** Đề nghị chi chờ duyệt: số liệu điền sẵn vào form Duyệt */
+export interface ApprovePrefill {
+  date: string;
+  accountId?: string;
+  amount: number;
+  /** Sửa được số tiền (một khoản VND, không phải lô gộp) */
+  editAmount: boolean;
+}
+
+/**
+ * Nút duyệt / xác nhận một khoản (hoặc một lô trả gộp) + nút đánh dấu sai / từ chối.
+ * Đề nghị chi (`approve`): mở form sửa ngày, quỹ, số tiền rồi duyệt; khoản khác: xác nhận ngay.
+ */
+export function ConfirmTxnButtons({ id, batchId, label, flagged, approve, funds }: { id?: string; batchId?: string; label: string; flagged?: boolean; approve?: ApprovePrefill; funds?: FundOption[] }) {
   const [pending, start] = useTransition();
+  const target = { id, batchId };
   return (
     <span className="inline-flex">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-7 text-emerald-700"
-        aria-label={`Xác nhận ${label}`}
-        title="Xác nhận đã đối chiếu"
-        disabled={pending}
-        onClick={() => start(async () => {
-          const r = await confirmTxns({ id, batchId });
-          if (r.error) toast.error(r.error);
-          else toast.success(`Đã xác nhận ${r.count} khoản`);
-        })}
-      >
-        <Check className="size-3.5" />
-      </Button>
+      {approve ? (
+        <ActionDialog
+          trigger={<Button variant="ghost" size="icon" className="size-7 text-emerald-700" aria-label={`Duyệt ${label}`} title="Duyệt"><Check className="size-3.5" /></Button>}
+          title="Duyệt đề nghị chi"
+          description={label}
+          info="Duyệt xong mới trừ quỹ và tính vào Đã trả / chi phí. Sửa ngày, quỹ cho đúng lần chi thực tế; người ghi được báo khi có sửa."
+          action={approveTxnForm.bind(null, target)}
+          submitLabel="Duyệt"
+          successMessage="Đã duyệt"
+          formClassName="sm:grid-cols-2"
+        >
+          {(e) => (
+            <>
+              <Field label="Ngày chi" htmlFor="adate" error={e.date}><Input id="adate" name="date" type="date" defaultValue={approve.date} /></Field>
+              <FundSelect funds={funds} label="Chi từ quỹ" id="aaccount" defaultValue={approve.accountId} />
+              {approve.editAmount && <Field label="Số tiền (VND)" htmlFor="aamount" error={e.amount}><MoneyInput id="aamount" name="amount" defaultValue={approve.amount} /></Field>}
+            </>
+          )}
+        </ActionDialog>
+      ) : (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-emerald-700"
+          aria-label={`Xác nhận ${label}`}
+          title="Xác nhận đã đối chiếu"
+          disabled={pending}
+          onClick={() => start(async () => {
+            const r = await confirmTxns(target);
+            if (r.error) toast.error(r.error);
+            else toast.success(`Đã xác nhận ${r.count} khoản`);
+          })}
+        >
+          <Check className="size-3.5" />
+        </Button>
+      )}
       {!flagged && (
         <Button
           variant="ghost"
           size="icon"
           className="size-7 text-amber-700"
-          aria-label={`Đánh dấu sai ${label}`}
-          title="Đánh dấu sai"
+          aria-label={`${approve ? "Từ chối" : "Đánh dấu sai"} ${label}`}
+          title={approve ? "Từ chối" : "Đánh dấu sai"}
           disabled={pending}
           onClick={() => {
-            const note = prompt("Đánh dấu sai — lý do (người ghi được báo để huỷ / ghi lại):");
+            const note = prompt(`${approve ? "Từ chối đề nghị" : "Đánh dấu sai"} — lý do (người ghi được báo để huỷ / ghi lại):`);
             if (!note?.trim()) return;
             start(async () => {
-              const r = await flagTxns({ id, batchId }, note);
+              const r = await flagTxns(target, note);
               if (r.error) toast.error(r.error);
               else toast.success("Đã báo người ghi");
             });
@@ -318,9 +355,90 @@ export function ConfirmTxnButtons({ id, batchId, label, flagged }: { id?: string
   );
 }
 
-/** Nhãn trạng thái xác nhận của một khoản */
-export function TxnConfirmTag({ needsConfirm, flagNote }: { needsConfirm?: boolean; flagNote?: string }) {
-  if (flagNote) return <span className="rounded bg-rose-50 px-1 text-xs text-rose-700 dark:bg-rose-950/40" title={flagNote}>KT báo sai: {flagNote}</span>;
+/** Một khoản trong hộp "Duyệt cả tour" */
+export interface TourApproveItem {
+  id: string;
+  date: string;
+  kindLabel: string;
+  text: string;
+  amount: number;
+  by?: string;
+  /** Đề nghị chi (duyệt) — còn lại là xác nhận khoản đã tính */
+  awaiting: boolean;
+  flagNote?: string;
+}
+
+/** Duyệt / xác nhận nhiều khoản của một tour một lần (bỏ tick khoản chưa ổn — giữ chờ duyệt) */
+export function ApproveTourDialog({ items, label, compact }: { items: TourApproveItem[]; label: string; compact?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [pending, start] = useTransition();
+  const chosen = items.filter((x) => picked.has(x.id));
+  const total = chosen.reduce((t, x) => t + x.amount, 0);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        // Mở lại: tick sẵn mọi khoản trừ khoản đang bị báo sai
+        if (o) setPicked(new Set(items.filter((x) => !x.flagNote).map((x) => x.id)));
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" className={compact ? "h-7 px-2 text-xs" : undefined}><Check /> Duyệt cả tour ({items.length})</Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center">Duyệt cả tour {label}<InfoTip>Khoản bỏ tick vẫn chờ duyệt. Cần sửa ngày / quỹ / số tiền hoặc từ chối thì làm ở từng dòng.</InfoTip></DialogTitle>
+          <DialogDescription>Đề nghị chi được duyệt sẽ trừ quỹ và tính vào Đã trả / chi phí ngay.</DialogDescription>
+        </DialogHeader>
+        <ul className="divide-y rounded-md border text-sm">
+          {items.map((x) => (
+            <li key={x.id}>
+              <label className="flex cursor-pointer items-start gap-3 px-3 py-2 hover:bg-muted/40">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={picked.has(x.id)}
+                  onChange={(e) => setPicked((p) => { const n = new Set(p); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="font-medium">{x.kindLabel}</span>
+                  {!x.awaiting && <span className="ml-1 text-xs text-muted-foreground">(xác nhận)</span>}
+                  <span className="text-muted-foreground"> · {x.date.split("-").reverse().join("/")}{x.by && <> · {x.by}</>}</span>
+                  {x.text && <span className="block truncate text-xs text-muted-foreground">{x.text}</span>}
+                  {x.flagNote && <span className="block text-xs text-rose-700">KT báo sai: {x.flagNote}</span>}
+                </span>
+                <span className="shrink-0 tabular-nums">{money(x.amount)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <DialogFooter className="items-center gap-2 sm:justify-between">
+          <span className="text-sm text-muted-foreground">{chosen.length}/{items.length} khoản · <span className="font-medium text-foreground tabular-nums">{money(total)}đ</span></span>
+          <Button
+            disabled={pending || !chosen.length}
+            onClick={() => start(async () => {
+              const r = await confirmTxns({ ids: chosen.map((x) => x.id) });
+              if (r.error) toast.error(r.error);
+              else {
+                toast.success(`Đã duyệt ${r.count} khoản`);
+                setOpen(false);
+              }
+            })}
+          >
+            Duyệt {chosen.length} khoản
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Nhãn trạng thái duyệt / xác nhận của một khoản */
+export function TxnConfirmTag({ needsConfirm, flagNote, awaiting }: { needsConfirm?: boolean; flagNote?: string; awaiting?: boolean }) {
+  if (flagNote) return <span className="rounded bg-rose-50 px-1 text-xs text-rose-700 dark:bg-rose-950/40" title={flagNote}>{awaiting ? "KT từ chối" : "KT báo sai"}: {flagNote}</span>;
+  if (awaiting) return <span className="rounded bg-amber-50 px-1 text-xs text-amber-800 dark:bg-amber-950/40">Chờ KT duyệt</span>;
   if (needsConfirm) return <span className="rounded bg-amber-50 px-1 text-xs text-amber-800 dark:bg-amber-950/40">Chờ KT xác nhận</span>;
   return null;
 }

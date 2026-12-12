@@ -1,6 +1,6 @@
 import "server-only";
 import { TXN_KIND_LABEL } from "../domain/labels";
-import { ledgerRows, type LedgerRow } from "../domain/finance/txn";
+import { awaitsApproval, ledgerRows, type LedgerRow } from "../domain/finance/txn";
 import { TXN_KINDS, type TxnKind } from "../domain/finance/types";
 import type { DB } from "./repo";
 
@@ -93,4 +93,42 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
     };
   });
   return f.q ? rows.filter((r) => `${r.content} ${r.bookings.map((b) => `${b.code} ${b.customer}`).join(" ")} ${r.by ?? ""}`.toLowerCase().includes(f.q!)) : rows;
+}
+
+/** Khoản chờ Kế toán duyệt / xác nhận gom theo booking (hộp "Duyệt cả tour") — lô gộp chỉ lấy phần của booking đó */
+export interface PendingTourItem {
+  id: string;
+  date: string;
+  kindLabel: string;
+  text: string;
+  amount: number;
+  by?: string;
+  awaiting: boolean;
+  flagNote?: string;
+}
+
+export function pendingByBooking(d: DB): Map<string, PendingTourItem[]> {
+  const cat = new Map(d.finCategories.map((c) => [c.id, c.name]));
+  const sv = new Map(d.services.map((s) => [s.id, s]));
+  const res = new Map(d.resources.map((r) => [r.id, r.name]));
+  const users = new Map(d.users.map((u) => [u.id, u.name]));
+  const out = new Map<string, PendingTourItem[]>();
+  for (const t of d.finTxns) {
+    if (t.voidedAt || !t.needsConfirm || !t.bookingId) continue;
+    const s = t.opsServiceId ? sv.get(t.opsServiceId) : undefined;
+    const text = [
+      s ? `${s.supplierName ? `${s.supplierName} · ` : ""}${s.description}` : "",
+      t.categoryId ? cat.get(t.categoryId) ?? "" : "",
+      t.resourceId ? res.get(t.resourceId) ?? "Guide" : "",
+      t.batchId && t.kind === "SUPPLIER_PAY" ? "lô gộp" : "",
+      t.note ?? "",
+    ].filter(Boolean).join(" · ");
+    const item: PendingTourItem = {
+      id: t.id, date: t.date, kindLabel: TXN_KIND_LABEL[t.kind], text, amount: t.amount,
+      by: t.createdById ? users.get(t.createdById) : undefined, awaiting: awaitsApproval(t), flagNote: t.flagNote,
+    };
+    out.set(t.bookingId, [...(out.get(t.bookingId) ?? []), item]);
+  }
+  for (const xs of out.values()) xs.sort((a, b) => a.date.localeCompare(b.date));
+  return out;
 }

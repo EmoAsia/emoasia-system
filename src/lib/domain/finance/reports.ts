@@ -4,7 +4,7 @@
  */
 import type { BookingFinance } from "./index";
 import type { Booking, ID, ISODate, OpsService } from "../types";
-import { fundBalances, guideOutstanding, isLive, plMonthOf, TXN_SIGN } from "./txn";
+import { fundBalances, guideOutstanding, isCounted, isLive, plMonthOf, TXN_SIGN } from "./txn";
 import type { FinAccount, FinCategory, FinTxn, PlGroup } from "./types";
 
 export const monthOf = (d: ISODate) => d.slice(0, 7);
@@ -40,7 +40,7 @@ export const CLOSE_FLAG_LABEL: Record<CloseFlag, string> = {
   PENDING_SERVICES: "Dịch vụ chưa xác nhận",
   MISSING_VAT_INVOICE: "Thiếu HĐ VAT NCC",
   OPS_NOT_DONE: "Điều hành chưa báo Điều xong",
-  UNCONFIRMED_TXN: "Khoản chờ Kế toán xác nhận",
+  UNCONFIRMED_TXN: "Khoản chờ Kế toán duyệt / xác nhận",
 };
 
 export interface CloseCheck {
@@ -147,11 +147,11 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const revenue = ts.reduce((s, t) => s + t.revenue, 0);
   const cost = ts.reduce((s, t) => s + t.cost, 0);
   const cat = new Map(i.categories.map((c) => [c.id, c]));
-  const inMonth = i.txns.filter((t) => isLive(t) && monthOf(t.date) === i.month);
+  const inMonth = i.txns.filter((t) => isCounted(t) && monthOf(t.date) === i.month);
   const byCat = (kind: "EXPENSE" | "INCOME") => {
     const m = new Map<string, CategoryLine>();
     // Theo tháng ghi nhận; khoản gắn booking đã tính trong lãi tour → không tính lại ở chi / thu công ty
-    for (const t of i.txns.filter((x) => x.kind === kind && isLive(x) && !x.bookingId && plMonthOf(x) === i.month)) {
+    for (const t of i.txns.filter((x) => x.kind === kind && isCounted(x) && !x.bookingId && plMonthOf(x) === i.month)) {
       const c = t.categoryId ? cat.get(t.categoryId) : undefined;
       if (c?.plGroup === "NON_PL") continue;
       const k = c?.id ?? "none";

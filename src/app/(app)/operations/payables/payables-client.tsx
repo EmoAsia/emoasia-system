@@ -49,7 +49,7 @@ export interface PayGroup {
 }
 
 /** Trả NCC gộp: chọn các khoản của 1 NCC (nhiều booking) → ghi một lần chuyển khoản */
-export function PayablesBoard({ groups, aging, today, canPay, funds, methods }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; funds?: FundOption[]; methods: string[] }) {
+export function PayablesBoard({ groups, aging, today, canPay, funds, methods, needsApproval }: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; funds?: FundOption[]; methods: string[]; needsApproval?: boolean }) {
   const [open, setOpen] = useState<string | null>(groups[0]?.key ?? null);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const overdueKeys = new Set(aging.filter((a) => a.overdue > 0).map((a) => a.key));
@@ -79,14 +79,14 @@ export function PayablesBoard({ groups, aging, today, canPay, funds, methods }: 
             </div>
             <div className="text-right font-semibold tabular-nums">{money(g.total)}</div>
           </button>
-          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} funds={funds} methods={methods} />}
+          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} funds={funds} methods={methods} needsApproval={needsApproval} />}
         </Card>
       ))}
     </div>
   );
 }
 
-function GroupPay({ g, today, canPay, funds, methods }: { g: PayGroup; today: string; canPay: boolean; funds?: FundOption[]; methods: string[] }) {
+function GroupPay({ g, today, canPay, funds, methods, needsApproval }: { g: PayGroup; today: string; canPay: boolean; funds?: FundOption[]; methods: string[]; needsApproval?: boolean }) {
   const [sel, setSel] = useState<Record<string, number>>(Object.fromEntries(g.items.filter((i) => (i.dueDate ?? "9") <= today || g.items.length <= 5).map((i) => [i.serviceId, i.due])));
   const [date, setDate] = useState(today);
   const [method, setMethod] = useState("");
@@ -156,11 +156,11 @@ function GroupPay({ g, today, canPay, funds, methods }: { g: PayGroup; today: st
                 const items = Object.entries(sel).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));
                 const r = await paySupplierBatch({ date, method, note, items, confirmUnverified: confirmBank, accountId: accountId || undefined });
                 if ("error" in r && r.error) toast.error(r.error);
-                else toast.success(`Đã ghi ${r.count} khoản · ${money(r.total)}đ`);
+                else toast.success(needsApproval ? `Đã gửi đề nghị ${r.count} khoản · ${money(r.total)}đ — chờ Kế toán duyệt` : `Đã ghi ${r.count} khoản · ${money(r.total)}đ`);
               })
             }
           >
-            <Wallet /> Ghi đã trả {money(total)}đ
+            <Wallet /> {needsApproval ? "Đề nghị trả" : "Ghi đã trả"} {money(total)}đ
           </Button>
         </div>
       )}

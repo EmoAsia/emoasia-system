@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
-import { ConfirmTxnButtons, TxnConfirmTag, TxnDialog, VoidTxnButton, type TxnFormData } from "../_lib/finance-client";
+import { ApproveTourDialog, ConfirmTxnButtons, TxnConfirmTag, TxnDialog, VoidTxnButton, type TxnFormData } from "../_lib/finance-client";
 import { InfoTip } from "@/components/info-tip";
 import { NativeSelect } from "@/components/form-field";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -10,10 +10,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ledgerView, parseLedgerFilter } from "@/lib/data/finance-ledger";
+import { ledgerView, parseLedgerFilter, pendingByBooking } from "@/lib/data/finance-ledger";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
-import { fundBalances } from "@/lib/domain/finance/txn";
+import { fundBalances, toRequestedSupplierPayments } from "@/lib/domain/finance/txn";
 import { TXN_KINDS } from "@/lib/domain/finance/types";
 import { FIN_ACCOUNT_KIND_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -32,8 +32,8 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const balances = fundBalances(d.finAccounts.filter((a) => a.active || d.finTxns.some((t) => t.accountId === a.id)), d.finTxns, d.settings.usdRate);
   const vndTotal = balances.filter((b) => b.account.currency === "VND").reduce((t, b) => t + b.balance, 0);
   const usdTotal = balances.filter((b) => b.account.currency === "USD").reduce((t, b) => t + b.balance, 0);
-  const inSum = rows.filter((r) => !r.voided && r.signed > 0).reduce((t, r) => t + r.amount, 0);
-  const outSum = rows.filter((r) => !r.voided && r.signed < 0).reduce((t, r) => t + r.amount, 0);
+  const inSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed > 0).reduce((t, r) => t + r.amount, 0);
+  const outSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed < 0).reduce((t, r) => t + r.amount, 0);
   const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && (f.month === "all" || t.date.startsWith(f.month))).length;
 
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
@@ -45,7 +45,8 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })),
     guides: d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name })),
     bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ bookingNo: b.bookingNo, code: b.code, customer: b.customerName })),
-    payables: supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id))
+    // Còn ghi trả được = chưa trả và chưa có đề nghị chờ duyệt
+    payables: supplierLines(d.services, toRequestedSupplierPayments(d.finTxns), d.bookings, (id) => supById.get(id))
       .filter(isOutstanding)
       .sort((a, c) => (a.dueDate ?? "9").localeCompare(c.dueDate ?? "9"))
       .map((l) => ({ id: l.service.id, bookingNo: bk.get(l.service.bookingId)?.bookingNo ?? "", bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []) })),
@@ -53,6 +54,10 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     methods: d.settings.paymentMethods,
     today,
   };
+  // Chờ duyệt / xác nhận gom theo tour (chỉ khi lọc "Chờ duyệt")
+  const tourPending = f.pendingConfirm && canConfirmTxn(user)
+    ? [...pendingByBooking(d).entries()].map(([id, items]) => ({ b: bk.get(id)!, items })).filter((x) => x.b).sort((a, c) => a.b.startDate.localeCompare(c.b.startDate))
+    : [];
   const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", holder: f.holder ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "", inv: f.noInvoice ? "missing" : "", confirm: f.pendingConfirm ? "pending" : "" }).filter(([, v]) => v));
   const months = Array.from({ length: 18 }, (_, i) => {
     const [y, m] = today.slice(0, 7).split("-").map(Number);
@@ -127,14 +132,32 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           <label className="grid gap-1 text-xs text-muted-foreground">Tìm
             <Input name="q" defaultValue={f.q} className="h-8 w-48" placeholder="Code, khách, nội dung…" />
           </label>
-          <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="confirm" value="pending" defaultChecked={f.pendingConfirm} /> Chờ xác nhận</label>
+          <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="confirm" value="pending" defaultChecked={f.pendingConfirm} /> Chờ duyệt / xác nhận</label>
           <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="inv" value="missing" defaultChecked={f.noInvoice} /> Chưa có hoá đơn</label>
           <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="voided" value="1" defaultChecked={f.voided} /> Hiện đã huỷ</label>
           <Button size="sm" variant="secondary" type="submit">Lọc</Button>
         </form>
 
-        {confirmCount > 0 && !f.pendingConfirm && <p className="text-sm text-amber-700"><Link href="/finance/txns?m=all&confirm=pending" className="underline">{confirmCount} khoản chờ Kế toán xác nhận</Link> (điều hành / sales ghi).</p>}
+        {confirmCount > 0 && !f.pendingConfirm && <p className="text-sm text-amber-700"><Link href="/finance/txns?m=all&confirm=pending" className="underline">{confirmCount} khoản chờ Kế toán duyệt / xác nhận</Link> (điều hành / sales ghi).</p>}
         {noFund > 0 && <p className="text-sm text-amber-700">{noFund} giao dịch chưa ghi quỹ — không tính vào số dư quỹ nào.</p>}
+
+        {tourPending.length > 0 && (
+          <Card className="gap-2 py-3">
+            <CardContent className="px-0">
+              <h2 className="flex items-center px-4 pb-1 text-sm font-medium">Theo tour<InfoTip>Duyệt một lần mọi khoản chờ của một tour. Khoản không gắn booking (chi công ty) duyệt ở từng dòng bên dưới.</InfoTip></h2>
+              <ul className="divide-y text-sm">
+                {tourPending.map(({ b, items }) => (
+                  <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+                    <Link href={`/bookings/${b.id}/ops`} className="font-mono hover:underline">{b.code}</Link>
+                    <span className="min-w-0 flex-1 truncate text-muted-foreground">{b.customerName} · {fmtDate(b.startDate)}</span>
+                    <span className="tabular-nums">{items.length} khoản · {money(items.reduce((t, x) => t + x.amount, 0))}đ</span>
+                    <ApproveTourDialog items={items} label={b.code} compact />
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
 
         <Card className="py-0">
           <CardContent className="overflow-x-auto px-0">
@@ -170,13 +193,13 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
                         </details>
                       ) : r.content}
                       {r.by && <span className="text-xs text-muted-foreground"> · {r.by}</span>}
-                      {!r.voided && <> <TxnConfirmTag needsConfirm={r.txns.some((t) => t.needsConfirm)} flagNote={r.txns.find((t) => t.flagNote)?.flagNote} /></>}
+                      {!r.voided && <> <TxnConfirmTag needsConfirm={r.txns.some((t) => t.needsConfirm)} flagNote={r.txns.find((t) => t.flagNote)?.flagNote} awaiting={r.awaiting} /></>}
                     </TableCell>
                     <TableCell className="text-xs">{r.fund || <span className="text-amber-700">chưa ghi quỹ</span>}</TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{r.signed > 0 ? money(r.amount) : ""}</TableCell>
-                    <TableCell className="text-right tabular-nums text-rose-700 dark:text-rose-400">{r.signed < 0 ? money(r.amount) : r.signed === 0 ? <span className="text-muted-foreground">{money(r.amount)}</span> : ""}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", r.awaiting ? "text-muted-foreground" : "text-rose-700 dark:text-rose-400")}>{r.signed < 0 ? money(r.amount) : r.signed === 0 ? <span className="text-muted-foreground">{money(r.amount)}</span> : ""}</TableCell>
                     <TableCell className="pr-4 text-right">
-                      {!r.voided && r.txns.some((t) => t.needsConfirm) && canConfirmTxn(user) && <ConfirmTxnButtons id={r.batchId ? undefined : r.txns[0].id} batchId={r.batchId} label={`${r.kindLabel} ${money(r.amount)}`} flagged={r.txns.some((t) => !!t.flagNote)} />}
+                      {!r.voided && r.txns.some((t) => t.needsConfirm) && canConfirmTxn(user) && <ConfirmTxnButtons id={r.batchId ? undefined : r.txns[0].id} batchId={r.batchId} label={`${r.kindLabel} ${money(r.amount)}`} flagged={r.txns.some((t) => !!t.flagNote)} funds={form.funds} approve={r.awaiting ? { date: r.date, accountId: r.accountId, amount: r.amount, editAmount: !r.batchId && r.txns[0].currency === "VND" } : undefined} />}
                       {!r.voided && r.txns.every((t) => canVoidTxn(user, t)) && <VoidTxnButton id={r.batchId ? undefined : r.txns[0].id} batchId={r.batchId} label={`${r.kindLabel} ${money(r.amount)}`} />}
                     </TableCell>
                   </TableRow>
@@ -185,7 +208,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={5} className="pl-4">{rows.length} dòng{f.month !== "all" && <> · {fmtMonth(f.month)}</>}<InfoTip>Chuyển quỹ và guide chi từ tạm ứng không tính vào thu / chi (số xám).</InfoTip></TableCell>
+                  <TableCell colSpan={5} className="pl-4">{rows.length} dòng{f.month !== "all" && <> · {fmtMonth(f.month)}</>}<InfoTip>Chuyển quỹ, guide chi từ tạm ứng và đề nghị chi chờ duyệt không tính vào thu / chi (số xám).</InfoTip></TableCell>
                   <TableCell className="text-right tabular-nums">{money(inSum)}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(outSum)}</TableCell>
                   <TableCell />

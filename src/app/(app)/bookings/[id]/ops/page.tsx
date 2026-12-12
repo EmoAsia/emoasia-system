@@ -18,10 +18,11 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { ConfirmTxnButtons, TxnConfirmTag, VoidTxnButton } from "@/app/(app)/finance/_lib/finance-client";
+import { ApproveTourDialog, ConfirmTxnButtons, TxnConfirmTag, VoidTxnButton } from "@/app/(app)/finance/_lib/finance-client";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { CLOSE_FLAG_LABEL, closeCheck } from "@/lib/domain/finance/reports";
-import { guideAdvances } from "@/lib/domain/finance/txn";
+import { awaitsApproval, guideAdvances, toPendingSupplierPayments } from "@/lib/domain/finance/txn";
+import { pendingByBooking } from "@/lib/data/finance-ledger";
 import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
@@ -91,6 +92,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
+  // Đề nghị trả NCC chờ Kế toán duyệt: chưa tính Đã trả, nhưng trừ khỏi phần còn đề nghị được
+  const pendingBySvc = new Map<string, number>();
+  for (const p of toPendingSupplierPayments(d.finTxns)) pendingBySvc.set(p.opsServiceId, (pendingBySvc.get(p.opsServiceId) ?? 0) + p.amount);
+  const tourPending = canConfirmTxn(user) ? pendingByBooking(d).get(b.id) ?? [] : [];
   const program = d.documents.filter((x) => x.bookingId === b.id && x.kind === "PROGRAM").at(-1);
   const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
@@ -400,6 +405,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       {rows.map((s) => {
                         const amt = serviceAmount(s);
                         const paid = paidBySvc.get(s.id) ?? 0;
+                        const waiting = pendingBySvc.get(s.id) ?? 0;
                         return (
                           <TableRow key={s.id} className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
                             <TableCell className="px-6 whitespace-nowrap">{fmtDate(s.date)}{s.checkOut && <> → {fmtDate(s.checkOut)}</>}</TableCell>
@@ -419,10 +425,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className="text-right tabular-nums">{money(s.unitPrice)}</TableCell>
                             <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
                             <TableCell className="text-right font-medium tabular-nums">{money(amt)}</TableCell>
-                            <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
+                            <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}{waiting > 0 && <div className="whitespace-nowrap text-xs text-amber-700">chờ duyệt {money(waiting)}</div>}</TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                              {canPay && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
+                              {canPay && s.status !== "CANCELLED" && paid + waiting < amt - 0.5 && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid - waiting} today={today} funds={funds} methods={d.settings.paymentMethods} needsApproval={txnNeedsConfirm(user)} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
                               {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
@@ -447,8 +453,11 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {(moneyTxns.length > 0 || canPay) && (
           <Card className="gap-3 print:hidden">
             <CardHeader>
-              <CardTitle>Lịch sử trả NCC & tạm ứng guide<InfoTip>Các khoản đã ghi cho booking này. Khoản do điều hành ghi chờ Kế toán xác nhận (đối chiếu sao kê); khoản bị báo sai thì người ghi huỷ rồi ghi lại. Lô trả gộp: xem cả lô ở Tài chính › Thu chi.</InfoTip></CardTitle>
-              {canPay && b.opsStatus !== "NOT_SENT" && <CardAction><GuideTxnDialog bookingId={b.id} guides={d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name }))} funds={funds} methods={d.settings.paymentMethods} today={today} needsConfirm={txnNeedsConfirm(user)} /></CardAction>}
+              <CardTitle>Lịch sử trả NCC & tạm ứng guide<InfoTip>Các khoản đã ghi cho booking này. Trả NCC / tạm ứng do điều hành ghi là đề nghị chi: Kế toán duyệt xong mới tính Đã trả và trừ quỹ. Guide chi / hoàn ứng tính ngay, Kế toán xác nhận sau. Khoản bị từ chối / báo sai thì người ghi huỷ rồi ghi lại. Lô trả gộp: xem cả lô ở Tài chính › Thu chi.</InfoTip></CardTitle>
+              {(tourPending.length > 0 || (canPay && b.opsStatus !== "NOT_SENT")) && <CardAction className="flex flex-wrap justify-end gap-2">
+                {tourPending.length > 0 && <ApproveTourDialog items={tourPending} label={b.code} />}
+                {canPay && b.opsStatus !== "NOT_SENT" && <GuideTxnDialog bookingId={b.id} guides={d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name }))} funds={funds} methods={d.settings.paymentMethods} today={today} needsConfirm={txnNeedsConfirm(user)} />}
+              </CardAction>}
               {guideHeld.length > 0 && <CardDescription className="text-amber-700">Guide còn giữ: {guideHeld.map((g) => `${resName.get(g.resourceId) ?? "Guide"} ${money(g.outstanding)}đ`).join(" · ")}</CardDescription>}
             </CardHeader>
             <CardContent className="overflow-x-auto px-0">
@@ -470,9 +479,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       <TableCell className="whitespace-nowrap">{TXN_KIND_LABEL[t.kind]}{t.batchId && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground">lô gộp</span>}</TableCell>
                       <TableCell>{t.opsServiceId ? svcName.get(t.opsServiceId) : null}{t.resourceId && <span className="text-muted-foreground">{t.opsServiceId ? " · " : ""}{resName.get(t.resourceId)}</span>}{t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}</TableCell>
                       <TableCell className="text-xs">{[t.accountId ? fundName.get(t.accountId) : undefined, t.method].filter(Boolean).join(" · ") || "—"}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(t.amount)}<div><TxnConfirmTag needsConfirm={t.needsConfirm} flagNote={t.flagNote} /></div></TableCell>
+                      <TableCell className="text-right tabular-nums">{money(t.amount)}<div><TxnConfirmTag needsConfirm={t.needsConfirm} flagNote={t.flagNote} awaiting={awaitsApproval(t)} /></div></TableCell>
                       <TableCell className="pr-6 text-right whitespace-nowrap">
-                        {t.needsConfirm && canConfirmTxn(user) && <ConfirmTxnButtons id={t.batchId ? undefined : t.id} batchId={t.batchId} label={`${TXN_KIND_LABEL[t.kind]} ${money(t.amount)}`} flagged={!!t.flagNote} />}
+                        {t.needsConfirm && canConfirmTxn(user) && <ConfirmTxnButtons id={t.batchId ? undefined : t.id} batchId={t.batchId} label={`${TXN_KIND_LABEL[t.kind]} ${money(t.amount)}`} flagged={!!t.flagNote} funds={funds} approve={awaitsApproval(t) ? { date: t.date, accountId: t.accountId, amount: t.amount, editAmount: !t.batchId && t.currency === "VND" } : undefined} />}
                         {!t.batchId && canVoidTxn(user, t) && <VoidTxnButton id={t.id} label={`${TXN_KIND_LABEL[t.kind]} ${money(t.amount)}`} />}
                       </TableCell>
                     </TableRow>

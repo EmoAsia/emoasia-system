@@ -133,13 +133,14 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
   );
 }
 
-export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[] }) {
+export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods, needsApproval }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[]; needsApproval?: boolean }) {
   return (
     <ActionDialog
-      trigger={<Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
-      title="Thanh toán nhà cung cấp"
+      trigger={<Button variant="ghost" size="icon" className="size-7" aria-label={needsApproval ? "Đề nghị trả NCC" : "Thanh toán NCC"}><Wallet className="size-3.5" /></Button>}
+      title={needsApproval ? "Đề nghị trả nhà cung cấp" : "Thanh toán nhà cung cấp"}
+      info={needsApproval ? "Kế toán duyệt xong mới tính vào Đã trả và trừ quỹ. Kế toán có thể sửa ngày, quỹ, số tiền khi duyệt." : undefined}
       action={paySupplier.bind(null, bookingId, serviceId)}
-      successMessage="Đã ghi thanh toán NCC"
+      successMessage={needsApproval ? "Đã gửi đề nghị — chờ Kế toán duyệt" : "Đã ghi thanh toán NCC"}
     >
       {(e) => (
         <>
@@ -400,7 +401,7 @@ export function GuideTxnDialog({ bookingId, guides, funds, methods, today, needs
     <ActionDialog
       trigger={<Button size="sm" variant="outline"><Wallet /> Tạm ứng guide</Button>}
       title="Tạm ứng guide"
-      info={needsConfirm ? "Khoản bạn ghi chờ Kế toán xác nhận (đối chiếu sao kê / chứng từ)." : undefined}
+      info={needsConfirm ? "Tạm ứng: Kế toán duyệt xong mới trừ quỹ và tính guide đang giữ. Hoàn ứng / guide chi: tính ngay, Kế toán xác nhận sau (đối chiếu sao kê / chứng từ)." : undefined}
       action={saveGuideTxn.bind(null, bookingId)}
       successMessage="Đã ghi"
       formClassName="sm:grid-cols-2"

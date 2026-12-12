@@ -443,6 +443,17 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const running = db.bookings.find((b) => b.opsStatus === "IN_PROGRESS" && b.startDate <= today && b.endDate >= today && db.assignments.some((a) => a.bookingId === b.id && guides.some((g) => g.id === a.resourceId)));
   const runningGuide = running && db.assignments.find((a) => a.bookingId === running.id && guides.some((g) => g.id === a.resourceId))!.resourceId;
   if (running && runningGuide) txn({ kind: "GUIDE_ADVANCE", date: running.startDate, amount: 6_000_000, accountId: cash, bookingId: running.id, resourceId: runningGuide, note: "Tạm ứng vé tham quan, tips" });
+  // Đề nghị chi chờ Kế toán duyệt (điều hành ghi): 2 khoản trả NCC + 1 tạm ứng guide của một tour đang điều hành còn nợ NCC
+  const paidSvc = new Map<string, number>();
+  for (const p of db.supplierPayments) paidSvc.set(p.opsServiceId, (paidSvc.get(p.opsServiceId) ?? 0) + p.amount);
+  const svcDue = (s: (typeof db.services)[number]) => s.status === "CANCELLED" ? 0 : s.unitPrice * s.quantity - (paidSvc.get(s.id) ?? 0);
+  const asking = db.bookings.find((b) => b.opsStatus === "IN_PROGRESS" && b.opsOwnerId && db.services.filter((s) => s.bookingId === b.id && svcDue(s) > 0).length >= 2);
+  if (asking) {
+    for (const s of db.services.filter((x) => x.bookingId === asking.id && svcDue(x) > 0).slice(0, 2)) {
+      txn({ kind: "SUPPLIER_PAY", date: addDays(today, -1), amount: svcDue(s), accountId: bank, method: "Chuyển khoản", bookingId: asking.id, opsServiceId: s.id, createdById: asking.opsOwnerId, needsConfirm: true });
+    }
+    if (guides[0]) txn({ kind: "GUIDE_ADVANCE", date: today, amount: 2_000_000, accountId: cash, bookingId: asking.id, resourceId: guides[0].id, note: "Tạm ứng vé tham quan", createdById: asking.opsOwnerId, needsConfirm: true });
+  }
   const lastDone = db.bookings.filter((b) => b.opsStatus === "COMPLETED" && b.endDate < today).sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
   if (lastDone && guides[1]) {
     txn({ kind: "GUIDE_ADVANCE", date: addDays(lastDone.startDate, -1), amount: 4_000_000, accountId: cash, bookingId: lastDone.id, resourceId: guides[1].id, note: "Tạm ứng chi phí trên tour" });
