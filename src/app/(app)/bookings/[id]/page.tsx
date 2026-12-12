@@ -168,7 +168,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <CardTitle className="flex items-center gap-2">
                   Hoa hồng tháng {fmtMonth(c.month)}
                   {c.state === "FINAL" ? <ToneBadge t="green">Đã chốt</ToneBadge> : c.state === "ESTIMATED" ? <ToneBadge t="amber">Tạm tính</ToneBadge> : <ToneBadge t="gray">Không tính</ToneBadge>}
-                  <InfoTip>Hoa hồng chốt khi tour kết thúc và được Chốt tour. Trước đó là số tạm tính theo chi phí đang có.</InfoTip>
+                  <InfoTip>Hoa hồng chốt khi tour kết thúc và được Hoàn tất tour. Trước đó là số tạm tính theo chi phí đang có.</InfoTip>
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-1 text-sm">

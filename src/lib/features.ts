@@ -14,7 +14,7 @@ export const chatReplyEnabled = (s: Pick<Settings, "features"> | undefined) => s
 export const mcpEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.mcp === true;
 
 /**
- * finance: module Tài chính (docs/ACCOUNTING-BASIC.md) — sổ thu chi, quỹ, công nợ, lãi tour, báo cáo tháng, chờ chốt, chọn quỹ khi ghi tiền.
- * Mặc định TẮT — tắt thì Tài chính chỉ còn Tổng quan; ghi tiền khách / trả NCC / chốt tour vẫn dùng bình thường.
+ * finance: module Tài chính (docs/ACCOUNTING-BASIC.md) — sổ thu chi, quỹ, công nợ, lãi tour, báo cáo tháng, chọn quỹ khi ghi tiền.
+ * Mặc định TẮT — tắt thì Tài chính chỉ còn Tổng quan; ghi tiền khách / trả NCC / hoàn tất tour vẫn dùng bình thường.
  */
 export const financeEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.finance === true;

@@ -36,7 +36,7 @@ export interface FinTxn {
   recognizedMonth?: string;
   /** Chi / Thu khác: có hoá đơn / chứng từ */
   hasInvoice?: boolean;
-  /** Ghi bởi người không có quyền tài chính → chờ Kế toán xác nhận */
+  /** Cột cũ (Kế toán xác nhận — đã bỏ 12/2026), không còn dùng */
   needsConfirm?: boolean;
   confirmedAt?: string;
   confirmedById?: ID;
