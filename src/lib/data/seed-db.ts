@@ -128,7 +128,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "fin_account", seed.finAccounts.map(remap));
     const catByName = new Map((await q<{ id: string; name: string }>("SELECT id, name FROM app.fin_category")).map((c) => [c.name.toLowerCase(), c.id]));
     const svBooking = new Map(seed.services.map((x) => [x.id, x.bookingId]));
-    await insertMany(q, "fin_txn", [
+    await insertMany(q, "fin_txn", ([
       ...seed.payments.map((p) => remap({
         id: p.id, date: p.date, kind: p.kind === "REFUND" ? "CUSTOMER_REFUND" : "CUSTOMER_IN", accountId: p.accountId, amount: Math.abs(p.amount), currency: p.currency,
         originalAmount: p.originalAmount, fxRate: p.fxRate, method: p.method, payKind: p.kind === "REFUND" ? undefined : p.kind, bookingId: p.bookingId, invoiceId: p.invoiceId, note: p.note,
@@ -138,7 +138,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
         bookingId: svBooking.get(p.opsServiceId), opsServiceId: p.opsServiceId, batchId: p.batchId, note: p.note, createdById: p.createdById,
       })),
       ...seed.finTxns.map((t) => ({ ...remap({ ...t, categoryId: undefined }), categoryId: t.categoryId?.startsWith("cat:") ? catByName.get(t.categoryId.slice(4).toLowerCase()) : uuid(t.categoryId) })),
-    ]);
+      // insertMany gộp cột của mọi dòng: cột NOT NULL phải có giá trị ở mọi dòng
+    ] as Record<string, unknown>[]).map((r) => ({ ...r, needsConfirm: !!r.needsConfirm })));
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));
