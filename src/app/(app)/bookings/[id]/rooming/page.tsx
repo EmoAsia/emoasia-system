@@ -15,6 +15,8 @@ import { requireUser } from "@/lib/session";
 import { PrintButton } from "../ops/ops-actions";
 import { CsvButton, RoomEditor } from "../ops/docs-client";
 
+import { HandoffBar } from "../handoff-bar";
+
 export const dynamic = "force-dynamic";
 
 /** Rooming list theo từng khách sạn / tàu — in hoặc tải CSV gửi lễ tân */
@@ -32,7 +34,9 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
     <>
       <PageHeader title="Rooming list" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} actions={<PrintButton />} />
       <PageBody>
-        <TripBar {...await tripBarProps(user, b, "rooming")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
+        <TripBar {...await tripBarProps(user, b, "rooming")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>}>
+          <HandoffBar user={user} b={b} />
+        </TripBar>
         <Card className="gap-3 print:hidden">
           <CardHeader>
             <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>

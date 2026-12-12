@@ -58,7 +58,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                 <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>
               </Button>
             )}
-            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Thanh toán & invoice</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Tài chính</Link></Button>
           </>
         }
       />

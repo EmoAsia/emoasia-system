@@ -18,6 +18,8 @@ import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, TravellerDialog } from "./travellers-client";
 
+import { HandoffBar } from "../handoff-bar";
+
 export const dynamic = "force-dynamic";
 
 /**
@@ -46,7 +48,9 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
     <>
       <PageHeader info="Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành. Phần còn thiếu bổ sung sau cũng được." title="Danh sách khách" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
       <PageBody>
-        <TripBar {...await tripBarProps(user, b, "travellers")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
+        <TripBar {...await tripBarProps(user, b, "travellers")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>}>
+          <HandoffBar user={user} b={b} />
+        </TripBar>
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
         )}

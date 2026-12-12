@@ -19,11 +19,13 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { DeleteServiceRequestButton, ServiceRequestDialog } from "./services-client";
 
+import { HandoffBar } from "../handoff-bar";
+
 export const dynamic = "force-dynamic";
 
 
 /**
- * Yêu cầu dịch vụ (thay phần dưới Booking Form trên sheet): sales ghi cần đặt gì — khách sạn + hạng phòng, xe / tour riêng,
+ * Booking form › Dịch vụ (thay phần dưới Booking Form trên sheet): sales ghi cần đặt gì — khách sạn + hạng phòng, xe / tour riêng,
  * tour ghép, vé… Điều hành điền nhà cung cấp, giá, tình trạng ở Phiếu điều tour. Sales chỉ sửa / bỏ dòng chưa gửi NCC.
  */
 export default async function ServicesPage({ params }: { params: Promise<{ id: string }> }) {
@@ -43,9 +45,11 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <PageHeader info={<>Ghi điều hành cần đặt gì: khách sạn + hạng phòng, xe / tour riêng, tour ghép, vé cần lưu ý…{acceptedQuote?.pricingMode !== "MANUAL" && acceptedQuote && " Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung."} Nhà cung cấp, giá và tình trạng do điều hành điền.</>} title="Yêu cầu dịch vụ" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
+      <PageHeader info={<>Ghi điều hành cần đặt gì: khách sạn + hạng phòng, xe / tour riêng, tour ghép, vé cần lưu ý…{acceptedQuote?.pricingMode !== "MANUAL" && acceptedQuote && " Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung."} Nhà cung cấp, giá và tình trạng do điều hành điền.</>} title="Dịch vụ cần đặt" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
       <PageBody>
-        <TripBar {...await tripBarProps(user, b, "services")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
+        <TripBar {...await tripBarProps(user, b, "services")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>}>
+          <HandoffBar user={user} b={b} />
+        </TripBar>
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">
             Đã gửi điều hành — thêm / sửa được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}; dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.
