@@ -123,8 +123,13 @@ Phạm vi code bị đụng (ước tính): `payment` ~13 file, `supplier_paymen
 - **Số dư theo người giữ** (tab Quỹ & danh mục): người giữ × loại quỹ × tiền tệ + tổng quy VND theo tỉ giá cài đặt (`balancesByHolder`).
 - **Màn** (tab dạng link, không dùng `UrlTabs`): `/finance` Tổng quan · `/finance/txns` Thu chi (+ xuất Excel `/api/finance/txns`) · `/finance/debts` Công nợ · `/finance/tours` Lãi tour · `/finance/monthly` Báo cáo tháng (lương lấy từ bảng lương HR) · `/finance/close` Chờ chốt · `/finance/funds` Quỹ & danh mục. Quyền: `financeTabs` trong `src/app/(app)/finance/_lib/context.ts`.
 - **Trả NCC gộp**: ô "Tổng tiền đã chuyển" → chia vào các khoản, hạn sớm trước (`allocateTotal`); lô gộp hiện 1 dòng ở Thu chi, mở ra xem từng khoản.
-- **Chốt tour** = `opsStatus COMPLETED` (nhãn "Đã chốt") + `booking.close_snapshot`; Kế toán / Ops Manager / Quản lý chốt (`canCloseTour`), Kế toán / Quản lý mở lại có lý do (`canReopenTour`). Cảnh báo trước khi chốt: `closeCheck` (khách còn nợ, còn nợ NCC, guide còn giữ tiền, dịch vụ chưa xác nhận, thiếu số HĐ VAT). VAT chỉ ghi số HĐ (`booking.vat_invoice_no`).
-- Hàm thuần + test: `src/lib/domain/finance/{txn,reports,types}.ts`, `tests/finance-txn.test.ts`.
+- **Chốt tour** = `opsStatus COMPLETED` (nhãn "Đã chốt") + `booking.close_snapshot`; chỉ Kế toán / Quản lý chốt (`canCloseTour`) và mở lại có lý do (`canReopenTour`). Cảnh báo trước khi chốt: `closeCheck` (khách còn nợ, còn nợ NCC, guide còn giữ tiền, dịch vụ chưa xác nhận, thiếu số HĐ VAT, khoản chờ Kế toán xác nhận, điều hành chưa báo Điều xong).
+- **Kế toán kiểm soát điều hành** (`db/0139`):
+  - **Chờ xác nhận**: mọi khoản do người ngoài Kế toán / Quản lý ghi (điều hành trả NCC, tạm ứng guide, sales ghi tiền khách, chi / thu…) lưu `needs_confirm` (`txnNeedsConfirm`). Kế toán xác nhận (✓) hoặc **đánh dấu sai** kèm lý do (`flag_note`, báo người ghi huỷ và ghi lại) — `confirmTxns` / `flagTxns` trong `src/app/actions/finance.ts`. Thu chi lọc `?confirm=pending`, tab Thu chi có số đếm. Người ghi tự huỷ được khoản của mình khi còn chờ xác nhận (`canVoidTxn`).
+  - **Tạm ứng guide**: điều hành (tour mình) và Kế toán đều ghi được ở trang điều hành (`saveGuideTxn`).
+  - **Chi phí tăng**: mỗi lần sửa dịch vụ làm tăng chi phí → báo Kế toán (`notifyAccountants`, `src/lib/data/trip-notify.ts`).
+  - **Điều xong** (`booking.ops_done_at` / `ops_done_by_id`): điều hành bấm khi xong việc → báo Kế toán rà và chốt. Chỉ là trạng thái: vẫn sửa được, nhưng sửa / xoá dịch vụ sau đó báo Kế toán. Kế toán bỏ Điều xong được để trả lại điều hành (`setOpsDone`, `canMarkOpsDone`). VAT chỉ ghi số HĐ (`booking.vat_invoice_no`).
+- Hàm thuần + test: `src/lib/domain/finance/{txn,reports,types}.ts`, `tests/finance-txn.test.ts`, `tests/accountant-control.test.ts`.
 
 ## 7b. Gỡ module Kế toán cũ (làm trước, độc lập với module Tài chính mới)
 

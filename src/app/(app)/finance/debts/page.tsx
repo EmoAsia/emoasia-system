@@ -21,7 +21,7 @@ export const metadata = { title: "Công nợ · Tài chính" };
 export const dynamic = "force-dynamic";
 
 export default async function DebtsPage() {
-  const { user, d, tabs, today, closeCount } = await financePage("debts");
+  const { user, d, tabs, today, closeCount, confirmCount } = await financePage("debts");
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const users = new Map(d.users.map((u) => [u.id, u]));
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
@@ -36,7 +36,7 @@ export default async function DebtsPage() {
     <>
       <PageHeader title="Tài chính" />
       <PageBody>
-        <FinanceNav tabs={tabs} active="debts" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="debts" closeCount={closeCount} confirmCount={confirmCount} />
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard label="Khách còn nợ" value={moneyShort(ar.total)} hint={`${ar.rows.length} booking`} />
           <StatCard label="Còn nợ NCC" value={moneyShort(apTot.total)} hint={<>Quá hạn {moneyShort(apTot.d1_30 + apTot.d31_60 + apTot.d60)}</>} tone={apTot.d1_30 + apTot.d31_60 + apTot.d60 > 0 ? "warn" : undefined} />

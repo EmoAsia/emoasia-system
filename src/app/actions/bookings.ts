@@ -13,16 +13,16 @@ import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
-import { canCompleteOps } from "@/lib/domain/finance";
+import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import {
   BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type CloseSnapshot, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
 import {
-  canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
-  canOperateBooking, canWriteOpsLog, canCloseTour, canReopenTour, isOpsTeam, isSalesTeam,
+  txnNeedsConfirm, canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
+  canOperateBooking, canWriteOpsLog, canCloseTour, canReopenTour, canMarkOpsDone, isOpsTeam, isSalesTeam,
 } from "@/lib/rbac";
 import { tourRevenue } from "@/lib/domain/finance/reports";
-import { notifyAllBooked, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { notifyAccountants, notifyAllBooked, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { allServicesBooked, describeGuestInfoChanges } from "@/lib/domain/ops";
 import { requireUser } from "@/lib/session";
 
@@ -201,6 +201,7 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
       invoiceId: v.invoiceId,
       accountId: v.accountId,
       createdById: user.id,
+      needsConfirm: txnNeedsConfirm(user),
     });
     if (b.status === "PENDING" && v.kind === "DEPOSIT") await updateRow(t, "booking", b.id, { status: "RECEIVED" });
   });
@@ -288,9 +289,46 @@ export async function saveService(bookingId: string, serviceId: string | null, _
     }
   }
   await audit(user.id, "ops_service", bookingId, serviceId ? "update" : "create", { description: parsed.data.description, amount: parsed.data.unitPrice * parsed.data.quantity });
+  await costChangeNotice(b!, user, cat.services.filter((x) => x.bookingId === bookingId), oldSv, { ...parsed.data, id: serviceId ?? undefined });
   const after = [...cat.services.filter((x) => x.bookingId === bookingId).map((x) => (x.id === serviceId ? { status: parsed.data.status } : x)), ...(serviceId ? [] : [{ status: parsed.data.status }])];
   await serviceStatusNotice(b!, user, serviceId ? cat.services.find((x) => x.id === serviceId)?.status : undefined, parsed.data.status, parsed.data.description, after);
   touch(bookingId);
+  return { ok: true };
+}
+
+/**
+ * Báo Kế toán khi chi phí dịch vụ tăng (mọi lần: thêm dịch vụ có tiền, tăng giá / số lượng) và mọi thay đổi sau khi điều hành báo "Điều xong".
+ * Gom các tin trong 30 phút thành một thông báo (sendNotice group).
+ */
+async function costChangeNotice(b: Booking, user: User, before: OpsService[], old: OpsService | undefined, next: { id?: string; description: string; unitPrice: number; quantity: number; status: OpsService["status"] }) {
+  const oldAmt = old && old.status !== "CANCELLED" ? serviceAmount(old) : 0;
+  const newAmt = next.status === "CANCELLED" ? 0 : serviceAmount(next);
+  const fmt = (n: number) => Math.round(n).toLocaleString("vi-VN");
+  const totalBefore = before.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
+  const totalAfter = totalBefore - oldAmt + newAmt;
+  const query = await q();
+  if (newAmt > oldAmt + 0.5) {
+    await notifyAccountants(query, b, user, `${next.description} ${old ? `${fmt(oldAmt)} → ${fmt(newAmt)}đ` : `+${fmt(newAmt)}đ`} (tổng ${fmt(totalBefore)} → ${fmt(totalAfter)}đ)`, { group: "Chi phí tăng" });
+  } else if (b.opsDoneAt && (newAmt !== oldAmt || !old)) {
+    await notifyAccountants(query, b, user, `${next.description} ${fmt(oldAmt)} → ${fmt(newAmt)}đ`, { group: "Sửa dịch vụ sau Điều xong" });
+  }
+}
+
+/** Điều hành báo "Điều xong" (chỉ là trạng thái) / bỏ đánh dấu (điều hành hoặc Kế toán trả lại) */
+export async function setOpsDone(bookingId: string, done: boolean): Promise<FormState> {
+  const { user, b } = await load(bookingId);
+  if (!b || !canMarkOpsDone(user, b)) return { error: "Bạn không có quyền" };
+  if (b.opsStatus !== "IN_PROGRESS") return { error: b.opsStatus === "COMPLETED" ? "Tour đã chốt" : "Booking chưa gửi điều hành" };
+  if (done === !!b.opsDoneAt) return { ok: true };
+  const s = await sql();
+  await s.tx(async (t) => {
+    await updateRow(t, "booking", b.id, done ? { opsDoneAt: todayISO(), opsDoneById: user.id } : { opsDoneAt: null, opsDoneById: null });
+    await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: done ? `Điều xong (${user.name}) — chờ Kế toán chốt` : `Bỏ đánh dấu Điều xong (${user.name})`, byId: user.id });
+    if (done) await notifyAccountants(t, b, user, "Điều hành báo Điều xong — Kế toán rà và chốt tour");
+    else if (canManageFinance(user) && !canOperateBooking(user, b)) await notifyOps(t, b, user, "Kế toán trả lại: bỏ đánh dấu Điều xong", { log: false });
+  });
+  await audit(user.id, "booking", b.id, done ? "ops_done" : "ops_undone", {});
+  touch(b.id);
   return { ok: true };
 }
 
@@ -329,8 +367,13 @@ export async function changeBookingCode(bookingId: string, _: FormState, form: F
 export async function deleteService(bookingId: string, serviceId: string) {
   const { user, b } = await load(bookingId);
   if (opsGuard(user, b)) return;
+  const d = await db();
+  const old = d.services.find((x) => x.id === serviceId && x.bookingId === bookingId);
   await (await q())("DELETE FROM app.ops_service WHERE id = $1 AND booking_id = $2", [serviceId, bookingId]);
   await audit(user.id, "ops_service", bookingId, "delete", { serviceId });
+  if (old && b!.opsDoneAt) {
+    await notifyAccountants(await q(), b!, user, `${old.description} · xoá ${Math.round(serviceAmount(old)).toLocaleString("vi-VN")}đ`, { group: "Sửa dịch vụ sau Điều xong" });
+  }
   touch(bookingId);
 }
 
@@ -348,7 +391,7 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   const unverified = await unverifiedBankSuppliers([sv.supplierId]);
   if (unverified.length && form.get("confirmUnverified") !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   if (parsed.data.accountId && !d.finAccounts.some((x) => x.id === parsed.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
-  await recordTxn(await q(), { kind: "SUPPLIER_PAY", opsServiceId: serviceId, bookingId, ...parsed.data, createdById: user.id });
+  await recordTxn(await q(), { kind: "SUPPLIER_PAY", opsServiceId: serviceId, bookingId, ...parsed.data, createdById: user.id, needsConfirm: txnNeedsConfirm(user) });
   await audit(user.id, "supplier_payment", bookingId, "create", { ...parsed.data, ...(unverified.length ? { unverifiedBank: unverified } : {}) });
   if (unverified.length) await notifyUnverifiedPay(await q(), b, user.id, [d.suppliers.find((x) => x.id === sv.supplierId)?.name ?? ""], parsed.data.amount);
   touch(bookingId);
@@ -469,7 +512,7 @@ export async function addOpsLog(bookingId: string, _: FormState, form: FormData)
 /** Chốt tour (thay "Điều xong" cũ): chụp số liệu, chốt hoa hồng, khoá giá / chi phí — Kế toán, Ops Manager, Quản lý */
 export async function completeOps(bookingId: string): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !canCloseTour(user)) return { error: "Chỉ Kế toán / Ops Manager / Quản lý được chốt tour" };
+  if (!b || !canCloseTour(user)) return { error: "Chỉ Kế toán / Quản lý được chốt tour — điều hành bấm Điều xong" };
   if (b.opsStatus !== "IN_PROGRESS") return { error: b.opsStatus === "COMPLETED" ? "Tour đã chốt" : "Booking chưa gửi điều hành" };
   const d = await db();
   const check = canCompleteOps(d.services.filter((s) => s.bookingId === b.id));

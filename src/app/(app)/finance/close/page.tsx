@@ -20,7 +20,7 @@ export const metadata = { title: "Chờ chốt · Tài chính" };
 export const dynamic = "force-dynamic";
 
 export default async function ClosePage() {
-  const { user, d, tabs, today, closeCount } = await financePage("close");
+  const { user, d, tabs, today, closeCount, confirmCount } = await financePage("close");
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const closer = canCloseTour(user);
   const waiting = d.bookings
@@ -29,7 +29,7 @@ export default async function ClosePage() {
     .map((b) => {
       const services = d.services.filter((s) => s.bookingId === b.id);
       const v = computeView(d, b, today);
-      return { b, p: tourProfit(b, v.finance), c: closeCheck(v.finance, services, d.finTxns, b.id), block: canCompleteOps(services) };
+      return { b, p: tourProfit(b, v.finance), c: closeCheck(v.finance, services, d.finTxns, b.id, b), block: canCompleteOps(services) };
     });
   const recent = d.bookings
     .filter((b) => canSeeBooking(user, b) && b.opsStatus === "COMPLETED" && (b.opsCompletedAt ?? "") >= addDays(today, -30))
@@ -40,10 +40,10 @@ export default async function ClosePage() {
     <>
       <PageHeader title="Tài chính" />
       <PageBody>
-        <FinanceNav tabs={tabs} active="close" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="close" closeCount={closeCount} confirmCount={confirmCount} />
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Tour chờ chốt ({waiting.length})<InfoTip>Tour đã kết thúc (hoặc đã huỷ) mà chưa chốt. Nhãn chỉ nhắc, không chặn — trừ dịch vụ chưa được NCC xác nhận. Chốt: Kế toán, Ops Manager, Quản lý; chốt xong giá bán + chi phí khoá, hoa hồng chốt, tiền vẫn ghi được.</InfoTip></CardTitle>
+            <CardTitle>Tour chờ chốt ({waiting.length})<InfoTip>Tour đã kết thúc (hoặc đã huỷ) mà chưa chốt. Nhãn chỉ nhắc, không chặn — trừ dịch vụ chưa được NCC xác nhận. Điều hành bấm Điều xong ở trang điều hành; chốt: Kế toán, Quản lý; chốt xong giá bán + chi phí khoá, hoa hồng chốt, tiền vẫn ghi được.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="overflow-x-auto px-0">
             <Table className="min-w-[60rem]">
@@ -70,7 +70,7 @@ export default async function ClosePage() {
                         <div className="font-mono text-xs text-muted-foreground">{b.code}{b.status === "CANCELLED" && " · huỷ"}</div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">{fmtDate(b.endDate)}<div className={cn("text-xs", ago > 14 ? "text-rose-600" : "text-muted-foreground")}>{ago > 0 ? `${ago} ngày trước` : ago === 0 ? "hôm nay" : "chưa tới ngày (huỷ)"}</div></TableCell>
-                      <TableCell className="text-xs">{users.get(b.opsOwnerId ?? "") ?? "—"}<div className="text-muted-foreground">{users.get(b.salesId)}</div></TableCell>
+                      <TableCell className="text-xs">{users.get(b.opsOwnerId ?? "") ?? "—"}<div className="text-muted-foreground">{users.get(b.salesId)}</div>{b.opsDoneAt && <div className="text-emerald-700">Điều xong {fmtDate(b.opsDoneAt)}</div>}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(p.revenue)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(p.cost)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular-nums", p.profit < 0 && "text-rose-600")}>{money(p.profit)}</TableCell>
@@ -78,7 +78,7 @@ export default async function ClosePage() {
                         <div className="flex max-w-64 flex-wrap gap-1">
                           {c.flags.map((f) => (
                             <ToneBadge key={f} t={f === "PENDING_SERVICES" ? "red" : "amber"}>
-                              {CLOSE_FLAG_LABEL[f]}{f === "CUSTOMER_DUE" ? ` ${money(c.customerDue)}` : f === "SUPPLIER_DUE" ? ` ${money(c.supplierDue)}` : f === "GUIDE_HOLDING" ? ` ${money(c.guideHolding)}` : f === "PENDING_SERVICES" ? ` ${c.pendingServices}` : f === "MISSING_VAT_INVOICE" ? ` ${c.missingVat}` : ""}
+                              {CLOSE_FLAG_LABEL[f]}{f === "CUSTOMER_DUE" ? ` ${money(c.customerDue)}` : f === "SUPPLIER_DUE" ? ` ${money(c.supplierDue)}` : f === "GUIDE_HOLDING" ? ` ${money(c.guideHolding)}` : f === "PENDING_SERVICES" ? ` ${c.pendingServices}` : f === "MISSING_VAT_INVOICE" ? ` ${c.missingVat}` : f === "UNCONFIRMED_TXN" ? ` ${c.unconfirmed}` : ""}
                             </ToneBadge>
                           ))}
                           {c.flags.length === 0 && <ToneBadge t="green">Đủ</ToneBadge>}

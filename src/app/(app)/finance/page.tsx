@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 const TABS = ["ar", "cash"] as const;
 
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
-  const { d, today, tabs, closeCount } = await financePage("overview");
+  const { d, today, tabs, closeCount, confirmCount } = await financePage("overview");
   const tab = pickTab((await searchParams).tab, TABS);
   const views = await allBookingViews(today);
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -62,7 +62,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         }
       />
       <PageBody>
-        <FinanceNav tabs={tabs} active="overview" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="overview" closeCount={closeCount} confirmCount={confirmCount} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Khách còn phải trả" value={moneyShort(arTotal)} hint={`${arRows.length} booking`} />
           <StatCard label="Quá hạn thu" value={moneyShort(arTotal - byBucket.get("CURRENT")!)} tone={arTotal - byBucket.get("CURRENT")! > 0 ? "bad" : "good"} hint={`${arRows.filter((r) => r.worst > 0).length} booking quá hạn`} />

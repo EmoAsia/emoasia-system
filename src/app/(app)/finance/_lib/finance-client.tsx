@@ -3,9 +3,9 @@
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import { useMemo, useState, useTransition } from "react";
-import { Ban, Pencil, Plus } from "lucide-react";
+import { Ban, Check, Flag, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { saveCategory, saveFund, saveTxn, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
+import { confirmTxns, flagTxns, saveCategory, saveFund, saveTxn, setVatInvoiceNo, voidTxn } from "@/app/actions/finance";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
@@ -271,4 +271,56 @@ export function VatInvoiceDialog({ bookingId, value }: { bookingId: string; valu
       {() => <Field label="Số HĐ" htmlFor="vatInvoiceNo"><Input id="vatInvoiceNo" name="vatInvoiceNo" defaultValue={value} /></Field>}
     </ActionDialog>
   );
+}
+
+/** Kế toán: xác nhận đã đối chiếu / đánh dấu sai (kèm lý do) khoản chờ xác nhận — cả lô trả gộp khi có batchId */
+export function ConfirmTxnButtons({ id, batchId, label, flagged }: { id?: string; batchId?: string; label: string; flagged?: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <span className="inline-flex">
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-7 text-emerald-700"
+        aria-label={`Xác nhận ${label}`}
+        title="Xác nhận đã đối chiếu"
+        disabled={pending}
+        onClick={() => start(async () => {
+          const r = await confirmTxns({ id, batchId });
+          if (r.error) toast.error(r.error);
+          else toast.success(`Đã xác nhận ${r.count} khoản`);
+        })}
+      >
+        <Check className="size-3.5" />
+      </Button>
+      {!flagged && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-7 text-amber-700"
+          aria-label={`Đánh dấu sai ${label}`}
+          title="Đánh dấu sai"
+          disabled={pending}
+          onClick={() => {
+            const note = prompt("Đánh dấu sai — lý do (người ghi được báo để huỷ / ghi lại):");
+            if (!note?.trim()) return;
+            start(async () => {
+              const r = await flagTxns({ id, batchId }, note);
+              if (r.error) toast.error(r.error);
+              else toast.success("Đã báo người ghi");
+            });
+          }}
+        >
+          <Flag className="size-3.5" />
+        </Button>
+      )}
+    </span>
+  );
+}
+
+/** Nhãn trạng thái xác nhận của một khoản */
+export function TxnConfirmTag({ needsConfirm, flagNote }: { needsConfirm?: boolean; flagNote?: string }) {
+  if (flagNote) return <span className="rounded bg-rose-50 px-1 text-xs text-rose-700 dark:bg-rose-950/40" title={flagNote}>KT báo sai: {flagNote}</span>;
+  if (needsConfirm) return <span className="rounded bg-amber-50 px-1 text-xs text-amber-800 dark:bg-amber-950/40">Chờ KT xác nhận</span>;
+  return null;
 }

@@ -36,6 +36,14 @@ export interface FinTxn {
   recognizedMonth?: string;
   /** Chi / Thu khác: có hoá đơn / chứng từ */
   hasInvoice?: boolean;
+  /** Ghi bởi người không có quyền tài chính → chờ Kế toán xác nhận */
+  needsConfirm?: boolean;
+  confirmedAt?: string;
+  confirmedById?: ID;
+  /** Kế toán đánh dấu sai (lý do); người ghi tự huỷ / ghi lại */
+  flagNote?: string;
+  flaggedAt?: string;
+  flaggedById?: ID;
   voidedAt?: string;
   voidedById?: ID;
   voidReason?: string;

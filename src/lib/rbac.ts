@@ -173,14 +173,34 @@ export function canManageFunds(user: User): boolean {
   return user.active && (user.role === "ADMIN" || user.role === "MANAGER");
 }
 
-/** Huỷ giao dịch tiền: người ghi (có quyền tài chính) huỷ khoản của mình; Quản lý / Quản trị huỷ mọi khoản (có nhật ký) */
-export function canVoidTxn(user: User, t: { createdById?: string }): boolean {
-  return canManageFunds(user) || (canManageFinance(user) && t.createdById === user.id);
+/**
+ * Huỷ giao dịch tiền: Quản lý / Quản trị huỷ mọi khoản (có nhật ký); người có quyền tài chính huỷ khoản của mình;
+ * người ghi không có quyền tài chính (điều hành, sales) huỷ khoản của mình khi Kế toán chưa xác nhận.
+ */
+export function canVoidTxn(user: User, t: { createdById?: string; needsConfirm?: boolean }): boolean {
+  if (canManageFunds(user)) return true;
+  if (t.createdById !== user.id || !user.active) return false;
+  return canManageFinance(user) || !!t.needsConfirm;
 }
 
-/** Chốt tour (thay "Điều xong" cũ): Kế toán, Ops Manager, Quản lý / Quản trị */
+/** Khoản ghi bởi người này có phải chờ Kế toán xác nhận không: mọi người ngoài Kế toán / Quản lý / Quản trị */
+export function txnNeedsConfirm(user: User): boolean {
+  return !canManageFinance(user);
+}
+
+/** Xác nhận / đánh dấu sai khoản chờ xác nhận: Kế toán, Quản lý / Quản trị */
+export function canConfirmTxn(user: User): boolean {
+  return canManageFinance(user);
+}
+
+/** Chốt tour (khoá chi phí + lãi): chỉ Kế toán, Quản lý / Quản trị — điều hành báo "Điều xong" trước (canMarkOpsDone) */
 export function canCloseTour(user: User): boolean {
-  return user.active && (can(user, "finance.manage") || can(user, "ops.edit_all"));
+  return user.active && can(user, "finance.manage");
+}
+
+/** Báo "Điều xong" / bỏ đánh dấu: điều hành phụ trách (+ Ops Manager, Quản lý); Kế toán bỏ được để trả lại điều hành */
+export function canMarkOpsDone(user: User, b: Booking): boolean {
+  return canOperateBooking(user, b) || can(user, "finance.manage");
 }
 
 /** Mở lại tour đã chốt (bắt ghi lý do): Kế toán, Quản lý / Quản trị */

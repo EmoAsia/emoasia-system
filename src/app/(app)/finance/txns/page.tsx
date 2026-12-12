@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { FinanceNav } from "../_lib/finance-nav";
 import { financePage } from "../_lib/context";
-import { TxnDialog, VoidTxnButton, type TxnFormData } from "../_lib/finance-client";
+import { ConfirmTxnButtons, TxnConfirmTag, TxnDialog, VoidTxnButton, type TxnFormData } from "../_lib/finance-client";
 import { InfoTip } from "@/components/info-tip";
 import { NativeSelect } from "@/components/form-field";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -19,14 +19,14 @@ import { FIN_ACCOUNT_KIND_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
 import { money } from "@/lib/format";
-import { canVoidTxn } from "@/lib/rbac";
+import { canConfirmTxn, canVoidTxn } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Thu chi · Tài chính" };
 export const dynamic = "force-dynamic";
 
 export default async function TxnsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { user, d, tabs, today, closeCount } = await financePage("txns");
+  const { user, d, tabs, today, closeCount, confirmCount } = await financePage("txns");
   const f = parseLedgerFilter(await searchParams, today.slice(0, 7));
   const rows = ledgerView(d, f);
   const balances = fundBalances(d.finAccounts.filter((a) => a.active || d.finTxns.some((t) => t.accountId === a.id)), d.finTxns, d.settings.usdRate);
@@ -53,7 +53,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     methods: d.settings.paymentMethods,
     today,
   };
-  const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", holder: f.holder ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "", inv: f.noInvoice ? "missing" : "" }).filter(([, v]) => v));
+  const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", holder: f.holder ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "", inv: f.noInvoice ? "missing" : "", confirm: f.pendingConfirm ? "pending" : "" }).filter(([, v]) => v));
   const months = Array.from({ length: 18 }, (_, i) => {
     const [y, m] = today.slice(0, 7).split("-").map(Number);
     const t = new Date(Date.UTC(y, m - 1 - i, 1));
@@ -73,7 +73,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
         }
       />
       <PageBody>
-        <FinanceNav tabs={tabs} active="txns" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="txns" closeCount={closeCount} confirmCount={confirmCount} />
 
         <section aria-label="Số dư quỹ" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {balances.map((b) => (
@@ -127,11 +127,13 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           <label className="grid gap-1 text-xs text-muted-foreground">Tìm
             <Input name="q" defaultValue={f.q} className="h-8 w-48" placeholder="Code, khách, nội dung…" />
           </label>
+          <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="confirm" value="pending" defaultChecked={f.pendingConfirm} /> Chờ xác nhận</label>
           <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="inv" value="missing" defaultChecked={f.noInvoice} /> Chưa có hoá đơn</label>
           <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="voided" value="1" defaultChecked={f.voided} /> Hiện đã huỷ</label>
           <Button size="sm" variant="secondary" type="submit">Lọc</Button>
         </form>
 
+        {confirmCount > 0 && !f.pendingConfirm && <p className="text-sm text-amber-700"><Link href="/finance/txns?m=all&confirm=pending" className="underline">{confirmCount} khoản chờ Kế toán xác nhận</Link> (điều hành / sales ghi).</p>}
         {noFund > 0 && <p className="text-sm text-amber-700">{noFund} giao dịch chưa ghi quỹ — không tính vào số dư quỹ nào.</p>}
 
         <Card className="py-0">
@@ -168,11 +170,13 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
                         </details>
                       ) : r.content}
                       {r.by && <span className="text-xs text-muted-foreground"> · {r.by}</span>}
+                      {!r.voided && <> <TxnConfirmTag needsConfirm={r.txns.some((t) => t.needsConfirm)} flagNote={r.txns.find((t) => t.flagNote)?.flagNote} /></>}
                     </TableCell>
                     <TableCell className="text-xs">{r.fund || <span className="text-amber-700">chưa ghi quỹ</span>}</TableCell>
                     <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{r.signed > 0 ? money(r.amount) : ""}</TableCell>
                     <TableCell className="text-right tabular-nums text-rose-700 dark:text-rose-400">{r.signed < 0 ? money(r.amount) : r.signed === 0 ? <span className="text-muted-foreground">{money(r.amount)}</span> : ""}</TableCell>
                     <TableCell className="pr-4 text-right">
+                      {!r.voided && r.txns.some((t) => t.needsConfirm) && canConfirmTxn(user) && <ConfirmTxnButtons id={r.batchId ? undefined : r.txns[0].id} batchId={r.batchId} label={`${r.kindLabel} ${money(r.amount)}`} flagged={r.txns.some((t) => !!t.flagNote)} />}
                       {!r.voided && r.txns.every((t) => canVoidTxn(user, t)) && <VoidTxnButton id={r.batchId ? undefined : r.txns[0].id} batchId={r.batchId} label={`${r.kindLabel} ${money(r.amount)}`} />}
                     </TableCell>
                   </TableRow>
