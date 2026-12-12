@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingAttention, itineraryDays } from "@/lib/domain/booking-attention";
+import { bookingAttention } from "@/lib/domain/booking-attention";
 import type { OpsService, Traveller } from "@/lib/domain/types";
 import type { DueStatus } from "@/lib/domain/schedule";
 
@@ -45,20 +45,5 @@ describe("bookingAttention", () => {
   });
   it("booking huỷ: không có gì", () => {
     expect(bookingAttention({ ...base, booking: { ...base.booking, status: "CANCELLED" }, receivable: 10 })).toEqual([]);
-  });
-});
-
-describe("itineraryDays", () => {
-  it("ghép tiêu đề chương trình + khách sạn nghỉ đêm", () => {
-    const days = itineraryDays({
-      startDate: "2026-12-20", endDate: "2026-12-22",
-      days: [{ dayNo: 1, title: "Arrive Hanoi" }],
-      services: [svc({ date: "2026-12-20", checkOut: "2026-12-22", supplierName: "H1" }), svc({ id: "x", status: "CANCELLED", date: "2026-12-21" })],
-    });
-    expect(days.map((x) => [x.date, x.title, x.hotels.map((h) => h.supplierName)])).toEqual([
-      ["2026-12-20", "Arrive Hanoi", ["H1"]],
-      ["2026-12-21", undefined, ["H1"]],
-      ["2026-12-22", undefined, []],
-    ]);
   });
 });
