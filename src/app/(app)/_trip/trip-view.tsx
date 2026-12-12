@@ -4,7 +4,7 @@ import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleDollarSign, Eye, FileText, PhoneCall, UserRound,
+  ArrowRight, Calculator, CircleCheck, CircleDollarSign, Eye, FileText, PhoneCall, UserRound,
 } from "lucide-react";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
@@ -12,7 +12,7 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { CustomerKindBadge, FollowUpAlert, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
+import { CustomerKindBadge, FollowUpAlert, RequestStatusBadge, ServiceStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -46,7 +46,10 @@ import { ChatSection } from "./chat-section";
 import { TripActivity } from "./activity";
 import { PaymentsPanel } from "./payments-panel";
 import { CostsPanel } from "./costs-panel";
+import { bookingAttention, itineraryDays } from "@/lib/domain/booking-attention";
+import { guideAdvances } from "@/lib/domain/finance/txn";
 
+const dayFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "short", day: "2-digit", month: "2-digit" });
 const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "chat" | "docs";
@@ -127,6 +130,32 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
+  // Tổng quan booking: việc cần xử lý + lịch trình
+  const bkServices = b ? d.services.filter((x) => x.bookingId === b.id) : [];
+  const programQuote = b ? ([...quotes].reverse().find((x) => x.status !== "DRAFT") ?? acceptedQuote) : undefined;
+  const attention = b && view && activeTab === "overview" ? bookingAttention({
+    booking: b,
+    services: bkServices,
+    travellers: d.travellers.filter((x) => x.bookingId === b.id),
+    flights: d.flights.filter((x) => x.bookingId === b.id),
+    dues,
+    paid: view.finance.paid,
+    receivable: view.finance.receivable,
+    paidBySvc: d.supplierPayments.reduce((m, p) => m.set(p.opsServiceId, (m.get(p.opsServiceId) ?? 0) + p.amount), new Map<string, number>()),
+    guideHeld: guideAdvances(d.finTxns).filter((g) => g.bookingId === b.id).reduce((t, g) => t + Math.max(0, g.outstanding), 0),
+    today,
+  }) : undefined;
+  const itinerary = b && activeTab === "overview" ? itineraryDays({
+    startDate: b.startDate,
+    endDate: b.endDate,
+    days: programQuote ? d.quoteDays.filter((x) => x.quoteId === programQuote.id) : [],
+    services: bkServices,
+  }) : undefined;
+  const bkFlights = b ? d.flights.filter((x) => x.bookingId === b.id) : [];
+  const flightText = (dir: "ARRIVAL" | "DEPARTURE") => {
+    const f = bkFlights.filter((x) => x.direction === dir).sort((a, c) => (a.depDate < c.depDate ? -1 : 1))[dir === "ARRIVAL" ? 0 : bkFlights.filter((x) => x.direction === dir).length - 1];
+    return f ? `${f.flightNo} · ${f.depAirport}→${f.arrAirport} · ${fmtDate(dir === "ARRIVAL" ? f.arrDate : f.depDate)} ${dir === "ARRIVAL" ? f.arrTime : f.depTime}` : undefined;
+  };
   const closedLead = r.status === "LOST" || !!bk;
   const code = b?.code ?? r.code ?? undefined;
 
@@ -144,6 +173,35 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             </TabsList>
 
             <TabsContent value="overview" className="space-y-4">
+              {b && attention && (
+              <Card className="gap-3">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    Cần xử lý
+                    {attention.length > 0 && <ToneBadge t={attention.some((x) => x.tone === "red") ? "red" : "amber"}>{attention.length}</ToneBadge>}
+                    <InfoTip>Việc còn tồn của mọi người trong booking: tiền khách, trả NCC, dịch vụ chưa xác nhận, danh sách khách, giấy tờ, phòng. Bấm từng dòng để mở nơi xử lý. Trước khi gửi điều hành, các mục bàn giao nằm ở dải “Tiếp theo”.</InfoTip>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {attention.length === 0 ? (
+                    <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleCheck className="size-4 text-emerald-600" /> Không có việc tồn.</p>
+                  ) : (
+                    <ul className="-mx-2 grid gap-x-4 gap-y-0.5 lg:grid-cols-2">
+                      {attention.map((x) => (
+                        <li key={x.key}>
+                          <Link href={x.section === "ops" && b.opsStatus === "NOT_SENT" ? bookingUrl(b, "services") : bookingUrl(b, x.section)} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+                            <span aria-hidden className={cn("size-2 shrink-0 rounded-full", x.tone === "red" ? "bg-rose-500" : "bg-amber-500")} />
+                            <span className={cn("min-w-0 flex-1", x.tone === "red" && "text-rose-700 dark:text-rose-300")}>{x.text}</span>
+                            <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+              )}
+
               <Card className="gap-0 py-0">
                 <CardContent className="grid p-0 md:grid-cols-2 md:divide-x max-md:divide-y">
                   <section className="space-y-3 p-4 md:p-5">
@@ -175,6 +233,10 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
                       ["Sales", <>{users.get(b.salesId)?.name}{b.supportSalesId && <> + {users.get(b.supportSalesId)?.name}</>}</>],
                       ["Ngày chốt", fmtDate(b.closedAt)],
+                      ["Chuyến bay đến", flightText("ARRIVAL") ?? <span className="text-muted-foreground">Chưa có</span>],
+                      ["Chuyến bay về", flightText("DEPARTURE") ?? <span className="text-muted-foreground">Chưa có</span>],
+                      ...(b.dietary ? [["Ăn uống", b.dietary] as [string, React.ReactNode]] : []),
+                      ...(b.otherNotes ? [["Lưu ý", b.otherNotes] as [string, React.ReactNode]] : []),
                       ["Hành trình", b.note ?? r.customerNotes ?? "—"],
                     ] : [
                       ...(r.travelDateText ? [["Khoảng thời gian", r.travelDateText] as [string, React.ReactNode]] : []),
@@ -213,26 +275,39 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                 </Card>
               )}
 
-              {b && (
-                <div className="grid items-start gap-4 md:grid-cols-2">
-                  {/* Nguồn gốc: request đã chốt thành booking này */}
-                  <Card className="gap-3">
-                    <CardHeader>
-                      <CardTitle>Nguồn gốc</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <Dl rows={[
-                        ["Request", <><Link href={leadUrl(r)} className="text-primary hover:underline">{r.code ?? "Mở request"}</Link> · nhận {fmtDate(r.receivedAt)}</>],
-                        ["Nguồn", r.source ?? "—"],
-                        ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
-                        ["Follow-up", fus.length ? `${fus.length} lần` : "—"],
-                        ["Bản chốt", acceptedQuote ? <Link key="q" href={quoteUrl(r, acceptedQuote.revision)} className="font-mono hover:underline">RV{acceptedQuote.revision}</Link> : "Nhập tay"],
-                      ]} />
-                    </CardContent>
-                  </Card>
-                  {docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
-                </div>
+              {b && itinerary && (
+                <Card className="gap-3">
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      Lịch trình
+                      {programQuote && <Link href={quoteUrl(r, programQuote.revision)} className="font-mono text-xs font-normal text-muted-foreground hover:underline">RV{programQuote.revision}</Link>}
+                      <InfoTip>Tiêu đề từng ngày lấy từ chương trình mới nhất; khách sạn nghỉ đêm lấy từ dịch vụ đã đặt.</InfoTip>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-0">
+                    <ol className="divide-y text-sm">
+                      {itinerary.map((x) => (
+                        <li key={x.dayNo} className={cn("grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-6 py-2 sm:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,18rem)]", x.date === today && "bg-primary/5")}>
+                          <span className="whitespace-nowrap tabular-nums">
+                            <b className={cn(x.date === today && "text-primary")}>N{x.dayNo}</b> <span className="text-xs text-muted-foreground">{x.date === today ? "Hôm nay" : dayFmt.format(new Date(`${x.date}T00:00:00+07:00`))}</span>
+                          </span>
+                          {x.title && <span>{x.title}</span>}
+                          <span className="text-muted-foreground max-sm:col-start-2 sm:col-start-3">
+                            {x.hotels.length ? x.hotels.map((h) => (
+                              <span key={h.id} className="mr-2 inline-flex items-center gap-1">
+                                <span className="text-foreground">{h.supplierName ?? h.description}</span>
+                                {h.status !== "BOOKED" && <ServiceStatusBadge s={h.status} />}
+                              </span>
+                            )) : x.overnight ?? (x.dayNo < itinerary.length ? "—" : "")}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </CardContent>
+                </Card>
               )}
+
+              {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
             </TabsContent>
 
             <TabsContent value="follow-up" className="space-y-4">
