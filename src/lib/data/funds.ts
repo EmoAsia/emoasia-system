@@ -6,7 +6,7 @@ import { db, type DB } from "./repo";
 /** Quỹ đang dùng để chọn khi ghi tiền — chỉ khi bật module Tài chính */
 export function fundOptionsOf(d: Pick<DB, "settings" | "finAccounts">): FundOption[] | undefined {
   if (!financeEnabled(d.settings)) return undefined;
-  return d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency }));
+  return d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder }));
 }
 
 export async function fundOptions(): Promise<FundOption[] | undefined> {

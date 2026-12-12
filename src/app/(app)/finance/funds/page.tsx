@@ -28,7 +28,7 @@ export default async function FundsPage() {
         <Card className="gap-3">
           <CardHeader>
             <CardTitle>Quỹ<InfoTip>Mỗi quỹ một tiền tệ. Số dư = đầu kỳ (ngày bắt đầu) + thu − chi ± chuyển quỹ. Ai có quyền ghi thu chi đều thấy và ghi được mọi quỹ.</InfoTip></CardTitle>
-            <CardAction><FundDialog /></CardAction>
+            <CardAction><FundDialog holders={d.settings.fundHolders ?? []} /></CardAction>
           </CardHeader>
           <CardContent className="overflow-x-auto px-0">
             <Table className="min-w-[44rem]">
@@ -52,7 +52,7 @@ export default async function FundsPage() {
                     <TableCell className="text-right tabular-nums">{money(a.openingBalance)}</TableCell>
                     <TableCell>{a.openingDate ? fmtDate(a.openingDate) : <span className="text-amber-700">chưa đặt</span>}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{money(balances.get(a.id)?.balance)}</TableCell>
-                    <TableCell className="pr-6 text-right"><FundDialog fund={a} /></TableCell>
+                    <TableCell className="pr-6 text-right"><FundDialog fund={a} holders={d.settings.fundHolders ?? []} /></TableCell>
                   </TableRow>
                 ))}
                 {d.finAccounts.length === 0 && <TableRow><TableCell colSpan={7} className="py-6 text-center text-muted-foreground">Chưa có quỹ</TableCell></TableRow>}

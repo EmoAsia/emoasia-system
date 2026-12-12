@@ -120,6 +120,7 @@ const SETTINGS: Settings = {
   companyWebsite: "www.emoasiatravel.com",
   invoicePaymentInfo: "Bank transfer: [Demo bank account — replace in Settings]\nOnline card payment (OnePay) / Wise: link sent by your sales consultant\nPlease include the booking code in the transfer note.",
   paymentMethods: ["Wise", "9pay", "Western Union", "Bank Transfer (cty)", "Bank Transfer (cá nhân)", "Tiền mặt", "PayPal"],
+  fundHolders: ["Công ty", "Kế toán", "Thủ quỹ"],
 };
 
 const at = (d: string, hm = "09:00") => `${d}T${hm}:00.000Z`;
