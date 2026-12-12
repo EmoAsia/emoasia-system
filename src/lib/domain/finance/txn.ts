@@ -21,6 +21,7 @@ export function toPayments(txns: FinTxn[]): Payment[] {
     .map((t): Payment => ({
       id: t.id, bookingId: t.bookingId!, date: t.date, amount: t.amount, currency: t.currency, originalAmount: t.originalAmount, fxRate: t.fxRate,
       method: t.method, kind: t.kind === "CUSTOMER_REFUND" ? "REFUND" : (t.payKind ?? "BALANCE"), note: t.note, invoiceId: t.invoiceId, accountId: t.accountId, createdAt: t.createdAt,
+      needsConfirm: t.needsConfirm || undefined, flagNote: t.flagNote || undefined,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

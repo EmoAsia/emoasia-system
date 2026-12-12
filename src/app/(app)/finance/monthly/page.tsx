@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 const PAYROLL_STATUS: Record<NonNullable<MonthlyReport["payrollStatus"]>, string> = { DRAFT: "bảng lương nháp", FINAL: "đã chốt", PAID: "đã trả", MISSING: "chưa có bảng lương" };
 
 export default async function MonthlyPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const { d, tabs, today, closeCount } = await financePage("monthly");
+  const { d, tabs, today, closeCount, confirmCount } = await financePage("monthly");
   const thisMonth = today.slice(0, 7);
   const sp = await searchParams;
   const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
@@ -42,7 +42,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader title="Tài chính" />
       <PageBody>
-        <FinanceNav tabs={tabs} active="monthly" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="monthly" closeCount={closeCount} confirmCount={confirmCount} />
         <form method="get" className="flex items-end gap-2" aria-label="Chọn tháng">
           <label className="grid gap-1 text-xs text-muted-foreground">Tháng
             <NativeSelect name="m" defaultValue={month} className="h-8 w-36">

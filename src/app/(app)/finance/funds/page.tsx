@@ -16,7 +16,7 @@ export const metadata = { title: "Quỹ & danh mục · Tài chính" };
 export const dynamic = "force-dynamic";
 
 export default async function FundsPage() {
-  const { d, tabs, closeCount } = await financePage("funds");
+  const { d, tabs, closeCount, confirmCount } = await financePage("funds");
   const all = fundBalances(d.finAccounts, d.finTxns, d.settings.usdRate);
   const balances = new Map(all.map((b) => [b.account.id, b]));
   const byHolder = balancesByHolder(all.filter((b) => b.account.active || b.balance !== 0), d.settings.usdRate);
@@ -26,7 +26,7 @@ export default async function FundsPage() {
     <>
       <PageHeader title="Tài chính" />
       <PageBody>
-        <FinanceNav tabs={tabs} active="funds" closeCount={closeCount} />
+        <FinanceNav tabs={tabs} active="funds" closeCount={closeCount} confirmCount={confirmCount} />
         {byHolder.rows.length > 0 && (
           <Card className="gap-3">
             <CardHeader>

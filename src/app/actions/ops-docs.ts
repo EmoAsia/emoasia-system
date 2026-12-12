@@ -11,7 +11,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
-import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking, txnNeedsConfirm } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -99,7 +99,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   await s.tx(async (q) => {
     for (const it of p.data.items) {
       const sv = d.services.find((x) => x.id === it.serviceId)!;
-      await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id });
+      await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id, needsConfirm: txnNeedsConfirm(user) });
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${method ? ` (${method})` : ""}`, byId: user.id });
     }
   });

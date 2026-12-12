@@ -31,7 +31,7 @@ export function isAwaitingClose(b: Pick<Booking, "opsStatus" | "endDate" | "stat
   return b.opsStatus === "IN_PROGRESS" && (b.endDate < today || b.status === "CANCELLED");
 }
 
-export type CloseFlag = "CUSTOMER_DUE" | "SUPPLIER_DUE" | "GUIDE_HOLDING" | "PENDING_SERVICES" | "MISSING_VAT_INVOICE";
+export type CloseFlag = "CUSTOMER_DUE" | "SUPPLIER_DUE" | "GUIDE_HOLDING" | "PENDING_SERVICES" | "MISSING_VAT_INVOICE" | "OPS_NOT_DONE" | "UNCONFIRMED_TXN";
 
 export const CLOSE_FLAG_LABEL: Record<CloseFlag, string> = {
   CUSTOMER_DUE: "Khách còn nợ",
@@ -39,6 +39,8 @@ export const CLOSE_FLAG_LABEL: Record<CloseFlag, string> = {
   GUIDE_HOLDING: "Guide chưa hoàn ứng",
   PENDING_SERVICES: "Dịch vụ chưa xác nhận",
   MISSING_VAT_INVOICE: "Thiếu HĐ VAT NCC",
+  OPS_NOT_DONE: "Điều hành chưa báo Điều xong",
+  UNCONFIRMED_TXN: "Khoản chờ Kế toán xác nhận",
 };
 
 export interface CloseCheck {
@@ -48,18 +50,23 @@ export interface CloseCheck {
   guideHolding: number;
   pendingServices: number;
   missingVat: number;
+  /** Khoản tiền của booking chờ Kế toán xác nhận (gồm khoản bị đánh dấu sai) */
+  unconfirmed: number;
 }
 
 /** Checklist trước khi chốt — chỉ nhắc, không chặn (trừ dịch vụ chưa xác nhận, xem canCompleteOps) */
-export function closeCheck(f: Pick<BookingFinance, "receivable" | "supplierDue" | "pendingServices">, services: OpsService[], txns: FinTxn[], bookingId: ID): CloseCheck {
+export function closeCheck(f: Pick<BookingFinance, "receivable" | "supplierDue" | "pendingServices">, services: OpsService[], txns: FinTxn[], bookingId: ID, booking?: Pick<Booking, "opsDoneAt">): CloseCheck {
   const guideHolding = guideOutstanding(txns, bookingId);
   const missingVat = services.filter((s) => s.status !== "CANCELLED" && s.vat === "VAT" && !s.invoiceNo).length;
-  const c: CloseCheck = { flags: [], customerDue: Math.max(0, f.receivable), supplierDue: Math.max(0, f.supplierDue), guideHolding, pendingServices: f.pendingServices, missingVat };
+  const unconfirmed = txns.filter((t) => isLive(t) && t.bookingId === bookingId && t.needsConfirm).length;
+  const c: CloseCheck = { flags: [], customerDue: Math.max(0, f.receivable), supplierDue: Math.max(0, f.supplierDue), guideHolding, pendingServices: f.pendingServices, missingVat, unconfirmed };
   if (c.customerDue > 0.5) c.flags.push("CUSTOMER_DUE");
   if (c.supplierDue > 0.5) c.flags.push("SUPPLIER_DUE");
   if (guideHolding > 0.5) c.flags.push("GUIDE_HOLDING");
   if (c.pendingServices > 0) c.flags.push("PENDING_SERVICES");
   if (missingVat > 0) c.flags.push("MISSING_VAT_INVOICE");
+  if (unconfirmed > 0) c.flags.push("UNCONFIRMED_TXN");
+  if (booking && !booking.opsDoneAt) c.flags.push("OPS_NOT_DONE");
   return c;
 }
 

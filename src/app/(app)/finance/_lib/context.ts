@@ -32,5 +32,7 @@ export async function financePage(tab: FinanceTab) {
   if (!tabs.includes(tab)) notFound();
   const today = todayISO();
   const closeCount = d.bookings.filter((b) => canSeeBooking(user, b) && isAwaitingClose(b, today)).length;
-  return { user, d, flag, tabs, today, closeCount };
+  // Khoản chờ Kế toán xác nhận (badge ở tab Thu chi)
+  const confirmCount = tabs.includes("txns") ? d.finTxns.filter((t) => !t.voidedAt && t.needsConfirm).length : 0;
+  return { user, d, flag, tabs, today, closeCount, confirmCount };
 }

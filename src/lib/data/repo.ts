@@ -52,7 +52,7 @@ export const db = cache(async (): Promise<DB> => {
       all<DocumentLink>("document_link", "ORDER BY created_at"),
       s.query(`SELECT *, to_char(final_confirmation_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS final_confirmation_at
               FROM app.booking ORDER BY start_date`).then((r) => r.map((x) => fromRow<Booking>(x))),
-      s.query(`SELECT *, ${["created_at", "updated_at", "voided_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
+      s.query(`SELECT *, ${["created_at", "updated_at", "voided_at", "confirmed_at", "flagged_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
                FROM app.fin_txn t ORDER BY t.date, t.created_at`).then((r) => r.map((x) => fromRow<FinTxn>(x))),
       all<Traveller>("traveller"),
       s.query(`SELECT *, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.booking_flight ORDER BY dep_date, dep_time`).then((r) => r.map((x) => fromRow<Flight>(x))),
