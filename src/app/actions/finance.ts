@@ -188,6 +188,9 @@ export async function saveFund(fundId: string | null, _: FormState, form: FormDa
   const v = p.data;
   const d = await db();
   if (d.finAccounts.some((a) => a.id !== fundId && a.name.toLowerCase() === v.name.toLowerCase())) return { fieldErrors: { name: "Đã có quỹ trùng tên" } };
+  // Người giữ chọn từ danh sách cấu hình; tên cũ đang gán (đã bỏ khỏi danh sách) vẫn giữ được
+  const keptHolder = fundId ? d.finAccounts.find((a) => a.id === fundId)?.holder : undefined;
+  if (v.holder && !(d.settings.fundHolders ?? []).includes(v.holder) && v.holder !== keptHolder) return { fieldErrors: { holder: "Chọn người giữ trong danh sách (Thông số kinh doanh › Danh mục chọn)" } };
   if (v.openingBalance !== 0 && !v.openingDate) return { fieldErrors: { openingDate: "Chọn ngày bắt đầu của số dư đầu kỳ" } };
   const row = { name: v.name, kind: v.kind, currency: v.currency, holder: v.holder ?? null, openingBalance: v.openingBalance, openingDate: v.openingDate ?? null, note: v.note ?? null };
   const q = (await sql()).query;

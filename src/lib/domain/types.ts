@@ -353,6 +353,8 @@ export interface Settings {
   minMarginGroup20: number;
   requestSources: string[];
   paymentMethods: string[];
+  /** Người giữ quỹ chọn được ở form quỹ (Danh mục chọn) */
+  fundHolders?: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */
   depositPercent?: number;
   /** Thông tin công ty hiện trên chương trình gửi khách */

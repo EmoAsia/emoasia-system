@@ -8,6 +8,8 @@ export interface LedgerFilter {
   /** YYYY-MM, "all" = mọi tháng */
   month: string;
   accountId?: string;
+  /** Người giữ quỹ (giao dịch vào / ra một quỹ của người này) */
+  holder?: string;
   kind?: TxnKind;
   q?: string;
   /** Hiện cả giao dịch đã huỷ */
@@ -21,6 +23,7 @@ export function parseLedgerFilter(sp: Record<string, string | string[] | undefin
   return {
     month: m === "all" || (m && /^\d{4}-\d{2}$/.test(m)) ? m : thisMonth,
     accountId: one("acc"),
+    holder: one("holder"),
     kind: TXN_KINDS.includes(kind as TxnKind) ? (kind as TxnKind) : undefined,
     q: one("q")?.trim().toLowerCase() || undefined,
     voided: one("voided") === "1",
@@ -44,8 +47,9 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   const sv = new Map(d.services.map((s) => [s.id, s]));
   const res = new Map(d.resources.map((r) => [r.id, r.name]));
   const users = new Map(d.users.map((u) => [u.id, u.name]));
+  const held = f.holder ? new Set(d.finAccounts.filter((a) => a.holder === f.holder).map((a) => a.id)) : undefined;
   const txns = d.finTxns.filter(
-    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind),
+    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? "")),
   );
   const svcText = (id?: string) => {
     const s = id ? sv.get(id) : undefined;

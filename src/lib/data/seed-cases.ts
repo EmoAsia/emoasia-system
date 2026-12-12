@@ -190,7 +190,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   ];
   const fundId = new Map<string, ID>();
   FUNDS.forEach(([name, kind, currency, openingBalance], i) => {
-    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : undefined };
+    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
     db.finAccounts.push(f);
     fundId.set(name, f.id);
   });

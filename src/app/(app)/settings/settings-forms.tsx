@@ -62,6 +62,7 @@ export function ListSettingsForm({ s }: { s: Settings }) {
         <>
           <Field label="Nguồn request (mỗi dòng 1 nguồn)" htmlFor="requestSources" error={e.requestSources}><Textarea id="requestSources" name="requestSources" rows={6} defaultValue={s.requestSources.join("\n")} /></Field>
           <Field label="Phương thức thanh toán (mỗi dòng 1 loại)" htmlFor="paymentMethods" error={e.paymentMethods}><Textarea id="paymentMethods" name="paymentMethods" rows={6} defaultValue={s.paymentMethods.join("\n")} /></Field>
+          <Field label="Người giữ quỹ (mỗi dòng 1 người)" htmlFor="fundHolders" error={e.fundHolders} info="Chọn ở form quỹ (Tài chính › Quỹ & danh mục). Bỏ một người khỏi đây không xoá tên ở quỹ đang gán."><Textarea id="fundHolders" name="fundHolders" rows={6} defaultValue={(s.fundHolders ?? []).join("\n")} /></Field>
         </>
       )}
     </InlineActionForm>

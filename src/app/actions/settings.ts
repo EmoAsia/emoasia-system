@@ -89,6 +89,7 @@ const SettingsSchema = z.object({
   minMarginGroup20: pct,
   requestSources: z.string(),
   paymentMethods: z.string(),
+  fundHolders: z.string(),
   depositPercent: z.coerce.number().min(0).max(100).optional(),
   quoteValidDays: z.coerce.number().int().min(1).max(365).optional(),
   quoteRounding: z.enum(["UP", "SHEET"]).optional(),
@@ -120,9 +121,9 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const raw = Object.fromEntries(form);
   const parsed = SettingsSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const list = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+  const list = (s: string) => [...new Set(s.split("\n").map((x) => x.trim()).filter(Boolean))];
   const patch: Record<string, unknown> = {};
-  for (const [k, val] of Object.entries(parsed.data)) if (k in raw) patch[k] = k === "requestSources" || k === "paymentMethods" ? list(String(val)) : val;
+  for (const [k, val] of Object.entries(parsed.data)) if (k in raw) patch[k] = k === "requestSources" || k === "paymentMethods" || k === "fundHolders" ? list(String(val)) : val;
   if (!Object.keys(patch).length) return { error: "Không có thông số nào để lưu" };
   // Gộp với giá trị cũ để không mất các thông số không có trên form (gồm features)
   const old = await currentSettings();

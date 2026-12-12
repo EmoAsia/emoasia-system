@@ -89,8 +89,13 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
               </NativeSelect>
             </Field>
           )}
-          {(kind.startsWith("CUSTOMER") || isGuide || needService) && (
-            <Field label={needService ? "Lọc theo booking" : "Booking"} htmlFor="bookingCode" error={e.bookingCode} info="Số booking (EA26-0142) hoặc code tour">
+          {(kind.startsWith("CUSTOMER") || isGuide || needService || kind === "EXPENSE" || kind === "INCOME") && (
+            <Field
+              label={needService ? "Lọc theo booking" : kind === "EXPENSE" || kind === "INCOME" ? "Booking (không bắt buộc)" : "Booking"}
+              htmlFor="bookingCode"
+              error={e.bookingCode}
+              info={kind === "EXPENSE" || kind === "INCOME" ? "Để trống nếu là khoản chung của công ty. Số booking (EA26-0142) hoặc code tour" : "Số booking (EA26-0142) hoặc code tour"}
+            >
               <Input id="bookingCode" name={needService ? undefined : "bookingCode"} list="fin-bookings" value={code} onChange={(ev) => setCode(ev.target.value)} autoComplete="off" />
               <datalist id="fin-bookings">{data.bookings.map((b) => <option key={b.bookingNo} value={b.bookingNo}>{b.code} · {b.customer}</option>)}</datalist>
             </Field>
@@ -169,7 +174,9 @@ export function VoidTxnButton({ id, batchId, label }: { id?: string; batchId?: s
 }
 
 /** Thêm / sửa quỹ + số dư đầu kỳ */
-export function FundDialog({ fund }: { fund?: FinAccount }) {
+export function FundDialog({ fund, holders }: { fund?: FinAccount; holders: string[] }) {
+  // Tên đang gán nhưng đã bỏ khỏi danh sách cấu hình: vẫn hiện để không mất khi lưu lại
+  const opts = fund?.holder && !holders.includes(fund.holder) ? [...holders, fund.holder] : holders;
   return (
     <ActionDialog
       trigger={fund ? <Button variant="ghost" size="icon" className="size-7" aria-label={`Sửa ${fund.name}`}><Pencil className="size-3.5" /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm quỹ</Button>}
@@ -189,7 +196,12 @@ export function FundDialog({ fund }: { fund?: FinAccount }) {
           <Field label="Tiền tệ" htmlFor="currency" error={e.currency}>
             <NativeSelect id="currency" name="currency" defaultValue={fund?.currency ?? "VND"}><option>VND</option><option>USD</option></NativeSelect>
           </Field>
-          <Field label="Người giữ" htmlFor="holder"><Input id="holder" name="holder" defaultValue={fund?.holder} /></Field>
+          <Field label="Người giữ" htmlFor="holder" error={e.holder} info="Danh sách sửa ở Thông số kinh doanh › Danh mục chọn">
+            <NativeSelect id="holder" name="holder" defaultValue={fund?.holder ?? ""}>
+              <option value="">— Không gán —</option>
+              {opts.map((h) => <option key={h} value={h}>{h}{h === fund?.holder && !holders.includes(h) ? " (đã bỏ khỏi danh sách)" : ""}</option>)}
+            </NativeSelect>
+          </Field>
           <Field label="Số dư đầu kỳ" htmlFor="openingBalance" error={e.openingBalance}><Input id="openingBalance" name="openingBalance" inputMode="decimal" defaultValue={fund ? String(fund.openingBalance) : "0"} /></Field>
           <Field label="Ngày bắt đầu" htmlFor="openingDate" error={e.openingDate}><Input id="openingDate" name="openingDate" type="date" defaultValue={fund?.openingDate} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={fund?.note} /></Field>

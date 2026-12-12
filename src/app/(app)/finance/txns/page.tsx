@@ -36,11 +36,12 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const outSum = rows.filter((r) => !r.voided && r.signed < 0).reduce((t, r) => t + r.amount, 0);
   const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && (f.month === "all" || t.date.startsWith(f.month))).length;
 
+  const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
   const ex = await supplierExtras();
   const bk = new Map(d.bookings.map((b) => [b.id, b]));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const form: TxnFormData = {
-    funds: d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency })),
+    funds: d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder })),
     categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })),
     guides: d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name })),
     bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ bookingNo: b.bookingNo, code: b.code, customer: b.customerName })),
@@ -52,7 +53,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     methods: d.settings.paymentMethods,
     today,
   };
-  const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "" }).filter(([, v]) => v));
+  const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", holder: f.holder ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "" }).filter(([, v]) => v));
   const months = Array.from({ length: 18 }, (_, i) => {
     const [y, m] = today.slice(0, 7).split("-").map(Number);
     const t = new Date(Date.UTC(y, m - 1 - i, 1));
@@ -109,6 +110,14 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
               {d.finAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </NativeSelect>
           </label>
+          {holders.length > 0 && (
+            <label className="grid gap-1 text-xs text-muted-foreground">Người giữ
+              <NativeSelect name="holder" defaultValue={f.holder ?? ""} className="h-8 w-36">
+                <option value="">Mọi người</option>
+                {holders.map((h) => <option key={h} value={h}>{h}</option>)}
+              </NativeSelect>
+            </label>
+          )}
           <label className="grid gap-1 text-xs text-muted-foreground">Loại
             <NativeSelect name="kind" defaultValue={f.kind ?? ""} className="h-8 w-40">
               <option value="">Mọi loại</option>
