@@ -6,6 +6,7 @@ import { citiesData } from "@/lib/data/cities";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import Link from "next/link";
+import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { StatCard } from "@/components/stat-card";
@@ -271,6 +272,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
         </div>
+
+        {programDocOf(b, d.documents) && <ProgramDocCard doc={programDocOf(b, d.documents)!} />}
 
         <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
 

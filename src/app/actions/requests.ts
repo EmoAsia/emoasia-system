@@ -11,7 +11,8 @@ import { quotesEnabled } from "@/lib/features";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { citiesData } from "@/lib/data/cities";
 import type { QuoteDay } from "@/lib/domain/quote";
-import { audit, db, getRequest, getUser } from "@/lib/data/repo";
+import { audit, db, getBooking, getRequest, getUser } from "@/lib/data/repo";
+import { notifyOps } from "@/lib/data/trip-notify";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
@@ -22,7 +23,7 @@ import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
-import { can, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
+import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -285,9 +286,21 @@ export async function addDocument(target: { requestId?: string; bookingId?: stri
     const r = await getRequest(target.requestId);
     if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
   }
+  const b = target.bookingId ? await getBooking(target.bookingId) : undefined;
+  if (target.bookingId && (!b || !canEditBookingSales(user, b))) return { error: "Bạn không có quyền" };
   const parsed = DocSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  await insertRow((await sql()).query, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
+  // Booking: tick "Chương trình chính" → link này là chương trình của booking (file ngoài)
+  const main = !!b && parsed.data.kind === "PROGRAM" && form.get("main") === "1";
+  const s = await sql();
+  await s.tx(async (q) => {
+    const id = await insertRow(q, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
+    if (main) {
+      await updateRow(q, "booking", b!.id, { programDocId: id });
+      await notifyOps(q, b!, user, `${user.name} gắn file chương trình chính${parsed.data.label ? ` ${parsed.data.label}` : ""}`);
+    }
+  });
+  if (main) await audit(user.id, "booking", b!.id, "program_doc.set", { url: parsed.data.url, label: parsed.data.label });
   touch();
   return { ok: true };
 }

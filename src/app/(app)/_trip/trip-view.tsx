@@ -34,7 +34,7 @@ import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
-import { docsCard } from "./docs-card";
+import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
 import { TripBar } from "@/components/trip-bar";
 import { bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl, quoteUrl, requestNavItems } from "@/lib/trip-nav";
 import { renderTemplate } from "@/lib/domain/message";
@@ -126,6 +126,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
+  const programDoc = b ? programDocOf(b, docs) : undefined;
   const bkFlights = b ? d.flights.filter((x) => x.bookingId === b.id) : [];
   const flightText = (dir: "ARRIVAL" | "DEPARTURE") => {
     const f = bkFlights.filter((x) => x.direction === dir).sort((a, c) => (a.depDate < c.depDate ? -1 : 1))[dir === "ARRIVAL" ? 0 : bkFlights.filter((x) => x.direction === dir).length - 1];
@@ -222,7 +223,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                 </Card>
               )}
 
-              {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
+              {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs", program: { bookingId: b.id, docId: b.programDocId, canSet: editBk } })}
             </TabsContent>
 
             <TabsContent value="follow-up" className="space-y-4">
@@ -296,7 +297,8 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             )}
 
             {showQuotes && (
-              <TabsContent value="quotes">
+              <TabsContent value="quotes" className="space-y-4">
+                {programDoc && <ProgramDocCard doc={programDoc} />}
                 <Card>
                   <CardHeader>
                     <CardTitle>{b ? "Chương trình" : "Chương trình & báo giá"}<InfoTip>{b ? (
@@ -318,7 +320,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   </CardHeader>
                   <CardContent className="px-0">
                     {quotes.length === 0 ? (
-                      <p className="px-6 text-sm text-muted-foreground">{b ? "Booking nhập tay, chưa có chương trình trong app." : "Chưa có báo giá trong app."} {canQuote && "Bấm “Tạo báo giá” rồi chọn tính giá từ danh mục hoặc giá tay — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
+                      <p className="px-6 text-sm text-muted-foreground">{b ? (programDoc ? "Chương trình là file ngoài (ở trên)." : "Booking nhập tay, chưa có chương trình trong app.") : "Chưa có báo giá trong app."} {canQuote && "Bấm “Tạo báo giá” rồi chọn tính giá từ danh mục hoặc giá tay — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
                     ) : (
                       <Table>
                         <TableHeader>
