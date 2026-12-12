@@ -13,11 +13,14 @@ import { requireUser } from "@/lib/session";
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { AddDocumentForm } from "../requests/[id]/request-actions";
 import { PaymentsPanel } from "./payments-panel";
+import { CostsPanel } from "./costs-panel";
+
+const TITLE = { payments: "Invoice", receipts: "Thu", costs: "Chi" } as const;
 
 /**
  * Các mục của booking cũ không có request (trang chuyến đi không dùng được vì thiếu request).
- * /bookings/<id>/payments không có request (trang chuyến đi không dùng được vì thiếu request) */
-export async function LegacyPaymentsPage({ id }: { id: string }) {
+ * /bookings/<id>/(payments|receipts|costs) không có request (trang chuyến đi không dùng được vì thiếu request) */
+export async function LegacyPaymentsPage({ id, section }: { id: string; section: "payments" | "receipts" | "costs" }) {
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
@@ -26,10 +29,12 @@ export async function LegacyPaymentsPage({ id }: { id: string }) {
   const { finance } = await bookingView(b, today);
   return (
     <>
-      <PageHeader title="Thanh toán" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: `/bookings/${b.id}`, label: b.code }]} />
+      <PageHeader title={TITLE[section]} crumbs={[{ href: "/bookings", label: "Bookings" }, { href: `/bookings/${b.id}`, label: b.code }]} />
       <PageBody>
-        <TripBar {...await tripBarProps(user, b, "payments")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
-        <PaymentsPanel d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />
+        <TripBar {...await tripBarProps(user, b, section)} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
+        {section === "costs"
+          ? <CostsPanel d={d} b={b} user={user} finance={finance} today={today} />
+          : <PaymentsPanel part={section === "payments" ? "invoices" : "receipts"} d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />}
       </PageBody>
     </>
   );

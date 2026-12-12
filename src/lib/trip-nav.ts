@@ -1,14 +1,17 @@
 /**
  * Địa chỉ + thanh điều hướng, tách theo giai đoạn (D18, cập nhật 12/2026):
  * - Request (hồ sơ lead, vẫn mở được sau khi chốt): /requests/<id>[/quotes|/follow-up|/chat|/docs]
- * - Booking (chỉ nghiệp vụ sau chốt): /bookings/<id> — các nhóm
- *     Tổng quan · Chương trình (/quotes) · Khách & phòng (/travellers, /rooming) · Điều hành (/services, /ops)
- *     · Tài chính (/payments; trang soạn invoice /invoices/<id>) · Chat
+ * - Booking (chỉ nghiệp vụ sau chốt): /bookings/<id> — các nhóm theo người làm
+ *     Tổng quan · Chương trình (/quotes)
+ *     · Booking form — việc của sales trước khi bàn giao (/services, /travellers, /rooming)
+ *     · Phiếu điều tour — việc của điều hành (/ops, chỉ hiện khi đã gửi điều hành)
+ *     · Tài chính — sales, điều hành, kế toán cùng làm: Invoice (/payments; soạn ở /invoices/<id>) · Thu (/receipts) · Chi (/costs)
+ *     · Chat
  *   Nhóm có nhiều trang hiện thêm một hàng mục con. Tài liệu của booking nằm trong Tổng quan.
  * Booking cũ không có request: không có Chương trình / Chat; Tài liệu là trang riêng.
  * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
-export type TripSection = "quotes" | "follow-up" | "payments" | "invoices" | "travellers" | "ops" | "rooming" | "services" | "chat" | "docs";
+export type TripSection = "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "invoices" | "travellers" | "ops" | "rooming" | "services" | "chat" | "docs";
 export type TripNavKey = "overview" | TripSection;
 
 export interface TripNavItem {
@@ -108,18 +111,23 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
     children.length > 1 ? { ...it, href: children[0].href, children } : { ...children[0], label: it.label, short: it.short ?? children[0].short };
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: bookingUrl({ id: i.bookingId }) }];
   if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: "Chương trình", count: i.quotesCount || undefined, href: sec("quotes") });
+  // Booking form: sales điền dịch vụ, danh sách khách, phòng rồi bàn giao điều hành (sau khi gửi vẫn sửa được)
   out.push(
-    group({ key: "travellers", label: "Khách & phòng", short: "Khách", count: i.travellersCount || undefined }, [
+    group({ key: "services", label: "Booking form", short: "Booking" }, [
+      { key: "services", label: "Dịch vụ", count: i.servicesCount || undefined, href: sec("services") },
       { key: "travellers", label: "Danh sách khách", count: i.travellersCount || undefined, href: sec("travellers") },
       { key: "rooming", label: "Rooming", href: sec("rooming") },
     ]),
   );
-  // Trước khi gửi: sales ghi yêu cầu dịch vụ; sau khi gửi: mở thẳng Phiếu điều tour
-  const opsChildren: TripNavItem[] = [{ key: "services", label: "Yêu cầu dịch vụ", count: i.servicesCount || undefined, href: sec("services") }];
-  if (i.sentToOps) opsChildren.unshift({ key: "ops", label: "Phiếu điều tour", href: sec("ops") });
-  out.push(group({ key: i.sentToOps ? "ops" : "services", label: "Điều hành", count: i.servicesCount || undefined }, opsChildren));
-  const finChildren: TripNavItem[] = [{ key: "payments", label: "Thanh toán & invoice", short: "Thanh toán", href: sec("payments") }];
-  out.push(group({ key: "payments", label: "Tài chính" }, finChildren));
+  // Phiếu điều tour: chỗ làm việc của điều hành — có từ khi sales gửi
+  if (i.sentToOps) out.push({ key: "ops", label: "Phiếu điều tour", short: "Điều hành", href: sec("ops") });
+  out.push(
+    group({ key: "payments", label: "Tài chính" }, [
+      { key: "payments", label: "Invoice", href: sec("payments") },
+      { key: "receipts", label: "Thu", href: sec("receipts") },
+      { key: "costs", label: "Chi", href: sec("costs") },
+    ]),
+  );
   if (i.requestId && (i.chatCount || i.chatAlways)) out.push({ key: "chat", label: "Chat", count: i.chatCount && i.chatCount > 1 ? i.chatCount : undefined, href: sec("chat") });
   return out;
 }

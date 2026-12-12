@@ -55,11 +55,12 @@ import { adInfoMap, adLabel } from "@/lib/integrations/ads";
 import { ChatSection } from "./chat-section";
 import { ActivityFilter, type ActivityKind } from "./trip-client";
 import { PaymentsPanel } from "./payments-panel";
+import { CostsPanel } from "./costs-panel";
 
 const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
-export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "chat" | "docs";
+export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "chat" | "docs";
 
 /** Trang nào: hồ sơ request (lead, vẫn mở được sau khi chốt) hay booking (chỉ nghiệp vụ sau chốt) */
 export type TripScope = "request" | "booking";
@@ -291,6 +292,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                   />
                 )}
+                {step.kind === "send_to_ops" && b && <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "services")}><ClipboardList /> Mở Booking form</Link></Button>}
                 {step.kind === "send_to_ops" && b && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, view!.finance.paid)} />}
                 {step.kind === "open_ops" && b && <Button asChild size="sm"><Link href={`/bookings/${b.id}/ops`}><ClipboardList /> {step.label}</Link></Button>}
                 {/* Ghi tiền theo đợt invoice ở tab Tài chính (gán đúng invoice) — không mở dialog riêng ở đây */}
@@ -317,7 +319,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
               {showQuotes && <TabsTrigger value="quotes"><Calculator /> Chương trình & báo giá ({quotes.length})</TabsTrigger>}
               <TabsTrigger value="follow-up"><PhoneCall /> Follow-up ({fus.length})</TabsTrigger>
-              {b && <TabsTrigger value="payments"><CircleDollarSign /> Thanh toán</TabsTrigger>}
+              {b && <TabsTrigger value="payments"><CircleDollarSign /> Invoice</TabsTrigger>}
+              {b && <TabsTrigger value="receipts">Thu</TabsTrigger>}
+              {b && <TabsTrigger value="costs">Chi</TabsTrigger>}
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
             </TabsList>
 
@@ -468,9 +472,19 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             </TabsContent>
 
             {b && view && (
-              <TabsContent value="payments">
-                <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
-              </TabsContent>
+              <>
+                <TabsContent value="payments">
+                  <PaymentsPanel part="invoices" d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                </TabsContent>
+                <TabsContent value="receipts">
+                  <PaymentsPanel part="receipts" d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                </TabsContent>
+                {activeTab === "costs" && (
+                  <TabsContent value="costs">
+                    <CostsPanel d={d} b={b} user={user} finance={view.finance} today={today} />
+                  </TabsContent>
+                )}
+              </>
             )}
 
             {showQuotes && (
