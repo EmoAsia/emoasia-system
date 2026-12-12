@@ -4,7 +4,6 @@ import { checklistDue, departureChecklist, isOpenService, passportExpiring } fro
 import type { DueStatus } from "./schedule";
 import type { Flight } from "./flights";
 import type { Booking, ISODate, OpsService, Traveller } from "./types";
-import type { QuoteDay } from "./quote";
 import { money } from "../format";
 
 /** Mục cần xử lý của 1 booking — gom việc tồn của mọi vai trò, mỗi mục dẫn tới nơi xử lý */
@@ -103,32 +102,4 @@ export function bookingAttention(input: {
   }
 
   return out.sort((a, c) => (a.tone === c.tone ? 0 : a.tone === "red" ? -1 : 1));
-}
-
-/** 1 ngày của lịch trình tóm tắt */
-export interface ItineraryDay {
-  dayNo: number;
-  date: ISODate;
-  title?: string;
-  /** Khách sạn đêm đó (dịch vụ HOTEL) */
-  hotels: Pick<OpsService, "id" | "supplierName" | "description" | "status">[];
-  overnight?: string;
-}
-
-/** Lịch trình theo ngày: tiêu đề từ chương trình (nếu có) + khách sạn nghỉ đêm từ dịch vụ */
-export function itineraryDays(input: { startDate: ISODate; endDate: ISODate; days: QuoteDay[]; services: OpsService[] }): ItineraryDay[] {
-  const { startDate, endDate, days, services } = input;
-  const n = Math.max(1, diffDays(startDate, endDate) + 1);
-  const hotels = services.filter((s) => s.category === "HOTEL" && s.status !== "CANCELLED" && s.date);
-  return Array.from({ length: n }, (_, i) => {
-    const date = addDays(startDate, i);
-    const qd = days.find((x) => x.dayNo === i + 1);
-    return {
-      dayNo: i + 1,
-      date,
-      title: qd?.title || qd?.route || undefined,
-      overnight: qd?.overnight || undefined,
-      hotels: hotels.filter((s) => s.date! <= date && date < (s.checkOut ?? addDays(s.date!, 1))),
-    };
-  });
 }
