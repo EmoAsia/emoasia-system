@@ -443,7 +443,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const running = db.bookings.find((b) => b.opsStatus === "IN_PROGRESS" && b.startDate <= today && b.endDate >= today && db.assignments.some((a) => a.bookingId === b.id && guides.some((g) => g.id === a.resourceId)));
   const runningGuide = running && db.assignments.find((a) => a.bookingId === running.id && guides.some((g) => g.id === a.resourceId))!.resourceId;
   if (running && runningGuide) txn({ kind: "GUIDE_ADVANCE", date: running.startDate, amount: 6_000_000, accountId: cash, bookingId: running.id, resourceId: runningGuide, note: "Tạm ứng vé tham quan, tips" });
-  // Đề nghị chi chờ Kế toán duyệt (điều hành ghi): 2 khoản trả NCC + 1 tạm ứng guide của một tour đang điều hành còn nợ NCC
+  // Khoản điều hành ghi, chờ Kế toán xác nhận: 2 khoản trả NCC + 1 tạm ứng guide của một tour đang điều hành còn nợ NCC
   const paidSvc = new Map<string, number>();
   for (const p of db.supplierPayments) paidSvc.set(p.opsServiceId, (paidSvc.get(p.opsServiceId) ?? 0) + p.amount);
   const svcDue = (s: (typeof db.services)[number]) => s.status === "CANCELLED" ? 0 : s.unitPrice * s.quantity - (paidSvc.get(s.id) ?? 0);
