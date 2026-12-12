@@ -89,8 +89,13 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
               </NativeSelect>
             </Field>
           )}
-          {(kind.startsWith("CUSTOMER") || isGuide || needService) && (
-            <Field label={needService ? "Lọc theo booking" : "Booking"} htmlFor="bookingCode" error={e.bookingCode} info="Số booking (EA26-0142) hoặc code tour">
+          {(kind.startsWith("CUSTOMER") || isGuide || needService || kind === "EXPENSE" || kind === "INCOME") && (
+            <Field
+              label={needService ? "Lọc theo booking" : kind === "EXPENSE" || kind === "INCOME" ? "Booking (không bắt buộc)" : "Booking"}
+              htmlFor="bookingCode"
+              error={e.bookingCode}
+              info={kind === "EXPENSE" || kind === "INCOME" ? "Để trống nếu là khoản chung của công ty. Số booking (EA26-0142) hoặc code tour" : "Số booking (EA26-0142) hoặc code tour"}
+            >
               <Input id="bookingCode" name={needService ? undefined : "bookingCode"} list="fin-bookings" value={code} onChange={(ev) => setCode(ev.target.value)} autoComplete="off" />
               <datalist id="fin-bookings">{data.bookings.map((b) => <option key={b.bookingNo} value={b.bookingNo}>{b.code} · {b.customer}</option>)}</datalist>
             </Field>
