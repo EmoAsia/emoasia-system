@@ -12,7 +12,7 @@ import { CopyLinkButton } from "@/components/copy-link-button";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { CustomerKindBadge, FollowUpAlert, RequestStatusBadge, ServiceStatusBadge, ToneBadge } from "@/components/status-badge";
+import { CustomerKindBadge, FollowUpAlert, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -46,10 +46,9 @@ import { ChatSection } from "./chat-section";
 import { TripActivity } from "./activity";
 import { PaymentsPanel } from "./payments-panel";
 import { CostsPanel } from "./costs-panel";
-import { bookingAttention, itineraryDays } from "@/lib/domain/booking-attention";
+import { bookingAttention } from "@/lib/domain/booking-attention";
 import { guideAdvances } from "@/lib/domain/finance/txn";
 
-const dayFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "short", day: "2-digit", month: "2-digit" });
 const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "chat" | "docs";
@@ -125,14 +124,12 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const latestSent = sentQuotes.find((x) => x.customerConfirmedAt) ?? sentQuotes[0];
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
   const canQuote = quotesOn && canEditQuotes(user, r) && (!bk || !!b);
-  const acceptedQuote = b?.acceptedQuoteId ? allQuotes.find((x) => x.id === b.acceptedQuoteId) : allQuotes.find((x) => x.status === "ACCEPTED");
   const qUrl = (rv: number) => (b ? quoteUrl(r, rv) : leadQuoteUrl(r, rv));
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
-  // Tổng quan booking: việc cần xử lý + lịch trình
+  // Tổng quan booking: việc cần xử lý
   const bkServices = b ? d.services.filter((x) => x.bookingId === b.id) : [];
-  const programQuote = b ? ([...quotes].reverse().find((x) => x.status !== "DRAFT") ?? acceptedQuote) : undefined;
   const attention = b && view && activeTab === "overview" ? bookingAttention({
     booking: b,
     services: bkServices,
@@ -144,12 +141,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
     paidBySvc: d.supplierPayments.reduce((m, p) => m.set(p.opsServiceId, (m.get(p.opsServiceId) ?? 0) + p.amount), new Map<string, number>()),
     guideHeld: guideAdvances(d.finTxns).filter((g) => g.bookingId === b.id).reduce((t, g) => t + Math.max(0, g.outstanding), 0),
     today,
-  }) : undefined;
-  const itinerary = b && activeTab === "overview" ? itineraryDays({
-    startDate: b.startDate,
-    endDate: b.endDate,
-    days: programQuote ? d.quoteDays.filter((x) => x.quoteId === programQuote.id) : [],
-    services: bkServices,
   }) : undefined;
   const bkFlights = b ? d.flights.filter((x) => x.bookingId === b.id) : [];
   const flightText = (dir: "ARRIVAL" | "DEPARTURE") => {
@@ -271,38 +262,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     ) : (
                       <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
                     )}
-                  </CardContent>
-                </Card>
-              )}
-
-              {b && itinerary && (
-                <Card className="gap-3">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      Lịch trình
-                      {programQuote && <Link href={quoteUrl(r, programQuote.revision)} className="font-mono text-xs font-normal text-muted-foreground hover:underline">RV{programQuote.revision}</Link>}
-                      <InfoTip>Tiêu đề từng ngày lấy từ chương trình mới nhất; khách sạn nghỉ đêm lấy từ dịch vụ đã đặt.</InfoTip>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-0">
-                    <ol className="divide-y text-sm">
-                      {itinerary.map((x) => (
-                        <li key={x.dayNo} className={cn("grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-0.5 px-6 py-2 sm:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,18rem)]", x.date === today && "bg-primary/5")}>
-                          <span className="whitespace-nowrap tabular-nums">
-                            <b className={cn(x.date === today && "text-primary")}>N{x.dayNo}</b> <span className="text-xs text-muted-foreground">{x.date === today ? "Hôm nay" : dayFmt.format(new Date(`${x.date}T00:00:00+07:00`))}</span>
-                          </span>
-                          {x.title && <span>{x.title}</span>}
-                          <span className="text-muted-foreground max-sm:col-start-2 sm:col-start-3">
-                            {x.hotels.length ? x.hotels.map((h) => (
-                              <span key={h.id} className="mr-2 inline-flex items-center gap-1">
-                                <span className="text-foreground">{h.supplierName ?? h.description}</span>
-                                {h.status !== "BOOKED" && <ServiceStatusBadge s={h.status} />}
-                              </span>
-                            )) : x.overnight ?? (x.dayNo < itinerary.length ? "—" : "")}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
                   </CardContent>
                 </Card>
               )}
