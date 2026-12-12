@@ -1,13 +1,10 @@
-import Link from "next/link";
-import { ClipboardList, Lock, MessageSquare, Wallet } from "lucide-react";
+import { Lock } from "lucide-react";
 import { ActivitySheetButton, BookingSectionTitle } from "@/components/booking-nav";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { BookingStatusBadge, OpsStatusBadge } from "@/components/status-badge";
 import { TripBar } from "@/components/trip-bar";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { handoffChecks } from "@/lib/data/handoff";
 import { markTripRead } from "@/lib/data/notifications";
 import { computeView, db } from "@/lib/data/repo";
@@ -17,22 +14,18 @@ import { messageVars } from "@/lib/domain/message";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
-import { pct } from "@/lib/format";
-import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
 import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 
-/** Tên ngắn của các mục kiểm tra bàn giao (dải "Tiếp theo" khi chưa gửi điều hành) */
-const HANDOFF_SHORT: Record<string, string> = { deposit: "Cọc", services: "Dịch vụ", travellers: "Danh sách khách", visa: "Visa", flights: "Chuyến bay" };
-
 /**
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
- * đầu trang (Bookings › khách › mục đang mở + Gửi tin · Trạng thái · Sửa · Hoạt động)
- * → thanh chuyến đi (số booking, code, khách, ngày, người phụ trách, giai đoạn) → dải "Tiếp theo" → hàng mục / mục con
- * → cảnh báo margin → nội dung mục. Cột Hoạt động chỉ ở Tổng quan; các mục khác mở ngăn Hoạt động.
+ * đầu trang (Bookings › khách › mục đang mở + Gửi tin · Gửi điều hành · Trạng thái · Sửa · Hoạt động)
+ * → thanh chuyến đi (số booking, code, khách, ngày, người phụ trách, giai đoạn) → hàng mục / mục con
+ * → nội dung mục. Cột Hoạt động chỉ ở Tổng quan; các mục khác mở ngăn Hoạt động.
  * Thao tác riêng của từng mục (In, Hoàn tất tour…) nằm ở hàng PageActions đầu nội dung.
  */
 export async function BookingShell({ user, b, children }: { user: User; b: Booking; children: React.ReactNode }) {
@@ -47,7 +40,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const step = nextStep(stage, { receivable: f.receivable, quoteSent: !!r?.quoteSentAt });
   const editBk = canEditBookingSales(user, b);
   const payOk = canRecordPayment(user, b);
-  const showProfit = canSeeProfit(user, b);
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const bar = await tripBarProps(user, b, "overview");
   const nextDue = scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, today).find((x) => x.state !== "PAID");
@@ -68,7 +60,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
   });
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
-  const checks = step.kind === "send_to_ops" ? handoffChecks(d, b, f.paid) : [];
+  // Gửi điều hành: nút ở đầu trang khi chưa gửi
+  const sendOk = step.kind === "send_to_ops" && editBk;
   const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length;
 
   return (
@@ -83,6 +76,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
             )}
             {/* Điện thoại: nút phụ gọn (padding nhỏ) nhưng vẫn giữ chữ — icon trơn khó đoán */}
             <span className="contents max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
+              {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
               {(editBk || payOk) && <BookingStatusDialog b={b} />}
               {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
               <ActivitySheetButton count={noteCount}>
@@ -106,42 +100,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
               {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
             </>
           }
-        >
-          {/* Bước tiếp theo: một dải mảnh ngay trên hàng mục, giống nhau ở mọi mục */}
-          {step.kind !== "none" && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2">
-              <div className="min-w-0 flex-1 basis-64 space-y-1 text-sm">
-                <p><span className="font-medium text-primary">Tiếp theo:</span> {step.hint}</p>
-                {checks.length > 0 && (
-                  <ul className="flex flex-wrap gap-x-3 gap-y-1 text-xs" aria-label="Thông tin bàn giao">
-                    {checks.map((c) => (
-                      <li key={c.key} title={c.label} className={cn("inline-flex items-center gap-1", c.ok ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>
-                        <span aria-hidden>{c.ok ? "✓" : "○"}</span>
-                        {HANDOFF_SHORT[c.key] ?? c.label}{c.detail && !c.ok && <span className="text-muted-foreground">({c.detail})</span>}
-                        <span className="sr-only">{c.ok ? "— đã có" : "— còn thiếu"}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {step.kind === "send_to_ops" && <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "services")}><ClipboardList /> Booking form</Link></Button>}
-                {step.kind === "send_to_ops" && editBk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={checks} />}
-                {step.kind === "open_ops" && <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "ops")}><ClipboardList /> {step.label}</Link></Button>}
-                {/* Ghi tiền theo đợt invoice ở Tài chính › Invoice (gán đúng invoice) */}
-                {step.kind === "payment" && payOk && <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "payments")}><Wallet /> Ghi thanh toán</Link></Button>}
-                {step.kind === "review" && <Button asChild size="sm" variant="outline"><Link href={`${bookingUrl(b)}#activity`}><MessageSquare /> Ghi lại feedback</Link></Button>}
-              </div>
-            </div>
-          )}
-        </TripBar>
-
-        {showProfit && f.marginFlag && (
-          <Alert className={cn(f.marginFlag === "HIGH" ? "border-amber-300 text-amber-800" : "border-rose-300 text-rose-800")}>
-            <AlertTitle>{f.marginFlag === "HIGH" ? `Margin ${pct(f.marginPct)} cao bất thường` : `Margin ${pct(f.marginPct)} thấp hơn mức tối thiểu ${f.minMargin}%`}</AlertTitle>
-            <AlertDescription>{f.marginFlag === "HIGH" ? "Tour chưa chốt — chi phí có thể chưa nhập đủ." : "Cần Sales Manager / Quản lý xem lại giá bán hoặc chi phí."}</AlertDescription>
-          </Alert>
-        )}
+        />
 
         {children}
       </PageBody>
