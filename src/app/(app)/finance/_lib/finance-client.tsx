@@ -36,6 +36,8 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   const [cur, setCur] = useState<"VND" | "USD">("VND");
   const [code, setCode] = useState("");
   const [svc, setSvc] = useState("");
+  const [fundId, setFundId] = useState("");
+  const [toFundId, setToFundId] = useState("");
   const isGuide = kind.startsWith("GUIDE_");
   const needService = kind === "SUPPLIER_PAY" || kind === "GUIDE_SPEND";
   const payables = useMemo(() => {
@@ -43,6 +45,10 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
     return c ? data.payables.filter((p) => p.bookingNo.toLowerCase().includes(c) || p.bookingCode.toLowerCase().includes(c)) : data.payables;
   }, [code, data.payables]);
   const picked = data.payables.find((p) => p.id === svc);
+  const isCompany = kind === "EXPENSE" || kind === "INCOME";
+  // Cảnh báo khi tiền tệ đang nhập khác tiền tệ quỹ (vẫn ghi được: quy theo tỉ giá)
+  const fundCur = (id: string) => data.funds.find((f) => f.id === id)?.currency;
+  const mismatch = [fundId, kind === "TRANSFER" ? toFundId : ""].filter((id) => id && fundCur(id) !== cur).map((id) => data.funds.find((f) => f.id === id)!);
   return (
     <ActionDialog
       trigger={<Button size="sm"><Plus /> Thu / chi</Button>}
@@ -62,14 +68,14 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
           </Field>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={data.today} /></Field>
           {kind !== "GUIDE_SPEND" && (
-            <FundSelect funds={data.funds} label={kind === "TRANSFER" ? "Từ quỹ" : kind === "GUIDE_RETURN" || kind === "CUSTOMER_IN" || kind === "INCOME" ? "Vào quỹ" : "Từ quỹ"} required={["EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
+            <FundSelect funds={data.funds} value={fundId} onChange={setFundId} label={kind === "TRANSFER" ? "Từ quỹ" : kind === "GUIDE_RETURN" || kind === "CUSTOMER_IN" || kind === "INCOME" ? "Vào quỹ" : "Từ quỹ"} required={["EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
           )}
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           {kind === "TRANSFER" && (
             <Field label="Sang quỹ" htmlFor="toAccountId" error={e.toAccountId}>
-              <NativeSelect id="toAccountId" name="toAccountId" defaultValue="">
+              <NativeSelect id="toAccountId" name="toAccountId" value={toFundId} onChange={(ev) => setToFundId(ev.target.value)}>
                 <option value="" disabled>— Chọn quỹ —</option>
-                {data.funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                {data.funds.map((f) => <option key={f.id} value={f.id}>{f.name}{f.currency === "USD" ? " (USD)" : ""}</option>)}
               </NativeSelect>
             </Field>
           )}
@@ -89,12 +95,12 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
               </NativeSelect>
             </Field>
           )}
-          {(kind.startsWith("CUSTOMER") || isGuide || needService || kind === "EXPENSE" || kind === "INCOME") && (
+          {(kind.startsWith("CUSTOMER") || isGuide || needService || isCompany) && (
             <Field
-              label={needService ? "Lọc theo booking" : kind === "EXPENSE" || kind === "INCOME" ? "Booking (không bắt buộc)" : "Booking"}
+              label={needService ? "Lọc theo booking" : isCompany ? "Booking (không bắt buộc)" : "Booking"}
               htmlFor="bookingCode"
               error={e.bookingCode}
-              info={kind === "EXPENSE" || kind === "INCOME" ? "Để trống nếu là khoản chung của công ty. Số booking (EA26-0142) hoặc code tour" : "Số booking (EA26-0142) hoặc code tour"}
+              info={isCompany ? "Gắn booking: khoản này cộng vào lãi tour của booking (chi = chi phí tour, thu = thu thêm), không tính lại ở chi / thu công ty trong Báo cáo tháng. Để trống nếu là khoản chung của công ty." : "Số booking (EA26-0142) hoặc code tour"}
             >
               <Input id="bookingCode" name={needService ? undefined : "bookingCode"} list="fin-bookings" value={code} onChange={(ev) => setCode(ev.target.value)} autoComplete="off" />
               <datalist id="fin-bookings">{data.bookings.map((b) => <option key={b.bookingNo} value={b.bookingNo}>{b.code} · {b.customer}</option>)}</datalist>
@@ -116,26 +122,39 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
               </NativeSelect>
             </Field>
           )}
-          {kind.startsWith("CUSTOMER") && (
-            <Field label="Tiền tệ" htmlFor="currency">
-              <NativeSelect id="currency" name="currency" value={cur} onChange={(ev) => setCur(ev.target.value as "VND" | "USD")}>
-                <option>VND</option>
-                <option>USD</option>
-              </NativeSelect>
+          {isCompany && (
+            <Field label="Tháng ghi nhận" htmlFor="recognizedMonth" error={e.recognizedMonth} info="Tháng tính vào Báo cáo tháng. Để trống = theo ngày giao dịch. Dùng khi chi / thu cho tháng khác, vd. đầu tháng trả tiền văn phòng tháng trước.">
+              <Input id="recognizedMonth" name="recognizedMonth" type="month" />
             </Field>
           )}
-          <Field label={`Số tiền (${kind.startsWith("CUSTOMER") ? cur : "VND"})`} htmlFor="amount" error={e.amount}>
-            {kind.startsWith("CUSTOMER") && cur === "USD" ? (
-              <Input id="amount" name="amount" inputMode="decimal" defaultValue={picked ? String(Math.round(picked.due)) : ""} key={picked?.id ?? "x"} />
+          <Field label="Tiền tệ" htmlFor="currency">
+            <NativeSelect id="currency" name="currency" value={cur} onChange={(ev) => setCur(ev.target.value as "VND" | "USD")}>
+              <option>VND</option>
+              <option>USD</option>
+            </NativeSelect>
+          </Field>
+          <Field label={`Số tiền (${cur})`} htmlFor="amount" error={e.amount}>
+            {cur === "USD" ? (
+              <Input id="amount" name="amount" inputMode="decimal" key="usd" />
             ) : (
               <MoneyInput id="amount" name="amount" defaultValue={picked ? Math.round(picked.due) : ""} key={(picked?.id ?? "x") + cur} />
             )}
           </Field>
-          {kind.startsWith("CUSTOMER") && cur === "USD" && <Field label="Tỉ giá" htmlFor="fxRate"><Input id="fxRate" name="fxRate" inputMode="numeric" defaultValue={String(data.usdRate)} /></Field>}
+          {cur === "USD" && <Field label="Tỉ giá" htmlFor="fxRate" error={e.fxRate} info="VND / 1 USD lúc giao dịch — lưu cùng giao dịch, đổi tỉ giá trong Thông số không làm đổi số đã ghi"><Input id="fxRate" name="fxRate" inputMode="numeric" defaultValue={String(data.usdRate)} /></Field>}
+          {mismatch.length > 0 && (
+            <p className="text-sm text-amber-700 sm:col-span-2">
+              {mismatch.map((f) => f.name).join(", ")} là quỹ {mismatch[0].currency} — số tiền đang nhập {cur}, sẽ quy theo tỉ giá.
+            </p>
+          )}
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={data.methods} /></Field>
-          {(kind === "EXPENSE" || kind === "INCOME") && <Field label="Đối tượng" htmlFor="counterparty"><Input id="counterparty" name="counterparty" placeholder="Người nhận / người nộp" /></Field>}
+          {isCompany && <Field label="Đối tượng" htmlFor="counterparty"><Input id="counterparty" name="counterparty" placeholder="Người nhận / người nộp" /></Field>}
           <Field label="Mã giao dịch NH" htmlFor="ref"><Input id="ref" name="ref" /></Field>
           <Field label="Nội dung" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" /></Field>
+          {isCompany && (
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" name="hasInvoice" /> Có hoá đơn / chứng từ
+            </label>
+          )}
           {kind === "SUPPLIER_PAY" && picked?.unverified && (
             <label className="flex items-start gap-2 text-sm text-amber-800 sm:col-span-2">
               <input type="checkbox" name="confirmUnverified" className="mt-1" /> TK ngân hàng của NCC chưa xác minh — tôi đã kiểm tra số TK, vẫn ghi

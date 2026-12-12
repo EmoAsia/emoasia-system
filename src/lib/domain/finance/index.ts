@@ -43,6 +43,9 @@ export interface BookingFinance {
   holding: number;
   supplierPaid: number;
   supplierDue: number;
+  /** Chi / Thu khác gắn booking (Thu chi) — đã gồm trong cost / profit */
+  extraCost?: number;
+  extraIncome?: number;
   ended: boolean;
   pendingServices: number;
 }
@@ -54,11 +57,15 @@ export function bookingFinance(
   supplierPayments: SupplierPayment[],
   settings: Settings,
   today: ISODate,
+  extras: { cost: number; income: number } = { cost: 0, income: 0 },
 ): BookingFinance {
   const price = sellingPrice(b);
-  const cost = opsCost(services);
-  const profit = price - cost;
-  const marginPct = price > 0 ? (profit / price) * 100 : null;
+  const servicesCost = opsCost(services);
+  // Chi phí tour = dịch vụ điều tour + chi gắn booking ở Thu chi; thu khác gắn booking cộng vào lãi
+  const cost = servicesCost + extras.cost;
+  const profit = price + extras.income - cost;
+  const revenue = price + extras.income;
+  const marginPct = revenue > 0 ? (profit / revenue) * 100 : null;
   const pax = b.adults + b.children;
   const minMargin = minMarginFor(pax, settings);
   const ended = diffDays(b.endDate, today) >= 0;
@@ -83,7 +90,9 @@ export function bookingFinance(
     receivable: b.status === "CANCELLED" ? 0 : price - paid,
     holding: ended ? 0 : paid - (b.airfare || 0),
     supplierPaid,
-    supplierDue: cost - supplierPaid,
+    supplierDue: servicesCost - supplierPaid,
+    extraCost: extras.cost,
+    extraIncome: extras.income,
     ended,
     pendingServices: services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length,
   };

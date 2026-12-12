@@ -3,7 +3,7 @@ import { cache } from "react";
 import { bookingCommission, type BookingCommission } from "../domain/commission";
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
-import { toPayments, toSupplierPayments } from "../domain/finance/txn";
+import { bookingExtras, toPayments, toSupplierPayments } from "../domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
   Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Settings, Traveller, User,
@@ -129,7 +129,7 @@ export interface BookingView {
 export function computeView(d: DB, b: Booking, today = todayISO()): BookingView {
   const services = d.services.filter((s) => s.bookingId === b.id);
   const payments = d.payments.filter((p) => p.bookingId === b.id);
-  const finance = bookingFinance(b, services, payments, d.supplierPayments, d.settings, today);
+  const finance = bookingFinance(b, services, payments, d.supplierPayments, d.settings, today, bookingExtras(d.finTxns, b.id));
   const commission = bookingCommission(b, finance, new Map(d.users.map((u) => [u.id, u])));
   return { booking: b, finance, commission };
 }

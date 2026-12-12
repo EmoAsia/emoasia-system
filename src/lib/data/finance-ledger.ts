@@ -12,6 +12,8 @@ export interface LedgerFilter {
   holder?: string;
   kind?: TxnKind;
   q?: string;
+  /** Chỉ Chi / Thu khác chưa có hoá đơn */
+  noInvoice?: boolean;
   /** Hiện cả giao dịch đã huỷ */
   voided?: boolean;
 }
@@ -27,6 +29,7 @@ export function parseLedgerFilter(sp: Record<string, string | string[] | undefin
     kind: TXN_KINDS.includes(kind as TxnKind) ? (kind as TxnKind) : undefined,
     q: one("q")?.trim().toLowerCase() || undefined,
     voided: one("voided") === "1",
+    noInvoice: one("inv") === "missing",
   };
 }
 
@@ -49,7 +52,8 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const held = f.holder ? new Set(d.finAccounts.filter((a) => a.holder === f.holder).map((a) => a.id)) : undefined;
   const txns = d.finTxns.filter(
-    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? "")),
+    (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || t.accountId === f.accountId || t.toAccountId === f.accountId) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? ""))
+      && (!f.noInvoice || ((t.kind === "EXPENSE" || t.kind === "INCOME") && !t.hasInvoice)),
   );
   const svcText = (id?: string) => {
     const s = id ? sv.get(id) : undefined;
@@ -66,6 +70,9 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
       const names = [...new Set(r.txns.map((x) => sv.get(x.opsServiceId ?? "")?.supplierName).filter(Boolean))];
       bits.push(`Trả gộp ${r.txns.length} khoản${names.length ? ` · ${names.join(", ")}` : ""}`);
     } else if (t.opsServiceId) bits.push(svcText(t.opsServiceId));
+    if (t.currency === "USD" && t.originalAmount && !r.batchId) bits.push(`${Number(t.originalAmount).toLocaleString("en-US")} USD × ${Number(t.fxRate ?? 0).toLocaleString("vi-VN")}`);
+    if (t.recognizedMonth && t.recognizedMonth !== t.date.slice(0, 7)) bits.push(`Ghi nhận ${t.recognizedMonth.slice(5)}/${t.recognizedMonth.slice(0, 4)}`);
+    if ((r.kind === "EXPENSE" || r.kind === "INCOME") && !t.hasInvoice) bits.push("Chưa có HĐ");
     if (t.counterparty) bits.push(t.counterparty);
     if (t.method) bits.push(t.method);
     if (t.note) bits.push(t.note);
