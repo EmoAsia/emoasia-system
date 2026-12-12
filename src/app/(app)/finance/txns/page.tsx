@@ -53,7 +53,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     methods: d.settings.paymentMethods,
     today,
   };
-  const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", holder: f.holder ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "" }).filter(([, v]) => v));
+  const qs = new URLSearchParams(Object.entries({ m: f.month, acc: f.accountId ?? "", holder: f.holder ?? "", kind: f.kind ?? "", q: f.q ?? "", voided: f.voided ? "1" : "", inv: f.noInvoice ? "missing" : "" }).filter(([, v]) => v));
   const months = Array.from({ length: 18 }, (_, i) => {
     const [y, m] = today.slice(0, 7).split("-").map(Number);
     const t = new Date(Date.UTC(y, m - 1 - i, 1));
@@ -127,6 +127,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
           <label className="grid gap-1 text-xs text-muted-foreground">Tìm
             <Input name="q" defaultValue={f.q} className="h-8 w-48" placeholder="Code, khách, nội dung…" />
           </label>
+          <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="inv" value="missing" defaultChecked={f.noInvoice} /> Chưa có hoá đơn</label>
           <label className="flex h-8 items-center gap-1.5 text-sm"><input type="checkbox" name="voided" value="1" defaultChecked={f.voided} /> Hiện đã huỷ</label>
           <Button size="sm" variant="secondary" type="submit">Lọc</Button>
         </form>

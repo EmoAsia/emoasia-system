@@ -32,6 +32,10 @@ export interface FinTxn {
   ref?: string;
   counterparty?: string;
   note?: string;
+  /** Chi / Thu khác: tháng ghi nhận YYYY-MM (Báo cáo tháng); trống = theo ngày giao dịch */
+  recognizedMonth?: string;
+  /** Chi / Thu khác: có hoá đơn / chứng từ */
+  hasInvoice?: boolean;
   voidedAt?: string;
   voidedById?: ID;
   voidReason?: string;

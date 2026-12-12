@@ -4,7 +4,7 @@
  */
 import type { BookingFinance } from "./index";
 import type { Booking, ID, ISODate, OpsService } from "../types";
-import { fundBalances, guideOutstanding, isLive, TXN_SIGN } from "./txn";
+import { fundBalances, guideOutstanding, isLive, plMonthOf, TXN_SIGN } from "./txn";
 import type { FinAccount, FinCategory, FinTxn, PlGroup } from "./types";
 
 export const monthOf = (d: ISODate) => d.slice(0, 7);
@@ -79,8 +79,8 @@ export interface TourProfit {
 }
 
 /** Doanh thu tính lãi: tour huỷ = số tiền khách đã trả và không hoàn (phí huỷ giữ lại) */
-export function tourRevenue(b: Pick<Booking, "status">, f: Pick<BookingFinance, "price" | "paid">): number {
-  return b.status === "CANCELLED" ? Math.max(0, f.paid) : f.price;
+export function tourRevenue(b: Pick<Booking, "status">, f: Pick<BookingFinance, "price" | "paid"> & { extraIncome?: number }): number {
+  return (b.status === "CANCELLED" ? Math.max(0, f.paid) : f.price) + (f.extraIncome ?? 0);
 }
 
 export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
@@ -143,7 +143,8 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const inMonth = i.txns.filter((t) => isLive(t) && monthOf(t.date) === i.month);
   const byCat = (kind: "EXPENSE" | "INCOME") => {
     const m = new Map<string, CategoryLine>();
-    for (const t of inMonth.filter((x) => x.kind === kind)) {
+    // Theo tháng ghi nhận; khoản gắn booking đã tính trong lãi tour → không tính lại ở chi / thu công ty
+    for (const t of i.txns.filter((x) => x.kind === kind && isLive(x) && !x.bookingId && plMonthOf(x) === i.month)) {
       const c = t.categoryId ? cat.get(t.categoryId) : undefined;
       if (c?.plGroup === "NON_PL") continue;
       const k = c?.id ?? "none";

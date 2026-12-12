@@ -127,7 +127,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
                   {b.landTourIntl > 0 && <Row k="Land tour nước ngoài" v={money(b.landTourIntl)} />}
                   <Row k="Vé máy bay (bán)" v={money(b.airfare)} />
                   <Row k="Tổng giá bán" v={money(f.price)} strong />
+                  {(f.extraIncome ?? 0) > 0 && <Row k="Thu khác gắn booking (Thu chi)" v={money(f.extraIncome)} />}
                   <Row k={`Chi phí (${b.opsStatus === "COMPLETED" ? "đã chốt" : "đang cập nhật"})`} v={money(f.cost)} />
+                  {(f.extraCost ?? 0) > 0 && <Row k="· trong đó chi khác gắn booking (Thu chi)" v={money(f.extraCost)} />}
                   {showProfit && (
                     <>
                       <Row k="Lợi nhuận" v={money(f.profit)} strong />

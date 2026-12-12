@@ -6,7 +6,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtDate } from "@/lib/domain/dates";
-import { fundBalances } from "@/lib/domain/finance/txn";
+import { balancesByHolder, fundBalances } from "@/lib/domain/finance/txn";
 import { PL_GROUPS } from "@/lib/domain/finance/types";
 import { FIN_ACCOUNT_KIND_LABEL, PL_GROUP_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
@@ -17,7 +17,9 @@ export const dynamic = "force-dynamic";
 
 export default async function FundsPage() {
   const { d, tabs, closeCount } = await financePage("funds");
-  const balances = new Map(fundBalances(d.finAccounts, d.finTxns, d.settings.usdRate).map((b) => [b.account.id, b]));
+  const all = fundBalances(d.finAccounts, d.finTxns, d.settings.usdRate);
+  const balances = new Map(all.map((b) => [b.account.id, b]));
+  const byHolder = balancesByHolder(all.filter((b) => b.account.active || b.balance !== 0), d.settings.usdRate);
   const used = new Map<string, number>();
   for (const t of d.finTxns) if (t.categoryId && !t.voidedAt) used.set(t.categoryId, (used.get(t.categoryId) ?? 0) + 1);
   return (
@@ -25,6 +27,40 @@ export default async function FundsPage() {
       <PageHeader title="Tài chính" />
       <PageBody>
         <FinanceNav tabs={tabs} active="funds" closeCount={closeCount} />
+        {byHolder.rows.length > 0 && (
+          <Card className="gap-3">
+            <CardHeader>
+              <CardTitle>Số dư theo người giữ<InfoTip>Cộng số dư các quỹ theo người giữ, loại quỹ và tiền tệ. Tổng quy VND dùng tỉ giá trong Thông số kinh doanh ({money(d.settings.usdRate)}).</InfoTip></CardTitle>
+            </CardHeader>
+            <CardContent className="overflow-x-auto px-0">
+              <Table className="min-w-[40rem]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-6">Người giữ</TableHead>
+                    {byHolder.columns.map((c) => <TableHead key={`${c.kind}|${c.currency}`} className="text-right">{FIN_ACCOUNT_KIND_LABEL[c.kind]} ({c.currency})</TableHead>)}
+                    <TableHead className="pr-6 text-right">Tổng quy VND</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {[...byHolder.rows, { ...byHolder.total, holder: "__total" }].map((r) => {
+                    const isTotal = r.holder === "__total";
+                    return (
+                      <TableRow key={r.holder ?? "none"} className={cn(isTotal && "border-t-2 font-semibold")}>
+                        <TableCell className={cn("pl-6", !isTotal && "font-medium", !r.holder && "text-muted-foreground")}>{isTotal ? "Tổng" : r.holder ?? "Chưa gán người giữ"}</TableCell>
+                        {byHolder.columns.map((c) => {
+                          const v = r.cells[`${c.kind}|${c.currency}`];
+                          return <TableCell key={`${c.kind}|${c.currency}`} className={cn("text-right tabular-nums", v !== undefined && v < 0 && "text-rose-600")}>{v === undefined ? "" : money(v)}</TableCell>;
+                        })}
+                        <TableCell className={cn("pr-6 text-right font-medium tabular-nums", r.totalVnd < 0 && "text-rose-600")}>{money(r.totalVnd)}</TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
+
         <Card className="gap-3">
           <CardHeader>
             <CardTitle>Quỹ<InfoTip>Mỗi quỹ một tiền tệ. Số dư = đầu kỳ (ngày bắt đầu) + thu − chi ± chuyển quỹ. Ai có quyền ghi thu chi đều thấy và ghi được mọi quỹ.</InfoTip></CardTitle>
