@@ -137,3 +137,26 @@ export function activeNav(items: TripNavItem[], active: TripNavKey): { top?: Tri
   const top = items.find((x) => x.key === active || x.children?.some((c) => c.key === active));
   return { top, sub: top?.children };
 }
+
+/** Mục đang mở của booking theo đoạn địa chỉ dưới /bookings/<id> (khung chung bookings/[id]/layout.tsx) */
+export function bookingActiveKey(segments: string[]): TripNavKey {
+  const s = segments[0];
+  if (!s || s === "docs" || s === "follow-up") return "overview";
+  if (s === "invoices") return "payments";
+  const keys: TripNavKey[] = ["quotes", "payments", "receipts", "costs", "travellers", "ops", "rooming", "services", "chat"];
+  return keys.includes(s as TripNavKey) ? (s as TripNavKey) : "overview";
+}
+
+const BOOKING_SECTION_LABEL: Partial<Record<TripNavKey, string>> = {
+  overview: "Tổng quan", quotes: "Chương trình", services: "Dịch vụ", travellers: "Danh sách khách", rooming: "Rooming",
+  ops: "Phiếu điều tour", payments: "Invoice", receipts: "Thu", costs: "Chi", chat: "Chat",
+};
+
+/** Tên mục cho đầu trang booking (vd. "Chương trình · RV3", "Invoice") */
+export function bookingSectionLabel(segments: string[]): string {
+  const key = bookingActiveKey(segments);
+  const label = BOOKING_SECTION_LABEL[key] ?? "Tổng quan";
+  if (segments[0] === "quotes" && segments[1]) return `${label} · RV${segments[1]}`;
+  if (segments[0] === "docs") return "Tài liệu";
+  return label;
+}

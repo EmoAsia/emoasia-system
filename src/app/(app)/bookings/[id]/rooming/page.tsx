@@ -2,10 +2,6 @@ import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { bookingUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
-import { TripBar } from "@/components/trip-bar";
-import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
-import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { db, getBooking } from "@/lib/data/repo";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
@@ -13,9 +9,9 @@ import { roomingCsv, roomingList } from "@/lib/domain/ops-docs";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { PrintButton } from "../ops/ops-actions";
+import { PageActions } from "../booking-shell";
 import { CsvButton, RoomEditor } from "../ops/docs-client";
 
-import { HandoffBar } from "../handoff-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -32,11 +28,7 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
   const edit = canEditTravellers(user, b);
   return (
     <>
-      <PageHeader title="Rooming list" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} actions={<PrintButton />} />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "rooming")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>}>
-          <HandoffBar user={user} b={b} />
-        </TripBar>
+        <PageActions><PrintButton /></PageActions>
         <Card className="gap-3 print:hidden">
           <CardHeader>
             <CardTitle>Xếp phòng ({rooms.length} phòng · {travellers.length}/{b.adults + b.children} khách)<InfoTip>Khách cùng phòng ghi giống nhau (vd. “R1 DBL”). Dùng chung cho mọi khách sạn của tour.</InfoTip></CardTitle>
@@ -79,7 +71,6 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
             </CardContent>
           </Card>
         ))}
-      </PageBody>
     </>
   );
 }

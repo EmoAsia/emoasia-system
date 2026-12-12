@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { InvoiceDocument } from "@/components/invoice-document";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
-import { TripBar } from "@/components/trip-bar";
+import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { computeView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
@@ -12,7 +10,6 @@ import { firstName } from "@/lib/domain/message";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { canRecordPayment, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
 import { paymentsUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { InvoiceEditor } from "../invoice-client";
@@ -40,10 +37,9 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
 
   return (
     <>
-      <PageHeader title={inv.invoiceNo} crumbs={[{ href: tripHomeHref(b), label: b.customerName }, { href: back, label: "Thanh toán" }]} />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "payments")} stage={undefined} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm print:hidden">
+          <Link href={back} className="text-muted-foreground hover:text-foreground hover:underline">← Invoice</Link>
+          <span className="font-mono font-semibold">{inv.invoiceNo}</span>
           <ToneBadge t={inv.status === "SENT" ? "green" : inv.status === "VOID" ? "red" : "gray"}>{INVOICE_STATUS_LABEL[inv.status]}</ToneBadge>
           {inv.viewCount > 0 && <span className="text-muted-foreground">Khách đã mở {inv.viewCount} lần · lần cuối {inv.lastViewedAt ? timeFmt.format(new Date(inv.lastViewedAt)) : ""}</span>}
           {inv.versions.length > 0 && (
@@ -83,7 +79,6 @@ export default async function InvoiceEditPage({ params, searchParams }: { params
             backHref={back}
           />
         )}
-      </PageBody>
     </>
   );
 }

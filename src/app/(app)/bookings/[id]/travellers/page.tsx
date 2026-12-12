@@ -1,10 +1,6 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
-import { TripBar } from "@/components/trip-bar";
-import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
-import { BookingStatusBadge, OpsStatusBadge } from "@/components/status-badge";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
@@ -18,7 +14,6 @@ import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, TravellerDialog } from "./travellers-client";
 
-import { HandoffBar } from "../handoff-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -46,18 +41,13 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
 
   return (
     <>
-      <PageHeader info="Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành. Phần còn thiếu bổ sung sau cũng được." title="Danh sách khách" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "travellers")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>}>
-          <HandoffBar user={user} b={b} />
-        </TripBar>
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">Đã gửi điều hành — thay đổi ở đây được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}.</p>
         )}
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>Danh sách đoàn ({travellers.length}/{pax})<InfoTip>Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</InfoTip></CardTitle>
+            <CardTitle>Danh sách đoàn ({travellers.length}/{pax})<InfoTip>Xin thông tin đoàn ngay khi khách cọc, nhập ở đây trước khi gửi điều hành (thiếu thì bổ sung sau). Họ tên đúng như hộ chiếu — dùng cho vé, tàu, du thuyền, khách sạn.</InfoTip></CardTitle>
             <CardDescription className="space-x-2 empty:hidden">
               {travellers.length < pax && <span className="text-amber-700 dark:text-amber-300">Còn thiếu {pax - travellers.length} khách.</span>}
               {travellers.length > pax && <span className="text-amber-700 dark:text-amber-300">Nhiều hơn số khách của booking ({pax}) — kiểm tra lại số người lớn / trẻ em.</span>}
@@ -130,7 +120,6 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
         <p className="text-sm text-muted-foreground">
           Xếp phòng cho cả đoàn ở mục <Link href={bookingUrl(b, "rooming")} className="underline">Rooming</Link>.
         </p>
-      </PageBody>
     </>
   );
 }

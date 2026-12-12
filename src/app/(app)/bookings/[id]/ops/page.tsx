@@ -1,8 +1,5 @@
 import { InfoTip } from "@/components/info-tip";
-import { TripBar } from "@/components/trip-bar";
 import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
-import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
-import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
@@ -11,7 +8,6 @@ import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,9 +19,8 @@ import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
+import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
-import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
@@ -44,6 +39,7 @@ import {
   ReopenDialog, ServiceDialog,
 } from "./ops-actions";
 import { SupplierTxnsCard } from "./supplier-txns-card";
+import { PageActions } from "../booking-shell";
 
 
 export default async function OpsSheetPage({ params }: { params: Promise<{ id: string }> }) {
@@ -61,7 +57,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
-  const mentionables = d.users.filter((u) => canSeeTrip(u, req, b));
   const catalog = {
     products: d.products,
     prices: d.productPrices,
@@ -105,20 +100,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <PageHeader
-        title="Phiếu điều tour"
-        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]}
-      />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "ops")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
-        {/* Thao tác của phiếu điều tour: nằm trong trang (đầu trang giữ chung cho mọi tab của booking) */}
-        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+        {/* Thao tác của phiếu điều tour: hàng thao tác đầu nội dung (đầu trang là khung chung của booking) */}
+        <PageActions>
           <PrintButton />
           {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
           {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
           {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended} blocker={check.ok ? undefined : check.reason} />}
           {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
-        </div>
+        </PageActions>
         {importCost && b.opsStatus !== "COMPLETED" && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
             <b>Chi phí đang là tổng lấy từ sheet</b> ({(importCost.unitPrice * importCost.quantity).toLocaleString("vi-VN")}đ — {IMPORT_COST_DESCRIPTION}), chưa có chi tiết dịch vụ.
@@ -432,9 +421,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} className="print:hidden" />
 
-        <div className="grid items-start gap-4 lg:grid-cols-2 print:block">
         <Card>
-          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp dùng Internal note (cùng luồng với khung Hoạt động của booking).</InfoTip></CardTitle></CardHeader>
+          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp: nút Hoạt động trên đầu trang.</InfoTip></CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {canWriteOpsLog(user, b) && b.opsStatus !== "NOT_SENT" && <OpsLogForm bookingId={b.id} sales={!ops} />}
             <ul className="space-y-2 text-sm">
@@ -447,10 +435,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
-        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} mentionables={mentionables} className="print:hidden" />
-        </div>
-        <Link href={bookingUrl(b)} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
-      </PageBody>
     </>
   );
 }

@@ -1,27 +1,18 @@
 import { InfoTip } from "@/components/info-tip";
-import { FileText } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AlertTriangle, ClipboardList, Lock } from "lucide-react";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { TripBar } from "@/components/trip-bar";
 import { TripView } from "../../_trip/trip-view";
-import { tripBarProps } from "@/lib/trip-bar-data";
-import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { TripActivity } from "../../_trip/activity";
+import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
-import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, pct } from "@/lib/format";
-import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
-import { handoffChecks } from "@/lib/data/handoff";
-import { InternalNotes } from "@/components/internal-notes";
+import { canSeeBooking, canSeeProfit } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -38,58 +29,13 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const { finance: f, commission: c } = await bookingView(b, today);
   const docs = d.documents.filter((x) => x.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);
-  const editable = canEditBookingSales(user, b);
-  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
-  const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const daysToStart = diffDays(today, b.startDate);
 
   return (
     <>
-      <PageHeader
-        title={b.code}
-        crumbs={[{ href: "/bookings", label: "Bookings" }]}
-        actions={
-          <>
-            {(editable || canRecordPayment(user, b)) && <BookingStatusDialog b={b} />}
-            {editable && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
-            {b.opsStatus === "NOT_SENT" && editable && b.status !== "CANCELLED" && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
-            {b.opsStatus !== "NOT_SENT" && (
-              <Button asChild size="sm">
-                <Link href={`/bookings/${b.id}/ops`}><ClipboardList /> Phiếu điều tour</Link>
-              </Button>
-            )}
-            <Button asChild variant="outline" size="sm"><Link href={`/bookings/${b.id}/payments`}><FileText /> Tài chính</Link></Button>
-          </>
-        }
-      />
-      <PageBody>
-        <TripBar
-          {...await tripBarProps(user, b, "overview")}
-          badges={
-            <>
-              <BookingStatusBadge s={b.status} />
-              <OpsStatusBadge s={b.opsStatus} />
-              {b.opsStatus !== "NOT_SENT" && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> Code & giá đã khoá từ {fmtDate(b.sentToOpsAt)}</span>
-              )}
-              {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
-            </>
-          }
-        />
-
-        {showProfit && f.marginFlag && (
-          <Alert className={cn(f.marginFlag === "HIGH" ? "border-amber-300 text-amber-800" : "border-rose-300 text-rose-800")}>
-            <AlertTriangle />
-            <AlertTitle>{f.marginFlag === "HIGH" ? `Margin ${pct(f.marginPct)} cao bất thường` : `Margin ${pct(f.marginPct)} thấp hơn mức tối thiểu ${f.minMargin}%`}</AlertTitle>
-            <AlertDescription>
-              {f.marginFlag === "HIGH"
-                ? "Tour chưa chốt — chi phí trong phiếu điều tour có thể chưa nhập đủ."
-                : "Cần Sales Manager / Quản lý xem lại giá bán hoặc chi phí."}
-            </AlertDescription>
-          </Alert>
-        )}
-
-        <div className="grid gap-4 lg:grid-cols-3">
+      {/* Booking cũ không có request: cùng bố cục Tổng quan (cột Hoạt động bên phải) */}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
           <Card>
             <CardHeader><CardTitle>Thông tin tour</CardTitle></CardHeader>
             <CardContent>
@@ -204,8 +150,8 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
             </CardContent>
           </Card>
         </div>
-        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} />
-      </PageBody>
+      <TripActivity user={user} b={b} />
+      </div>
     </>
   );
 }

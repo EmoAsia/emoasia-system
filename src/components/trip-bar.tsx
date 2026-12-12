@@ -1,6 +1,7 @@
 import { ArrowUpRight, Check } from "lucide-react";
 import Link from "next/link";
 import { ToneBadge } from "@/components/status-badge";
+import { BookingNav } from "@/components/booking-nav";
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { fmtDate } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, TRIP_STAGES, type TripStage } from "@/lib/domain/trip";
@@ -24,7 +25,8 @@ export function TripBar({
   badges?: React.ReactNode;
   people?: string;
   items: TripNavItem[];
-  active: TripNavKey;
+  /** Mục đang mở; bỏ trống = khung chung của booking, tự lấy theo địa chỉ */
+  active?: TripNavKey;
   stage?: TripStage;
   /** Chèn giữa giai đoạn và hàng mục (vd. bước tiếp theo) */
   children?: React.ReactNode;
@@ -51,8 +53,12 @@ export function TripBar({
       </div>
       {stage && <StageSteps stage={stage} />}
       {children}
-      <TripTabs items={items} active={active} />
-      <TripSubTabs items={items} active={active} />
+      {active ? (
+        <>
+          <TripTabs items={items} active={active} />
+          <TripSubTabs items={items} active={active} />
+        </>
+      ) : <BookingNav items={items} />}
     </div>
   );
 }
