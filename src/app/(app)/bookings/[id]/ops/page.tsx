@@ -1,5 +1,6 @@
 import { InfoTip } from "@/components/info-tip";
-import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
+import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
+import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
@@ -78,7 +79,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   // Chương trình đã chốt theo ngày (báo giá giá tay không sinh dòng dịch vụ → điều hành xem khách sạn / lịch ở đây)
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
-  const newerQuote = acceptedQuote ? d.quotes.filter((q) => q.requestId === acceptedQuote.requestId && q.revision > acceptedQuote.revision && q.status !== "DRAFT").at(-1) : undefined;
+  const newerQuote = acceptedQuote ? quotesOfOwner(d.quotes, { bookingId: b.id }).filter((q) => q.revision > acceptedQuote.revision && q.status !== "DRAFT" && q.status !== "DECLINED").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const flights = d.flights.filter((x) => x.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
@@ -280,9 +281,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {acceptedQuote && programDays.length > 0 && (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Chương trình đã chốt · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
-              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — hỏi sales trước khi đặt</CardDescription>}
-              <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={quoteUrl({ id: acceptedQuote.requestId, bookingId: b.id }, acceptedQuote.revision)}>Mở báo giá</Link></Button></CardAction>
+              <CardTitle>Chương trình chính · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
+              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — chưa phải bản chính, hỏi sales trước khi đặt</CardDescription>}
+              <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingQuoteUrl(b, acceptedQuote.revision)}>Mở chương trình</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="px-0">
               <Table>

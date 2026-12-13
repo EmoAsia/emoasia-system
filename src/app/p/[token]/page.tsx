@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ProgramView, programTitle } from "@/components/program/program-view";
 import { recordProgramView } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
+import { quoteTrip } from "@/lib/domain/quote-owner";
 import { todayISO } from "@/lib/domain/dates";
 import { currentUser } from "@/lib/session";
 
@@ -20,8 +21,7 @@ async function load(token: string) {
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const x = await load((await params).token);
   if (!x) return { title: "EmoAsia Travel" };
-  const r = x.d.requests.find((y) => y.id === x.q.requestId);
-  const b = r?.bookingId ? x.d.bookings.find((y) => y.id === r.bookingId) : undefined;
+  const { b } = quoteTrip(x.d, x.q);
   return { title: { absolute: programTitle(x.q, b?.bookingNo) }, robots: { index: false, follow: false } };
 }
 

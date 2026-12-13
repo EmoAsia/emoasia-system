@@ -5,6 +5,39 @@ import { seedTours } from "./seed-tours";
 import { createSeed } from "./seed";
 import type { Query, Sql } from "./sql";
 
+/** Bản chốt của request → chương trình của booking (bản sửa sau chốt chuyển sang booking). Giữ giống db/0141_booking_quote.sql */
+const BOOKING_PROGRAM_SQL = `DO $$
+DECLARE
+  b RECORD;
+  acc RECORD;
+  nq UUID;
+BEGIN
+  FOR b IN SELECT id, request_id, accepted_quote_id, closed_at FROM app.booking WHERE request_id IS NOT NULL LOOP
+    SELECT id, revision INTO acc FROM app.quote WHERE id = b.accepted_quote_id AND request_id = b.request_id;
+    UPDATE app.quote SET booking_id = b.id, request_id = NULL
+     WHERE request_id = b.request_id AND booking_id IS NULL
+       AND (CASE WHEN acc.id IS NOT NULL THEN revision > acc.revision ELSE created_at::date >= b.closed_at END);
+    IF acc.id IS NULL THEN CONTINUE; END IF;
+    nq := gen_random_uuid();
+    CREATE TEMP TABLE _q ON COMMIT DROP AS SELECT * FROM app.quote WHERE id = acc.id;
+    UPDATE _q SET id = nq, request_id = NULL, booking_id = b.id, share_token = NULL, view_count = 0, first_viewed_at = NULL, last_viewed_at = NULL;
+    INSERT INTO app.quote SELECT * FROM _q;
+    CREATE TEMP TABLE _d ON COMMIT DROP AS SELECT * FROM app.quote_day WHERE quote_id = acc.id;
+    UPDATE _d SET id = gen_random_uuid(), quote_id = nq;
+    INSERT INTO app.quote_day SELECT * FROM _d;
+    CREATE TEMP TABLE _bl ON COMMIT DROP AS SELECT * FROM app.quote_block WHERE quote_id = acc.id;
+    UPDATE _bl SET id = gen_random_uuid(), quote_id = nq;
+    INSERT INTO app.quote_block SELECT * FROM _bl;
+    CREATE TEMP TABLE _m ON COMMIT DROP AS SELECT id AS old_id, gen_random_uuid() AS new_id FROM app.quote_line WHERE quote_id = acc.id;
+    CREATE TEMP TABLE _l ON COMMIT DROP AS SELECT * FROM app.quote_line WHERE quote_id = acc.id;
+    UPDATE _l SET id = _m.new_id, quote_id = nq FROM _m WHERE _l.id = _m.old_id;
+    INSERT INTO app.quote_line SELECT * FROM _l;
+    UPDATE app.ops_service s SET quote_line_id = _m.new_id FROM _m WHERE s.quote_line_id = _m.old_id AND s.booking_id = b.id;
+    UPDATE app.booking SET accepted_quote_id = nq WHERE id = b.id;
+    DROP TABLE _q; DROP TABLE _d; DROP TABLE _bl; DROP TABLE _m; DROP TABLE _l;
+  END LOOP;
+END $$;`;
+
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
   "fin_txn", "message_log", "ops_service", "ops_log", "traveller", "document_link", "follow_up",
@@ -139,6 +172,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       })),
       ...seed.finTxns.map((t) => ({ ...remap({ ...t, categoryId: undefined }), categoryId: t.categoryId?.startsWith("cat:") ? catByName.get(t.categoryId.slice(4).toLowerCase()) : uuid(t.categoryId) })),
     ] as Record<string, unknown>[]));
+    // Chương trình của booking: chép bản chốt của request sang booking (như lúc chốt) — cùng đoạn SQL với db/0141
+    await q(BOOKING_PROGRAM_SQL);
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));

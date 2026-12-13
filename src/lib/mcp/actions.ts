@@ -67,7 +67,7 @@ const RUN: Record<ActionName, Run> = {
   assign_resource: (a, f) => assignResource(S(a.bookingId), st, f),
   shift_tour: (a, f) => shiftTour(S(a.bookingId), st, f),
 
-  create_quote: (a) => createQuote(S(a.requestId), O(a.fromId), O(a.mode) as PricingMode | undefined),
+  create_quote: (a) => createQuote(a.bookingId ? { bookingId: S(a.bookingId) } : { requestId: S(a.requestId) }, O(a.fromId), O(a.mode) as PricingMode | undefined),
   save_quote: (a) => saveQuote(S(a.quoteId), a.input as SaveQuoteInput),
   send_quote: (a) => sendQuote(S(a.quoteId)),
   decline_quote: (a) => declineQuote(S(a.quoteId)),

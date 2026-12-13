@@ -1,8 +1,9 @@
 import type { City } from "../domain/city";
 import { ROLE_LABEL, TEAM_LABEL } from "../domain/labels";
 import type { TourDay, TourLine, TourProduct } from "../domain/tour";
-import { canManageTours, canViewCatalog, canViewQuotes, canViewRequests, canViewSuppliers, canViewTours } from "../rbac";
-import { leadQuoteUrl } from "../trip-nav";
+import { canManageTours, canViewBookingQuotes, canViewCatalog, canViewQuotes, canViewRequests, canViewSuppliers, canViewTours } from "../rbac";
+import { quoteHref } from "../trip-nav";
+import { quoteTrip } from "../domain/quote-owner";
 import { ToolError, type ToolCtx } from "./tools";
 
 /**
@@ -16,9 +17,8 @@ const bySort = <T extends { sort?: number }>(a: T, b: T) => (a.sort ?? 0) - (b.s
 /** Báo giá ở dạng save_quote nhận (giống trình soạn báo giá gửi lên) */
 export function quoteForEdit(c: ToolCtx, quoteId: string) {
   const q = c.d.quotes.find((x) => x.id === quoteId.trim());
-  const r = q ? c.d.requests.find((x) => x.id === q.requestId) : undefined;
-  const b = r?.bookingId ? c.d.bookings.find((x) => x.id === r.bookingId) : undefined;
-  if (!q || !r || !canViewQuotes(c.user, r, b)) throw new ToolError(`Không tìm thấy báo giá "${quoteId}" (hoặc bạn không có quyền xem)`);
+  const { r, b } = q ? quoteTrip(c.d, q) : {};
+  if (!q || (q.bookingId ? !b || !canViewBookingQuotes(c.user, b) : !r || !canViewQuotes(c.user, r, b))) throw new ToolError(`Không tìm thấy báo giá "${quoteId}" (hoặc bạn không có quyền xem)`);
   const days = c.d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, z) => a.dayNo - z.dayNo);
   const lines = c.d.quoteLines.filter((x) => x.quoteId === q.id).sort(bySort);
   const blocks = c.d.quoteBlocks.filter((x) => x.quoteId === q.id).sort(bySort);
@@ -27,7 +27,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
     revision: q.revision,
     status: q.status,
     editable: q.status === "DRAFT",
-    url: link(c, leadQuoteUrl(r, q.revision)),
+    url: link(c, quoteHref(q)),
     hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
     input: {
       updatedAt: q.updatedAt,

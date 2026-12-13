@@ -46,22 +46,15 @@ export const requestUrl = (r: { id: string; bookingId?: string | null }, section
 /** Mục Thanh toán của booking (cả booking cũ không có request) */
 export const paymentsUrl = (b: { id: string }) => bookingUrl(b, "payments");
 
-/** Trang soạn 1 bản báo giá: đã chốt → trong booking (bản sửa sau chốt), chưa chốt → trong request */
-export const quoteUrl = (r: { id: string; bookingId?: string | null }, revision: number) => `${requestUrl(r, "quotes")}/${revision}`;
-
 /** Trang 1 bản báo giá trong hồ sơ request (lịch sử chào giá) */
 export const leadQuoteUrl = (r: { id: string }, revision: number) => `${leadUrl(r, "quotes")}/${revision}`;
 
-/**
- * Các bản thuộc giai đoạn booking: bản đã chốt (ACCEPTED) + các bản tạo sau đó (sửa chương trình sau khi chốt).
- * Không có bản ACCEPTED (booking nhập tay) → các bản tạo từ ngày chốt.
- */
-export function bookingPhaseQuotes<Q extends { revision: number; status: string; createdAt: string }>(quotes: Q[], closedAt: string): Q[] {
-  const acc = quotes.filter((q) => q.status === "ACCEPTED").sort((a, c) => a.revision - c.revision)[0];
-  return quotes
-    .filter((q) => (acc ? q.revision >= acc.revision : q.createdAt.slice(0, 10) >= closedAt))
-    .sort((a, c) => a.revision - c.revision);
-}
+/** Trang 1 bản chương trình của booking */
+export const bookingQuoteUrl = (b: { id: string }, revision: number) => `${bookingUrl(b, "quotes")}/${revision}`;
+
+/** Trang của 1 bản theo chủ của nó (booking / request) */
+export const quoteHref = (q: { requestId?: string | null; bookingId?: string | null; revision: number }) =>
+  q.bookingId ? bookingQuoteUrl({ id: q.bookingId }, q.revision) : leadQuoteUrl({ id: q.requestId ?? "" }, q.revision);
 
 export interface RequestNavInput {
   requestId: string;
@@ -110,7 +103,7 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
   const group = (it: Omit<TripNavItem, "href" | "children">, children: TripNavItem[]): TripNavItem =>
     children.length > 1 ? { ...it, href: children[0].href, children } : { ...children[0], label: it.label, short: it.short ?? children[0].short };
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: bookingUrl({ id: i.bookingId }) }];
-  if (i.requestId && i.showQuotes) out.push({ key: "quotes", label: "Chương trình", count: i.quotesCount || undefined, href: sec("quotes") });
+  if (i.showQuotes) out.push({ key: "quotes", label: "Chương trình", count: i.quotesCount || undefined, href: sec("quotes") });
   // Booking form: sales điền dịch vụ, danh sách khách, phòng rồi bàn giao điều hành (sau khi gửi vẫn sửa được)
   out.push(
     group({ key: "services", label: "Booking form", short: "Booking" }, [

@@ -1,21 +1,18 @@
 import { quotesEnabled } from "@/lib/features";
-import { InfoTip } from "@/components/info-tip";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleDollarSign, Eye, FileText, PhoneCall, UserRound,
+  ArrowRight, Calculator, CircleDollarSign, FileText, PhoneCall, UserRound,
 } from "lucide-react";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
-import { CopyLinkButton } from "@/components/copy-link-button";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { CustomerKindBadge, FollowUpAlert, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeView, db } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
@@ -23,7 +20,7 @@ import { scheduleStatus } from "@/lib/domain/schedule";
 import { nextStep, tripStage } from "@/lib/domain/trip";
 import { money, pct } from "@/lib/format";
 import {
-  can, canLinkChat, canViewChat, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -31,12 +28,13 @@ import { cn } from "@/lib/utils";
 import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
-import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
 import { TripBar } from "@/components/trip-bar";
-import { bookingPhaseQuotes, bookingUrl, leadQuoteUrl, leadUrl, quoteUrl, requestNavItems } from "@/lib/trip-nav";
+import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
+import { quotesOfOwner } from "@/lib/domain/quote-owner";
+import { QuotesCard } from "./quotes-card";
 import { renderTemplate } from "@/lib/domain/message";
 import { customerKind, customerKindOf } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
@@ -47,7 +45,6 @@ import { TripActivity } from "./activity";
 import { PaymentsPanel } from "./payments-panel";
 import { CostsPanel } from "./costs-panel";
 
-const shortFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "chat" | "docs";
 
@@ -112,17 +109,16 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const chatCount = canViewChat(user, r, bk) ? await chatCountForRequest(r.id) : 0;
   const chatAlways = canLinkChat(user, r, bk) && (await hasChatChannels());
   const editReq = canEditRequest(user, r);
-  const allQuotes = d.quotes.filter((x) => x.requestId === r.id);
-  // Trang booking chỉ có bản đã chốt + bản sửa sau chốt; trang request có toàn bộ lịch sử chào giá
-  const quotes = b ? bookingPhaseQuotes(allQuotes, b.closedAt) : allQuotes;
+  // Trang booking: chương trình của booking; trang request: lịch sử chào giá
+  const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   const sentQuotes = quotes.filter((x) => x.status === "SENT").sort((a, c) => c.revision - a.revision);
   const latestSent = sentQuotes.find((x) => x.customerConfirmedAt) ?? sentQuotes[0];
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
-  const canQuote = quotesOn && canEditQuotes(user, r) && (!bk || !!b);
-  const qUrl = (rv: number) => (b ? quoteUrl(r, rv) : leadQuoteUrl(r, rv));
+  const canQuote = quotesOn && (b ? canEditBookingQuotes(user, b) : canEditQuotes(user, r) && !bk);
+  const qUrl = (rv: number) => (b ? bookingQuoteUrl(b, rv) : leadQuoteUrl(r, rv));
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
@@ -299,69 +295,26 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             {showQuotes && (
               <TabsContent value="quotes" className="space-y-4">
                 {programDoc && <ProgramDocCard doc={programDoc} />}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>{b ? "Chương trình" : "Chương trình & báo giá"}<InfoTip>{b ? (
-                        <>Bản đã chốt và các bản sửa sau khi chốt — gửi khách / khách xác nhận bản mới thì điều hành được báo. Các bản chào giá trước đó xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
-                      ) : bk ? (
-                        <>Lịch sử chào giá. Đã chốt — sửa chương trình ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
-                      ) : (
-                        "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
-                      )}</InfoTip></CardTitle>
-                    {canQuote && (
-                      <CardAction>
-                        <NewQuoteButton
-                          requestId={r.id}
-                          fromId={b ? quotes.at(-1)?.id : undefined}
-                          label={b ? (quotes.length === 0 ? "Tạo chương trình" : `Tạo bản sửa RV${Math.max(0, ...allQuotes.map((x) => x.revision)) + 1}`) : quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo báo giá"}
-                        />
-                      </CardAction>
-                    )}
-                  </CardHeader>
-                  <CardContent className="px-0">
-                    {quotes.length === 0 ? (
-                      <p className="px-6 text-sm text-muted-foreground">{b ? (programDoc ? "Chương trình là file ngoài (ở trên)." : "Booking nhập tay, chưa có chương trình trong app.") : "Chưa có báo giá trong app."} {canQuote && "Bấm “Tạo báo giá” rồi chọn tính giá từ danh mục hoặc giá tay — lịch trình lấy số ngày, số khách và ngày đến từ request."}</p>
-                    ) : (
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead className="pl-6">Bản</TableHead>
-                            <TableHead>Trạng thái</TableHead>
-                            <TableHead className="text-right">Giá / khách</TableHead>
-                            <TableHead className="w-20 pr-6"><span className="sr-only">Thao tác</span></TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {[...quotes].reverse().map((x) => (
-                            <TableRow key={x.id}>
-                              <TableCell className="pl-6">
-                                <Link href={qUrl(x.revision)} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
-                                {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
-                                {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
-                                <div className="text-xs text-muted-foreground">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.adults + x.children} khách</div>
-                              </TableCell>
-                              <TableCell>
-                                <ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[x.status]}</ToneBadge>
-                                {x.customerConfirmedAt && <ToneBadge t="green" className="ml-1">Khách xác nhận</ToneBadge>}
-                                {!!x.viewCount && !x.customerConfirmedAt && <span className="ml-1 text-xs text-muted-foreground">👀 {x.viewCount}</span>}
-                                <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{x.sentAt ? "gửi" : "sửa"} {shortFmt.format(new Date(x.sentAt ?? x.updatedAt))}</div>
-                              </TableCell>
-                              <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}</div></> : "—"}</TableCell>
-                              <TableCell className="pr-6">
-                                <div className="flex justify-end gap-0.5">
-                                  <Button asChild variant="ghost" size="icon" className="size-8" title="Xem như khách">
-                                    <a href={`/program-preview/${x.id}`} target="_blank" rel="noreferrer" aria-label={`Xem chương trình RV${x.revision} như khách`}><Eye /></a>
-                                  </Button>
-                                  {x.shareToken && <CopyLinkButton path={`/p/${x.shareToken}`} label={`Chép link khách RV${x.revision}`} />}
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    )}
-                  </CardContent>
-                </Card>
+                <QuotesCard
+                  quotes={quotes}
+                  mainId={b?.acceptedQuoteId}
+                  href={qUrl}
+                  title={b ? "Chương trình" : "Chương trình & báo giá"}
+                  info={b ? (
+                    <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Bản chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
+                  ) : bk ? (
+                    <>Lịch sử chào giá. Đã chốt — chương trình sửa ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
+                  ) : (
+                    "Mỗi lần sửa sau khi đã gửi khách là một bản RV mới; bản đã gửi được khoá để giữ đúng giá đã báo."
+                  )}
+                  action={canQuote ? (
+                    <NewQuoteButton
+                      owner={b ? { bookingId: b.id } : { requestId: r.id }}
+                      label={b ? (quotes.length === 0 ? "Tạo chương trình" : `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}`) : quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo báo giá"}
+                    />
+                  ) : undefined}
+                  empty={b ? (programDoc ? "Chương trình là file ngoài (ở trên)." : "Chưa có chương trình trong app.") : "Chưa có báo giá trong app."}
+                />
               </TabsContent>
             )}
 
@@ -451,7 +404,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2">
                 <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium text-primary">Tiếp theo:</span> {step.hint}</p>
                 <div className="flex flex-wrap gap-2">
-                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton requestId={r.id} label="Soạn báo giá" variant="outline" />}
+                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton owner={{ requestId: r.id }} label="Soạn báo giá" variant="outline" />}
                 {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={qUrl(quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={leadUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
                 {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}

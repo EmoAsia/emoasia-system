@@ -12,7 +12,7 @@ import { scheduleStatus, DUE_STATE_LABEL } from "../domain/schedule";
 import type { Booking, BookingStatus, ISODate, Lead, RequestStatus, User } from "../domain/types";
 import type { DB } from "../data/seed";
 import { quotesEnabled } from "../features";
-import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewRequests } from "../rbac";
+import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, canViewRequests } from "../rbac";
 import { TASK_KIND_LABEL, todayTasks } from "../today";
 import { bookingUrl, leadUrl } from "../trip-nav";
 
@@ -255,6 +255,12 @@ export function getBooking(c: ToolCtx, key: string) {
     otherNotes: b.otherNotes ?? null,
     request: req && canSeeRequest(c.user, req) ? { code: req.code ?? null, url: link(c, leadUrl(req)) } : null,
     travellerCount: c.d.travellers.filter((t) => t.bookingId === b.id).length,
+    // Chương trình của booking (bản chính = lịch trình điều hành làm theo); sửa bằng create_quote { bookingId } → save_quote
+    programs: quotesEnabled(c.d.settings) && canViewBookingQuotes(c.user, b)
+      ? c.d.quotes.filter((q) => q.bookingId === b.id).sort((x, y) => x.revision - y.revision).map((q) => ({
+          id: q.id, revision: q.revision, status: QUOTE_STATUS_LABEL[q.status], main: q.id === b.acceptedQuoteId, title: q.title ?? null, pricePerPaxUsd: q.pricePerPaxUsd ? Math.round(q.pricePerPaxUsd) : null,
+        }))
+      : [],
     // Không có hộ chiếu / ngày sinh — chỉ id + tên + phòng để AI gọi action
     travellers: c.d.travellers.filter((t) => t.bookingId === b.id).map((t) => ({ id: t.id, name: t.name, room: t.room ?? null })),
     flights: c.d.flights

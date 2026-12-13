@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeNav, bookingActiveKey, bookingNavItems, bookingSectionLabel, bookingPhaseQuotes, leadQuoteUrl, leadUrl, paymentsUrl, quoteUrl, requestNavItems, requestUrl } from "@/lib/trip-nav";
+import { activeNav, bookingActiveKey, bookingNavItems, bookingQuoteUrl, bookingSectionLabel, leadQuoteUrl, leadUrl, paymentsUrl, quoteHref, requestNavItems, requestUrl } from "@/lib/trip-nav";
 
 describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt)", () => {
   it("tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
@@ -41,9 +41,9 @@ describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
     expect(form).toMatchObject({ key: "services", href: "/bookings/b/services" });
     expect(form.children!.map((x) => x.count)).toEqual([4, 2, undefined]);
   });
-  it("booking cũ không có request: không có Chương trình / Chat", () => {
+  it("booking cũ không có request: vẫn có Chương trình (của booking), không có Chat", () => {
     const it = bookingNavItems({ bookingId: "b", showQuotes: true, chatCount: 3 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Booking form", "Tài chính"]);
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Chương trình", "Booking form", "Tài chính"]);
   });
   it("mục con đang mở → tô nhóm chứa nó", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true });
@@ -66,22 +66,11 @@ describe("địa chỉ", () => {
     expect(requestUrl({ id: "r" }, "payments")).toBe("/requests/r");
   });
   it("báo giá: đã chốt → trong booking; lịch sử chào giá → trong request", () => {
-    expect(quoteUrl({ id: "r" }, 2)).toBe("/requests/r/quotes/2");
-    expect(quoteUrl({ id: "r", bookingId: "b" }, 3)).toBe("/bookings/b/quotes/3");
+    expect(bookingQuoteUrl({ id: "b" }, 3)).toBe("/bookings/b/quotes/3");
+    expect(quoteHref({ requestId: "r", revision: 2 })).toBe("/requests/r/quotes/2");
+    expect(quoteHref({ bookingId: "b", revision: 3 })).toBe("/bookings/b/quotes/3");
     expect(leadQuoteUrl({ id: "r" }, 1)).toBe("/requests/r/quotes/1");
     expect(paymentsUrl({ id: "b1" })).toBe("/bookings/b1/payments");
-  });
-});
-
-describe("bookingPhaseQuotes", () => {
-  const q = (revision: number, status: string, createdAt: string) => ({ revision, status, createdAt });
-  it("bản đã chốt + các bản sau", () => {
-    const qs = [q(1, "DECLINED", "2026-10-01"), q(2, "ACCEPTED", "2026-10-05"), q(3, "DRAFT", "2026-11-01")];
-    expect(bookingPhaseQuotes(qs, "2026-10-10").map((x) => x.revision)).toEqual([2, 3]);
-  });
-  it("booking nhập tay (không có bản chốt): các bản tạo từ ngày chốt", () => {
-    const qs = [q(1, "SENT", "2026-10-01T08:00:00.000Z"), q(2, "DRAFT", "2026-10-10T09:00:00.000Z")];
-    expect(bookingPhaseQuotes(qs, "2026-10-10").map((x) => x.revision)).toEqual([2]);
   });
 });
 

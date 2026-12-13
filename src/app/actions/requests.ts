@@ -8,9 +8,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { quotesEnabled } from "@/lib/features";
-import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
+import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
 import { citiesData } from "@/lib/data/cities";
-import type { QuoteDay } from "@/lib/domain/quote";
 import { audit, db, getBooking, getRequest, getUser } from "@/lib/data/repo";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
@@ -20,7 +19,7 @@ import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/customer";
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
-import { addDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
+import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
@@ -356,11 +355,11 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
   if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: "Chỉ chốt được báo giá đã gửi khách" };
   const { quoteId: _qid, ...bookingData } = v;
+  const cities = await citiesData();
   const s = await sql();
   const bookingId = await s.tx(async (q) => {
     const id = await insertRow(q, "booking", {
       ...bookingData,
-      acceptedQuoteId: quote?.id,
       requestId: r.id,
       salesId,
       supportSalesId: v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined,
@@ -377,21 +376,17 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
     await insertDefaultInvoice(q, { ...v, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
     if (quote) {
-      // Báo giá được chốt; các bản đã gửi khác coi như không dùng
+      // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND id <> $2 AND status = 'SENT'", [r.id, quote.id]);
-    }
-    // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
-    if (quote && quote.pricingMode !== "MANUAL") {
-      const services = opsServicesFromQuote(
-        d.quoteLines.filter((l) => l.quoteId === quote.id),
-        v.startDate,
-        new Map(d.products.map((p) => [p.id, p])),
-        new Map(d.suppliers.map((x) => [x.id, x])),
-        { links: d.supplierProducts, prices: d.productPrices, usdRate: quote.usdRate || settings.usdRate, pax: v.adults + v.children },
-        await quoteDayCities(quote.id, d.quoteDays),
-      );
-      await insertMany(q, "ops_service", services.map((x) => ({ ...x, bookingId: id })));
+      // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
+      const copy = await copyQuoteTo(q, d, { ...quote, status: "ACCEPTED" }, { bookingId: id });
+      await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
+      // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
+      if (quote.pricingMode !== "MANUAL") {
+        const services = opsServicesForQuote(d, quote, copy.lines, v.startDate, v.adults + v.children, cities);
+        await insertMany(q, "ops_service", services.map((x) => ({ ...x, bookingId: id })));
+      }
     }
     return id;
   });
@@ -522,8 +517,3 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
   return { ok: true };
 }
 
-/** Ngày của báo giá → tên thành phố (tiếng Việt) để điền ô Vùng của dòng Phiếu điều tour */
-async function quoteDayCities(quoteId: string, days: QuoteDay[]): Promise<Map<number, string>> {
-  const cities = new Map((await citiesData()).map((c) => [c.id, c.nameVi]));
-  return new Map(days.filter((x) => x.quoteId === quoteId && x.cityId && cities.has(x.cityId)).map((x) => [x.dayNo, cities.get(x.cityId!)!]));
-}

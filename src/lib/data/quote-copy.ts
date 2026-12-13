@@ -1,0 +1,56 @@
+import { randomUUID } from "node:crypto";
+import type { Quote, QuoteLine } from "@/lib/domain/quote";
+import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
+import type { City } from "@/lib/domain/city";
+import type { DB } from "./repo";
+import { insertMany, insertRow } from "./rows";
+import type { Query } from "./sql";
+
+/**
+ * Chép nguyên 1 bản (thông tin, ngày, dịch vụ, nội dung) sang chủ khác — dùng lúc chốt: bản được chọn ở request thành
+ * chương trình của booking (giữ số RV, trạng thái, xác nhận của khách; link khách vẫn là của bản gốc).
+ * Trả về id bản mới + dòng dịch vụ đã đổi id (để sinh phiếu điều tour trỏ đúng dòng của booking).
+ */
+export async function copyQuoteTo(
+  tx: Query,
+  d: Pick<DB, "quoteDays" | "quoteLines" | "quoteBlocks">,
+  src: Quote,
+  owner: { bookingId: string },
+): Promise<{ id: string; lines: QuoteLine[] }> {
+  const {
+    id: _id, requestId: _r, bookingId: _b, createdAt: _c, updatedAt: _u, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, ...rest
+  } = src;
+  const id = await insertRow(tx, "quote", {
+    ...rest, requestId: null, bookingId: owner.bookingId,
+    priceLines: JSON.stringify(rest.priceLines ?? []), paxTiers: JSON.stringify(rest.paxTiers ?? []),
+  });
+  await insertMany(tx, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
+  await insertMany(tx, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
+  const lines = d.quoteLines.filter((x) => x.quoteId === src.id).map((x) => ({ ...x, id: randomUUID(), quoteId: id }));
+  await insertMany(tx, "quote_line", lines.map((x) => ({ ...x, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
+  return { id, lines };
+}
+
+/**
+ * Dòng Phiếu điều tour sinh từ dịch vụ của 1 bản (giá NCC ưu tiên, vùng theo thành phố của ngày) — lúc chốt / đặt bản chính.
+ * `cities` tải TRƯỚC khi mở transaction (Postgres nhúng chỉ có 1 kết nối: truy vấn ngoài transaction đang mở sẽ kẹt).
+ */
+export function opsServicesForQuote(
+  d: Pick<DB, "quoteDays" | "products" | "suppliers" | "supplierProducts" | "productPrices" | "settings">,
+  quote: Quote,
+  lines: QuoteLine[],
+  startDate: string,
+  pax: number,
+  cities: City[],
+) {
+  const names = new Map(cities.map((c) => [c.id, c.nameVi]));
+  const dayCities = new Map(d.quoteDays.filter((x) => x.quoteId === quote.id && x.cityId && names.has(x.cityId)).map((x) => [x.dayNo, names.get(x.cityId!)!]));
+  return opsServicesFromQuote(
+    lines,
+    startDate,
+    new Map(d.products.map((p) => [p.id, p])),
+    new Map(d.suppliers.map((x) => [x.id, x])),
+    { links: d.supplierProducts, prices: d.productPrices, usdRate: quote.usdRate || d.settings.usdRate, pax },
+    dayCities,
+  );
+}

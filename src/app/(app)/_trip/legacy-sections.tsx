@@ -5,7 +5,13 @@ import { bookingView, db, getBooking } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { canEditBookingSales, canRecordPayment, canSeeBooking } from "@/lib/rbac";
+import { canEditBookingQuotes, canEditBookingSales, canRecordPayment, canSeeBooking, canViewBookingQuotes } from "@/lib/rbac";
+import { quotesEnabled } from "@/lib/features";
+import { quotesOfOwner } from "@/lib/domain/quote-owner";
+import { bookingQuoteUrl } from "@/lib/trip-nav";
+import { QuotesCard } from "./quotes-card";
+import { NewQuoteButton } from "./new-quote-button";
+import { programDocOf, ProgramDocCard } from "./docs-card";
 import { requireUser } from "@/lib/session";
 import { AddDocumentForm } from "../requests/[id]/request-actions";
 import { PaymentsPanel } from "./payments-panel";
@@ -57,5 +63,29 @@ export async function LegacyDocsPage({ id }: { id: string }) {
           </CardContent>
         </Card>
     </>
+  );
+}
+
+/** /bookings/<id>/quotes của booking cũ không có request: chương trình soạn ngay trong booking */
+export async function LegacyQuotesPage({ id }: { id: string }) {
+  const user = await requireUser();
+  const b = await getBooking(id);
+  const d = await db();
+  if (!b || !quotesEnabled(d.settings) || !canViewBookingQuotes(user, b)) notFound();
+  const quotes = quotesOfOwner(d.quotes, { bookingId: b.id });
+  const programDoc = programDocOf(b, d.documents.filter((x) => x.bookingId === b.id));
+  return (
+    <div className="space-y-4">
+      {programDoc && <ProgramDocCard doc={programDoc} />}
+      <QuotesCard
+        quotes={quotes}
+        mainId={b.acceptedQuoteId}
+        href={(rv) => bookingQuoteUrl(b, rv)}
+        title="Chương trình"
+        info="Chương trình của booking. Bản chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng."
+        action={canEditBookingQuotes(user, b) ? <NewQuoteButton owner={{ bookingId: b.id }} label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo chương trình"} /> : undefined}
+        empty={programDoc ? "Chương trình là file ngoài (ở trên)." : "Chưa có chương trình trong app."}
+      />
+    </div>
   );
 }
