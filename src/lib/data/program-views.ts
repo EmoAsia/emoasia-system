@@ -10,20 +10,28 @@ import { todayISO } from "../domain/dates";
  */
 export async function recordProgramView(quoteId: string) {
   const s = await sql();
-  const rows = await s.query<{ first: boolean; request_id: string; revision: number; sales_id: string | null }>(
-    `UPDATE app.quote q SET view_count = view_count + 1, last_viewed_at = now(), first_viewed_at = COALESCE(first_viewed_at, now())
-     FROM app.request r WHERE q.id = $1 AND r.id = q.request_id
-     RETURNING (q.view_count = 1) AS first, q.request_id, q.revision, r.sales_id`,
+  const rows = await s.query<{ first: boolean; request_id: string | null; booking_id: string | null; revision: number }>(
+    `UPDATE app.quote SET view_count = view_count + 1, last_viewed_at = now(), first_viewed_at = COALESCE(first_viewed_at, now())
+     WHERE id = $1 RETURNING (view_count = 1) AS first, request_id, booking_id, revision`,
     [quoteId],
   );
-  const r = rows[0];
-  if (!r?.first) return;
-  await insertRow(s.query, "audit_log", { entity: "request", entityId: r.request_id, action: "quote.viewed", detail: { revision: r.revision } });
+  const q = rows[0];
+  if (!q?.first) return;
+  // Chương trình của booking: báo sales phụ trách booking (không có follow-up)
+  if (q.booking_id) {
+    const b = await s.query<{ sales_id: string | null }>("SELECT sales_id FROM app.booking WHERE id = $1", [q.booking_id]);
+    await insertRow(s.query, "audit_log", { entity: "booking", entityId: q.booking_id, action: "quote.viewed", detail: { revision: q.revision } });
+    if (b[0]?.sales_id) await insertRow(s.query, "notification", { userId: b[0].sales_id, kind: "QUOTE_VIEWED", bookingId: q.booking_id, quoteId });
+    return;
+  }
+  if (!q.request_id) return;
+  const r = await s.query<{ sales_id: string | null }>("SELECT sales_id FROM app.request WHERE id = $1", [q.request_id]);
+  await insertRow(s.query, "audit_log", { entity: "request", entityId: q.request_id, action: "quote.viewed", detail: { revision: q.revision } });
   const today = todayISO();
   await s.query(
     `UPDATE app.request SET next_follow_up_at = $2
      WHERE id = $1 AND status NOT IN ('WON', 'LOST') AND (next_follow_up_at IS NULL OR next_follow_up_at > $2)`,
-    [r.request_id, today],
+    [q.request_id, today],
   );
-  if (r.sales_id) await insertRow(s.query, "notification", { userId: r.sales_id, kind: "QUOTE_VIEWED", requestId: r.request_id, quoteId });
+  if (r[0]?.sales_id) await insertRow(s.query, "notification", { userId: r[0].sales_id, kind: "QUOTE_VIEWED", requestId: q.request_id, quoteId });
 }

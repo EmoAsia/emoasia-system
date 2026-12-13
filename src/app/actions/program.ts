@@ -9,6 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { isExpired, quoteValidUntil } from "@/lib/domain/program";
 import { notifyOps } from "@/lib/data/trip-notify";
+import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
 
 const Schema = z.object({
   token: z.string().regex(/^[a-zA-Z2-9]{24}$/),
@@ -29,21 +30,23 @@ export async function confirmProgram(input: { token: string; name: string; note?
   if (!q) return { error: "This link is no longer available. Please contact your travel consultant." };
   if (q.customerConfirmedAt) return { ok: true };
   if (q.status !== "SENT") return { error: "This version can no longer be confirmed. Please contact your travel consultant." };
-  if (d.quotes.some((x) => x.requestId === q.requestId && x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")))
+  if (quotesOfOwner(d.quotes, q).some((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")))
     return { error: "A newer version of this itinerary is available. Please confirm the latest version." };
   if (isExpired(quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14), todayISO()))
     return { error: "This quotation has expired. Please ask your travel consultant to re-confirm prices." };
-  const r = d.requests.find((x) => x.id === q.requestId);
+  const { r, b } = quoteTrip(d, q);
   const s = await sql();
   await s.tx(async (tx) => {
     await updateRow(tx, "quote", q.id, { customerConfirmedAt: new Date(), customerConfirmName: p.data.name, customerConfirmNote: p.data.note || null });
+    if (q.bookingId && b) {
+      // Chương trình của booking: báo sales phụ trách + điều hành (sales đặt làm bản chính nếu dùng bản này)
+      await insertRow(tx, "audit_log", { entity: "booking", entityId: b.id, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
+      await insertRow(tx, "notification", { userId: b.salesId, kind: "QUOTE_CONFIRMED", bookingId: b.id, quoteId: q.id });
+      if (b.status !== "CANCELLED" && b.acceptedQuoteId !== q.id) await notifyOps(tx, b, undefined, `Khách xác nhận chương trình RV${q.revision} — chờ sales đặt làm bản chính`);
+      return;
+    }
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
     if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });
-    // Khách xác nhận bản mới sau khi đã chốt booking → báo điều hành (sales vẫn là người cập nhật giá / dịch vụ)
-    const bk = r?.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
-    if (bk && bk.status !== "CANCELLED" && bk.acceptedQuoteId !== q.id) {
-      await notifyOps(tx, bk, undefined, `Khách xác nhận chương trình mới RV${q.revision} (sau khi đã chốt booking) — đối chiếu và cập nhật dịch vụ`);
-    }
   });
   revalidatePath("/", "layout");
   return { ok: true };

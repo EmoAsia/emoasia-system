@@ -36,7 +36,7 @@ export default async function RequestsPage() {
     if (f.date > (fuLast.get(f.requestId) ?? "")) fuLast.set(f.requestId, f.date);
   }
   const quotesOf = new Map<string, typeof d.quotes>();
-  for (const q of d.quotes) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
+  for (const q of d.quotes) if (q.requestId) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
 
   const rows: RequestRow[] = d.requests
     .filter((r) => canSeeRequest(user, r))

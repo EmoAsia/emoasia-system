@@ -81,7 +81,7 @@ function Delta({ cur, prev, month }: { cur: number; prev: number; month: string 
 const Dot = () => <span className="text-muted-foreground/60"> · </span>;
 
 function quotedRequestIds(d: Data): Set<string> {
-  return new Set(d.quotes.filter((q) => q.status === "SENT" || q.status === "ACCEPTED" || q.customerConfirmedAt).map((q) => q.requestId));
+  return new Set(d.quotes.filter((q) => q.status === "SENT" || q.status === "ACCEPTED" || q.customerConfirmedAt).flatMap((q) => (q.requestId ? [q.requestId] : [])));
 }
 
 /** Thẻ KPI cá nhân (doanh thu theo ngày chốt so với chỉ tiêu) */

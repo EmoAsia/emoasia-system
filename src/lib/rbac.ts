@@ -276,6 +276,15 @@ export function canViewQuotes(user: User, r: Lead, b?: Booking): boolean {
   return user.role !== "MARKETING" && canSeeTrip(user, r, b);
 }
 
+/** Chương trình của booking (soạn / gửi khách / đặt bản chính): sales phụ trách / quản lý — như sửa booking; điều hành chỉ xem */
+export function canEditBookingQuotes(user: User, b: Booking): boolean {
+  if (!user.active || user.role === "MARKETING" || user.role === "OPERATOR" || user.role === "OPS_MANAGER") return false;
+  return canEditBookingSales(user, b);
+}
+export function canViewBookingQuotes(user: User, b: Booking): boolean {
+  return user.role !== "MARKETING" && canSeeBooking(user, b);
+}
+
 /** Nối tay request ↔ booking (dữ liệu cũ chưa nối): quản lý bán hàng / quản lý / quản trị */
 export function canLinkTrips(user: User): boolean {
   return can(user, "request.assign") && can(user, "booking.edit_any");

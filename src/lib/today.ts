@@ -1,6 +1,6 @@
 import { isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays } from "./domain/dates";
-import { bookingUrl, quoteUrl, requestUrl } from "./trip-nav";
+import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, FollowUp, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
@@ -94,7 +94,7 @@ export interface TodayInput {
   finance: Map<string, BookingFinance>;
   paymentDues: PaymentDue[];
   /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
-  quotes?: Pick<Quote, "id" | "requestId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "viewCount" | "sentAt">[];
+  quotes?: Pick<Quote, "id" | "requestId" | "bookingId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "viewCount" | "sentAt">[];
   /** Lịch sử follow-up (ngữ cảnh cho việc follow-up: lần thứ mấy, feedback gần nhất) */
   followUps?: Pick<FollowUp, "requestId" | "feedback" | "noReply">[];
   /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
@@ -125,11 +125,22 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
   for (const q of quotes) {
     if (!q.customerConfirmedAt || q.status !== "SENT") continue;
+    // Chương trình của booking: khách xác nhận bản chưa phải bản chính → sales đặt làm bản chính
+    if (q.bookingId) {
+      const b = bkById.get(q.bookingId);
+      if (!b || b.status === "CANCELLED" || b.acceptedQuoteId === q.id || !canSeeBooking(user, b)) continue;
+      if (isSales ? !mineB(b) : !mgr) continue;
+      tasks.push({
+        key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
+        title: label(b.customerName, b.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận chương trình RV${q.revision} — đặt làm bản chính nếu dùng bản này`,
+      });
+      continue;
+    }
     const r = requests.find((x) => x.id === q.requestId);
     if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
     if (isSales ? r.salesId !== user.id : !mgr) continue;
     tasks.push({
-      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteUrl(r, q.revision),
+      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
       title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
     });
   }
