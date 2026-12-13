@@ -13,10 +13,14 @@ import type { PaxTier } from "./quote-tiers";
 export const QUOTE_STATUSES = ["DRAFT", "SENT", "ACCEPTED", "DECLINED"] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { DRAFT: "Nháp", SENT: "Đã gửi khách", ACCEPTED: "Khách chốt", DECLINED: "Không dùng" };
+/** Nhãn trong chương trình của booking: ACCEPTED = bản đã khoá làm (hoặc từng là) bản chính */
+export const BOOKING_QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { ...QUOTE_STATUS_LABEL, ACCEPTED: "Đã chốt" };
 
 export interface Quote {
   id: string;
-  requestId: string;
+  /** Chủ của bản: request (lịch sử chào giá) HOẶC booking (chương trình của booking) — đúng 1 trong 2 */
+  requestId?: string;
+  bookingId?: string;
   revision: number;
   status: QuoteStatus;
   title?: string;

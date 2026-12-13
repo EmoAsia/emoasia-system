@@ -33,7 +33,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
@@ -618,7 +618,7 @@ export function QuoteEditor({
       ) : (
       <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
         <span className="rounded-md bg-primary px-2 py-0.5 font-mono text-sm font-semibold text-primary-foreground">RV{quote.revision}</span>
-        <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{QUOTE_STATUS_LABEL[quote.status]}</ToneBadge>
+        <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge>
         {!editable && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> {lockedNote || "Chỉ xem"}</span>}
         {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
         <div className="ml-auto flex flex-wrap gap-2">
@@ -673,7 +673,7 @@ export function QuoteEditor({
                   </DropdownMenuItem>
                 )}
                 {canRevise && quote.status !== "DRAFT" && (
-                  <DropdownMenuItem onSelect={() => run(async () => { const r = await createQuote(quote.requestId, quote.id); if (r?.error) toast.error(r.error); })}>
+                  <DropdownMenuItem onSelect={() => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}>
                     <CopyPlus /> Tạo RV mới từ bản này
                   </DropdownMenuItem>
                 )}
@@ -739,7 +739,7 @@ export function QuoteEditor({
               cityName={(id) => cityById.get(id)?.nameEn}
               canRevise={canRevise}
               pending={pending}
-              onNewRv={() => run(async () => { const r = await createQuote(quote.requestId, quote.id); if (r?.error) toast.error(r.error); })}
+              onNewRv={() => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}
               onFull={() => setFull(true)}
             />
           ) : (<>

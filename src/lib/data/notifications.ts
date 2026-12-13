@@ -58,6 +58,8 @@ export async function markAllRead(userId: string) {
 export function notificationHref(n: Pick<AppNotification, "requestId" | "bookingId"> & { kind?: AppNotification["kind"] }): string {
   if ((n.kind === "SUPPLIER_REPLY" || n.kind === "BOOKING_CHANGED" || n.kind === "OPS_ASSIGNED") && n.bookingId) return `/bookings/${n.bookingId}/ops`;
   if (n.kind === "SETTLEMENT" && n.bookingId) return `/bookings/${n.bookingId}/payments`;
+  // Khách mở / xác nhận chương trình của booking → mục Chương trình
+  if ((n.kind === "QUOTE_CONFIRMED" || n.kind === "QUOTE_VIEWED") && n.bookingId) return `/bookings/${n.bookingId}/quotes`;
   if (n.bookingId) return `/bookings/${n.bookingId}`;
   if (n.requestId) return `/requests/${n.requestId}`;
   return `/bookings/${n.bookingId}`;

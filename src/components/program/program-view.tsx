@@ -6,6 +6,7 @@ import { toUsd, type Quote } from "@/lib/domain/quote";
 import { programPriceTable } from "@/lib/domain/quote-tiers";
 import { fmtMoney, manualRate } from "@/lib/domain/quote-price";
 import { cn } from "@/lib/utils";
+import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
 import { ConfirmBox, PrintButton } from "./program-client";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
@@ -24,9 +25,8 @@ export function programTitle(q: Quote, code?: string) {
  * Toàn bộ nội dung tiếng Anh; không có dữ liệu cá nhân ngoài tên khách.
  */
 export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: string; preview?: boolean }) {
-  const r = d.requests.find((x) => x.id === q.requestId)!;
-  const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
-  const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r.salesId));
+  const { r, b } = quoteTrip(d, q);
+  const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r?.salesId));
   // Bỏ ghi chú nội bộ trong ngoặc khỏi tên hiển thị cho khách, vd "(đối tác)"
   const sales = salesUser ? { ...salesUser, name: salesUser.name.replace(/\s*\(.*?\)\s*/g, " ").trim() } : undefined;
   const days = d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, c) => a.dayNo - c.dayNo);
@@ -40,7 +40,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const dests = destinations(days);
   const validUntil = quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14);
   const expired = isExpired(validUntil, today);
-  const newer = d.quotes.filter((x) => x.requestId === q.requestId && x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")).sort((a, c) => c.revision - a.revision)[0];
+  const newer = quotesOfOwner(d.quotes, q).filter((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")).at(-1);
   const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
   const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
   const hotelOf = (fromDay: number, nightsN: number) =>
@@ -49,7 +49,8 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const priceRows = programPriceTable(q, lines);
   const manual = q.pricingMode === "MANUAL";
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
-  const firstName = r.customerName.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "").split(/\s+/)[0];
+  const customerName = b?.customerName ?? r?.customerName ?? "";
+  const firstName = customerName.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "").split(/\s+/)[0];
 
   return (
     <div className="program min-h-svh bg-[#f7f5f0] text-[#1d2a2b] print:bg-white">
@@ -83,7 +84,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             <span className="rounded-full bg-white/15 px-3 py-1 font-mono text-xs backdrop-blur">{[b?.bookingNo, `RV${q.revision}`].filter(Boolean).join(" · ")}</span>
           </div>
           <div className="mt-auto space-y-4 pb-4">
-            <p className="text-sm uppercase tracking-[0.25em] opacity-90">Prepared for {r.customerName}</p>
+            <p className="text-sm uppercase tracking-[0.25em] opacity-90">Prepared for {customerName}</p>
             <h1 className="font-serif text-4xl leading-tight sm:text-6xl">{q.title || "Your Vietnam journey"}</h1>
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm opacity-95">
               {start && end && <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" />{dFull(start)} – {dFull(end)}</span>}

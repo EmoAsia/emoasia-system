@@ -4,10 +4,10 @@ import type { TripBar } from "@/components/trip-bar";
 import { db, usersMap } from "@/lib/data/repo";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
-import { canLinkChat, canViewChat, canViewQuotes } from "@/lib/rbac";
+import { canLinkChat, canViewBookingQuotes, canViewChat, canViewQuotes } from "@/lib/rbac";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { chatCountForRequest } from "@/lib/integrations/chat";
-import { bookingNavItems, bookingPhaseQuotes, bookingUrl, leadUrl, requestNavItems, type TripNavKey } from "@/lib/trip-nav";
+import { bookingNavItems, bookingUrl, leadUrl, requestNavItems, type TripNavKey } from "@/lib/trip-nav";
 import { bookingStage, tripStage } from "@/lib/domain/trip";
 import { todayISO } from "@/lib/domain/dates";
 
@@ -33,8 +33,8 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
       bookingId: b.id,
       requestId: r?.id,
       sentToOps: b.opsStatus !== "NOT_SENT",
-      showQuotes: !!r && quotesEnabled(d.settings) && canViewQuotes(user, r, b),
-      quotesCount: r ? bookingPhaseQuotes(d.quotes.filter((q) => q.requestId === r.id), b.closedAt).length : 0,
+      showQuotes: quotesEnabled(d.settings) && canViewBookingQuotes(user, b),
+      quotesCount: d.quotes.filter((q) => q.bookingId === b.id).length,
       travellersCount: d.travellers.filter((t) => t.bookingId === b.id).length,
       servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
       chatCount: r && canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,

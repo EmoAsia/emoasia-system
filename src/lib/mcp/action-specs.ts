@@ -217,14 +217,14 @@ export const ACTION_SPECS = {
 
   // ---- Báo giá & tour mẫu
   create_quote: {
-    group: "Báo giá & tour", desc: "Tạo báo giá mới cho request (bản đầu lấy từ request / tour mẫu; bản sau chép từ fromId hoặc bản mới nhất). Sau đó get_quote_for_edit → save_quote.",
-    args: [requestId, opt("fromId", "id báo giá để chép"), opt("mode", "cách tính giá khi tạo mới", { values: PRICING_MODES })],
+    group: "Báo giá & tour", desc: "Tạo bản mới: requestId → báo giá của request chưa chốt; bookingId → chương trình của booking (đã chốt). Bản đầu lấy từ request / booking / tour mẫu; bản sau chép từ fromId hoặc bản mới nhất. Sau đó get_quote_for_edit → save_quote.",
+    args: [opt("requestId", "id request (chưa chốt)"), opt("bookingId", "id booking (chương trình sau chốt)"), opt("fromId", "id báo giá để chép"), opt("mode", "cách tính giá khi tạo mới", { values: PRICING_MODES })],
   },
   save_quote: {
     group: "Báo giá & tour", desc: "Lưu toàn bộ báo giá nháp. Lấy dữ liệu bằng get_quote_for_edit, sửa rồi gửi lại nguyên đối tượng (giữ updatedAt).",
     args: [arg("quoteId", "id báo giá"), arg("input", "đối tượng như get_quote_for_edit trả về (trường input)", { type: "json" })],
   },
-  send_quote: { group: "Báo giá & tour", desc: "Đánh dấu đã gửi khách: khoá báo giá, request → Đã báo giá, hẹn follow-up (không tự gửi email).", args: [arg("quoteId", "id báo giá")] },
+  send_quote: { group: "Báo giá & tour", desc: "Đánh dấu đã gửi khách: khoá bản; bản của request → Đã báo giá, hẹn follow-up; bản của booking → báo điều hành (không tự gửi email).", args: [arg("quoteId", "id báo giá")] },
   decline_quote: { group: "Báo giá & tour", desc: "Đánh dấu khách không chọn báo giá này.", args: [arg("quoteId", "id báo giá")] },
   share_quote: { group: "Báo giá & tour", desc: "Tạo link chương trình công khai cho khách.", args: [arg("quoteId", "id báo giá")] },
   create_tour: { group: "Báo giá & tour", desc: "Tạo tour mẫu trống. Sau đó get_tour_for_edit → save_tour." },

@@ -9,7 +9,7 @@ import type { Booking, Traveller } from "@/lib/domain/types";
 import { DeleteFlightButton, FlightDialog } from "./travellers-client";
 
 /** Bảng chuyến bay của đoàn (tab Danh sách khách + phiếu điều tour) — cảnh báo lệch lịch tour, chỉ cảnh báo */
-/** `manageHref`: chỉ xem ở đây, sửa ở trang khác (phiếu điều tour → tab Khách & phòng) */
+/** `manageHref`: chỉ xem ở đây, sửa ở trang khác (phiếu điều tour → Booking form › Danh sách khách) */
 export function FlightsCard({ b, flights, travellers, edit, manageHref }: { b: Pick<Booking, "id" | "startDate" | "endDate">; flights: Flight[]; travellers: Traveller[]; edit: boolean; manageHref?: string }) {
   const warnings = flightWarnings(flights, b, travellers);
   const list = sortFlights(flights);

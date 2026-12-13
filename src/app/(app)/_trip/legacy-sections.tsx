@@ -1,23 +1,26 @@
 import { ExternalLink } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { BookingStatusBadge, OpsStatusBadge } from "@/components/status-badge";
-import { TripBar } from "@/components/trip-bar";
 import { bookingView, db, getBooking } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { canEditBookingSales, canRecordPayment, canSeeBooking } from "@/lib/rbac";
+import { canEditBookingQuotes, canEditBookingSales, canRecordPayment, canSeeBooking, canViewBookingQuotes } from "@/lib/rbac";
+import { quotesEnabled } from "@/lib/features";
+import { quotesOfOwner } from "@/lib/domain/quote-owner";
+import { bookingQuoteUrl } from "@/lib/trip-nav";
+import { QuotesCard } from "./quotes-card";
+import { NewQuoteButton } from "./new-quote-button";
+import { programDocOf, ProgramDocCard } from "./docs-card";
 import { requireUser } from "@/lib/session";
-import { tripBarProps } from "@/lib/trip-bar-data";
 import { AddDocumentForm } from "../requests/[id]/request-actions";
 import { PaymentsPanel } from "./payments-panel";
+import { CostsPanel } from "./costs-panel";
 
 /**
  * Các mục của booking cũ không có request (trang chuyến đi không dùng được vì thiếu request).
- * /bookings/<id>/payments không có request (trang chuyến đi không dùng được vì thiếu request) */
-export async function LegacyPaymentsPage({ id }: { id: string }) {
+ * /bookings/<id>/(payments|receipts|costs) không có request (trang chuyến đi không dùng được vì thiếu request) */
+export async function LegacyPaymentsPage({ id, section }: { id: string; section: "payments" | "receipts" | "costs" }) {
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
@@ -26,11 +29,9 @@ export async function LegacyPaymentsPage({ id }: { id: string }) {
   const { finance } = await bookingView(b, today);
   return (
     <>
-      <PageHeader title="Thanh toán" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: `/bookings/${b.id}`, label: b.code }]} />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "payments")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
-        <PaymentsPanel d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />
-      </PageBody>
+        {section === "costs"
+          ? <CostsPanel d={d} b={b} user={user} finance={finance} today={today} />
+          : <PaymentsPanel part={section === "payments" ? "invoices" : "receipts"} d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />}
     </>
   );
 }
@@ -44,9 +45,6 @@ export async function LegacyDocsPage({ id }: { id: string }) {
   const docs = d.documents.filter((x) => x.bookingId === b.id);
   return (
     <>
-      <PageHeader title="Tài liệu" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: `/bookings/${b.id}`, label: b.code }]} />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "overview")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
         <Card className="max-w-3xl">
           <CardHeader><CardTitle>Tài liệu<InfoTip>Bảng tính giá, chương trình, invoice… (link Google Drive)</InfoTip></CardTitle></CardHeader>
           <CardContent className="space-y-3">
@@ -64,7 +62,30 @@ export async function LegacyDocsPage({ id }: { id: string }) {
             {(canEditBookingSales(user, b) || canRecordPayment(user, b)) && <AddDocumentForm bookingId={b.id} />}
           </CardContent>
         </Card>
-      </PageBody>
     </>
+  );
+}
+
+/** /bookings/<id>/quotes của booking cũ không có request: chương trình soạn ngay trong booking */
+export async function LegacyQuotesPage({ id }: { id: string }) {
+  const user = await requireUser();
+  const b = await getBooking(id);
+  const d = await db();
+  if (!b || !quotesEnabled(d.settings) || !canViewBookingQuotes(user, b)) notFound();
+  const quotes = quotesOfOwner(d.quotes, { bookingId: b.id });
+  const programDoc = programDocOf(b, d.documents.filter((x) => x.bookingId === b.id));
+  return (
+    <div className="space-y-4">
+      {programDoc && <ProgramDocCard doc={programDoc} />}
+      <QuotesCard
+        quotes={quotes}
+        mainId={b.acceptedQuoteId}
+        href={(rv) => bookingQuoteUrl(b, rv)}
+        title="Chương trình"
+        info="Chương trình của booking. Bản chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng."
+        action={canEditBookingQuotes(user, b) ? <NewQuoteButton owner={{ bookingId: b.id }} label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo chương trình"} /> : undefined}
+        empty={programDoc ? "Chương trình là file ngoài (ở trên)." : "Chưa có chương trình trong app."}
+      />
+    </div>
   );
 }

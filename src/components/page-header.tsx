@@ -13,7 +13,7 @@ export function PageHeader({
   actions,
   info,
 }: {
-  title: string;
+  title: React.ReactNode;
   crumbs?: { href: string; label: string }[];
   actions?: React.ReactNode;
   /** Giải thích trang — hiện trong ⓘ cạnh tiêu đề */

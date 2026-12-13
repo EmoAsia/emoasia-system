@@ -1,34 +1,28 @@
 import { InfoTip } from "@/components/info-tip";
-import { TripBar } from "@/components/trip-bar";
-import { bookingUrl, quoteUrl } from "@/lib/trip-nav";
-import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
-import { BookingStatusBadge as TripBkBadge, OpsStatusBadge as TripOpsBadge } from "@/components/status-badge";
+import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
+import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import Link from "next/link";
+import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
-import { VoidTxnButton } from "@/app/(app)/finance/_lib/finance-client";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
-import { guideAdvances } from "@/lib/domain/finance/txn";
-import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canVoidTxn, canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeTrip, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
+import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
-import { InternalNotes } from "@/components/internal-notes";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
@@ -44,8 +38,10 @@ import { compareCosts } from "@/lib/domain/quote-ops";
 import { requireUser } from "@/lib/session";
 import {
   ChangeCodeDialog, CompleteOpsButton, DeleteServiceButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
-  ReopenDialog, ServiceDialog, GuideTxnDialog,
+  ReopenDialog, ServiceDialog,
 } from "./ops-actions";
+import { SupplierTxnsCard } from "./supplier-txns-card";
+import { PageActions } from "../booking-shell";
 
 
 export default async function OpsSheetPage({ params }: { params: Promise<{ id: string }> }) {
@@ -63,7 +59,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
-  const mentionables = d.users.filter((u) => canSeeTrip(u, req, b));
   const catalog = {
     products: d.products,
     prices: d.productPrices,
@@ -84,7 +79,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   // Chương trình đã chốt theo ngày (báo giá giá tay không sinh dòng dịch vụ → điều hành xem khách sạn / lịch ở đây)
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
-  const newerQuote = acceptedQuote ? d.quotes.filter((q) => q.requestId === acceptedQuote.requestId && q.revision > acceptedQuote.revision && q.status !== "DRAFT").at(-1) : undefined;
+  const newerQuote = acceptedQuote ? quotesOfOwner(d.quotes, { bookingId: b.id }).filter((q) => q.revision > acceptedQuote.revision && q.status !== "DRAFT" && q.status !== "DECLINED").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const flights = d.flights.filter((x) => x.bookingId === b.id);
   const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
@@ -96,14 +91,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const check = canCompleteOps(services);
   const canPay = ops || canManageFinance(user);
   const funds = canPay ? await fundOptions() : undefined;
-  // Lịch sử trả NCC + tạm ứng guide của booking (giao dịch còn hiệu lực)
-  const svcName = new Map(services.map((s) => [s.id, `${s.supplierName ? `${s.supplierName} · ` : ""}${s.description}`]));
-  const fundName = new Map(d.finAccounts.map((a) => [a.id, a.name]));
-  const resName = new Map(d.resources.map((r) => [r.id, r.name]));
-  const moneyTxns = d.finTxns
-    .filter((t) => !t.voidedAt && t.bookingId === b.id && (t.kind === "SUPPLIER_PAY" || t.kind.startsWith("GUIDE_")))
-    .sort((a, c) => c.date.localeCompare(a.date));
-  const guideHeld = guideAdvances(d.finTxns).filter((g) => g.bookingId === b.id && g.outstanding > 0.5);
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
   const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
   const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, today });
@@ -115,20 +102,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
   return (
     <>
-      <PageHeader
-        title="Phiếu điều tour"
-        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]}
-      />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "ops")} badges={<><TripBkBadge s={b.status} /><TripOpsBadge s={b.opsStatus} /></>} />
-        {/* Thao tác của phiếu điều tour: nằm trong trang (đầu trang giữ chung cho mọi tab của booking) */}
-        <div className="flex flex-wrap items-center justify-end gap-2 print:hidden">
+        {/* Thao tác của phiếu điều tour: hàng thao tác đầu nội dung (đầu trang là khung chung của booking) */}
+        <PageActions>
           <PrintButton />
           {ops && b.opsStatus !== "NOT_SENT" && canChangeCode(user, b) && <ChangeCodeDialog bookingId={b.id} code={b.code} />}
           {ops && b.opsStatus === "IN_PROGRESS" && <ShiftTourDialog bookingId={b.id} start={b.startDate} />}
           {ops && b.opsStatus === "IN_PROGRESS" && <CompleteOpsButton bookingId={b.id} ended={f.ended} blocker={check.ok ? undefined : check.reason} />}
           {ops && b.opsStatus === "COMPLETED" && <ReopenDialog bookingId={b.id} />}
-        </div>
+        </PageActions>
         {importCost && b.opsStatus !== "COMPLETED" && (
           <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800 dark:bg-amber-950/40 print:hidden">
             <b>Chi phí đang là tổng lấy từ sheet</b> ({(importCost.unitPrice * importCost.quantity).toLocaleString("vi-VN")}đ — {IMPORT_COST_DESCRIPTION}), chưa có chi tiết dịch vụ.
@@ -273,7 +254,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
-              {/* Sửa ở tab Khách & phòng (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
+              {/* Sửa ở Booking form › Danh sách khách (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
               <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingUrl(b, "travellers")}>{canEditTravellers(user, b) ? "Sửa" : "Xem"}</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
@@ -293,14 +274,16 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
+        {programDocOf(b, d.documents) && <ProgramDocCard doc={programDocOf(b, d.documents)!} />}
+
         <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
 
         {acceptedQuote && programDays.length > 0 && (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>Chương trình đã chốt · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
-              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — hỏi sales trước khi đặt</CardDescription>}
-              <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={quoteUrl({ id: acceptedQuote.requestId, bookingId: b.id }, acceptedQuote.revision)}>Mở báo giá</Link></Button></CardAction>
+              <CardTitle>Chương trình chính · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
+              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — chưa phải bản chính, hỏi sales trước khi đặt</CardDescription>}
+              <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingQuoteUrl(b, acceptedQuote.revision)}>Mở chương trình</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="px-0">
               <Table>
@@ -440,50 +423,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           );
         })}
 
-        {(moneyTxns.length > 0 || canPay) && (
-          <Card className="gap-3 print:hidden">
-            <CardHeader>
-              <CardTitle>Lịch sử trả NCC & tạm ứng guide<InfoTip>Các khoản đã ghi cho booking này. Lô trả gộp: xem cả lô ở Tài chính › Thu chi.</InfoTip></CardTitle>
-              {canPay && b.opsStatus !== "NOT_SENT" && <CardAction className="flex flex-wrap justify-end gap-2">
-                <GuideTxnDialog bookingId={b.id} guides={d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name }))} funds={funds} methods={d.settings.paymentMethods} today={today} />
-              </CardAction>}
-              {guideHeld.length > 0 && <CardDescription className="text-amber-700">Guide còn giữ: {guideHeld.map((g) => `${resName.get(g.resourceId) ?? "Guide"} ${money(g.outstanding)}đ`).join(" · ")}</CardDescription>}
-            </CardHeader>
-            <CardContent className="overflow-x-auto px-0">
-              <Table className="min-w-[40rem]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="pl-6">Ngày</TableHead>
-                    <TableHead>Loại</TableHead>
-                    <TableHead>Dịch vụ / guide</TableHead>
-                    <TableHead>Quỹ · phương thức</TableHead>
-                    <TableHead className="text-right">Số tiền</TableHead>
-                    <TableHead className="pr-6"><span className="sr-only">Thao tác</span></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {moneyTxns.map((t) => (
-                    <TableRow key={t.id}>
-                      <TableCell className="pl-6 whitespace-nowrap">{fmtDate(t.date)}</TableCell>
-                      <TableCell className="whitespace-nowrap">{TXN_KIND_LABEL[t.kind]}{t.batchId && <span className="ml-1 rounded bg-muted px-1 text-xs text-muted-foreground">lô gộp</span>}</TableCell>
-                      <TableCell>{t.opsServiceId ? svcName.get(t.opsServiceId) : null}{t.resourceId && <span className="text-muted-foreground">{t.opsServiceId ? " · " : ""}{resName.get(t.resourceId)}</span>}{t.note && <div className="text-xs text-muted-foreground">{t.note}</div>}</TableCell>
-                      <TableCell className="text-xs">{[t.accountId ? fundName.get(t.accountId) : undefined, t.method].filter(Boolean).join(" · ") || "—"}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(t.amount)}</TableCell>
-                      <TableCell className="pr-6 text-right whitespace-nowrap">
-                        {!t.batchId && canVoidTxn(user, t) && <VoidTxnButton id={t.id} label={`${TXN_KIND_LABEL[t.kind]} ${money(t.amount)}`} />}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        )}
+        <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} className="print:hidden" />
 
-        {/* 2 loại ghi chú đặt cạnh nhau: Operation notes = yêu cầu cho điều hành (in kèm phiếu); Internal note = trao đổi (cùng luồng với khung Hoạt động) */}
-        <div className="grid items-start gap-4 lg:grid-cols-2 print:block">
         <Card>
-          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp dùng Internal note (cùng luồng với khung Hoạt động của booking).</InfoTip></CardTitle></CardHeader>
+          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp: nút Hoạt động trên đầu trang.</InfoTip></CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {canWriteOpsLog(user, b) && b.opsStatus !== "NOT_SENT" && <OpsLogForm bookingId={b.id} sales={!ops} />}
             <ul className="space-y-2 text-sm">
@@ -496,10 +439,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
-        <InternalNotes notes={d.internalNotes.filter((n) => n.bookingId === b.id || (!!b.requestId && n.requestId === b.requestId))} users={users} me={user} target={{ bookingId: b.id }} mentionables={mentionables} className="print:hidden" />
-        </div>
-        <Link href={bookingUrl(b)} className="text-sm text-muted-foreground hover:underline print:hidden">← Về chuyến đi</Link>
-      </PageBody>
     </>
   );
 }

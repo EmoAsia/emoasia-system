@@ -2,6 +2,7 @@ import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { Banknote, Eye, TriangleAlert } from "lucide-react";
 import { ToneBadge } from "@/components/status-badge";
+import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DB } from "@/lib/data/repo";
@@ -20,17 +21,18 @@ import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
 const money = (n?: number) => Math.round(n ?? 0).toLocaleString("vi-VN");
 
 /**
- * Mục Thanh toán của booking: các invoice (mỗi invoice: đợt thanh toán + trạng thái, ghi tiền từ đợt),
- * rồi các khoản khách đã trả. Lịch thu (nhắc trên Hôm nay, công nợ) sinh từ các đợt trong invoice.
+ * Tài chính của booking — tab Invoice (`part = "invoices"`): các invoice (mỗi invoice: đợt thanh toán + trạng thái, ghi tiền từ đợt);
+ * tab Thu (`part = "receipts"`): các khoản khách đã trả. Lịch thu (nhắc trên Hôm nay, công nợ) sinh từ các đợt trong invoice.
  */
 export function PaymentsPanel({
-  d, b, finance, today, canPay,
+  d, b, finance, today, canPay, part,
 }: {
   d: DB;
   b: Booking;
   finance: BookingFinance;
   today: string;
   canPay: boolean;
+  part: "invoices" | "receipts";
 }) {
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today);
   const active = views.filter((x) => x.inv.status !== "VOID");
@@ -41,11 +43,15 @@ export function PaymentsPanel({
   const gap = active.length ? priceGap(active.reduce((t, x) => t + toVnd(x.inv, x.calc.total), 0), finance.price) : undefined;
   const unassigned = active.length > 1 ? payments.filter((p) => !p.invoiceId || !active.some((x) => x.inv.id === p.invoiceId)) : [];
   const canAdd = canPay;
+  // Đợt chưa thu gần nhất (mọi invoice còn hiệu lực)
+  const nextDue = active
+    .flatMap(({ inv, calc }) => calc.installments.filter((x) => x.amount > 0 && x.state !== "PAID").map((x) => ({ ...x, invoiceNo: inv.invoiceNo })))
+    .sort((a, c) => a.dueDate.localeCompare(c.dueDate))[0];
   const payDialog = (extra: Partial<Parameters<typeof AddPaymentDialog>[0]> = {}) => (
     <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} invoices={invOptions} funds={fundOptionsOf(d)} {...extra} />
   );
 
-  return (
+  if (part === "invoices") return (
     <div className="space-y-4">
       <Card>
         <CardHeader>
@@ -112,11 +118,21 @@ export function PaymentsPanel({
           )}
         </CardContent>
       </Card>
+    </div>
+  );
 
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard label="Giá bán" value={money(finance.price)} />
+        <StatCard label="Đã thu" value={money(finance.paid)} />
+        <StatCard label="Còn phải thu" value={money(finance.receivable)} tone={finance.receivable > 0 ? "warn" : "good"} />
+        <StatCard label="Đợt sắp tới" value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue ? `${nextDue.label} · ${nextDue.invoiceNo}` : undefined} tone={nextDue && nextDue.dueDate < today ? "warn" : undefined} />
+      </div>
       <Card>
         <CardHeader>
           <CardTitle>Tiền khách đã trả</CardTitle>
-          <CardDescription>Đã thu {money(finance.paid)}đ · còn phải thu {money(finance.receivable)}đ{!finance.ended && <> · còn giữ của khách {money(finance.holding)}đ</>}</CardDescription>
+          {!finance.ended && finance.holding > 0 && <CardDescription>Còn giữ của khách {money(finance.holding)}đ</CardDescription>}
           {canAdd && <CardAction>{payDialog({ trigger: <Button variant="outline" size="sm">+ Ghi thanh toán</Button> })}</CardAction>}
         </CardHeader>
         <CardContent>

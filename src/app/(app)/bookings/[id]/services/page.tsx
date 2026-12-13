@@ -2,10 +2,7 @@ import Link from "next/link";
 import { citiesData } from "@/lib/data/cities";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
-import { TripBar } from "@/components/trip-bar";
-import { tripBarProps, tripHomeHref } from "@/lib/trip-bar-data";
-import { BookingStatusBadge, OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
@@ -18,12 +15,14 @@ import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { DeleteServiceRequestButton, ServiceRequestDialog } from "./services-client";
+import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
+
 
 export const dynamic = "force-dynamic";
 
 
 /**
- * Yêu cầu dịch vụ (thay phần dưới Booking Form trên sheet): sales ghi cần đặt gì — khách sạn + hạng phòng, xe / tour riêng,
+ * Booking form › Dịch vụ (thay phần dưới Booking Form trên sheet): sales ghi cần đặt gì — khách sạn + hạng phòng, xe / tour riêng,
  * tour ghép, vé… Điều hành điền nhà cung cấp, giá, tình trạng ở Phiếu điều tour. Sales chỉ sửa / bỏ dòng chưa gửi NCC.
  */
 export default async function ServicesPage({ params }: { params: Promise<{ id: string }> }) {
@@ -41,11 +40,10 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: (await citiesData()).filter((c) => c.active).map((c) => c.nameVi), pax: b.adults + b.children };
 
+  const programDoc = programDocOf(b, d.documents);
   return (
     <>
-      <PageHeader info={<>Ghi điều hành cần đặt gì: khách sạn + hạng phòng, xe / tour riêng, tour ghép, vé cần lưu ý…{acceptedQuote?.pricingMode !== "MANUAL" && acceptedQuote && " Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung."} Nhà cung cấp, giá và tình trạng do điều hành điền.</>} title="Yêu cầu dịch vụ" crumbs={[{ href: "/bookings", label: "Bookings" }, { href: tripHomeHref(b), label: b.customerName }]} />
-      <PageBody>
-        <TripBar {...await tripBarProps(user, b, "services")} badges={<><BookingStatusBadge s={b.status} /><OpsStatusBadge s={b.opsStatus} /></>} />
+        {programDoc && <ProgramDocCard doc={programDoc} />}
         {b.opsStatus !== "NOT_SENT" && (
           <p className="text-sm text-muted-foreground">
             Đã gửi điều hành — thêm / sửa được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}; dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.
@@ -103,7 +101,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
 
         <Card className="gap-3">
           <CardHeader>
-            <CardTitle>{services.length === 0 ? "Chưa có yêu cầu dịch vụ" : "Thêm yêu cầu"}<InfoTip>Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (check-in, check-out, số phòng, hạng phòng) — điều hành nhận sẵn số lượng phòng × đêm. Xe / tour: 1 dòng / ngày hoặc chặng.</InfoTip></CardTitle>
+            <CardTitle>{services.length === 0 ? "Chưa có yêu cầu dịch vụ" : "Thêm yêu cầu"}<InfoTip>Ghi điều hành cần đặt gì; nhà cung cấp, giá và tình trạng do điều hành điền. Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung. Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (check-in, check-out, số phòng, hạng phòng) — điều hành nhận sẵn số lượng phòng × đêm. Xe / tour: 1 dòng / ngày hoặc chặng.</InfoTip></CardTitle>
             {edit && <CardAction><ServiceRequestDialog {...dialog} /></CardAction>}
           </CardHeader>
           {programDays.length > 0 && (
@@ -125,7 +123,6 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
             Giá và nhà cung cấp xem ở <Link href={bookingUrl(b, "ops")} className="underline">Phiếu điều tour</Link>.
           </p>
         )}
-      </PageBody>
     </>
   );
 }
