@@ -9,14 +9,14 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
 ## Cách làm việc (bắt buộc)
 
 - **Hỏi trước khi làm** những gì ngoài yêu cầu (đổi UI, đổi luồng, thêm tính năng). Đề xuất ngắn kèm lựa chọn, chờ người dùng chọn.
-- Branch tính năng tạo từ **`develop`** (`feature/…`, `fix/…`, `docs/…`).
-- **Làm xong là merge luôn vào `develop`** (người dùng dặn 12/2026): PR branch → `develop` (squash), không cần hỏi lại. Lên production vẫn **chỉ khi người dùng bảo**. Quy trình:
-  1. PR branch → `develop` (squash) — migration (nếu có) phải chạy lên Supabase trước khi merge.
-  2. Khi được bảo lên production: PR `develop` → `main` (merge commit) — Vercel tự deploy production; chờ status Vercel = success.
-  3. Đồng bộ lại: PR `main` → `develop` (merge commit).
-  - **Không dùng nhánh `staging` nữa** (không merge vào đó).
+- **Không dùng nhánh `develop` / `staging` nữa** (người dùng quyết 12/2026). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
+  1. Làm trên branch, push lên — Vercel tự tạo **preview riêng của branch** (có SSO, dùng chung database production) để thử.
+  2. Làm xong: tạo PR branch → `main`, báo người dùng kèm link preview. **Chỉ merge khi người dùng bảo** (merge `main` = lên production).
+  3. Được bảo: migration (nếu có) chạy lên Supabase trước, rồi merge PR (squash) — Vercel tự deploy production; chờ status Vercel = success.
+  - Tính năng lớn cần merge sớm mà chưa muốn người dùng thấy: để sau feature flag (Quản trị › Tính năng).
+  - Branch thử song song nhiều tính năng: tạo từ `main`, dùng xong bỏ — không merge branch thử vào `main`.
 - PR / merge qua `gh api` (REST): `repos/EmoAsia/emoasia-system/pulls`, `PUT …/pulls/<n>/merge`. Merge đôi khi trả 405 "Base branch was modified" → đợi vài giây rồi thử lại.
-- Không force-push. PR vào `develop` tạo khi làm xong; PR lên `main` chỉ khi được yêu cầu.
+- Không force-push.
 - Commit / PR kết thúc bằng dòng attribution theo hướng dẫn của phiên.
 
 ## Migration database (quan trọng)

@@ -1,6 +1,6 @@
 # Module Nhân sự (HR)
 
-Module độc lập: merge thẳng vào `main`, sau đó `main` → `develop`. Không phụ thuộc code của develop
+Module độc lập, merge thẳng vào `main`
 (báo giá, điều hành O1–O3…), chỉ dùng lại đăng nhập, `app_user`, hoa hồng / KPI có sẵn trên main.
 
 Thay cho: Google Form **Leave System** (đơn nghỉ) và folder **Payslips** (mỗi tháng 1 file, mỗi nhân viên 1 tab + tab Dashboard).
