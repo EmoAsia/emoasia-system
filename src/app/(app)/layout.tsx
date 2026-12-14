@@ -1,3 +1,4 @@
+import { payRequestsData } from "@/lib/data/payment-requests";
 import { AppSidebar, type NavGroup } from "@/components/app-sidebar";
 // Module Nhân sự (độc lập)
 import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
@@ -10,7 +11,7 @@ import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { mcpEnabled, quotesEnabled } from "@/lib/features";
+import { mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 
@@ -41,6 +42,8 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "ops.edit")) ops.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "wallet" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
+  // D26: Thu chi — tiền về chờ xác nhận / đề nghị thanh toán (Kế toán, Quản lý, Quản trị)
+  if (can(user, "finance.manage")) mgmt.items.push({ href: "/cash", label: "Thu chi", icon: "wallet", badge: (await db()).finTxns.filter((t) => t.needsConfirm && !t.voidedAt).length + (await payRequestsData()).requests.filter((r) => r.status === "PENDING" || r.status === "ORDERED").length });
   // Báo cáo trước, cấu hình sau
   if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
   if (can(user, "commission.view_all") || user.role === "SALES")
@@ -81,6 +84,15 @@ async function navFor(user: User): Promise<NavGroup[]> {
       ...(user.role === "USER" ? [] : [{ href: "/overview", label: "Tổng quan", icon: "dashboard" as const }]),
     ],
   };
+  // D26: menu gọn theo phạm vi release (cờ releaseMenu) — Quản trị luôn thấy đủ
+  if (releaseMenuEnabled((await db()).settings) && !isAdmin(user)) {
+    const keep = new Set(["/", "/notifications", "/leads", "/requests", "/bookings", "/cash", "/operations/payables"]);
+    const all = [home, sales, ops, mgmt].flatMap((g) => g.items).filter((i) => keep.has(i.href));
+    const work: NavGroup = { label: "Công việc", items: [...keep].map((h) => all.find((i) => i.href === h)).filter((i) => !!i) };
+    const leads = work.items.find((i) => i.href === "/leads");
+    if (leads) leads.label = "Leads";
+    return [work, hr].filter((g) => g.items.length > 0);
+  }
   return [home, sales, ops, mgmt, hr, admin].filter(
     (g) => g.items.length > 0,
   );

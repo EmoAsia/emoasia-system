@@ -29,6 +29,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureReleaseMenu" className="mt-1" defaultChecked={s.features?.releaseMenu === true} />
+            <span>
+              <b>Menu gọn theo phạm vi release</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: người không phải Quản trị chỉ thấy Hôm nay · Thông báo · Leads · Requests · Bookings, thêm Thu chi (Kế toán / Quản lý), Trả nhà cung cấp (điều hành) và Nhân sự. Màn khác vẫn mở được bằng địa chỉ. Quản trị luôn thấy đủ menu.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureChatReply" className="mt-1" defaultChecked={s.features?.chatReply === true} />
             <span>
               <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)

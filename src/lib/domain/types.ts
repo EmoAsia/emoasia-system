@@ -385,7 +385,7 @@ export interface Settings {
   /** Báo giá có hiệu lực bao nhiêu ngày kể từ lúc gửi (mặc định 14) */
   quoteValidDays?: number;
   /** Feature flags bật/tắt ở Quản trị › Tính năng (không cần deploy) */
-  features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean };
+  features?: { quotes?: boolean; chatReply?: boolean; mcp?: boolean; finance?: boolean; releaseMenu?: boolean };
   /** AI (MCP) theo vai trò: Đọc / Ghi — src/lib/mcp/access.ts */
   mcpAccess?: Partial<Record<Role, { read?: boolean; write?: boolean }>>;
 }

@@ -5,7 +5,10 @@
 import type { ID, ISODate, Payment, SupplierPayment } from "../types";
 import type { FinAccount, FinTxn, TxnKind } from "./types";
 
-export const isLive = (t: Pick<FinTxn, "voidedAt">) => !t.voidedAt;
+/** Tính vào số liệu: chưa huỷ và không còn chờ Kế toán xác nhận (D26 — tiền khách sales ghi) */
+export const isLive = (t: Pick<FinTxn, "voidedAt" | "needsConfirm">) => !t.voidedAt && !t.needsConfirm;
+/** Tiền khách sales đã báo, chờ Kế toán xác nhận tiền về */
+export const isAwaitingConfirm = (t: Pick<FinTxn, "voidedAt" | "needsConfirm">) => !t.voidedAt && !!t.needsConfirm;
 
 
 /** Chiều tiền với quỹ: +1 vào quỹ, −1 ra khỏi quỹ, 0 = chuyển quỹ (2 chiều) / guide chi (không qua quỹ) */

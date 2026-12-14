@@ -29,6 +29,8 @@ export interface FinTxn {
   /** Guide (tạm ứng / chi / hoàn ứng) */
   resourceId?: ID;
   batchId?: ID;
+  /** D26: ghi từ đề nghị thanh toán (Đã chi) */
+  paymentRequestId?: ID;
   ref?: string;
   counterparty?: string;
   note?: string;
@@ -36,11 +38,11 @@ export interface FinTxn {
   recognizedMonth?: string;
   /** Chi / Thu khác: có hoá đơn / chứng từ */
   hasInvoice?: boolean;
-  /** Cột cũ (Kế toán xác nhận — đã bỏ 12/2026), không còn dùng */
+  /** D26: tiền khách sales ghi → chờ Kế toán xác nhận tiền về (chưa tính vào đã thu / quỹ) */
   needsConfirm?: boolean;
   confirmedAt?: string;
   confirmedById?: ID;
-  /** Kế toán đánh dấu sai (lý do); người ghi tự huỷ / ghi lại */
+  /** Kế toán "Chưa thấy tiền" (lý do); sales kiểm tra rồi huỷ / ghi lại */
   flagNote?: string;
   flaggedAt?: string;
   flaggedById?: ID;

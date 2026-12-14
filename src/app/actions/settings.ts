@@ -170,7 +170,7 @@ export async function saveFeatures(_: FormState, form: FormData): Promise<FormSt
   if (blocked) return { error: blocked };
   const old = await currentSettings();
   const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
-  const features = { ...oldFeatures, quotes: !!form.get("featureQuotes"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp"), finance: !!form.get("featureFinance") };
+  const features = { ...oldFeatures, quotes: !!form.get("featureQuotes"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp"), finance: !!form.get("featureFinance"), releaseMenu: !!form.get("featureReleaseMenu") };
   await writeSettings({ ...old, features });
   await audit(me.id, "setting", undefined, "features", { from: oldFeatures, to: features });
   revalidatePath("/", "layout");

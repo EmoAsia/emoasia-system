@@ -2,11 +2,12 @@
 
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { paySupplierBatch } from "@/app/actions/ops-docs";
+import { createPaymentRequest } from "@/app/actions/payment-requests";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,8 @@ export interface PayItem {
   amount: number;
   paid: number;
   due: number;
+  /** Đang đề nghị thanh toán (chưa chi) */
+  requested?: number;
   invoiceNo?: string;
   invoiceReceivedAt?: string;
   status: string;
@@ -49,8 +52,8 @@ export interface PayGroup {
 }
 
 /** Trả NCC gộp: chọn các khoản của 1 NCC (nhiều booking) → ghi một lần chuyển khoản */
-export function PayablesBoard({ groups, aging, today, canPay, funds, methods}: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; funds?: FundOption[]; methods: string[]}) {
-  const [open, setOpen] = useState<string | null>(groups[0]?.key ?? null);
+export function PayablesBoard({ groups, aging, today, canPay, direct, openKey, funds, methods}: { groups: PayGroup[]; aging: AgingRow[]; today: string; canPay: boolean; /** Kế toán / Quản lý ghi đã trả trực tiếp; điều hành gửi đề nghị */ direct: boolean; openKey?: string; funds?: FundOption[]; methods: string[]}) {
+  const [open, setOpen] = useState<string | null>(openKey && groups.some((g) => g.key === openKey) ? openKey : groups[0]?.key ?? null);
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const overdueKeys = new Set(aging.filter((a) => a.overdue > 0).map((a) => a.key));
   const shown = onlyOverdue ? groups.filter((g) => overdueKeys.has(g.key)) : groups;
@@ -79,7 +82,7 @@ export function PayablesBoard({ groups, aging, today, canPay, funds, methods}: {
             </div>
             <div className="text-right font-semibold tabular-nums">{money(g.total)}</div>
           </button>
-          {open === g.key && <GroupPay g={g} today={today} canPay={canPay} funds={funds} methods={methods} />}
+          {open === g.key && (direct ? <GroupPay g={g} today={today} canPay={canPay} funds={funds} methods={methods} /> : <GroupRequest g={g} today={today} canPay={canPay} />)}
         </Card>
       ))}
     </div>
@@ -161,6 +164,78 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
             }
           >
             <Wallet /> Ghi đã trả {money(total)}đ
+          </Button>
+        </div>
+      )}
+    </CardContent>
+  );
+}
+
+/** Điều hành: chọn các khoản của 1 NCC (nhiều booking) → gửi kế toán 1 đề nghị thanh toán */
+function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay: boolean }) {
+  const left = (i: PayItem) => Math.max(0, i.due - (i.requested ?? 0));
+  const usable = g.items.filter((i) => canPay && i.canPay !== false && left(i) > 0.5);
+  const [sel, setSel] = useState<Record<string, number>>(() => Object.fromEntries(usable.filter((i) => (i.dueDate ?? "9") <= today || usable.length <= 5).map((i) => [i.serviceId, left(i)])));
+  const [kind, setKind] = useState<"DEPOSIT" | "FULL">("FULL");
+  const [dueDate, setDueDate] = useState(() => usable.map((i) => i.dueDate).filter(Boolean).sort()[0] ?? today);
+  const [attachment, setAttachment] = useState("");
+  const [note, setNote] = useState("");
+  const [pending, start] = useTransition();
+  useEffect(() => { if (g.bankUnverified) toast.warning(`TK ngân hàng của ${g.name} chưa xác minh — kế toán sẽ kiểm tra trước khi chi`, { id: `bank-${g.key}` }); }, [g.bankUnverified, g.key, g.name]);
+  const total = Object.values(sel).reduce((t, x) => t + (x || 0), 0);
+  return (
+    <CardContent className="space-y-3 border-t px-0 pb-4">
+      {(g.phone || g.bank) && <p className="px-4 pt-3 text-xs text-muted-foreground">{g.phone && <>SĐT: {g.phone}</>}{g.bank && <> · TK: {g.bank}</>}</p>}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[44rem] text-sm">
+          <thead className="text-xs text-muted-foreground">
+            <tr className="border-b"><th className="w-8 px-4" /><th className="py-1 text-left font-normal">Booking · dịch vụ</th><th className="text-left font-normal">Hạn</th><th className="text-right font-normal">Còn phải trả</th><th className="text-right font-normal">Đang đề nghị</th><th className="pr-4 text-right font-normal">Đề nghị lần này</th></tr>
+          </thead>
+          <tbody>
+            {g.items.map((i) => {
+              const on = i.serviceId in sel;
+              const can = canPay && i.canPay !== false && left(i) > 0.5;
+              return (
+                <tr key={i.serviceId} className="border-b last:border-0">
+                  <td className="px-4"><input type="checkbox" aria-label={`Chọn ${i.description}`} checked={on} disabled={!can} onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[i.serviceId] = left(i); else delete n[i.serviceId]; return n; })} /></td>
+                  <td className="py-1.5">
+                    <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
+                    <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
+                  </td>
+                  <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-600")}>{fmtDate(i.dueDate)}</td>
+                  <td className="text-right tabular-nums">{money(i.due)}</td>
+                  <td className="text-right tabular-nums text-muted-foreground">{i.requested ? money(i.requested) : "—"}</td>
+                  <td className="pr-4 text-right">
+                    <MoneyInput aria-label={`Số tiền đề nghị ${i.description}`} className="ml-auto h-8 w-32 text-right" disabled={!on}
+                      value={on ? String(sel[i.serviceId]) : ""} onChange={(v) => setSel((s) => ({ ...s, [i.serviceId]: Math.min(left(i), Number(v) || 0) }))} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {canPay && usable.length > 0 && (
+        <div className="flex flex-wrap items-end gap-3 px-4">
+          <div className="grid gap-1">
+            <Label htmlFor={`k-${g.key}`}>Loại</Label>
+            <select id={`k-${g.key}`} value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-8 rounded-md border bg-background px-2 text-sm">
+              <option value="FULL">Trả đủ</option><option value="DEPOSIT">Cọc</option>
+            </select>
+          </div>
+          <div className="grid gap-1"><Label htmlFor={`h-${g.key}`}>Hạn thanh toán</Label><Input id={`h-${g.key}`} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="h-8" /></div>
+          <div className="grid min-w-56 flex-1 gap-1"><Label htmlFor={`a-${g.key}`}>Link chứng từ</Label><Input id={`a-${g.key}`} value={attachment} onChange={(e) => setAttachment(e.target.value)} placeholder="https://…" className="h-8" /></div>
+          <div className="grid min-w-56 flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Ghi chú cho kế toán</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
+          <Button
+            disabled={pending || total <= 0}
+            onClick={() => start(async () => {
+              const items = Object.entries(sel).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));
+              const r = await createPaymentRequest({ items, kind, dueDate, note, attachment });
+              if (r.error) toast.error(r.error);
+              else { toast.success(`Đã gửi kế toán · ${money(total)}đ`); setSel({}); }
+            })}
+          >
+            <Wallet /> Gửi kế toán {money(total)}đ
           </Button>
         </div>
       )}

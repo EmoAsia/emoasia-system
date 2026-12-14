@@ -1,3 +1,5 @@
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { InfoTip } from "@/components/info-tip";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
@@ -12,7 +14,7 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
-import { can, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
+import { can, canManageFinance, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
 import { monthFigures } from "@/lib/domain/overview";
 import { moneyShort } from "@/lib/format";
 import { supplierAlertsData } from "@/lib/data/supplier-alerts";
@@ -113,6 +115,21 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       })()
     : null;
 
+  // D26: Kế toán / Quản lý — số khoản chờ ở từng tab Thu chi
+  const cash = canManageFinance(user)
+    ? await (async () => {
+        const { requests } = await payRequestsData();
+        const open = (st: string) => requests.filter((r) => r.status === st);
+        const sum = (xs: { amount: number }[]) => xs.reduce((t, x) => t + x.amount, 0);
+        const inc = d.finTxns.filter((t) => isAwaitingConfirm(t) && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
+        return [
+          { href: "/cash", label: "Tiền về chờ xác nhận", n: inc.length, total: sum(inc), overdue: 0 },
+          { href: "/cash?tab=order", label: "Chờ lập lệnh", n: open("PENDING").length, total: sum(open("PENDING")), overdue: open("PENDING").filter((r) => r.dueDate && r.dueDate < today).length },
+          { href: "/cash?tab=bank", label: "Chờ ngân hàng duyệt", n: open("ORDERED").length, total: sum(open("ORDERED")), overdue: open("ORDERED").filter((r) => r.dueDate && r.dueDate < today).length },
+        ];
+      })()
+    : null;
+
   return (
     <>
       <PageHeader title="Hôm nay" />
@@ -139,6 +156,20 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             </Link>
           )}
         </div>
+        {cash && (
+          <nav aria-label="Thu chi" className="grid gap-2 sm:grid-cols-3">
+            {cash.map((c) => (
+              <Link key={c.href} href={c.href} className="rounded-lg border bg-card px-3 py-2 transition-colors hover:bg-muted/40">
+                <div className="text-xs text-muted-foreground">{c.label}</div>
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  <b className={cn("text-lg tabular-nums", c.n === 0 && "text-muted-foreground")}>{c.n}</b>
+                  {c.n > 0 && <span className="text-xs text-muted-foreground tabular-nums">{moneyShort(c.total)}</span>}
+                  {c.overdue > 0 && <span className="text-xs text-rose-700">{c.overdue} quá hạn</span>}
+                </div>
+              </Link>
+            ))}
+          </nav>
+        )}
         {tasks.length > 0 && (
           <div className="space-y-2 text-xs">
             {multiOwner && (

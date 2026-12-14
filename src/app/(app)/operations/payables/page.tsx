@@ -12,12 +12,15 @@ import { moneyShort } from "@/lib/format";
 import { can, canEditOps, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { PayablesBoard, type PayGroup } from "./payables-client";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { requestedByService } from "@/lib/domain/payment-request";
 
 export const metadata = { title: "Trả nhà cung cấp" };
 export const dynamic = "force-dynamic";
 
 /** Trả NCC gộp theo nhà cung cấp (nhiều booking một lần) + theo dõi hoá đơn */
-export default async function PayablesPage() {
+export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
+  const openKey = (await searchParams).open;
   const user = await requireUser();
   if (!canEditOps(user) && !can(user, "finance.view_all")) notFound();
   const d = await db();
@@ -25,6 +28,8 @@ export default async function PayablesPage() {
   // Ops: chỉ khoản của booking mình phụ trách; kế toán / quản lý thấy hết
   const visible = d.bookings.filter((b) => canSeeBooking(user, b));
   const ex = await supplierExtras();
+  const pr = await payRequestsData();
+  const requested = requestedByService(pr.requests, pr.lines);
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible, (id) => supById.get(id));
   const groups: PayGroup[] = raw.map((g) => {
@@ -38,7 +43,7 @@ export default async function PayablesPage() {
       items: g.items.map((i) => ({
         canPay: canManageFinance(user) || canOperateBooking(user, i.booking),
         serviceId: i.service.id, bookingId: i.booking.id, code: i.booking.code, customer: i.booking.customerName, description: i.service.description,
-        date: i.service.date, dueDate: i.dueDate, amount: i.amount, paid: i.paid, due: i.due, invoiceNo: i.service.invoiceNo, invoiceReceivedAt: i.service.invoiceReceivedAt, status: i.service.status,
+        date: i.service.date, dueDate: i.dueDate, amount: i.amount, paid: i.paid, due: i.due, requested: requested.get(i.service.id) ?? 0, invoiceNo: i.service.invoiceNo, invoiceReceivedAt: i.service.invoiceReceivedAt, status: i.service.status,
       })),
     };
   });
@@ -49,7 +54,7 @@ export default async function PayablesPage() {
   const noInvoice = d.services.filter((s) => { const b = visible.find((x) => x.id === s.bookingId); return !!b && s.status === "BOOKED" && !s.invoiceReceivedAt && b.opsStatus !== "NOT_SENT" && (s.date ?? "9") < today; }).length;
   return (
     <>
-      <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì tính theo điều khoản thanh toán của NCC (trả sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Chọn các khoản cần trả của một NCC rồi ghi một lần — mỗi dịch vụ được ghi một dòng thanh toán cùng đợt.</>} title="Trả nhà cung cấp" />
+      <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì tính theo điều khoản thanh toán của NCC (trả sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Điều hành chọn các khoản của một NCC (nhiều booking) rồi gửi kế toán một đề nghị thanh toán; kế toán lập lệnh và ghi đã chi ở Thu chi.</>} title="Trả nhà cung cấp" />
       <PageBody>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={`${raw.length} nhà cung cấp · ${all.length} khoản`} />
@@ -57,7 +62,7 @@ export default async function PayablesPage() {
           <StatCard label="Đến hạn 7 ngày tới" value={moneyShort(sum(week))} tone={week.length ? "warn" : undefined} hint={`${week.length} khoản`} />
           <StatCard label="Dịch vụ đã dùng chưa có hoá đơn" value={noInvoice} tone={noInvoice ? "warn" : "good"} info="Đã xác nhận, ngày dịch vụ đã qua" />
         </div>
-        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} funds={await fundOptions()} methods={d.settings.paymentMethods} />
+        <PayablesBoard aging={agingBySupplier(raw, today)} groups={groups} today={today} canPay={canEditOps(user) || canManageFinance(user)} direct={canManageFinance(user)} openKey={openKey} funds={await fundOptions()} methods={d.settings.paymentMethods} />
       </PageBody>
     </>
   );

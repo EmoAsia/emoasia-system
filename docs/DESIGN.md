@@ -653,6 +653,8 @@ Mục tiêu: sales tập trung **chiết tính giá**; điều hành coi **Booki
 
 ### Kế hoạch làm (mỗi đợt 1 PR → `develop`, kiểm tra Playwright 1440 / 390)
 
+> **Đã làm 12/2026**: đợt 0–5 (db/0142 `quote.itinerary_*`, db/0143 Booking form + `ops_service.form_item_id` / `pending_*`). Booking form chưa có cột phải khách / chuyến bay / rooming (xem ở tab riêng).
+
 | Đợt | Nội dung | Migration |
 |---|---|---|
 | 0 | **Giao diện chung (D25)**: token `globals.css`, sidebar chữ, `PageHeader` 1 nút chính + ···, chấm trạng thái thay badge nền, `DataTable` lọc 1 hàng + "Lọc thêm" + dải tóm tắt, `StatCard` → dải số; áp cho Hôm nay, Bookings, Requests, Booking Tổng quan; bỏ emoji ở thông báo | Không |
@@ -710,6 +712,7 @@ Mockup: canvas "EmoAsia — mockup giao diện mới", hàng "Thanh toán".
 - Tab: **Tiền về chờ xác nhận · Chờ lập lệnh · Chờ ngân hàng duyệt · Đã xong**, mỗi tab có số đếm; 1 dòng tóm tắt (số khoản · tổng · quá hạn); tick nhiều → thanh thao tác theo lô (1 nút chính + Từ chối).
 - Cột chi: NCC · TK nhận · Booking (nhiều) · Dịch vụ · Số tiền · Hạn (quá hạn đỏ) · Người đề nghị. Cột thu: Booking · Người trả · Invoice · đợt · Số tiền · Phương thức · Ngày trả · Sales ghi.
 - Hôm nay của kế toán: số khoản chờ ở mỗi tab, dẫn sang Thu chi.
+- Menu gọn bật bằng cờ `releaseMenu` (Quản trị › Tính năng, mặc định tắt); Quản trị luôn thấy đủ menu. Điều hành giữ thêm *Trả nhà cung cấp* để gửi đề nghị.
 
 ### Dữ liệu (chỉ cộng thêm)
 
@@ -721,7 +724,7 @@ Mockup: canvas "EmoAsia — mockup giao diện mới", hàng "Thanh toán".
 
 | Đợt | Nội dung | Migration |
 |---|---|---|
-| 6 | Tiền khách chờ xác nhận: ghi của sales = chờ, tab Tiền về chờ xác nhận, số đã thu chỉ tính đã xác nhận, thông báo | Không (cột có sẵn, db/0139) |
-| 7 | Đề nghị thanh toán: Phiếu điều tour tick + hộp đề nghị, cột Thanh toán, tab Chờ lập lệnh / Chờ NH duyệt / Đã xong, Đã chi → `fin_txn`, bỏ nút Trả NCC trực tiếp | `payment_request`, `payment_request_line`, `fin_txn.payment_request_id` |
-| 8 | Menu release: ẩn mục ngoài phạm vi theo vai trò, Hôm nay kế toán | Không |
+| 6 ✓ | Tiền khách chờ xác nhận: ghi của sales = chờ, tab Tiền về chờ xác nhận, số đã thu chỉ tính đã xác nhận, thông báo | Không (cột có sẵn, db/0139) |
+| 7 ✓ | Đề nghị thanh toán: Phiếu điều tour tick + hộp đề nghị, cột Thanh toán, tab Chờ lập lệnh / Chờ NH duyệt / Đã xong, Đã chi → `fin_txn`, bỏ nút Trả NCC trực tiếp | `payment_request`, `payment_request_line`, `fin_txn.payment_request_id` |
+| 8 ✓ | Menu release (cờ `releaseMenu`): ẩn mục ngoài phạm vi theo vai trò, Hôm nay kế toán | Không |
 
