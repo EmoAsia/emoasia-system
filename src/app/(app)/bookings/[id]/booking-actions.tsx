@@ -6,12 +6,13 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
+import { CalendarClock, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
 import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,9 +65,15 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
   );
 }
 
-export function BookingStatusDialog({ b }: { b: Booking }) {
+export function BookingStatusDialog({ b, open, onOpenChange }: { b: Booking; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   return (
-    <ActionDialog trigger={<Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>} title="Trạng thái booking" action={setBookingStatus.bind(null, b.id)}>
+    <ActionDialog
+      trigger={open === undefined ? <Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button> : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Trạng thái booking"
+      action={setBookingStatus.bind(null, b.id)}
+    >
       {() => (
         <Field label="Trạng thái" htmlFor="status">
           <NativeSelect id="status" name="status" defaultValue={b.status}>
@@ -77,6 +84,25 @@ export function BookingStatusDialog({ b }: { b: Booking }) {
         </Field>
       )}
     </ActionDialog>
+  );
+}
+
+/** Menu ··· ở đầu trang booking: thao tác ít dùng (đổi trạng thái booking) */
+export function BookingMoreMenu({ b, status }: { b: Booking; status: boolean }) {
+  const [statusOpen, setStatusOpen] = useState(false);
+  if (!status) return null;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" aria-label="Thao tác khác"><Ellipsis /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setStatusOpen(true)}><CalendarClock /> Đổi trạng thái booking…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <BookingStatusDialog b={b} open={statusOpen} onOpenChange={setStatusOpen} />
+    </>
   );
 }
 

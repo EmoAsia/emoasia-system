@@ -13,8 +13,10 @@ import { cn } from "@/lib/utils";
  * ai · khi nào · trạng thái → giai đoạn → (bước tiếp theo, qua children) → các mục. Ẩn khi in.
  */
 export function TripBar({
-  bookingNo, code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children, link,
+  bookingNo, code, customerName, startDate, endDate, pax, badges, people, items, active, stage, children, link, actions,
 }: {
+  /** Thao tác đầu trang (booking): cùng hàng với tên khách, canh phải; có actions = bố cục booking (tên to, số booking trong dòng phụ) */
+  actions?: React.ReactNode;
   /** Số booking cố định (booking, hoặc request đã chốt) */
   bookingNo?: string;
   code?: string;
@@ -35,6 +37,37 @@ export function TripBar({
 }) {
   const when = startDate ? `${fmtDate(startDate)}${endDate && endDate !== startDate ? ` → ${fmtDate(endDate)}` : ""}` : undefined;
   const meta = [when, pax ? `${pax} khách` : undefined, people].filter(Boolean).join(" · ");
+  if (actions) {
+    const sub = [bookingNo, code, meta].filter(Boolean);
+    return (
+      <div className="space-y-3 print:hidden">
+        <div className="flex flex-col gap-x-6 gap-y-2 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="text-2xl leading-tight font-semibold tracking-tight">{customerName}</h1>
+              {badges}
+            </div>
+            <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground tabular-nums">
+              {sub.map((x, i) => (
+                <span key={i} className={cn(i === 1 && code && "font-mono text-xs")} title={i === 0 ? "Số booking" : i === 1 && code ? "Code tour" : undefined}>
+                  {x}{i < sub.length - 1 || link ? " ·" : ""}
+                </span>
+              ))}
+              {link && <Link href={link.href} className="text-primary hover:underline">{link.label}</Link>}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">{actions}</div>
+        </div>
+        {children}
+        {active ? (
+          <>
+            <TripTabs items={items} active={active} />
+            <TripSubTabs items={items} active={active} />
+          </>
+        ) : <BookingNav items={items} />}
+      </div>
+    );
+  }
   return (
     <div className="space-y-3 print:hidden">
       <div className="space-y-0.5">
