@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { createSeed } from "@/lib/data/seed";
+import type { User } from "@/lib/domain/types";
+import { todayISO } from "@/lib/domain/dates";
+import type { ToolCtx } from "@/lib/mcp/tools";
+import { ToolError } from "@/lib/mcp/tools";
+import { getChat, listLeads, maskContacts, type ChatLoaders } from "@/lib/mcp/chat-tools";
+import type { ChatLead } from "@/lib/integrations/leads";
+import type { ChatConversationView } from "@/lib/integrations/chat";
+
+/** Tool MCP đọc chat Pancake: quyền như trang Pancake chat, che SĐT / email */
+const today = todayISO();
+const d = createSeed(today);
+const admin = d.users[0];
+const mk = (id: string, role: User["role"]): User => ({ ...admin, id, name: id, email: `${id}@x`, role, teams: [] });
+const sales = mk("u_sales", "SALES");
+const other = mk("u_other", "SALES");
+const marketing = mk("u_mkt", "MARKETING");
+d.users.push(sales, other, marketing);
+const req = { ...d.requests[0], id: "r_chat", code: "REQ-CHAT-1", salesId: sales.id, bookingId: undefined };
+d.requests.push(req);
+
+const C1 = "11111111-1111-4111-8111-111111111111"; // chưa gắn, gán cho sales
+const C2 = "22222222-2222-4222-8222-222222222222"; // chưa gắn, gán cho người khác
+const C3 = "33333333-3333-4333-8333-333333333333"; // gắn request của sales
+const assigned: Record<string, string> = { [C1]: sales.id, [C2]: other.id };
+
+const lead = (id: string, name: string, body: string, extra: Partial<ChatLead> = {}): ChatLead => ({
+  id, channelName: "Fanpage", externalId: id, type: "INBOX", customerName: name, phone: "0901234567", email: "a@b.com",
+  customerMessageCount: 2, status: "NEW", assignees: [{ name: assigned[id] ?? "" } as never],
+  messages: [{ fromCustomer: true, body, sentAt: "2026-12-14T01:00:00Z", hasAttachment: false }], ...extra,
+});
+const LEADS = [
+  lead(C1, "Guest One", "Hi, call me +63 917 123 4567 or mail guest@mail.com, arriving 2027-04-15"),
+  lead(C2, "Guest Two", "Tour Hanoi 5 days?"),
+];
+const conv = (id: string, requestId?: string): ChatConversationView => ({
+  id, externalId: id, type: "INBOX", channelName: "Fanpage", pageId: "p", customerName: "Guest", phone: "0901234567", email: "a@b.com",
+  status: requestId ? "LINKED" : "NEW", requestId, assignees: [],
+  messages: [
+    { id: "m1", fromCustomer: true, body: "My number is 0901 234 567", attachments: [], sentAt: "2026-12-14T01:00:00Z" } as never,
+    { id: "m2", fromCustomer: false, sentByName: "Staff", body: "Thanks!", attachments: [{ type: "photo", url: "u" }], sentAt: "2026-12-14T01:05:00Z" } as never,
+  ],
+});
+const CONVS = [conv(C1), conv(C2), conv(C3, req.id)];
+
+const L: ChatLoaders = {
+  leads: async (f) => LEADS.filter((l) => !f.assignedTo || assigned[l.id] === f.assignedTo),
+  conversations: async (f) => CONVS.filter((c) => (f.ids ? f.ids.includes(c.id) : c.requestId === f.requestId)),
+  assignedTo: async (id, userId) => assigned[id] === userId,
+};
+const ctx = (user: User): ToolCtx => ({ user, d, today, baseUrl: "https://app.example.com" });
+
+describe("list_leads", () => {
+  it("quản lý thấy mọi hội thoại, sales chỉ hội thoại gán cho mình, marketing bị chặn", async () => {
+    expect((await listLeads(ctx(admin), L, {})).total).toBe(2);
+    expect((await listLeads(ctx(sales), L, {})).results.map((r) => r.conversationId)).toEqual([C1]);
+    await expect(listLeads(ctx(marketing), L, {})).rejects.toBeInstanceOf(ToolError);
+  });
+  it("che SĐT / email, không trả trường liên hệ", async () => {
+    const out = JSON.stringify(await listLeads(ctx(admin), L, {}));
+    expect(out).not.toContain("917 123");
+    expect(out).not.toContain("guest@mail.com");
+    expect(out).not.toContain("0901234567");
+    expect(out).toContain("2027-04-15");
+    expect(out).toContain("/leads?c=" + C1);
+  });
+  it("tìm theo nội dung không dấu", async () => {
+    expect((await listLeads(ctx(admin), L, { query: "hanoi" })).results.map((r) => r.conversationId)).toEqual([C2]);
+  });
+});
+
+describe("get_chat", () => {
+  it("sales xem được hội thoại gán cho mình và chat của request mình; không xem hội thoại người khác", async () => {
+    const v = (await getChat(ctx(sales), L, { conversationId: C1 })) as { messages: { text?: string }[] };
+    expect(v.messages).toHaveLength(2);
+    await expect(getChat(ctx(sales), L, { conversationId: C2 })).rejects.toBeInstanceOf(ToolError);
+    const byReq = (await getChat(ctx(sales), L, { requestIdOrCode: "req-chat-1" })) as { conversations: unknown[] };
+    expect(byReq.conversations).toHaveLength(1);
+    await expect(getChat(ctx(other), L, { conversationId: C3 })).rejects.toBeInstanceOf(ToolError);
+  });
+  it("che SĐT trong tin, giới hạn số tin", async () => {
+    const v = await getChat(ctx(admin), L, { conversationId: C1, maxMessages: 1 });
+    const out = JSON.stringify(v);
+    expect(out).not.toContain("0901");
+    expect((v as { messages: unknown[] }).messages).toHaveLength(1);
+  });
+  it("maskContacts giữ ngày, che số / email", () => {
+    expect(maskContacts("ring 0901.234.567 on 15.04.2027, x@y.vn")).toBe("ring [SĐT ẩn] on 15.04.2027, [email ẩn]");
+  });
+});
