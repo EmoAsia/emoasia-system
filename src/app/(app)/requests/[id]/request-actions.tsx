@@ -162,12 +162,6 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
           <Field label="Link *" htmlFor="url" error={e.url}>
             <Input id="url" name="url" placeholder="https://docs.google.com/…" />
           </Field>
-          {bookingId && (
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" name="main" value="1" className="size-4 accent-primary" />
-              Chương trình chính của booking (loại Chương trình)
-            </label>
-          )}
         </>
       )}
     </ActionDialog>

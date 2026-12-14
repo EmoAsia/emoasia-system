@@ -70,7 +70,18 @@ export interface Quote {
   depositPercent?: number;
   /** Tỉ giá VND / 1 đơn vị tiền của bản giá tay khi không phải USD / VND (vd. INR) */
   fxRate?: number;
+  /** D24: Itinerary soạn trong app (BUILDER, mặc định) hay link ngoài (LINK, vd. Drive) */
+  itinerarySource?: ItinerarySource;
+  itineraryUrl?: string;
 }
+
+export const ITINERARY_SOURCES = ["BUILDER", "LINK"] as const;
+export type ItinerarySource = (typeof ITINERARY_SOURCES)[number];
+export const ITINERARY_SOURCE_LABEL: Record<ItinerarySource, string> = { BUILDER: "Itinerary builder", LINK: "Link ngoài" };
+
+/** Link itinerary ngoài của 1 revision (chỉ khi nguồn là link và có link) */
+export const itineraryLink = (q: Pick<Quote, "itinerarySource" | "itineraryUrl"> | undefined) =>
+  q?.itinerarySource === "LINK" && q.itineraryUrl ? q.itineraryUrl : undefined;
 
 /**
  * Làm tròn giá báo khách:

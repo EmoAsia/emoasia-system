@@ -9,7 +9,7 @@ import { QuickOptionDialog } from "./quick-option-dialog";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
 import { fixTitleDays, sendErrors, titleDaysWarning } from "@/lib/domain/quote-check";
 import {
-  AlertTriangle, Ban, Check, ChevronDown, Copy, CopyPlus, Eye, FileText, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
+  ExternalLink, AlertTriangle, Ban, Check, ChevronDown, Copy, CopyPlus, Eye, FileText, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
@@ -33,7 +33,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  ITINERARY_SOURCES, ITINERARY_SOURCE_LABEL, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
@@ -54,7 +54,7 @@ type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
   Quote,
-  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "rounding" | "depositPercent" | "fxRate"
+  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "rounding" | "depositPercent" | "fxRate" | "itinerarySource" | "itineraryUrl"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
 export interface DayTourData {
@@ -129,6 +129,7 @@ export function QuoteEditor({
     introEn: quote.introEn, coverImageUrl: quote.coverImageUrl, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
     pricingMode: quote.pricingMode ?? "CATALOG", currency: quote.currency ?? "USD",
     rounding: quote.rounding ?? "UP", depositPercent: quote.depositPercent, fxRate: quote.fxRate,
+    itinerarySource: quote.itinerarySource ?? "BUILDER", itineraryUrl: quote.itineraryUrl,
   });
   const [priceLines, setPriceLines] = useState<PLine[]>((quote.priceLines ?? []).map((l) => ({ ...l, key: newKey() })));
   const [tiers, setTiers] = useState<Tier[]>((quote.paxTiers ?? []).map((t) => ({ ...t, key: newKey() })));
@@ -372,6 +373,7 @@ export function QuoteEditor({
       singleSupplement: h.singleSupplement ?? null,
       depositPercent: h.depositPercent ?? null,
       fxRate: h.fxRate ?? null,
+      itineraryUrl: h.itineraryUrl ?? "",
       note: h.note ?? "",
       days: days.map((d) => ({
         dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
@@ -509,6 +511,7 @@ export function QuoteEditor({
     pricedLines: priceLines.filter((l) => l.price > 0).length,
     startDate: h.startDate,
     pricePerPax: manual ? mTotals.pricePerPax : totals.pricePerPax,
+    missingItineraryLink: !tourMode && h.itinerarySource === "LINK" && !/^https?:\/\//i.test(h.itineraryUrl ?? ""),
   });
   const sendWarns = manual ? (titleWarn ? [titleWarn] : []) : [...totals.warnings, ...extraWarnings];
   const [sendOpen, setSendOpen] = useState(false);
@@ -543,6 +546,8 @@ export function QuoteEditor({
   const P: "itinerary" | "pricing" | "all" = tourMode ? "all" : part;
   const showIt = P !== "pricing";
   const showPr = P !== "itinerary";
+  /** Itinerary là link ngoài (Drive…): không soạn nội dung ngày / chương trình trong app */
+  const linkIt = !tourMode && h.itinerarySource === "LINK";
   /** Cài đặt giá thu gọn: 1 dòng tóm tắt; tự mở khi có số cần xem lại */
   const depositShown = h.depositPercent ?? margins.depositPercent ?? 30;
   const priceSummary = manual
@@ -709,7 +714,7 @@ export function QuoteEditor({
         {!compactView && (
           <nav aria-label="Các phần của báo giá" className="-mb-1 flex basis-full gap-1 overflow-x-auto text-xs whitespace-nowrap">
             {(P === "itinerary"
-              ? [["quote-info", "Thông tin"], ["quote-days", `Lịch trình (${days.length} ngày)`], ["quote-program", "Nội dung gửi khách"]]
+              ? [["quote-info", "Thông tin"], ...(linkIt ? [] : [["quote-days", `Lịch trình (${days.length} ngày)`], ["quote-program", "Nội dung gửi khách"]])]
               : P === "pricing"
                 ? [
                     ["quote-info", "Thông tin"],
@@ -827,6 +832,32 @@ export function QuoteEditor({
                   ))}
                 </div>
               </div>}
+              {P === "itinerary" && (
+                <div className="col-span-2 grid gap-2 sm:col-span-4">
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="Nguồn itinerary">
+                    {ITINERARY_SOURCES.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        disabled={!editable}
+                        aria-pressed={(h.itinerarySource ?? "BUILDER") === m}
+                        onClick={() => setHeader({ itinerarySource: m })}
+                        className={cn("h-8 rounded-md border px-3 text-sm transition-colors disabled:opacity-60", (h.itinerarySource ?? "BUILDER") === m ? "border-foreground/30 bg-muted font-medium" : "hover:bg-muted")}
+                      >
+                        {ITINERARY_SOURCE_LABEL[m]}
+                      </button>
+                    ))}
+                  </div>
+                  {linkIt && (
+                    <div className="flex gap-2">
+                      <Input aria-label="Link itinerary" value={h.itineraryUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ itineraryUrl: e.target.value })} placeholder="https://docs.google.com/…" className={cn("min-w-0 flex-1", !h.itineraryUrl && "border-amber-500")} />
+                      {h.itineraryUrl && /^https?:\/\//i.test(h.itineraryUrl) && (
+                        <Button asChild variant="outline" size="sm" className="h-9"><a href={h.itineraryUrl} target="_blank" rel="noreferrer"><ExternalLink /> Mở</a></Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               {showIt && <Fld label="Tên tour" className="col-span-2 sm:col-span-4">
                 <Input value={h.title ?? ""} disabled={!editable} onChange={(e) => setHeader({ title: e.target.value })} placeholder="7D Northern Vietnam Highlights" className={cn(titleWarn && "border-amber-500")} />
               </Fld>}
@@ -1043,7 +1074,7 @@ export function QuoteEditor({
           )}
 
           {/* Lịch trình từng ngày */}
-          {(P === "itinerary" || (P === "all" ? manual || view === "days" : !manual && view === "days")) && days.map((d) => {
+          {((P === "itinerary" && !linkIt) || (P === "all" ? manual || view === "days" : P === "pricing" && !manual && view === "days")) && days.map((d) => {
             const date = dayDate(h.startDate, d.dayNo);
             const ls = dayLines(d.dayNo);
             // Ngày còn trống: trên điện thoại chỉ hiện 1 dòng + nút soạn (đỡ dài trang)
@@ -1124,7 +1155,7 @@ export function QuoteEditor({
             onRemove={(key) => edit<Tier[]>((ts) => ts.filter((t) => t.key !== key), setTiers)}
           /></div>)}
 
-          {showIt && <div id="quote-program" className="scroll-mt-36"><ProgramCard
+          {showIt && !linkIt && <div id="quote-program" className="scroll-mt-36"><ProgramCard
             customerName={customerName}
             isTour={!!tourMode}
             h={h}

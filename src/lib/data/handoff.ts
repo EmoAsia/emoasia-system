@@ -1,3 +1,4 @@
+import { itineraryLink } from "@/lib/domain/quote";
 import { handoffChecklist, type CheckItem } from "@/lib/domain/ops";
 import type { Booking } from "@/lib/domain/types";
 import type { db } from "./repo";
@@ -9,7 +10,7 @@ export function handoffChecks(d: Awaited<ReturnType<typeof db>>, b: Booking, pai
     travellers: d.travellers.filter((t) => t.bookingId === b.id),
     flights: d.flights.filter((f) => f.bookingId === b.id),
     services: d.services.filter((s) => s.bookingId === b.id),
-    hasProgram: (!!b.acceptedQuoteId && d.quoteDays.some((x) => x.quoteId === b.acceptedQuoteId)) || !!b.programDocId,
+    hasProgram: (!!b.acceptedQuoteId && (d.quoteDays.some((x) => x.quoteId === b.acceptedQuoteId) || !!itineraryLink(d.quotes.find((x) => x.id === b.acceptedQuoteId)))) || !!b.programDocId,
     paid,
   });
 }

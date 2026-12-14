@@ -125,14 +125,14 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
   // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
   for (const q of quotes) {
     if (!q.customerConfirmedAt || q.status !== "SENT") continue;
-    // Chương trình của booking: khách xác nhận bản chưa phải bản chính → sales đặt làm bản chính
+    // Chương trình của booking: khách xác nhận bản chưa phải revision chính → sales đặt làm revision chính
     if (q.bookingId) {
       const b = bkById.get(q.bookingId);
       if (!b || b.status === "CANCELLED" || b.acceptedQuoteId === q.id || !canSeeBooking(user, b)) continue;
       if (isSales ? !mineB(b) : !mgr) continue;
       tasks.push({
         key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
-        title: label(b.customerName, b.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận chương trình RV${q.revision} — đặt làm bản chính nếu dùng bản này`,
+        title: label(b.customerName, b.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận chương trình RV${q.revision} — đặt làm revision chính nếu dùng bản này`,
       });
       continue;
     }

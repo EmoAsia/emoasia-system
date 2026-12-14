@@ -240,7 +240,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                     ) : n.kind === "SUPPLIER_REPLY" ? (
                       <p className="mt-1">{n.text ?? "Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour"}</p>
                     ) : n.kind === "QUOTE_CONFIRMED" ? (
-                      <p className="mt-1">Khách đã <b>xác nhận</b> chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — {bk ? "đặt làm bản chính nếu dùng bản này" : "liên hệ nhận cọc, chốt booking"}</p>
+                      <p className="mt-1">Khách đã <b>xác nhận</b> chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — {bk ? "đặt làm revision chính nếu dùng bản này" : "liên hệ nhận cọc, chốt booking"}</p>
                     ) : n.kind === "QUOTE_VIEWED" ? (
                       <p className="mt-1">Khách đã mở chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b>{bk ? "" : " — nên follow-up ngay"}</p>
                     ) : (
