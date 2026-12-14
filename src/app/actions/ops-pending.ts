@@ -1,0 +1,62 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { audit, db, getBooking } from "@/lib/data/repo";
+import { insertRow, updateRow } from "@/lib/data/rows";
+import { sql } from "@/lib/data/sql";
+import { notifySales } from "@/lib/data/trip-notify";
+import { FORM_FIELDS, type PendingDetail } from "@/lib/domain/booking-form";
+import { canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+
+/**
+ * D24 — dòng Phiếu điều tour đã đặt NCC bị bản Booking form mới đổi / bỏ:
+ * điều hành làm việc với NCC rồi bấm "Đã đổi" (áp giá trị mới) / "Đã huỷ" (kèm phí huỷ nếu có → dòng CANCELLATION).
+ */
+async function load(bookingId: string, serviceId: string) {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canSeeBooking(user, b) || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" } as const;
+  if (b.opsStatus !== "IN_PROGRESS") return { error: "Booking không ở trạng thái đang điều" } as const;
+  const d = await db();
+  const s = d.services.find((x) => x.id === serviceId && x.bookingId === b.id);
+  if (!s) return { error: "Không tìm thấy dịch vụ" } as const;
+  return { user, b, s };
+}
+
+export async function resolveChange(bookingId: string, serviceId: string): Promise<{ error?: string }> {
+  const r = await load(bookingId, serviceId);
+  if ("error" in r) return { error: r.error };
+  const { user, b, s } = r;
+  if (s.pendingAction !== "CHANGE") return { error: "Dòng này không cần đổi" };
+  const detail = (s.pendingDetail ?? {}) as PendingDetail;
+  const patch = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
+  const q = (await sql()).query;
+  await updateRow(q, "ops_service", s.id, { ...patch, pendingAction: null, pendingDetail: null });
+  await audit(user.id, "ops_service", b.id, "pending_changed", { serviceId: s.id, ...patch });
+  await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${s.description}`);
+  revalidatePath("/", "layout");
+  return {};
+}
+
+export async function resolveCancel(bookingId: string, serviceId: string, fee: number): Promise<{ error?: string }> {
+  const r = await load(bookingId, serviceId);
+  if ("error" in r) return { error: r.error };
+  const { user, b, s } = r;
+  if (s.pendingAction !== "CANCEL") return { error: "Dòng này không cần huỷ" };
+  const amount = Math.max(0, Math.round(Number(fee) || 0));
+  const s2 = await sql();
+  await s2.tx(async (q) => {
+    await updateRow(q, "ops_service", s.id, { status: "CANCELLED", pendingAction: null, pendingDetail: null });
+    if (amount > 0) {
+      await insertRow(q, "ops_service", {
+        bookingId: b.id, category: "CANCELLATION", supplierId: s.supplierId, supplierName: s.supplierName, date: s.date,
+        description: `Phí huỷ — ${s.description}`, status: "BOOKED", unitPrice: amount, quantity: 1,
+      });
+    }
+    await notifySales(q, b, user, `${user.name} đã huỷ với NCC: ${s.description}${amount ? ` (phí huỷ ${amount.toLocaleString("vi-VN")}đ)` : ""}`);
+  });
+  await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee: amount });
+  revalidatePath("/", "layout");
+  return {};
+}

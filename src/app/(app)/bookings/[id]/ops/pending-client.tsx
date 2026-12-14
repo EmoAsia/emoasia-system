@@ -1,0 +1,52 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+import { resolveCancel, resolveChange } from "@/app/actions/ops-pending";
+import { MoneyInput } from "@/components/money-input";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+
+/** Nút "Đã đổi" của dòng Cần đổi */
+export function ResolveChangeButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button size="sm" variant="outline" disabled={pending} onClick={() => start(async () => { const r = await resolveChange(bookingId, serviceId); if (r.error) toast.error(r.error); else toast.success("Đã cập nhật dòng theo Booking form"); })}>
+      Đã đổi
+    </Button>
+  );
+}
+
+/** Nút "Đã huỷ" + ô phí huỷ */
+export function ResolveCancelButton({ bookingId, serviceId, description }: { bookingId: string; serviceId: string; description: string }) {
+  const [open, setOpen] = useState(false);
+  const [fee, setFee] = useState("");
+  const [pending, start] = useTransition();
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm" variant="outline">Đã huỷ</Button></DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Đã huỷ với NCC</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Phí huỷ (VND, bỏ trống nếu không mất phí)</span>
+          <MoneyInput value={fee} onChange={setFee} aria-label="Phí huỷ" />
+        </label>
+        <DialogFooter>
+          <Button
+            disabled={pending}
+            onClick={() => start(async () => {
+              const r = await resolveCancel(bookingId, serviceId, Number(fee) || 0);
+              if (r.error) toast.error(r.error);
+              else { toast.success("Đã huỷ dịch vụ"); setOpen(false); }
+            })}
+          >
+            Xác nhận đã huỷ
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
