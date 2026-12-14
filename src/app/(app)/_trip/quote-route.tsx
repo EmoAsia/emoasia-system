@@ -19,10 +19,10 @@ import { citiesData } from "@/lib/data/cities";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
 import { requestTripBarProps } from "@/lib/trip-bar-data";
 import { requireUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
 import { QuoteEditor } from "../quotes/[id]/quote-editor";
 import { ConvertDialog } from "../requests/[id]/request-actions";
 import { SetMainQuoteDialog } from "./set-main-quote";
+import { RevisionPicker } from "./revision-picker";
 
 /** /requests/<id>/quotes/<rv>: lịch sử chào giá trong hồ sơ request; đã chốt thì chỉ xem (sửa chương trình ở booking) */
 export async function requestQuoteRoute(id: string, rv: string) {
@@ -85,25 +85,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
 
   const inner = (
     <>
-        {quotes.length > 1 && (
-        <nav aria-label="Các bản báo giá" className="-mt-1 flex flex-wrap items-center gap-1.5 print:hidden">
-          {quotes.map((x) => (
-            <Link
-              key={x.id}
-              href={url(x.revision)}
-              aria-current={x.id === q.id ? "page" : undefined}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors",
-                x.id === q.id ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              <span className="font-mono font-semibold">RV{x.revision}</span>
-              <span>{inBooking && b!.acceptedQuoteId === x.id ? "Bản chính" : x.customerConfirmedAt ? "Khách xác nhận" : (inBooking ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status]}</span>
-              {x.pricingMode === "MANUAL" && <span className="opacity-70">· giá tay</span>}
-            </Link>
-          ))}
-        </nav>
-        )}
         <QuoteEditor
           key={`${q.id}-${q.status}`}
           quote={q}
@@ -124,6 +105,18 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}
+          revisionPicker={
+            <RevisionPicker
+              key="rv"
+              options={quotes.map((x) => ({
+                revision: x.revision,
+                href: url(x.revision),
+                current: x.id === q.id,
+                manual: x.pricingMode === "MANUAL",
+                label: inBooking && b!.acceptedQuoteId === x.id ? "Bản chính" : x.customerConfirmedAt ? "Khách xác nhận" : (inBooking ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status],
+              }))}
+            />
+          }
           acceptSlot={
             canAccept ? (
               <ConvertDialog r={r!} sales={salesList} owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />

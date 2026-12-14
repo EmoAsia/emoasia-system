@@ -136,7 +136,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
           <Tabs value={activeTab} className="min-w-0">
             <TabsList className="hidden">
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
-              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Chương trình & báo giá ({quotes.length})</TabsTrigger>}
+              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Itinerary & Pricing ({quotes.length})</TabsTrigger>}
               <TabsTrigger value="follow-up"><PhoneCall /> Follow-up ({fus.length})</TabsTrigger>
               {b && <TabsTrigger value="payments"><CircleDollarSign /> Invoice</TabsTrigger>}
               {b && <TabsTrigger value="receipts">Thu</TabsTrigger>}
@@ -299,7 +299,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   quotes={quotes}
                   mainId={b?.acceptedQuoteId}
                   href={qUrl}
-                  title={b ? "Chương trình" : "Chương trình & báo giá"}
+                  title={b ? "Itinerary & Pricing" : "Itinerary & Pricing"}
                   info={b ? (
                     <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Bản chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                   ) : bk ? (
