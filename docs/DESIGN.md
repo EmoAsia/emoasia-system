@@ -30,6 +30,7 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D23 | (12/2026) **Chương trình thuộc về booking, độc lập với request**: `quote` có đúng 1 chủ — request (lịch sử chào giá) **hoặc** booking (`quote.booking_id`, db/0141; số RV đánh theo từng chủ). Lúc chốt, bản được chọn ở request được **chép** thành chương trình của booking (giữ số RV, trạng thái, xác nhận của khách; link khách vẫn của bản gốc) — chỉ là điền sẵn; sau đó chương trình, giá bán, dịch vụ, invoice của booking sửa riêng, request giữ nguyên lịch sử (báo giá của request đã chốt chỉ xem). Booking tạo tay / import (kể cả không có request) soạn chương trình ngay trong booking. `booking.accepted_quote_id` = **bản chính** (lịch trình điều hành làm theo: phiếu điều tour, phiếu guide, voucher, checklist bàn giao); nút **Đặt làm bản chính** khoá bản đó, báo điều hành, **không tự đổi giá / dịch vụ** — chỉ khi tick: cập nhật giá bán (cần quyền sửa giá) / thêm dịch vụ vào phiếu điều tour (chỉ khi phiếu đang trống). Gửi khách / khách xác nhận bản của booking → báo sales + điều hành, không đụng follow-up của request. Chương trình làm ngoài app: đánh dấu link Tài liệu là chương trình chính (`booking.program_doc_id`) |
 | D24 | (12/2026, mockup duyệt 14/12) **Itinerary & Pricing + Booking form dạng bản chụp có phiên bản**: tab "Chương trình" của request / booking đổi thành **Itinerary & Pricing** — chọn revision, 2 tab cấp 1 *Itinerary* (builder hoặc link ngoài) / *Pricing* (từ danh mục: Theo ngày · Bảng tick, hoặc tính tay). Bỏ "chương trình chính" (`booking.program_doc_id`) — chỉ còn **revision chính**. **Booking form** = bản chụp dịch vụ từ revision chính lúc chốt, **không có giá**, sales sửa không kéo theo Pricing; "Gửi điều hành" / "Gửi cập nhật" tạo bản v1, v2… — điều hành chỉ làm theo bản đã gửi; dòng đã đặt NCC bị đổi / bỏ → **Cần đổi / Cần huỷ** ở Phiếu điều tour. Chi tiết + kế hoạch: mục "D24" cuối file |
 | D25 | (12/2026) **Giao diện gọn, ít nút**: nền trắng ngà, chữ gần đen, 1 màu nhấn (teal) chỉ cho nút chính / link; trạng thái = chấm màu + chữ (không badge nền); mỗi màn **1 nút chính**, thao tác hiếm vào menu "···"; việc lặp lại app tự làm (tự lưu, tự điền); không emoji, không viền màu bên trái thẻ, không lồng thẻ trong thẻ; giữ shadcn/ui, chỉ đổi token + component dùng chung. Chi tiết: mục "D25" cuối file |
+| D26 | (12/2026, mockup 14/12) **Phạm vi release + luồng tiền có người xác nhận**: release chỉ gồm **Leads · Requests · Bookings** (mọi vai trò) + **Thu chi** (Kế toán, Quản lý). Chi NCC / tạm ứng guide: điều hành lập **đề nghị thanh toán** ở Phiếu điều tour → kế toán **Đã lập lệnh** (lệnh ngân hàng) → Quản lý duyệt **trên ngân hàng** → kế toán **Đã chi** (lúc này mới ghi `fin_txn`). Tiền khách: sales ghi → kế toán **xác nhận tiền về**; kế toán ghi thì tính luôn. Chi tiết: mục "D26" cuối file |
 
 ---
 
@@ -670,3 +671,57 @@ Thứ tự: 0 và 1 độc lập (làm trước, không đổi dữ liệu); 2 �
 - **Bố cục**: mỗi trang 1 tiêu đề + 1 dòng thông tin + **1 nút chính**; thao tác khác trong "···"; không lồng thẻ trong thẻ, phân khối bằng đường kẻ mảnh; số liệu thành 1 dải thay nhiều thẻ; bảng dòng 44–48px, mã phụ (số booking) là chữ nhỏ dưới tên; danh sách lọc 1 hàng + "Lọc thêm".
 - **Ít nút**: tự lưu (không nút Lưu), tự điền (nội dung từ danh mục), thao tác lặp ở từng dòng gom vào ··· của dòng; nút thêm là link chữ "+ …".
 - **Không**: emoji, viền màu bên trái thẻ, gradient, badge nền màu ở mọi ô, câu giải thích dài trên giao diện (để trong ⓘ như quy ước hiện có).
+
+## D26 — Phạm vi release, đề nghị thanh toán, xác nhận tiền về (12/2026)
+
+Mockup: canvas "EmoAsia — mockup giao diện mới", hàng "Thanh toán".
+
+### Phạm vi release
+
+- Menu cho mọi vai trò: **Hôm nay · Leads · Requests · Bookings**; Kế toán / Quản lý thêm **Thu chi**. Màn khác (danh mục & giá, quản trị, báo cáo tài chính…) giữ nguyên giao diện cũ, làm lại sau.
+- Thu chi **không phải entity riêng của nghiệp vụ**: mỗi dòng gắn booking, bấm số booking mở booking.
+
+### Chi NCC / tạm ứng guide — theo quy trình thật
+
+| Bước | Ai | Trong app | Trạng thái |
+|---|---|---|---|
+| 1 | Điều hành | Phiếu điều tour: tick dịch vụ cùng NCC → **Đề nghị thanh toán** (điền sẵn số tiền, TK nhận NCC; chọn hạn, đính chứng từ, ghi chú) → *Gửi kế toán* | Chờ lập lệnh |
+| 2 | Kế toán | Thu chi › *Chờ lập lệnh*: tick nhiều → **Đã lập lệnh** | Chờ ngân hàng duyệt |
+| 3 | Quản lý | Duyệt lệnh **trên ngân hàng**; trong app chỉ xem danh sách để đối chiếu | — |
+| 4 | Kế toán | Thu chi › *Chờ ngân hàng duyệt*: tick → **Đã chi** (ngày chi, TK chi) → ghi `fin_txn` (`recordTxn`) | Đã chi |
+| — | Kế toán | **Từ chối** kèm lý do ở bước 2 / 4 → quay về điều hành (có thông báo) | Từ chối |
+
+- Một đề nghị = **một NCC**, được gộp **nhiều booking** (ví dụ trả khách sạn cho nhiều đoàn); mỗi dòng dịch vụ biết thuộc booking nào.
+- Nút "Trả NCC" trực tiếp của điều hành **bỏ**, thay bằng Đề nghị thanh toán. Tạm ứng guide đi cùng luồng.
+- Phiếu điều tour có cột **Thanh toán** từng dịch vụ (— / Chờ lập lệnh / Chờ NH duyệt / Đã chi · số tiền / Từ chối) và dải số: Đã chi NCC · Đang đề nghị · Còn phải trả.
+- TK NCC chưa xác minh: cảnh báo ở hộp đề nghị và ở dòng của kế toán (giữ chặn mềm hiện có — GĐ4 NCC).
+- Không xuất file lệnh chuyển tiền gộp (người dùng bỏ qua 14/12).
+- Công nợ NCC, lãi tour, quỹ **chỉ tính tiền đã chi** — không phải sửa các số tổng hợp.
+
+### Tiền khách
+
+- **Sales ghi** tiền khách (như hiện nay) → trạng thái **chờ xác nhận**: chưa vào quỹ / số đã thu; ở booking hiện "đã báo trả, chờ kế toán xác nhận".
+- Kế toán: Thu chi › *Tiền về chờ xác nhận*: tick → **Xác nhận tiền về** (tính vào số đã thu, quỹ, đợt của invoice) hoặc **Chưa thấy tiền** (kèm lý do, báo sales).
+- **Kế toán tự ghi** (nút *Ghi tiền về*) → tính ngay, không qua bước chờ.
+- Quyền xác nhận / lập lệnh / đã chi: `finance.manage` (Kế toán, Quản lý, Quản trị).
+
+### Màn Thu chi (Kế toán, Quản lý)
+
+- Tab: **Tiền về chờ xác nhận · Chờ lập lệnh · Chờ ngân hàng duyệt · Đã xong**, mỗi tab có số đếm; 1 dòng tóm tắt (số khoản · tổng · quá hạn); tick nhiều → thanh thao tác theo lô (1 nút chính + Từ chối).
+- Cột chi: NCC · TK nhận · Booking (nhiều) · Dịch vụ · Số tiền · Hạn (quá hạn đỏ) · Người đề nghị. Cột thu: Booking · Người trả · Invoice · đợt · Số tiền · Phương thức · Ngày trả · Sales ghi.
+- Hôm nay của kế toán: số khoản chờ ở mỗi tab, dẫn sang Thu chi.
+
+### Dữ liệu (chỉ cộng thêm)
+
+- `payment_request` (id, `supplier_id` | guide, `amount`, `currency`, `due_date`, `kind` cọc / trả đủ / tạm ứng, `status` `PENDING` · `ORDERED` · `PAID` · `REJECTED`, `note`, `attachments` jsonb, `requested_by/at`, `ordered_by/at`, `paid_by/at`, `paid_account_id`, `reject_reason`, `rejected_by/at`) + `payment_request_line` (request_id, `booking_id`, `ops_service_id`, `amount`).
+- Đã chi → tạo `fin_txn` (trả NCC / tạm ứng guide) theo từng booking, nối `fin_txn.payment_request_id`.
+- Tiền khách chờ xác nhận: dùng các cột có sẵn từ db/0139 `fin_txn.needs_confirm` (sales ghi = true, kế toán ghi = false) + `confirmed_at` / `confirmed_by_id`; các số "đã thu" / quỹ / `invoiceDues` lọc `needs_confirm = false`.
+
+### Kế hoạch (thêm vào bảng D24)
+
+| Đợt | Nội dung | Migration |
+|---|---|---|
+| 6 | Tiền khách chờ xác nhận: ghi của sales = chờ, tab Tiền về chờ xác nhận, số đã thu chỉ tính đã xác nhận, thông báo | Không (cột có sẵn, db/0139) |
+| 7 | Đề nghị thanh toán: Phiếu điều tour tick + hộp đề nghị, cột Thanh toán, tab Chờ lập lệnh / Chờ NH duyệt / Đã xong, Đã chi → `fin_txn`, bỏ nút Trả NCC trực tiếp | `payment_request`, `payment_request_line`, `fin_txn.payment_request_id` |
+| 8 | Menu release: ẩn mục ngoài phạm vi theo vai trò, Hôm nay kế toán | Không |
+
