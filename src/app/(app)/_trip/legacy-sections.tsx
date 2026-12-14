@@ -73,7 +73,7 @@ export async function LegacyQuotesPage({ id }: { id: string }) {
   const d = await db();
   if (!b || !quotesEnabled(d.settings) || !canViewBookingQuotes(user, b)) notFound();
   const quotes = quotesOfOwner(d.quotes, { bookingId: b.id });
-  const programDoc = programDocOf(b, d.documents.filter((x) => x.bookingId === b.id));
+  const programDoc = programDocOf(b, d.documents.filter((x) => x.bookingId === b.id), d.quotes);
   return (
     <div className="space-y-4">
       {programDoc && <ProgramDocCard doc={programDoc} />}
@@ -82,9 +82,9 @@ export async function LegacyQuotesPage({ id }: { id: string }) {
         mainId={b.acceptedQuoteId}
         href={(rv) => bookingQuoteUrl(b, rv)}
         title="Chương trình"
-        info="Chương trình của booking. Bản chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng."
+        info="Chương trình của booking. Revision chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng."
         action={canEditBookingQuotes(user, b) ? <NewQuoteButton owner={{ bookingId: b.id }} label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo chương trình"} /> : undefined}
-        empty={programDoc ? "Chương trình là file ngoài (ở trên)." : "Chưa có chương trình trong app."}
+        empty={programDoc ? "Itinerary là link ngoài (ở trên)." : "Chưa có revision nào."}
       />
     </div>
   );

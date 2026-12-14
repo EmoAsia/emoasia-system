@@ -40,7 +40,7 @@ export default async function ServicesPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: (await citiesData()).filter((c) => c.active).map((c) => c.nameVi), pax: b.adults + b.children };
 
-  const programDoc = programDocOf(b, d.documents);
+  const programDoc = programDocOf(b, d.documents, d.quotes);
   return (
     <>
         {programDoc && <ProgramDocCard doc={programDoc} />}

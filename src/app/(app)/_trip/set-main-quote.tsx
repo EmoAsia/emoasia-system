@@ -24,13 +24,13 @@ export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice,
   const priceDiff = next && total(next) !== total(current);
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant="outline"><Star /> Đặt làm bản chính</Button>}
-      title={`Đặt RV${revision} làm chương trình chính`}
-      info="Bản chính là lịch trình điều hành làm theo (phiếu guide, voucher, checklist bàn giao). Giá bán, dịch vụ và invoice của booking không tự đổi — chỉ cập nhật phần bạn tick."
+      trigger={<Button size="sm" variant="outline"><Star /> Dùng làm revision chính</Button>}
+      title={`Dùng RV${revision} làm revision chính?`}
+      info="Revision chính là lịch trình điều hành làm theo (phiếu guide, voucher, checklist bàn giao). Giá bán, dịch vụ và invoice của booking không tự đổi — chỉ cập nhật phần bạn tick."
       description={locks ? "Bản nháp sẽ bị khoá; muốn sửa tiếp thì tạo RV mới." : undefined}
       action={setMainQuoteForm.bind(null, quoteId)}
-      submitLabel="Đặt làm bản chính"
-      successMessage={`Đã đặt RV${revision} làm bản chính`}
+      submitLabel="Dùng làm revision chính"
+      successMessage={`Đã đặt RV${revision} làm revision chính`}
     >
       {() => (
         <div className="space-y-3 text-sm">

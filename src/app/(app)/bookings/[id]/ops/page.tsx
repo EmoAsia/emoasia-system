@@ -274,7 +274,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
-        {programDocOf(b, d.documents) && <ProgramDocCard doc={programDocOf(b, d.documents)!} />}
+        {programDocOf(b, d.documents, d.quotes) && <ProgramDocCard doc={programDocOf(b, d.documents, d.quotes)!} />}
 
         <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
 
@@ -282,7 +282,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <Card className="gap-3">
             <CardHeader>
               <CardTitle>Chương trình chính · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
-              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — chưa phải bản chính, hỏi sales trước khi đặt</CardDescription>}
+              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — chưa phải revision chính, hỏi sales trước khi đặt</CardDescription>}
               <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingQuoteUrl(b, acceptedQuote.revision)}>Mở chương trình</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="px-0">

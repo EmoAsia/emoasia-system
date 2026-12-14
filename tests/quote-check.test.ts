@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fixTitleDays, sendErrors, titleDays, titleDaysWarning } from "@/lib/domain/quote-check";
 import { insertLink, messageVars, renderTemplate } from "@/lib/domain/message";
+import { itineraryLink } from "@/lib/domain/quote";
 
 describe("quote-check: tên tour ↔ số ngày", () => {
   it("đọc số ngày trong tên", () => {
@@ -52,5 +53,18 @@ describe("message: chèn link chương trình", () => {
   it("chèn trước lời chào cuối, không có thì thêm cuối", () => {
     expect(insertLink("Hi A,\n\nHere it is.\n\nBest regards,\nB", "L")).toBe("Hi A,\n\nHere it is.\n\nL\n\nBest regards,\nB");
     expect(insertLink("Hi A,\nHere it is.", "L")).toBe("Hi A,\nHere it is.\n\nL");
+  });
+});
+
+describe("D24 itinerary link ngoài", () => {
+  it("chặn gửi khi nguồn là link mà chưa có link", () => {
+    expect(sendErrors({ manual: true, lineCount: 0, pricedLines: 1, startDate: "2026-12-24", pricePerPax: 1, missingItineraryLink: true })).toContain("Chưa có link itinerary");
+    expect(sendErrors({ manual: true, lineCount: 0, pricedLines: 1, startDate: "2026-12-24", pricePerPax: 1 })).toEqual([]);
+  });
+  it("itineraryLink chỉ trả link khi nguồn là LINK", () => {
+    expect(itineraryLink({ itinerarySource: "LINK", itineraryUrl: "https://x.test/a" })).toBe("https://x.test/a");
+    expect(itineraryLink({ itinerarySource: "BUILDER", itineraryUrl: "https://x.test/a" })).toBeUndefined();
+    expect(itineraryLink({ itinerarySource: "LINK" })).toBeUndefined();
+    expect(itineraryLink(undefined)).toBeUndefined();
   });
 });

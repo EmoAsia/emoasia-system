@@ -113,7 +113,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 href: url(x.revision),
                 current: x.id === q.id,
                 manual: x.pricingMode === "MANUAL",
-                label: inBooking && b!.acceptedQuoteId === x.id ? "Bản chính" : x.customerConfirmedAt ? "Khách xác nhận" : (inBooking ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status],
+                label: inBooking && b!.acceptedQuoteId === x.id ? "Revision chính" : x.customerConfirmedAt ? "Khách xác nhận" : (inBooking ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status],
               }))}
             />
           }
@@ -121,7 +121,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
             canAccept ? (
               <ConvertDialog r={r!} sales={salesList} owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
             ) : isMain ? (
-              <ToneBadge t="green">Bản chính</ToneBadge>
+              <ToneBadge t="green">Revision chính</ToneBadge>
             ) : inBooking && canEdit && q.status !== "DECLINED" ? (
               <SetMainQuoteDialog
                 quoteId={q.id}
