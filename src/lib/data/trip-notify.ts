@@ -70,3 +70,9 @@ export async function notifyAllBooked(q: Query, b: Booking, actor: Pick<User, "i
   await notifySales(q, b, actor, ALL_BOOKED_TEXT, { kind: "SUPPLIER_REPLY", once: true });
 }
 
+
+/** Báo Kế toán (D26: tiền khách chờ xác nhận, đề nghị thanh toán) — người dùng vai trò Kế toán đang hoạt động */
+export async function notifyFinance(q: Query, b: Booking, actor: Pick<User, "id"> | undefined, text: string) {
+  const to = (await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND role = 'ACCOUNTANT'`)).map((r) => r.id);
+  await sendNotice(q, b, actor?.id, to, text, "BOOKING_CHANGED");
+}

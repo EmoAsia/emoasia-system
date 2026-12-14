@@ -41,6 +41,8 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "ops.edit")) ops.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "wallet" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
+  // D26: Thu chi — tiền về chờ xác nhận / đề nghị thanh toán (Kế toán, Quản lý, Quản trị)
+  if (can(user, "finance.manage")) mgmt.items.push({ href: "/cash", label: "Thu chi", icon: "wallet", badge: (await db()).finTxns.filter((t) => t.needsConfirm && !t.voidedAt).length });
   // Báo cáo trước, cấu hình sau
   if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
   if (can(user, "commission.view_all") || user.role === "SALES")
