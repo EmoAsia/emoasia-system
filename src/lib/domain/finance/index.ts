@@ -101,6 +101,9 @@ export function bookingFinance(
 /** Hoàn tất tour được không: không còn dịch vụ Pending và đã có ít nhất 1 dịch vụ. */
 export function canCompleteOps(services: OpsService[]): { ok: boolean; reason?: string } {
   if (services.filter((s) => s.status !== "CANCELLED").length === 0) return { ok: false, reason: "Chưa có dịch vụ nào" };
+  // D24: bản Booking form mới đổi / bỏ dòng đã đặt → phải xử lý với NCC trước
+  const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED").length;
+  if (todo > 0) return { ok: false, reason: `Còn ${todo} dịch vụ Cần đổi / Cần huỷ với NCC` };
   const pending = services.filter((s) => s.status !== "BOOKED" && s.status !== "CANCELLED").length;
   if (pending > 0) return { ok: false, reason: `Còn ${pending} dịch vụ chưa được NCC xác nhận` };
   return { ok: true };

@@ -96,3 +96,13 @@ describe("Booking form — đổi revision chính", () => {
     expect(formItemFromService({ ...svc("s", "a"), note: "Giá NCC 1,200 USD" }, 3)).toMatchObject({ note: undefined, sort: 3 });
   });
 });
+
+import { canCompleteOps } from "@/lib/domain/finance";
+describe("Hoàn tất tour khi còn Cần đổi / Cần huỷ", () => {
+  it("chặn", () => {
+    const r = canCompleteOps([svc("s1", "a", { status: "BOOKED", pendingAction: "CHANGE" })]);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/Cần đổi/);
+    expect(canCompleteOps([svc("s1", "a", { status: "BOOKED" })]).ok).toBe(true);
+  });
+});

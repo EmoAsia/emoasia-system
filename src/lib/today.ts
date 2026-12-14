@@ -26,6 +26,7 @@ export type TaskKind =
   | "guest_info"
   | "flight"
   | "ops_pending"
+  | "ncc_change"
   | "ops_close"
   | "ops_unassigned"
   | "supplier_hold"
@@ -45,6 +46,7 @@ export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   guest_info: "Thông tin đoàn",
   flight: "Đón / tiễn bay",
   ops_pending: "Dịch vụ chưa xác nhận",
+  ncc_change: "Cần đổi / huỷ với NCC",
   ops_close: "Hoàn tất tour",
   ops_unassigned: "Chưa phân công điều hành",
   supplier_hold: "Giữ chỗ / hạn cọc NCC",
@@ -82,7 +84,7 @@ export type TaskSide = "sales" | "ops" | "review";
 export const TASK_SIDE_LABEL: Record<TaskSide, string> = { sales: "Bán hàng", ops: "Điều hành", review: "Cần rà" };
 export const TASK_SIDE: Record<TaskKind, TaskSide> = {
   confirmed: "sales", new_lead: "sales", follow_up: "sales", payment: "sales", send_to_ops: "sales", guest_info: "sales", departing: "sales", review: "sales",
-  flight: "ops", ops_pending: "ops", ops_close: "ops", ops_unassigned: "ops", supplier_hold: "ops", checklist: "ops", cutoff: "ops", import_cost: "ops",
+  flight: "ops", ops_pending: "ops", ncc_change: "ops", ops_close: "ops", ops_unassigned: "ops", supplier_hold: "ops", checklist: "ops", cutoff: "ops", import_cost: "ops",
   margin: "review",
 };
 
@@ -222,6 +224,15 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       }
       if (b.opsOwnerId && b.opsOwnerId !== user.id && user.role === "OPERATOR") continue;
       const svs = services.filter((x) => x.bookingId === b.id && x.status !== "CANCELLED");
+      // D24: bản Booking form mới đổi / bỏ dòng đã đặt → xử lý với NCC trước tiên
+      const ncc = svs.filter((x) => x.pendingAction);
+      if (ncc.length && b.opsStatus === "IN_PROGRESS") {
+        tasks.push({
+          key: `ncc-${b.id}`, kind: "ncc_change", urgency: 0, due: b.startDate, href: `/bookings/${b.id}/ops`, ownerId: b.opsOwnerId,
+          title: label(b.customerName, b.code), detail: `Booking form mới: ${ncc.length} dịch vụ cần đổi / huỷ với NCC`,
+          items: ncc.map((x) => `${x.pendingAction === "CHANGE" ? "Đổi" : "Huỷ"}: ${x.description}${x.supplierName ? ` (${x.supplierName})` : ""}`),
+        });
+      }
       for (const sv of svs) {
         if (holdExpiring(sv, today, 2)) {
           tasks.push({
