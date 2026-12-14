@@ -34,6 +34,10 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   **nhân sự & lương**; thêm: trả lời khách qua Pancake (gửi ra ngoài) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
 - Tool đọc phục vụ ghi: `get_quote_for_edit` / `get_tour_for_edit` (đúng dạng `save_quote` / `save_tour` nhận), `search_catalog` (dịch vụ + giá vốn chuẩn),
   `list_items` (id người dùng, tour, thành phố, NCC, guide / tài xế, đoạn nội dung, mẫu tin); `get_request` / `get_booking` trả id báo giá, dịch vụ, khách, chuyến bay.
+- Tool đọc chat Pancake (`src/lib/mcp/chat-tools.ts`, loader nối ở `route.ts`): `list_leads` (hội thoại như trang Pancake chat — lọc NEW / DONE / IGNORED / ALL,
+  tìm theo tên / mã request / nội dung) và `get_chat` (tin nhắn theo `conversationId` hoặc mọi hội thoại gắn 1 request, tối đa 300 tin gần nhất).
+  Quyền như giao diện: `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình trên Pancake), chat đã gắn request theo `canViewChat`;
+  Marketing không xem. Không trả SĐT / email khách; số điện thoại / email trong nội dung tin bị che (`maskContacts`). Test `tests/mcp-chat.test.ts`.
 - Thêm thao tác mới: viết spec trong `action-specs.ts` + 1 dòng trong `RUN` (`actions.ts`); test `tests/mcp-actions.test.ts`.
 
 ## Bật / tắt
