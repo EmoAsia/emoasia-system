@@ -18,3 +18,10 @@ export const mcpEnabled = (s: Pick<Settings, "features"> | undefined) => s?.feat
  * Mặc định TẮT — tắt thì Tài chính chỉ còn Tổng quan; ghi tiền khách / trả NCC / hoàn tất tour vẫn dùng bình thường.
  */
 export const financeEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.finance === true;
+
+/**
+ * releaseMenu: menu gọn theo phạm vi release (D26) — người không phải Quản trị chỉ thấy
+ * Hôm nay · Thông báo · Leads · Requests · Bookings · Thu chi (Kế toán / Quản lý) · Trả NCC (điều hành) · Nhân sự.
+ * Màn khác vẫn mở được bằng địa chỉ. Mặc định TẮT.
+ */
+export const releaseMenuEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.releaseMenu === true;
