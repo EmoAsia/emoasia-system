@@ -5,7 +5,7 @@ import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
 import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
-import { addDays, fmtDate } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
@@ -60,7 +60,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
 
   return (
     <>
-      <PageActions className="justify-between">
+      <PageActions className={cn("justify-between", isDraft && sent && last && dirtyCount > 0 && "rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-950/40")}>
         <div className="min-w-0 text-sm">
           {isDraft ? (
             !sent ? (
@@ -110,16 +110,22 @@ export default async function BookingFormPage({ params, searchParams }: { params
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-28">Ngày</TableHead>
                 <TableHead>Dịch vụ</TableHead>
+                <TableHead className="w-28">Ngày</TableHead>
                 <TableHead>Số lượng</TableHead>
-                <TableHead>Ghi chú</TableHead>
+                <TableHead>Ghi chú cho điều hành</TableHead>
                 <TableHead>Đặt NCC</TableHead>
                 {isDraft && edit && <TableHead className="w-10"><span className="sr-only">Thao tác</span></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {diff.rows.map((r) => (
+              {dayGroups(diff.rows, b.startDate).map(([day, rows]) => [
+                <TableRow key={`d-${day}`} className="hover:bg-transparent">
+                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span></span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
+                  </TableCell>
+                </TableRow>,
+                ...rows.map((r) => (
                 <FormRow
                   key={`${r.kind}-${r.item.id}`}
                   r={r}
@@ -129,7 +135,8 @@ export default async function BookingFormPage({ params, searchParams }: { params
                   menu={isDraft && edit ? <FormRowMenu dialog={dialog} s={r.item} removed={r.kind === "REMOVED" && removedIds.has(r.item.id)} /> : undefined}
                   showMenuCol={isDraft && edit}
                 />
-              ))}
+                )),
+              ])}
             </TableBody>
           </Table>
         </div>
@@ -172,6 +179,22 @@ export default async function BookingFormPage({ params, searchParams }: { params
   );
 }
 
+/** Gom dòng theo ngày của chuyến (ngày 1 = ngày đến); dòng không có ngày ở cuối */
+function dayGroups(rows: FormDiffRow[], start: string): [number, FormDiffRow[]][] {
+  const m = new Map<number, FormDiffRow[]>();
+  for (const r of rows) {
+    const k = r.item.date ? diffDays(start, r.item.date) + 1 : 0;
+    const n = !r.item.date ? 0 : k > 0 ? k : -1;
+    m.set(n, [...(m.get(n) ?? []), r]);
+  }
+  return [...m].sort((a, c) => (a[0] === 0 ? 1 : c[0] === 0 ? -1 : a[0] - c[0])); // -1: trước ngày đến
+}
+
+const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+function dayLabel(iso: string) {
+  return `${WEEKDAY[new Date(`${iso}T00:00:00Z`).getUTCDay()]} ${fmtDate(iso).slice(0, 5)}`;
+}
+
 const LABEL: Record<FormDiffRow["kind"], { text: string; cls: string } | undefined> = {
   NEW: { text: "MỚI", cls: "text-emerald-700" },
   CHANGED: { text: "ĐÃ SỬA", cls: "text-amber-700" },
@@ -189,7 +212,7 @@ function qty(x: FormSnap) {
   return requestQuantityText(x.category, x.quantity, x.date, x.checkOut);
 }
 function when(x: FormSnap) {
-  return `${fmtDate(x.date) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut)}` : ""}`;
+  return `${fmtDate(x.date).slice(0, 5) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut).slice(0, 5)}` : ""}`;
 }
 
 function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
@@ -200,10 +223,6 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
     <TableRow className={cn(labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
-      <TableCell className={cn("align-top whitespace-nowrap", removed && "text-muted-foreground line-through")}>
-        {when(x)}
-        {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
-      </TableCell>
       <TableCell className="align-top">
         <div className={cn("font-medium", removed && "text-muted-foreground line-through")}>
           {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
@@ -214,6 +233,10 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
         {draft && bookedSvc && (r.kind === "CHANGED" || removed) && (
           <div className="text-xs text-rose-700">Đã đặt với NCC — gửi xong, điều hành sẽ {removed ? "huỷ" : "đổi"}</div>
         )}
+      </TableCell>
+      <TableCell className={cn("align-top whitespace-nowrap", removed && "text-muted-foreground line-through")}>
+        {when(x)}
+        {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
       </TableCell>
       <TableCell className={cn("align-top whitespace-nowrap", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
         {qty(x)}
