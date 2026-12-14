@@ -178,8 +178,13 @@ export interface PaymentPreset {
 }
 
 export function AddPaymentDialog({
-  id, methods, usdRate, today, invoices, preset, trigger, funds,
+  id, methods, usdRate, today, invoices, preset, trigger, funds, open, onOpenChange, head,
 }: {
+  /** Điều khiển từ ngoài (Thu chi: chọn booking trước rồi mở) — khi có thì không hiện nút */
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
+  /** Dòng đầu form (vd. booking đang ghi + nút đổi booking) */
+  head?: React.ReactNode;
   id: string;
   methods: string[];
   usdRate: number;
@@ -196,7 +201,9 @@ export function AddPaymentDialog({
   const [fx, setFx] = useState(String(usdRate));
   return (
     <ActionDialog
-      trigger={trigger ?? <Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={open !== undefined ? undefined : trigger ?? <Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
       title="Ghi thanh toán của khách"
       info="Nhập số tiền khách thực trả (cọc hoặc phần còn lại)"
       action={addPayment.bind(null, id)}
@@ -205,6 +212,7 @@ export function AddPaymentDialog({
     >
       {(e) => (
         <>
+          {head && <div className="col-span-2">{head}</div>}
           {invoices && invoices.length > 1 && (
             <Field label="Trả cho invoice" htmlFor="invoiceId" className="col-span-2">
               <NativeSelect id="invoiceId" name="invoiceId" defaultValue={preset?.invoiceId ?? ""}>
