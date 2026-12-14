@@ -1,3 +1,4 @@
+import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { Banknote, Eye, TriangleAlert } from "lucide-react";
@@ -38,6 +39,8 @@ export function PaymentsPanel({
   const active = views.filter((x) => x.inv.status !== "VOID");
   const voided = views.filter((x) => x.inv.status === "VOID");
   const payments = d.payments.filter((p) => p.bookingId === b.id);
+  // D26: tiền khách sales đã báo, chờ Kế toán xác nhận (chưa tính vào đã thu)
+  const awaiting = d.finTxns.filter((t) => t.bookingId === b.id && isAwaitingConfirm(t) && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
   const invNo = new Map(views.map((x) => [x.inv.id, x.inv.invoiceNo]));
   const invOptions = active.map((x) => ({ id: x.inv.id, label: `${x.inv.invoiceNo}${x.inv.title ? ` · ${x.inv.title}` : ""}${x.inv.billTo?.name ? ` · ${x.inv.billTo.name}` : ""}` }));
   const gap = active.length ? priceGap(active.reduce((t, x) => t + toVnd(x.inv, x.calc.total), 0), finance.price) : undefined;
@@ -136,7 +139,25 @@ export function PaymentsPanel({
           {canAdd && <CardAction>{payDialog({ trigger: <Button variant="outline" size="sm">+ Ghi thanh toán</Button> })}</CardAction>}
         </CardHeader>
         <CardContent>
-          {payments.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}
+          {awaiting.length > 0 && (
+            <ul className="mb-3 divide-y rounded-lg bg-muted/50 px-3 text-sm">
+              {awaiting.map((t) => (
+                <li key={t.id} className="flex items-center justify-between gap-2 py-2">
+                  <div className="min-w-0">
+                    <div className="font-medium">{t.kind === "CUSTOMER_REFUND" ? "Hoàn tiền" : t.payKind ? PAYMENT_KIND_LABEL[t.payKind] : "Thanh toán"} · {fmtDate(t.date)}</div>
+                    {t.flagNote
+                      ? <div className="text-xs text-rose-700">Kế toán chưa thấy tiền: {t.flagNote}</div>
+                      : <div className="text-xs text-amber-700">Đã báo trả, chờ kế toán xác nhận</div>}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <span className="tabular-nums text-muted-foreground">{money(t.amount)}</span>
+                    {canPay && <DeletePaymentButton bookingId={b.id} paymentId={t.id} />}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          {payments.length === 0 && awaiting.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}
           {unassigned.length > 0 && (
             <p className="mb-2 flex items-start gap-1.5 text-xs text-amber-700"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {unassigned.length} khoản chưa gán invoice — không tính vào đợt nào. Xoá và ghi lại với invoice đúng.</p>
           )}

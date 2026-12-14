@@ -175,6 +175,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       })),
       ...seed.finTxns.map((t) => ({ ...remap({ ...t, categoryId: undefined }), categoryId: t.categoryId?.startsWith("cat:") ? catByName.get(t.categoryId.slice(4).toLowerCase()) : uuid(t.categoryId) })),
     ] as Record<string, unknown>[]));
+    // D26: 2 khoản tiền khách gần nhất do sales báo, chờ Kế toán xác nhận (Thu chi › Tiền về chờ xác nhận)
+    await q(`UPDATE app.fin_txn SET needs_confirm = true WHERE id IN (SELECT id FROM app.fin_txn WHERE kind = 'CUSTOMER_IN' AND voided_at IS NULL ORDER BY date DESC, id LIMIT 2)`);
     // Chương trình của booking: chép bản chốt của request sang booking (như lúc chốt) — cùng đoạn SQL với db/0141
     await q(BOOKING_PROGRAM_SQL);
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));

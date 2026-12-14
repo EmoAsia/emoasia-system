@@ -23,7 +23,7 @@ import {
   canOperateBooking, canWriteOpsLog, isOpsTeam, isSalesTeam,
 } from "@/lib/rbac";
 import { tourRevenue } from "@/lib/domain/finance/reports";
-import { notifyAllBooked, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { notifyAllBooked, notifyFinance, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { allServicesBooked, describeGuestInfoChanges } from "@/lib/domain/ops";
 import { requireUser } from "@/lib/session";
 
@@ -186,6 +186,7 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
   const v = parsed.data;
   const d = await db();
   const fx = v.currency === "USD" ? v.fxRate || d.settings.usdRate : 1;
+  const confirmNeeded = !canManageFinance(user);
   if (v.invoiceId && !d.customerInvoices.some((x) => x.id === v.invoiceId && x.bookingId === b.id)) return { error: "Invoice không thuộc booking này" };
   if (v.accountId && !d.finAccounts.some((x) => x.id === v.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
   const s = await sql();
@@ -204,7 +205,10 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
       invoiceId: v.invoiceId,
       accountId: v.accountId,
       createdById: user.id,
+      // D26: sales ghi tiền khách → chờ Kế toán xác nhận tiền về; Kế toán / Quản lý ghi → tính ngay
+      ...(confirmNeeded ? { needsConfirm: true } : { confirmedAt: new Date().toISOString(), confirmedById: user.id }),
     });
+    if (confirmNeeded) await notifyFinance(t, b, user, `${user.name} báo khách trả ${v.originalAmount.toLocaleString("vi-VN")} ${v.currency} (${b.bookingNo}) — chờ xác nhận tiền về`);
     if (b.status === "PENDING" && v.kind === "DEPOSIT") await updateRow(t, "booking", b.id, { status: "RECEIVED" });
   });
   await audit(user.id, "payment", b.id, "create", { amount: v.originalAmount, currency: v.currency, kind: v.kind });
@@ -215,8 +219,10 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
 export async function deletePayment(bookingId: string, paymentId: string) {
   const { user, b } = await load(bookingId);
   if (!b || !canRecordPayment(user, b)) return;
-  const p = (await db()).payments.find((x) => x.id === paymentId && x.bookingId === b.id);
+  const p = (await db()).finTxns.find((x) => x.id === paymentId && x.bookingId === b.id && !x.voidedAt && (x.kind === "CUSTOMER_IN" || x.kind === "CUSTOMER_REFUND"));
   if (!p) return;
+  // D26: khoản đã xác nhận tiền về chỉ Kế toán / Quản lý huỷ; sales huỷ được khoản mình báo còn chờ xác nhận
+  if (!p.needsConfirm && !canManageFinance(user)) return;
   await voidTxns(await q(), [p.id], user.id, "Xoá khoản thanh toán");
   await audit(user.id, "payment", b.id, "delete", { paymentId, amount: p.amount, date: p.date });
   touch(b.id);
