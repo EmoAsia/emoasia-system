@@ -3,7 +3,7 @@ import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { InfoTip } from "@/components/info-tip";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
-import { CalendarClock, ChevronRight, X } from "lucide-react";
+import { CalendarClock, ChevronRight } from "lucide-react";
 import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
@@ -134,28 +134,28 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title="Hôm nay" />
       <PageBody>
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName}</h1>
             <p className="text-sm text-muted-foreground first-letter:uppercase">
               {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${tasks.filter((t) => t.urgency === 0).length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
             </p>
           </div>
-          {pulse && (
-            <Link
-              href="/overview"
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/40"
-            >
-              <span>Tháng {Number(pulse.month.slice(5))}</span>
-              <span>Doanh thu chốt <b className="text-foreground tabular-nums">{moneyShort(pulse.revenue)}</b></span>
-              {pulse.reqMonth !== undefined && (
-                <span>Request <b className="text-foreground tabular-nums">{pulse.reqMonth}</b> · hôm nay <b className="text-foreground tabular-nums">{pulse.reqToday}</b></span>
-              )}
-              <span>Còn phải thu <b className="text-amber-600 tabular-nums">{moneyShort(pulse.receivable)}</b></span>
-              <span className="text-primary">Tổng quan →</span>
-            </Link>
+          {multiOwner && (
+            <nav aria-label="Phạm vi" className="flex rounded-lg bg-muted p-0.5 text-sm">
+              <Seg href={href({ u: "me" })} active={owner === "me"}>Việc của tôi</Seg>
+              <Seg href={href({ u: undefined })} active={owner !== "me"}>Cả công ty</Seg>
+            </nav>
           )}
         </div>
+        {pulse && (
+          <Link href="/overview" className="grid grid-cols-2 divide-x divide-y rounded-lg border bg-card transition-colors hover:bg-muted/30 sm:grid-cols-4 sm:divide-y-0">
+            <Pulse label={`Doanh thu chốt · T${Number(pulse.month.slice(5))}`} value={moneyShort(pulse.revenue)} />
+            {pulse.reqMonth !== undefined ? <Pulse label={`Request mới · T${Number(pulse.month.slice(5))}`} value={pulse.reqMonth} sub={`${pulse.reqToday} hôm nay`} /> : <span />}
+            <Pulse label="Còn phải thu" value={<span className="text-amber-700">{moneyShort(pulse.receivable)}</span>} />
+            <span className="flex items-center px-4 py-3 text-sm text-primary">Xem tổng quan tháng →</span>
+          </Link>
+        )}
         {cash && (
           <nav aria-label="Thu chi" className="grid gap-2 sm:grid-cols-3">
             {cash.map((c) => (
@@ -170,68 +170,60 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             ))}
           </nav>
         )}
-        {tasks.length > 0 && (
-          <div className="space-y-2 text-xs">
-            {multiOwner && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="w-16 shrink-0 text-muted-foreground">Người</span>
-                <Chip href={href({ u: undefined })} active={!owner}>Mọi người <b>{tasks.length}</b></Chip>
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="min-w-0 space-y-3">
+            {tasks.length > 0 && (
+              <div className="flex items-center justify-between gap-2">
+                <nav aria-label="Lọc việc" className="-mx-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto px-1 text-sm">
+                  <Tab href={href({ k: undefined, s: undefined })} active={!kind && !side}>Tất cả <b>{byOwner.length}</b></Tab>
+                  {sides.map(([x, cs], i) => (
+                    <span key={x} className="contents">
+                      {sides.length > 1 && <Link href={href({ s: side === x ? undefined : x, k: undefined })} aria-pressed={side === x} className={cn("shrink-0 px-1.5 text-xs whitespace-nowrap hover:underline", i > 0 && "ml-2 border-l pl-3", side === x ? "font-medium text-primary" : "text-muted-foreground")}>{TASK_SIDE_LABEL[x]}</Link>}
+                      {cs.map(([c, n]) => (
+                        <Tab key={c} href={href({ k: kind === c ? undefined : c })} active={kind === c}>{TASK_KIND_LABEL[c]} <b>{n}</b></Tab>
+                      ))}
+                    </span>
+                  ))}
+                </nav>
+                <Button asChild size="sm" variant={grouped ? "secondary" : "outline"} className="shrink-0">
+                  <Link href={href({ g: grouped ? undefined : "trip" })} aria-pressed={grouped}>Gộp theo chuyến</Link>
+                </Button>
+              </div>
+            )}
+            {multiOwner && owner !== "me" && owners.size > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <span className="text-muted-foreground">Người</span>
                 {[...owners].sort((a, b) => (a[0] === user.id ? -1 : b[0] === user.id ? 1 : b[1] - a[1])).map(([id, n]) => (
-                  <Chip key={id} href={href({ u: owner === (id === user.id ? "me" : id) ? undefined : id === user.id ? "me" : id })} active={owner === (id === user.id ? "me" : id)} warn={id === "none"}>
+                  <Chip key={id} href={href({ u: owner === id ? undefined : id })} active={owner === id} warn={id === "none"}>
                     {ownerName(id === "none" ? undefined : id)} <b>{n}</b>
                   </Chip>
                 ))}
               </div>
             )}
-            {sides.map(([x, cs]) => (
-              <div key={x} className="flex flex-wrap items-center gap-1.5">
-                <Link href={href({ s: side === x ? undefined : x, k: undefined })} aria-pressed={side === x} className={cn("w-16 shrink-0 hover:underline", side === x ? "font-medium text-primary" : "text-muted-foreground")}>{TASK_SIDE_LABEL[x]}</Link>
-                {cs.map(([c, n]) => (
-                  <Chip key={c} href={href({ k: kind === c ? undefined : c })} active={kind === c}>
-                    {TASK_KIND_LABEL[c]} <b>{n}</b>
-                    {kind === c && <X className="size-3" aria-label="Bỏ lọc" />}
-                  </Chip>
-                ))}
-              </div>
-            ))}
-            <div className="flex items-center gap-1.5">
-              <span className="w-16 shrink-0 text-muted-foreground">Hiển thị</span>
-              <Chip href={href({ g: undefined })} active={!grouped}>Từng việc</Chip>
-              <Chip href={href({ g: "trip" })} active={grouped}>Gộp theo chuyến</Chip>
-            </div>
-          </div>
-        )}
-
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="min-w-0 space-y-4">
             {!kind && !side && !owner && newChatLeads > 0 && (
-              <Link href="/leads" className="flex items-center gap-3 rounded-lg bg-muted px-4 py-3 text-sm transition-colors hover:bg-accent">
-                <span className="flex-1"><b>{newChatLeads} tin mới ở Pancake chat</b>{leadScope === "MINE" ? " đang gán cho bạn — tạo request hoặc bỏ qua tin rác" : " — tạo request và giao sales, hoặc bỏ qua tin rác"}</span>
+              <Link href="/leads" className="flex items-center gap-3 rounded-lg bg-muted px-3 py-2 text-sm transition-colors hover:bg-accent">
+                <span className="flex-1"><b>{newChatLeads} tin mới ở Pancake chat</b>{leadScope === "MINE" ? " đang gán cho bạn" : " — tạo request, giao sales hoặc bỏ qua"}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
             {!kind && !side && !owner && supAlerts.length > 0 && (
-              <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-lg bg-muted px-4 py-3 text-sm transition-colors hover:bg-accent">
+              <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-lg bg-muted px-3 py-2 text-sm transition-colors hover:bg-accent">
                 <span className="flex-1"><b>Nhà cung cấp cần xử lý ({supCount})</b> — {[...supKinds].map(([k, n]) => `${ALERT_KIND_LABEL[k]} ${n}`).join(" · ")}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
             {(kind || side || owner) && shown.length === 0 && (
-              <Card>
-                <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                  Không có việc nào khớp bộ lọc · <Link href={grouped ? "/?g=trip" : "/"} className="underline">Xem tất cả</Link>
-                </CardContent>
-              </Card>
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Không có việc nào khớp bộ lọc · <Link href={grouped ? "/?g=trip" : "/"} className="underline">Xem tất cả</Link>
+              </p>
             )}
             {!kind && tasks.length === 0 && newChatLeads === 0 && supAlerts.length === 0 && (
-              <Card>
-                <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-                                    <p className="font-medium">Không có việc nào đang chờ</p>
-                  <p className="text-sm text-muted-foreground">Xem <Link href="/pipeline" className="underline">Pipeline</Link> hoặc <Link href="/overview" className="underline">Tổng quan</Link>.</p>
-                </CardContent>
-              </Card>
+              <div className="flex flex-col items-center gap-2 py-12 text-center">
+                <p className="font-medium">Không có việc nào đang chờ</p>
+                <p className="text-sm text-muted-foreground">Xem <Link href="/pipeline" className="underline">Pipeline</Link> hoặc <Link href="/overview" className="underline">Tổng quan</Link>.</p>
+              </div>
             )}
-            {(() => {
+            {grouped ? (() => {
               const common = { today, grouped, owner: multiOwner ? ownerName : undefined };
               return (
                 <>
@@ -241,7 +233,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   <TaskSection title="Cần rà" desc="Không có hạn — kiểm tra lại khi rảnh (margin bất thường…)" tasks={review} {...common} />
                 </>
               );
-            })()}
+            })() : (
+              <TaskTable tasks={[...urgent, ...todayList, ...later, ...review]} today={today} owner={multiOwner ? ownerName : undefined} />
+            )}
           </div>
 
           <Card className="gap-3 self-start shadow-none ring-0 xl:sticky xl:top-18">
@@ -288,6 +282,65 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         </div>
       </PageBody>
     </>
+  );
+}
+
+function Seg({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
+  return <Link href={href} aria-pressed={active} className={cn("rounded-md px-3 py-1 whitespace-nowrap transition-colors", active ? "bg-background font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>{children}</Link>;
+}
+
+function Tab({ href, active, children }: { href: string; active: boolean; children: React.ReactNode }) {
+  return (
+    <Link href={href} aria-pressed={active} className={cn("inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 whitespace-nowrap transition-colors [&_b]:font-normal [&_b]:text-muted-foreground", active ? "bg-background font-medium ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+      {children}
+    </Link>
+  );
+}
+
+function Pulse({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="text-xl font-semibold tabular-nums">{value}{sub && <span className="ml-1.5 text-xs font-normal text-muted-foreground">· {sub}</span>}</div>
+    </div>
+  );
+}
+
+/** Việc dạng bảng: Việc · Khách — booking · Chi tiết · Phụ trách · Hạn (màn hẹp: mỗi việc 1 khối) */
+function TaskTable({ tasks, today, owner }: { tasks: Task[]; today: string; owner?: (id?: string) => string }) {
+  if (tasks.length === 0) return null;
+  const cols = owner ? "md:grid-cols-[7rem_10.5rem_minmax(0,1fr)_6.5rem_6.5rem]" : "md:grid-cols-[7rem_11rem_minmax(0,1fr)_6.5rem]";
+  return (
+    <div role="table" aria-label="Việc cần làm" className="text-sm">
+      <div role="row" className={cn("hidden border-b px-3 py-2 text-xs text-muted-foreground md:grid md:gap-3", cols)}>
+        <span role="columnheader">Việc</span><span role="columnheader">Khách · booking</span><span role="columnheader">Chi tiết</span>
+        {owner && <span role="columnheader">Phụ trách</span>}<span role="columnheader" className="text-right">Hạn</span>
+      </div>
+      {tasks.map((t) => {
+        const due = dueLabel(t.due, today);
+        const [name, ...rest] = t.title.split(" · ");
+        return (
+          <div key={t.key} role="row" className="group relative border-b transition-colors hover:bg-muted/40">
+            <Link href={t.href} className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 px-3 py-2.5 md:items-center [&>*]:max-md:col-span-2 [&>*:first-child]:max-md:col-span-1 [&>*:first-child]:max-md:col-start-1 [&>*:first-child]:max-md:row-start-1", cols)}>
+              <span role="cell" className={cn("text-xs md:text-sm", t.urgency === 0 ? "font-medium text-rose-700" : TASK_SIDE[t.kind] === "review" ? "text-muted-foreground" : "text-amber-700")}>{TASK_KIND_LABEL[t.kind]}</span>
+              <span role="cell" className="min-w-0">
+                <span className="block truncate font-medium">{name}</span>
+                {rest.length > 0 && <span className="block truncate font-mono text-xs text-muted-foreground">{rest.join(" · ")}</span>}
+              </span>
+              <span role="cell" className="min-w-0 text-muted-foreground">
+                <span className="line-clamp-2">{t.detail}</span>
+                {t.items && t.items.length > 0 && <span className="block truncate text-xs">{t.items.join(" · ")}</span>}
+              </span>
+              {owner && <span role="cell" className={cn("text-xs max-md:pr-16", t.ownerId ? "text-muted-foreground" : "text-amber-600")}>{owner(t.ownerId)}</span>}
+              <span role="cell" className={cn("text-xs max-md:col-span-1! max-md:col-start-2 max-md:row-start-1 max-md:text-right md:text-right md:text-sm", due?.tone === "red" ? "text-rose-600" : due?.tone === "amber" ? "text-amber-700" : "text-muted-foreground")}>
+                {due && !NO_DUE_BADGE.includes(t.kind) ? due.text : t.due ? fmtDate(t.due) : "—"}
+              </span>
+            </Link>
+            {t.kind === "follow_up" && <QuickFollowUp t={t} today={today} className="absolute right-2 bottom-2 md:bottom-auto md:top-1/2 md:right-[7.5rem] md:-translate-y-1/2" />}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
