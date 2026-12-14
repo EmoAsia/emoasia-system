@@ -719,7 +719,7 @@ export function QuoteEditor({
 
       {quote.customerConfirmedAt && (
         <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-100">
-          ✅ <b>{quote.customerConfirmName}</b> đã xác nhận chương trình này lúc {viewFmt.format(new Date(quote.customerConfirmedAt))}
+          <b>{quote.customerConfirmName}</b> đã xác nhận chương trình này lúc {viewFmt.format(new Date(quote.customerConfirmedAt))}
           {quote.customerConfirmNote && <> — “{quote.customerConfirmNote}”</>}. Liên hệ khách nhận cọc rồi bấm “Khách chốt RV{quote.revision} → tạo booking”.
         </div>
       )}
@@ -1189,7 +1189,7 @@ function QuoteReadOnly({
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
             {quote.sentAt && <span>Gửi khách {viewFmt.format(new Date(quote.sentAt))}</span>}
             {quote.status !== "DRAFT" && (views > 0 ? (
-              <span className="text-emerald-700 dark:text-emerald-300">👀 Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {viewFmt.format(new Date(quote.lastViewedAt))}</>}</span>
+              <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {viewFmt.format(new Date(quote.lastViewedAt))}</>}</span>
             ) : (
               <span>{quote.shareToken ? "Khách chưa mở link" : "Chưa tạo link cho khách"}</span>
             ))}
