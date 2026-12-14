@@ -24,7 +24,7 @@ import {
   isSalesTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
+import { cn, FLAT_CARDS } from "@/lib/utils";
 import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
@@ -87,6 +87,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
   const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
   const nextDue = dues.find((x) => x.state !== "PAID");
+  const overdue = dues.find((x) => x.state === "OVERDUE");
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
@@ -144,11 +145,32 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="overview" className="space-y-4">
+            <TabsContent value="overview" className={cn("space-y-4", b && cn("space-y-0", FLAT_CARDS, "[&_[data-slot=card]]:pb-5"))}>
+              {b && view && (
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4 pb-5 sm:grid-cols-4">
+                  <Stat label="Giá bán" value={money(view.finance.price)} hint={b.airfare > 0 ? `Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}` : undefined} />
+                  <Stat label="Đã thu" value={money(view.finance.paid)} />
+                  <Stat
+                    label="Còn phải thu"
+                    value={<span className={cn(overdue ? "text-rose-600" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
+                    hint={overdue ? <span className="text-rose-600">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
+                  />
+                  {showProfit ? (
+                    <Stat
+                      label="Lợi nhuận"
+                      value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
+                      hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
+                    />
+                  ) : (
+                    <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
+                  )}
+                </div>
+              )}
+
 
               <Card className="gap-0 py-0">
-                <CardContent className="grid p-0 md:grid-cols-2 md:divide-x max-md:divide-y">
-                  <section className="space-y-3 p-4 md:p-5">
+                <CardContent className={cn("grid p-0 md:grid-cols-2", b ? "gap-x-10 gap-y-6" : "md:divide-x max-md:divide-y")}>
+                  <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="flex items-center gap-2 font-semibold">Khách <CustomerKindBadge kind={kind} /></h2>
                       <div className="flex items-center gap-1">
@@ -170,7 +192,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
                     ]} />
                   </section>
-                  <section className="space-y-3 p-4 md:p-5">
+                  <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
                     <h2 className="font-semibold">Chuyến đi</h2>
                     <Dl rows={b ? [
                       ["Ngày", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} · ${diffDays(b.startDate, b.endDate) + 1} ngày`],
@@ -200,24 +222,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   )}
                 </CardContent>
               </Card>
-
-              {b && view && (
-                <Card className="py-0">
-                  <CardContent className="grid grid-cols-3 divide-x p-0">
-                    <Stat label="Giá bán" value={money(view.finance.price)} hint={`Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}`} />
-                    <Stat label="Đã thu" value={money(view.finance.paid)} hint={<span className={cn(view.finance.receivable > 0 && "text-amber-700")}>còn {money(view.finance.receivable)}</span>} />
-                    {showProfit ? (
-                      <Stat
-                        label="Lợi nhuận"
-                        value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
-                        hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
-                      />
-                    ) : (
-                      <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
-                    )}
-                  </CardContent>
-                </Card>
-              )}
 
               {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
             </TabsContent>
@@ -335,9 +339,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   if (b) {
     if (activeTab !== "overview") return tabs;
     return (
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-x-10 gap-y-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {tabs}
-        <TripActivity user={user} r={r} b={b} />
+        <TripActivity user={user} r={r} b={b} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
       </div>
     );
   }
@@ -446,9 +450,9 @@ function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="min-w-0 space-y-0.5 px-3 py-3 sm:px-5 sm:py-4">
+    <div className="min-w-0 space-y-0.5">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-base font-semibold tabular-nums sm:text-xl">{value}</div>
+      <div className="text-lg font-semibold whitespace-nowrap tabular-nums sm:text-xl 2xl:text-2xl">{value}</div>
       {hint && <div className="text-[11px] text-muted-foreground sm:text-xs">{hint}</div>}
     </div>
   );
