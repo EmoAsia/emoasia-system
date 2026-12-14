@@ -8,17 +8,23 @@ import { pickTab } from "@/lib/tabs";
 import { canManageFinance } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { IncomingTable, type IncomingRow } from "./cash-client";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { supplierExtras } from "@/lib/data/suppliers";
+import { todayISO } from "@/lib/domain/dates";
+import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL } from "@/lib/domain/payment-request";
+import { bankUnverified } from "@/lib/domain/supplier-alerts";
+import { payBank } from "@/lib/domain/suppliers";
+import { IncomingTable, RequestTable, type IncomingRow, type RequestRow } from "./cash-client";
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["in"] as const;
+const TABS = ["in", "order", "bank", "done"] as const;
 type Tab = (typeof TABS)[number];
-const TAB_LABEL: Record<Tab, string> = { in: "Tiền về chờ xác nhận" };
+const TAB_LABEL: Record<Tab, string> = { in: "Tiền về chờ xác nhận", order: "Chờ lập lệnh", bank: "Chờ ngân hàng duyệt", done: "Đã xong" };
 
 /**
  * Thu chi (D26) — màn làm việc của Kế toán / Quản lý: tiền khách sales đã báo chờ xác nhận;
- * đề nghị thanh toán NCC (chờ lập lệnh / chờ ngân hàng duyệt / đã xong) thêm ở đợt sau.
+ * đề nghị thanh toán NCC / tạm ứng guide: chờ lập lệnh → chờ ngân hàng duyệt → đã xong.
  */
 export default async function CashPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const user = await requireUser();
@@ -41,13 +47,42 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
-  const counts: Record<Tab, number> = { in: incoming.length };
+  const [{ requests, lines }, ex] = await Promise.all([payRequestsData(), supplierExtras()]);
+  const services = new Map(d.services.map((x) => [x.id, x]));
+  const resources = new Map(d.resources.map((x) => [x.id, x]));
+  const today = todayISO();
+  const doneFrom = new Date(Date.now() - 60 * 86400e3).toISOString().slice(0, 10);
+  const reqRows: RequestRow[] = requests.map((r) => {
+    const ls = lines.filter((l) => l.requestId === r.id);
+    const bks = [...new Set(ls.map((l) => l.bookingId))].map((id) => bookings.get(id)).filter((b) => !!b);
+    const banks = r.supplierId ? ex.banksOf.get(r.supplierId) ?? [] : [];
+    const bank = payBank(banks);
+    const sup = r.supplierId ? d.suppliers.find((x) => x.id === r.supplierId) : undefined;
+    const guide = r.resourceId ? resources.get(r.resourceId) : undefined;
+    return {
+      id: r.id, status: r.status, statusLabel: PAY_REQ_STATUS_LABEL[r.status], kind: PAY_REQ_KIND_LABEL[r.kind],
+      payee: r.supplierName ?? sup?.name ?? guide?.name ?? "—", supplierId: r.supplierId,
+      bank: bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` · ${bank.accountName}` : ""}` : sup?.bankInfo,
+      unverified: !!r.supplierId && bankUnverified(banks),
+      bookings: bks.map((b) => ({ id: b.id, no: b.bookingNo, customer: b.customerName })),
+      services: ls.map((l) => (l.opsServiceId ? services.get(l.opsServiceId)?.description : undefined)).filter((x): x is string => !!x),
+      amount: r.amount, due: r.dueDate, overdue: !!r.dueDate && r.dueDate < today && (r.status === "PENDING" || r.status === "ORDERED"),
+      by: r.requestedById ? users.get(r.requestedById) : undefined, requestedAt: r.requestedAt.slice(0, 10),
+      attachments: r.attachments, note: r.note, reason: r.rejectReason, paidDate: r.paidDate,
+      doneAt: (r.paidAt ?? r.rejectedAt ?? r.requestedAt).slice(0, 10),
+    };
+  });
+  const byDue = (a: RequestRow, b: RequestRow) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.requestedAt.localeCompare(b.requestedAt);
+  const order = reqRows.filter((r) => r.status === "PENDING").sort(byDue);
+  const bank = reqRows.filter((r) => r.status === "ORDERED").sort(byDue);
+  const done = reqRows.filter((r) => (r.status === "PAID" || r.status === "REJECTED") && r.doneAt >= doneFrom).sort((a, b) => b.doneAt.localeCompare(a.doneAt));
+  const counts: Record<Tab, number> = { in: incoming.length, order: order.length, bank: bank.length, done: done.length };
   const accounts = d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name }));
   return (
     <>
-      <PageHeader title="Thu chi" info="Tiền khách sales báo đã trả cần đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice." />
+      <PageHeader title="Thu chi" info="Tiền khách sales báo đã trả cần đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị thanh toán của điều hành: lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
       <PageBody>
-        <nav className="flex gap-1 border-b text-sm" aria-label="Thu chi">
+        <nav className="flex gap-1 overflow-x-auto border-b text-sm whitespace-nowrap" aria-label="Thu chi">
           {TABS.map((t) => (
             <Link key={t} href={t === "in" ? "/cash" : `/cash?tab=${t}`} className={cn("-mb-px border-b-2 px-3 py-2", tab === t ? "border-primary font-medium" : "border-transparent text-muted-foreground hover:text-foreground")}>
               {TAB_LABEL[t]} <span className="ml-1 text-xs text-muted-foreground tabular-nums">{counts[t]}</span>
@@ -55,6 +90,9 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
           ))}
         </nav>
         {tab === "in" && <IncomingTable rows={incoming} accounts={accounts} />}
+        {tab === "order" && <RequestTable key="order" stage="order" rows={order} accounts={accounts} />}
+        {tab === "bank" && <RequestTable key="bank" stage="bank" rows={bank} accounts={accounts} />}
+        {tab === "done" && <RequestTable key="done" stage="done" rows={done} accounts={accounts} />}
       </PageBody>
     </>
   );

@@ -1,3 +1,4 @@
+import { payRequestsData } from "@/lib/data/payment-requests";
 import { AppSidebar, type NavGroup } from "@/components/app-sidebar";
 // Module Nhân sự (độc lập)
 import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
@@ -42,7 +43,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
   // D26: Thu chi — tiền về chờ xác nhận / đề nghị thanh toán (Kế toán, Quản lý, Quản trị)
-  if (can(user, "finance.manage")) mgmt.items.push({ href: "/cash", label: "Thu chi", icon: "wallet", badge: (await db()).finTxns.filter((t) => t.needsConfirm && !t.voidedAt).length });
+  if (can(user, "finance.manage")) mgmt.items.push({ href: "/cash", label: "Thu chi", icon: "wallet", badge: (await db()).finTxns.filter((t) => t.needsConfirm && !t.voidedAt).length + (await payRequestsData()).requests.filter((r) => r.status === "PENDING" || r.status === "ORDERED").length });
   // Báo cáo trước, cấu hình sau
   if (can(user, "finance.view_all")) mgmt.items.push({ href: "/finance", label: "Tài chính", icon: "wallet" });
   if (can(user, "commission.view_all") || user.role === "SALES")

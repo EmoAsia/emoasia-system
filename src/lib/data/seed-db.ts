@@ -41,7 +41,7 @@ END $$;`;
 
 /** Thứ tự xoá (con trước cha) */
 const TABLES_DELETE = [
-  "fin_txn", "message_log", "ops_service", "booking_form_version", "booking_form_item", "ops_log", "traveller", "document_link", "follow_up",
+  "fin_txn", "payment_request", "message_log", "ops_service", "booking_form_version", "booking_form_item", "ops_log", "traveller", "document_link", "follow_up",
 ] as const;
 
 /**
@@ -177,6 +177,22 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     ] as Record<string, unknown>[]));
     // D26: 2 khoản tiền khách gần nhất do sales báo, chờ Kế toán xác nhận (Thu chi › Tiền về chờ xác nhận)
     await q(`UPDATE app.fin_txn SET needs_confirm = true WHERE id IN (SELECT id FROM app.fin_txn WHERE kind = 'CUSTOMER_IN' AND voided_at IS NULL ORDER BY date DESC, id LIMIT 2)`);
+    // D26: 3 đề nghị thanh toán NCC mẫu (2 chờ lập lệnh, 1 chờ ngân hàng duyệt) cho dịch vụ có NCC chưa trả của booking sắp đi
+    await q(`WITH s0 AS (
+        SELECT DISTINCT ON (o.supplier_id) o.id, o.booking_id, o.supplier_id, o.supplier_name, round(o.unit_price * o.quantity) AS amt, b.start_date
+        FROM app.ops_service o JOIN app.booking b ON b.id = o.booking_id
+        WHERE o.supplier_id IS NOT NULL AND o.unit_price * o.quantity > 0 AND o.status <> 'CANCELLED' AND b.ops_status <> 'NOT_SENT'
+          AND b.start_date >= current_date AND NOT EXISTS (SELECT 1 FROM app.fin_txn t WHERE t.ops_service_id = o.id AND t.voided_at IS NULL)
+        ORDER BY o.supplier_id, b.start_date, o.id),
+      s AS (SELECT *, row_number() OVER (ORDER BY start_date, id) AS n FROM s0 ORDER BY start_date, id LIMIT 3),
+      r AS (
+        INSERT INTO app.payment_request (supplier_id, supplier_name, kind, amount, due_date, status, ordered_at, requested_by_id)
+        SELECT supplier_id, supplier_name, CASE WHEN n = 2 THEN 'DEPOSIT' ELSE 'FULL' END, amt, start_date - 3,
+               CASE WHEN n = 3 THEN 'ORDERED' ELSE 'PENDING' END, CASE WHEN n = 3 THEN now() END,
+               (SELECT ops_owner_id FROM app.booking WHERE id = s.booking_id)
+        FROM s RETURNING id, supplier_id, amount)
+      INSERT INTO app.payment_request_line (request_id, booking_id, ops_service_id, amount)
+      SELECT r.id, s.booking_id, s.id, r.amount FROM r JOIN s ON s.supplier_id = r.supplier_id`);
     // Chương trình của booking: chép bản chốt của request sang booking (như lúc chốt) — cùng đoạn SQL với db/0141
     await q(BOOKING_PROGRAM_SQL);
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));

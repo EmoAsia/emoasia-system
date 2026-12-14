@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { StatCard } from "@/components/stat-card";
@@ -19,6 +20,9 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { PaySupplierDialog } from "../bookings/[id]/ops/ops-actions";
 import { SupplierTxnsCard } from "../bookings/[id]/ops/supplier-txns-card";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { PAY_REQ_STATUS_LABEL, serviceRequestState } from "@/lib/domain/payment-request";
+import { supplierKey } from "@/lib/domain/suppliers";
 
 /**
  * Tài chính › Chi của booking: công nợ NCC theo từng nhà cung cấp (giá vốn, đã trả, còn nợ, nút trả),
@@ -29,6 +33,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
   const canPay = canOperateBooking(user, b) || canManageFinance(user);
   const funds = canPay ? fundOptionsOf(d) : undefined;
   const payGuard = canPay ? await supplierExtras() : undefined;
+  const pr = await payRequestsData();
   const services = d.services.filter((s) => s.bookingId === b.id);
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
@@ -105,7 +110,13 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                       <TableCell className={cn("text-right tabular-nums", paid >= amt && amt > 0 && "text-emerald-700")}>{money(paid)}</TableCell>
                       <TableCell className="text-right tabular-nums">{amt - paid > 0.5 ? money(amt - paid) : "—"}</TableCell>
                       <TableCell className="pr-6 text-right whitespace-nowrap">
-                        {canPay && paid < amt && (
+                        {!canManageFinance(user) && canPay && paid < amt && (() => {
+                          const st = serviceRequestState(s.id, pr.requests, pr.lines);
+                          return st && st.status !== "PAID"
+                            ? <span className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}</span>
+                            : <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(s.supplierId ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>;
+                        })()}
+                        {canManageFinance(user) && paid < amt && (
                           <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard?.banksOf.get(s.supplierId) ?? [])} />
                         )}
                       </TableCell>
@@ -127,7 +138,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
         </CardContent>
       </Card>
 
-      <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} />
+      <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} payReqs={pr} />
     </div>
   );
 }

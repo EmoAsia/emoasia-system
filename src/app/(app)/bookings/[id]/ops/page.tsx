@@ -2,7 +2,7 @@ import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierKey, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -42,6 +42,8 @@ import {
 } from "./ops-actions";
 import { SupplierTxnsCard } from "./supplier-txns-card";
 import { PageActions } from "../booking-shell";
+import { payRequestsData } from "@/lib/data/payment-requests";
+import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { FORM_FIELDS, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
 import { requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
@@ -105,6 +107,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
+  const pr = await payRequestsData();
+  const requested = requestedByService(pr.requests, pr.lines);
+  const requestedTotal = services.reduce((t, s) => t + (requested.get(s.id) ?? 0), 0);
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED");
   const canPay = ops || canManageFinance(user);
   const funds = canPay ? await fundOptions() : undefined;
@@ -174,7 +179,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Tổng chi phí" value={money(f.cost)} info="Không tính dịch vụ huỷ" />
-          <StatCard label="Đã trả NCC" value={money(f.supplierPaid)} />
+          <StatCard label="Đã chi NCC" value={money(f.supplierPaid)} hint={requestedTotal > 0 ? `Đang đề nghị ${money(requestedTotal)}` : undefined} />
           <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />
           <StatCard label="Dịch vụ chưa xác nhận" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể hoàn tất tour" : check.reason} />
         </div>
@@ -414,7 +419,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                         <TableHead className="text-right">Đơn giá</TableHead>
                         <TableHead className="text-right">SL</TableHead>
                         <TableHead className="text-right">Thành tiền</TableHead>
-                        <TableHead className="text-right">Đã trả</TableHead>
+                        <TableHead className="text-right">Thanh toán</TableHead>
                         <TableHead className="print:hidden" />
                       </TableRow>
                     </TableHeader>
@@ -441,10 +446,22 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             <TableCell className="text-right tabular-nums">{money(s.unitPrice)}</TableCell>
                             <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
                             <TableCell className="text-right font-medium tabular-nums">{money(amt)}</TableCell>
-                            <TableCell className={paid >= amt ? "text-right text-emerald-700 tabular-nums" : "text-right tabular-nums"}>{money(paid)}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {(() => {
+                                const st = serviceRequestState(s.id, pr.requests, pr.lines);
+                                return (
+                                  <>
+                                    {paid > 0 && <div className={paid >= amt ? "text-emerald-700" : undefined}>Đã chi {money(paid)}</div>}
+                                    {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && ` · ${money(st.amount)}`}</div>}
+                                    {!paid && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
+                                  </>
+                                );
+                              })()}
+                            </TableCell>
                             <TableCell className="whitespace-nowrap text-right print:hidden">
                               {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                              {canPay && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
+                              {!canManageFinance(user) && ops && s.status !== "CANCELLED" && paid + (requested.get(s.id) ?? 0) < amt - 0.5 && s.category !== "CANCELLATION" && <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(s.supplierId ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>}
+                              {canManageFinance(user) && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
                               {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
                               {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             </TableCell>
@@ -466,7 +483,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           );
         })}
 
-        <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} className="print:hidden" />
+        <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} className="print:hidden" payReqs={pr} />
 
         <Card>
           <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp: nút Hoạt động trên đầu trang.</InfoTip></CardTitle></CardHeader>

@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
+import { markOrdered, markPaid, rejectRequests } from "@/app/actions/payment-requests";
+import { Input } from "@/components/ui/input";
+import { todayISO } from "@/lib/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -105,6 +108,121 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
           </DialogHeader>
           <Textarea aria-label="Lý do" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: sao kê chưa có khoản này, sai số tiền…" />
           <DialogFooter><Button disabled={pending || !reason.trim()} onClick={flag}>Báo sales</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+export interface RequestRow {
+  id: string; status: "PENDING" | "ORDERED" | "PAID" | "REJECTED"; statusLabel: string; kind: string; payee: string; supplierId?: string;
+  bank?: string; unverified: boolean; bookings: { id: string; no: string; customer: string }[]; services: string[]; amount: number;
+  due?: string; overdue: boolean; by?: string; requestedAt: string; attachments: string[]; note?: string; reason?: string; paidDate?: string; doneAt: string;
+}
+
+const EMPTY: Record<"order" | "bank" | "done", string> = { order: "Không có đề nghị nào chờ lập lệnh.", bank: "Không có lệnh nào chờ ngân hàng duyệt.", done: "Chưa có đề nghị nào xong trong 60 ngày qua." };
+
+/** Đề nghị thanh toán NCC / tạm ứng guide theo bước (D26) */
+export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank" | "done"; rows: RequestRow[]; accounts: { id: string; name: string }[] }) {
+  const s = useSelection(rows.map((r) => r.id));
+  const [pending, start] = useTransition();
+  const [paidOpen, setPaidOpen] = useState(false);
+  const [date, setDate] = useState(todayISO());
+  const [account, setAccount] = useState("");
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const pick = stage !== "done";
+  const picked = rows.filter((r) => s.sel.has(r.id));
+  const total = picked.reduce((t, r) => t + r.amount, 0);
+  if (rows.length === 0) return <p className="py-10 text-center text-sm text-muted-foreground">{EMPTY[stage]}</p>;
+  const run = (f: () => Promise<{ error?: string; count?: number }>, ok: string, after?: () => void) => start(async () => {
+    const r = await f();
+    if (r.error) toast.error(r.error); else { toast.success(ok.replace("{n}", String(r.count ?? 0))); s.clear(); after?.(); }
+  });
+  const unverified = picked.filter((r) => r.unverified).length;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ</p>
+      <div className="overflow-x-auto border-y">
+        <table className="w-full min-w-[860px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr className="border-b">
+              {pick && <th className="w-8 py-2 pl-2"><input type="checkbox" aria-label="Chọn tất cả" checked={s.sel.size === rows.length} onChange={(e) => s.all(e.target.checked)} className="size-4 accent-primary" /></th>}
+              <th className="py-2 font-medium">Người nhận</th>
+              <th className="py-2 font-medium">Booking · dịch vụ</th>
+              <th className="py-2 text-right font-medium">Số tiền</th>
+              <th className="py-2 font-medium">{stage === "done" ? "Kết quả" : "Hạn"}</th>
+              <th className="py-2 pr-2 font-medium">Người đề nghị</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {rows.map((r) => (
+              <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
+                {pick && <td className="py-2 pl-2 align-top"><input type="checkbox" aria-label={`Chọn ${r.payee} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" /></td>}
+                <td className="py-2 align-top">
+                  {r.supplierId ? <Link href={`/suppliers/${r.supplierId}`} className="font-medium hover:underline">{r.payee}</Link> : <span className="font-medium">{r.payee}</span>}
+                  <span className="ml-1.5 text-xs text-muted-foreground">{r.kind}</span>
+                  {r.bank ? <div className="text-xs text-muted-foreground">{r.bank}</div> : r.supplierId && <div className="text-xs text-rose-700">Chưa có tài khoản nhận</div>}
+                  {r.unverified && r.bank && <div className="text-xs text-amber-700">TK chưa xác minh</div>}
+                </td>
+                <td className="py-2 align-top">
+                  {r.bookings.map((b) => (
+                    <Link key={b.id} href={`/bookings/${b.id}/costs`} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span></Link>
+                  ))}
+                  {r.services.length > 0 && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.services.join(" · ")}>{r.services.join(" · ")}</div>}
+                  {r.note && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
+                  {r.attachments.map((a, i) => <a key={i} href={a} target="_blank" rel="noreferrer" className="mr-2 text-xs text-primary hover:underline">Chứng từ{r.attachments.length > 1 ? ` ${i + 1}` : ""}</a>)}
+                </td>
+                <td className="py-2 text-right align-top tabular-nums">{money(r.amount)}</td>
+                <td className="py-2 align-top whitespace-nowrap">
+                  {stage === "done"
+                    ? <><span className={r.status === "REJECTED" ? "text-rose-700" : undefined}>{r.statusLabel}</span> <span className="text-xs text-muted-foreground">{fmtDate(r.paidDate ?? r.doneAt)}</span>{r.reason && <div className="max-w-56 truncate text-xs text-muted-foreground" title={r.reason}>{r.reason}</div>}</>
+                    : r.due ? <span className={r.overdue ? "font-medium text-rose-700" : undefined}>{fmtDate(r.due)}</span> : "—"}
+                </td>
+                <td className="py-2 pr-2 align-top">{r.by ?? "—"}<div className="text-xs text-muted-foreground">{fmtDate(r.requestedAt)}</div></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pick && s.sel.size > 0 && (
+        <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
+          <span className="text-sm"><b>{s.sel.size}</b> đề nghị · {money(total)}đ</span>
+          {unverified > 0 && <span className="text-xs text-amber-700">{unverified} TK chưa xác minh</span>}
+          <span className="flex-1" />
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejectOpen(true)}>Từ chối</Button>
+          {stage === "order" && <Button size="sm" disabled={pending} onClick={() => run(() => markOrdered([...s.sel]), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt")}>Đã lập lệnh</Button>}
+          {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
+        </div>
+      )}
+      <Dialog open={paidOpen} onOpenChange={setPaidOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Đã chi</DialogTitle>
+            <DialogDescription>{s.sel.size} đề nghị · {money(total)}đ — ghi vào sổ chi theo từng booking.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1 text-sm">Ngày chi<Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+            {accounts.length > 0 && (
+              <label className="grid gap-1 text-sm">Quỹ chi
+                <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+                  <option value="">Chưa chọn</option>
+                  {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          <DialogFooter><Button disabled={pending || !date} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }), "Đã ghi chi {n} đề nghị", () => setPaidOpen(false))}>Ghi đã chi</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Từ chối đề nghị</DialogTitle>
+            <DialogDescription>{s.sel.size} đề nghị · điều hành sẽ nhận thông báo kèm lý do.</DialogDescription>
+          </DialogHeader>
+          <Textarea aria-label="Lý do" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: thiếu hoá đơn, sai số tài khoản…" />
+          <DialogFooter><Button disabled={pending || !reason.trim()} onClick={() => run(() => rejectRequests([...s.sel], reason), "Đã từ chối {n} đề nghị", () => { setRejectOpen(false); setReason(""); })}>Từ chối</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

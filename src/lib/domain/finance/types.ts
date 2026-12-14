@@ -29,6 +29,8 @@ export interface FinTxn {
   /** Guide (tạm ứng / chi / hoàn ứng) */
   resourceId?: ID;
   batchId?: ID;
+  /** D26: ghi từ đề nghị thanh toán (Đã chi) */
+  paymentRequestId?: ID;
   ref?: string;
   counterparty?: string;
   note?: string;

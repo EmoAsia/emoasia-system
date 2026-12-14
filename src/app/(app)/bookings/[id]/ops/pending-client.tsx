@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { resolveCancel, resolveChange } from "@/app/actions/ops-pending";
+import { withdrawRequest } from "@/app/actions/payment-requests";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -48,5 +49,16 @@ export function ResolveCancelButton({ bookingId, serviceId, description }: { boo
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Rút đề nghị thanh toán khi kế toán chưa lập lệnh */
+export function WithdrawRequestButton({ id, label }: { id: string; label: string }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={pending} aria-label={`Rút đề nghị ${label}`}
+      onClick={() => { if (confirm(`Rút đề nghị ${label}?`)) start(async () => { const r = await withdrawRequest(id); if (r.error) toast.error(r.error); else toast.success("Đã rút đề nghị"); }); }}>
+      Rút
+    </Button>
   );
 }
