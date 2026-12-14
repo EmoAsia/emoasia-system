@@ -34,7 +34,7 @@ import { AssignDialog, RemoveAssignmentButton, ShiftTourDialog } from "../../../
 import { FinalConfirmationToggle, OpsOwnerSelect, SupplierRequestButton } from "./ops-workflow";
 import { cn } from "@/lib/utils";
 import { CostComparisonCard } from "@/components/cost-comparison";
-import { compareCosts } from "@/lib/domain/quote-ops";
+import { compareCosts, quotedCostByService } from "@/lib/domain/quote-ops";
 import { requireUser } from "@/lib/session";
 import {
   ChangeCodeDialog, CompleteOpsButton, DeleteServiceButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
@@ -125,6 +125,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const sortedServices = [...services].sort((x, y) => (x.date ?? "").localeCompare(y.date ?? "") || SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category));
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
+  // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
+  const quotedBy = acceptedQuote ? quotedCostByService(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), services) : undefined;
+  const quotedTotal = quotedBy ? [...quotedBy.values()].reduce((t, x) => t + x, 0) : 0;
+  const linkedActual = quotedBy ? liveServices.filter((s) => quotedBy.has(s.id)).reduce((t, s) => t + serviceAmount(s), 0) : 0;
   const canPick = ops && !canManageFinance(user) && b.opsStatus !== "NOT_SENT";
   const payPicks: PayPick[] = canPick
     ? liveServices
@@ -225,6 +229,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       <TableHead>NCC</TableHead>
                       <TableHead className="text-right">SL</TableHead>
                       <TableHead className="text-right">Giá đặt</TableHead>
+                      {quotedBy && <TableHead className="text-right">Vốn báo giá<InfoTip>Giá vốn của dòng này trong báo giá RV{acceptedQuote!.revision} (bản chính). Dưới Giá đặt: chênh so với vốn báo — đỏ là đắt hơn, xanh là rẻ hơn. Trống: dịch vụ thêm ngoài báo giá.</InfoTip></TableHead>}
                       <TableHead>Tình trạng</TableHead>
                       <TableHead>Thanh toán</TableHead>
                       <TableHead className="print:hidden"><span className="sr-only">Thao tác</span></TableHead>
@@ -252,7 +257,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                           <TableCell className="text-right tabular-nums">
                             <div className="font-medium">{money(amt)}</div>
                             {s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)} / đv</div>}
+                            {(() => {
+                              const q = quotedBy?.get(s.id);
+                              if (!q || s.status === "CANCELLED" || Math.abs(amt - q) < 0.5) return null;
+                              return <div className={cn("text-xs", amt > q ? "text-rose-600" : "text-emerald-700")}>{amt > q ? "+" : "−"}{money(Math.abs(amt - q))}</div>;
+                            })()}
                           </TableCell>
+                          {quotedBy && (
+                            <TableCell className="text-right text-muted-foreground tabular-nums">
+                              {quotedBy.has(s.id) ? (quotedBy.get(s.id) ? money(quotedBy.get(s.id)!) : "—") : <span className="text-xs">ngoài BG</span>}
+                            </TableCell>
+                          )}
                           <TableCell>
                             <ServiceStatusBadge s={s.status} />{s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
                             {s.status === "ON_HOLD" && s.holdUntil && <div className={cn("text-xs", s.holdUntil <= today ? "text-rose-600" : "text-muted-foreground")}>giữ đến {fmtDate(s.holdUntil)}</div>}
@@ -278,6 +293,12 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     <TableRow>
                       <TableCell colSpan={canPick ? 5 : 4} className="pl-3">Tổng</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
+                      {quotedBy && (
+                        <TableCell className="text-right tabular-nums">
+                          <div className="text-muted-foreground">{money(quotedTotal)}</div>
+                          {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-600" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
+                        </TableCell>
+                      )}
                       <TableCell colSpan={3} />
                     </TableRow>
                   </TableFooter>
