@@ -77,3 +77,21 @@ export function compareCosts(quoteLines: QuoteLine[], services: OpsService[]): C
   const actual = rows.reduce((t, r) => t + r.actual, 0) + extra.reduce((t, x) => t + x.actual, 0);
   return { quoted, actual, diff: actual - quoted, diffPct: quoted > 0 ? ((actual - quoted) / quoted) * 100 : null, rows, extra };
 }
+
+/**
+ * Vốn báo giá của từng dòng phiếu điều tour (theo `quoteLineId` → dòng của bản chính).
+ * Nhiều dịch vụ cùng 1 dòng báo giá: vốn ghi ở dịch vụ đầu tiên còn hiệu lực, các dòng sau 0 (không tính trùng).
+ * Dịch vụ thêm ngoài báo giá: không có trong map.
+ */
+export function quotedCostByService(quoteLines: QuoteLine[], services: OpsService[]): Map<string, number> {
+  const byLine = new Map(quoteLines.filter((l) => l.id).map((l) => [l.id!, lineAmount(l)]));
+  const used = new Set<string>();
+  const out = new Map<string, number>();
+  const ordered = [...services].sort((a, b) => Number(a.status === "CANCELLED") - Number(b.status === "CANCELLED"));
+  for (const s of ordered) {
+    if (!s.quoteLineId || !byLine.has(s.quoteLineId)) continue;
+    out.set(s.id, used.has(s.quoteLineId) || s.status === "CANCELLED" ? 0 : byLine.get(s.quoteLineId)!);
+    used.add(s.quoteLineId);
+  }
+  return out;
+}
