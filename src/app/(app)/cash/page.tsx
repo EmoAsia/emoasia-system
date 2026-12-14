@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { db } from "@/lib/data/repo";
+import { allBookingViews, db } from "@/lib/data/repo";
+import { fundOptionsOf } from "@/lib/data/funds";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { pickTab } from "@/lib/tabs";
@@ -14,7 +15,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL } from "@/lib/domain/payment-request";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { payBank } from "@/lib/domain/suppliers";
-import { IncomingTable, RequestTable, type IncomingRow, type RequestRow } from "./cash-client";
+import { IncomingTable, RecordIncomeButton, RequestTable, type IncomingRow, type PickBooking, type RequestRow } from "./cash-client";
 
 export const dynamic = "force-dynamic";
 
@@ -80,9 +81,18 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const done = reqRows.filter((r) => (r.status === "PAID" || r.status === "REJECTED") && r.doneAt >= doneFrom).sort((a, b) => b.doneAt.localeCompare(a.doneAt));
   const counts: Record<Tab, number> = { in: incoming.length, order: order.length, bank: bank.length, done: done.length };
   const accounts = d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name }));
+  // Nút Ghi tiền về: chọn booking (còn phải thu lên đầu)
+  const recv = new Map((await allBookingViews(today)).map((v) => [v.booking.id, Math.max(0, v.finance.receivable)]));
+  const pickBookings: PickBooking[] = d.bookings
+    .filter((b) => b.status !== "CANCELLED")
+    .map((b) => ({
+      id: b.id, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: recv.get(b.id) ?? 0,
+      invoices: d.customerInvoices.filter((i) => i.bookingId === b.id && i.status !== "VOID").map((i) => ({ id: i.id, label: `${i.invoiceNo}${i.title ? ` · ${i.title}` : ""}${i.billTo?.name ? ` · ${i.billTo.name}` : ""}` })),
+    }))
+    .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));
   return (
     <>
-      <PageHeader title="Thu chi" info="Tiền khách sales báo đã trả cần đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị thanh toán của điều hành: lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
+      <PageHeader title="Thu chi" actions={<RecordIncomeButton bookings={pickBookings} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} funds={fundOptionsOf(d)} />} info="Tiền khách sales báo đã trả cần đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị thanh toán của điều hành: lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
       <PageBody>
         <nav className="flex gap-1 overflow-x-auto border-b text-sm whitespace-nowrap" aria-label="Thu chi">
           {TABS.map((t) => (

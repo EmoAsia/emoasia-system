@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Copy } from "lucide-react";
+import { Banknote, Copy, Search } from "lucide-react";
+import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
+import type { FundOption } from "@/components/fund-select";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
 import { markOrdered, markPaid, rejectRequests } from "@/app/actions/payment-requests";
 import { Input } from "@/components/ui/input";
@@ -12,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/domain/dates";
+import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 
 export interface IncomingRow {
@@ -237,5 +240,69 @@ function CopyNo({ value }: { value: string }) {
       onClick={() => navigator.clipboard.writeText(value).then(() => toast.success("Đã chép số tài khoản"), () => toast.error("Không chép được"))}>
       <Copy className="size-3" />
     </button>
+  );
+}
+
+export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[] }
+
+/** Thu chi: ghi tiền khách về — chọn booking (số booking / tên khách / code) rồi điền như ở booking › Thu */
+export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }: { bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[] }) {
+  const [pickOpen, setPickOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [b, setB] = useState<PickBooking | null>(null);
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const nq = norm(q.trim());
+  const list = (nq ? bookings.filter((x) => norm(`${x.no} ${x.code ?? ""} ${x.customer}`).includes(nq)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
+  return (
+    <>
+      <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>
+      <Dialog open={pickOpen} onOpenChange={setPickOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ghi tiền về · chọn booking</DialogTitle>
+            <DialogDescription>Kế toán ghi thì tính ngay vào đã thu và quỹ.</DialogDescription>
+          </DialogHeader>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Số booking, tên khách, code…" className="pl-8" aria-label="Tìm booking" />
+          </div>
+          {!nq && <p className="text-xs text-muted-foreground">Booking còn phải thu</p>}
+          <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border text-sm">
+            {list.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">Không có booking nào khớp</li>}
+            {list.map((x) => (
+              <li key={x.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted" onClick={() => { setB(x); setPickOpen(false); }}>
+                  <span className="min-w-0">
+                    <span className="font-mono text-xs">{x.no}</span> <span className="font-medium">{x.customer}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{x.code ? `${x.code} · ` : ""}đi {fmtDate(x.start)}</span>
+                  </span>
+                  <span className={cn("shrink-0 text-xs tabular-nums", x.receivable > 0 ? "text-amber-700" : "text-muted-foreground")}>{x.receivable > 0 ? `còn ${money(x.receivable)}` : "đã thu đủ"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+      {b && (
+        <AddPaymentDialog
+          key={b.id}
+          id={b.id}
+          open
+          onOpenChange={(o) => { if (!o) setB(null); }}
+          methods={methods}
+          usdRate={usdRate}
+          today={today}
+          invoices={b.invoices}
+          preset={b.invoices.length === 1 ? { invoiceId: b.invoices[0].id } : undefined}
+          funds={funds}
+          head={
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+              <span><span className="font-mono text-xs">{b.no}</span> <b>{b.customer}</b>{b.receivable > 0 && <span className="text-muted-foreground"> · còn {money(b.receivable)}</span>}</span>
+              <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => { setB(null); setPickOpen(true); }}>Đổi</Button>
+            </div>
+          }
+        />
+      )}
+    </>
   );
 }
