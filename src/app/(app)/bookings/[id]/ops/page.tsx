@@ -2,7 +2,7 @@ import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierKey, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -10,7 +10,7 @@ import Link from "next/link";
 import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { StatCard } from "@/components/stat-card";
+import { AddServiceMenu, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
 import { OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,8 +20,8 @@ import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { SERVICE_CATEGORIES } from "@/lib/domain/types";
-import { money } from "@/lib/format";
-import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
+import { money, pct } from "@/lib/format";
+import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeProfit, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
 import { FlightsCard } from "../travellers/flights-card";
@@ -120,6 +120,23 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const daysToGo = diffDays(today, b.startDate);
   const groups = groupBySupplier(services);
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
+  const showProfit = canSeeProfit(user, b);
+  // Bảng dịch vụ gộp mọi nhóm, theo ngày; ô tick để đề nghị thanh toán (điều hành không có quyền tài chính)
+  const sortedServices = [...services].sort((x, y) => (x.date ?? "").localeCompare(y.date ?? "") || SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category));
+  const liveServices = services.filter((s) => s.status !== "CANCELLED");
+  const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
+  const canPick = ops && !canManageFinance(user) && b.opsStatus !== "NOT_SENT";
+  const payPicks: PayPick[] = canPick
+    ? liveServices
+        .filter((s) => s.supplierId && s.category !== "CANCELLATION")
+        .map((s) => ({ s, left: serviceAmount(s) - (paidBySvc.get(s.id) ?? 0) - (requested.get(s.id) ?? 0) }))
+        .filter((x) => x.left > 0.5)
+        .map(({ s, left }) => ({
+          serviceId: s.id, description: s.description, date: s.date, left, supplierKey: s.supplierId!,
+          supplierName: s.supplierName ?? d.suppliers.find((x) => x.id === s.supplierId)?.name ?? "NCC",
+          bankUnverified: bankUnverified(payGuard.banksOf.get(s.supplierId!) ?? []), dueDate: s.depositDue,
+        }))
+    : [];
   const reqTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -153,18 +170,18 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         {todo.length > 0 && (
           <section className="space-y-2 print:hidden" aria-labelledby="ncc-todo">
-            <h2 id="ncc-todo" className="flex items-center text-sm font-semibold text-rose-700">
-              Cần xử lý với NCC · {todo.length}
+            <h2 id="ncc-todo" className="flex items-center font-semibold">
+              Cần xử lý với NCC <span className="ml-1.5 text-rose-600">{todo.length}</span>
               <InfoTip>Booking form bản mới đổi / bỏ dòng đã gửi NCC, đã đặt hoặc đã trả tiền. Làm việc với NCC rồi bấm Đã đổi / Đã huỷ. Còn dòng ở đây thì chưa hoàn tất tour được.</InfoTip>
             </h2>
-            <ul className="divide-y border-y text-sm">
+            <ul className="divide-y rounded-lg border text-sm">
               {todo.map((s) => {
                 const det = (s.pendingDetail ?? {}) as PendingDetail;
                 const changes = FORM_FIELDS.filter((k) => k in det).map((k) => `${FIELD_LABEL[k]}: ${fmtField(k, s, det)}`);
                 return (
-                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                     <div className="min-w-0">
-                      <span className="mr-2 font-semibold text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</span>
+                      <span className={cn("mr-3 text-xs font-semibold uppercase", s.pendingAction === "CHANGE" ? "text-amber-700" : "text-rose-700")}>{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</span>
                       <span className="font-medium">{s.description}</span>
                       <span className="text-muted-foreground"> · {fmtDate(s.date)}{s.supplierName ? ` · ${s.supplierName}` : ""}{det.version ? ` · Booking form v${det.version}` : ""}</span>
                       {changes.length > 0 && <div className="text-xs">{changes.join(" · ")}</div>}
@@ -177,12 +194,98 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </section>
         )}
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-          <StatCard label="Tổng chi phí" value={money(f.cost)} info="Không tính dịch vụ huỷ" />
-          <StatCard label="Đã chi NCC" value={money(f.supplierPaid)} hint={requestedTotal > 0 ? `Đang đề nghị ${money(requestedTotal)}` : undefined} />
-          <StatCard label="Còn phải trả NCC" value={money(f.supplierDue)} tone={f.supplierDue > 0 ? "warn" : undefined} />
-          <StatCard label="Dịch vụ chưa xác nhận" value={f.pendingServices} tone={f.pendingServices ? "warn" : "good"} hint={check.ok ? "Có thể hoàn tất tour" : check.reason} />
-        </div>
+        <p className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground print:hidden">
+          <span>Điều hành <b className="text-foreground">{users.get(b.opsOwnerId ?? "")?.name ?? "chưa gán"}</b></span>
+          <span>Giá bán <b className="text-foreground tabular-nums">{money(f.price)}</b></span>
+          {showProfit && <span>Lãi thực tạm tính <b className="text-foreground tabular-nums">{money(f.profit)} · {pct(f.marginPct)}</b></span>}
+          <span>Chi phí <b className="text-foreground tabular-nums">{money(f.cost)}</b></span>
+          <span>Đã chi NCC <b className="text-foreground tabular-nums">{money(f.supplierPaid)}</b></span>
+          {requestedTotal > 0 && <span>Đang đề nghị <b className="text-foreground tabular-nums">{money(requestedTotal)}</b></span>}
+          <span>Còn phải trả NCC <b className={cn("tabular-nums", f.supplierDue > 0 ? "text-amber-700" : "text-foreground")}>{money(f.supplierDue)}</b></span>
+          {f.pendingServices > 0 && <span title={check.ok ? undefined : check.reason}>Chưa xác nhận <b className="text-amber-700 tabular-nums">{f.pendingServices}</b></span>}
+        </p>
+
+        <PaySelectProvider items={payPicks}>
+          <section className="space-y-2" aria-labelledby="ops-services">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="ops-services" className="font-semibold">Dịch vụ <span className="text-sm font-normal text-muted-foreground">· {liveServices.length} dòng · {money(liveTotal)}</span></h2>
+              {editable && <span className="print:hidden"><AddServiceMenu categories={[...SERVICE_CATEGORIES]} bookingId={b.id} regions={REGIONS} catalog={catalog} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></span>}
+            </div>
+            <PaySelectBar bookingNo={b.bookingNo} today={today} />
+            {sortedServices.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p>
+            ) : (
+              <div className="rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      {canPick && <TableHead className="w-8 pl-3 print:hidden"><span className="sr-only">Chọn</span></TableHead>}
+                      <TableHead className={cn(!canPick && "pl-3")}>Ngày</TableHead>
+                      <TableHead>Dịch vụ</TableHead>
+                      <TableHead>NCC</TableHead>
+                      <TableHead className="text-right">SL</TableHead>
+                      <TableHead className="text-right">Giá đặt</TableHead>
+                      <TableHead>Tình trạng</TableHead>
+                      <TableHead>Thanh toán</TableHead>
+                      <TableHead className="print:hidden"><span className="sr-only">Thao tác</span></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedServices.map((s) => {
+                      const amt = serviceAmount(s);
+                      const paid = paidBySvc.get(s.id) ?? 0;
+                      const st = serviceRequestState(s.id, pr.requests, pr.lines);
+                      return (
+                        <TableRow key={s.id} className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
+                          {canPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
+                          <TableCell className={cn("whitespace-nowrap tabular-nums", !canPick && "pl-3")} title={fmtDate(s.date)}>{fmtDate(s.date).slice(0, 5)}{s.checkOut && <> → {fmtDate(s.checkOut).slice(0, 5)}</>}</TableCell>
+                          <TableCell className="min-w-48">
+                            <div className="font-medium">{s.description}</div>
+                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.region, s.detail].filter(Boolean).join(" · ")}</div>
+                          </TableCell>
+                          <TableCell className="max-w-52 text-sm">
+                            {s.supplierName ?? <span className="text-muted-foreground">—</span>}
+                            {(s.bookingRef || s.contactInfo) && <div className="text-xs text-muted-foreground">{[s.bookingRef, s.contactInfo].filter(Boolean).join(" · ")}</div>}
+                            {s.vat && <div className={cn("text-xs", s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{VAT_LABEL[s.vat]}</div>}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            <div className="font-medium">{money(amt)}</div>
+                            {s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)} / đv</div>}
+                          </TableCell>
+                          <TableCell>
+                            <ServiceStatusBadge s={s.status} />{s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
+                            {s.status === "ON_HOLD" && s.holdUntil && <div className={cn("text-xs", s.holdUntil <= today ? "text-rose-600" : "text-muted-foreground")}>giữ đến {fmtDate(s.holdUntil)}</div>}
+                            {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
+                            {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}
+                          </TableCell>
+                          <TableCell className="text-sm whitespace-nowrap tabular-nums">
+                            {paid > 0 && <div className={paid >= amt ? "text-emerald-700" : undefined}>Đã chi {money(paid)}</div>}
+                            {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && ` · ${money(st.amount)}`}</div>}
+                            {!paid && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-right print:hidden">
+                            {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
+                            {canManageFinance(user) && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
+                            {editable && <ServiceDialog bookingId={b.id} category={s.category} s={s} regions={REGIONS} catalog={catalog} />}
+                            {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={canPick ? 5 : 4} className="pl-3">Tổng</TableCell>
+                      <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  </TableFooter>
+                </Table>
+              </div>
+            )}
+          </section>
+        </PaySelectProvider>
 
         <div className="grid gap-4 lg:grid-cols-2 print:hidden">
           <Card className="gap-3">
@@ -392,96 +495,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </Table>
           </CardContent>
         </Card>
-
-        {SERVICE_CATEGORIES.map((cat) => {
-          const rows = services.filter((s) => s.category === cat);
-          if (rows.length === 0 && !editable) return null;
-          const total = rows.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
-          return (
-            <Card key={cat}>
-              <CardHeader>
-                <CardTitle>{SERVICE_CATEGORY_LABEL[cat]}{cat === "FLIGHT" && <InfoTip>Nhập giá vốn vé — được tính vào chi phí booking</InfoTip>}</CardTitle>
-                {editable && <CardAction className="print:hidden"><ServiceDialog bookingId={b.id} category={cat} regions={REGIONS} catalog={catalog} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></CardAction>}
-              </CardHeader>
-              <CardContent className="px-0">
-                {rows.length === 0 ? (
-                  <p className="px-6 text-sm text-muted-foreground">Chưa có dịch vụ.</p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="px-6">{cat === "HOTEL" ? "Check-in → out" : "Ngày"}</TableHead>
-                        <TableHead>Vùng</TableHead>
-                        <TableHead>Nội dung / NCC</TableHead>
-                        <TableHead>Chi tiết</TableHead>
-                        <TableHead>Tình trạng</TableHead>
-                        <TableHead>Code / liên hệ</TableHead>
-                        <TableHead className="text-right">Đơn giá</TableHead>
-                        <TableHead className="text-right">SL</TableHead>
-                        <TableHead className="text-right">Thành tiền</TableHead>
-                        <TableHead className="text-right">Thanh toán</TableHead>
-                        <TableHead className="print:hidden" />
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {rows.map((s) => {
-                        const amt = serviceAmount(s);
-                        const paid = paidBySvc.get(s.id) ?? 0;
-                        return (
-                          <TableRow key={s.id} className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
-                            <TableCell className="px-6 whitespace-nowrap">{fmtDate(s.date)}{s.checkOut && <> → {fmtDate(s.checkOut)}</>}</TableCell>
-                            <TableCell>{s.region}</TableCell>
-                            <TableCell>
-                              <div className="font-medium">{s.description}</div>
-                              {s.supplierName && <div className="text-xs text-muted-foreground">{s.supplierName}</div>}
-                            </TableCell>
-                            <TableCell className="max-w-48 whitespace-pre-line">{s.detail}</TableCell>
-                            <TableCell>
-                              <ServiceStatusBadge s={s.status} />{s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
-                              {s.status === "ON_HOLD" && s.holdUntil && <div className={cn("text-xs", s.holdUntil <= today ? "text-rose-600" : "text-muted-foreground")}>giữ đến {fmtDate(s.holdUntil)}</div>}
-                              {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
-                              {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}
-                            </TableCell>
-                            <TableCell className="text-xs">{s.bookingRef}{s.contactInfo && <div className="text-muted-foreground">{s.contactInfo}</div>}{s.vat && <div className={s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}>{VAT_LABEL[s.vat]}</div>}</TableCell>
-                            <TableCell className="text-right tabular-nums">{money(s.unitPrice)}</TableCell>
-                            <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
-                            <TableCell className="text-right font-medium tabular-nums">{money(amt)}</TableCell>
-                            <TableCell className="text-right tabular-nums">
-                              {(() => {
-                                const st = serviceRequestState(s.id, pr.requests, pr.lines);
-                                return (
-                                  <>
-                                    {paid > 0 && <div className={paid >= amt ? "text-emerald-700" : undefined}>Đã chi {money(paid)}</div>}
-                                    {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && ` · ${money(st.amount)}`}</div>}
-                                    {!paid && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
-                                  </>
-                                );
-                              })()}
-                            </TableCell>
-                            <TableCell className="whitespace-nowrap text-right print:hidden">
-                              {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                              {!canManageFinance(user) && ops && s.status !== "CANCELLED" && paid + (requested.get(s.id) ?? 0) < amt - 0.5 && s.category !== "CANCELLATION" && <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(s.supplierId ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>}
-                              {canManageFinance(user) && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
-                              {editable && <ServiceDialog bookingId={b.id} category={cat} s={s} regions={REGIONS} catalog={catalog} />}
-                              {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                    <TableFooter>
-                      <TableRow>
-                        <TableCell colSpan={8} className="px-6">Cộng {SERVICE_CATEGORY_LABEL[cat].toLowerCase()}</TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">{money(total)}</TableCell>
-                        <TableCell colSpan={2} />
-                      </TableRow>
-                    </TableFooter>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
 
         <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} className="print:hidden" payReqs={pr} />
 

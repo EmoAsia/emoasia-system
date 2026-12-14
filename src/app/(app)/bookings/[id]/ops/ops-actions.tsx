@@ -34,8 +34,11 @@ const DETAIL_LABEL: Partial<Record<ServiceCategory, string>> = {
 };
 
 export function ServiceDialog({
-  bookingId, category, s, regions, catalog, importCost,
+  bookingId, category, s, regions, catalog, importCost, open, onOpenChange,
 }: {
+  /** Điều khiển từ ngoài (mở từ menu "Thêm dịch vụ") — khi có thì không hiện nút */
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
   bookingId: string;
   category: ServiceCategory;
   s?: OpsService;
@@ -48,7 +51,9 @@ export function ServiceDialog({
   const [d1, d2] = DATE_LABEL[category] ?? ["Ngày", ""];
   return (
     <ActionDialog
-      trigger={
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={open !== undefined ? undefined :
         s ? (
           <Button variant="ghost" size="icon" className="size-7" aria-label="Sửa"><Pencil className="size-3.5" /></Button>
         ) : (
