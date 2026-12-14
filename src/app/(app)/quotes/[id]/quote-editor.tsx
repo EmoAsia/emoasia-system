@@ -711,30 +711,6 @@ export function QuoteEditor({
             </DropdownMenu>
           )}
         </div>
-        {!compactView && (
-          <nav aria-label="Các phần của báo giá" className="-mb-1 flex basis-full gap-1 overflow-x-auto text-xs whitespace-nowrap">
-            {(P === "itinerary"
-              ? [["quote-info", "Thông tin"], ...(linkIt ? [] : [["quote-days", `Lịch trình (${days.length} ngày)`], ["quote-program", "Nội dung gửi khách"]])]
-              : P === "pricing"
-                ? [
-                    ["quote-info", "Thông tin"],
-                    ...(manual ? [["quote-pricelines", "Bảng giá"]] : view === "tick" ? [["quote-tick", "Bảng tick"]] : [["quote-days", "Theo ngày"], ["quote-common", "Dịch vụ chung"]]),
-                    ["quote-tiers", "Giá cỡ nhóm"],
-                  ]
-                : [
-              ["quote-info", "Thông tin"],
-              ...(manual ? [["quote-pricelines", "Bảng giá"], ["quote-tiers", "Giá cỡ nhóm"]] : []),
-              ...(!manual && view === "tick" ? [["quote-tick", "Bảng tick"]] : []),
-              ["quote-days", `Lịch trình (${days.length} ngày)`],
-              ...(!manual && view === "days" ? [["quote-common", "Dịch vụ chung"]] : []),
-              ...(!manual ? [["quote-tiers", "Giá cỡ nhóm"]] : []),
-              ["quote-program", "Nội dung gửi khách"],
-            ]).map(([id, label]) => (
-              <a key={id} href={`#${id}`} className="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground">{label}</a>
-            ))}
-            {showPr && <a href="#quote-price" className="rounded-md px-2 py-1 text-muted-foreground hover:bg-muted hover:text-foreground xl:hidden">Giá</a>}
-          </nav>
-        )}
       </div>
       )}
 
