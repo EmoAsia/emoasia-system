@@ -372,21 +372,21 @@ export function UnverifiedBankConfirm({ name, checked, onChange }: { name?: stri
 }
 
 /** Tạm ứng / hoàn ứng / guide chi — ghi từ phiếu điều tour (điều hành phụ trách hoặc Kế toán) */
-export function GuideTxnDialog({ bookingId, guides, funds, methods, today }: { bookingId: string; guides: { id: string; name: string }[]; funds?: FundOption[]; methods: string[]; today: string }) {
+export function GuideTxnDialog({ bookingId, guides, funds, methods, today, requestOnly }: { bookingId: string; guides: { id: string; name: string }[]; funds?: FundOption[]; methods: string[]; today: string; /** Điều hành (không có quyền tài chính): tạm ứng = gửi đề nghị cho kế toán */ requestOnly?: boolean }) {
   const [kind, setKind] = useState<"GUIDE_ADVANCE" | "GUIDE_RETURN" | "GUIDE_SPEND">("GUIDE_ADVANCE");
   return (
     <ActionDialog
       trigger={<Button size="sm" variant="outline"><Wallet /> Tạm ứng guide</Button>}
       title="Tạm ứng guide"
       action={saveGuideTxn.bind(null, bookingId)}
-      successMessage="Đã ghi"
+      successMessage={requestOnly && kind === "GUIDE_ADVANCE" ? "Đã gửi kế toán" : "Đã ghi"}
       formClassName="sm:grid-cols-2"
     >
       {(e) => (
         <>
           <Field label="Loại" htmlFor="gkind">
             <NativeSelect id="gkind" name="kind" value={kind} onChange={(ev) => setKind(ev.target.value as typeof kind)}>
-              <option value="GUIDE_ADVANCE">Tạm ứng (quỹ → guide)</option>
+              <option value="GUIDE_ADVANCE">{requestOnly ? "Đề nghị tạm ứng (kế toán chi)" : "Tạm ứng (quỹ → guide)"}</option>
               <option value="GUIDE_RETURN">Hoàn ứng (guide → quỹ)</option>
               <option value="GUIDE_SPEND">Guide chi từ tạm ứng</option>
             </NativeSelect>
@@ -398,7 +398,7 @@ export function GuideTxnDialog({ bookingId, guides, funds, methods, today }: { b
               {guides.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </NativeSelect>
           </Field>
-          {kind !== "GUIDE_SPEND" && <FundSelect funds={funds} label={kind === "GUIDE_RETURN" ? "Vào quỹ" : "Từ quỹ"} required />}
+          {kind !== "GUIDE_SPEND" && !(requestOnly && kind === "GUIDE_ADVANCE") && <FundSelect funds={funds} label={kind === "GUIDE_RETURN" ? "Vào quỹ" : "Từ quỹ"} required />}
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           <Field label="Số tiền (VND)" htmlFor="gamount" error={e.amount}><MoneyInput id="gamount" name="amount" /></Field>
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>

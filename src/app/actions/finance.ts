@@ -1,5 +1,7 @@
 "use server";
 
+import { createGuideAdvanceRequest } from "@/lib/data/payment-requests";
+
 /**
  * Module Tài chính (docs/ACCOUNTING-BASIC.md): form "+ Thu / chi", huỷ giao dịch / lô trả gộp,
  * quỹ & số dư đầu kỳ, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
@@ -283,6 +285,14 @@ export async function saveGuideTxn(bookingId: string, _: FormState, form: FormDa
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
   if (!d.resources.some((r) => r.id === v.resourceId && r.kind === "GUIDE")) return { fieldErrors: { resourceId: "Chọn guide" } };
+  // D26: điều hành (không có quyền tài chính) tạm ứng guide → đề nghị thanh toán, Kế toán chi
+  if (v.kind === "GUIDE_ADVANCE" && !canManageFinance(user)) {
+    const guideName = d.resources.find((r) => r.id === v.resourceId)?.name ?? "guide";
+    const rid = await (await sql()).tx((q) => createGuideAdvanceRequest(q, b, user.id, { resourceId: v.resourceId, amount: v.amount, note: v.note, guideName }));
+    await audit(user.id, "payment_request", rid, "create", { kind: "ADVANCE", amount: v.amount, bookingId: b.id });
+    touch();
+    return { ok: true };
+  }
   if (v.kind !== "GUIDE_SPEND" && !v.accountId) return { fieldErrors: { accountId: "Chọn quỹ" } };
   if (v.accountId && !d.finAccounts.some((a) => a.id === v.accountId && a.active)) return { fieldErrors: { accountId: "Quỹ không hợp lệ" } };
   const s = await sql();
