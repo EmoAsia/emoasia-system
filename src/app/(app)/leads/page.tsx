@@ -69,7 +69,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       initials: initials(l.customerName),
       tone: avatarTone(l.id),
       time: relTime(last?.sentAt ?? l.lastCustomerMessageAt, now),
-      snippet: last ? `${last.fromCustomer ? "" : "Trang: "}${last.body ?? (last.hasAttachment ? "📎 Tệp đính kèm" : "")}` : (l.snippet ?? ""),
+      snippet: last ? `${last.fromCustomer ? "" : "Trang: "}${last.body ?? (last.hasAttachment ? "Tệp đính kèm" : "")}` : (l.snippet ?? ""),
       awaiting: !!last?.fromCustomer,
       type: l.type,
       status: l.status,

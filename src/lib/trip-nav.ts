@@ -71,7 +71,7 @@ export interface RequestNavInput {
 /** Thanh mục của hồ sơ request (trước hay sau khi chốt đều như nhau) */
 export function requestNavItems(i: RequestNavInput): TripNavItem[] {
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: leadUrl({ id: i.requestId }) }];
-  if (i.showQuotes) out.push({ key: "quotes", label: "Chương trình & báo giá", short: "Báo giá", count: i.quotesCount || undefined, href: leadUrl({ id: i.requestId }, "quotes") });
+  if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: leadUrl({ id: i.requestId }, "quotes") });
   out.push({ key: "follow-up", label: "Follow-up", count: i.followUpCount || undefined, href: leadUrl({ id: i.requestId }, "follow-up") });
   if (i.chatCount || i.chatAlways) out.push({ key: "chat", label: "Chat", count: i.chatCount && i.chatCount > 1 ? i.chatCount : undefined, href: leadUrl({ id: i.requestId }, "chat") });
   out.push({ key: "docs", label: "Tài liệu", count: i.docsCount || undefined, href: leadUrl({ id: i.requestId }, "docs") });
@@ -103,7 +103,7 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
   const group = (it: Omit<TripNavItem, "href" | "children">, children: TripNavItem[]): TripNavItem =>
     children.length > 1 ? { ...it, href: children[0].href, children } : { ...children[0], label: it.label, short: it.short ?? children[0].short };
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: bookingUrl({ id: i.bookingId }) }];
-  if (i.showQuotes) out.push({ key: "quotes", label: "Chương trình", count: i.quotesCount || undefined, href: sec("quotes") });
+  if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: sec("quotes") });
   // Booking form: sales điền dịch vụ, danh sách khách, phòng rồi bàn giao điều hành (sau khi gửi vẫn sửa được)
   out.push(
     group({ key: "services", label: "Booking form", short: "Booking" }, [
@@ -141,7 +141,7 @@ export function bookingActiveKey(segments: string[]): TripNavKey {
 }
 
 const BOOKING_SECTION_LABEL: Partial<Record<TripNavKey, string>> = {
-  overview: "Tổng quan", quotes: "Chương trình", services: "Dịch vụ", travellers: "Danh sách khách", rooming: "Rooming",
+  overview: "Tổng quan", quotes: "Itinerary & Pricing", services: "Dịch vụ", travellers: "Danh sách khách", rooming: "Rooming",
   ops: "Phiếu điều tour", payments: "Invoice", receipts: "Thu", costs: "Chi", chat: "Chat",
 };
 

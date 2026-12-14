@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "EmoAsia", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#11656d" };
+export const viewport: Viewport = { themeColor: "#0E5E5A" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

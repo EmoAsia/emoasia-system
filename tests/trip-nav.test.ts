@@ -4,7 +4,7 @@ import { activeNav, bookingActiveKey, bookingNavItems, bookingQuoteUrl, bookingS
 describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt)", () => {
   it("tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
     const it = requestNavItems({ requestId: "r", showQuotes: true, quotesCount: 2, followUpCount: 3 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Chương trình & báo giá", "Follow-up", "Tài liệu"]);
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Follow-up", "Tài liệu"]);
     expect(it.map((x) => x.count)).toEqual([undefined, 2, 3, undefined]);
     expect(it.map((x) => x.href)).toEqual(["/requests/r", "/requests/r/quotes", "/requests/r/follow-up", "/requests/r/docs"]);
   });
@@ -24,7 +24,7 @@ describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt
 describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
   it("đã gửi điều hành: Tổng quan · Chương trình · Booking form · Phiếu điều tour · Tài chính · Chat", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true, showQuotes: true, chatCount: 2 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Chương trình", "Booking form", "Phiếu điều tour", "Tài chính", "Chat"]);
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Booking form", "Phiếu điều tour", "Tài chính", "Chat"]);
     expect(it.every((x) => x.href.startsWith("/bookings/b"))).toBe(true);
     expect(it.some((x) => x.key === "follow-up" || x.key === "docs")).toBe(false);
     expect(it.find((x) => x.label === "Phiếu điều tour")).toMatchObject({ key: "ops", href: "/bookings/b/ops" });
@@ -43,7 +43,7 @@ describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
   });
   it("booking cũ không có request: vẫn có Chương trình (của booking), không có Chat", () => {
     const it = bookingNavItems({ bookingId: "b", showQuotes: true, chatCount: 3 });
-    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Chương trình", "Booking form", "Tài chính"]);
+    expect(it.map((x) => x.label)).toEqual(["Tổng quan", "Itinerary & Pricing", "Booking form", "Tài chính"]);
   });
   it("mục con đang mở → tô nhóm chứa nó", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: true });
@@ -86,7 +86,7 @@ describe("khung chung booking: mục đang mở theo địa chỉ", () => {
   });
   it("tên mục trên đầu trang", () => {
     expect(bookingSectionLabel([])).toBe("Tổng quan");
-    expect(bookingSectionLabel(["quotes", "3"])).toBe("Chương trình · RV3");
+    expect(bookingSectionLabel(["quotes", "3"])).toBe("Itinerary & Pricing · RV3");
     expect(bookingSectionLabel(["invoices", "x"])).toBe("Invoice");
     expect(bookingSectionLabel(["ops"])).toBe("Phiếu điều tour");
     expect(bookingSectionLabel(["docs"])).toBe("Tài liệu");

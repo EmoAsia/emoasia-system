@@ -23,7 +23,7 @@ export function StatCard({
   href?: string;
 }) {
   return (
-    <Card className={cn("gap-2 py-4", href && "relative transition-colors hover:bg-muted/40 hover:ring-primary/30")}>
+    <Card className={cn("gap-1 py-3 shadow-none", href && "relative transition-colors hover:bg-muted/40")}>
       <CardHeader className="px-4">
         <CardDescription>
           {href ? <Link href={href} className="after:absolute after:inset-0 after:rounded-xl">{label}</Link> : label}
@@ -31,7 +31,7 @@ export function StatCard({
         </CardDescription>
         <CardTitle
           className={cn(
-            "text-2xl font-semibold tabular-nums",
+            "text-xl font-semibold tabular-nums",
             tone === "warn" && "text-amber-600",
             tone === "bad" && "text-rose-600",
             tone === "good" && "text-emerald-600",

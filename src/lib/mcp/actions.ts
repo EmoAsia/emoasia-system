@@ -14,7 +14,8 @@ import { addDocument, convertToBooking, createDirectBooking, linkRequestBooking,
 import { assignResource, saveResource, shiftTour } from "@/app/actions/resources";
 import { linkFreeTextSupplier, quickCreateSupplier, saveContact, saveContract, saveSupplier, setSupplierStatus } from "@/app/actions/suppliers";
 import { createTour, duplicateTour, saveQuoteAsTour, saveTour, type SaveTourInput } from "@/app/actions/tours";
-import { saveFlight, saveServiceRequest } from "@/app/actions/trip-info";
+import { saveFlight } from "@/app/actions/trip-info";
+import { saveFormItem } from "@/app/actions/booking-form";
 import {
   addOpsLog, addTraveller, changeBookingCode, completeOps, reopenOps, saveService, sendToOps, setBookingStatus, updateBooking, updateGuestInfo,
   updateOpsInfo, updateTraveller,
@@ -53,7 +54,7 @@ const RUN: Record<ActionName, Run> = {
   update_traveller: (a, f) => updateTraveller(S(a.bookingId), S(a.travellerId), st, f),
   save_rooms: (a) => saveRooms(S(a.bookingId), (a.rooms ?? {}) as Record<string, string>),
   save_flight: (a, f) => saveFlight(S(a.bookingId), O(a.flightId) ?? null, st, f),
-  save_service_request: (a, f) => saveServiceRequest(S(a.bookingId), O(a.serviceId) ?? null, st, f),
+  save_service_request: (a, f) => saveFormItem(S(a.bookingId), O(a.serviceId) ?? null, st, f),
 
   save_service: (a, f) => saveService(S(a.bookingId), O(a.serviceId) ?? null, st, f),
   update_ops_info: (a, f) => updateOpsInfo(S(a.bookingId), st, f),

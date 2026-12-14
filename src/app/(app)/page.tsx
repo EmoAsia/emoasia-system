@@ -1,11 +1,7 @@
 import { InfoTip } from "@/components/info-tip";
 import { quotesEnabled } from "@/lib/features";
 import Link from "next/link";
-import {
-  AtSign, MessagesSquare, BadgeAlert, BadgeCheck, Hourglass, ListChecks, UserPlus, CalendarClock, ChevronRight, CircleDollarSign, ClipboardCheck, ClipboardList, Inbox, PartyPopper, PhoneCall, Plane, Send, Star, Truck, X,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { FileSpreadsheet, Users } from "lucide-react";
+import { CalendarClock, ChevronRight, X } from "lucide-react";
 import { NoteBody } from "@/components/note-body";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
@@ -31,28 +27,8 @@ import { leadUrl } from "@/lib/trip-nav";
 export const metadata = { title: "Hôm nay" };
 export const dynamic = "force-dynamic";
 
-const ICON: Record<TaskKind, LucideIcon> = {
-  confirmed: BadgeCheck,
-  ops_unassigned: UserPlus,
-  supplier_hold: Hourglass,
-  checklist: ListChecks,
-  cutoff: CalendarClock,
-  import_cost: FileSpreadsheet,
-  new_lead: Inbox,
-  follow_up: PhoneCall,
-  payment: CircleDollarSign,
-  send_to_ops: Send,
-  guest_info: Users,
-  flight: Plane,
-  ops_pending: ClipboardList,
-  ops_close: ClipboardCheck,
-  margin: BadgeAlert,
-  departing: Plane,
-  review: Star,
-};
-
 /** Thông báo nội bộ (đồng nghiệp làm gì đó với chuyến đi) — hiện người làm + nội dung */
-const INTERNAL_KINDS = new Map<string, string>([["BOOKING_CHANGED", "✏️"], ["OPS_ASSIGNED", "🧭"], ["SETTLEMENT", "🧾"], ["LEAD_ASSIGNED", "📥"]]);
+const INTERNAL_KINDS = new Map<string, string>([["BOOKING_CHANGED", ""], ["OPS_ASSIGNED", ""], ["SETTLEMENT", ""], ["LEAD_ASSIGNED", ""]]);
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
@@ -143,7 +119,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       <PageBody>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName} 👋</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName}</h1>
             <p className="text-sm text-muted-foreground first-letter:uppercase">
               {hello} · {tasks.length === 0 && mentions.length === 0 ? "không có việc nào đang chờ" : `${tasks.filter((t) => t.urgency === 0).length} việc gấp, ${tasks.length} việc cần xử lý${mentions.length ? `, ${mentions.length} tin nhắc bạn` : ""}`}
             </p>
@@ -198,15 +174,13 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-4">
             {!kind && !side && !owner && newChatLeads > 0 && (
-              <Link href="/leads" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-blue-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
-                <MessagesSquare className="size-5 shrink-0 text-blue-600" />
+              <Link href="/leads" className="flex items-center gap-3 rounded-lg bg-muted px-4 py-3 text-sm transition-colors hover:bg-accent">
                 <span className="flex-1"><b>{newChatLeads} tin mới ở Pancake chat</b>{leadScope === "MINE" ? " đang gán cho bạn — tạo request hoặc bỏ qua tin rác" : " — tạo request và giao sales, hoặc bỏ qua tin rác"}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
             )}
             {!kind && !side && !owner && supAlerts.length > 0 && (
-              <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-xl border border-l-4 border-l-amber-500 bg-card px-4 py-3 text-sm transition-colors hover:bg-muted/50">
-                <Truck className="size-5 shrink-0 text-amber-600" />
+              <Link href="/suppliers#can-xu-ly" className="flex items-center gap-3 rounded-lg bg-muted px-4 py-3 text-sm transition-colors hover:bg-accent">
                 <span className="flex-1"><b>Nhà cung cấp cần xử lý ({supCount})</b> — {[...supKinds].map(([k, n]) => `${ALERT_KIND_LABEL[k]} ${n}`).join(" · ")}</span>
                 <ChevronRight className="size-4 text-muted-foreground" />
               </Link>
@@ -221,8 +195,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
             {!kind && tasks.length === 0 && newChatLeads === 0 && supAlerts.length === 0 && (
               <Card>
                 <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-                  <PartyPopper className="size-8 text-primary" />
-                  <p className="font-medium">Không có việc nào đang chờ</p>
+                                    <p className="font-medium">Không có việc nào đang chờ</p>
                   <p className="text-sm text-muted-foreground">Xem <Link href="/pipeline" className="underline">Pipeline</Link> hoặc <Link href="/overview" className="underline">Tổng quan</Link>.</p>
                 </CardContent>
               </Card>
@@ -231,18 +204,18 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
               const common = { today, grouped, owner: multiOwner ? ownerName : undefined };
               return (
                 <>
-                  <TaskSection title="Gấp" desc="Quá hạn hoặc cần làm ngay" tasks={urgent} accent="border-l-red-500" {...common} />
-                  <TaskSection title="Trong hôm nay" desc="Đến hạn hôm nay / cần xử lý" tasks={todayList} accent="border-l-amber-500" {...common} />
-                  <TaskSection title="Sắp tới" desc="Chuẩn bị trước" tasks={later} accent="border-l-sky-500" {...common} />
-                  <TaskSection title="Cần rà" desc="Không có hạn — kiểm tra lại khi rảnh (margin bất thường…)" tasks={review} accent="border-l-slate-400" {...common} />
+                  <TaskSection title="Gấp" desc="Quá hạn hoặc cần làm ngay" tasks={urgent} {...common} />
+                  <TaskSection title="Trong hôm nay" desc="Đến hạn hôm nay / cần xử lý" tasks={todayList} {...common} />
+                  <TaskSection title="Sắp tới" desc="Chuẩn bị trước" tasks={later} {...common} />
+                  <TaskSection title="Cần rà" desc="Không có hạn — kiểm tra lại khi rảnh (margin bất thường…)" tasks={review} {...common} />
                 </>
               );
             })()}
           </div>
 
-          <Card className="gap-3 self-start xl:sticky xl:top-18">
+          <Card className="gap-3 self-start shadow-none ring-0 xl:sticky xl:top-18">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><AtSign className="size-4" /> Dành cho bạn<InfoTip>Đồng nghiệp @nhắc bạn, khách mở chương trình — chưa đọc</InfoTip></CardTitle>
+              <CardTitle className="flex items-center gap-2">Dành cho bạn<InfoTip>Đồng nghiệp @nhắc bạn, khách mở chương trình — chưa đọc</InfoTip></CardTitle>
               {mentions.length > 0 && (
                 <CardAction>
                   <MarkAllReadButton />
@@ -256,20 +229,20 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                 const trip = n.requestId ? d.requests.find((r) => r.id === n.requestId) : undefined;
                 const bk = n.bookingId ? d.bookings.find((b) => b.id === n.bookingId) : undefined;
                 return (
-                  <Link key={n.id} href={notificationHref(n)} className="block rounded-lg border p-3 text-sm transition-colors hover:bg-muted/50">
+                  <Link key={n.id} href={notificationHref(n)} className="block border-b py-2.5 text-sm transition-colors last:border-b-0 hover:bg-muted/50">
                     <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
                       <span>{n.kind === "SUPPLIER_REPLY" && !n.actorId ? <b className="text-foreground">Nhà cung cấp</b> : n.kind === "SUPPLIER_REPLY" ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : INTERNAL_KINDS.has(n.kind) ? <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</> : n.kind !== "MENTION" ? <b className="text-foreground">Khách hàng</b> : <><b className="text-foreground">{actor?.name ?? "?"}</b> {actor && ROLE_LABEL[actor.role]}</>}</span>
                       <time>{timeFmt.format(new Date(n.createdAt))}</time>
                     </div>
                     <div className="mt-0.5 text-xs font-medium">{bk?.customerName ?? trip?.customerName} <span className="font-mono text-muted-foreground">{bk?.code ?? trip?.code}</span></div>
                     {INTERNAL_KINDS.has(n.kind) ? (
-                      <p className="mt-1">{INTERNAL_KINDS.get(n.kind)} {n.text}</p>
+                      <p className="mt-1">{n.text}</p>
                     ) : n.kind === "SUPPLIER_REPLY" ? (
-                      <p className="mt-1">📦 {n.text ?? "Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour"}</p>
+                      <p className="mt-1">{n.text ?? "Nhà cung cấp đã trả lời yêu cầu đặt dịch vụ — xem Phiếu điều tour"}</p>
                     ) : n.kind === "QUOTE_CONFIRMED" ? (
-                      <p className="mt-1">✅ Khách đã <b>xác nhận</b> chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — {bk ? "đặt làm bản chính nếu dùng bản này" : "liên hệ nhận cọc, chốt booking"}</p>
+                      <p className="mt-1">Khách đã <b>xác nhận</b> chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b> — {bk ? "đặt làm revision chính nếu dùng bản này" : "liên hệ nhận cọc, chốt booking"}</p>
                     ) : n.kind === "QUOTE_VIEWED" ? (
-                      <p className="mt-1">👀 Khách đã mở chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b>{bk ? "" : " — nên follow-up ngay"}</p>
+                      <p className="mt-1">Khách đã mở chương trình <b>RV{d.quotes.find((x) => x.id === n.quoteId)?.revision ?? ""}</b>{bk ? "" : " — nên follow-up ngay"}</p>
                     ) : (
                       <p className="mt-1 line-clamp-3 whitespace-pre-wrap">{n.body ? <NoteBody body={n.body} people={people} meId={user.id} /> : null}</p>
                     )}
@@ -293,8 +266,8 @@ function Chip({ href, active, warn, children }: { href: string; active?: boolean
       href={href}
       aria-pressed={!!active}
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 transition-colors",
-        active ? "border-primary bg-primary text-primary-foreground" : cn("bg-background hover:bg-muted", warn && "border-amber-300 text-amber-700 dark:text-amber-300"),
+        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 transition-colors [&_b]:font-normal [&_b]:text-muted-foreground",
+        active ? "bg-background font-medium text-foreground ring-1 ring-foreground/20" : cn("hover:bg-muted", warn && "text-amber-700 dark:text-amber-300"),
       )}
     >
       {children}
@@ -310,7 +283,7 @@ function DueBadge({ t, today }: { t: Task; today: string }) {
   return <ToneBadge t={due.tone} className="shrink-0">{due.text}</ToneBadge>;
 }
 
-function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { title: string; desc: string; tasks: Task[]; today: string; accent: string; grouped: boolean; owner?: (id?: string) => string }) {
+function TaskSection({ title, desc, tasks, today, grouped, owner }: { title: string; desc: string; tasks: Task[]; today: string; grouped: boolean; owner?: (id?: string) => string }) {
   if (tasks.length === 0) return null;
   // Gộp theo chuyến: giữ thứ tự việc gấp nhất của mỗi chuyến
   const groups: Task[][] = [];
@@ -327,17 +300,15 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
     }
   } else groups.push(...tasks.map((t) => [t]));
   return (
-    <Card className="gap-2">
-      <CardHeader>
-        <CardTitle>{title} <span className="text-muted-foreground">({tasks.length})</span><InfoTip>{desc}</InfoTip></CardTitle>
-      </CardHeader>
-      <CardContent className="px-3">
-        <ul className="divide-y">
+    <section className="space-y-1">
+      <h2 className="flex items-center gap-1 text-sm font-semibold">{title} <span className="font-normal text-muted-foreground">{tasks.length}</span><InfoTip>{desc}</InfoTip></h2>
+      <div>
+        <ul className="divide-y border-y">
           {groups.map((g) => {
             const t = g[0];
             if (g.length > 1) {
               return (
-                <li key={`g-${t.key}`} className={cn("rounded-md border-l-2 px-3 py-2.5", accent)}>
+                <li key={`g-${t.key}`} className="px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-x-2 text-sm">
                     <Link href={t.href.replace(/\/(ops|follow-up|travellers)$/, "")} className="font-medium hover:underline">{t.title}</Link>
                     <span className="text-xs text-muted-foreground">{g.length} việc</span>
@@ -345,12 +316,10 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
                   </div>
                   <ul className="mt-1 space-y-1">
                     {g.map((x) => {
-                      const Icon = ICON[x.kind];
                       return (
                         <li key={x.key} className="flex items-center gap-2">
                           <Link href={x.href} className="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-muted/50">
-                            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                            <span className="shrink-0 text-xs font-medium tracking-wide text-muted-foreground uppercase">{TASK_KIND_LABEL[x.kind]}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{TASK_KIND_LABEL[x.kind]}</span>
                             <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.detail}{x.items?.length ? `: ${x.items.join(", ").toLowerCase()}` : ""}</span>
                             <DueBadge t={x} today={today} />
                           </Link>
@@ -362,14 +331,12 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
                 </li>
               );
             }
-            const Icon = ICON[t.kind];
             return (
-              <li key={t.key} className={cn("flex items-center rounded-md border-l-2 transition-colors hover:bg-muted/50", accent)}>
+              <li key={t.key} className="flex items-center rounded-md transition-colors hover:bg-muted/50">
                 <Link href={t.href} className="group flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5">
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted"><Icon className="size-4" /></span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 text-sm">
-                      <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{TASK_KIND_LABEL[t.kind]}</span>
+                      <span className="text-xs text-muted-foreground">{TASK_KIND_LABEL[t.kind]}</span>
                       <span className="min-w-0 max-w-full truncate font-medium">{t.title}</span>
                     </div>
                     <div className="line-clamp-2 text-sm text-muted-foreground sm:line-clamp-1">{t.detail}</div>
@@ -388,8 +355,8 @@ function TaskSection({ title, desc, tasks, today, accent, grouped, owner }: { ti
             );
           })}
         </ul>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 

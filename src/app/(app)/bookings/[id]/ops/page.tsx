@@ -42,6 +42,22 @@ import {
 } from "./ops-actions";
 import { SupplierTxnsCard } from "./supplier-txns-card";
 import { PageActions } from "../booking-shell";
+import { FORM_FIELDS, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
+import { requestQuantityText } from "@/lib/domain/ops";
+import type { OpsService } from "@/lib/domain/types";
+import { ResolveCancelButton, ResolveChangeButton } from "./pending-client";
+
+const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
+/** Giá trị cũ → mới của 1 trường Cần đổi */
+function fmtField(k: FormField, s: OpsService, det: PendingDetail): string {
+  const v = (x: Partial<OpsService>) => {
+    if (k === "quantity") return requestQuantityText(det.category ?? s.category, Number(x.quantity) || 0, x.date ?? s.date, x.checkOut ?? s.checkOut);
+    if (k === "date" || k === "checkOut") return fmtDate(x[k] as string | undefined) || "—";
+    if (k === "category") return SERVICE_CATEGORY_LABEL[x.category ?? s.category];
+    return (x[k] as string | undefined) || "—";
+  };
+  return `${v(s)} → ${v({ ...s, ...det } as Partial<OpsService>)}`;
+}
 
 
 export default async function OpsSheetPage({ params }: { params: Promise<{ id: string }> }) {
@@ -89,6 +105,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const ops = canOperateBooking(user, b);
   const editable = ops && b.opsStatus === "IN_PROGRESS";
   const check = canCompleteOps(services);
+  const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED");
   const canPay = ops || canManageFinance(user);
   const funds = canPay ? await fundOptions() : undefined;
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
@@ -128,6 +145,32 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-600">Sales chưa gửi booking cho điều hành.</p>}
         {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã hoàn tất tour ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name} — giá bán và chi phí đã khoá.</p>}
         {b.opsStatus === "IN_PROGRESS" && f.ended && <p className="text-sm text-amber-700 print:hidden">Tour đã kết thúc, chưa hoàn tất.</p>}
+
+        {todo.length > 0 && (
+          <section className="space-y-2 print:hidden" aria-labelledby="ncc-todo">
+            <h2 id="ncc-todo" className="flex items-center text-sm font-semibold text-rose-700">
+              Cần xử lý với NCC · {todo.length}
+              <InfoTip>Booking form bản mới đổi / bỏ dòng đã gửi NCC, đã đặt hoặc đã trả tiền. Làm việc với NCC rồi bấm Đã đổi / Đã huỷ. Còn dòng ở đây thì chưa hoàn tất tour được.</InfoTip>
+            </h2>
+            <ul className="divide-y border-y text-sm">
+              {todo.map((s) => {
+                const det = (s.pendingDetail ?? {}) as PendingDetail;
+                const changes = FORM_FIELDS.filter((k) => k in det).map((k) => `${FIELD_LABEL[k]}: ${fmtField(k, s, det)}`);
+                return (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div className="min-w-0">
+                      <span className="mr-2 font-semibold text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</span>
+                      <span className="font-medium">{s.description}</span>
+                      <span className="text-muted-foreground"> · {fmtDate(s.date)}{s.supplierName ? ` · ${s.supplierName}` : ""}{det.version ? ` · Booking form v${det.version}` : ""}</span>
+                      {changes.length > 0 && <div className="text-xs">{changes.join(" · ")}</div>}
+                    </div>
+                    {editable && (s.pendingAction === "CHANGE" ? <ResolveChangeButton bookingId={b.id} serviceId={s.id} /> : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} />)}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Tổng chi phí" value={money(f.cost)} info="Không tính dịch vụ huỷ" />
@@ -274,7 +317,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
-        {programDocOf(b, d.documents) && <ProgramDocCard doc={programDocOf(b, d.documents)!} />}
+        {programDocOf(b, d.documents, d.quotes) && <ProgramDocCard doc={programDocOf(b, d.documents, d.quotes)!} />}
 
         <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
 
@@ -282,7 +325,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           <Card className="gap-3">
             <CardHeader>
               <CardTitle>Chương trình chính · RV{acceptedQuote.revision}<InfoTip>Lịch từng ngày và nơi nghỉ đã hứa với khách{acceptedQuote.pricingMode === "MANUAL" && " (báo giá giá tay — không tự tạo dòng dịch vụ, điều hành nhập dịch vụ theo lịch này)"}</InfoTip></CardTitle>
-              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — chưa phải bản chính, hỏi sales trước khi đặt</CardDescription>}
+              {newerQuote && <CardDescription className="text-amber-700 dark:text-amber-300">Có bản mới hơn RV{newerQuote.revision}{newerQuote.customerConfirmedAt ? " khách đã xác nhận" : " đã gửi khách"} — chưa phải revision chính, hỏi sales trước khi đặt</CardDescription>}
               <CardAction className="print:hidden"><Button asChild size="sm" variant="outline"><Link href={bookingQuoteUrl(b, acceptedQuote.revision)}>Mở chương trình</Link></Button></CardAction>
             </CardHeader>
             <CardContent className="px-0">
@@ -389,7 +432,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             </TableCell>
                             <TableCell className="max-w-48 whitespace-pre-line">{s.detail}</TableCell>
                             <TableCell>
-                              <ServiceStatusBadge s={s.status} />
+                              <ServiceStatusBadge s={s.status} />{s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
                               {s.status === "ON_HOLD" && s.holdUntil && <div className={cn("text-xs", s.holdUntil <= today ? "text-rose-600" : "text-muted-foreground")}>giữ đến {fmtDate(s.holdUntil)}</div>}
                               {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
                               {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}

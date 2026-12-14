@@ -47,7 +47,7 @@ export function QuotesCard({ quotes, mainId, title, info, action, empty, href }:
                 <TableRow key={x.id}>
                   <TableCell className="pl-6">
                     <Link href={href(x.revision)} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
-                    {x.id === mainId && <ToneBadge t="green" className="ml-1.5">Bản chính</ToneBadge>}
+                    {x.id === mainId && <ToneBadge t="green" className="ml-1.5">Revision chính</ToneBadge>}
                     {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                     {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}
                     <div className="text-xs text-muted-foreground">{x.startDate ? fmtDate(x.startDate) : "—"} · {x.adults + x.children} khách</div>
@@ -55,7 +55,7 @@ export function QuotesCard({ quotes, mainId, title, info, action, empty, href }:
                   <TableCell>
                     <ToneBadge t={x.status === "DRAFT" ? "amber" : x.status === "SENT" ? "blue" : x.status === "ACCEPTED" ? "green" : "gray"}>{(x.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status]}</ToneBadge>
                     {x.customerConfirmedAt && <ToneBadge t="green" className="ml-1">Khách xác nhận</ToneBadge>}
-                    {!!x.viewCount && !x.customerConfirmedAt && <span className="ml-1 text-xs text-muted-foreground">👀 {x.viewCount}</span>}
+                    {!!x.viewCount && !x.customerConfirmedAt && <span className="ml-1 text-xs text-muted-foreground">{x.viewCount} lượt mở</span>}
                     <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">{x.sentAt ? "gửi" : "sửa"} {shortFmt.format(new Date(x.sentAt ?? x.updatedAt))}</div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}</div></> : "—"}</TableCell>

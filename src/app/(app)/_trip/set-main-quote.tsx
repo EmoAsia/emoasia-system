@@ -9,14 +9,14 @@ import { money } from "@/lib/format";
 type Prices = { landTourVN: number; landTourIntl: number; airfare: number };
 
 /** Đặt 1 bản của booking làm chương trình chính; tuỳ chọn cập nhật giá bán / sinh phiếu điều tour theo bản này */
-export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice, canServices, locks }: {
+export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice, form, locks }: {
   quoteId: string;
   revision: number;
   current: Prices;
   next?: Prices;
   canPrice: boolean;
-  /** Phiếu điều tour đang trống và bản tính từ danh mục */
-  canServices: boolean;
+  /** Booking form sẽ đổi ra sao nếu cập nhật theo bản này (bản tính từ danh mục) */
+  form?: { added: number; changed: number; removed: number };
   /** Bản nháp → đặt làm chính sẽ khoá */
   locks: boolean;
 }) {
@@ -24,13 +24,13 @@ export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice,
   const priceDiff = next && total(next) !== total(current);
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant="outline"><Star /> Đặt làm bản chính</Button>}
-      title={`Đặt RV${revision} làm chương trình chính`}
-      info="Bản chính là lịch trình điều hành làm theo (phiếu guide, voucher, checklist bàn giao). Giá bán, dịch vụ và invoice của booking không tự đổi — chỉ cập nhật phần bạn tick."
+      trigger={<Button size="sm" variant="outline"><Star /> Dùng làm revision chính</Button>}
+      title={`Dùng RV${revision} làm revision chính?`}
+      info="Revision chính là lịch trình điều hành làm theo (phiếu guide, voucher, checklist bàn giao). Giá bán và invoice không tự đổi — chỉ cập nhật phần bạn tick. Booking form đổi như sales sửa tay: điều hành chỉ nhận khi bấm Gửi cập nhật."
       description={locks ? "Bản nháp sẽ bị khoá; muốn sửa tiếp thì tạo RV mới." : undefined}
       action={setMainQuoteForm.bind(null, quoteId)}
-      submitLabel="Đặt làm bản chính"
-      successMessage={`Đã đặt RV${revision} làm bản chính`}
+      submitLabel="Dùng làm revision chính"
+      successMessage={`Đã đặt RV${revision} làm revision chính`}
     >
       {() => (
         <div className="space-y-3 text-sm">
@@ -44,10 +44,15 @@ export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice,
               </span>
             </label>
           )}
-          {canServices && (
+          {form && (
             <label className="flex items-start gap-2">
-              <input type="checkbox" name="services" value="1" defaultChecked className="mt-0.5 size-4 accent-primary" />
-              <span>Thêm dịch vụ của bản này vào phiếu điều tour (đang trống)</span>
+              <input type="checkbox" name="services" value="1" defaultChecked={form.added + form.changed + form.removed > 0} disabled={form.added + form.changed + form.removed === 0} className="mt-0.5 size-4 accent-primary" />
+              <span>
+                Cập nhật Booking form theo bản này:{" "}
+                {form.added + form.changed + form.removed === 0
+                  ? <span className="text-muted-foreground">không đổi</span>
+                  : <b>{[form.added && `${form.added} thêm`, form.changed && `${form.changed} đổi`, form.removed && `${form.removed} bỏ`].filter(Boolean).join(" · ")}</b>}
+              </span>
             </label>
           )}
         </div>

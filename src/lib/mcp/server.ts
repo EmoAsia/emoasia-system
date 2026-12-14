@@ -10,6 +10,7 @@ import { ACTION_NAMES, describeAction } from "./action-specs";
 import { LIST_KINDS, listItems, quoteForEdit, searchCatalog, tourForEdit, type ListKind } from "./edit-data";
 import type { City } from "../domain/city";
 import type { TourDay, TourLine, TourProduct } from "../domain/tour";
+import { LEAD_FILTERS, getChat, listLeads, type ChatLoaders } from "./chat-tools";
 
 /**
  * MCP server — docs/MCP.md. Tạo mới cho mỗi HTTP request (stateless).
@@ -41,6 +42,8 @@ export interface McpServerOpts {
   tx?: Tx;
   /** Gọi sau khi tool ghi thành công (làm mới cache trang) */
   afterWrite?: () => void;
+  /** Đọc chat Pancake (list_leads / get_chat) — không có → không khai báo */
+  chat?: ChatLoaders;
 }
 
 export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string, args: unknown) => Promise<void> = async () => {}, opts: McpServerOpts = {}) {
@@ -201,6 +204,40 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
         annotations: READ,
       },
       async (a) => run("list_items", a, async (c) => listItems(c, { tours: await L.tours(), cities: await L.cities() }, a.kind as ListKind, a.query)),
+    );
+  }
+
+  const CH = opts.chat;
+  if (CH) {
+    reg(
+      "list_leads",
+      {
+        title: "Hội thoại Pancake (lead)",
+        description:
+          "Danh sách hội thoại Pancake (tin nhắn / bình luận Facebook…) như trang Pancake chat: khách, trạng thái, tin cuối, sales được gán, request đã gắn. Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình. SĐT / email trong tin bị che.",
+        inputSchema: {
+          status: z.enum(LEAD_FILTERS).optional().describe("NEW = chưa xử lý (mặc định), DONE = đã tạo / gắn request, IGNORED = bỏ qua, ALL"),
+          query: z.string().max(200).optional().describe("Tìm theo tên khách, mã request, nội dung tin"),
+          limit: z.number().int().min(1).max(50).optional(),
+        },
+        annotations: READ,
+      },
+      async (a) => run("list_leads", a, (c) => listLeads(c, CH, a)),
+    );
+    reg(
+      "get_chat",
+      {
+        title: "Nội dung chat",
+        description:
+          "Tin nhắn của một hội thoại Pancake (conversationId từ list_leads, hoặc ?c= trên link /leads) hoặc mọi hội thoại đã gắn một request (requestIdOrCode). SĐT / email trong tin bị che.",
+        inputSchema: {
+          conversationId: z.string().max(100).optional(),
+          requestIdOrCode: z.string().max(100).optional(),
+          maxMessages: z.number().int().min(1).max(300).optional().describe("Số tin gần nhất (mặc định 100)"),
+        },
+        annotations: READ,
+      },
+      async (a) => run("get_chat", a, (c) => getChat(c, CH, a)),
     );
   }
 

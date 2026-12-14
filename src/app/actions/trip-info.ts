@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -11,10 +10,8 @@ import {
   FLIGHT_BOOKED_BY, FLIGHT_DIRECTIONS, describeFlightChanges, flightErrors, flightLabel, normalizeAirport, normalizeFlightNo, normalizeTime,
   type Flight, type FlightInput,
 } from "@/lib/domain/flights";
-import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
-import { serviceRequestLock, SERVICE_REQUEST_CATEGORIES, requestQuantity, requestQuantityText } from "@/lib/domain/ops";
 import type { Booking, User } from "@/lib/domain/types";
-import { canEditOps, canEditTravellers, canRequestServices, canSeeBooking } from "@/lib/rbac";
+import { canEditOps, canEditTravellers, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { FormState } from "./bookings";
 
@@ -23,8 +20,6 @@ import type { FormState } from "./bookings";
  * Sửa sau khi đã gửi điều hành → điều hành được báo; điều hành sửa → sales được báo.
  */
 
-const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
-const optDate = z.string().trim().optional().transform((v) => (v ? v : undefined)).refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ");
 
 async function load(id: string): Promise<{ user: User; b?: Booking }> {
   const user = await requireUser();
@@ -102,72 +97,3 @@ export async function deleteFlight(bookingId: string, flightId: string) {
   revalidatePath("/", "layout");
 }
 
-// ---------------- Yêu cầu dịch vụ (sales ghi cần đặt gì; điều hành điền NCC / giá / tình trạng) ----------------
-
-const ServiceRequestSchema = z.object({
-  category: z.enum(SERVICE_REQUEST_CATEGORIES, { errorMap: () => ({ message: "Chọn loại dịch vụ" }) }),
-  description: z.string().trim().min(2, "Nhập nội dung").max(300),
-  region: opt,
-  date: optDate,
-  checkOut: optDate,
-  detail: opt,
-  note: opt,
-  /** Khách sạn: số phòng; tour ghép / vé: số khách; xe: số xe; guide: số ngày */
-  units: z.coerce.number().int("Nhập số nguyên").min(1, "Tối thiểu 1").max(999).optional(),
-}).refine((v) => !v.date || !v.checkOut || v.checkOut > v.date, { path: ["checkOut"], message: "Check-out phải sau check-in" });
-
-const REQUEST_GROUP = "Yêu cầu dịch vụ";
-
-export async function saveServiceRequest(bookingId: string, serviceId: string | null, _: FormState, form: FormData): Promise<FormState> {
-  const { user, b } = await load(bookingId);
-  if (!b || !canRequestServices(user, b)) return { error: "Bạn không có quyền" };
-  if (b.status === "CANCELLED") return { error: "Booking đã huỷ" };
-  if (b.opsStatus === "COMPLETED") return { error: "Tour đã hoàn tất — nhờ điều hành phụ trách / Quản lý mở lại nếu cần thêm dịch vụ" };
-  const parsed = ServiceRequestSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) {
-    const out: Record<string, string> = {};
-    for (const i of parsed.error.issues) out[String(i.path[0])] ??= i.message;
-    return { fieldErrors: out };
-  }
-  const { units, ...v } = parsed.data;
-  const quantity = requestQuantity(v.category, units ?? 1, v.date, v.checkOut);
-  const qty = ` · ${requestQuantityText(v.category, quantity, v.date, v.checkOut)}`;
-  if (v.date && (v.date < b.startDate || v.date > b.endDate)) return { fieldErrors: { date: `Ngày nằm ngoài tour (${fmtDate(b.startDate)} – ${fmtDate(b.endDate)})` } };
-  const d = await db();
-  const q = (await sql()).query;
-  const cat = SERVICE_CATEGORY_LABEL[v.category];
-  const when = v.date ? ` · ${fmtDate(v.date)}` : "";
-  if (serviceId) {
-    const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
-    if (!old) return { error: "Không tìm thấy dịch vụ" };
-    const lock = serviceRequestLock(old, d.supplierPayments);
-    if (lock) return { error: lock };
-    const patch = nullify({ ...v, quantity }, ["region", "date", "checkOut", "detail", "note"]);
-    await updateRow(q, "ops_service", old.id, patch);
-    await audit(user.id, "ops_service", b.id, "request_update", { ...v, quantity });
-    await notifyOps(q, b, user, `${user.name} sửa yêu cầu: ${cat} — ${v.description}${when}${qty}${v.detail ? ` (${v.detail})` : ""}`, { group: REQUEST_GROUP });
-  } else {
-    await insertRow(q, "ops_service", { bookingId: b.id, ...v, status: "PENDING", unitPrice: 0, quantity });
-    await audit(user.id, "ops_service", b.id, "request_create", { ...v, quantity });
-    await notifyOps(q, b, user, `${user.name} thêm yêu cầu: ${cat} — ${v.description}${when}${qty}${v.detail ? ` (${v.detail})` : ""}`, { group: REQUEST_GROUP });
-  }
-  revalidatePath("/", "layout");
-  return { ok: true };
-}
-
-export async function deleteServiceRequest(bookingId: string, serviceId: string): Promise<{ error?: string }> {
-  const { user, b } = await load(bookingId);
-  if (!b || !canRequestServices(user, b)) return { error: "Bạn không có quyền" };
-  if (b.opsStatus === "COMPLETED") return { error: "Tour đã hoàn tất" };
-  const d = await db();
-  const old = d.services.find((s) => s.id === serviceId && s.bookingId === b.id);
-  if (!old) return { error: "Không tìm thấy dịch vụ" };
-  const lock = serviceRequestLock(old, d.supplierPayments);
-  if (lock) return { error: lock };
-  const q = (await sql()).query;
-  await q("DELETE FROM app.ops_service WHERE id = $1", [old.id]);
-  await audit(user.id, "ops_service", b.id, "request_delete", { description: old.description });
-  await notifyOps(q, b, user, `${user.name} bỏ yêu cầu: ${SERVICE_CATEGORY_LABEL[old.category]} — ${old.description}`, { group: REQUEST_GROUP });
-  revalidatePath("/", "layout");
-  return {};
-}

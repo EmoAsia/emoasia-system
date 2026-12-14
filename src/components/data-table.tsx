@@ -6,7 +6,7 @@ import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, ListFilter, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -165,6 +165,8 @@ export function DataTable<T>({
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
+  /** D25: chỉ 2 ô lọc đầu + ô đang lọc; còn lại sau nút "Lọc thêm" */
+  const [moreOpen, setMoreOpen] = useState(false);
   const [visibility, setVisibility] = useState<VisibilityState>(initialHidden);
   const [query, setQuery] = useState("");
   const [per, setPer] = useState<PeriodState>({});
@@ -287,7 +289,7 @@ export function DataTable<T>({
             className="h-8 pl-8"
           />
         </div>
-        {facets.map((f) => (
+        {facets.filter((f, i) => i < 2 || moreOpen || (table.getColumn(f.columnId)?.getFilterValue() ?? "__all") !== "__all").map((f) => (
           <Select
             key={f.columnId}
             value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
@@ -336,6 +338,11 @@ export function DataTable<T>({
             )}
           </>
         )}
+        {facets.length > 2 && !moreOpen && (
+          <Button variant="ghost" size="sm" onClick={() => setMoreOpen(true)}>
+            <ListFilter /> Lọc thêm
+          </Button>
+        )}
         {quickDef && (
           <Button variant="secondary" size="sm" onClick={() => setQuick(undefined)} aria-label={`Bỏ lọc ${quickDef.label}`}>
             {quickDef.label} <X />
@@ -359,8 +366,8 @@ export function DataTable<T>({
           {storageKey && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
-                  <Bookmark /> Bộ lọc{views.length > 0 && ` (${views.length})`}
+                <Button variant="ghost" size="sm">
+                  <Bookmark /> <span className="max-sm:sr-only">Bộ lọc{views.length > 0 && ` (${views.length})`}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
@@ -398,8 +405,8 @@ export function DataTable<T>({
           )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                <Columns3 /> Cột
+              <Button variant="ghost" size="sm">
+                <Columns3 /> <span className="max-sm:sr-only">Cột</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">

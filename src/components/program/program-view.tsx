@@ -2,7 +2,7 @@ import { BedDouble, CalendarDays, Coffee, Mail, MapPin, MessageCircle, Moon, Use
 import type { DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, destinations, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
-import { toUsd, type Quote } from "@/lib/domain/quote";
+import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
 import { programPriceTable } from "@/lib/domain/quote-tiers";
 import { fmtMoney, manualRate } from "@/lib/domain/quote-price";
 import { cn } from "@/lib/utils";
@@ -156,7 +156,12 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         {/* 4. Day by day */}
         <section className="space-y-5">
           <h2 className="font-serif text-3xl">Day by day</h2>
-          <ol className="space-y-5">
+          {itineraryLink(q) && (
+            <a href={itineraryLink(q)} target="_blank" rel="noreferrer" className="no-print inline-flex items-center gap-2 rounded-full bg-[#11656d] px-5 py-2.5 text-sm font-medium text-white">
+              View the full itinerary →
+            </a>
+          )}
+          {!itineraryLink(q) && <ol className="space-y-5">
             {days.map((day) => {
               const date = start ? addDays(start, day.dayNo - 1) : undefined;
               const paras = (day.descriptionEn ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
@@ -193,7 +198,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                 </li>
               );
             })}
-          </ol>
+          </ol>}
         </section>
 
         {/* 5. Where you'll stay */}

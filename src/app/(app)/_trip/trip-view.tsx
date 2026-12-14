@@ -122,7 +122,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const editBk = b ? canEditBookingSales(user, b) : false;
   const showProfit = b ? canSeeProfit(user, b) : false;
   const payOk = b ? canRecordPayment(user, b) : false;
-  const programDoc = b ? programDocOf(b, docs) : undefined;
+  const programDoc = b ? programDocOf(b, docs, quotes) : undefined;
   const bkFlights = b ? d.flights.filter((x) => x.bookingId === b.id) : [];
   const flightText = (dir: "ARRIVAL" | "DEPARTURE") => {
     const f = bkFlights.filter((x) => x.direction === dir).sort((a, c) => (a.depDate < c.depDate ? -1 : 1))[dir === "ARRIVAL" ? 0 : bkFlights.filter((x) => x.direction === dir).length - 1];
@@ -136,7 +136,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
           <Tabs value={activeTab} className="min-w-0">
             <TabsList className="hidden">
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
-              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Chương trình & báo giá ({quotes.length})</TabsTrigger>}
+              {showQuotes && <TabsTrigger value="quotes"><Calculator /> Itinerary & Pricing ({quotes.length})</TabsTrigger>}
               <TabsTrigger value="follow-up"><PhoneCall /> Follow-up ({fus.length})</TabsTrigger>
               {b && <TabsTrigger value="payments"><CircleDollarSign /> Invoice</TabsTrigger>}
               {b && <TabsTrigger value="receipts">Thu</TabsTrigger>}
@@ -219,7 +219,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                 </Card>
               )}
 
-              {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs", program: { bookingId: b.id, docId: b.programDocId, canSet: editBk } })}
+              {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
             </TabsContent>
 
             <TabsContent value="follow-up" className="space-y-4">
@@ -299,9 +299,9 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   quotes={quotes}
                   mainId={b?.acceptedQuoteId}
                   href={qUrl}
-                  title={b ? "Chương trình" : "Chương trình & báo giá"}
+                  title={b ? "Itinerary & Pricing" : "Itinerary & Pricing"}
                   info={b ? (
-                    <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Bản chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
+                    <>Chương trình của booking: bản chép từ báo giá đã chốt hoặc soạn ngay trong booking. Revision chính là lịch trình điều hành làm theo; giá bán, dịch vụ, invoice của booking sửa riêng. Lịch sử chào giá xem ở <Link href={leadUrl(r, "quotes")} className="underline">request gốc</Link>.</>
                   ) : bk ? (
                     <>Lịch sử chào giá. Đã chốt — chương trình sửa ở <Link href={bookingUrl(bk, "quotes")} className="underline">booking {bk.bookingNo}</Link>.</>
                   ) : (
@@ -313,7 +313,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       label={b ? (quotes.length === 0 ? "Tạo chương trình" : `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}`) : quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Tạo báo giá"}
                     />
                   ) : undefined}
-                  empty={b ? (programDoc ? "Chương trình là file ngoài (ở trên)." : "Chưa có chương trình trong app.") : "Chưa có báo giá trong app."}
+                  empty={b ? (programDoc ? "Itinerary là link ngoài (ở trên)." : "Chưa có revision nào.") : "Chưa có báo giá trong app."}
                 />
               </TabsContent>
             )}

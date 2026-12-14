@@ -13,7 +13,7 @@ import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, blocksForQuote, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
+import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
 import { groupProducts, kmCost } from "@/lib/domain/quote-auto";
@@ -27,6 +27,7 @@ import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes } from "@/lib/rbac";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
+import { applyQuoteToForm, insertServicesWithForm } from "@/lib/data/booking-form";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { requireUser } from "@/lib/session";
 
@@ -213,6 +214,8 @@ const SaveSchema = z.object({
   fxRate: z.number().min(0).max(1_000_000).nullable().optional(),
   priceLines: z.array(PriceLineSchema).max(50).optional(),
   paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
+  itinerarySource: z.enum(ITINERARY_SOURCES).optional(),
+  itineraryUrl: z.string().trim().max(1000).refine((v) => v === "" || /^https?:\/\//i.test(v), "Link itinerary phải bắt đầu bằng http(s)://").optional(),
 });
 export type SaveQuoteInput = z.input<typeof SaveSchema>;
 
@@ -273,6 +276,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),
       rounding, fxRate,
       depositPercent: v.depositPercent === undefined ? q.depositPercent ?? null : v.depositPercent,
+      itinerarySource: v.itinerarySource ?? q.itinerarySource ?? "BUILDER",
+      itineraryUrl: v.itineraryUrl === undefined ? q.itineraryUrl ?? null : v.itineraryUrl || null,
     });
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);
@@ -304,7 +309,7 @@ export async function sendQuote(id: string) {
   await s.tx(async (tx) => {
     await updateRow(tx, "quote", id, { status: "SENT", sentAt: new Date() });
     if (q.bookingId) {
-      if (b && b.status !== "CANCELLED") await notifyOps(tx, b, user, `${user.name} gửi khách chương trình RV${q.revision} — chưa phải bản chính, chờ khách xác nhận`);
+      if (b && b.status !== "CANCELLED") await notifyOps(tx, b, user, `${user.name} gửi khách chương trình RV${q.revision} — chưa phải revision chính, chờ khách xác nhận`);
       return;
     }
     const patch: Record<string, unknown> = {};
@@ -322,7 +327,7 @@ export async function sendQuote(id: string) {
   return { ok: true };
 }
 
-/** Thiếu gì để gửi khách / đặt làm bản chính */
+/** Thiếu gì để gửi khách / đặt làm revision chính */
 function quoteIncomplete(q: Quote, hasLines: boolean): string | null {
   if (q.pricingMode === "MANUAL") {
     if (!(q.priceLines ?? []).some((l) => l.price > 0)) return "Bảng giá chưa có dòng nào có giá";
@@ -401,27 +406,33 @@ export async function setMainQuote(id: string, opts: { price?: boolean; services
   const bad = quoteIncomplete(q, lines.length > 0);
   if (bad) return { error: bad };
   if (opts.price && !canEditBookingPrice(user, b)) return { error: "Đã gửi điều hành — chỉ quản lý sửa được giá bán" };
-  const hasServices = d.services.some((x) => x.bookingId === b.id && x.status !== "CANCELLED");
+  // Booking form cập nhật theo dịch vụ của revision mới (như sales sửa tay — vẫn phải Gửi cập nhật); bản tính tay không có dịch vụ
   const addServices = !!opts.services && q.pricingMode !== "MANUAL";
-  if (addServices && hasServices) return { error: "Phiếu điều tour đã có dịch vụ — cập nhật tay theo chương trình" };
   const p = opts.price ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines) : undefined;
   const cities = await citiesData();
   const s = await sql();
+  let form: { added: number; changed: number; removed: number } | undefined;
   await s.tx(async (tx) => {
     if (q.status !== "ACCEPTED") await updateRow(tx, "quote", q.id, { status: "ACCEPTED" });
     await updateRow(tx, "booking", b.id, { acceptedQuoteId: q.id, ...(p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : {}) });
     if (addServices) {
       const services = opsServicesForQuote(d, q, lines, b.startDate, b.adults + b.children, cities);
-      await insertMany(tx, "ops_service", services.map((x) => ({ ...x, bookingId: b.id })));
+      const hasForm = (await tx("SELECT 1 FROM app.booking_form_item WHERE booking_id = $1 LIMIT 1", [b.id])).length > 0;
+      // Chưa có gì (booking tạo tay / bản trước tính tay) và chưa gửi điều hành → sinh luôn phiếu điều tour để có giá vốn dự kiến
+      if (!hasForm && b.opsStatus === "NOT_SENT" && !d.services.some((x) => x.bookingId === b.id)) {
+        await insertServicesWithForm(tx, b.id, services);
+        form = { added: services.length, changed: 0, removed: 0 };
+      } else form = await applyQuoteToForm(tx, b.id, services);
     }
-    await notifyOps(tx, b, user, `${user.name} đặt chương trình RV${q.revision} làm bản chính${p ? " (cập nhật giá bán)" : ""}${addServices ? " + thêm dịch vụ vào phiếu điều tour" : ""}`);
+    const f = form && form.added + form.changed + form.removed > 0 ? ` · Booking form: ${[form.added && `${form.added} thêm`, form.changed && `${form.changed} đổi`, form.removed && `${form.removed} bỏ`].filter(Boolean).join(", ")} (chưa gửi)` : "";
+    await notifyOps(tx, b, user, `${user.name} đặt RV${q.revision} làm revision chính${p ? " (cập nhật giá bán)" : ""}${f}`);
   });
-  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, services: addServices || undefined });
+  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, form });
   touch();
   return { ok: true };
 }
 
-/** Form "Đặt làm bản chính" (ActionDialog): ô tick price / services */
+/** Form "Dùng làm revision chính" (ActionDialog): ô tick price / services */
 export async function setMainQuoteForm(id: string, _: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   return setMainQuote(id, { price: form.get("price") === "1", services: form.get("services") === "1" });
 }

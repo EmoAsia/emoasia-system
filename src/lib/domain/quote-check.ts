@@ -42,6 +42,8 @@ export interface SendCheckInput {
   startDate?: string;
   /** Giá / khách đang tính (VND) — 0 = chưa có giá */
   pricePerPax: number;
+  /** Itinerary là link ngoài nhưng chưa nhập link */
+  missingItineraryLink?: boolean;
 }
 
 /** Lỗi chặn gửi khách */
@@ -52,5 +54,6 @@ export function sendErrors(i: SendCheckInput): string[] {
   } else if (i.lineCount === 0) e.push("Chưa có dịch vụ nào");
   else if (!(i.pricePerPax > 0)) e.push("Giá / khách đang là 0");
   if (!i.startDate) e.push("Chưa có ngày đến");
+  if (i.missingItineraryLink) e.push("Chưa có link itinerary");
   return e;
 }

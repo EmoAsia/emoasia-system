@@ -2,9 +2,11 @@
 
 import { RegionSelect } from "@/components/region-select";
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2 } from "lucide-react";
-import { deleteServiceRequest, saveServiceRequest } from "@/app/actions/trip-info";
+import { MoreHorizontal, Send } from "lucide-react";
+import { removeFormItem, restoreFormItem, saveFormItem, saveFormNote, sendFormUpdate } from "@/app/actions/booking-form";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -12,7 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import { REQUEST_UNIT, SERVICE_REQUEST_CATEGORIES, hotelNights, requestUnits } from "@/lib/domain/ops";
-import type { OpsService, ServiceCategory } from "@/lib/domain/types";
+import type { ServiceCategory } from "@/lib/domain/types";
+import type { FormSnap } from "@/lib/domain/booking-form";
+
+type Item = Pick<FormSnap, "id" | "category" | "region" | "description" | "date" | "checkOut" | "quantity" | "detail" | "note">;
 
 type ReqCategory = (typeof SERVICE_REQUEST_CATEGORIES)[number];
 
@@ -27,14 +32,19 @@ const HINT: Record<ReqCategory, { description: string; detail: string; detailHin
   OTHER: { description: "Nội dung", detail: "Chi tiết", detailHint: "", date: "Ngày" },
 };
 
-export function ServiceRequestDialog({ bookingId, s, start, end, regions, pax }: { bookingId: string; s?: OpsService; start: string; end: string; regions: string[]; /** Số khách của booking (mặc định cho tour ghép / vé) */ pax: number }) {
+export interface ItemDialogProps { bookingId: string; start: string; end: string; regions: string[]; /** Số khách của booking (mặc định cho tour ghép / vé) */ pax: number }
+
+/** Thêm / sửa 1 dòng Booking form (dòng nháp — điều hành nhận khi Gửi cập nhật) */
+export function FormItemDialog({ bookingId, s, start, end, regions, pax, trigger, open, onOpenChange }: ItemDialogProps & { s?: Item; trigger?: React.ReactElement | null; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   return (
     <ActionDialog
-      trigger={s ? <Button variant="ghost" size="icon" className="size-7" aria-label={`Sửa yêu cầu ${s.description}`}><Pencil className="size-3.5" /></Button> : <Button size="sm"><Plus /> Thêm yêu cầu</Button>}
-      title={s ? "Sửa yêu cầu dịch vụ" : "Thêm yêu cầu dịch vụ"}
-      info="Ghi điều hành cần đặt gì. Nhà cung cấp, giá và tình trạng do điều hành điền."
-      action={saveServiceRequest.bind(null, bookingId, s?.id ?? null)}
-      successMessage={s ? "Đã lưu" : "Đã thêm yêu cầu"}
+      trigger={trigger === null ? undefined : trigger ?? <Button size="sm" variant="ghost" className="text-primary">+ Thêm dịch vụ</Button>}
+      open={open}
+      onOpenChange={onOpenChange}
+      title={s ? "Sửa dòng Booking form" : "Thêm dịch vụ"}
+      info="Ghi điều hành cần đặt gì (không có giá). Nhà cung cấp, giá và tình trạng do điều hành điền ở Phiếu điều tour."
+      action={saveFormItem.bind(null, bookingId, s?.id ?? null)}
+      successMessage={s ? "Đã lưu" : "Đã thêm"}
       formClassName="sm:grid-cols-2"
       className="sm:max-w-2xl"
     >
@@ -44,7 +54,7 @@ export function ServiceRequestDialog({ bookingId, s, start, end, regions, pax }:
 }
 
 /** Ô nhập của form yêu cầu (nằm trong dialog → mỗi lần mở là form mới) */
-function RequestFields({ e, s, start, end, regions, pax }: { e: Record<string, string | undefined>; s?: OpsService; start: string; end: string; regions: string[]; pax: number }) {
+function RequestFields({ e, s, start, end, regions, pax }: { e: Record<string, string | undefined>; s?: Item; start: string; end: string; regions: string[]; pax: number }) {
   const [cat, setCat] = useState<ReqCategory>(((s?.category as ReqCategory) ?? "HOTEL"));
   const h = HINT[cat] ?? HINT.OTHER;
   const unit = REQUEST_UNIT[cat] ?? REQUEST_UNIT.OTHER;
@@ -95,14 +105,65 @@ function RequestFields({ e, s, start, end, regions, pax }: { e: Record<string, s
   );
 }
 
-export function DeleteServiceRequestButton({ bookingId, serviceId, description }: { bookingId: string; serviceId: string; description: string }) {
+/** ··· của dòng: Sửa · Bỏ / Lấy lại */
+export function FormRowMenu({ dialog, s, removed }: { dialog: ItemDialogProps; s: Item; removed?: boolean }) {
   const [pending, start] = useTransition();
+  const [edit, setEdit] = useState(false);
+  const run = (fn: () => Promise<{ error?: string }>) => start(async () => { const r = await fn(); if (r.error) toast.error(r.error); });
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-7" aria-label={`Thao tác: ${s.description}`} disabled={pending}><MoreHorizontal className="size-4" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {removed ? (
+            <DropdownMenuItem onSelect={() => run(() => restoreFormItem(dialog.bookingId, s.id))}>Lấy lại dòng</DropdownMenuItem>
+          ) : (
+            <>
+              <DropdownMenuItem onSelect={() => setEdit(true)}>Sửa</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onSelect={() => run(() => removeFormItem(dialog.bookingId, s.id))}>Bỏ dòng</DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {edit && <FormItemDialog {...dialog} s={s} trigger={null} open={edit} onOpenChange={setEdit} />}
+    </>
+  );
+}
+
+/** Gửi cập nhật vN cho điều hành */
+export function SendUpdateButton({ bookingId, next, disabled }: { bookingId: string; next: number; disabled?: boolean }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
   return (
     <Button
-      variant="ghost" size="icon" className="size-7" aria-label={`Bỏ yêu cầu ${description}`} disabled={pending}
-      onClick={() => confirm(`Bỏ yêu cầu “${description}”?`) && start(async () => { const r = await deleteServiceRequest(bookingId, serviceId); if (r.error) toast.error(r.error); })}
+      size="sm" disabled={disabled || pending}
+      onClick={() => start(async () => {
+        const r = await sendFormUpdate(bookingId);
+        if (r.error) toast.error(r.error);
+        else { toast.success(`Đã gửi v${r.version} cho điều hành`); router.refresh(); }
+      })}
     >
-      <Trash2 className="size-3.5" />
+      <Send /> Gửi cập nhật v{next}
     </Button>
+  );
+}
+
+/** Ghi chú chung cho điều hành — tự lưu khi rời ô */
+export function FormNoteBox({ bookingId, value, disabled }: { bookingId: string; value?: string; disabled?: boolean }) {
+  const [v, setV] = useState(value ?? "");
+  const [saved, setSaved] = useState(value ?? "");
+  const [pending, start] = useTransition();
+  return (
+    <div className="space-y-1">
+      <label htmlFor="form-note" className="text-sm font-medium">Ghi chú chung cho điều hành</label>
+      <Textarea
+        id="form-note" rows={3} value={v} disabled={disabled} onChange={(e) => setV(e.target.value)}
+        placeholder="Yêu cầu chung của đoàn, lưu ý đặc biệt…"
+        onBlur={() => v.trim() !== saved.trim() && start(async () => { const r = await saveFormNote(bookingId, v); if (r.error) toast.error(r.error); else setSaved(v); })}
+      />
+      {pending && <p className="text-xs text-muted-foreground">Đang lưu…</p>}
+    </div>
   );
 }
