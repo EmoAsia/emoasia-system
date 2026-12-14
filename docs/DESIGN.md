@@ -28,6 +28,8 @@ Mục tiêu: thay bộ Google Sheets trong Drive bằng một webapp nội bộ,
 | D20 | (12/2026) **Phối hợp sales ↔ điều hành** (điều hành không liên hệ khách — sales là cầu nối): tab **Danh sách khách** `/bookings/<id>/travellers` (danh sách đoàn + chuyến bay / visa / ăn uống) và **Rooming** có ngay khi chốt, sales / quản lý / điều hành cùng sửa. Sau khi gửi điều hành: chỉ **code + giá bán + ngày chốt** khoá với sales (quản lý sửa; điều hành đổi code ở Phiếu điều tour); ngày, số khách, liên hệ, danh sách khách sales vẫn sửa và **điều hành phụ trách được báo** (thông báo danh sách khách gom trong 30 phút). Huỷ / khôi phục booking, chương trình mới gửi / được xác nhận sau khi chốt, sales ghi Operation notes → báo điều hành. NCC hết chỗ / chờ chỗ, đặt xong toàn bộ dịch vụ, Điều xong → báo sales; mở lại phiếu → báo Quản lý. **Xác nhận cuối** do sales gửi và đánh dấu. "Gửi điều hành" hiện danh sách bàn giao (cọc, dịch vụ / chương trình, khách, chuyến bay) — chỉ cảnh báo. Phiếu điều tour hiện **Chương trình đã chốt** theo ngày (báo giá giá tay không sinh dòng dịch vụ). Dùng lại loại thông báo có sẵn (`BOOKING_CHANGED`, `SUPPLIER_REPLY`). **Thông tin giao điều hành theo Booking Form trên sheet** (db/0114): **chuyến bay có cấu trúc** `app.booking_flight` (Đến VN / Rời VN / Nội địa, mã chuyến chuẩn hoá, sân bay IATA, ngày giờ địa phương như trên vé, khách trên chuyến — rỗng = cả đoàn, ai đặt vé, PNR; sai dạng → chặn lưu, lệch ngày tour / khách chưa có chuyến → chỉ cảnh báo; `src/lib/domain/flights.ts`) dùng cho checklist, Hôm nay (đón / tiễn bay hôm nay + ngày mai cho điều hành), Bảng điều hành, phiếu guide, voucher; ô chữ cũ thành *ghi chú chuyến bay*. **Visa từng khách** `traveller.visa_status`. **Lưu ý khác** sales sửa. Tab **Yêu cầu dịch vụ** `/bookings/<id>/services`: sales ghi cần đặt gì (dòng `ops_service` PENDING: loại, vùng, ngày / check-in-out, **số lượng tính sẵn** — khách sạn = số phòng × số đêm, tour ghép / vé = số khách (mặc định số khách booking), xe = số xe, guide = số ngày (`requestQuantity`) — hạng phòng / loại xe, ghi chú); ở Phiếu điều tour, *Chọn từ danh mục* không xoá chữ sales (nội dung cũ chuyển vào ghi chú, giữ chi tiết + số lượng), điều hành điền NCC / giá / tình trạng; sales chỉ sửa / bỏ dòng chưa gửi NCC, chưa trả tiền NCC (`serviceRequestLock`) |
 | D21 | (12/2026) **Tour / chương trình mẫu** (tour product, `/tours`, bật cùng `features.quotes`) là entity độc lập: lịch trình theo ngày, Includes / Excludes, dịch vụ danh mục (tuỳ chọn, số lượng tự tính). Ô **Ref package** của request chọn tour (`request.tour_product_id`, vẫn giữ chữ tự do cho dữ liệu cũ); báo giá đầu tiên chép (snapshot) từ tour (`quote.source_tour_product_id`). Tour ½ ngày / 1 ngày chèn vào 1 ngày của báo giá. Sales trở lên sửa; mọi vai trò trừ Marketing xem. Không import tab "SẢN PHẨM" của sheet — tạo tay hoặc "Lưu thành tour mẫu" từ báo giá |
 | D23 | (12/2026) **Chương trình thuộc về booking, độc lập với request**: `quote` có đúng 1 chủ — request (lịch sử chào giá) **hoặc** booking (`quote.booking_id`, db/0141; số RV đánh theo từng chủ). Lúc chốt, bản được chọn ở request được **chép** thành chương trình của booking (giữ số RV, trạng thái, xác nhận của khách; link khách vẫn của bản gốc) — chỉ là điền sẵn; sau đó chương trình, giá bán, dịch vụ, invoice của booking sửa riêng, request giữ nguyên lịch sử (báo giá của request đã chốt chỉ xem). Booking tạo tay / import (kể cả không có request) soạn chương trình ngay trong booking. `booking.accepted_quote_id` = **bản chính** (lịch trình điều hành làm theo: phiếu điều tour, phiếu guide, voucher, checklist bàn giao); nút **Đặt làm bản chính** khoá bản đó, báo điều hành, **không tự đổi giá / dịch vụ** — chỉ khi tick: cập nhật giá bán (cần quyền sửa giá) / thêm dịch vụ vào phiếu điều tour (chỉ khi phiếu đang trống). Gửi khách / khách xác nhận bản của booking → báo sales + điều hành, không đụng follow-up của request. Chương trình làm ngoài app: đánh dấu link Tài liệu là chương trình chính (`booking.program_doc_id`) |
+| D24 | (12/2026, mockup duyệt 14/12) **Itinerary & Pricing + Booking form dạng bản chụp có phiên bản**: tab "Chương trình" của request / booking đổi thành **Itinerary & Pricing** — chọn revision, 2 tab cấp 1 *Itinerary* (builder hoặc link ngoài) / *Pricing* (từ danh mục: Theo ngày · Bảng tick, hoặc tính tay). Bỏ "chương trình chính" (`booking.program_doc_id`) — chỉ còn **revision chính**. **Booking form** = bản chụp dịch vụ từ revision chính lúc chốt, **không có giá**, sales sửa không kéo theo Pricing; "Gửi điều hành" / "Gửi cập nhật" tạo bản v1, v2… — điều hành chỉ làm theo bản đã gửi; dòng đã đặt NCC bị đổi / bỏ → **Cần đổi / Cần huỷ** ở Phiếu điều tour. Chi tiết + kế hoạch: mục "D24" cuối file |
+| D25 | (12/2026) **Giao diện gọn, ít nút**: nền trắng ngà, chữ gần đen, 1 màu nhấn (teal) chỉ cho nút chính / link; trạng thái = chấm màu + chữ (không badge nền); mỗi màn **1 nút chính**, thao tác hiếm vào menu "···"; việc lặp lại app tự làm (tự lưu, tự điền); không emoji, không viền màu bên trái thẻ, không lồng thẻ trong thẻ; giữ shadcn/ui, chỉ đổi token + component dùng chung. Chi tiết: mục "D25" cuối file |
 
 ---
 
@@ -601,3 +603,70 @@ Cần trước giai đoạn 7 (không chặn MVP):
 - **Lead**: người chỉ có request, chưa chốt booking nào (kể cả request đã đóng hoặc booking đã huỷ).
 - **Khách hàng**: có ít nhất 1 booking không huỷ.
 - Tính bằng `customerKind` / `customerKindOf` (`src/lib/domain/customer.ts`, có test), hiện bằng `CustomerKindBadge`: trang Khách hàng (cột + bộ lọc "Loại"), hồ sơ khách, thẻ "Thông tin khách" của request / booking, gợi ý trùng ở trang Pancake chat.
+
+## D24 — Itinerary & Pricing, revision chính, Booking form có phiên bản (12/2026)
+
+Mục tiêu: sales tập trung **chiết tính giá**; điều hành coi **Booking form là nguồn tin cậy**; app dễ dùng nhất, ít nút nhất. Mockup đã duyệt 14/12/2026 (canvas thiết kế riêng, không để trong repo).
+
+### Itinerary & Pricing (request và booking dùng chung 1 màn)
+
+- Tab "Chương trình" đổi tên **Itinerary & Pricing** (request: `/requests/<id>/quotes`, booking: `/bookings/<id>/quotes`; cùng `quote-editor.tsx`, `trip-view.tsx` theo `scope`).
+- Hàng trên cùng: **chọn revision** (ô bấm RV1 · RV2 · …; booking ghi "chốt từ request" + nhãn "chính"), chữ "Đã lưu", menu **···** (Dùng làm revision chính · Xem như khách · Revision mới · Cập nhật giá danh mục · Đánh dấu không dùng), **1 nút chính**: Gửi khách (request: khách đã xác nhận → **Chốt booking**). Xem revision không phải chính → 1 dòng "Đang xem RV3 · revision chính là RV2".
+- 2 tab cấp 1, trên tab có tóm tắt (Itinerary *4/4 ngày*, Pricing *giá / khách*):
+  - **Itinerary** — chọn nguồn: *Itinerary builder* (tên, lời mở đầu, từng ngày: tiêu đề · điểm đến · bữa · lộ trình · đoạn văn · ảnh; bao gồm / không bao gồm / điều khoản gập lại; nội dung ngày **tự điền từ danh mục** khi chọn dịch vụ ở Pricing; ngày trống chỉ hiện chữ "Trống"; chèn từ tour mẫu / thêm ảnh nằm trong ··· của ngày) **hoặc** *Link ngoài (Drive)* (dán link là tự lưu, thẻ xem trước, số ngày + tên). Tiêu đề / điểm đến / bữa sửa ở Itinerary, Pricing chỉ hiện.
+  - **Pricing** — chọn *Từ danh mục* (2 cách xem: **Theo ngày** — mỗi ngày 1 dòng tiêu đề + bảng dịch vụ có cột **Giá DM** cạnh **Giá vốn**; **Bảng tick** — 1 hàng lọc (tìm, Đã chọn / Tất cả, Miền), mỗi nhóm 1 bảng + tổng nhóm, dòng chưa tick chỉ tên + giá xám, "tự tính" là nhãn nhỏ, cảnh báo thiếu chỗ là chữ cam dưới dòng; **không** còn "Chương trình theo ngày" dưới bảng) hoặc *Tính tay* (bảng hạng mục như giá tay hiện nay). Cột phải luôn có giá / khách, vốn – bán – lợi nhuận, % LN, "N điểm cần rà" (link nhảy tới dòng). Giá theo cỡ nhóm, dịch vụ chung ở cuối tab.
+- Nguồn Itinerary và cách tính Pricing chọn **theo từng revision**.
+
+### Revision chính (thay "chương trình chính")
+
+- Chỉ còn **revision chính** = `booking.accepted_quote_id`. Tự đặt khi chốt (bản được chép từ request — D23). Đổi: ··· › *Dùng RVn làm revision chính* → hộp xác nhận nêu giá bán đổi bao nhiêu + Booking form cập nhật ra sao (n thêm · n đổi · n bỏ) — các thay đổi vào Booking form như sales sửa tay, vẫn phải *Gửi cập nhật*.
+- Link chương trình làm ngoài app = nguồn Itinerary của revision (`quote.itinerary_url`). Bỏ `booking.program_doc_id` (để lại cột, không dùng), bỏ ô tick "chương trình chính" khi thêm link Tài liệu và thẻ `ProgramDocCard`; Tài liệu chỉ còn là nơi lưu file.
+- Bàn giao điều hành: revision chính có Itinerary (đủ ngày hoặc có link) + Pricing.
+
+### Booking form — bản chụp có phiên bản, không có giá
+
+- **Tự tạo lúc chốt** từ dịch vụ của revision chính (như `opsServicesFromQuote` hiện nay: ngày, loại, vùng, mô tả gồm hạng phòng / loại xe, số lượng, ghi chú). Revision tính tay → Booking form trống, sales nhập.
+- **Không có giá** (sales làm việc ở Booking form không xem giá). Sửa Booking form **không** đổi Pricing; sửa Pricing **không** tự đổi Booking form (trừ khi đổi revision chính — hộp xác nhận ở trên).
+- Sales sửa thoải mái: dịch vụ, ngày, số lượng, chi tiết, ghi chú cho điều hành, dòng phát sinh (quà tặng…), ghi chú chung. Dòng có nhãn **ĐÃ SỬA / MỚI / BỎ** so với bản đã gửi gần nhất; dòng đã đặt NCC bị sửa / bỏ → chữ đỏ "Đã đặt với NCC — gửi xong, điều hành sẽ đổi / huỷ" (không chặn). Khách / chuyến bay / rooming hiện ở cột phải (sửa ở tab của chúng).
+- **Gửi điều hành** tạo **v1**; sau đó dải "N thay đổi chưa gửi · điều hành đang làm theo v1" + nút **Gửi cập nhật v2**. Mỗi bản lưu nguyên nội dung (snapshot) + người / giờ gửi.
+- Điều hành mở Booking form thấy bản mới nhất đã gửi: tóm tắt "n đổi · n mới · n bỏ · n dòng đã đặt cần xử lý với NCC", thay đổi tô ngay trong bảng (cũ gạch → mới đậm; mới nền xanh nhạt; bỏ nền đỏ nhạt). Không có nút "Đã nhận" — điều hành nhận thông báo.
+
+### Phiếu điều tour khi nhận bản mới
+
+| Thay đổi trong bản gửi | Dòng ở Phiếu điều tour **chưa đặt** (`PENDING`) | Dòng **đã gửi NCC / giữ chỗ / đã đặt / đã trả tiền** |
+|---|---|---|
+| Dòng mới | Tự thêm, `PENDING` | — |
+| Đổi (ngày, SL, loại xe, hạng phòng, chi tiết, ghi chú) | Tự cập nhật | Gắn **Cần đổi** (giữ thông tin đã đặt, hiện giá trị mới) → nút *Đã đổi* |
+| Bỏ dòng | Tự huỷ | Gắn **Cần huỷ** → ô phí huỷ + nút *Đã huỷ* (phí huỷ ghi như dòng `CANCELLATION` hiện có) |
+
+- Khối **Cần xử lý với NCC** ở đầu Phiếu điều tour; cùng các việc đó + "Booking form mới" đứng đầu **Hôm nay** của điều hành phụ trách. Còn dòng Cần đổi / Cần huỷ thì chưa *Hoàn tất tour*. Sales thấy tình trạng Cần đổi / Cần huỷ ở cột "Đặt NCC" của Booking form.
+- Lãi: không so ở Booking form. Phiếu điều tour giữ cột *Giá đặt* / *Vốn báo giá* (`compareCosts`, rẻ hơn = số xanh) + dòng Giá bán · Lãi thực tạm tính.
+- Dịch vụ phát sinh sau chốt sales thêm ở Booking form (không còn tab "Yêu cầu dịch vụ" riêng — Booking form thay nó).
+
+### Dữ liệu (chỉ cộng thêm)
+
+- `quote.itinerary_source` (`BUILDER` | `LINK`, mặc định `BUILDER`), `quote.itinerary_url`. Booking đang có `program_doc_id` → chép link sang revision chính (chưa có revision → tạo 1 revision dạng link); ghi `audit_log`.
+- `booking_form_item` — dòng nháp sales sửa (booking_id, ngày / check-out, loại, vùng, mô tả, chi tiết, SL, ghi chú, `quote_line_id` nguồn, `sort`, `removed`); `booking_form_version` — (booking_id, `version`, `items` jsonb, `note`, `sent_at`, `sent_by`, `from_quote_id`); `booking.form_note` (ghi chú chung).
+- `ops_service.form_item_id` (nối dòng Booking form), `ops_service.pending_action` (`CHANGE` | `CANCEL` | null) + `pending_detail` jsonb (giá trị mới / bản gửi).
+- Production đang là dữ liệu thử: booking cũ → tạo `booking_form_item` từ `ops_service` hiện có + v1 "đã gửi" nếu booking đã gửi điều hành. Nói rõ trước khi chạy.
+
+### Kế hoạch làm (mỗi đợt 1 PR → `develop`, kiểm tra Playwright 1440 / 390)
+
+| Đợt | Nội dung | Migration |
+|---|---|---|
+| 0 | **Giao diện chung (D25)**: token `globals.css`, sidebar chữ, `PageHeader` 1 nút chính + ···, chấm trạng thái thay badge nền, `DataTable` lọc 1 hàng + "Lọc thêm" + dải tóm tắt, `StatCard` → dải số; áp cho Hôm nay, Bookings, Requests, Booking Tổng quan; bỏ emoji ở thông báo | Không |
+| 1 | **Itinerary & Pricing (giao diện)**: đổi tên tab, hàng chọn revision + ···, 2 tab Itinerary / Pricing, Theo ngày + Bảng tick gọn, nội dung ngày chuyển sang Itinerary, tự điền nội dung từ danh mục; request + booking | Không |
+| 2 | **Itinerary link + revision chính**: nguồn Itinerary theo revision, bỏ "chương trình chính" / `ProgramDocCard`, hộp *Dùng làm revision chính*, kiểm tra bàn giao mới | `quote.itinerary_*` + chép `program_doc_id` |
+| 3 | **Booking form có phiên bản**: tab Booking form (thay "Yêu cầu dịch vụ"), tự tạo lúc chốt, nhãn ĐÃ SỬA / MỚI / BỎ, Gửi điều hành / Gửi cập nhật, màn bản đã gửi cho điều hành | `booking_form_item`, `booking_form_version`, `booking.form_note`, `ops_service.form_item_id` + chuyển dữ liệu |
+| 4 | **Phiếu điều tour nhận bản mới**: áp thay đổi (tự cập nhật / Cần đổi / Cần huỷ), khối Cần xử lý, Hôm nay điều hành, chặn Hoàn tất tour, thông báo | `ops_service.pending_*` |
+| 5 | Trang riêng của request (Tổng quan, Follow-up, Tài liệu) theo D25; rà 390px; cập nhật CLAUDE.md / docs | Không |
+
+Thứ tự: 0 và 1 độc lập (làm trước, không đổi dữ liệu); 2 → 3 → 4 nối tiếp. Mỗi đợt có test domain (`tests/`) cho phần tính toán: dựng Booking form từ revision, so 2 bản (thêm / đổi / bỏ), áp thay đổi lên Phiếu điều tour theo trạng thái.
+
+## D25 — Giao diện gọn, ít nút (12/2026)
+
+- Giữ **shadcn/ui + Tailwind** (không đổi thư viện); đổi token và component dùng chung để cả app đổi theo.
+- **Màu**: nền trắng ngà / trắng, chữ gần đen, xám ấm cho chữ phụ (đạt 4.5:1); **1 màu nhấn** teal chỉ cho nút chính, link, mục đang chọn. Đỏ / cam chỉ cho quá hạn / cần xử lý; trạng thái = **chấm màu + chữ**.
+- **Bố cục**: mỗi trang 1 tiêu đề + 1 dòng thông tin + **1 nút chính**; thao tác khác trong "···"; không lồng thẻ trong thẻ, phân khối bằng đường kẻ mảnh; số liệu thành 1 dải thay nhiều thẻ; bảng dòng 44–48px, mã phụ (số booking) là chữ nhỏ dưới tên; danh sách lọc 1 hàng + "Lọc thêm".
+- **Ít nút**: tự lưu (không nút Lưu), tự điền (nội dung từ danh mục), thao tác lặp ở từng dòng gom vào ··· của dòng; nút thêm là link chữ "+ …".
+- **Không**: emoji, viền màu bên trái thẻ, gradient, badge nền màu ở mọi ô, câu giải thích dài trên giao diện (để trong ⓘ như quy ước hiện có).
