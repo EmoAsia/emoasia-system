@@ -9,7 +9,7 @@ import { money } from "@/lib/format";
 type Prices = { landTourVN: number; landTourIntl: number; airfare: number };
 
 /** Đặt 1 bản của booking làm chương trình chính; tuỳ chọn cập nhật giá bán / sinh phiếu điều tour theo bản này */
-export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice, form, locks }: {
+export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice, form, locks, compact }: {
   quoteId: string;
   revision: number;
   current: Prices;
@@ -19,12 +19,14 @@ export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice,
   form?: { added: number; changed: number; removed: number };
   /** Bản nháp → đặt làm chính sẽ khoá */
   locks: boolean;
+  /** Nút nhỏ trong dải thông báo */
+  compact?: boolean;
 }) {
   const total = (p: Prices) => p.landTourVN + p.landTourIntl + p.airfare;
   const priceDiff = next && total(next) !== total(current);
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant="outline"><Star /> Dùng làm revision chính</Button>}
+      trigger={<Button size="sm" variant={compact ? "ghost" : "outline"} className={compact ? "h-7" : undefined}><Star /> Dùng RV{revision} làm revision chính</Button>}
       title={`Dùng RV${revision} làm revision chính?`}
       info="Revision chính là lịch trình điều hành làm theo (phiếu guide, voucher, checklist bàn giao). Giá bán và invoice không tự đổi — chỉ cập nhật phần bạn tick. Booking form đổi như sales sửa tay: điều hành chỉ nhận khi bấm Gửi cập nhật."
       description={locks ? "Bản nháp sẽ bị khoá; muốn sửa tiếp thì tạo RV mới." : undefined}
