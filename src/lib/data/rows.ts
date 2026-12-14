@@ -3,7 +3,7 @@ import type { Query, Row } from "./sql";
 /** Bảng và tên cột: camelCase (domain) ↔ snake_case (DB) */
 export type Table =
   | "app_user" | "request" | "follow_up" | "document_link" | "booking" | "traveller" | "booking_flight"
-  | "ops_service" | "ops_log" | "kpi_tier" | "audit_log" | "internal_note" | "customer" | "notification" | "message_template" | "message_log" | "supplier" | "product" | "product_price" | "quote" | "quote_day" | "quote_line" | "content_block" | "quote_block" | "supplier_request" | "resource" | "resource_assignment"
+  | "ops_service" | "booking_form_item" | "booking_form_version" | "ops_log" | "kpi_tier" | "audit_log" | "internal_note" | "customer" | "notification" | "message_template" | "message_log" | "supplier" | "product" | "product_price" | "quote" | "quote_day" | "quote_line" | "content_block" | "quote_block" | "supplier_request" | "resource" | "resource_assignment"
   | "customer_invoice" | "fin_account" | "fin_category" | "fin_txn"
   | "supplier_product" | "supplier_contact" | "supplier_bank_account" | "supplier_contract"
   | "tour_product" | "tour_product_day" | "tour_product_line" | "tour_product_block" | "city"

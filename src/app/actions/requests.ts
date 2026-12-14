@@ -9,10 +9,11 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { quotesEnabled } from "@/lib/features";
 import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
+import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
 import { audit, db, getBooking, getRequest, getUser } from "@/lib/data/repo";
 import { notifyOps } from "@/lib/data/trip-notify";
-import { insertMany, insertRow, nullify, updateRow } from "@/lib/data/rows";
+import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
@@ -385,7 +386,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
       if (quote.pricingMode !== "MANUAL") {
         const services = opsServicesForQuote(d, quote, copy.lines, v.startDate, v.adults + v.children, cities);
-        await insertMany(q, "ops_service", services.map((x) => ({ ...x, bookingId: id })));
+        await insertServicesWithForm(q, id, services);
       }
     }
     return id;

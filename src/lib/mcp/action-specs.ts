@@ -185,8 +185,7 @@ export const ACTION_SPECS = {
     prefill: (d, a) => (a.flightId ? pick(byId(d.flights, a.flightId), names(FLIGHT_FIELDS)) : undefined),
   },
   save_service_request: {
-    group: "Khách & bay", desc: "Sales thêm / sửa yêu cầu dịch vụ gửi điều hành.", args: [bookingId, opt("serviceId", "id dịch vụ để sửa")], fields: SERVICE_REQUEST_FIELDS,
-    prefill: (d, a) => (a.serviceId ? pick(byId(d.services, a.serviceId), names(SERVICE_REQUEST_FIELDS)) : undefined),
+    group: "Khách & bay", desc: "Sales thêm / sửa 1 dòng Booking form (điều hành nhận khi sales Gửi cập nhật).", args: [bookingId, opt("serviceId", "id dòng Booking form để sửa (dòng nháp)")], fields: SERVICE_REQUEST_FIELDS,
   },
 
   // ---- Điều hành
