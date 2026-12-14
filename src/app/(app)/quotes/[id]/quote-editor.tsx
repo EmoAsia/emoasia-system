@@ -73,7 +73,7 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault,
+  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault,
 }: {
   quote: Quote;
   initialDays: QuoteDay[];
@@ -92,6 +92,8 @@ export function QuoteEditor({
   customerName?: string;
   /** Nút "Khách chốt → tạo booking" (server dựng sẵn) */
   acceptSlot?: React.ReactNode;
+  /** Dải thông báo dưới thanh công cụ (vd. đang xem bản không phải revision chính) */
+  notice?: React.ReactNode;
   /** Ô chọn revision (thay nhãn RV ở thanh công cụ) */
   revisionPicker?: React.ReactNode;
   /** Sửa tour / chương trình mẫu bằng chính màn soạn này (quote là bản xem thử dựng từ tour) */
@@ -637,43 +639,20 @@ export function QuoteEditor({
         </div>
       ) : (
       <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
-        {revisionPicker ?? <span className="font-mono text-sm font-semibold">RV{quote.revision}</span>}
-        <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge>
+        {revisionPicker ? <>{revisionPicker}</> : <><span className="font-mono text-sm font-semibold">RV{quote.revision}</span>
+        <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge></>}
         {!editable && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> {lockedNote || "Chỉ xem"}</span>}
-        {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")} title="Tự lưu sau vài giây ngừng sửa · Ctrl+S để lưu ngay">{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
           {acceptSlot && <span className="contents">{acceptSlot}</span>}
-          {editable && (
-            <>
-              <Button size="sm" variant="outline" disabled={pending || saving || !dirty} onClick={() => run(() => save())} title="Tự lưu sau vài giây ngừng sửa · Ctrl+S để lưu ngay">
-                <Save /> <span className="max-sm:sr-only">Lưu</span>
-              </Button>
-              <Button
-                size="sm"
-                variant={sendErrs.length ? "outline" : "default"}
-                disabled={pending}
-                title={sendErrs.length ? `Chưa gửi được: ${sendErrs.join(" · ")}` : undefined}
-                onClick={() => setSendOpen(true)}
-              >
-                <Send /> Gửi khách
-              </Button>
-            </>
-          )}
-          {canRevise && quote.status !== "DRAFT" && (
-            <Button size="sm" variant={quote.status === "SENT" ? "default" : "outline"} onClick={() => setMsgOpen(true)}>
-              <MessageCircle /> <span className="max-sm:sr-only">Gửi tin cho khách</span>
-            </Button>
-          )}
-          <Button asChild size="sm" variant="outline">
-            <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> <span className="max-sm:sr-only">Xem chương trình</span></a>
-          </Button>
-          {canRevise && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} draft={quote.status === "DRAFT"} />}
-          {(editable || (canSaveAsTour && !manual) || (canRevise && quote.status !== "DRAFT")) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" aria-label="Thao tác khác" disabled={pending}><MoreHorizontal /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+          {canRevise && quote.status !== "DRAFT" && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} draft={false} />}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" aria-label="Thao tác khác" disabled={pending}><MoreHorizontal /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
+              {editable && <DropdownMenuItem disabled={saving || !dirty} onSelect={() => run(() => save())}><Save /> Lưu ngay <span className="ml-auto pl-4 text-xs text-muted-foreground">Ctrl+S</span></DropdownMenuItem>}
+              <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem như khách</a></DropdownMenuItem>
                 {editable && !manual && (
                   <DropdownMenuItem onSelect={refreshPrices}><RefreshCw /> Cập nhật giá danh mục</DropdownMenuItem>
                 )}
@@ -709,11 +688,21 @@ export function QuoteEditor({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+          {editable && (
+            <Button size="sm" variant={sendErrs.length ? "outline" : "default"} disabled={pending} title={sendErrs.length ? `Chưa gửi được: ${sendErrs.join(" · ")}` : undefined} onClick={() => setSendOpen(true)}>
+              <Send /> Gửi khách
+            </Button>
+          )}
+          {canRevise && quote.status !== "DRAFT" && (
+            <Button size="sm" variant={quote.status === "SENT" ? "default" : "outline"} onClick={() => setMsgOpen(true)}>
+              <MessageCircle /> <span className="max-sm:sr-only">Gửi tin cho khách</span>
+            </Button>
           )}
         </div>
       </div>
       )}
 
+      {!tourMode && notice}
       {!tourMode && editable && (
         <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} />
       )}
@@ -729,23 +718,31 @@ export function QuoteEditor({
       )}
 
       {!tourMode && !compactView && (
-        <div role="tablist" aria-label="Itinerary & Pricing" className="flex gap-6 border-b text-sm">
-          {([["itinerary", "Itinerary", `${days.length} ngày`], ["pricing", "Pricing", manual ? "giá tay" : "từ danh mục"]] as const).map(([k, label, sub]) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={part === k}
-              onClick={() => setPart(k)}
-              className={cn("-mb-px border-b-2 pb-2 transition-colors", part === k ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
-            >
-              {label} <span className="font-normal text-muted-foreground">· {sub}</span>
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+          <div role="tablist" aria-label="Itinerary & Pricing" className="flex gap-1">
+            {([["itinerary", "Itinerary", linkIt ? "link ngoài" : `${days.filter((d) => d.title || d.descriptionEn).length}/${days.length} ngày`], ["pricing", "Pricing", manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)}/khách` : "giá tay") : totals.pricePerPax > 0 ? `${money(totals.pricePerPax)} ₫/khách` : "từ danh mục"]] as const).map(([k, label, sub]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={part === k}
+                onClick={() => setPart(k)}
+                className={cn("inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-colors", part === k ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+              >
+                {label} <span className="text-xs font-normal opacity-75">{sub}</span>
+              </button>
+            ))}
+          </div>
+          {part === "pricing" ? (
+            <Seg label="Cách tính" value={h.pricingMode} disabled={!editable} options={(["CATALOG", "MANUAL"] as PricingMode[]).map((m) => [m, PRICING_MODE_LABEL[m]])} onChange={(m) => setMode(m as PricingMode)} />
+          ) : (
+            <Seg label="Nguồn" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={ITINERARY_SOURCES.map((m) => [m, ITINERARY_SOURCE_LABEL[m]])} onChange={(m) => setHeader({ itinerarySource: m as (typeof ITINERARY_SOURCES)[number] })} />
+          )}
         </div>
       )}
-      <div className={cn("grid gap-4", (compactView || showPr) && "xl:grid-cols-[minmax(0,1fr)_20rem]")}>
-        <div className="min-w-0 space-y-4">
+      <div className={cn("grid gap-4", (compactView || showPr) && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10")}>
+        {/* Mockup D25: nội dung phẳng — các khối cột chính không đóng khung, chỉ kẻ ngang */}
+        <div className={cn("min-w-0 space-y-4", !tourMode && "space-y-6 [&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:border-t [&_[data-slot=card]]:ring-0 [&_[data-slot=card]]:overflow-visible [&_[data-slot=card]]:pt-5 [&_[data-slot=card]]:bg-transparent [&_[data-slot=card]]:pb-0 [&_[data-slot=card]]:shadow-none [&_[data-slot=card]]:[--card-spacing:0px]")}>
           {compactView ? (
             <QuoteReadOnly
               quote={quote}
@@ -784,47 +781,21 @@ export function QuoteEditor({
               editable={editable}
             />
           ) : (
-          <Card id="quote-info" className="scroll-mt-36 gap-4">
-            <CardHeader>
-              <CardTitle>{P === "itinerary" ? "Thông tin chuyến" : "Thông tin báo giá"}<InfoTip>{manual
+          <details id="quote-info" className="group scroll-mt-36" open={P === "itinerary" || priceAttention || undefined}>
+            <summary className={cn("flex cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden", P === "itinerary" && "hidden")}>
+              <span className="shrink-0 font-medium">Chuyến đi & cài đặt giá</span>
+              <span className={cn("min-w-0 truncate text-muted-foreground", priceAttention && "text-amber-700 dark:text-amber-300")}>
+                {[h.startDate ? fmtDate(h.startDate) : "chưa có ngày đến", `${days.length} ngày`, `${h.adults} NL${h.children ? ` + ${h.children} TE` : ""}`, !manual ? `${h.rooms} phòng` : null, priceSummary].filter(Boolean).join(" · ")}
+              </span>
+              <InfoTip>{manual
                   ? "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. Giá tay: tự nhập bảng giá bên dưới (vd. tính trên Sheet) — chương trình gửi khách hiện đúng bảng giá này."
-                  : "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %), giống cách tính % lợi nhuận của booking. Số “≈ cộng lời” bên dưới là % tương ứng tính trên giá vốn (cách của bảng tính giá cũ)."}</InfoTip></CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {showPr && <div className="grid gap-1 col-span-2 sm:col-span-4">
-                <span className="text-xs font-medium text-muted-foreground">Cách tính giá</span>
-                <div className="flex flex-wrap gap-1" role="group" aria-label="Cách tính giá">
-                  {(["CATALOG", "MANUAL"] as PricingMode[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      disabled={!editable}
-                      aria-pressed={h.pricingMode === m}
-                      onClick={() => setMode(m)}
-                      className={cn("h-8 rounded-md border px-3 text-sm transition-colors disabled:opacity-60", h.pricingMode === m ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
-                    >
-                      {PRICING_MODE_LABEL[m]}
-                    </button>
-                  ))}
-                </div>
-              </div>}
-              {P === "itinerary" && (
+                  : "Đổi ngày đến thì ngày của từng ngày trong lịch trình tự cập nhật. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %), giống cách tính % lợi nhuận của booking. Số “≈ cộng lời” bên dưới là % tương ứng tính trên giá vốn (cách của bảng tính giá cũ)."}</InfoTip>
+              <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+            </summary>
+            <div className={cn("grid grid-cols-2 gap-3 sm:grid-cols-4", P !== "itinerary" && "mt-3 border-b pb-4")}>
+              {P === "itinerary" && linkIt && (
                 <div className="col-span-2 grid gap-2 sm:col-span-4">
-                  <div className="flex flex-wrap gap-1" role="group" aria-label="Nguồn itinerary">
-                    {ITINERARY_SOURCES.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        disabled={!editable}
-                        aria-pressed={(h.itinerarySource ?? "BUILDER") === m}
-                        onClick={() => setHeader({ itinerarySource: m })}
-                        className={cn("h-8 rounded-md border px-3 text-sm transition-colors disabled:opacity-60", (h.itinerarySource ?? "BUILDER") === m ? "border-foreground/30 bg-muted font-medium" : "hover:bg-muted")}
-                      >
-                        {ITINERARY_SOURCE_LABEL[m]}
-                      </button>
-                    ))}
-                  </div>
-                  {linkIt && (
+                  {(
                     <div className="flex gap-2">
                       <Input aria-label="Link itinerary" value={h.itineraryUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ itineraryUrl: e.target.value })} placeholder="https://docs.google.com/…" className={cn("min-w-0 flex-1", !h.itineraryUrl && "border-amber-500")} />
                       {h.itineraryUrl && /^https?:\/\//i.test(h.itineraryUrl) && (
@@ -874,12 +845,8 @@ export function QuoteEditor({
                 </Fld>
               )}
               </>}
-              {showPr && <details className="group col-span-2 border-t pt-3 sm:col-span-4" open={priceAttention || undefined}>
-                <summary className="flex cursor-pointer list-none items-center gap-2 text-xs [&::-webkit-details-marker]:hidden">
-                  <span className="font-semibold tracking-wide text-muted-foreground uppercase">Cài đặt giá</span>
-                  <span className={cn("min-w-0 truncate", priceAttention ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{priceSummary}</span>
-                  <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
-                </summary>
+              {showPr && <div className="col-span-2 border-t pt-3 sm:col-span-4">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Cài đặt giá</p>
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {manual ? (
                   <Fld label="Đơn vị giá">
@@ -942,10 +909,10 @@ export function QuoteEditor({
                   </div>
                 </Fld>
                 </div>
-              </details>}
+              </div>}
               {showPr && <Fld label="Ghi chú nội bộ" className="col-span-2 sm:col-span-4"><Input value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} /></Fld>}
-            </CardContent>
-          </Card>
+            </div>
+          </details>
           )}
 
           {manual && showPr && (
@@ -2007,14 +1974,14 @@ function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft 
 function ViewSwitch({ view, onChange }: { view: "days" | "tick"; onChange: (v: "days" | "tick") => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex gap-1" role="group" aria-label="Cách xem dịch vụ">
+      <div className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5" role="group" aria-label="Cách xem dịch vụ">
         {([["days", "Theo ngày"], ["tick", "Bảng tick"]] as const).map(([v, label]) => (
           <button
             key={v}
             type="button"
             aria-pressed={view === v}
             onClick={() => onChange(v)}
-            className={cn("h-8 rounded-md border px-3 text-sm transition-colors", view === v ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}
+            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors", view === v ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
           >
             {label}
           </button>
@@ -2688,6 +2655,23 @@ function CityCombo({
           <Check />
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Ô chọn dạng nhóm nút liền (mockup D25): nhãn nhỏ + các lựa chọn trên nền xám */
+function Seg({ label, value, options, onChange, disabled }: { label: string; value: string; options: (readonly [string, string])[]; onChange: (v: string) => void; disabled?: boolean }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
+        {options.map(([v, l]) => (
+          <button key={v} type="button" disabled={disabled} aria-pressed={value === v} onClick={() => onChange(v)}
+            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors disabled:cursor-not-allowed", value === v ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+            {l}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
