@@ -10,7 +10,7 @@ import type { PricingMode } from "@/lib/domain/quote-price";
 
 /** Tạo báo giá mới: chọn cách tính giá (từ danh mục hoặc giá tay); chương trình soạn trong app như nhau */
 /** fromId: chép từ bản này (vd. sửa chương trình sau khi chốt chép từ bản mới nhất của booking) */
-export function NewQuoteButton({ owner, label, variant = "default", fromId }: { owner: { requestId: string } | { bookingId: string }; label: string; variant?: "default" | "outline"; fromId?: string }) {
+export function NewQuoteButton({ owner, label, variant = "default", fromId }: { owner: { requestId: string } | { bookingId: string }; label: string; variant?: "default" | "outline" | "ghost"; fromId?: string }) {
   const [pending, start] = useTransition();
   const create = (mode: PricingMode) =>
     start(async () => {

@@ -197,7 +197,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   assignable?: SalesWithTag[];
   today: string;
   fromQuote?: QuoteForBooking;
-  variant?: "default" | "outline";
+  variant?: "default" | "outline" | "ghost";
   label?: string;
 }) {
   // ?chot=1: vừa ghi follow-up "Khách đồng ý" → mở sẵn dialog, rồi bỏ tham số khỏi URL

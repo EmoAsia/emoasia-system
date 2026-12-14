@@ -653,6 +653,8 @@ Mục tiêu: sales tập trung **chiết tính giá**; điều hành coi **Booki
 
 ### Kế hoạch làm (mỗi đợt 1 PR → `develop`, kiểm tra Playwright 1440 / 390)
 
+> **Đã làm 12/2026**: đợt 0–5 (db/0142 `quote.itinerary_*`, db/0143 Booking form + `ops_service.form_item_id` / `pending_*`). Booking form chưa có cột phải khách / chuyến bay / rooming (xem ở tab riêng).
+
 | Đợt | Nội dung | Migration |
 |---|---|---|
 | 0 | **Giao diện chung (D25)**: token `globals.css`, sidebar chữ, `PageHeader` 1 nút chính + ···, chấm trạng thái thay badge nền, `DataTable` lọc 1 hàng + "Lọc thêm" + dải tóm tắt, `StatCard` → dải số; áp cho Hôm nay, Bookings, Requests, Booking Tổng quan; bỏ emoji ở thông báo | Không |
