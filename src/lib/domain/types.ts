@@ -170,6 +170,8 @@ export interface Booking {
   guideToken?: string;
   /** Móc nối cho giai đoạn Báo giá (D13) */
   acceptedQuoteId?: ID;
+  /** D24: ghi chú chung của Booking form cho điều hành */
+  formNote?: string;
   /** Chương trình chính là file ngoài: link ở Tài liệu (document_link) */
   programDocId?: ID;
   // --- Hoàn tất tour ---
@@ -288,6 +290,12 @@ export interface OpsService {
   /** Giá trị trên hoá đơn NCC (gồm VAT) + tiền thuế (F3) */
   invoiceAmount?: number;
   invoiceVatAmount?: number;
+  /** D24: dòng Booking form sinh ra dòng này */
+  formItemId?: ID;
+  /** D24: bản Booking form mới đổi / bỏ dòng đã đặt NCC → điều hành cần đổi / huỷ với NCC */
+  pendingAction?: "CHANGE" | "CANCEL";
+  /** Giá trị mới (Cần đổi) + số bản */
+  pendingDetail?: import("./booking-form").PendingDetail;
 }
 
 export interface SupplierPayment {

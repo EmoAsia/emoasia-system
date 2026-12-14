@@ -38,10 +38,15 @@ export function ActionDialog({
   formClassName,
   children,
   defaultOpen = false,
+  open: openProp,
+  onOpenChange,
 }: {
+  /** Điều khiển từ ngoài (vd. mở từ menu ··· của dòng) */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   /** Mở sẵn khi vào trang (vd. ?chot=1 sau khi ghi follow-up "Khách đồng ý") */
   defaultOpen?: boolean;
-  trigger: React.ReactNode;
+  trigger?: React.ReactNode;
   title: string;
   description?: string;
   /** Giải thích form — hiện trong ⓘ cạnh tiêu đề (description giữ cho câu báo hậu quả cần thấy ngay) */
@@ -53,7 +58,9 @@ export function ActionDialog({
   formClassName?: string;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [key, setKey] = useState(0);
   return (
     <Dialog
@@ -63,7 +70,7 @@ export function ActionDialog({
         if (o) setKey((k) => k + 1);
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
       <DialogContent className={cn("max-h-[90svh] overflow-y-auto", className)}>
         <DialogHeader>
           <DialogTitle className="flex items-center">{title}{info && <InfoTip>{info}</InfoTip>}</DialogTitle>

@@ -23,6 +23,9 @@ import { QuoteEditor } from "../quotes/[id]/quote-editor";
 import { ConvertDialog } from "../requests/[id]/request-actions";
 import { SetMainQuoteDialog } from "./set-main-quote";
 import { RevisionPicker } from "./revision-picker";
+import { loadBookingForm } from "@/lib/data/booking-form";
+import { opsServicesForQuote } from "@/lib/data/quote-copy";
+import { formItemFromService, planFormFromQuote } from "@/lib/domain/booking-form";
 
 /** /requests/<id>/quotes/<rv>: lịch sử chào giá trong hồ sơ request; đã chốt thì chỉ xem (sửa chương trình ở booking) */
 export async function requestQuoteRoute(id: string, rv: string) {
@@ -80,7 +83,15 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
         target: inBooking ? { bookingId: b!.id } : { requestId: r!.id },
       }
     : undefined;
-  const services = inBooking ? d.services.filter((x) => x.bookingId === b!.id && x.status !== "CANCELLED").length : 0;
+  // Đổi revision chính → Booking form cập nhật theo dịch vụ của bản này (xem trước số dòng thêm / đổi / bỏ)
+  let formPreview: { added: number; changed: number; removed: number } | undefined;
+  if (inBooking && b!.acceptedQuoteId !== q.id && q.pricingMode !== "MANUAL") {
+    const { items } = await loadBookingForm(b!.id);
+    const incoming = opsServicesForQuote(d, q, d.quoteLines.filter((x) => x.quoteId === q.id), b!.startDate, b!.adults + b!.children, await citiesData())
+      .map((s) => { const { sort: _s, ...x } = formItemFromService(s, 0); return x; });
+    const plan = planFormFromQuote(items, incoming);
+    formPreview = { added: plan.add.length, changed: plan.update.filter((u) => Object.keys(u.patch).some((k) => k !== "quoteLineId")).length, removed: plan.remove.length };
+  }
   const newPrice = inBooking ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id)) : undefined;
 
   const inner = (
@@ -129,7 +140,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 current={{ landTourVN: b!.landTourVN, landTourIntl: b!.landTourIntl, airfare: b!.airfare }}
                 next={newPrice ? { landTourVN: newPrice.landTourVN, landTourIntl: newPrice.landTourIntl, airfare: newPrice.airfare } : undefined}
                 canPrice={canEditBookingPrice(user, b!)}
-                canServices={services === 0 && q.pricingMode !== "MANUAL"}
+                form={formPreview}
                 locks={q.status === "DRAFT"}
               />
             ) : !inBooking && b && q.status === "ACCEPTED" ? (

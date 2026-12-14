@@ -6,6 +6,7 @@ import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplie
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { sendFormVersion } from "@/lib/data/booking-form";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, getBooking } from "@/lib/data/repo";
@@ -147,6 +148,8 @@ export async function sendToOps(id: string, ownerId: string): Promise<FormState>
   const s = await sql();
   await s.tx(async (t) => {
     await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", sentToOpsAt: todayISO(), opsOwnerId: owner.id });
+    // D24: Booking form v1 — điều hành làm theo bản đã gửi
+    await sendFormVersion(t, b, user.id, { services: d.services, supplierPayments: d.supplierPayments, quoteLines: d.quoteLines });
     await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Sales gửi điều hành (${user.name}) · phụ trách: ${owner.name}`, byId: user.id });
     if (owner.id !== user.id) {
       await insertRow(t, "notification", {

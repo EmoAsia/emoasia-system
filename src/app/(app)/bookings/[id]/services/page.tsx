@@ -1,128 +1,241 @@
 import Link from "next/link";
-import { citiesData } from "@/lib/data/cities";
-import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
-import { ServiceStatusBadge } from "@/components/status-badge";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { citiesData } from "@/lib/data/cities";
+import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
+import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
 import { addDays, fmtDate } from "@/lib/domain/dates";
-import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
-import { requestQuantityText, serviceRequestLock } from "@/lib/domain/ops";
-import { SERVICE_CATEGORIES } from "@/lib/domain/types";
+import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { requestQuantityText } from "@/lib/domain/ops";
+import type { OpsService } from "@/lib/domain/types";
 import { canRequestServices, canSeeBooking } from "@/lib/rbac";
 import { bookingUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
-import { DeleteServiceRequestButton, ServiceRequestDialog } from "./services-client";
-import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
-
+import { cn } from "@/lib/utils";
+import { InfoTip } from "@/components/info-tip";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FormItemDialog, FormNoteBox, FormRowMenu, SendUpdateButton, type ItemDialogProps } from "./services-client";
+import { PageActions } from "../booking-shell";
 
 export const dynamic = "force-dynamic";
 
-
 /**
- * Booking form › Dịch vụ (thay phần dưới Booking Form trên sheet): sales ghi cần đặt gì — khách sạn + hạng phòng, xe / tour riêng,
- * tour ghép, vé… Điều hành điền nhà cung cấp, giá, tình trạng ở Phiếu điều tour. Sales chỉ sửa / bỏ dòng chưa gửi NCC.
+ * Booking form (D24): bản chụp dịch vụ không có giá — sales soạn, "Gửi điều hành" / "Gửi cập nhật" tạo bản v1, v2…
+ * Sales xem bản nháp (nhãn ĐÃ SỬA / MỚI / BỎ so với bản đã gửi); điều hành / người khác xem bản đã gửi mới nhất,
+ * thay đổi so với bản trước tô ngay trong bảng. `?v=N` xem lại 1 bản đã gửi.
  */
-export default async function ServicesPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function BookingFormPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ v?: string }> }) {
   const { id } = await params;
+  const sp = await searchParams;
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
   const d = await db();
   const users = await usersMap();
   await markTripRead(user.id, { requestId: b.requestId, bookingId: b.id });
-  const services = d.services.filter((s) => s.bookingId === b.id && s.category !== "CANCELLATION");
+  const { items, versions } = await loadBookingForm(b.id);
+  const { last, diff: draftDiff } = formState(items, versions);
   const edit = canRequestServices(user, b) && b.status !== "CANCELLED" && b.opsStatus !== "COMPLETED";
-  const owner = b.opsOwnerId ? users.get(b.opsOwnerId)?.name : undefined;
+  const sent = b.opsStatus !== "NOT_SENT";
+  const services = d.services.filter((s) => s.bookingId === b.id);
+  const svcBy = new Map(services.filter((s) => s.formItemId).map((s) => [s.formItemId!, s]));
+  const dialog: ItemDialogProps = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: (await citiesData()).filter((c) => c.active).map((c) => c.nameVi), pax: b.adults + b.children };
+
+  // Đang xem: nháp (người soạn) hoặc 1 bản đã gửi
+  const wantV = Number(sp.v) || undefined;
+  const viewVersion = wantV ? versions.find((v) => v.version === wantV) : !edit ? last : undefined;
+  const isDraft = !viewVersion;
+  const prevOfView = viewVersion ? versions.find((v) => v.version === viewVersion.version - 1) : undefined;
+  const diff = isDraft ? draftDiff : diffForm(prevOfView?.items, viewVersion.items);
+  const showLabels = isDraft ? !!last : !!prevOfView;
+  const noteDirty = isDraft && !!last && (b.formNote ?? "") !== (last.note ?? "");
+  const dirtyCount = draftDiff.counts.added + draftDiff.counts.changed + draftDiff.counts.removed + (noteDirty ? 1 : 0);
+  const removedIds = new Set(items.filter((x) => x.removed).map((x) => x.id));
+  const sentBy = (by?: string) => (by ? users.get(by)?.name : undefined);
+  const booked = (s?: OpsService) => !!s && s.status !== "PENDING";
+
   const acceptedQuote = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
-  const dialog = { bookingId: b.id, start: b.startDate, end: b.endDate, regions: (await citiesData()).filter((c) => c.active).map((c) => c.nameVi), pax: b.adults + b.children };
 
-  const programDoc = programDocOf(b, d.documents, d.quotes);
   return (
     <>
-        {programDoc && <ProgramDocCard doc={programDoc} />}
-        {b.opsStatus !== "NOT_SENT" && (
-          <p className="text-sm text-muted-foreground">
-            Đã gửi điều hành — thêm / sửa được báo cho {owner ? `điều hành phụ trách (${owner})` : "team Ops"}; dòng điều hành đã gửi NCC thì nhắn ở Operation notes để đổi.
-          </p>
-        )}
-
-        {SERVICE_CATEGORIES.filter((c) => c !== "CANCELLATION").map((cat) => {
-          const rows = services.filter((s) => s.category === cat).sort((a, c) => (a.date ?? "9").localeCompare(c.date ?? "9"));
-          if (rows.length === 0) return null;
-          return (
-            <Card key={cat} className="gap-3">
-              <CardHeader><CardTitle>{SERVICE_CATEGORY_LABEL[cat]} ({rows.length})</CardTitle></CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="px-6">Ngày</TableHead><TableHead>Vùng</TableHead><TableHead>Nội dung</TableHead><TableHead>Số lượng</TableHead><TableHead>Chi tiết</TableHead>
-                      <TableHead>Ghi chú</TableHead><TableHead>Tình trạng</TableHead>
-                      {edit && <TableHead className="pr-6"><span className="sr-only">Thao tác</span></TableHead>}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {rows.map((s) => {
-                      const lock = serviceRequestLock(s, d.supplierPayments);
-                      return (
-                        <TableRow key={s.id} className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
-                          <TableCell className="px-6 whitespace-nowrap">{fmtDate(s.date) || "—"}{s.checkOut && ` → ${fmtDate(s.checkOut)}`}</TableCell>
-                          <TableCell>{s.region}</TableCell>
-                          <TableCell className="font-medium">{s.description}</TableCell>
-                          <TableCell className="whitespace-nowrap">{requestQuantityText(s.category, s.quantity, s.date, s.checkOut)}</TableCell>
-                          <TableCell>{s.detail}</TableCell>
-                          <TableCell className="max-w-64 whitespace-pre-line">{s.note}</TableCell>
-                          <TableCell className="whitespace-nowrap"><ServiceStatusBadge s={s.status} />{s.supplierName && <div className="text-xs text-muted-foreground">{s.supplierName}</div>}</TableCell>
-                          {edit && (
-                            <TableCell className="pr-6 text-right whitespace-nowrap">
-                              {lock ? (
-                                <span className="text-xs text-muted-foreground" title={lock}>Điều hành đang xử lý</span>
-                              ) : (
-                                <>
-                                  <ServiceRequestDialog {...dialog} s={s} />
-                                  <DeleteServiceRequestButton bookingId={b.id} serviceId={s.id} description={s.description} />
-                                </>
-                              )}
-                            </TableCell>
-                          )}
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          );
-        })}
-
-        <Card className="gap-3">
-          <CardHeader>
-            <CardTitle>{services.length === 0 ? "Chưa có yêu cầu dịch vụ" : "Thêm yêu cầu"}<InfoTip>Ghi điều hành cần đặt gì; nhà cung cấp, giá và tình trạng do điều hành điền. Dòng sinh từ báo giá đã chốt cũng nằm ở đây — kiểm tra, sửa hoặc bổ sung. Mỗi dòng là một thứ cần đặt. Khách sạn: 1 dòng / khách sạn (check-in, check-out, số phòng, hạng phòng) — điều hành nhận sẵn số lượng phòng × đêm. Xe / tour: 1 dòng / ngày hoặc chặng.</InfoTip></CardTitle>
-            {edit && <CardAction><ServiceRequestDialog {...dialog} /></CardAction>}
-          </CardHeader>
-          {programDays.length > 0 && (
-            <CardContent className="space-y-1 text-sm">
-              <div className="text-xs font-medium text-muted-foreground uppercase">Chương trình đã chốt · RV{acceptedQuote!.revision}</div>
-              <ul className="space-y-0.5">
-                {programDays.map((x) => (
-                  <li key={x.dayNo}>
-                    <span className="text-muted-foreground">N{x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}:</span> {x.title}
-                    {x.overnight && <span className="text-muted-foreground"> · nghỉ {x.overnight}</span>}
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
+      <PageActions className="justify-between">
+        <div className="min-w-0 text-sm">
+          {isDraft ? (
+            !sent ? (
+              <span className="text-muted-foreground">Chưa gửi điều hành</span>
+            ) : !last ? (
+              <span className="text-muted-foreground">Chưa có bản đã gửi</span>
+            ) : dirtyCount > 0 ? (
+              <span><b>{dirtyCount} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}</span></span>
+            ) : (
+              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(last.sentAt.slice(0, 10))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
+            )
+          ) : (
+            <span>
+              <b>Bản v{viewVersion.version}</b>
+              <span className="text-muted-foreground"> · gửi {fmtDate(viewVersion.sentAt.slice(0, 10))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
+            </span>
           )}
-        </Card>
-        {b.opsStatus !== "NOT_SENT" && (
-          <p className="text-sm text-muted-foreground">
-            Giá và nhà cung cấp xem ở <Link href={bookingUrl(b, "ops")} className="underline">Phiếu điều tour</Link>.
-          </p>
+          {versions.length > 0 && (
+            <span className="ml-3 text-xs text-muted-foreground">
+              Bản đã gửi:{" "}
+              {versions.map((v, i) => (
+                <span key={v.id}>
+                  {i > 0 && " · "}
+                  <Link href={`${bookingUrl(b, "services")}?v=${v.version}`} className={cn("underline-offset-2 hover:underline", viewVersion?.version === v.version && "font-semibold text-foreground")}>v{v.version}</Link>
+                </span>
+              ))}
+              {edit && !isDraft && <> · <Link href={bookingUrl(b, "services")} className="underline-offset-2 hover:underline">Bản nháp</Link></>}
+            </span>
+          )}
+        </div>
+        {isDraft && edit && (
+          <div className="flex items-center gap-2">
+            <FormItemDialog {...dialog} />
+            {sent && last && <SendUpdateButton bookingId={b.id} next={last.version + 1} disabled={dirtyCount === 0} />}
+          </div>
         )}
+      </PageActions>
+
+      {isDraft && sent && last && draftDiff.rows.some((r) => (r.kind === "CHANGED" || r.kind === "REMOVED") && booked(svcBy.get(r.item.id))) && (
+        <p className="text-sm text-rose-700">Có dòng đã đặt với NCC bị đổi / bỏ — gửi xong, điều hành sẽ đổi / huỷ với NCC.</p>
+      )}
+
+      {diff.rows.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">{isDraft ? "Chưa có dịch vụ nào." : "Bản này không có dịch vụ."}</p>
+      ) : (
+        <div className="overflow-x-auto border-y">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-28">Ngày</TableHead>
+                <TableHead>Dịch vụ</TableHead>
+                <TableHead>Số lượng</TableHead>
+                <TableHead>Ghi chú</TableHead>
+                <TableHead>Đặt NCC</TableHead>
+                {isDraft && edit && <TableHead className="w-10"><span className="sr-only">Thao tác</span></TableHead>}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {diff.rows.map((r) => (
+                <FormRow
+                  key={`${r.kind}-${r.item.id}`}
+                  r={r}
+                  labels={showLabels}
+                  svc={svcBy.get(r.item.id)}
+                  draft={isDraft}
+                  menu={isDraft && edit ? <FormRowMenu dialog={dialog} s={r.item} removed={r.kind === "REMOVED" && removedIds.has(r.item.id)} /> : undefined}
+                  showMenuCol={isDraft && edit}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {isDraft ? (
+          <FormNoteBox bookingId={b.id} value={b.formNote} disabled={!edit} />
+        ) : (
+          viewVersion.note && (
+            <div className="space-y-1 text-sm">
+              <div className="font-medium">Ghi chú chung</div>
+              <p className="whitespace-pre-line">{viewVersion.note}</p>
+            </div>
+          )
+        )}
+        {programDays.length > 0 && (
+          <div className="space-y-1 text-sm">
+            <div className="flex items-center font-medium">
+              Lịch trình · RV{acceptedQuote!.revision}
+              <InfoTip>Lịch trình của revision chính — để đối chiếu khi soạn dịch vụ. Sửa ở Itinerary &amp; Pricing.</InfoTip>
+            </div>
+            <ul className="space-y-0.5">
+              {programDays.map((x) => (
+                <li key={x.dayNo}>
+                  <span className="text-muted-foreground">N{x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}:</span> {x.title}
+                  {x.overnight && <span className="text-muted-foreground"> · nghỉ {x.overnight}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      {sent && (
+        <p className="text-sm text-muted-foreground">
+          Giá và nhà cung cấp xem ở <Link href={bookingUrl(b, "ops")} className="underline">Phiếu điều tour</Link>.
+        </p>
+      )}
     </>
+  );
+}
+
+const LABEL: Record<FormDiffRow["kind"], { text: string; cls: string } | undefined> = {
+  NEW: { text: "MỚI", cls: "text-emerald-700" },
+  CHANGED: { text: "ĐÃ SỬA", cls: "text-amber-700" },
+  REMOVED: { text: "BỎ", cls: "text-rose-700" },
+  SAME: undefined,
+};
+
+/** Giá trị cũ của trường đã đổi (gạch ngang) */
+function Old({ r, f, children }: { r: FormDiffRow; f: FormField[]; children: React.ReactNode }) {
+  if (r.kind !== "CHANGED" || !r.fields.some((x) => f.includes(x))) return null;
+  return <div className="text-xs text-muted-foreground line-through">{children}</div>;
+}
+
+function qty(x: FormSnap) {
+  return requestQuantityText(x.category, x.quantity, x.date, x.checkOut);
+}
+function when(x: FormSnap) {
+  return `${fmtDate(x.date) || "—"}${x.checkOut ? ` → ${fmtDate(x.checkOut)}` : ""}`;
+}
+
+function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow; labels: boolean; svc?: OpsService; draft: boolean; menu?: React.ReactNode; showMenuCol: boolean }) {
+  const x = r.item;
+  const b = r.before;
+  const lab = labels ? LABEL[r.kind] : undefined;
+  const removed = r.kind === "REMOVED";
+  const bookedSvc = svc && svc.status !== "PENDING";
+  return (
+    <TableRow className={cn(labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
+      <TableCell className={cn("align-top whitespace-nowrap", removed && "text-muted-foreground line-through")}>
+        {when(x)}
+        {b && <Old r={r} f={["date", "checkOut"]}>{when(b)}</Old>}
+      </TableCell>
+      <TableCell className="align-top">
+        <div className={cn("font-medium", removed && "text-muted-foreground line-through")}>
+          {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
+          {x.description}
+        </div>
+        <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[x.category], x.region, x.detail].filter(Boolean).join(" · ")}</div>
+        {b && <Old r={r} f={["description", "category", "region", "detail"]}>{[b.description, b.region, b.detail].filter(Boolean).join(" · ")}</Old>}
+        {draft && bookedSvc && (r.kind === "CHANGED" || removed) && (
+          <div className="text-xs text-rose-700">Đã đặt với NCC — gửi xong, điều hành sẽ {removed ? "huỷ" : "đổi"}</div>
+        )}
+      </TableCell>
+      <TableCell className={cn("align-top whitespace-nowrap", r.fields.includes("quantity") && "font-semibold", removed && "text-muted-foreground line-through")}>
+        {qty(x)}
+        {b && <Old r={r} f={["quantity"]}>{qty(b)}</Old>}
+      </TableCell>
+      <TableCell className={cn("max-w-72 align-top whitespace-pre-line", removed && "text-muted-foreground")}>
+        {x.note}
+        {b && <Old r={r} f={["note"]}>{b.note || "(trống)"}</Old>}
+      </TableCell>
+      <TableCell className="align-top text-sm whitespace-nowrap">
+        {svc ? (
+          <>
+            <span className={svc.pendingAction ? "text-rose-700" : undefined}>
+              {svc.pendingAction === "CHANGE" ? "Cần đổi" : svc.pendingAction === "CANCEL" ? "Cần huỷ" : SERVICE_STATUS_LABEL[svc.status]}
+            </span>
+            {svc.supplierName && <div className="text-xs text-muted-foreground">{svc.supplierName}</div>}
+          </>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </TableCell>
+      {showMenuCol && <TableCell className="text-right align-top">{menu}</TableCell>}
+    </TableRow>
   );
 }

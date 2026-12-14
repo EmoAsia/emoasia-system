@@ -27,6 +27,7 @@ import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes } from "@/lib/rbac";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
+import { applyQuoteToForm, insertServicesWithForm } from "@/lib/data/booking-form";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { requireUser } from "@/lib/session";
 
@@ -405,22 +406,28 @@ export async function setMainQuote(id: string, opts: { price?: boolean; services
   const bad = quoteIncomplete(q, lines.length > 0);
   if (bad) return { error: bad };
   if (opts.price && !canEditBookingPrice(user, b)) return { error: "Đã gửi điều hành — chỉ quản lý sửa được giá bán" };
-  const hasServices = d.services.some((x) => x.bookingId === b.id && x.status !== "CANCELLED");
+  // Booking form cập nhật theo dịch vụ của revision mới (như sales sửa tay — vẫn phải Gửi cập nhật); bản tính tay không có dịch vụ
   const addServices = !!opts.services && q.pricingMode !== "MANUAL";
-  if (addServices && hasServices) return { error: "Phiếu điều tour đã có dịch vụ — cập nhật tay theo chương trình" };
   const p = opts.price ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines) : undefined;
   const cities = await citiesData();
   const s = await sql();
+  let form: { added: number; changed: number; removed: number } | undefined;
   await s.tx(async (tx) => {
     if (q.status !== "ACCEPTED") await updateRow(tx, "quote", q.id, { status: "ACCEPTED" });
     await updateRow(tx, "booking", b.id, { acceptedQuoteId: q.id, ...(p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : {}) });
     if (addServices) {
       const services = opsServicesForQuote(d, q, lines, b.startDate, b.adults + b.children, cities);
-      await insertMany(tx, "ops_service", services.map((x) => ({ ...x, bookingId: b.id })));
+      const hasForm = (await tx("SELECT 1 FROM app.booking_form_item WHERE booking_id = $1 LIMIT 1", [b.id])).length > 0;
+      // Chưa có gì (booking tạo tay / bản trước tính tay) và chưa gửi điều hành → sinh luôn phiếu điều tour để có giá vốn dự kiến
+      if (!hasForm && b.opsStatus === "NOT_SENT" && !d.services.some((x) => x.bookingId === b.id)) {
+        await insertServicesWithForm(tx, b.id, services);
+        form = { added: services.length, changed: 0, removed: 0 };
+      } else form = await applyQuoteToForm(tx, b.id, services);
     }
-    await notifyOps(tx, b, user, `${user.name} đặt chương trình RV${q.revision} làm revision chính${p ? " (cập nhật giá bán)" : ""}${addServices ? " + thêm dịch vụ vào phiếu điều tour" : ""}`);
+    const f = form && form.added + form.changed + form.removed > 0 ? ` · Booking form: ${[form.added && `${form.added} thêm`, form.changed && `${form.changed} đổi`, form.removed && `${form.removed} bỏ`].filter(Boolean).join(", ")} (chưa gửi)` : "";
+    await notifyOps(tx, b, user, `${user.name} đặt RV${q.revision} làm revision chính${p ? " (cập nhật giá bán)" : ""}${f}`);
   });
-  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, services: addServices || undefined });
+  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, form });
   touch();
   return { ok: true };
 }

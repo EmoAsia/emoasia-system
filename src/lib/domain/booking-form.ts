@@ -1,0 +1,196 @@
+import type { ID, ISODate, OpsService, ServiceCategory } from "./types";
+
+/**
+ * D24 — Booking form: bản chụp dịch vụ (không có giá) sales soạn cho điều hành.
+ * Dòng nháp (`booking_form_item`) sales sửa thoải mái; "Gửi điều hành" / "Gửi cập nhật" chụp lại thành bản v1, v2…
+ * (`booking_form_version.items`). Điều hành chỉ làm theo bản đã gửi; Phiếu điều tour nối dòng qua `ops_service.form_item_id`.
+ */
+export interface FormItem {
+  id: ID;
+  bookingId: ID;
+  category: ServiceCategory;
+  date?: ISODate;
+  checkOut?: ISODate;
+  region?: string;
+  description: string;
+  detail?: string;
+  /** Cùng nghĩa với ops_service.quantity (khách sạn = phòng × đêm) */
+  quantity: number;
+  note?: string;
+  quoteLineId?: ID;
+  sort: number;
+  /** Sales bỏ dòng đã gửi → giữ lại để hiện "BỎ" tới lần gửi sau */
+  removed?: boolean;
+}
+
+/** 1 dòng trong bản đã gửi */
+export type FormSnap = Omit<FormItem, "bookingId" | "removed">;
+
+export interface FormVersion {
+  id: ID;
+  bookingId: ID;
+  version: number;
+  items: FormSnap[];
+  note?: string;
+  fromQuoteId?: ID;
+  sentAt: string;
+  sentById?: ID;
+}
+
+/** Trường so sánh giữa 2 bản (cũng là trường áp sang Phiếu điều tour) */
+export const FORM_FIELDS = ["category", "date", "checkOut", "region", "description", "detail", "quantity", "note"] as const;
+export type FormField = (typeof FORM_FIELDS)[number];
+export type FormValues = Pick<FormSnap, FormField>;
+
+const norm = (k: FormField, v: unknown) => (k === "quantity" ? Number(v) || 0 : v === null || v === undefined ? undefined : String(v).trim() || undefined);
+
+/** Trường khác nhau giữa 2 dòng */
+export function changedFields(a: Partial<FormValues>, b: Partial<FormValues>): FormField[] {
+  return FORM_FIELDS.filter((k) => norm(k, a[k]) !== norm(k, b[k]));
+}
+
+/** Dòng nháp → dòng chụp (bỏ dòng đã bỏ), theo thứ tự hiển thị */
+export function snapshotOf(items: FormItem[]): FormSnap[] {
+  return sortForm(items.filter((x) => !x.removed)).map(({ bookingId: _b, removed: _r, ...x }) => ({ ...x, quantity: Number(x.quantity) || 0 }));
+}
+
+/** Thứ tự: ngày (trống cuối) → sort → tên */
+export function sortForm<T extends Pick<FormSnap, "date" | "sort" | "description">>(xs: T[]): T[] {
+  return [...xs].sort((a, b) => (a.date ?? "9").localeCompare(b.date ?? "9") || a.sort - b.sort || a.description.localeCompare(b.description));
+}
+
+export type FormChange = "NEW" | "CHANGED" | "REMOVED" | "SAME";
+export interface FormDiffRow {
+  kind: FormChange;
+  item: FormSnap;
+  /** Giá trị ở bản trước (CHANGED / REMOVED) */
+  before?: FormSnap;
+  fields: FormField[];
+}
+export interface FormDiff {
+  rows: FormDiffRow[];
+  counts: { added: number; changed: number; removed: number };
+  /** Có thay đổi nào không */
+  dirty: boolean;
+}
+
+/**
+ * So 2 bản (bản trước có thể chưa có = chưa gửi lần nào → mọi dòng SAME, không nhãn).
+ * Dòng bỏ nằm đúng chỗ cũ trong danh sách (theo ngày).
+ */
+export function diffForm(prev: FormSnap[] | undefined, next: FormSnap[]): FormDiff {
+  if (!prev) return { rows: sortForm(next).map((item) => ({ kind: "SAME", item, fields: [] })), counts: { added: 0, changed: 0, removed: 0 }, dirty: next.length > 0 };
+  const before = new Map(prev.map((x) => [x.id, x]));
+  const ids = new Set(next.map((x) => x.id));
+  const rows: FormDiffRow[] = next.map((item) => {
+    const old = before.get(item.id);
+    if (!old) return { kind: "NEW", item, fields: [] };
+    const fields = changedFields(old, item);
+    return fields.length ? { kind: "CHANGED", item, before: old, fields } : { kind: "SAME", item, fields: [] };
+  });
+  for (const old of prev) if (!ids.has(old.id)) rows.push({ kind: "REMOVED", item: old, before: old, fields: [] });
+  const sorted = sortForm(rows.map((r) => ({ ...r, date: r.item.date, sort: r.item.sort, description: r.item.description }))).map(({ date: _d, sort: _s, description: _x, ...r }) => r as FormDiffRow);
+  const counts = {
+    added: rows.filter((r) => r.kind === "NEW").length,
+    changed: rows.filter((r) => r.kind === "CHANGED").length,
+    removed: rows.filter((r) => r.kind === "REMOVED").length,
+  };
+  return { rows: sorted, counts, dirty: counts.added + counts.changed + counts.removed > 0 };
+}
+
+/** "2 đổi · 1 mới · 1 bỏ" */
+export function diffSummary(c: FormDiff["counts"]): string {
+  return [c.changed && `${c.changed} đổi`, c.added && `${c.added} mới`, c.removed && `${c.removed} bỏ`].filter(Boolean).join(" · ") || "không đổi";
+}
+
+/** Giá trị chụp lên Phiếu điều tour khi đổi (lưu ở `pending_detail`) */
+export type PendingDetail = Partial<FormValues> & { version: number };
+
+export interface OpsSyncPlan {
+  /** Dòng chưa đặt (PENDING): cập nhật thẳng */
+  update: { id: ID; patch: Partial<FormValues> }[];
+  /** Dòng mới → thêm dòng PENDING */
+  insert: FormSnap[];
+  /** Dòng chưa đặt bị bỏ → xoá khỏi phiếu */
+  remove: ID[];
+  /** Dòng đã gửi NCC / đặt / trả tiền bị đổi → Cần đổi */
+  change: { id: ID; detail: PendingDetail }[];
+  /** Dòng đã gửi NCC / đặt / trả tiền bị bỏ → Cần huỷ */
+  cancel: ID[];
+}
+
+/** Ghi chú "Giá NCC … USD" do hệ thống thêm lúc chốt không tính là khác */
+const stripAuto = (n?: string) => (n ?? "").replace(/(^| · )Giá NCC [\d.,]+ USD$/, "").trim() || undefined;
+
+/**
+ * Áp 1 bản đã gửi lên Phiếu điều tour (D24 — bảng "Phiếu điều tour khi nhận bản mới").
+ * `prev` = bản gửi trước (nếu có): chỉ áp trường thực sự đổi giữa 2 bản, để không ghi đè chỉnh sửa riêng của điều hành.
+ * Chưa có bản trước (gửi lần đầu): so thẳng với dòng phiếu (sinh lúc chốt), bỏ qua ghi chú giá NCC tự thêm.
+ * `services` = dòng Phiếu điều tour của booking. Dòng có `paid` (đã trả tiền NCC) coi như đã đặt.
+ */
+export function planOpsSync(next: FormSnap[], prev: FormSnap[] | undefined, services: OpsService[], version: number, paid: Set<ID> = new Set()): OpsSyncPlan {
+  const plan: OpsSyncPlan = { update: [], insert: [], remove: [], change: [], cancel: [] };
+  const byItem = new Map(services.filter((s) => s.formItemId && s.category !== "CANCELLATION" && s.status !== "CANCELLED").map((s) => [s.formItemId!, s]));
+  const before = new Map((prev ?? []).map((x) => [x.id, x]));
+  const booked = (s: OpsService) => s.status !== "PENDING" || paid.has(s.id);
+  for (const item of next) {
+    const s = byItem.get(item.id);
+    if (!s) {
+      plan.insert.push(item);
+      continue;
+    }
+    const base: Partial<FormValues> = before.get(item.id) ?? { ...pick(s), note: stripAuto(s.note) };
+    const fields = changedFields(base, prev ? item : { ...item, note: stripAuto(item.note) });
+    if (fields.length === 0) continue;
+    const patch = Object.fromEntries(fields.map((k) => [k, item[k]])) as Partial<FormValues>;
+    if (booked(s)) plan.change.push({ id: s.id, detail: { ...patch, version } });
+    else plan.update.push({ id: s.id, patch });
+  }
+  const ids = new Set(next.map((x) => x.id));
+  for (const [itemId, s] of byItem) {
+    if (ids.has(itemId)) continue;
+    if (booked(s)) plan.cancel.push(s.id);
+    else plan.remove.push(s.id);
+  }
+  return plan;
+}
+
+function pick(s: OpsService): FormValues {
+  return { category: s.category, date: s.date, checkOut: s.checkOut, region: s.region, description: s.description, detail: s.detail, quantity: Number(s.quantity) || 0, note: s.note };
+}
+
+/** Dòng Phiếu điều tour (sinh từ báo giá) → dòng Booking form tương ứng (không giá, ghi chú bỏ phần giá NCC) */
+export function formItemFromService(s: Pick<OpsService, FormField | "quoteLineId">, sort: number): Omit<FormSnap, "id"> {
+  return {
+    category: s.category, date: s.date, checkOut: s.checkOut, region: s.region, description: s.description, detail: s.detail,
+    quantity: Number(s.quantity) || 0, note: stripAuto(s.note), quoteLineId: s.quoteLineId, sort,
+  };
+}
+
+/**
+ * Đổi revision chính → Booking form cập nhật theo dịch vụ của revision mới:
+ * dòng sinh từ báo giá cũ ghép với dòng mới cùng loại + tên + ngày (giữ id, đổi SL / chi tiết…), không ghép được → bỏ;
+ * dòng mới không ghép được → thêm. Dòng sales tự thêm (không từ báo giá) giữ nguyên.
+ */
+export function planFormFromQuote(current: FormItem[], incoming: Omit<FormSnap, "id" | "sort">[]): {
+  update: { id: ID; patch: Partial<FormValues> & { quoteLineId?: ID } }[];
+  add: Omit<FormSnap, "id" | "sort">[];
+  remove: ID[];
+} {
+  const live = current.filter((x) => !x.removed && x.quoteLineId);
+  const used = new Set<ID>();
+  const update: { id: ID; patch: Partial<FormValues> & { quoteLineId?: ID } }[] = [];
+  const add: Omit<FormSnap, "id" | "sort">[] = [];
+  const key = (x: { category: string; description: string; date?: string }) => `${x.category}|${x.description.trim().toLowerCase()}|${x.date ?? ""}`;
+  for (const n of incoming) {
+    const hit = live.find((x) => !used.has(x.id) && key(x) === key(n));
+    if (!hit) {
+      add.push(n);
+      continue;
+    }
+    used.add(hit.id);
+    const fields = changedFields(hit, n);
+    update.push({ id: hit.id, patch: { ...Object.fromEntries(fields.map((k) => [k, n[k]])), quoteLineId: n.quoteLineId } });
+  }
+  return { update, add, remove: live.filter((x) => !used.has(x.id)).map((x) => x.id) };
+}
