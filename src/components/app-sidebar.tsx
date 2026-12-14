@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BadgePercent, Bell, MessageSquareText, KanbanSquare, KeyRound, CircleHelp, Sun, BookOpenCheck, CalendarRange, ClipboardList, Inbox, LayoutDashboard, LogOut, Package, PhoneCall,
-  Plane, RotateCcw, Settings, Users, Wallet,
+  RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Banknote, Bot, BookText, ChartColumnBig, Handshake, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
@@ -92,13 +92,8 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/">
-                <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-                  <Plane className="size-4" />
-                </span>
-                <span className="grid flex-1 text-left leading-tight">
-                  <span className="truncate font-semibold">EmoAsia</span>
-                  <span className="truncate text-xs text-muted-foreground">Travel System</span>
-                </span>
+                <span className="flex aspect-square size-7 items-center justify-center rounded-md bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">E</span>
+                <span className="truncate font-semibold">EmoAsia</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -117,9 +112,9 @@ export function AppSidebar({
                   const Icon = ICONS[it.icon];
                   return (
                     <SidebarMenuItem key={it.href}>
-                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon}>
+                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon} className="data-[active=true]:bg-background data-[active=true]:font-semibold data-[active=true]:shadow-[0_0_0_1px_var(--border)]">
                         <Link href={it.soon ? "#" : it.href} aria-disabled={it.soon} className={it.soon ? "opacity-50" : ""}>
-                          <Icon />
+                          <Icon className="hidden group-data-[collapsible=icon]:block" />
                           <span>{it.label}</span>
                         </Link>
                       </SidebarMenuButton>

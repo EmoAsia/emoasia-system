@@ -63,7 +63,7 @@ export function PayablesBoard({ groups, aging, today, canPay, funds, methods}: {
           <input type="checkbox" checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} /> Chỉ NCC có khoản quá hạn ({overdueKeys.size})
         </label>
       )}
-      {groups.length === 0 && <p className="text-sm text-muted-foreground">Không còn khoản nào phải trả nhà cung cấp 🎉</p>}
+      {groups.length === 0 && <p className="text-sm text-muted-foreground">Không còn khoản nào phải trả nhà cung cấp</p>}
       {shown.map((g) => (
         <Card key={g.key} id={`pay-${g.key}`} className="scroll-mt-4 gap-0 py-0">
           <button type="button" onClick={() => setOpen(open === g.key ? null : g.key)} className="flex w-full items-center gap-3 px-4 py-3 text-left">

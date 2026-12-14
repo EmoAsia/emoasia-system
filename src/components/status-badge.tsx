@@ -1,22 +1,27 @@
-import { Badge } from "@/components/ui/badge";
 import {
   BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, SERVICE_STATUS_LABEL,
 } from "@/lib/domain/labels";
 import type { BookingStatus, OpsStatus, RequestStatus, ServiceStatus } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 
+// D25: trạng thái = chấm màu + chữ (không badge nền)
 const tone = {
-  gray: "bg-muted text-muted-foreground border-transparent",
-  blue: "bg-sky-100 text-sky-800 border-transparent dark:bg-sky-950 dark:text-sky-200",
-  amber: "bg-amber-100 text-amber-800 border-transparent dark:bg-amber-950 dark:text-amber-200",
-  green: "bg-emerald-100 text-emerald-800 border-transparent dark:bg-emerald-950 dark:text-emerald-200",
-  red: "bg-rose-100 text-rose-800 border-transparent dark:bg-rose-950 dark:text-rose-200",
-  violet: "bg-violet-100 text-violet-800 border-transparent dark:bg-violet-950 dark:text-violet-200",
+  gray: "bg-stone-400",
+  blue: "bg-sky-600",
+  amber: "bg-amber-600",
+  green: "bg-emerald-600",
+  red: "bg-rose-600",
+  violet: "bg-violet-600",
 } as const;
 type Tone = keyof typeof tone;
 
 export function ToneBadge({ t, children, className }: { t: Tone; children: React.ReactNode; className?: string }) {
-  return <Badge variant="outline" className={cn("font-medium", tone[t], className)}>{children}</Badge>;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap", t === "red" ? "text-rose-700" : "text-foreground", className)}>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tone[t])} />
+      {children}
+    </span>
+  );
 }
 
 const REQ: Record<RequestStatus, Tone> = { NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" };
