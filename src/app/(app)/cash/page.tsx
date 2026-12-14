@@ -62,7 +62,9 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
     return {
       id: r.id, status: r.status, statusLabel: PAY_REQ_STATUS_LABEL[r.status], kind: PAY_REQ_KIND_LABEL[r.kind],
       payee: r.supplierName ?? sup?.name ?? guide?.name ?? "—", supplierId: r.supplierId,
-      bank: bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` · ${bank.accountName}` : ""}` : sup?.bankInfo,
+      bank: bank ? `${bank.bankName} ··· ${bank.accountNo.slice(-4)}` : sup?.bankInfo,
+      bankFull: bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` · ${bank.accountName}` : ""}` : undefined,
+      accountNo: bank?.accountNo,
       unverified: !!r.supplierId && bankUnverified(banks),
       bookings: bks.map((b) => ({ id: b.id, no: b.bookingNo, customer: b.customerName })),
       services: ls.map((l) => (l.opsServiceId ? services.get(l.opsServiceId)?.description : undefined)).filter((x): x is string => !!x),
