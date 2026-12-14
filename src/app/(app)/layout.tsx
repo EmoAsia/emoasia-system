@@ -11,7 +11,7 @@ import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { mcpEnabled, quotesEnabled } from "@/lib/features";
+import { mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 
@@ -84,6 +84,15 @@ async function navFor(user: User): Promise<NavGroup[]> {
       ...(user.role === "USER" ? [] : [{ href: "/overview", label: "Tổng quan", icon: "dashboard" as const }]),
     ],
   };
+  // D26: menu gọn theo phạm vi release (cờ releaseMenu) — Quản trị luôn thấy đủ
+  if (releaseMenuEnabled((await db()).settings) && !isAdmin(user)) {
+    const keep = new Set(["/", "/notifications", "/leads", "/requests", "/bookings", "/cash", "/operations/payables"]);
+    const all = [home, sales, ops, mgmt].flatMap((g) => g.items).filter((i) => keep.has(i.href));
+    const work: NavGroup = { label: "Công việc", items: [...keep].map((h) => all.find((i) => i.href === h)).filter((i) => !!i) };
+    const leads = work.items.find((i) => i.href === "/leads");
+    if (leads) leads.label = "Leads";
+    return [work, hr].filter((g) => g.items.length > 0);
+  }
   return [home, sales, ops, mgmt, hr, admin].filter(
     (g) => g.items.length > 0,
   );
