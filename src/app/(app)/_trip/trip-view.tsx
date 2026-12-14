@@ -401,18 +401,18 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
             )}
             {/* Bước tiếp theo: một dải mảnh ngay trên hàng mục */}
             {!bk && step.kind !== "none" && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2">
-                <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium text-primary">Tiếp theo:</span> {step.hint}</p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2">
+                <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium">Tiếp theo:</span> {step.hint}</p>
                 <div className="flex flex-wrap gap-2">
-                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton owner={{ requestId: r.id }} label="Soạn báo giá" variant="outline" />}
-                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={qUrl(quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
+                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton owner={{ requestId: r.id }} label="Soạn báo giá" variant="ghost" />}
+                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="ghost"><Link href={qUrl(quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
                 {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={leadUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
                 {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
                 {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                   <ConvertDialog
                     r={rCus}
                     label="Chốt booking"
-                    variant={step.kind === "convert" ? "default" : "outline"}
+                    variant={step.kind === "convert" ? "default" : "ghost"}
                     sales={salesList.filter((s) => s.id !== r.salesId)}
                     owner={ownerTag}
                     assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
