@@ -12,7 +12,7 @@ import {
   ExternalLink, AlertTriangle, Ban, Check, ChevronDown, Copy, CopyPlus, Eye, FileText, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
+import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
   durationLabel, insertDayTour, insertTourDaysAfter, normRegions, quoteFromTour, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourBlock, type TourDay, type TourLine, type TourProduct,
@@ -452,6 +452,8 @@ export function QuoteEditor({
     setOpenDays(new Set());
     setDirty(true);
     toast.success(`Đã thay bằng “${t.tour.name}” · ${r.days.length} ngày · ${r.lines.length} dịch vụ`);
+    // Bản của request → Ref package của request ghi tour này
+    if (quote.requestId && !quote.bookingId) void setRequestTourFromQuote(quote.id, t.tour.id).then((x) => { if (x?.error) toast.error(`Chưa ghi Ref package: ${x.error}`); });
   };
   const [replaceOpen, setReplaceOpen] = useState(false);
 
@@ -750,7 +752,7 @@ export function QuoteEditor({
 
       {!tourMode && notice}
       {!tourMode && editable && dayTours && dayTours.length > 0 && (
-        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={dayTours} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK" }} onReplace={replaceWithTour} />
+        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={dayTours} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
       )}
       {!tourMode && editable && (
         <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} />
@@ -2489,7 +2491,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   tours: DayTourData[];
-  current: { days: number; lines: number; link?: boolean };
+  current: { days: number; lines: number; link?: boolean; request?: boolean };
   onReplace: (t: DayTourData) => void;
 }) {
   const [q, setQ] = useState("");
@@ -2526,7 +2528,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
           </div>
         ) : (
           <div className="space-y-2 text-sm">
-            <p>Lấy {n} ngày · {sel.lines.length} dịch vụ{nBlocks ? ` · ${nBlocks} đoạn nội dung` : ""} từ tour.</p>
+            <p>Lấy {n} ngày · {sel.lines.length} dịch vụ{nBlocks ? ` · ${nBlocks} đoạn nội dung` : ""} từ tour.{current.request ? " Ref package của request ghi tour này." : ""}</p>
             <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               Xoá {current.days} ngày · {current.lines} dịch vụ đang có{nBlocks ? " và các đoạn nội dung hiện tại" : ""} của bản này.
               {current.link && " Itinerary đang dùng link ngoài sẽ chuyển sang soạn trong app."}
