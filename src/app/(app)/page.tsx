@@ -19,7 +19,7 @@ import { can, canManageFinance, canSeeBooking, canSeeRequest, canViewRequests, c
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Trang chủ" };
+export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 
 const enc = encodeURIComponent;
@@ -113,7 +113,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <PageHeader title="Trang chủ" />
+      <PageHeader title="Dashboard" />
       <PageBody>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName}</h1>

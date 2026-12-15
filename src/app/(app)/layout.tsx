@@ -19,6 +19,8 @@ import { UnreadProvider } from "@/components/notification-bell";
 async function navFor(user: User): Promise<NavGroup[]> {
 
   // Bán hàng & Điều hành: các trang cốt lõi
+  // Dashboard (trang chủ, khối theo vai trò) — dòng đầu menu, không có tiêu đề nhóm
+  const home: NavGroup = { label: "", items: [{ href: "/", label: "Dashboard", icon: "dashboard" }] };
   const sales: NavGroup = { label: "Bán hàng & Điều hành", items: [] };
   if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   const leadScope = chatLeadScope(user);
@@ -75,15 +77,15 @@ async function navFor(user: User): Promise<NavGroup[]> {
     hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
   }
 
-  // Trang Hôm nay, Điều hành hôm nay vẫn còn (mở bằng địa chỉ) — gỡ khỏi menu, Thông báo lên chuông ở header
+  // Trang Hôm nay (/today), Điều hành hôm nay vẫn còn (mở bằng địa chỉ) — gỡ khỏi menu, Thông báo lên chuông ở header
   // D26: menu gọn theo phạm vi release (cờ releaseMenu) — Quản trị luôn thấy đủ
   if (releaseMenuEnabled((await db()).settings) && !isAdmin(user)) {
     const keep = new Set(["/leads", "/requests", "/bookings", "/cash", "/operations/payables"]);
     const all = [sales, acc].flatMap((g) => g.items).filter((i) => keep.has(i.href));
     const work: NavGroup = { label: "Công việc", items: [...keep].map((h) => all.find((i) => i.href === h)).filter((i) => !!i) };
-    return [work, hr].filter((g) => g.items.length > 0);
+    return [home, work, hr].filter((g) => g.items.length > 0);
   }
-  return [sales, acc, catalog, mgmt, hr, admin].filter(
+  return [home, sales, acc, catalog, mgmt, hr, admin].filter(
     (g) => g.items.length > 0,
   );
 }
