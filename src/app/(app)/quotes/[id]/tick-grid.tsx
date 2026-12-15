@@ -60,7 +60,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel, fullButton = true,
+  onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -103,10 +103,15 @@ export function TickGrid({
   sendLabel?: string;
   /** Hiện nút Toàn màn hình trên thanh công cụ (false khi trang đã có nút ở hàng tab) */
   fullButton?: boolean;
+  /** Gom theo ngày: nút "+ Dòng cho N" (ô tìm danh mục lọc theo thành phố của ngày) */
+  dayPicker?: (dayNo: number) => React.ReactNode;
+  /** Gom theo ngày: "Sửa" nội dung khách đọc → tab Chương trình đúng ngày */
+  onEditDay?: (dayNo: number) => void;
 }) {
   const n = days.length;
   const [all, setAllState] = useState(true);
   const [mode, setMode] = useState<"cat" | "day">("cat");
+  const [onlyGaps, setOnlyGaps] = useState(false);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [gapOpen, setGapOpen] = useState<string | null>(null);
@@ -514,7 +519,7 @@ export function TickGrid({
         </tr>
       </thead>
       <tbody>
-        {days.map((day) => {
+        {days.filter((day) => !onlyGaps || GRID_SECTIONS.some((s) => cov[s.key]?.[day.dayNo - 1] === "gap")).map((day) => {
           const d = day.dayNo;
           const date = !tourMode && startDate ? dayDate(startDate, d) : undefined;
           const dayRows = rows.filter((r) => r.days.includes(d));
@@ -545,6 +550,16 @@ export function TickGrid({
                 </td>
                 <td className="border-b border-t-2 bg-primary/5 pr-3 text-right text-xs">vốn <b className="tabular-nums">{money(dayCost)}</b></td>
               </tr>
+              {isOpen && (
+                <tr>
+                  <td className="border-b" />
+                  <td colSpan={6} className="border-b py-1.5 pl-1 text-xs text-muted-foreground">
+                    <span className="mr-2 font-semibold tracking-wider uppercase">Khách đọc</span>
+                    <span className={cn(day.descriptionEn ? "text-foreground/80" : "italic")}>{day.descriptionEn ? (day.descriptionEn.length > 160 ? `${day.descriptionEn.slice(0, 160).trim()}…` : day.descriptionEn) : "chưa có nội dung"}</span>
+                    {onEditDay && <button type="button" onClick={() => onEditDay(d)} className="ml-2 font-medium text-primary underline-offset-2 hover:underline">Sửa</button>}
+                  </td>
+                </tr>
+              )}
               {isOpen && GRID_SECTIONS.map((sec) => {
                 const rs = dayRows.filter((r) => sec.cats.includes(r.lines[0].category));
                 const c = cov[sec.key]?.[d - 1];
@@ -558,10 +573,21 @@ export function TickGrid({
                   return (
                     <tr key={`${r.key}-${d}`}>
                       <td className="border-b text-center"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, d)} aria-label={`Bỏ ${l.name} ngày ${d}`} className="size-4" /></td>
-                      <td className="border-b py-1.5 pl-1"><Tag s={sec.key} />{sec.key === "hotel" && day.cityId ? `Khách sạn · ${cityName(day.cityId)}` : g?.name ?? l.name}</td>
-                      <td className="border-b text-xs">
-                        <span className="text-sm text-foreground">{sec.key === "hotel" ? l.name : g && p && g.options.length > 1 ? optLabel(g, p) : ""}</span>
-                        {ops && <span className={cn("ml-2 rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
+                      <td className="border-b py-1.5 pl-1"><Tag s={sec.key} cat={l.category} />{sec.key === "hotel" && day.cityId ? `Khách sạn · ${cityName(day.cityId)}` : g?.name ?? l.name}</td>
+                      <td className="border-b py-1 pr-3 text-xs">
+                        {(() => {
+                          const opts = sec.key === "hotel" && day.cityId ? hotelsIn(day.cityId).map(({ g: hg, o }) => ({ p: o.product, label: o.label ? `${hg.name} · ${o.label}` : hg.name })) : g ? g.options.map((o) => ({ p: o.product, label: o.label || g.name })) : [];
+                          if (!l.productId || !opts.length) return <span className="text-sm text-foreground">{l.name}</span>;
+                          return (
+                            <select aria-label={`Dịch vụ cụ thể ${l.name} ngày ${d}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) r.lines.forEach((x) => onSwap(x.key, o.p)); }}
+                              className="h-7 w-full rounded-md border bg-background px-1.5 text-xs font-medium disabled:opacity-70">
+                              {!opts.some((o) => o.p.id === l.productId) && <option value={l.productId}>{l.name}</option>}
+                              {opts.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
+                            </select>
+                          );
+                        })()}
+                        {(() => { const cap = captionOf(p); return cap && !(g && p && optLabel(g, p).includes(cap)) ? <span className="block truncate text-[11px] text-muted-foreground">{cap}</span> : null; })()}
+                        {ops && <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
                       </td>
                       <td className="border-b">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">cùng dòng {others.map((x) => `N${x}`).join(" · ")}</span>}</td>
                       <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{UNIT_SHORT[l.unit]}</span></td>
@@ -578,7 +604,7 @@ export function TickGrid({
                   out.push(
                     <tr key={`gap-${sec.key}-${d}`} className="bg-amber-50/60 dark:bg-amber-500/5">
                       <td className="border-b" />
-                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 dark:text-amber-100"><Tag s={sec.key} />{sec.key === "hotel" ? `Khách sạn · ${cityName(cityId ?? "") ?? ""}` : `Thiếu ${SECTION_SHORT[sec.key]}`}</td>
+                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : ""}`}</td>
                       <td className="border-b py-1 pr-2">
                         <select aria-label={`Chọn ${SECTION_SHORT[sec.key]} ngày ${d}`} value="" disabled={!editable || !options.length}
                           onChange={(e) => { const o = options.find((x) => x.p.id === e.target.value); if (!o) return; if (sec.key === "hotel" && cityId) addHotel(o.p, cityId); else onAdd(o.p, d); }}
@@ -587,7 +613,7 @@ export function TickGrid({
                           {options.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
                         </select>
                       </td>
-                      <td className="border-b">{onSkips && editable && <Button size="sm" variant="outline" className="h-7" onClick={() => { setMode("cat"); setGapOpen(`${sec.key}:${d}`); }}>Không cần…</Button>}</td>
+                      <td className="border-b">{onSkips && editable && <Button size="sm" variant="outline" className="h-7" onClick={() => setSkip(sec.key, d, true)}>Không cần</Button>}</td>
                       <td colSpan={3} className="border-b" />
                     </tr>,
                   );
@@ -599,13 +625,19 @@ export function TickGrid({
                       <td className="border-b py-1 pl-1"><Tag s={sec.key} />{SECTION_SHORT[sec.key][0].toUpperCase() + SECTION_SHORT[sec.key].slice(1)}</td>
                       <td colSpan={5} className="border-b text-xs">
                         {c === "inc" ? <><span className="mr-1 rounded bg-muted px-1.5 py-0.5 font-medium">gồm</span>{sec.key === "meal" && m.has("B") && !m.has("L") && !m.has("D") ? "bữa sáng theo khách sạn" : "trong tour ghép / du thuyền"}</>
-                          : <><span className="mr-1 rounded border px-1.5 py-0.5 font-medium">không cần</span>{sk?.note}{sk?.by ? ` · ${sk.by}` : ""}</>}
+                          : <><span className="mr-1 rounded border px-1.5 py-0.5 font-medium">không cần</span>{sk?.note}{sk?.by ? ` · ${sk.by}` : ""}{onSkips && editable && <button type="button" onClick={() => setSkip(sec.key, d, false)} className="ml-2 font-medium text-primary underline-offset-2 hover:underline">Bỏ đánh dấu</button>}</>}
                       </td>
                     </tr>,
                   );
                 }
                 return out;
               })}
+              {isOpen && editable && dayPicker && (
+                <tr>
+                  <td className="border-b" />
+                  <td colSpan={6} className="border-b py-1 pl-1">{dayPicker(d)}</td>
+                </tr>
+              )}
             </SectionRows>
           );
         })}
@@ -659,6 +691,7 @@ export function TickGrid({
       {full && <Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value) { setAll(true); setMode("cat"); } }} placeholder="Tìm trong danh mục…" className="h-8 w-52" />}
       {seg("Gom hàng theo", [["cat", "Hạng mục"], ["day", "Ngày"]], mode, (v) => setMode(v as "cat" | "day"))}
       {mode === "cat" && seg("Hiện", [["sel", "Đã chọn"], ["all", "Cả danh mục"]], all ? "all" : "sel", (v) => setAll(v === "all"))}
+      {mode === "day" && seg("Ngày", [["all", "Mọi ngày"], ["gap", "Chỉ ngày còn thiếu"]], onlyGaps ? "gap" : "all", (v) => setOnlyGaps(v === "gap"))}
       {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phóng khu vực tính giá ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
     </div>
   );
@@ -728,8 +761,9 @@ function SectionRows({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function Tag({ s }: { s: string }) {
-  return <span className={cn("mr-2 inline-block w-9 rounded text-center text-[10px] font-bold", TAG_CLS[s] ?? TAG_CLS.misc)}>{TAG_SHORT[s] ?? "Khác"}</span>;
+function Tag({ s, cat }: { s: string; cat?: ProductCategory }) {
+  const label = cat === "JOIN_TOUR" ? "Tour" : cat === "CRUISE" ? "Tàu" : TAG_SHORT[s] ?? "Khác";
+  return <span className={cn("mr-2 inline-block w-9 rounded text-center text-[10px] font-bold", TAG_CLS[s] ?? TAG_CLS.misc)}>{label}</span>;
 }
 
 function Dot({ c }: { c: Cover }) {
