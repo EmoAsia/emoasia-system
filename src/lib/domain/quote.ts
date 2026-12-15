@@ -68,8 +68,6 @@ export interface Quote {
   rounding?: QuoteRounding;
   /** % cọc trên land tour của báo giá này; trống = theo Thông số kinh doanh */
   depositPercent?: number;
-  /** Tỉ giá VND / 1 đơn vị tiền của bản giá tay khi không phải USD / VND (vd. INR) */
-  fxRate?: number;
   /** D24: Itinerary soạn trong app (BUILDER, mặc định) hay link ngoài (LINK, vd. Drive) */
   itinerarySource?: ItinerarySource;
   itineraryUrl?: string;
