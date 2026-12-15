@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { coverage, coverageGaps, gridRows, lineDays, mealSet, runs, setRowDays, type GridLine } from "@/lib/domain/tick-grid";
+
+const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
+
+describe("bảng tick dạng lưới", () => {
+  it("khách sạn theo đêm: 1 dòng = chuỗi đêm", () => {
+    expect(lineDays({ dayNo: 2, category: "HOTEL", unit: "ROOM_NIGHT", times: 3 }, 10)).toEqual([2, 3, 4]);
+    expect(lineDays({ dayNo: 2, category: "TRANSPORT", unit: "VEHICLE_TRIP", times: 3 }, 10)).toEqual([2]);
+    expect(lineDays({ dayNo: null, category: "WATER", unit: "ITEM", times: 4 }, 10)).toEqual([]);
+  });
+
+  it("gộp dòng cùng dịch vụ thành 1 hàng", () => {
+    const rows = gridRows([L({ key: "a", dayNo: 1 }), L({ key: "b", dayNo: 4 }), L({ key: "c", dayNo: null, productId: "w", category: "WATER" })], 5);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].days).toEqual([1, 4]);
+    expect(rows[1].whole).toBe(true);
+  });
+
+  it("chuỗi ngày liên tiếp", () => {
+    expect(runs([6, 1, 2, 3])).toEqual([[1, 3], [6, 6]]);
+  });
+
+  it("tick ngày: giữ dòng cũ, thêm dòng mới; khách sạn gộp đêm liền nhau", () => {
+    let n = 0;
+    const make = (dayNo: number | null, times = 1) => L({ key: `new${++n}`, dayNo, times });
+    const car = gridRows([L({ key: "a", dayNo: 1 })], 5)[0];
+    const next = setRowDays(car, [1, 3], false, make);
+    expect(next.map((l) => [l.key, l.dayNo])).toEqual([["a", 1], ["new1", 3]]);
+
+    const hotel = gridRows([L({ key: "h", dayNo: 1, times: 2, category: "HOTEL", unit: "ROOM_NIGHT" })], 6)[0];
+    const h2 = setRowDays(hotel, [1, 2, 3, 5], false, (d, t) => L({ key: `k${d}`, dayNo: d, times: t, category: "HOTEL", unit: "ROOM_NIGHT" }));
+    expect(h2.map((l) => [l.key, l.dayNo, l.times])).toEqual([["h", 1, 3], ["k5", 5, 1]]);
+  });
+
+  it("đổi sang cả tour", () => {
+    const row = gridRows([L({ key: "a", dayNo: 1 }), L({ key: "b", dayNo: 2 })], 3)[0];
+    const out = setRowDays(row, [], true, (d) => L({ key: "w", dayNo: d }));
+    expect(out).toHaveLength(1);
+    expect(out[0].dayNo).toBeNull();
+  });
+
+  it("bữa trong chương trình", () => {
+    expect([...mealSet("B/L/D")]).toEqual(["B", "L", "D"]);
+    expect([...mealSet("bl")]).toEqual(["B", "L"]);
+    expect(mealSet(undefined).size).toBe(0);
+  });
+
+  it("độ phủ: đêm thiếu khách sạn, bữa gồm trong tour ghép, guide gồm trong du thuyền", () => {
+    const days = [
+      { dayNo: 1, cityId: "hn", meals: "D" },
+      { dayNo: 2, cityId: "hn", meals: "B/L" },
+      { dayNo: 3, cityId: "hn", meals: "B" },
+      { dayNo: 4, meals: "B" },
+    ];
+    const lines = [
+      { dayNo: 1, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, times: 2 },
+      { dayNo: 2, category: "JOIN_TOUR" as const, unit: "PAX" as const, times: 1 },
+    ];
+    const cov = coverage(days, lines);
+    expect(cov.hotel).toEqual(["ok", "ok", "gap", "none", "none"]);
+    expect(cov.meal.slice(0, 4)).toEqual(["gap", "inc", "inc", "none"]);
+    expect(cov.guide.slice(0, 2)).toEqual(["none", "inc"]);
+    expect(cov.transport.slice(0, 2)).toEqual(["none", "ok"]);
+    expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }]);
+  });
+});

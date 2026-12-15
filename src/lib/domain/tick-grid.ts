@@ -1,0 +1,164 @@
+/**
+ * Bảng tick dạng lưới (hạng mục × ngày) cho báo giá từ danh mục.
+ *
+ * Dữ liệu không đổi: vẫn là các dòng `quote_line` (mỗi dòng 1 ngày, hoặc cả tour khi dayNo trống; khách sạn / du thuyền
+ * theo đêm thì 1 dòng = 1 chuỗi đêm liên tiếp: dayNo = đêm đầu, times = số đêm). Lưới gộp các dòng cùng dịch vụ thành
+ * 1 hàng, ô ngày = ngày dòng đó dùng. Tick / bỏ tick ô ngày = thêm / bớt dòng (đêm khách sạn liền nhau gộp lại 1 dòng).
+ *
+ * Độ phủ theo ngày (hàng tiêu đề mỗi nhóm): suy ra từ chương trình — đêm ở đâu → cần khách sạn; bữa trưa / tối →
+ * cần bữa; tour ghép / du thuyền trong ngày → guide, bữa "gồm trong gói". Chỉ là cảnh báo, không chặn lưu.
+ */
+import type { ProductCategory } from "./catalog";
+import type { QuoteLine } from "./quote";
+
+export type GridLine = Pick<QuoteLine, "dayNo" | "productId" | "category" | "name" | "unit" | "times"> & { key: string };
+
+/** Dòng tính theo đêm, kéo dài nhiều ngày (khách sạn, du thuyền ngủ đêm) */
+export const isNightly = (l: Pick<QuoteLine, "category" | "unit">) => l.unit === "ROOM_NIGHT" && (l.category === "HOTEL" || l.category === "CRUISE");
+
+/** Các ngày (1-based) dòng dùng; [] = cả tour */
+export function lineDays(l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times">, nDays: number): number[] {
+  if (!l.dayNo) return [];
+  if (!isNightly(l)) return [l.dayNo];
+  const n = Math.max(1, Math.round(l.times || 1));
+  const out: number[] = [];
+  for (let d = l.dayNo; d < l.dayNo + n && d <= nDays; d++) out.push(d);
+  return out.length ? out : [l.dayNo];
+}
+
+/** Khoá gộp hàng: cùng sản phẩm danh mục; dòng tự nhập theo nhóm + tên */
+export const rowKeyOf = (l: Pick<QuoteLine, "productId" | "category" | "name">) => (l.productId ? `p:${l.productId}` : `m:${l.category}:${l.name.trim().toLowerCase()}`);
+
+export interface GridRow<L extends GridLine = GridLine> {
+  key: string;
+  lines: L[];
+  /** Ngày đang dùng (đã sắp xếp) */
+  days: number[];
+  /** Có dòng cả tour */
+  whole: boolean;
+}
+
+/** Gộp dòng thành hàng, giữ thứ tự xuất hiện đầu tiên */
+export function gridRows<L extends GridLine>(lines: L[], nDays: number): GridRow<L>[] {
+  const map = new Map<string, GridRow<L>>();
+  for (const l of lines) {
+    const k = rowKeyOf(l);
+    let r = map.get(k);
+    if (!r) map.set(k, (r = { key: k, lines: [], days: [], whole: false }));
+    r.lines.push(l);
+    const ds = lineDays(l, nDays);
+    if (ds.length === 0) r.whole = true;
+    for (const d of ds) if (!r.days.includes(d)) r.days.push(d);
+  }
+  for (const r of map.values()) r.days.sort((a, b) => a - b);
+  return [...map.values()];
+}
+
+/** Chuỗi ngày liên tiếp: [1,2,3,6] → [[1,3],[6,6]] */
+export function runs(days: number[]): [number, number][] {
+  const s = [...new Set(days)].sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  for (const d of s) {
+    const last = out.at(-1);
+    if (last && d === last[1] + 1) last[1] = d;
+    else out.push([d, d]);
+  }
+  return out;
+}
+
+/**
+ * Đặt lại các ngày của 1 hàng. Giữ nguyên dòng cũ (key, giá, số lượng đã sửa) ở ngày vẫn dùng; ngày mới tạo dòng
+ * bằng `make(dayNo, times)`. Dòng theo đêm: mỗi chuỗi đêm liền nhau = 1 dòng (times = số đêm).
+ * `whole` = true → 1 dòng cả tour (bỏ hết dòng theo ngày).
+ */
+export function setRowDays<L extends GridLine>(row: GridRow<L>, days: number[], whole: boolean, make: (dayNo: number | null, times?: number) => L): L[] {
+  const nightly = row.lines.length > 0 && isNightly(row.lines[0]);
+  if (whole) {
+    const keep = row.lines.find((l) => !l.dayNo);
+    return [keep ?? make(null)];
+  }
+  const want = [...new Set(days)].sort((a, b) => a - b);
+  if (nightly) {
+    return runs(want).map(([a, b]) => {
+      const n = b - a + 1;
+      const same = row.lines.find((l) => l.dayNo === a);
+      return same ? { ...same, times: n } : make(a, n);
+    });
+  }
+  return want.map((d) => row.lines.find((l) => l.dayNo === d) ?? make(d));
+}
+
+// ---------------- Độ phủ theo ngày ----------------
+
+export type Cover = "ok" | "inc" | "gap" | "none";
+
+/** Nhóm của lưới (thứ tự hiển thị) */
+export const GRID_SECTIONS: { key: string; title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string }[] = [
+  { key: "transport", title: "Vận chuyển, tour ghép & du thuyền", cats: ["TRANSPORT", "JOIN_TOUR", "CRUISE"], add: "TRANSPORT", addLabel: "Tuyến khác" },
+  { key: "hotel", title: "Khách sạn", cats: ["HOTEL"], add: "HOTEL", addLabel: "Khách sạn khác" },
+  { key: "guide", title: "Hướng dẫn viên", cats: ["GUIDE"], add: "GUIDE", addLabel: "Dòng tự nhập" },
+  { key: "meal", title: "Bữa ăn", cats: ["MEAL"], add: "MEAL", addLabel: "Dòng tự nhập" },
+  { key: "ticket", title: "Vé thắng cảnh", cats: ["TICKET"], add: "TICKET", addLabel: "Dòng tự nhập" },
+  { key: "misc", title: "Nước, bảo hiểm, eVisa, tips, phụ thu", cats: ["WATER", "INSURANCE", "EVISA", "TIPS", "SURCHARGE"], add: "SURCHARGE", addLabel: "Phụ thu khác" },
+  { key: "flight", title: "Vé máy bay / tàu", cats: ["FLIGHT"], add: "FLIGHT", addLabel: "Thêm chặng" },
+  { key: "overseas", title: "Tour nước ngoài", cats: ["OVERSEAS_TOUR"], add: "OVERSEAS_TOUR", addLabel: "Thêm tour" },
+];
+
+/** Bữa trong chương trình: "B/L/D" → {B,L,D} */
+export function mealSet(meals?: string): Set<string> {
+  return new Set((meals ?? "").toUpperCase().split(/[^BLD]+/).flatMap((x) => x.split("")).filter((x) => x === "B" || x === "L" || x === "D"));
+}
+
+type CovDay = { dayNo: number; cityId?: string; meals?: string };
+type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times">;
+
+/**
+ * Độ phủ từng ngày cho mỗi nhóm (key của GRID_SECTIONS). Mảng dài nDays + 1: phần tử cuối = cột "Cả tour".
+ * - Khách sạn: đêm 1…N−1 có nơi nghỉ (cityId) cần chỗ ngủ — khách sạn → ok, du thuyền ngủ đêm → inc, không có → gap.
+ * - Bữa ăn: bữa trưa / tối trong chương trình cần dịch vụ ăn — dòng bữa → ok, tour ghép / du thuyền → inc, không có → gap.
+ *   Chỉ có bữa sáng: theo khách sạn đêm trước → inc.
+ * - Guide: dòng guide → ok, tour ghép / du thuyền → inc.
+ * - Các nhóm khác: có dòng → ok.
+ */
+export function coverage(days: CovDay[], lines: CovLine[]): Record<string, Cover[]> {
+  const n = days.length;
+  const on = (cats: ProductCategory[], d: number, pred?: (l: CovLine) => boolean) =>
+    lines.some((l) => cats.includes(l.category) && (!pred || pred(l)) && lineDays(l, n).includes(d));
+  const wholeOf = (cats: ProductCategory[]) => lines.some((l) => cats.includes(l.category) && !l.dayNo);
+  const out: Record<string, Cover[]> = {};
+  for (const s of GRID_SECTIONS) {
+    const arr: Cover[] = [];
+    for (const day of days) {
+      const d = day.dayNo;
+      let c: Cover = "none";
+      const pkg = on(["JOIN_TOUR", "CRUISE"], d);
+      if (s.key === "hotel") {
+        const needNight = d < n && !!day.cityId;
+        if (on(["HOTEL"], d, isNightly)) c = "ok";
+        else if (on(["CRUISE"], d, isNightly)) c = "inc";
+        else if (needNight) c = "gap";
+      } else if (s.key === "meal") {
+        const m = mealSet(day.meals);
+        const main = m.has("L") || m.has("D");
+        if (on(["MEAL"], d)) c = "ok";
+        else if (main && pkg) c = "inc";
+        else if (main) c = "gap";
+        else if (m.has("B")) c = d > 1 && on(["HOTEL", "CRUISE"], d - 1, isNightly) ? "inc" : "none";
+      } else if (s.key === "guide") {
+        if (on(["GUIDE"], d)) c = "ok";
+        else if (pkg) c = "inc";
+      } else if (on(s.cats, d)) c = "ok";
+      arr.push(c);
+    }
+    arr.push(wholeOf(s.cats) ? "ok" : "none");
+    out[s.key] = arr;
+  }
+  return out;
+}
+
+/** Ngày còn thiếu (để hiện "KS đêm 14", "bữa N1") */
+export function coverageGaps(cov: Record<string, Cover[]>): { section: string; dayNo: number }[] {
+  const out: { section: string; dayNo: number }[] = [];
+  for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1 }));
+  return out;
+}

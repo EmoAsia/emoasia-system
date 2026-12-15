@@ -534,6 +534,14 @@ Ghi chú D2c (bảng tick — 12/2026):
   - Xe giường nằm / tàu hoả / xe khách ghép tính theo khách (đơn vị PAX) — import Bảng giá chuẩn nhận theo tên (`transportUnit`); đã sửa 7 sản phẩm trên production (có `audit_log` action `unit_fix`).
   - Migration 0120: `quote_line.km`, `tour_product_line.km`.
 
+Ghi chú bảng tick dạng lưới (12/2026, prototype "Itinerary & Pricing — Program Studio", giai đoạn 1):
+- Bảng tick thành lưới **hạng mục × ngày**: hàng = 1 dịch vụ (gộp các `quote_line` cùng sản phẩm / cùng tên dòng tự nhập), cột = ngày + "Cả tour". Tick ô ngày = thêm dòng ngày đó (giá lấy theo ngày); bỏ tick = xoá dòng. Khách sạn / du thuyền theo đêm: đêm liền nhau gộp 1 dòng (`dayNo` = đêm đầu, `times` = số đêm). Không đổi dữ liệu / không migration.
+- Đầu bảng: dải *Nghỉ đêm* (gộp ngày cùng thành phố) + *Bữa trong chương trình*. Hàng mỗi nhóm có **độ phủ từng ngày**: khách sạn cần cho đêm có nơi nghỉ (trừ ngày cuối); bữa trưa / tối cần dịch vụ ăn; tour ghép / du thuyền trong ngày → guide, bữa "gồm"; bữa sáng theo khách sạn đêm trước. Chỉ cảnh báo ("N chỗ cần dịch vụ"), không chặn lưu / gửi.
+- "Đã chọn" / "Cả danh mục (theo điểm đến)": cả danh mục chỉ hiện dịch vụ ở các thành phố của lịch trình; dịch vụ chưa chọn: bấm ô ngày để thêm, tick ô đầu dòng = thêm (khách sạn tự chọn các đêm ở thành phố của nó).
+- Nút **Toàn màn hình** (Esc thu nhỏ): bảng phủ cả cửa sổ, thanh tổng vốn / giá / lợi nhuận dính đáy.
+- Domain + test: `src/lib/domain/tick-grid.ts`, `tests/tick-grid.test.ts`; giao diện `quotes/[id]/tick-grid.tsx` (thay TickBoard cũ).
+- Giai đoạn sau (theo prototype): dòng "như sheet" (khách sạn 1 dòng / thành phố, chọn khách sạn trong dòng), gom theo ngày, lưu quyết định "không cần" theo ô, cài đặt giá + cỡ nhóm trong chế độ toàn màn hình, Chương trình 3 cột, booking (tình trạng điều hành theo dòng), tour mẫu.
+
 Ghi chú D2b (giá tay):
 - **(12/2026) Chỉ dùng ở booking**: bản của request chỉ *Từ danh mục* + chương trình soạn trong app (không giá tay, không link ngoài) — để chống sót dịch vụ / chốt ra được Phiếu điều tour. Giá tay + link ngoài để nhập booking chốt ngoài app. Bản cũ của request đang là giá tay / link vẫn xem, sửa, chốt được; tạo RV mới từ bản đó thì về từ danh mục + soạn trong app (giữ ngày, nội dung; giá cỡ nhóm tính lại). Server chặn ở `createQuote` / `saveQuote` (`allowedPricingModes`, `allowedItinerarySources` — `src/lib/domain/quote-owner.ts`).
 - Bấm "Soạn báo giá" / "Tạo báo giá" chọn *Tính giá từ danh mục* hoặc *Giá tay*; bản nháp đổi được cách tính. Giá tay ẩn % lợi nhuận và dòng dịch vụ danh mục (dòng cũ giữ lại, không tính giá).

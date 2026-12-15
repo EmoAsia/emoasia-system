@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { allowedItinerarySources, allowedPricingModes } from "@/lib/domain/quote-owner";
+import { TickGrid } from "./tick-grid";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -44,7 +45,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, defaultOption, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
+  autoCtx, autoQty, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -568,6 +569,8 @@ export function QuoteEditor({
     return true;
   };
   /** Bản xem gọn cho bản đã gửi / chỉ xem; bấm "Xem đầy đủ" để mở cả bảng giá vốn */
+  /** Bảng tick phóng toàn màn hình */
+  const [tickFull, setTickFull] = useState(false);
   // Bản đã khoá (đã gửi / chỉ xem): hiện như thường, chỉ đọc — thêm thanh trạng thái gửi khách ở đầu
   const lockedView = !editable && !tourMode;
   /** Tour mẫu / bản xem đầy đủ hiện mọi phần như cũ */
@@ -1034,26 +1037,33 @@ export function QuoteEditor({
           )}
           {!manual && showPr && <ViewSwitch view={view} onChange={setView} />}
           {!manual && showPr && view === "tick" && (
-            <div id="quote-tick" className="scroll-mt-36"><TickBoard
-              tripCities={usedCityIds.map((id) => cityById.get(id)).filter((c): c is City => !!c)}
-              ctx={ctx}
-              groups={groups}
-              groupOf={groupOf}
-              lines={lines}
-              days={days.length}
+            <div id="quote-tick" className="scroll-mt-36"><TickGrid
+              days={days}
               startDate={h.startDate}
-              pax={pax}
+              tripCities={usedCityIds.map((id) => cityById.get(id)).filter((c): c is City => !!c)}
+              cityName={(id) => cityById.get(id)?.nameVi ?? cityById.get(id)?.nameEn}
+              lines={lines}
+              groups={groups}
+              productsById={productsById}
+              ctx={ctx}
               editable={editable}
               priceOf={priceOf}
-              catalogOf={catalogOf}
-              nightsWarning={nightsWarning}
+              makeKey={newKey}
+              setLines={(fn) => edit<Line[]>(fn, setLines)}
               onAdd={addProduct}
               onAddManual={(c) => addManual(null, c)}
               onSwap={swapProduct}
-              onQuickOption={editable && canQuickOption ? (l, g) => setQuickFor({ lineKey: l.key, fromId: l.productId ?? g.options[0].product.id, groupName: g.name, dayNo: l.dayNo ?? null, cost: l.unitCost }) : undefined}
-              onMove={moveLine}
-              onChange={setLine}
-              onRemove={removeLine}
+              full={tickFull}
+              onFull={setTickFull}
+              footer={
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 bg-primary px-4 py-2 text-primary-foreground">
+                  <span><span className="block text-[10px] uppercase opacity-70">Tổng vốn · {pax} khách</span><b className="tabular-nums">{money(totals.totalCost)}</b></span>
+                  <span><span className="block text-[10px] uppercase opacity-70">Giá / khách</span><b className="tabular-nums">{money(totals.pricePerPax)}đ · USD {totals.pricePerPaxUsd.toLocaleString("en-US")}</b></span>
+                  <span><span className="block text-[10px] uppercase opacity-70">Lợi nhuận</span><b className="tabular-nums">{totals.marginPct === null ? "—" : `${totals.marginPct.toFixed(1)}%`}</b></span>
+                  <span className="flex-1" />
+                  <span className="text-xs opacity-80">Tự lưu nháp · Esc để thu nhỏ</span>
+                </div>
+              }
             /></div>
           )}
           {/* Bảng tick: chương trình theo ngày soạn ngay dưới bảng (không phải chuyển về Theo ngày) */}
@@ -2042,285 +2052,6 @@ function StaleHint({ line, catalog, editable, onUse }: { line: Pick<QuoteLine, "
     </button>
   ) : (
     <span className="mt-0.5 block text-right text-[11px] text-amber-700 dark:text-amber-300">{label}</span>
-  );
-}
-
-const TICK_SECTIONS: { title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string }[] = [
-  { title: "Vận chuyển + Tour ghép", cats: ["TRANSPORT", "JOIN_TOUR", "CRUISE"], add: "TRANSPORT", addLabel: "Tuyến khác" },
-  { title: "Khách sạn", cats: ["HOTEL"], add: "HOTEL", addLabel: "Thêm khách sạn" },
-  { title: "Hướng dẫn viên", cats: ["GUIDE"], add: "GUIDE", addLabel: "Dòng tự nhập" },
-  { title: "Bữa ăn", cats: ["MEAL"], add: "MEAL", addLabel: "Dòng tự nhập" },
-  { title: "Vé thắng cảnh", cats: ["TICKET"], add: "TICKET", addLabel: "Dòng tự nhập" },
-  { title: "Nước, bảo hiểm, eVisa, tips, phụ thu", cats: ["WATER", "INSURANCE", "EVISA", "TIPS", "SURCHARGE"], add: "SURCHARGE", addLabel: "Phụ thu khác" },
-  { title: "Vé máy bay / tàu", cats: ["FLIGHT"], add: "FLIGHT", addLabel: "Thêm chặng" },
-  { title: "Tour nước ngoài", cats: ["OVERSEAS_TOUR"], add: "OVERSEAS_TOUR", addLabel: "Thêm tour" },
-];
-
-function TickBoard({
-  tripCities = [], ctx, groups, groupOf, lines, days, startDate, pax, editable, priceOf, catalogOf, nightsWarning, onAdd, onAddManual, onSwap, onQuickOption, onMove, onChange, onRemove,
-}: {
-  /** Các điểm đến đã chọn trong lịch trình — nút lọc nhanh */
-  tripCities?: City[];
-  ctx: AutoCtx;
-  groups: ProductGroup[];
-  groupOf: (id: string) => ProductGroup | undefined;
-  lines: Line[];
-  days: number;
-  startDate?: string;
-  pax: number;
-  editable: boolean;
-  priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined) => number | undefined;
-  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo" | "km">) => number | undefined;
-  nightsWarning: string | null;
-  onAdd: (p: Product, dayNo: number | null) => void;
-  onAddManual: (c: ProductCategory) => void;
-  onSwap: (key: string, p: Product) => void;
-  onQuickOption?: (l: Line, g: ProductGroup) => void;
-  onMove: (key: string, dayNo: number | null) => void;
-  onChange: (key: string, p: Partial<QuoteLine>) => void;
-  onRemove: (key: string) => void;
-}) {
-  const [region, setRegion] = useState<Region | "">("");
-  const [q, setQ] = useState("");
-  const [onlyChosen, setOnlyChosen] = useState(false);
-  const [cityId, setCityId] = useState("");
-  const cityF = tripCities.find((c) => c.id === cityId);
-  const [open, setOpen] = useState<Set<string>>(() => new Set([TICK_SECTIONS[0].title, ...TICK_SECTIONS.filter((s) => lines.some((l) => s.cats.includes(l.category))).map((s) => s.title)]));
-  const present = useMemo(() => REGIONS.filter((r) => groups.some((g) => g.region === r)), [groups]);
-  const terms = fold(q).split(/\s+/).filter(Boolean);
-  const filtering = terms.length > 0 || onlyChosen || region !== "" || !!cityF;
-  const vehicle = vehicleFor(pax, ctx.vehicles);
-
-  // Dòng → dịch vụ (gộp lựa chọn); dòng tự nhập / sản phẩm ngưng dùng → hiện cuối nhóm
-  const linesByGroup = new Map<string, Line[]>();
-  const loose: Line[] = [];
-  for (const l of lines) {
-    const g = l.productId ? groupOf(l.productId) : undefined;
-    if (g) linesByGroup.set(g.key, [...(linesByGroup.get(g.key) ?? []), l]);
-    else loose.push(l);
-  }
-  const matches = (g: ProductGroup) =>
-    (!region || !g.region || g.region === region) &&
-    (!cityF || g.options.some((o) => productInCity(o.product, cityF))) &&
-    (!onlyChosen || linesByGroup.has(g.key)) &&
-    terms.every((t) => fold(`${g.name} ${g.options.map((o) => o.label).join(" ")} ${g.region ? REGION_LABEL[g.region] : ""}`).includes(t));
-  const regionRank = (r?: Region) => (r ? REGIONS.indexOf(r) : REGIONS.length);
-
-  return (
-    <Card className="gap-3">
-      <CardHeader className="gap-2">
-        <CardTitle>Bảng tick dịch vụ<InfoTip>Tick dịch vụ như bảng tính giá — cùng danh sách dịch vụ với cách xem Theo ngày. Số lượng tự tính theo số khách (sửa tay được); cột Ngày để trống = cả tour, giá lấy theo ngày đến.</InfoTip></CardTitle>
-        <CardDescription>
-          {pax} khách · {days} ngày · xe gợi ý {vehicle.count > 1 ? `${vehicle.count} xe ` : ""}{vehicle.seats} chỗ
-        </CardDescription>
-        <div className="flex flex-wrap items-center gap-2">
-          <Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm dịch vụ (gõ không dấu được)" className="h-8 w-full sm:w-64" />
-          <label className="flex items-center gap-1.5 text-sm">
-            <input type="checkbox" checked={onlyChosen} onChange={(e) => setOnlyChosen(e.target.checked)} className="size-4" />
-            Chỉ hiện đã chọn
-          </label>
-          {present.length > 1 && <RegionChips regions={present} value={region} onChange={setRegion} />}
-        </div>
-        {tripCities.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Lọc theo điểm đến">
-            <span className="mr-1 text-xs text-muted-foreground">Điểm đến:</span>
-            {[{ id: "", nameEn: "Tất cả" } as Pick<City, "id" | "nameEn">, ...tripCities].map((c) => (
-              <button
-                key={c.id || "all"}
-                type="button"
-                aria-pressed={cityId === c.id}
-                onClick={() => setCityId(c.id)}
-                className={cn("h-7 rounded-full border px-2.5 text-xs transition-colors", cityId === c.id ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
-              >
-                {c.nameEn}
-              </button>
-            ))}
-          </div>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-2 px-0">
-        {TICK_SECTIONS.map((sec) => {
-          const gs = groups.filter((g) => sec.cats.includes(g.category) && matches(g)).sort((a, b) => regionRank(a.region) - regionRank(b.region));
-          const extra = loose.filter((l) => sec.cats.includes(l.category));
-          const chosen = lines.filter((l) => sec.cats.includes(l.category));
-          const total = chosen.reduce((t, l) => t + lineAmount(l), 0);
-          const isOpen = filtering || open.has(sec.title);
-          if (filtering && gs.length === 0 && extra.length === 0) return null;
-          let lastRegion: Region | undefined | null = null;
-          return (
-            <section key={sec.title} className="border-t first:border-t-0">
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(sec.title)) n.delete(sec.title); else n.add(sec.title); return n; })}
-                className="flex w-full items-center gap-2 px-6 py-2 text-left text-sm font-semibold hover:bg-muted/40"
-              >
-                <span className={cn("inline-block transition-transform", isOpen && "rotate-90")}>›</span>
-                {sec.title}
-                <span className="font-normal text-muted-foreground">· {chosen.length ? `${chosen.length} dòng đã chọn` : "chưa chọn"}</span>
-                {total > 0 && <span className="ml-auto font-medium tabular-nums">{money(total)}</span>}
-              </button>
-              {isOpen && (
-                <div className="overflow-x-auto pb-2">
-                  <table className="w-full min-w-[52rem] table-fixed text-sm">
-                    <thead className="text-xs text-muted-foreground">
-                      <tr className="border-b">
-                        <th className="w-11 pl-6 font-normal"><span className="sr-only">Chọn</span></th>
-                        <th className="py-1.5 text-left font-normal">Dịch vụ</th>
-                        <th className="w-28 text-left font-normal">Lựa chọn</th>
-                        <th className="w-24 text-left font-normal">Ngày</th>
-                        <th className="w-24 text-right font-normal">{sec.add === "HOTEL" ? "Phòng" : "SL"}</th>
-                        <th className="w-14 text-right font-normal">{sec.add === "HOTEL" ? "Đêm" : "× lần"}</th>
-                        <th className="w-28 text-right font-normal">Giá vốn</th>
-                        <th className="w-24 pr-2 text-right font-normal">Thành tiền</th>
-                        <th className="w-9 pr-3" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {gs.flatMap((g) => {
-                        const rows: React.ReactNode[] = [];
-                        if (sec.cats.length > 1 && g.region !== lastRegion && !region) {
-                          lastRegion = g.region;
-                          rows.push(
-                            <tr key={`r-${g.key}`}><td colSpan={9} className="bg-muted/30 py-1 pl-6 text-xs font-medium text-muted-foreground">{g.region ? REGION_LABEL[g.region] : "Không theo miền"}</td></tr>,
-                          );
-                        }
-                        const ls = linesByGroup.get(g.key) ?? [];
-                        if (ls.length === 0) {
-                          const opt = defaultOption(g, pax, ctx.vehicles);
-                          const c = priceOf(opt.product, null);
-                          rows.push(
-                            <tr key={g.key} className="border-b last:border-0 text-muted-foreground">
-                              <td className="pl-6"><input type="checkbox" checked={false} disabled={!editable} onChange={() => onAdd(opt.product, null)} aria-label={`Chọn ${g.name}`} className="size-4" /></td>
-                              <td className="py-1.5 text-foreground">{g.name}</td>
-                              <td className="text-xs">{opt.label}{g.options.length > 1 && <span> · {g.options.length} lựa chọn</span>}</td>
-                              <td />
-                              <td />
-                              <td />
-                              <td className="text-right text-xs tabular-nums">{c === undefined ? "chưa có giá" : <><span className="whitespace-nowrap text-foreground/80">{money(c)}</span><span className="block truncate text-[11px] text-muted-foreground">/{UNIT_LABEL[opt.product.unit]}</span></>}</td>
-                              <td />
-                              <td />
-                            </tr>,
-                          );
-                        } else {
-                          for (const l of ls) rows.push(<TickLineRow key={l.key} l={l} group={g} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onQuickOption={onQuickOption} onMove={onMove} onChange={onChange} onRemove={onRemove} onAgain={(p) => onAdd(p, null)} />);
-                        }
-                        return rows;
-                      })}
-                      {extra.map((l) => (
-                        <TickLineRow key={l.key} l={l} cats={sec.cats} ctx={ctx} days={days} startDate={startDate} editable={editable} catalog={catalogOf(l)} onSwap={onSwap} onMove={onMove} onChange={onChange} onRemove={onRemove} />
-                      ))}
-                      {gs.length === 0 && extra.length === 0 && (
-                        <tr><td colSpan={9} className="py-1.5 pl-6 text-muted-foreground">Danh mục chưa có dịch vụ nhóm này.</td></tr>
-                      )}
-                    </tbody>
-                  </table>
-                  {sec.add === "HOTEL" && nightsWarning && (
-                    <p className="mx-6 mt-2 flex gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="size-3.5 shrink-0" />{nightsWarning}</p>
-                  )}
-                  {editable && (
-                    <div className="px-6 pt-2">
-                      <Button variant="ghost" size="sm" onClick={() => onAddManual(sec.add)}><Plus /> {sec.addLabel}</Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </CardContent>
-    </Card>
-  );
-}
-
-function TickLineRow({
-  l, group, cats, days, startDate, editable, catalog, ctx, onSwap, onQuickOption, onMove, onChange, onRemove, onAgain,
-}: {
-  l: Line;
-  ctx: AutoCtx;
-  group?: ProductGroup;
-  /** Dòng tự nhập: các nhóm được chọn trong mục này */
-  cats?: ProductCategory[];
-  days: number;
-  startDate?: string;
-  editable: boolean;
-  catalog?: number;
-  onSwap: (key: string, p: Product) => void;
-  onQuickOption?: (l: Line, g: ProductGroup) => void;
-  onMove: (key: string, dayNo: number | null) => void;
-  onChange: (key: string, p: Partial<QuoteLine>) => void;
-  onRemove: (key: string) => void;
-  onAgain?: (p: Product) => void;
-}) {
-  const manualLine = !l.productId;
-  const dayText = (n: number) => `Ngày ${n}${startDate ? ` · ${fmtDate(dayDate(startDate, n)!).slice(0, 5)}` : ""}`;
-  return (
-    <tr className="border-b align-top last:border-0">
-      <td className="py-1.5 pl-6"><input type="checkbox" checked disabled={!editable} onChange={() => onRemove(l.key)} aria-label={`Bỏ chọn ${l.name || "dòng"}`} className="mt-2 size-4" /></td>
-      <td className="py-1.5 pr-2" colSpan={group ? 1 : 2}>
-        {manualLine && editable ? (
-          <div className="flex gap-1.5">
-            {cats && cats.length > 1 && (
-              <select aria-label="Nhóm" value={l.category} onChange={(e) => onChange(l.key, categoryPatch(l, e.target.value as ProductCategory))} className="h-8 w-24 shrink-0 rounded-md border bg-transparent px-1 text-xs">
-                {cats.map((c) => <option key={c} value={c}>{PRODUCT_CATEGORY_LABEL[c]}</option>)}
-              </select>
-            )}
-            <Input aria-label="Tên dịch vụ" value={l.name} onChange={(e) => onChange(l.key, { name: e.target.value })} placeholder={l.category === "HOTEL" ? "Tên khách sạn – hạng phòng" : "Tên dịch vụ"} className="h-8" />
-          </div>
-        ) : (
-          <>
-            <span className="font-medium leading-8">{group?.name ?? l.name}</span>
-            <KmInput l={l} editable={editable} onChange={(p) => onChange(l.key, p)} />
-          </>
-        )}
-      </td>
-      {group && <td className="py-1.5 pr-2">
-        {group.options.length > 1 || onQuickOption ? (
-          <select
-            aria-label={`Lựa chọn ${group.name}`}
-            value={l.productId ?? ""}
-            disabled={!editable}
-            onChange={(e) => {
-              if (e.target.value === "__new") { onQuickOption?.(l, group); return; }
-              const o = group.options.find((x) => x.product.id === e.target.value);
-              if (o) onSwap(l.key, o.product);
-            }}
-            className="h-8 w-full rounded-md border bg-transparent px-1 text-xs disabled:opacity-60"
-          >
-            {group.options.map((o) => <option key={o.product.id} value={o.product.id}>{o.label || "—"}{o.product.needsReview ? " (mới)" : ""}</option>)}
-            {onQuickOption && <option value="__new">+ Lựa chọn mới…</option>}
-          </select>
-        ) : (
-          <span className="text-xs leading-8 text-muted-foreground">{group.options[0]?.label || `/${UNIT_LABEL[l.unit as Unit]}`}</span>
-        )}
-      </td>}
-      <td className="py-1.5 pr-2">
-        <select
-          aria-label={`Ngày của ${l.name || "dòng"}`}
-          value={l.dayNo ?? ""}
-          disabled={!editable}
-          onChange={(e) => onMove(l.key, e.target.value ? Number(e.target.value) : null)}
-          className="h-8 w-full rounded-md border bg-transparent px-1 text-xs disabled:opacity-60"
-        >
-          <option value="">Cả tour</option>
-          {Array.from({ length: days }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{dayText(n)}</option>)}
-        </select>
-      </td>
-      <td className="py-1.5 pl-2 text-right"><QtyCell l={l} ctx={ctx} editable={editable} onChange={(p) => onChange(l.key, p)} /></td>
-      <td className="py-1.5 pl-2 text-right leading-8">{editable ? <NumInput ariaLabel={`Số lần ${l.name}`} value={l.times} step={0.5} onChange={(v) => onChange(l.key, { times: v })} className="h-8 text-right" /> : l.times}</td>
-      <td className="py-1.5 pl-2 text-right">
-        {editable ? <MoneyInput ariaLabel={`Giá vốn ${l.name}`} value={l.unitCost} onChange={(v) => onChange(l.key, { unitCost: v })} className={cn("h-8", !l.unitCost && "border-amber-500")} /> : <span className="tabular-nums leading-8">{money(l.unitCost)}</span>}
-        <StaleHint line={l} catalog={catalog} editable={editable} onUse={(c) => onChange(l.key, { unitCost: c })} />
-      </td>
-      <td className="py-1.5 pr-2 text-right font-medium leading-8 tabular-nums">{money(lineAmount(l))}</td>
-      <td className="py-1.5 pr-3 text-right">
-        {editable && onAgain && l.productId && group && (
-          <Button variant="ghost" size="icon" className="size-7" title="Thêm 1 dòng nữa (dùng ở ngày khác)" aria-label={`Thêm 1 dòng nữa ${l.name}`} onClick={() => onAgain(group.options.find((o) => o.product.id === l.productId)!.product)}>
-            <Plus className="size-3.5" />
-          </Button>
-        )}
-      </td>
-    </tr>
   );
 }
 
