@@ -1,4 +1,6 @@
 import type { Booking, Lead } from "./types";
+import type { PricingMode } from "./quote-price";
+import type { ItinerarySource } from "./quote";
 
 /**
  * Chủ của 1 bản báo giá / chương trình: request (lịch sử chào giá trước khi chốt) hoặc booking (chương trình của booking,
@@ -22,4 +24,19 @@ export function quoteTrip(d: { requests: Lead[]; bookings: Booking[] }, q: Quote
   }
   const r = q.requestId ? d.requests.find((x) => x.id === q.requestId) : undefined;
   return { r, b: r?.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined };
+}
+
+/**
+ * Bản của request chỉ báo giá từ danh mục + soạn chương trình trong app. Giá tay / link ngoài chỉ dùng ở booking
+ * (nhập booking chốt ngoài app). Bản cũ của request đã lỡ là giá tay / link vẫn giữ cách đó (current) cho tới khi đổi.
+ */
+export const catalogOnlyQuote = (q: QuoteOwnerRef) => !q.bookingId;
+export const REQUEST_CATALOG_ONLY = "Báo giá của request chỉ tính từ danh mục và soạn chương trình trong app — giá tay / link ngoài chỉ dùng ở booking";
+
+export function allowedPricingModes(q: QuoteOwnerRef, current?: PricingMode): PricingMode[] {
+  return catalogOnlyQuote(q) && current !== "MANUAL" ? ["CATALOG"] : ["CATALOG", "MANUAL"];
+}
+
+export function allowedItinerarySources(q: QuoteOwnerRef, current?: ItinerarySource): ItinerarySource[] {
+  return catalogOnlyQuote(q) && current !== "LINK" ? ["BUILDER"] : ["BUILDER", "LINK"];
 }

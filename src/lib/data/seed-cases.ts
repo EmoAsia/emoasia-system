@@ -251,7 +251,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const b4 = req({ customerName: "Mr. Lucas Silva", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-6), quoteSentAt: T(-4), source: "Fanpage", pax: 2, days: 4, travelStart: T(50), nextFollowUpAt: T(2) }, { phone: "+55 11 98765 4321", nationality: "Brazil" });
   mkCatalogQuote(b4, 1, { viewCount: 4, firstViewedAt: at(T(-4), "13:00"), lastViewedAt: at(T(-1), "15:20") });
   db.seedNotifications!.push({ id: id("ntf"), userId: U.sales2.id, kind: "QUOTE_VIEWED", requestId: b4.id, createdAt: at(T(-1), "15:20") });
-  // B5. Báo giá giá tay (USD), nhiều dòng
+  // B5. Báo giá giá tay (USD), nhiều dòng — bản cũ: request không tạo bản giá tay mới nữa, bản đã có vẫn xem / chốt được
   const b5 = req({ customerName: "Ms. Aisha Khan", status: "QUOTED", salesId: U.salesManager.id, receivedAt: T(-9), quoteSentAt: T(-7), source: "Email", pax: 4, days: 4, travelStart: T(65), nextFollowUpAt: T(3) }, { email: "aisha.khan@example.com", nationality: "India" });
   {
     const q = mkCatalogQuote(b5, 1, { pricingMode: "MANUAL", currency: "USD", viewCount: 2, lastViewedAt: at(T(-5)) });

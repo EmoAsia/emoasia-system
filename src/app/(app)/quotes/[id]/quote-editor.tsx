@@ -9,9 +9,10 @@ import { QuickOptionDialog } from "./quick-option-dialog";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
 import { fixTitleDays, sendErrors, titleDaysWarning } from "@/lib/domain/quote-check";
 import {
-  ExternalLink, AlertTriangle, Ban, Check, ChevronDown, Copy, CopyPlus, Eye, FileText, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
+  ExternalLink, AlertTriangle, Ban, Check, ChevronDown, Copy, CopyPlus, Eye, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { allowedItinerarySources, allowedPricingModes } from "@/lib/domain/quote-owner";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -34,7 +35,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  ITINERARY_SOURCES, ITINERARY_SOURCE_LABEL, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  ITINERARY_SOURCES, ITINERARY_SOURCE_LABEL, type ItinerarySource, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
@@ -204,6 +205,9 @@ export function QuoteEditor({
     [h, totals.pricePerPaxUsd, priceLines, lines],
   );
   const setPriceLine = (key: string, patch: Partial<ManualPriceLine>) => edit<PLine[]>((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)), setPriceLines);
+  // Bản của request: chỉ từ danh mục + soạn trong app (bản cũ đang là giá tay / link thì vẫn đổi qua lại được tới khi lưu cách khác)
+  const modeOptions: PricingMode[] = tourMode ? ["CATALOG", "MANUAL"] : allowedPricingModes(quote, quote.pricingMode);
+  const sourceOptions: ItinerarySource[] = tourMode ? [...ITINERARY_SOURCES] : allowedItinerarySources(quote, quote.itinerarySource);
   const setMode = (m: PricingMode) => {
     setHeader({ pricingMode: m });
     // Đổi cách tính: từ danh mục → app tự tính lại; giá tay → sales nhập lại giá từng cỡ nhóm
@@ -565,8 +569,8 @@ export function QuoteEditor({
     return true;
   };
   /** Bản xem gọn cho bản đã gửi / chỉ xem; bấm "Xem đầy đủ" để mở cả bảng giá vốn */
-  const [full, setFull] = useState(false);
-  const compactView = !editable && !tourMode && !full;
+  // Bản đã khoá (đã gửi / chỉ xem): hiện như thường, chỉ đọc — thêm thanh trạng thái gửi khách ở đầu
+  const lockedView = !editable && !tourMode;
   /** Tour mẫu / bản xem đầy đủ hiện mọi phần như cũ */
   const P: "itinerary" | "pricing" | "all" = tourMode ? "all" : part;
   const showIt = P !== "pricing";
@@ -768,7 +772,7 @@ export function QuoteEditor({
         </div>
       )}
 
-      {!tourMode && !compactView && (
+      {!tourMode && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
           <div role="tablist" aria-label="Itinerary & Pricing" className="flex gap-1">
             {([["itinerary", "Itinerary", linkIt ? "link ngoài" : `${days.filter((d) => d.title || d.descriptionEn).length}/${days.length} ngày`], ["pricing", "Pricing", manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)}/khách` : "giá tay") : totals.pricePerPax > 0 ? `${money(totals.pricePerPax)} ₫/khách` : "từ danh mục"]] as const).map(([k, label, sub]) => (
@@ -785,13 +789,13 @@ export function QuoteEditor({
             ))}
           </div>
           {part === "pricing" ? (
-            <Seg label="Cách tính" value={h.pricingMode} disabled={!editable} options={(["CATALOG", "MANUAL"] as PricingMode[]).map((m) => [m, PRICING_MODE_LABEL[m]])} onChange={(m) => setMode(m as PricingMode)} />
+            modeOptions.length > 1 && <Seg label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, PRICING_MODE_LABEL[m]])} onChange={(m) => setMode(m as PricingMode)} />
           ) : (
-            <Seg label="Nguồn" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={ITINERARY_SOURCES.map((m) => [m, ITINERARY_SOURCE_LABEL[m]])} onChange={(m) => setHeader({ itinerarySource: m as (typeof ITINERARY_SOURCES)[number] })} />
+            sourceOptions.length > 1 && <Seg label="Nguồn" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={sourceOptions.map((m) => [m, ITINERARY_SOURCE_LABEL[m]])} onChange={(m) => setHeader({ itinerarySource: m as (typeof ITINERARY_SOURCES)[number] })} />
           )}
         </div>
       )}
-      <div className={cn("grid gap-4", (compactView || showPr) && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
+      <div className={cn("grid gap-4", showPr && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
         {/* Tour mẫu: mục lục ngày (màn rộng) */}
         {tourMode && (
           <nav aria-label="Mục lục ngày" className="hidden text-sm xl:sticky xl:top-36 xl:block xl:self-start">
@@ -827,23 +831,15 @@ export function QuoteEditor({
         )}
         {/* Mockup D25: nội dung phẳng — các khối cột chính không đóng khung, chỉ kẻ ngang */}
         <div className="min-w-0 space-y-4 [&_[data-slot=card]]:overflow-visible">
-          {compactView ? (
-            <QuoteReadOnly
+          {lockedView && (
+            <LockedBar
               quote={quote}
-              title={h.title}
-              days={days}
-              lines={lines}
-              manual={manual}
-              priceLines={priceLines}
-              currency={h.currency}
-              startDate={h.startDate}
-              cityName={(id) => cityById.get(id)?.nameEn}
               canRevise={canRevise}
               pending={pending}
               onNewRv={() => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}
-              onFull={() => setFull(true)}
             />
-          ) : (<>
+          )}
+          <>
           {/* Thông tin chung */}
           {tourMode ? (tourInfoOpen && <div id="tour-info"><TourHeaderCard
               lineRegions={regionsOfLines(lines, (pid) => productsById.get(pid)?.region)}
@@ -1213,12 +1209,11 @@ export function QuoteEditor({
             library={library}
             editable={editable}
           /></div>}
-          {!editable && !tourMode && <Button variant="ghost" size="sm" onClick={() => setFull(false)}>Thu gọn</Button>}
-          </>)}
+          </>
         </div>
 
         {/* Tổng kết */}
-        {(compactView || showPr) && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
+        {showPr && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
           {manual ? (
             <ManualSummary t={mTotals} usdRate={h.usdRate} fxRate={h.fxRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (
@@ -1269,7 +1264,7 @@ export function QuoteEditor({
         </aside>}
       </div>
       {/* Màn hẹp: khung giá nằm cuối trang → thanh giá dính đáy */}
-      {!tourMode && (compactView || showPr) && (
+      {!tourMode && showPr && (
         <a href="#quote-price" className="sticky bottom-0 z-20 -mx-4 flex items-center gap-3 border-t bg-background/95 px-4 py-2 text-sm shadow-[0_-2px_8px_rgba(0,0,0,0.06)] backdrop-blur md:-mx-6 md:px-6 xl:hidden print:hidden">
           <span className="text-xs text-muted-foreground">Giá / khách</span>
           <span className="font-semibold tabular-nums">{manual ? fmtMoney(mTotals.perPax, mTotals.currency) : `${money(totals.pricePerPax)}đ`}</span>
@@ -1281,97 +1276,25 @@ export function QuoteEditor({
   );
 }
 
-// ---------------- Bản đã gửi / chỉ xem: xem gọn ----------------
+// ---------------- Bản đã gửi / chỉ xem: thanh trạng thái ----------------
 
-function QuoteReadOnly({
-  quote, title, days, lines, manual, priceLines, currency, startDate, cityName, canRevise, pending, onNewRv, onFull,
-}: {
-  quote: Quote;
-  title?: string;
-  days: QuoteDay[];
-  lines: Line[];
-  manual: boolean;
-  priceLines: PLine[];
-  currency: QuoteCurrency;
-  startDate?: string;
-  cityName: (id: string) => string | undefined;
-  canRevise: boolean;
-  pending: boolean;
-  onNewRv: () => void;
-  onFull: () => void;
-}) {
+function LockedBar({ quote, canRevise, pending, onNewRv }: { quote: Quote; canRevise: boolean; pending: boolean; onNewRv: () => void }) {
   const views = quote.viewCount ?? 0;
-  const common = lines.filter((l) => !l.dayNo);
   return (
-    <>
-      <Card className="gap-3">
-        <CardHeader>
-          <CardTitle className="text-lg">{title || `RV${quote.revision}`}</CardTitle>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-            {quote.sentAt && <span>Gửi khách {viewFmt.format(new Date(quote.sentAt))}</span>}
-            {quote.status !== "DRAFT" && (views > 0 ? (
-              <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {viewFmt.format(new Date(quote.lastViewedAt))}</>}</span>
-            ) : (
-              <span>{quote.shareToken ? "Khách chưa mở link" : "Chưa tạo link cho khách"}</span>
-            ))}
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {canRevise && quote.status !== "DRAFT" && (
-            <Button size="sm" disabled={pending} onClick={onNewRv}><CopyPlus /> Tạo RV mới để sửa</Button>
-          )}
-          <Button asChild size="sm" variant="outline">
-            <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem như khách</a>
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onFull}><FileText /> Xem đầy đủ{manual ? "" : " (giá vốn)"}</Button>
-        </CardContent>
-      </Card>
-
-      {manual && priceLines.length > 0 && (
-        <Card className="gap-2">
-          <CardHeader><CardTitle>Bảng giá ({currency})</CardTitle></CardHeader>
-          <CardContent>
-            <table className="w-full text-sm">
-              <tbody className="tabular-nums">
-                {priceLines.map((l) => (
-                  <tr key={l.key} className="border-b last:border-0">
-                    <td className="py-1.5">{l.label || PRICE_LINE_CATEGORY_LABEL[l.category]}</td>
-                    <td className="py-1.5 text-right text-xs text-muted-foreground">{fmtMoney(l.price, currency)} × {l.quantity}</td>
-                    <td className="py-1.5 pl-3 text-right font-medium">{fmtMoney(lineTotal(l), currency)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="gap-0 py-0">
-        <CardHeader className="py-3"><CardTitle>Lịch trình · {days.length} ngày</CardTitle></CardHeader>
-        <ol className="divide-y border-t">
-          {days.map((d) => {
-            const ls = lines.filter((l) => l.dayNo === d.dayNo);
-            const city = d.cityId ? cityName(d.cityId) : d.overnight;
-            return (
-              <li key={d.dayNo} className="grid gap-1 px-6 py-3 text-sm">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold">Ngày {d.dayNo}</span>
-                  <span className="text-xs text-muted-foreground">{dayLabel(dayDate(startDate, d.dayNo))}</span>
-                  <span className="font-medium">{d.title || "—"}</span>
-                  <span className="text-xs text-muted-foreground">{[d.meals, city].filter(Boolean).join(" · ")}</span>
-                </div>
-                {d.route && <div className="text-xs text-muted-foreground">{d.route}</div>}
-                {d.descriptionEn && <p className="line-clamp-3 whitespace-pre-line text-muted-foreground">{d.descriptionEn}</p>}
-                {!manual && ls.length > 0 && <div className="text-xs text-muted-foreground">Dịch vụ: {ls.map((l) => l.name).join(" · ")}</div>}
-              </li>
-            );
-          })}
-          {!manual && common.length > 0 && (
-            <li className="px-6 py-3 text-xs text-muted-foreground">Cả tour: {common.map((l) => l.name).join(" · ")}</li>
-          )}
-        </ol>
-      </Card>
-    </>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-muted/40 px-4 py-2 text-sm">
+      {quote.sentAt && <span className="text-muted-foreground">Gửi khách {viewFmt.format(new Date(quote.sentAt))}</span>}
+      {quote.status !== "DRAFT" && (views > 0 ? (
+        <span className="text-emerald-700 dark:text-emerald-300">Khách mở {views} lần{quote.lastViewedAt && <> · lần cuối {viewFmt.format(new Date(quote.lastViewedAt))}</>}</span>
+      ) : (
+        <span className="text-muted-foreground">{quote.shareToken ? "Khách chưa mở link" : "Chưa tạo link cho khách"}</span>
+      ))}
+      <span className="ml-auto flex flex-wrap gap-2">
+        <Button asChild size="sm" variant="outline">
+          <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem như khách</a>
+        </Button>
+        {canRevise && quote.status !== "DRAFT" && <Button size="sm" disabled={pending} onClick={onNewRv}><CopyPlus /> Tạo RV mới để sửa</Button>}
+      </span>
+    </div>
   );
 }
 

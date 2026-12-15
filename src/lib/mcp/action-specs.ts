@@ -216,8 +216,8 @@ export const ACTION_SPECS = {
 
   // ---- Báo giá & tour mẫu
   create_quote: {
-    group: "Báo giá & tour", desc: "Tạo bản mới: requestId → báo giá của request chưa chốt; bookingId → chương trình của booking (đã chốt). Bản đầu lấy từ request / booking / tour mẫu; bản sau chép từ fromId hoặc bản mới nhất. Sau đó get_quote_for_edit → save_quote.",
-    args: [opt("requestId", "id request (chưa chốt)"), opt("bookingId", "id booking (chương trình sau chốt)"), opt("fromId", "id báo giá để chép"), opt("mode", "cách tính giá khi tạo mới", { values: PRICING_MODES })],
+    group: "Báo giá & tour", desc: "Tạo bản mới: requestId → báo giá của request chưa chốt (chỉ từ danh mục, chương trình soạn trong app); bookingId → chương trình của booking (đã chốt). Bản đầu lấy từ request / booking / tour mẫu; bản sau chép từ fromId hoặc bản mới nhất. Sau đó get_quote_for_edit → save_quote.",
+    args: [opt("requestId", "id request (chưa chốt)"), opt("bookingId", "id booking (chương trình sau chốt)"), opt("fromId", "id báo giá để chép"), opt("mode", "cách tính giá khi tạo mới — chỉ booking; request luôn CATALOG", { values: PRICING_MODES })],
   },
   save_quote: {
     group: "Báo giá & tour", desc: "Lưu toàn bộ báo giá nháp. Lấy dữ liệu bằng get_quote_for_edit, sửa rồi gửi lại nguyên đối tượng (giữ updatedAt).",
