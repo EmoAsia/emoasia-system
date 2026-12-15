@@ -363,6 +363,24 @@ export async function deleteQuote(id: string) {
   redirect(q.bookingId ? bookingUrl({ id: q.bookingId }, "quotes") : leadUrl({ id: q.requestId! }, "quotes"));
 }
 
+/**
+ * "Thay bằng tour mẫu" ở bản nháp của request → ghi tour vào Ref package của request (như chọn lúc tạo request).
+ * Bản của booking: không đổi request (request đã chốt là lịch sử).
+ */
+export async function setRequestTourFromQuote(id: string, tourId: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const { user, q, r, b } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  const err = guard(user, q, r, b);
+  if (err) return { error: err };
+  if (q.bookingId || !r) return { ok: true };
+  if (!(await tourDetail(tourId))) return { error: "Không tìm thấy tour" };
+  if (r.tourProductId === tourId) return { ok: true };
+  await updateRow((await sql()).query, "request", r.id, { tourProductId: tourId });
+  await audit(user.id, "request", r.id, "update", { tourProductId: [r.tourProductId ?? null, tourId], via: `quote RV${q.revision}` });
+  return { ok: true };
+}
+
 /** Bật link chia sẻ chương trình cho khách (mã ngẫu nhiên, không đoán được) */
 export async function shareQuote(id: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
