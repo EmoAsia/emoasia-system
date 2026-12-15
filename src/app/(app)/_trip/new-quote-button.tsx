@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { PricingMode } from "@/lib/domain/quote-price";
 
-/** Tạo báo giá mới: chọn cách tính giá (từ danh mục hoặc giá tay); chương trình soạn trong app như nhau */
+/** Tạo báo giá mới. Request: chỉ từ danh mục. Booking: chọn từ danh mục hoặc giá tay (nhập booking chốt ngoài app). */
 /** fromId: chép từ bản này (vd. sửa chương trình sau khi chốt chép từ bản mới nhất của booking) */
 export function NewQuoteButton({ owner, label, variant = "default", fromId }: { owner: { requestId: string } | { bookingId: string }; label: string; variant?: "default" | "outline" | "ghost"; fromId?: string }) {
   const [pending, start] = useTransition();
@@ -17,6 +17,12 @@ export function NewQuoteButton({ owner, label, variant = "default", fromId }: { 
       const r = await createQuote(owner, fromId, mode);
       if (r?.error) toast.error(r.error);
     });
+  if (!("bookingId" in owner))
+    return (
+      <Button size="sm" variant={variant} disabled={pending} onClick={() => create("CATALOG")}>
+        <Calculator /> {pending ? "Đang tạo…" : label}
+      </Button>
+    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
