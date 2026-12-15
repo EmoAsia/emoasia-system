@@ -309,7 +309,7 @@ function Pulse({ label, value, sub }: { label: string; value: React.ReactNode; s
 /** Việc dạng bảng: Việc · Khách — booking · Chi tiết · Phụ trách · Hạn (màn hẹp: mỗi việc 1 khối) */
 function TaskTable({ tasks, today, owner }: { tasks: Task[]; today: string; owner?: (id?: string) => string }) {
   if (tasks.length === 0) return null;
-  const cols = owner ? "md:grid-cols-[7rem_10.5rem_minmax(0,1fr)_6.5rem_6.5rem]" : "md:grid-cols-[7rem_11rem_minmax(0,1fr)_6.5rem]";
+  const cols = owner ? "md:grid-cols-[7rem_10.5rem_minmax(0,1fr)_6.5rem_7.5rem]" : "md:grid-cols-[7rem_11rem_minmax(0,1fr)_7.5rem]";
   return (
     <div role="table" aria-label="Việc cần làm" className="text-sm">
       <div role="row" className={cn("hidden border-b px-3 py-2 text-xs text-muted-foreground md:grid md:gap-3", cols)}>
@@ -332,11 +332,11 @@ function TaskTable({ tasks, today, owner }: { tasks: Task[]; today: string; owne
                 {t.items && t.items.length > 0 && <span className="block truncate text-xs">{t.items.join(" · ")}</span>}
               </span>
               {owner && <span role="cell" className={cn("text-xs max-md:pr-16", t.ownerId ? "text-muted-foreground" : "text-amber-600")}>{owner(t.ownerId)}</span>}
-              <span role="cell" className={cn("text-xs max-md:col-span-1! max-md:col-start-2 max-md:row-start-1 max-md:text-right md:text-right md:text-sm", due?.tone === "red" ? "text-rose-600" : due?.tone === "amber" ? "text-amber-700" : "text-muted-foreground")}>
+              <span role="cell" className={cn("whitespace-nowrap text-xs max-md:col-span-1! max-md:col-start-2 max-md:row-start-1 max-md:text-right md:text-right md:text-sm", due?.tone === "red" ? "text-rose-600" : due?.tone === "amber" ? "text-amber-700" : "text-muted-foreground")}>
                 {due && !NO_DUE_BADGE.includes(t.kind) ? due.text : t.due ? fmtDate(t.due) : "—"}
               </span>
             </Link>
-            {t.kind === "follow_up" && <QuickFollowUp t={t} today={today} className="absolute right-2 bottom-2 md:bottom-auto md:top-1/2 md:right-[7.5rem] md:-translate-y-1/2" />}
+            {t.kind === "follow_up" && <QuickFollowUp t={t} today={today} className="absolute right-2 bottom-2 md:bottom-auto md:top-1/2 md:right-[8.5rem] md:-translate-y-1/2" />}
           </div>
         );
       })}
