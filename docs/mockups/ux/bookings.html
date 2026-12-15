@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><script src="sb.js"></script>
+<style>.stage{display:flex;gap:3px;align-items:center}.stage i{width:14px;height:4px;border-radius:2px;background:var(--line)}.stage i.d{background:var(--pri)}.stage i.w{background:var(--amb)}
+.money{min-width:150px}.money .meter{margin-top:4px}
+.search{flex:1;max-width:360px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;padding:0 10px;color:var(--mut);gap:6px}
+td .t{font-weight:500}</style></head><body><div class="app"><script>document.write(SB('Bookings'))</script>
+<main class="main">
+<div class="row"><h1>Bookings</h1><div class="sp"></div><span class="btn pri">+ Tạo booking</span></div>
+<div class="metrics" style="margin-top:16px">
+<div class="metric link sel"><label>Sắp đi & đang đi</label><div class="v">9<small>44 khách</small></div><div class="n">Giá bán 290,4 tr · lãi 18,1%</div></div>
+<div class="metric link"><label>Chưa cọc</label><div class="v amb-t">3</div><div class="n">gần nhất khởi hành 14/01</div></div>
+<div class="metric link"><label>Quá cut-off</label><div class="v red-t">2</div><div class="n">còn 5 dịch vụ chưa xác nhận</div></div>
+<div class="metric link"><label>Còn phải thu</label><div class="v">217,9 tr</div><div class="meter"><i style="width:25%;background:var(--grn)"></i><i style="width:12%;background:var(--red)"></i></div><div class="n" style="margin-top:4px">đã thu 25% · <span class="red-t">quá hạn 41,2 tr</span></div></div>
+</div>
+<div class="row" style="margin:16px 0 12px">
+<div class="search">⌕ <span>Tìm khách, số booking, code…</span></div>
+<div class="seg"><a class="on">Sắp đi</a><a>Đang đi</a><a>Đã kết thúc</a><a>Huỷ</a><a>Tất cả</a></div>
+<div class="sp"></div><span class="btn">Sales ▾</span><span class="btn">Điều hành ▾</span><span class="btn">Tháng ▾</span><span class="btn icon">⋯</span></div>
+<div class="list"><table>
+<tr><th style="width:28%">Khách</th><th>Ngày</th><th class="r">Khách</th><th>Giai đoạn</th><th>Tiền khách</th><th>Cut-off</th><th>Phụ trách</th></tr>
+<tr><td><div class="t">Ms. Emily Davis</div><div class="code">EA26-0003 · 131226-S3-EMILY</div></td><td>13 → 17/12<div class="code">đang đi · ngày 3/5</div></td><td class="r">3</td><td><span class="pill vio">Đang đi</span></td><td class="money"><b>còn 12,4 tr</b><div class="meter"><i style="width:60%;background:var(--grn)"></i></div></td><td class="mut">—</td><td><span class="av">VL</span></td></tr>
+<tr><td><div class="t">Mr. Carlos Garcia</div><div class="code">EA26-0002 · 171226-S2-CARLOS</div></td><td>17 → 23/12<div class="code">còn 2 ngày</div></td><td class="r">2</td><td><span class="pill red">3 DV chưa xác nhận</span></td><td class="money"><b>còn 9,8 tr</b><div class="meter"><i style="width:30%;background:var(--grn)"></i></div></td><td class="red-t">quá 5 ngày</td><td><span class="av">NA</span> <span class="av">ĐV</span></td></tr>
+<tr class="hover"><td><div class="t">Ms. Emma Carter</div><div class="code">EA26-0001 · 251226-AD-EMMA</div></td><td>25 → 28/12<div class="code">còn 10 ngày</div></td><td class="r">4</td><td><span class="pill amb">Đang điều · 4/7</span></td><td class="money"><b class="red-t">còn 24,9 tr</b><div class="meter"><i style="width:0"></i></div><div class="code red-t">quá hạn 9 ngày</div></td><td class="amb-t">18/12 · còn 3 ngày</td><td><span class="av me">AE</span></td></tr>
+<tr><td><div class="t">Ms. Sophie Dubois</div><div class="code">EA26-0009 · 271226-S2-SOPHIE</div></td><td>27 → 30/12<div class="code">còn 12 ngày</div></td><td class="r">2</td><td><span class="pill amb">Đang điều · 2/5</span></td><td class="money"><b>còn 18,3 tr</b><div class="meter"><i style="width:30%;background:var(--grn)"></i></div></td><td class="amb-t">20/12</td><td><span class="av">NA</span></td></tr>
+<tr><td><div class="t">Sunrise Travel Co. <span class="tag">đoàn</span></div><div class="code">EA27-0004 · 020127-S1-SUNRISE</div></td><td>02 → 05/01<div class="code">còn 18 ngày</div></td><td class="r">20</td><td><span class="pill amb">Đang điều · 6/11</span></td><td class="money"><b>còn 61,0 tr</b><div class="meter"><i style="width:40%;background:var(--grn)"></i></div></td><td>26/12</td><td><span class="av">TH</span> <span class="av">NA</span></td></tr>
+<tr><td><div class="t">Mr. Minh Tran</div><div class="code">EA27-0003 · 090127-S1-MINH</div></td><td>09 → 12/01<div class="code">còn 25 ngày</div></td><td class="r">4</td><td><span class="pill gry">Chưa gửi điều hành</span></td><td class="money"><b>còn 21,6 tr</b><div class="meter"><i style="width:25%;background:var(--grn)"></i></div></td><td>02/01</td><td><span class="av">TH</span></td></tr>
+<tr><td><div class="t">Mr. Arjun Patel</div><div class="code">EA27-0005 · 140127-S3-ARJUN</div></td><td>14 → 20/01<div class="code">còn 30 ngày</div></td><td class="r">4</td><td><span class="pill amb">Chưa cọc</span></td><td class="money"><b>còn 38,4 tr</b><div class="meter"><i style="width:0"></i></div></td><td>07/01</td><td><span class="av">VL</span></td></tr>
+<tr><td><div class="t">Mr. James Taylor</div><div class="code">EA27-0001 · 240127-S2-JAMES</div></td><td>24 → 27/01<div class="code">còn 40 ngày</div></td><td class="r">2</td><td><span class="pill amb">Chưa cọc</span></td><td class="money"><b>còn 14,2 tr</b><div class="meter"><i style="width:0"></i></div></td><td>17/01</td><td><span class="av">NA</span></td></tr>
+</table></div>
+</main></div></body></html>
