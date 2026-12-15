@@ -31,7 +31,7 @@ export function StatCard({
         </CardDescription>
         <CardTitle
           className={cn(
-            "text-xl font-semibold tabular-nums",
+            "text-xl font-semibold tracking-tight tabular-nums",
             tone === "warn" && "text-amber-600",
             tone === "bad" && "text-rose-600",
             tone === "good" && "text-emerald-600",

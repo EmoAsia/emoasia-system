@@ -6,7 +6,7 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { CalendarClock, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronDown, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
 import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -20,6 +20,8 @@ import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking } from "@/lib/domain/types";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money } from "@/lib/format";
+import { pillCls, type PillTone } from "@/components/lean";
+import { cn } from "@/lib/utils";
 
 export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean; priceLocked?: boolean }) {
   const lockHint = priceLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined;
@@ -102,6 +104,20 @@ export function BookingMoreMenu({ b, status }: { b: Booking; status: boolean }) 
         </DropdownMenuContent>
       </DropdownMenu>
       <BookingStatusDialog b={b} open={statusOpen} onOpenChange={setStatusOpen} />
+    </>
+  );
+}
+
+/** Trạng thái duy nhất ở đầu trang booking; ai sửa được thì bấm để đổi trạng thái booking */
+export function BookingStatusPill({ b, tone, label, title, canChange }: { b: Booking; tone: PillTone; label: string; title?: string; canChange: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!canChange) return <span className={pillCls(tone)} title={title}>{label}</span>;
+  return (
+    <>
+      <button type="button" className={cn(pillCls(tone), "cursor-pointer hover:brightness-95")} title={title} aria-label={`${label} — đổi trạng thái booking`} onClick={() => setOpen(true)}>
+        {label}<ChevronDown className="-ml-0.5 size-3 opacity-60" />
+      </button>
+      <BookingStatusDialog b={b} open={open} onOpenChange={setOpen} />
     </>
   );
 }

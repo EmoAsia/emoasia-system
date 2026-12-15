@@ -4,6 +4,7 @@ import { InfoTip } from "@/components/info-tip";
 import type { SummaryCtl } from "@/components/data-table";
 import type { PeriodKey } from "@/lib/domain/period";
 import { cn } from "@/lib/utils";
+import { chipCls } from "@/components/lean";
 
 /** Ô số liệu gọn phía trên bảng; có `quick` thì bấm để lọc bảng theo ô đó */
 export function SumCard({
@@ -23,11 +24,11 @@ export function SumCard({
   const body = (
     <>
       <div className="flex items-center gap-1 text-xs text-muted-foreground">{label}{info && !clickable && <InfoTip>{info}</InfoTip>}</div>
-      <div className={cn("truncate text-base font-semibold tabular-nums", tone === "warn" && "text-amber-600", tone === "bad" && "text-rose-600", tone === "good" && "text-emerald-600")}>{value}</div>
+      <div className={cn("truncate text-lg font-semibold tracking-tight tabular-nums", tone === "warn" && "text-amber-600", tone === "bad" && "text-rose-600", tone === "good" && "text-emerald-600")}>{value}</div>
       {hint && <div className="truncate text-xs text-muted-foreground">{hint}</div>}
     </>
   );
-  const cls = "min-w-0 rounded-md px-3 py-2 text-left";
+  const cls = "min-w-0 px-4 py-2.5 text-left";
   if (!clickable) return <div className={cls}>{body}</div>;
   // ⓘ là nút → đặt ngoài nút lọc (không lồng button trong button)
   return (
@@ -37,7 +38,7 @@ export function SumCard({
       aria-pressed={active}
       title={active ? "Bấm để bỏ lọc" : "Bấm để lọc bảng"}
       onClick={() => ctl!.toggleQuick(quick!)}
-      className={cn(cls, "w-full transition-colors hover:bg-muted", active && "bg-muted ring-1 ring-foreground/20")}
+      className={cn(cls, "w-full transition-colors hover:bg-muted/50", active && "bg-muted/40 shadow-[inset_0_-2px_0_var(--primary)]")}
     >
       {body}
     </button>
@@ -47,7 +48,11 @@ export function SumCard({
 }
 
 export function SumGrid({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("grid grid-cols-2 gap-1 rounded-lg border sm:grid-cols-3 lg:grid-cols-5", className)}>{children}</div>;
+  return (
+    <div className={cn("overflow-hidden rounded-xl border bg-card", className)}>
+      <div className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 [&>*]:border-r [&>*]:border-b [&>*]:border-border">{children}</div>
+    </div>
+  );
 }
 
 /** Hàng đếm nhanh "Hôm nay 1 · 7 ngày qua 4 · Tháng này 9" — bấm để lọc thời gian */
@@ -77,10 +82,7 @@ export function PeriodCountsBar({
             type="button"
             aria-pressed={active}
             onClick={() => ctl.setPeriod(active ? undefined : k, field)}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors hover:bg-muted",
-              active && "bg-muted font-medium text-foreground ring-1 ring-foreground/20",
-            )}
+            className={cn(chipCls(active), "h-7")}
           >
             {l} <b className="tabular-nums">{n}</b>
           </button>

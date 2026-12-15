@@ -21,11 +21,11 @@ import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 
-export function StatusDialog({ id, status }: { id: string; status: RequestStatus }) {
+export function StatusDialog({ id, status, trigger }: { id: string; status: RequestStatus; trigger?: React.ReactNode }) {
   const [s, setS] = useState<RequestStatus>(status);
   return (
     <ActionDialog
-      trigger={<Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>}
+      trigger={trigger ?? <Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>}
       title="Cập nhật trạng thái"
       action={setRequestStatus.bind(null, id)}
     >
@@ -388,12 +388,12 @@ function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, st
 }
 
 /** Chia sales ngay ở thẻ Chuyến đi (Tổng quan request) */
-export function AssignSalesSelect({ requestId, value, options }: { requestId: string; value?: string; options: { id: string; name: string }[] }) {
+export function AssignSalesSelect({ requestId, value, options, className }: { requestId: string; value?: string; options: { id: string; name: string }[]; className?: string }) {
   const [pending, start] = useTransition();
   return (
     <NativeSelect
       aria-label="Sales phụ trách"
-      className="h-7 w-40 px-2"
+      className={className ?? "h-7 w-40 px-2"}
       value={value ?? ""}
       disabled={pending}
       onChange={(e) =>

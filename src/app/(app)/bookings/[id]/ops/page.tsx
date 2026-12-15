@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
@@ -11,7 +12,10 @@ import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { AddServiceMenu, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
-import { OpsStatusBadge, ServiceStatusBadge } from "@/components/status-badge";
+import { OpsStatusBadge } from "@/components/status-badge";
+import { Meter, Pill, type PillTone } from "@/components/lean";
+import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import type { ServiceStatus } from "@/lib/domain/types";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
@@ -48,6 +52,9 @@ import { FORM_FIELDS, type FormField, type PendingDetail } from "@/lib/domain/bo
 import { requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
 import { ResolveCancelButton, ResolveChangeButton } from "./pending-client";
+
+const SVC_TONE: Record<ServiceStatus, PillTone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
+const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
 /** Giá trị cũ → mới của 1 trường Cần đổi */
@@ -198,34 +205,52 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </section>
         )}
 
-        <p className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-muted-foreground print:hidden">
-          <span>Điều hành <b className="text-foreground">{users.get(b.opsOwnerId ?? "")?.name ?? "chưa gán"}</b></span>
-          <span>Giá bán <b className="text-foreground tabular-nums">{money(f.price)}</b></span>
-          {showProfit && <span>Lãi thực tạm tính <b className="text-foreground tabular-nums">{money(f.profit)} · {pct(f.marginPct)}</b></span>}
-          <span>Chi phí <b className="text-foreground tabular-nums">{money(f.cost)}</b></span>
-          <span>Đã chi NCC <b className="text-foreground tabular-nums">{money(f.supplierPaid)}</b></span>
-          {requestedTotal > 0 && <span>Đang đề nghị <b className="text-foreground tabular-nums">{money(requestedTotal)}</b></span>}
-          <span>Còn phải trả NCC <b className={cn("tabular-nums", f.supplierDue > 0 ? "text-amber-700" : "text-foreground")}>{money(f.supplierDue)}</b></span>
-          {f.pendingServices > 0 && <span title={check.ok ? undefined : check.reason}>Chưa xác nhận <b className="text-amber-700 tabular-nums">{f.pendingServices}</b></span>}
-        </p>
+        {/* Thanh chi phí: tổng chi phí NCC (+ lãi) · đã chi / chờ kế toán / còn phải trả */}
+        <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">
+          <div className="min-w-0">
+            <div className="text-xs text-muted-foreground">
+              Chi phí NCC{quotedBy && <> · vốn báo giá {money(quotedTotal)}</>} · giá bán {money(f.price)}
+            </div>
+            <div className="text-xl font-semibold tracking-tight tabular-nums">
+              {money(f.cost)}
+              {showProfit && <span className="ml-1.5 text-sm font-normal text-muted-foreground">· lãi {money(f.profit)} ({pct(f.marginPct)})</span>}
+            </div>
+            <div className="text-xs text-muted-foreground">Điều hành <span className="font-medium text-foreground">{users.get(b.opsOwnerId ?? "")?.name ?? "chưa gán"}</span></div>
+          </div>
+          <div className="min-w-0">
+            <Meter parts={[
+              { value: f.supplierPaid, className: "bg-emerald-500" },
+              { value: requestedTotal, className: "bg-sky-500" },
+              { value: f.supplierDue - requestedTotal, className: "bg-primary/15" },
+            ]} />
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5 [&>span]:before:size-2 [&>span]:before:rounded-full">
+              <span className="before:bg-emerald-500">Đã chi <b className="font-medium text-foreground">{money(f.supplierPaid)}</b></span>
+              {requestedTotal > 0 && <span className="before:bg-sky-500">Chờ kế toán <b className="font-medium text-foreground">{money(requestedTotal)}</b></span>}
+              <span className="before:bg-primary/20">Còn phải trả <b className={cn("font-medium", f.supplierDue - requestedTotal > 0.5 ? "text-amber-700" : "text-foreground")}>{money(Math.max(0, f.supplierDue - requestedTotal))}</b></span>
+            </div>
+          </div>
+        </div>
 
         <PaySelectProvider items={payPicks}>
           <section className="space-y-2" aria-labelledby="ops-services">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="ops-services" className="font-semibold">Dịch vụ <span className="text-sm font-normal text-muted-foreground">· {liveServices.length} dòng · {money(liveTotal)}</span></h2>
+              <h2 id="ops-services" className="text-[15px] font-semibold">
+                Dịch vụ{" "}
+                <span className="text-sm font-normal text-muted-foreground tabular-nums">
+                  {liveServices.length} dòng{f.pendingServices > 0 && <> · <span className="text-amber-700" title={check.ok ? undefined : check.reason}>{f.pendingServices} chưa xác nhận</span></>} · {money(liveTotal)}
+                </span>
+              </h2>
               {editable && <span className="print:hidden"><AddServiceMenu categories={[...SERVICE_CATEGORIES]} bookingId={b.id} regions={REGIONS} catalog={catalog} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></span>}
             </div>
-            <PaySelectBar bookingNo={b.bookingNo} today={today} />
             {sortedServices.length === 0 ? (
               <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p>
             ) : (
-              <div className="rounded-lg border">
+              <div className="overflow-hidden rounded-xl border bg-card">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       {canPick && <TableHead className="w-8 pl-3 print:hidden"><span className="sr-only">Chọn</span></TableHead>}
-                      <TableHead className={cn(!canPick && "pl-3")}>Ngày</TableHead>
-                      <TableHead>Dịch vụ</TableHead>
+                      <TableHead className={cn(!canPick && "pl-3")}>Dịch vụ</TableHead>
                       <TableHead>NCC</TableHead>
                       <TableHead className="text-right">SL</TableHead>
                       <TableHead className="text-right">Giá đặt</TableHead>
@@ -236,17 +261,33 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {sortedServices.map((s) => {
+                    {sortedServices.map((s, i) => {
+                      // Nhóm theo ngày: dòng tiêu đề khi sang ngày mới
+                      const prev = sortedServices[i - 1];
+                      const dayHead = i === 0 || (prev.date ?? "") !== (s.date ?? "") ? (() => {
+                        const sameDay = sortedServices.filter((x) => (x.date ?? "") === (s.date ?? ""));
+                        const regions = [...new Set(sameDay.map((x) => x.region).filter(Boolean))].join(" · ");
+                        const n = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
+                        const wd = s.date ? WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()] : "";
+                        return (
+                          <TableRow key={`day-${s.date ?? "none"}`} className="bg-muted/60 hover:bg-muted/60">
+                            <TableCell colSpan={(canPick ? 1 : 0) + 7 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs font-semibold text-muted-foreground">
+                              {s.date ? <>{n >= 1 ? `Ngày ${n} · ` : ""}{wd} {fmtDate(s.date).slice(0, 5)}{regions && ` · ${regions}`}</> : "Chưa có ngày"}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })() : null;
                       const amt = serviceAmount(s);
                       const paid = paidBySvc.get(s.id) ?? 0;
                       const st = serviceRequestState(s.id, pr.requests, pr.lines);
                       return (
-                        <TableRow key={s.id} className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
+                        <Fragment key={s.id}>
+                        {dayHead}
+                        <TableRow className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
                           {canPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
-                          <TableCell className={cn("whitespace-nowrap tabular-nums", !canPick && "pl-3")} title={fmtDate(s.date)}>{fmtDate(s.date).slice(0, 5)}{s.checkOut && <> → {fmtDate(s.checkOut).slice(0, 5)}</>}</TableCell>
-                          <TableCell className="min-w-48">
-                            <div className="font-medium">{s.description}</div>
-                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.region, s.detail].filter(Boolean).join(" · ")}</div>
+                          <TableCell className={cn("min-w-48", !canPick && "pl-3")}>
+                            <div className="font-medium">{s.description}{s.checkOut && <span className="text-xs font-normal text-muted-foreground tabular-nums"> · → {fmtDate(s.checkOut).slice(0, 5)} ({diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)</span>}</div>
+                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.detail].filter(Boolean).join(" · ")}</div>
                           </TableCell>
                           <TableCell className="max-w-52 text-sm">
                             {s.supplierName ?? <span className="text-muted-foreground">—</span>}
@@ -269,13 +310,15 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             </TableCell>
                           )}
                           <TableCell>
-                            <ServiceStatusBadge s={s.status} />{s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
-                            {s.status === "ON_HOLD" && s.holdUntil && <div className={cn("text-xs", s.holdUntil <= today ? "text-rose-600" : "text-muted-foreground")}>giữ đến {fmtDate(s.holdUntil)}</div>}
+                            <Pill tone={s.status === "ON_HOLD" && s.holdUntil && s.holdUntil <= today ? "red" : SVC_TONE[s.status]} title={s.holdUntil ? `Giữ đến ${fmtDate(s.holdUntil)}` : undefined}>
+                              {s.status === "ON_HOLD" && s.holdUntil ? `Giữ chỗ tới ${fmtDate(s.holdUntil).slice(0, 5)}` : SERVICE_STATUS_LABEL[s.status]}
+                            </Pill>
+                            {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
                             {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
                             {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}
                           </TableCell>
                           <TableCell className="text-sm whitespace-nowrap tabular-nums">
-                            {paid > 0 && <div className={paid >= amt ? "text-emerald-700" : undefined}>Đã chi {money(paid)}</div>}
+                            {paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi {money(paid)}</div>)}
                             {st && st.status !== "PAID" && <div className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}{st.status !== "REJECTED" && ` · ${money(st.amount)}`}</div>}
                             {!paid && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
                           </TableCell>
@@ -286,12 +329,13 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                           </TableCell>
                         </TableRow>
+                        </Fragment>
                       );
                     })}
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={canPick ? 5 : 4} className="pl-3">Tổng</TableCell>
+                      <TableCell colSpan={canPick ? 4 : 3} className="pl-3">Tổng</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
                       {quotedBy && (
                         <TableCell className="text-right tabular-nums">
@@ -305,6 +349,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                 </Table>
               </div>
             )}
+            <PaySelectBar bookingNo={b.bookingNo} today={today} />
           </section>
         </PaySelectProvider>
 

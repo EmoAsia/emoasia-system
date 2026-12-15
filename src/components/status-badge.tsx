@@ -2,26 +2,13 @@ import {
   BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, SERVICE_STATUS_LABEL,
 } from "@/lib/domain/labels";
 import type { BookingStatus, OpsStatus, RequestStatus, ServiceStatus } from "@/lib/domain/types";
-import { cn } from "@/lib/utils";
+import { Pill, type PillTone } from "@/components/lean";
 
-// D25: trạng thái = chấm màu + chữ (không badge nền)
-const tone = {
-  gray: "bg-stone-400",
-  blue: "bg-sky-600",
-  amber: "bg-amber-600",
-  green: "bg-emerald-600",
-  red: "bg-rose-600",
-  violet: "bg-violet-600",
-} as const;
-type Tone = keyof typeof tone;
+// UI-REDESIGN: trạng thái = Pill (chấm + chữ trên nền nhạt)
+type Tone = PillTone;
 
 export function ToneBadge({ t, children, className }: { t: Tone; children: React.ReactNode; className?: string }) {
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap", t === "red" ? "text-rose-700" : "text-foreground", className)}>
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", tone[t])} />
-      {children}
-    </span>
-  );
+  return <Pill tone={t} className={className}>{children}</Pill>;
 }
 
 const REQ: Record<RequestStatus, Tone> = { NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" };

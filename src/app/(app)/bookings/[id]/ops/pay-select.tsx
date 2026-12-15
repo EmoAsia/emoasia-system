@@ -15,6 +15,7 @@ import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 import type { ServiceCategory } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { ServiceDialog } from "./ops-actions";
+import { SelectionBar } from "@/components/lean";
 
 /** 1 dòng dịch vụ chọn được để đề nghị thanh toán */
 export type PayPick = {
@@ -57,7 +58,7 @@ export function PaySelectBox({ id, label }: { id: string; label: string }) {
   return <input type="checkbox" className="size-4 accent-primary" aria-label={`Chọn ${label}`} checked={c.sel.includes(id)} onChange={() => c.toggle(id)} />;
 }
 
-/** Thanh hiện khi đang chọn: N dịch vụ · NCC · tổng — Bỏ chọn / Đề nghị thanh toán */
+/** Thanh nổi đáy khi đang chọn: Đã chọn N · NCC · tổng — Bỏ chọn / Đề nghị thanh toán */
 export function PaySelectBar({ bookingNo, today }: { bookingNo: string; today: string }) {
   const c = useContext(PayCtx);
   const [open, setOpen] = useState(false);
@@ -65,14 +66,12 @@ export function PaySelectBar({ bookingNo, today }: { bookingNo: string; today: s
   const picked = c.sel.map((id) => c.items.get(id)!).filter(Boolean);
   const total = picked.reduce((t, x) => t + x.left, 0);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm print:hidden">
-      <span><b>{picked.length} dịch vụ</b> · {picked[0].supplierName} · <b className="tabular-nums">{money(total)}</b></span>
-      <span className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={c.clear}>Bỏ chọn</Button>
-        <Button size="sm" onClick={() => setOpen(true)}><Wallet /> Đề nghị thanh toán</Button>
-      </span>
+    <>
+      <SelectionBar count={picked.length} summary={<>{picked[0].supplierName} · <span className="tabular-nums">{money(total)}</span></>} onClear={c.clear} className="print:hidden">
+        <Button size="sm" className="bg-gold text-primary hover:bg-gold/90" onClick={() => setOpen(true)}><Wallet /> Đề nghị thanh toán</Button>
+      </SelectionBar>
       {open && <PayRequestDialog picked={picked} bookingNo={bookingNo} today={today} onClose={(done) => { setOpen(false); if (done) c.clear(); }} />}
-    </div>
+    </>
   );
 }
 

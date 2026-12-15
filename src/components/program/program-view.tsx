@@ -1,27 +1,73 @@
-import { BedDouble, CalendarDays, Coffee, Mail, MapPin, MessageCircle, Moon, Users, Utensils, UtensilsCrossed } from "lucide-react";
+import { BedDouble, Mail, MessageCircle } from "lucide-react";
 import type { DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
-import { BLOCK_KIND_EN, destinations, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
+import { BLOCK_KIND_EN, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
-import { programPriceTable } from "@/lib/domain/quote-tiers";
-import { fmtMoney, manualRate } from "@/lib/domain/quote-price";
+import { cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
+import { fmtMoney, manualRate, type PriceRow } from "@/lib/domain/quote-price";
 import { cn } from "@/lib/utils";
 import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
-import { ConfirmBox, PrintButton } from "./program-client";
+import { ConfirmBox, PrintButton, TierTable, type TierRow } from "./program-client";
 
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
 const dLong = (iso: string) => en(iso, { weekday: "short", day: "numeric", month: "short" });
+const dShort = (iso: string) => en(iso, { day: "numeric", month: "short" });
 const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
-const usd = (n: number) => `USD ${Math.round(n).toLocaleString("en-US")}`;
+const usd = (n: number) => `${Math.round(n).toLocaleString("en-US")} USD`;
 const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
 const waLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const perPerson = (v: string) => v.replace(/\s*\/\s*person$/, "");
+const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
 
 export function programTitle(q: Quote, code?: string) {
   return ["EmoAsia Travel", q.title || "Your Vietnam itinerary", code, `RV${q.revision}`].filter(Boolean).join(" - ");
 }
 
+function dateRange(start: string, end: string) {
+  const [s, e] = [new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`)];
+  if (s.getUTCFullYear() !== e.getUTCFullYear()) return `${dFull(start)} – ${dFull(end)}`;
+  if (s.getUTCMonth() !== e.getUTCMonth()) return `${dShort(start)} – ${dFull(end)}`;
+  return `${s.getUTCDate()} – ${dFull(end)}`;
+}
+
+/** Dữ liệu khối giá (cột phải / bản in / thanh đáy mobile) */
+interface PriceData {
+  tiers: TierRow[];
+  extras: { label: string; value: string }[];
+  total?: { label: string; value: string; perPerson: boolean; sub?: string };
+  single?: string;
+  equivalent?: string;
+  notes: string[];
+  valid?: { text: string; expired: boolean };
+}
+
 /**
- * Chương trình gửi khách (link web + PDF in từ cùng trang) — bố cục theo docs/DESIGN.md mục 6.1.
+ * Tách bảng giá gửi khách (programPriceTable) thành: bảng cỡ nhóm, các khoản cộng thêm, tổng của đoàn.
+ * programPriceTable khi có cỡ nhóm: N dòng "Land tour – group of …" trước, rồi vé máy bay, rồi dòng Total.
+ */
+function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<PriceData, "tiers" | "extras" | "total"> {
+  const tierMode = rows.some((r) => r.highlight);
+  const tierRows = tierMode ? rows.slice(0, tierCount) : [];
+  const rest = tierMode ? rows.slice(tierCount) : rows;
+  const tiers: TierRow[] = tierRows.map((r) => {
+    const n = Number(/(\d+)\s*$/.exec(r.label)?.[1] ?? 0);
+    return { label: n ? plural(n, "traveller") : r.label, value: perPerson(r.value), me: !!r.highlight };
+  });
+  const totalRow = rest.find((r) => r.total) ?? (tierMode ? tierRows.find((r) => r.highlight) : rest.length === 1 ? rest[0] : undefined);
+  const extras = rest.filter((r) => r !== totalRow).map((r) => ({ label: r.label, value: r.value }));
+  const total = totalRow && {
+    label: `Total · group of ${pax}`,
+    value: perPerson(totalRow.value),
+    perPerson: /\/\s*person$/.test(totalRow.value),
+    sub: totalRow.sub?.replace(/^your group · /, "").replace(/^your group$/, ""),
+  };
+  return { tiers, extras, total: total || undefined };
+}
+
+/**
+ * Chương trình gửi khách (link web + PDF in từ cùng trang) — bố cục A của docs/UI-REDESIGN.md (U3/U4):
+ * thanh navy mỏng, tiêu đề + dải route, Day by day dạng timeline, cột phải cố định có khối giá nhiều cỡ nhóm.
  * Toàn bộ nội dung tiếng Anh; không có dữ liệu cá nhân ngoài tên khách.
  */
 export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: string; preview?: boolean }) {
@@ -37,271 +83,360 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const end = start ? addDays(start, days.length - 1) : undefined;
   const nights = Math.max(0, days.length - 1);
   const stay = stays(days, start);
-  const dests = destinations(days);
   const validUntil = quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14);
   const expired = isExpired(validUntil, today);
   const newer = quotesOfOwner(d.quotes, q).filter((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")).at(-1);
   const whatsapp = sales?.whatsapp || d.settings.companyWhatsapp;
+  const email = sales?.email ?? d.settings.companyEmail;
   const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
-  const hotelOf = (fromDay: number, nightsN: number) =>
-    [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && l.dayNo && l.dayNo >= fromDay && l.dayNo < fromDay + nightsN).map((l) => l.name))];
+  const hotelsOn = (dayNo: number) =>
+    [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && l.dayNo === dayNo).map((l) => l.name))];
   const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort);
-  const priceRows = programPriceTable(q, lines);
   const manual = q.pricingMode === "MANUAL";
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
   const customerName = b?.customerName ?? r?.customerName ?? "";
   const firstName = customerName.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "").split(/\s+/)[0];
+  const link = itineraryLink(q);
+  const included = byKind("INCLUDED");
+  const excluded = byKind("EXCLUDED");
+  const beforeGo = [...byKind("BEFORE_YOU_GO"), ...byKind("POLICY")];
+
+  // ---- Giá ----
+  const priceRows = programPriceTable(q, lines);
+  const showPrice = q.showPrice !== false && priceRows.length > 0;
+  const tierCount = cleanTiers(q.paxTiers ?? [], Math.max(1, pax)).filter((t) => t.price > 0).length + 1;
+  const daysLeft = validUntil ? diffDays(validUntil, today) : undefined;
+  const price: PriceData = {
+    ...splitPrice(priceRows, tierCount, Math.max(1, pax)),
+    single: q.singleSupplement
+      ? `+ ${manual && (q.currency ?? "USD") !== "USD" && manualRate(q) > 0 ? fmtMoney(q.singleSupplement / manualRate(q), q.currency ?? "USD") : usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))}`
+      : undefined,
+    equivalent: !manual && q.pricePerPax ? `≈ ${vnd(q.pricePerPax)} / person` : undefined,
+    notes: [
+      `Deposit ${depositPct}% to confirm · balance on arrival`,
+      hasFlight ? (manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included.") : "International flights are not included.",
+    ],
+    valid: validUntil
+      ? expired
+        ? { text: `Price expired on ${dFull(validUntil)} — please ask us to re-confirm`, expired: true }
+        : { text: `Price held until ${dShort(validUntil)}${daysLeft === 0 ? " · last day" : daysLeft !== undefined ? ` · ${plural(-daysLeft, "day")} left` : ""}`, expired: false }
+      : undefined,
+  };
+
+  // ---- Xác nhận ----
+  const disabledReason =
+    q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
+    : newer ? "A newer version of this itinerary is available — please review and confirm the latest version."
+    : expired ? "This quotation has expired — please contact us to re-confirm prices before confirming."
+    : q.status !== "SENT" && q.status !== "ACCEPTED" ? "This version is not available for confirmation — please contact your travel consultant."
+    : undefined;
+  const canConfirm = !q.customerConfirmedAt && !disabledReason;
+  const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
+  const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent(`${q.title ?? "My trip"} - RV${q.revision}`)}` : undefined;
+
+  const navLink = "rounded-md px-2.5 py-1.5 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-primary";
+  const btnOutline = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted";
 
   return (
-    <div className="program min-h-svh bg-[#f7f5f0] text-[#1d2a2b] print:bg-white">
-      {preview && (
-        <div className="no-print sticky top-0 z-20 bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
-          Bản xem trước nội bộ — khách mở bằng link riêng; lượt xem của bạn không được tính.
-        </div>
-      )}
-      {newer && (
-        <div className="no-print bg-[#11656d] px-4 py-3 text-center text-sm text-white">
-          This version (RV{q.revision}) has been updated.{" "}
-          {newer.shareToken ? <a className="font-semibold underline" href={`/p/${newer.shareToken}`}>See the latest version (RV{newer.revision}) →</a> : "Please ask your travel consultant for the latest version."}
-        </div>
-      )}
-
-      {/* 1. Cover */}
-      <header className="cover relative isolate overflow-hidden text-white">
-        {q.coverImageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={q.coverImageUrl} alt="" className="absolute inset-0 -z-10 size-full object-cover" />
-        ) : (
-          <div
-            className="absolute inset-0 -z-10"
-            style={{ background: "radial-gradient(circle at 20% 20%, #1c8a94, transparent 55%), radial-gradient(circle at 80% 70%, #d9a441, transparent 45%), #0d4f56" }}
-          />
+    <div className="program min-h-svh bg-background text-foreground print:bg-white">
+      <div className="no-print sticky top-0 z-30">
+        {preview && (
+          <div className="bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-900">
+            Bản xem trước nội bộ — khách mở bằng link riêng; lượt xem của bạn không được tính.
+          </div>
         )}
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/30 to-black/10" />
-        <div className="mx-auto flex min-h-[70svh] max-w-4xl flex-col px-5 py-8 print:min-h-[250mm]">
-          <div className="flex items-center justify-between text-sm">
-            <span className="font-serif text-xl tracking-wide">EmoAsia <span className="font-sans text-xs uppercase tracking-[0.3em] opacity-80">Travel</span></span>
-            <span className="rounded-full bg-white/15 px-3 py-1 font-mono text-xs backdrop-blur">{[b?.bookingNo, `RV${q.revision}`].filter(Boolean).join(" · ")}</span>
-          </div>
-          <div className="mt-auto space-y-4 pb-4">
-            <p className="text-sm uppercase tracking-[0.25em] opacity-90">Prepared for {customerName}</p>
-            <h1 className="font-serif text-4xl leading-tight sm:text-6xl">{q.title || "Your Vietnam journey"}</h1>
-            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm opacity-95">
-              {start && end && <span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" />{dFull(start)} – {dFull(end)}</span>}
-              <span className="inline-flex items-center gap-1.5"><Moon className="size-4" />{days.length} days · {nights} nights</span>
-              <span className="inline-flex items-center gap-1.5"><Users className="size-4" />{pax} traveller{pax > 1 ? "s" : ""}</span>
-            </div>
-            {sales && <p className="text-sm opacity-90">Your travel consultant: <b>{sales.name}</b>{whatsapp && <> · WhatsApp {whatsapp}</>}</p>}
+        <div className="bg-sidebar text-white">
+          <div className="mx-auto flex h-13 max-w-[1180px] items-center gap-5 px-4 text-sm sm:h-14 sm:px-7">
+            <a href="#top" className="flex items-center gap-2 font-semibold">
+              <span className="grid size-6 place-items-center rounded-md bg-gold text-xs text-sidebar">E</span>
+              EmoAsia Travel
+            </a>
+            <nav className="hidden gap-1 md:flex" aria-label="Sections">
+              <a href="#itinerary" className={navLink}>Itinerary</a>
+              {(included.length > 0 || excluded.length > 0) && <a href="#included" className={navLink}>Included</a>}
+              {beforeGo.length > 0 && <a href="#before" className={navLink}>Before you go</a>}
+            </nav>
+            <span className="flex-1" />
+            <PrintButton label="PDF" className="hidden h-8 items-center gap-1.5 rounded-lg border border-sidebar-border px-3 text-sm font-medium hover:bg-sidebar-accent sm:inline-flex" />
+            {canConfirm && (
+              <a href="#confirm" className="inline-flex h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-sidebar hover:opacity-90">
+                Confirm this trip
+              </a>
+            )}
+            {q.customerConfirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-sidebar-accent px-3 text-sm font-medium text-sidebar-primary">✓ Confirmed</span>}
           </div>
         </div>
-      </header>
+        {newer && (
+          <div className="bg-gold px-4 py-2 text-center text-sm text-sidebar">
+            This version (RV{q.revision}) has been updated.{" "}
+            {newer.shareToken ? <a className="font-semibold underline" href={`/p/${newer.shareToken}`}>See the latest version (RV{newer.revision}) →</a> : "Please ask your travel consultant for the latest version."}
+          </div>
+        )}
+      </div>
 
-      <main className="mx-auto max-w-4xl space-y-12 px-5 py-10">
-        {/* 2. At a glance */}
-        <section className="space-y-5">
-          {q.introEn && <p className="whitespace-pre-line text-lg leading-relaxed">{q.introEn.replace(/\{\{first_name\}\}/g, firstName)}</p>}
-          {dests.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              {dests.map((x, i) => (
-                <span key={`${x}-${i}`} className="inline-flex items-center gap-2">
-                  <span className="rounded-full border border-[#11656d]/30 bg-white px-3 py-1 text-sm"><MapPin className="mr-1 inline size-3.5 text-[#11656d]" />{x}</span>
-                  {i < dests.length - 1 && <span className="text-[#11656d]">→</span>}
+      <div id="top" className="mx-auto grid max-w-[1180px] items-start gap-8 px-4 pt-5 pb-28 sm:px-7 sm:pt-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:pb-14 print:block print:p-0">
+        <main className="min-w-0">
+          {/* Tiêu đề */}
+          <header className="avoid-break">
+            <p className="text-xs text-muted-foreground">
+              {[customerName && `Prepared for ${customerName}`, `Proposal RV${q.revision}`, b?.bookingNo].filter(Boolean).join(" · ")}
+            </p>
+            <h1 className="mt-1 mb-1.5 text-[22px] leading-tight font-semibold sm:text-[26px]">{q.title || "Your Vietnam journey"}</h1>
+            <div className="mt-2.5 flex flex-wrap gap-2 text-[13px]">
+              {start && end && <span className="rounded-lg border bg-card px-2.5 py-1 font-semibold">{dateRange(start, end)}</span>}
+              {days.length > 0 && <span className="rounded-lg border bg-card px-2.5 py-1">{plural(days.length, "day")} · {plural(nights, "night")}</span>}
+              {pax > 0 && (
+                <span className="rounded-lg border bg-card px-2.5 py-1">
+                  {q.children ? `${plural(q.adults, "adult")} + ${q.children} ${q.children === 1 ? "child" : "children"}` : plural(pax, "traveller")}
                 </span>
+              )}
+            </div>
+            {q.introEn && <p className="mt-4 max-w-[680px] whitespace-pre-line text-foreground/80">{q.introEn.replace(/\{\{first_name\}\}/g, firstName)}</p>}
+          </header>
+
+          {/* Dải route: nơi nghỉ đêm theo thứ tự */}
+          {stay.length > 0 && (
+            <div className="avoid-break mt-5 flex flex-col rounded-xl border bg-card px-3.5 py-2 sm:flex-row sm:items-start sm:px-5 sm:py-4">
+              {stay.map((s, i) => (
+                <div key={`${s.place}-${s.fromDay}`} className="contents">
+                  {i > 0 && <div aria-hidden className="mt-[5px] hidden h-0.5 min-w-6 flex-1 bg-[repeating-linear-gradient(90deg,var(--gold)_0_5px,transparent_5px_10px)] sm:block" />}
+                  <div className={cn("grid grid-cols-[16px_1fr_auto] items-center gap-2.5 py-1.5 sm:flex sm:min-w-[86px] sm:flex-col sm:gap-0 sm:py-0 sm:text-center", i > 0 && "border-t sm:border-0")}>
+                    <span className={cn("size-2.5 rounded-full sm:mb-1.5", i === 0 || i === stay.length - 1 ? "border-2 border-primary bg-card" : "bg-primary")} />
+                    <b className="text-[13.5px] font-semibold">{s.place}</b>
+                    <span className="text-xs text-muted-foreground">
+                      {plural(s.nights, "night")}{s.checkIn && <> · {dShort(s.checkIn)}</>}
+                    </span>
+                  </div>
+                </div>
               ))}
             </div>
           )}
-          <div className="grid grid-cols-3 gap-3 text-center">
-            {[[days.length, "days"], [nights, "nights"], [new Set(dests).size || "—", "destinations"]].map(([n, l]) => (
-              <div key={String(l)} className="rounded-2xl bg-white p-4 shadow-sm print:border print:shadow-none">
-                <div className="font-serif text-3xl text-[#11656d]">{n}</div>
-                <div className="text-xs uppercase tracking-widest text-[#5b6b6c]">{l}</div>
-              </div>
-            ))}
-          </div>
-        </section>
 
-        {/* 3. Price — cùng 1 kiểu bảng cho báo giá từ danh mục và giá tay */}
-        {q.showPrice !== false && priceRows.length > 0 && (
-          <section className="avoid-break space-y-4 rounded-3xl bg-[#11656d] p-6 text-white sm:p-8">
-            <h2 className="font-serif text-2xl">Your price</h2>
-            <table className="w-full overflow-hidden rounded-2xl bg-white text-[#1d2a2b]">
-              <thead className="bg-[#0d4f56] text-left text-sm text-white">
-                <tr>
-                  <th className="px-4 py-2.5 font-semibold">Package</th>
-                  <th className="px-4 py-2.5 text-right font-semibold">Price{!priceRows.some((x) => x.highlight) && <span className="font-normal opacity-80"> · {pax} traveller{pax > 1 ? "s" : ""}</span>}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {priceRows.map((row, i) => (
-                  <tr key={i} className={cn("border-t border-[#e7e2d8] align-top", row.total && "bg-[#f7f5f0]", row.highlight && "bg-[#e8f3f2]")}>
-                    <td className={cn("px-4 py-3 whitespace-pre-line", (row.total || row.highlight) && "font-semibold")}>{row.label}</td>
-                    <td className="px-4 py-3 text-right">
-                      <div className={cn("whitespace-nowrap tabular-nums", row.total ? "font-serif text-xl text-[#11656d] sm:text-2xl" : "font-medium")}>{row.value}</div>
-                      {row.sub && <div className="whitespace-nowrap text-xs text-[#5b6b6c]">{row.sub}</div>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <ul className="space-y-1 text-sm opacity-95">
-              {!manual && <li>Equivalent to {vnd(q.pricePerPax)} per person.</li>}
-              {q.singleSupplement ? <li>Single room supplement: {manual && (q.currency ?? "USD") !== "USD" && manualRate(q) > 0 ? fmtMoney(q.singleSupplement / manualRate(q), q.currency ?? "USD") : usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))} per person</li> : null}
-              <li>Payment: {depositPct}% deposit to confirm, balance on arrival in Vietnam.</li>
-              {hasFlight ? <li>{manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included."}</li> : <li>International flights are not included.</li>}
-              {validUntil && <li className={cn(expired && "font-semibold text-amber-200")}>{expired ? "This quotation expired on" : "Valid until"} {dFull(validUntil)}{expired && " — please ask us to re-confirm prices."}</li>}
-            </ul>
-          </section>
-        )}
-
-        {/* 4. Day by day */}
-        <section className="space-y-5">
-          <h2 className="font-serif text-3xl">Day by day</h2>
-          {itineraryLink(q) && (
-            <a href={itineraryLink(q)} target="_blank" rel="noreferrer" className="no-print inline-flex items-center gap-2 rounded-full bg-[#11656d] px-5 py-2.5 text-sm font-medium text-white">
-              View the full itinerary →
-            </a>
-          )}
-          {!itineraryLink(q) && <ol className="space-y-5">
-            {days.map((day) => {
-              const date = start ? addDays(start, day.dayNo - 1) : undefined;
-              const paras = (day.descriptionEn ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
-              const tips = paras.filter((p) => /^tip:/i.test(p)).map((p) => p.replace(/^tip:\s*/i, ""));
-              const text = paras.filter((p) => !/^tip:/i.test(p));
-              const meals = new Set((day.meals ?? "").split("/").filter(Boolean));
-              return (
-                <li key={day.dayNo} className="avoid-break overflow-hidden rounded-3xl bg-white shadow-sm print:border print:shadow-none">
-                  {day.imageUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={day.imageUrl} alt="" className="h-48 w-full object-cover sm:h-64 print:h-40" />
-                  )}
-                  <div className="space-y-3 p-5 sm:p-6">
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#11656d]">Day {day.dayNo}{date && <> · {dLong(date)}</>}</span>
-                    </div>
-                    <h3 className="font-serif text-2xl leading-snug">{day.title || `Day ${day.dayNo}`}</h3>
-                    {day.route && <p className="inline-block rounded-full bg-[#11656d]/10 px-3 py-1 text-sm text-[#0d4f56]">{day.route}</p>}
-                    {text.map((p, i) => <p key={i} className="leading-relaxed text-[#2f3d3e]">{p}</p>)}
-                    {tips.length > 0 && (
-                      <div className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">
-                        <b>Good to know</b>
-                        {tips.map((t, i) => <p key={i} className="mt-1">{t}</p>)}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap gap-x-5 gap-y-1 border-t pt-3 text-sm text-[#5b6b6c]">
-                      <span className="inline-flex items-center gap-1.5">
-                        <UtensilsCrossed className="size-4" />
-                        {meals.size ? [["B", "Breakfast", Coffee], ["L", "Lunch", Utensils], ["D", "Dinner", Utensils]].filter(([k]) => meals.has(k as string)).map(([, l]) => l as string).join(" · ") : "Meals at own expense"}
-                      </span>
-                      {day.overnight && <span className="inline-flex items-center gap-1.5"><BedDouble className="size-4" />Overnight: {day.overnight}</span>}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>}
-        </section>
-
-        {/* 5. Where you'll stay */}
-        {stay.length > 0 && (
-          <section className="avoid-break space-y-4">
-            <h2 className="font-serif text-3xl">Where you&apos;ll stay</h2>
-            <div className="overflow-hidden rounded-3xl bg-white shadow-sm print:border print:shadow-none">
-              {stay.map((s) => {
-                const hotels = hotelOf(s.fromDay, s.nights);
-                return (
-                  <div key={`${s.place}-${s.fromDay}`} className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-4 last:border-0">
-                    <div>
-                      <div className="font-medium">{s.place}</div>
-                      {hotels.length > 0 && <div className="text-sm text-[#5b6b6c]">{hotels.join(" · ")}</div>}
-                    </div>
-                    <div className="text-right text-sm text-[#5b6b6c]">
-                      {s.nights} night{s.nights > 1 ? "s" : ""}
-                      {s.checkIn && s.checkOut && <div>{dLong(s.checkIn)} – {dLong(s.checkOut)}</div>}
-                    </div>
-                  </div>
-                );
-              })}
+          {/* Giá — chỉ ở bản in (màn hình dùng cột phải) */}
+          {showPrice && (
+            <div className="avoid-break mt-6 hidden rounded-xl border p-4 print:block">
+              <PriceBlock price={price} printAll />
             </div>
-          </section>
-        )}
+          )}
 
-        {/* 6–7. Included / Not included */}
-        {(byKind("INCLUDED").length > 0 || byKind("EXCLUDED").length > 0) && (
-          <section className="avoid-break grid gap-4 sm:grid-cols-2">
-            {(["INCLUDED", "EXCLUDED"] as BlockKind[]).map((k) =>
-              byKind(k).length ? (
-                <div key={k} className="rounded-3xl bg-white p-6 shadow-sm print:border print:shadow-none">
-                  <h2 className="mb-3 font-serif text-2xl">{BLOCK_KIND_EN[k]}</h2>
-                  <ul className="space-y-2.5 text-sm">
-                    {byKind(k).map((x) => (
-                      <li key={x.id ?? x.title} className="flex gap-2">
-                        <span className={cn("mt-0.5 font-bold", k === "INCLUDED" ? "text-[#11656d]" : "text-rose-600")}>{k === "INCLUDED" ? "✓" : "✕"}</span>
-                        <span><b>{x.title}.</b> {x.bodyEn}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null,
+          {/* Day by day */}
+          <section id="itinerary" className="scroll-mt-20">
+            <h2 className="mt-8 mb-3 flex items-baseline gap-2 text-[17px] font-semibold">
+              Day by day {days.length > 0 && !link && <span className="text-[13px] font-normal text-muted-foreground">{plural(days.length, "day")}</span>}
+            </h2>
+            {link && (
+              <a href={link} target="_blank" rel="noreferrer" className="no-print inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">
+                View the full itinerary →
+              </a>
+            )}
+            {!link && (
+              <ol>
+                {days.map((day, idx) => {
+                  const date = start ? addDays(start, day.dayNo - 1) : undefined;
+                  const paras = (day.descriptionEn ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
+                  const tips = paras.filter((p) => /^tip:/i.test(p)).map((p) => p.replace(/^tip:\s*/i, ""));
+                  const text = paras.filter((p) => !/^tip:/i.test(p));
+                  const meals = new Set((day.meals ?? "").split("/").filter(Boolean));
+                  const mealText = MEALS.filter(([k]) => meals.has(k)).map(([, l]) => l).join(" · ");
+                  const hotels = hotelsOn(day.dayNo);
+                  const overnight = hotels.length ? hotels.join(" · ") : day.overnight;
+                  return (
+                    <li key={day.dayNo} className="avoid-break relative grid grid-cols-[36px_1fr] gap-2.5 pb-3.5 sm:grid-cols-[44px_1fr] sm:gap-3.5">
+                      {idx < days.length - 1 && <span aria-hidden className="absolute top-9 bottom-0 left-[17px] w-px bg-border sm:top-11 sm:left-[21px]" />}
+                      <div className="grid size-9 place-items-center rounded-[10px] bg-primary text-center leading-[1.05] font-semibold text-primary-foreground sm:size-11 sm:text-base">
+                        <span><small className="block text-[9.5px] font-medium uppercase opacity-75">Day</small>{day.dayNo}</span>
+                      </div>
+                      <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3.5 sm:flex-row sm:px-[18px]">
+                        {day.imageUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={day.imageUrl} alt="" className="h-32 w-full shrink-0 rounded-lg object-cover sm:order-last sm:h-[104px] sm:w-[150px]" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          {date && <div className="text-xs text-muted-foreground">{dLong(date)}</div>}
+                          <h3 className="text-base font-semibold">{day.title || `Day ${day.dayNo}`}</h3>
+                          {(day.route || mealText) && (
+                            <div className="my-2 flex flex-wrap gap-1.5 text-xs font-medium">
+                              {day.route && <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-700">{day.route}</span>}
+                              {mealText && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{mealText}</span>}
+                            </div>
+                          )}
+                          {text.map((p, i) => <p key={i} className="mt-1 leading-relaxed text-foreground/85">{p}</p>)}
+                          {tips.map((t, i) => (
+                            <div key={i} className="mt-2.5 rounded-md border-l-[3px] border-gold bg-muted px-3 py-1.5 text-[13px]">
+                              <b>Good to know ·</b> {t}
+                            </div>
+                          ))}
+                          {(overnight || !meals.size) && (
+                            <div className="mt-2.5 flex flex-col gap-0.5 text-[12.5px] text-muted-foreground sm:flex-row sm:gap-4">
+                              {overnight && <span className="inline-flex items-center gap-1.5"><BedDouble className="size-3.5" />{overnight}</span>}
+                              {!meals.size && <span>Meals at own expense</span>}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
             )}
           </section>
-        )}
 
-        {/* 8–9. Before you go / Policies */}
-        {(["BEFORE_YOU_GO", "POLICY"] as BlockKind[]).map((k) =>
-          byKind(k).length ? (
-            <section key={k} className="space-y-3">
-              <h2 className="font-serif text-3xl">{BLOCK_KIND_EN[k]}</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {byKind(k).map((x) => (
-                  <details key={x.id ?? x.title} className="avoid-break group rounded-2xl bg-white p-4 shadow-sm print:border print:shadow-none" open={k === "BEFORE_YOU_GO"}>
-                    <summary className="cursor-pointer font-medium marker:text-[#11656d]">{x.title}</summary>
-                    <p className="mt-2 text-sm leading-relaxed text-[#2f3d3e]">{x.bodyEn}</p>
+          {/* Included / Not included */}
+          {(included.length > 0 || excluded.length > 0) && (
+            <section id="included" className="avoid-break scroll-mt-20">
+              <h2 className="mt-8 mb-3 text-[17px] font-semibold">What&apos;s included</h2>
+              <div className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
+                {([["INCLUDED", included], ["EXCLUDED", excluded]] as const).map(([k, list]) =>
+                  list.length ? (
+                    <div key={k} className="rounded-xl border bg-card px-[18px] py-3.5">
+                      <h3 className="mb-1.5 text-sm font-semibold">{k === "INCLUDED" ? "Included" : BLOCK_KIND_EN[k]}</h3>
+                      <ul className="text-[13.5px]">
+                        {list.map((x) => (
+                          <li key={x.id ?? x.title} className="flex gap-2 py-1">
+                            <span className={cn("w-3.5 shrink-0 font-bold", k === "INCLUDED" ? "text-emerald-600" : "text-destructive")}>{k === "INCLUDED" ? "✓" : "✕"}</span>
+                            <span><b className="font-medium">{x.title}</b>{x.bodyEn && <span className="text-foreground/75"> — {x.bodyEn}</span>}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null,
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* Before you go + Policies */}
+          {beforeGo.length > 0 && (
+            <section id="before" className="scroll-mt-20">
+              <h2 className="mt-8 mb-3 text-[17px] font-semibold">Before you go</h2>
+              <div className="divide-y rounded-xl border bg-card">
+                {beforeGo.map((x) => (
+                  <details key={x.id ?? x.title} className="avoid-break group">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-[18px] py-2.5 text-[13.5px] font-medium [&::-webkit-details-marker]:hidden">
+                      {x.title}
+                      <span aria-hidden className="text-muted-foreground transition-transform group-open:rotate-90 print:hidden">›</span>
+                    </summary>
+                    <p className="px-[18px] pb-3 text-[13.5px] leading-relaxed whitespace-pre-line text-foreground/80">{x.bodyEn}</p>
                   </details>
                 ))}
               </div>
             </section>
-          ) : null,
-        )}
+          )}
 
-        {/* 10. Next step */}
-        <section className="avoid-break space-y-4 rounded-3xl border-2 border-[#11656d]/20 bg-white p-6 text-center sm:p-8">
-          <h2 className="font-serif text-3xl">Ready to go?</h2>
-          <p className="text-[#5b6b6c]">Tell us what you think — we are happy to adjust anything to make this trip perfect for you.</p>
-          <ConfirmBox
-            token={preview ? undefined : q.shareToken}
-            confirmedAt={q.customerConfirmedAt}
-            confirmedName={q.customerConfirmName}
-            disabledReason={
-              q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
-              : newer ? "A newer version of this itinerary is available — please review and confirm the latest version."
-              : expired ? "This quotation has expired — please contact us to re-confirm prices before confirming."
-              : q.status !== "SENT" && q.status !== "ACCEPTED" ? "This version is not available for confirmation — please contact your travel consultant."
-              : undefined
-            }
-          />
-          <div className="no-print flex flex-wrap justify-center gap-3">
-            {whatsapp && (
-              <a href={waLink(whatsapp)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25d366] px-5 py-3 font-medium text-white">
-                <MessageCircle className="size-4" /> Chat on WhatsApp
-              </a>
-            )}
-            {(sales?.email || d.settings.companyEmail) && (
-              <a href={`mailto:${sales?.email ?? d.settings.companyEmail}?subject=${encodeURIComponent(`${q.title ?? "My trip"} - RV${q.revision}`)}`} className="inline-flex items-center gap-2 rounded-full border border-[#11656d] px-5 py-3 font-medium text-[#11656d]">
-                <Mail className="size-4" /> Email us
-              </a>
-            )}
-            <PrintButton className="inline-flex items-center gap-2 rounded-full border px-5 py-3 font-medium text-[#1d2a2b]" />
-          </div>
-          <p className="text-sm text-[#5b6b6c]">
-            {sales && <>{sales.name} · </>}
-            {[whatsapp && `WhatsApp ${whatsapp}`, sales?.email ?? d.settings.companyEmail, d.settings.companyWebsite].filter(Boolean).join(" · ")}
+          {/* Liên hệ — chỉ ở bản in */}
+          <p className="mt-8 hidden text-sm print:block">
+            {sales && <><b>{sales.name}</b> · Your travel consultant · </>}
+            {[whatsapp && `WhatsApp ${whatsapp}`, email, d.settings.companyWebsite].filter(Boolean).join(" · ")}
           </p>
-        </section>
-      </main>
-      <footer className="pb-10 text-center text-xs text-[#5b6b6c]">
-        EmoAsia Travel · {q.title} · RV{q.revision}{start && <> · prepared {dFull(q.sentAt?.slice(0, 10) ?? today)}</>}
+        </main>
+
+        {/* Cột phải: giá · xác nhận · người tư vấn (mobile: nằm cuối trang) */}
+        <aside id="confirm" className="scroll-mt-24 lg:sticky lg:top-[76px] print:hidden">
+          <div className="rounded-xl border bg-card p-[18px]">
+            {showPrice && <PriceBlock price={price} />}
+            <div className={cn(showPrice && "mt-3.5")}>
+              <ConfirmBox
+                token={preview ? undefined : q.shareToken}
+                confirmedAt={q.customerConfirmedAt}
+                confirmedName={q.customerConfirmName}
+                disabledReason={disabledReason}
+              />
+            </div>
+            <div className="mt-3.5 flex items-center gap-2.5 border-t pt-3.5">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gold text-xs font-semibold text-sidebar">{initials}</span>
+              <div className="min-w-0">
+                <div className="truncate text-[13.5px] font-semibold">{sales?.name ?? "EmoAsia Travel"}</div>
+                <div className="text-xs text-muted-foreground">Your travel consultant</div>
+              </div>
+            </div>
+            <div className="mt-2.5 flex gap-1.5">
+              {whatsapp && (
+                <a href={waLink(whatsapp)} target="_blank" rel="noreferrer" className={cn(btnOutline, "h-8 flex-1 text-[13px]")}>
+                  <MessageCircle className="size-3.5" /> WhatsApp
+                </a>
+              )}
+              {mailHref && (
+                <a href={mailHref} className={cn(btnOutline, "h-8 flex-1 text-[13px]")}>
+                  <Mail className="size-3.5" /> Email
+                </a>
+              )}
+              <PrintButton label="PDF" className={cn(btnOutline, "h-8 text-[13px]")} />
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <footer className="px-4 pb-24 text-center text-xs text-muted-foreground lg:pb-10 print:pb-0">
+        EmoAsia Travel · proposal RV{q.revision}{q.title && <> · {q.title}</>}{start && <> · prepared {dFull(q.sentAt?.slice(0, 10) ?? today)}</>}
         {start && diffDays(today, start) > 0 && <> · {diffDays(today, start)} days to go</>}
       </footer>
+
+      {/* Mobile: thanh đáy giá + WhatsApp + Confirm */}
+      <div className="no-print fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t bg-card px-3.5 pt-2.5 pb-[max(14px,env(safe-area-inset-bottom))] lg:hidden">
+        <div className="min-w-0 flex-1">
+          {showPrice && price.total ? (
+            <>
+              <div className="truncate text-xl leading-tight font-semibold">{price.total.value}</div>
+              <small className="block truncate text-[11.5px] text-muted-foreground">{price.total.perPerson ? "/ person · " : ""}group of {Math.max(1, pax)}</small>
+            </>
+          ) : (
+            <div className="truncate text-sm font-semibold">{q.title || "Your Vietnam journey"}</div>
+          )}
+        </div>
+        {whatsapp && (
+          <a href={waLink(whatsapp)} target="_blank" rel="noreferrer" className={cn(btnOutline, "h-10")}>WhatsApp</a>
+        )}
+        {canConfirm ? (
+          <a href="#confirm" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">Confirm</a>
+        ) : q.customerConfirmedAt ? (
+          <span className="inline-flex h-10 items-center rounded-lg bg-emerald-50 px-3 text-sm font-medium text-emerald-700">✓ Confirmed</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Khối giá: bảng cỡ nhóm (dòng "your group" nổi bật), khoản cộng thêm, tổng đoàn, phụ thu phòng đơn (không cộng tổng), cọc, hạn giữ giá */
+function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean }) {
+  const { tiers, extras, total, single, equivalent, notes, valid } = price;
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">Your price{tiers.length > 0 && " · land tour"}</div>
+      {valid && (
+        <div className={cn("mt-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium", valid.expired ? "bg-red-50 text-destructive" : "bg-amber-50 text-amber-700")}>
+          {valid.text}
+        </div>
+      )}
+      {tiers.length > 0 && <TierTable rows={tiers} showAll={printAll} />}
+      {extras.length > 0 && (
+        <div className="mt-2 text-[12.5px]">
+          {extras.map((x, i) => (
+            <div key={i} className="flex justify-between gap-3 px-0.5 py-[3px] text-muted-foreground">
+              <span>{x.label}</span>
+              <b className="shrink-0 font-medium whitespace-nowrap text-foreground">{tiers.length ? "+ " : ""}{x.value}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      {total && (
+        <div className="mt-2 flex items-start justify-between gap-3 border-t pt-2 text-[13px]">
+          <span className="whitespace-nowrap">{total.label}</span>
+          <span className="text-right">
+            <b className="text-xl font-semibold whitespace-nowrap">{total.value}</b>{total.perPerson && " / person"}
+            {total.sub && <small className="block text-[11.5px] text-muted-foreground">{total.sub}</small>}
+            {equivalent && <small className="block text-[11.5px] text-muted-foreground">{equivalent}</small>}
+          </span>
+        </div>
+      )}
+      {single && (
+        <div className="mt-1.5 flex justify-between gap-3 px-0.5 text-[12.5px] text-muted-foreground">
+          <span>Single room supplement</span>
+          <b className="font-medium whitespace-nowrap text-foreground">{single} / person</b>
+        </div>
+      )}
+      <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+        {notes.map((n) => <p key={n}>{n}</p>)}
+      </div>
     </div>
   );
 }
