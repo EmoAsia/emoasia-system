@@ -447,7 +447,8 @@ export function QuoteEditor({
     setDays(r.days);
     setLines(r.lines.map((l, i) => ({ ...l, key: newKey(), sort: i })));
     if (r.blocks.length) setBlocks(r.blocks.map((b) => ({ ...b, key: newKey() })));
-    if (!h.title?.trim()) setH((x) => ({ ...x, title: t.tour.name }));
+    // Chương trình đang là link ngoài → chuyển sang soạn trong app để khách thấy lịch trình vừa lấy
+    setH((x) => ({ ...x, title: x.title?.trim() ? x.title : t.tour.name, itinerarySource: "BUILDER" }));
     setOpenDays(new Set());
     setDirty(true);
     toast.success(`Đã thay bằng “${t.tour.name}” · ${r.days.length} ngày · ${r.lines.length} dịch vụ`);
@@ -749,7 +750,7 @@ export function QuoteEditor({
 
       {!tourMode && notice}
       {!tourMode && editable && dayTours && dayTours.length > 0 && (
-        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={dayTours} current={{ days: days.length, lines: lines.length }} onReplace={replaceWithTour} />
+        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={dayTours} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK" }} onReplace={replaceWithTour} />
       )}
       {!tourMode && editable && (
         <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} />
@@ -1132,6 +1133,8 @@ export function QuoteEditor({
                     )}
                     {editable && showIt && (
                       <>
+                        {/* Tab Itinerary / giá tay: không có bảng dịch vụ (nơi có nút Chèn từ tour) → đặt ở đầu ngày */}
+                        {!(showPr && !manual) && dayTours && dayTours.length > 0 && <TourDaysDialog compact dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => { const r = insertDay(days, lines, d.dayNo); setDays(r.days); setLines(r.lines as Line[]); setDirty(true); }} title="Chèn 1 ngày sau ngày này">
                           <Plus /> <span className="max-sm:sr-only">Chèn ngày sau</span>
                         </Button>
@@ -2486,7 +2489,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   tours: DayTourData[];
-  current: { days: number; lines: number };
+  current: { days: number; lines: number; link?: boolean };
   onReplace: (t: DayTourData) => void;
 }) {
   const [q, setQ] = useState("");
@@ -2526,6 +2529,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
             <p>Lấy {n} ngày · {sel.lines.length} dịch vụ{nBlocks ? ` · ${nBlocks} đoạn nội dung` : ""} từ tour.</p>
             <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               Xoá {current.days} ngày · {current.lines} dịch vụ đang có{nBlocks ? " và các đoạn nội dung hiện tại" : ""} của bản này.
+              {current.link && " Itinerary đang dùng link ngoài sẽ chuyển sang soạn trong app."}
             </p>
           </div>
         )}
@@ -2541,7 +2545,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
 }
 
 /** Chèn ngày từ tour mẫu: chọn tour → tick ngày → chèn thành ngày mới sau ngày này / gộp 1 ngày vào ngày này */
-function TourDaysDialog({ dayNo, tours, onInsert }: { dayNo: number; tours: DayTourData[]; onInsert: (t: DayTourData, pick: number[], mode: "merge" | "after") => void }) {
+function TourDaysDialog({ dayNo, tours, onInsert, compact }: { dayNo: number; tours: DayTourData[]; onInsert: (t: DayTourData, pick: number[], mode: "merge" | "after") => void; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<DayTourData | null>(null);
@@ -2560,7 +2564,7 @@ function TourDaysDialog({ dayNo, tours, onInsert }: { dayNo: number; tours: DayT
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset(); }}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm"><MapPinned /> Chèn từ tour</Button>
+        <Button variant="outline" size="sm" title={compact ? "Chèn từ tour mẫu" : undefined}><MapPinned /> <span className={compact ? "max-sm:sr-only" : undefined}>Chèn từ tour</span></Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
