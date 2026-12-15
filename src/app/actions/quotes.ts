@@ -15,6 +15,7 @@ import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
+import { cleanSkips } from "@/lib/domain/tick-grid";
 import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
 import { groupProducts, kmCost } from "@/lib/domain/quote-auto";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
@@ -109,7 +110,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       const priceLines = rest.priceLines?.length ? rest.priceLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
       const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : rest.paxTiers ?? [];
       const itinerary = catalogOnly ? { itinerarySource: "BUILDER", itineraryUrl: null } : {};
-      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), revision, status: "DRAFT", createdById: user.id });
+      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       const srcDays = d.quoteDays.filter((x) => x.quoteId === src.id);
       // Bản link ngoài có thể chưa có ngày nào → tạo ngày trống theo số ngày của chuyến
@@ -225,6 +226,7 @@ const SaveSchema = z.object({
   paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
   itinerarySource: z.enum(ITINERARY_SOURCES).optional(),
   itineraryUrl: z.string().trim().max(1000).refine((v) => v === "" || /^https?:\/\//i.test(v), "Link itinerary phải bắt đầu bằng http(s)://").optional(),
+  coverageSkips: z.array(z.object({ s: z.string().max(20), d: z.number().int().min(1).max(200), note: z.string().trim().max(200).optional(), by: z.string().max(100).optional() })).max(500).optional(),
 });
 export type SaveQuoteInput = z.input<typeof SaveSchema>;
 
@@ -288,6 +290,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       depositPercent: v.depositPercent === undefined ? q.depositPercent ?? null : v.depositPercent,
       itinerarySource: v.itinerarySource ?? q.itinerarySource ?? "BUILDER",
       itineraryUrl: v.itineraryUrl === undefined ? q.itineraryUrl ?? null : v.itineraryUrl || null,
+      coverageSkips: JSON.stringify(cleanSkips(v.coverageSkips ?? q.coverageSkips ?? [], v.days.length)),
     });
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);

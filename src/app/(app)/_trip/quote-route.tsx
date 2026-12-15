@@ -117,6 +117,9 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}
+          opsServices={inBooking && b!.acceptedQuoteId === q.id
+            ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, date: x.date, status: x.status, pendingAction: x.pendingAction }))
+            : undefined}
           revisionPicker={
             <RevisionPicker
               key="rv"

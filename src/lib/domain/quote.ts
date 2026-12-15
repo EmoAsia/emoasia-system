@@ -1,3 +1,4 @@
+import type { CoverageSkip } from "./tick-grid";
 import { addDays } from "./dates";
 import { minMarginFor } from "./finance";
 import type { ProductCategory, Unit } from "./catalog";
@@ -71,6 +72,8 @@ export interface Quote {
   /** D24: Itinerary soạn trong app (BUILDER, mặc định) hay link ngoài (LINK, vd. Drive) */
   itinerarySource?: ItinerarySource;
   itineraryUrl?: string;
+  /** Bảng tick: ô thiếu dịch vụ đã đánh dấu không cần (tick-grid.ts) */
+  coverageSkips?: CoverageSkip[];
 }
 
 export const ITINERARY_SOURCES = ["BUILDER", "LINK"] as const;

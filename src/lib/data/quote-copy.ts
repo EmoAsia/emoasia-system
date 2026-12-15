@@ -23,6 +23,7 @@ export async function copyQuoteTo(
   const id = await insertRow(tx, "quote", {
     ...rest, requestId: null, bookingId: owner.bookingId,
     priceLines: JSON.stringify(rest.priceLines ?? []), paxTiers: JSON.stringify(rest.paxTiers ?? []),
+    coverageSkips: JSON.stringify(rest.coverageSkips ?? []),
   });
   await insertMany(tx, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
   await insertMany(tx, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: id })));
