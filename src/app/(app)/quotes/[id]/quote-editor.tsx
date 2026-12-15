@@ -798,7 +798,7 @@ export function QuoteEditor({
           </nav>
         )}
         {/* Mockup D25: nội dung phẳng — các khối cột chính không đóng khung, chỉ kẻ ngang */}
-        <div className={cn("min-w-0 space-y-4", !tourMode && "space-y-6 [&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:border-t [&_[data-slot=card]]:ring-0 [&_[data-slot=card]]:overflow-visible [&_[data-slot=card]]:pt-5 [&_[data-slot=card]]:bg-transparent [&_[data-slot=card]]:pb-0 [&_[data-slot=card]]:shadow-none [&_[data-slot=card]]:[--card-spacing:0px]")}>
+        <div className="min-w-0 space-y-4 [&_[data-slot=card]]:overflow-visible">
           {compactView ? (
             <QuoteReadOnly
               quote={quote}
