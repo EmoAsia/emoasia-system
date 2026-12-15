@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="base.css"><script src="sb.js"></script>
+<style>
+.li{grid-template-columns:22px 92px minmax(180px,1.1fr) 1.6fr 30px 96px 150px}
+.k{font-size:12px;font-weight:600}
+.act{display:flex;gap:6px;justify-content:flex-end}
+.side{display:grid;grid-template-columns:1fr 300px;gap:24px;align-items:start}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.box h4{font-size:13px;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+.box .it{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line);font-size:13px}.box .it:first-of-type{border:0}
+@media(max-width:600px){.app{display:block}.sb{display:none}.main{padding:14px 14px 90px}.side{display:block}.box{display:none}
+.li{grid-template-columns:1fr auto;gap:2px 10px;padding:11px 14px}.li>.cbx,.li>.av,.li .k2{display:none}.li .k{grid-column:1;order:-2}.li .due{grid-column:2;grid-row:1;text-align:right}
+.li .who{grid-column:1/3}.li .det{grid-column:1/3}.li .act{grid-column:1/3;justify-content:flex-start;margin-top:6px}.hidem{display:none!important}
+.chips{flex-wrap:nowrap;overflow:auto;margin:0 -14px;padding:0 14px}.tb{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 0 18px;font-size:11px;color:var(--mut)}.tb b{color:var(--pri)}}
+@media(min-width:601px){.tb{display:none}}
+</style></head><body><div class="app"><script>document.write(SB('Hôm nay'))</script>
+<main class="main">
+<div class="row" style="margin-bottom:4px"><div><h1>Hôm nay</h1><div class="sub">Thứ Ba 15/12 · <b class="red-t">6 quá hạn</b> · 4 hạn hôm nay · 9 sắp tới</div></div><div class="sp"></div>
+<div class="seg hidem"><a class="on">Việc của tôi</a><a>Cả công ty</a></div></div>
+<div class="row" style="margin:16px 0 14px;gap:10px">
+<div class="chips"><span class="chip on">Tất cả <b>19</b></span><span class="chip red">Thu tiền <b>5</b></span><span class="chip">Follow-up <b>1</b></span><span class="chip red">Cut-off <b>2</b></span><span class="chip">Request mới <b>2</b></span><span class="chip">NCC giữ chỗ <b>2</b></span><span class="chip">Chat chưa xử lý <b>3</b></span></div>
+<div class="sp"></div><span class="btn hidem">Người: tất cả ▾</span></div>
+<div class="side"><div>
+<div class="list">
+<div class="grp red">Quá hạn · 6</div>
+<div class="li hover"><span class="cb cbx"></span><span class="k red-t">Thu tiền</span><div class="who"><div class="t">Mr. William Clark</div><div class="code">EA26-0011 · đến 06/12</div></div><div class="det">Còn <b>20.196.000</b> · đợt Remaining balance</div><span class="av">NA</span><span class="due red-t">quá 9 ngày</span><div class="act"><span class="btn sm">Nhắc khách</span><span class="btn sm pri">Ghi tiền về</span></div></div>
+<div class="li"><span class="cb cbx"></span><span class="k red-t">Thu tiền</span><div class="who"><div class="t">Ms. Emma Carter</div><div class="code">EA26-0001 · đến 25/12</div></div><div class="det">Còn <b>7.471.500</b> · đợt Deposit</div><span class="av me">AE</span><span class="due red-t">quá 9 ngày</span><div class="act"><span class="btn sm">Nhắc khách</span><span class="btn sm pri">Ghi tiền về</span></div></div>
+<div class="li"><span class="cb cbx"></span><span class="k red-t">Cut-off</span><div class="who"><div class="t">Mr. Carlos Garcia</div><div class="code">EA26-0002 · đến 17/12</div></div><div class="det">3 dịch vụ chưa xác nhận · khởi hành sau 2 ngày</div><span class="av">ĐV</span><span class="due red-t">quá 5 ngày</span><div class="act"><span class="btn sm pri">Mở phiếu điều tour</span></div></div>
+<div class="li"><span class="cb cbx"></span><span class="k red-t">Follow-up</span><div class="who"><div class="t">Mrs. Sarah Johnson</div><div class="code">Request · RV1 chưa mở</div></div><div class="det">Lần 3 · “Nhắc lần 1 qua email, chưa trả lời”</div><span class="av">VL</span><span class="due red-t">quá 3 ngày</span><div class="act"><span class="btn sm">Đã liên hệ ✓</span><span class="btn sm">Hoãn ▾</span></div></div>
+<div class="grp">Hôm nay · 4</div>
+<div class="li"><span class="cb cbx"></span><span class="k">NCC giữ chỗ</span><div class="who"><div class="t">Ms. Emma Carter</div><div class="code">EA26-0001 · Du thuyền Ngọc Trai</div></div><div class="det">Giữ 2 cabin tới 16/12 · cần cọc 30%</div><span class="av me">AE</span><span class="due amb-t">hết hạn mai</span><div class="act"><span class="btn sm pri">Đề nghị TT</span></div></div>
+<div class="li"><span class="cb cbx"></span><span class="k">Request mới</span><div class="who"><div class="t">Mr. Daniel Lee</div><div class="code">Website · 2 khách · T3/2027</div></div><div class="det">Chưa giao sales · vào 08:12</div><span class="av" style="background:var(--soft);color:var(--mut)">?</span><span class="due">hôm nay</span><div class="act"><span class="btn sm pri">Nhận</span><span class="btn sm">Giao ▾</span></div></div>
+<div class="li"><span class="cb cbx"></span><span class="k">Chat</span><div class="who"><div class="t">3 hội thoại Pancake</div><div class="code">chưa gắn request</div></div><div class="det">“Hi, do you have a 5-day tour for family…”</div><span class="av" style="background:var(--soft);color:var(--mut)">?</span><span class="due">hôm nay</span><div class="act"><span class="btn sm pri">Xử lý</span></div></div>
+<div class="grp">Sắp tới · 9</div>
+<div class="li"><span class="cb cbx"></span><span class="k">Thu tiền</span><div class="who"><div class="t">Ms. Sophie Dubois</div><div class="code">EA26-0009 · đến 27/12</div></div><div class="det">Balance <b>18.300.000</b></div><span class="av">NA</span><span class="due mut">20/12</span><div class="act"><span class="btn sm">Gửi invoice</span></div></div>
+</div>
+<div class="row note" style="margin-top:10px;gap:14px"><span><span class="kbd">J</span> <span class="kbd">K</span> chọn dòng</span><span><span class="kbd">↵</span> mở</span><span><span class="kbd">E</span> làm việc chính</span><span><span class="kbd">H</span> hoãn</span></div>
+</div>
+<aside style="display:grid;gap:14px">
+<div class="box"><h4>Tháng 12 <a class="mut" style="font-weight:400">Tổng quan →</a></h4>
+<div class="it"><span class="mut">Doanh thu chốt</span><b>119,2 tr</b></div><div class="it"><span class="mut">Request mới</span><b>9</b></div><div class="it"><span class="mut">Còn phải thu</span><b class="amb-t">238,2 tr</b></div></div>
+<div class="box"><h4>Chờ kế toán</h4>
+<div class="it"><span>Tiền về chờ xác nhận</span><b>2 · 14,7 tr</b></div><div class="it"><span>Chờ lập lệnh</span><b class="red-t">2 · quá hạn</b></div><div class="it"><span>Chờ ngân hàng duyệt</span><b>1</b></div></div>
+</aside></div>
+<nav class="tb"><b>Hôm nay</b><span>Requests</span><span>Bookings</span><span>Thu chi</span><span>Thêm</span></nav>
+</main></div></body></html>

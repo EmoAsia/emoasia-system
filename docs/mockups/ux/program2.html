@@ -1,0 +1,78 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="base.css">
+<style>body{font-size:14.5px}.tiers{width:100%;font-size:13px;margin-top:10px;border:1px solid var(--line);border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden}
+.tiers th{padding:6px 10px;font-size:11.5px}.tiers td{padding:6px 10px;border-top:1px solid var(--line)}.tiers tr.me td{background:var(--grnbg)}
+.xtra{margin-top:8px;font-size:12.5px}.xtra div{display:flex;justify-content:space-between;padding:3px 2px;color:var(--mut)}.xtra b{color:var(--fg);font-weight:500}
+.tot span:first-child{white-space:nowrap;margin-right:12px}.tot{display:flex;justify-content:space-between;align-items:flex-start;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.tot b{font-size:20px;font-weight:600}.tot span:last-child{text-align:right}.tot small{font-size:11.5px;color:var(--mut)}
+
+.top{background:var(--sb);color:#fff}.top .in{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:0 28px;height:52px;font-size:13px}
+.logo{display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px}.logo b{width:24px;height:24px;border-radius:6px;background:var(--gold);color:var(--sb);display:grid;place-items:center;font-size:12px}
+.wrap{max-width:1120px;margin:0 auto;padding:24px 28px 60px}
+.sum{background:#fff;border:1px solid var(--line);border-radius:14px;display:grid;grid-template-columns:1.3fr 1.15fr .85fr;overflow:hidden}
+.sum>div{padding:18px 22px;border-left:1px solid var(--line)}.sum>div:first-child{border:0}
+.sum h1{font-size:22px;margin:3px 0 8px}.lbl{font-size:12px;color:var(--mut)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px}.kv dt{color:var(--mut)}
+.pp{font-size:30px;font-weight:600;letter-spacing:-.01em;line-height:1.1}.pp small{font-size:13px;font-weight:500;color:var(--mut)}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:var(--sb)}
+.ctas{display:grid;gap:8px;align-content:start}.ctas .btn{height:40px;justify-content:center}
+.tabs{margin:22px 0 18px;position:sticky;top:0;background:var(--bg);z-index:4}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:28px;align-items:start}
+.ag{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ar{display:grid;grid-template-columns:86px 1fr 170px 24px;gap:16px;padding:13px 18px;border-top:1px solid var(--line);align-items:start}.ar:first-child{border:0}
+.date b{display:block;font-size:13px}.date span{font-size:12px;color:var(--mut)}
+.ar h3{font-size:15px;font-weight:600}.ar .tr{font-size:12.5px;color:var(--blu);margin-top:2px}
+.meta{font-size:12.5px;color:var(--mut);line-height:1.5}.meta b{color:var(--fg);font-weight:500}
+.chev{color:var(--mut);text-align:right}
+.ar.open{background:oklch(.99 .004 85)}.det{grid-column:2/4;display:grid;grid-template-columns:1fr 180px;gap:16px;margin-top:4px}
+.det p{color:oklch(.33 .03 262)}.img{height:120px;border-radius:8px;background:var(--g)}
+.tip{margin-top:10px;background:var(--soft);border-left:3px solid var(--gold);border-radius:6px;padding:7px 11px;font-size:13px}
+.side{display:grid;gap:14px;position:sticky;top:60px}.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.box h4{font-size:13px;font-weight:600;margin-bottom:10px}
+.vr{position:relative;padding-left:18px}.vr:before{content:'';position:absolute;left:4px;top:6px;bottom:6px;width:2px;background:repeating-linear-gradient(180deg,var(--gold) 0 4px,#0000 4px 8px)}
+.vs{position:relative;padding:4px 0 10px;font-size:13px}.vs:before{content:'';position:absolute;left:-18px;top:9px;width:10px;height:10px;border-radius:50%;background:var(--pri)}
+.vs b{font-weight:600}.vs span{display:block;font-size:12px;color:var(--mut)}
+.st{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}.st:first-of-type{border:0}
+.cons{display:flex;gap:10px;align-items:center}
+.mbar{display:none}footer{text-align:center;color:var(--mut);font-size:12px;padding:30px 0}
+@media(max-width:700px){.hm{display:none}.date span{font-size:11px}.ar .meta{margin-top:-4px}.top .in{padding:0 14px}.wrap{padding:14px 14px 100px}.sum{grid-template-columns:1fr}.sum>div{border-left:0;border-top:1px solid var(--line);padding:14px 16px}.sum .ctas{display:none}
+.tabs{overflow:auto;white-space:nowrap;margin:16px -14px 12px;padding:0 14px}.grid{display:block}.side{display:none}
+.ar{grid-template-columns:52px 1fr 16px;gap:10px;padding:12px 14px}.ar .meta{grid-column:2;grid-row:2}.det{grid-column:1/4;grid-template-columns:1fr}.img{order:-1;height:130px}
+.mbar{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 14px 22px;gap:8px;align-items:center}
+.mbar .pp{font-size:20px}.mbar small{display:block;font-size:11.5px;color:var(--mut)}.mbar .btn{height:42px}}
+</style></head><body>
+<div class="top"><div class="in"><div class="logo"><b>E</b>EmoAsia Travel</div><span class="sp"></span><span class="hm" style="opacity:.7">Proposal RV2 · EA26-0001</span><span class="btn sm" style="background:transparent;color:#fff;border-color:oklch(.38 .05 262)">⤓ PDF</span></div></div>
+<div class="wrap">
+<div class="sum">
+<div><div class="lbl">Prepared for Ms. Emma Carter</div><h1>Hanoi, Ninh Binh & a night on Lan Ha Bay</h1>
+<dl class="kv"><dt>Dates</dt><dd><b>25 – 28 Dec 2026</b> · 4 days, 3 nights</dd><dt>Travellers</dt><dd>2 adults + 2 children</dd><dt>Style</dt><dd>Private guide & car · 4★ hotel + cruise</dd></dl></div>
+<div><div class="row"><div class="lbl">Your price · land tour</div><span class="sp"></span><span class="pill amb" style="height:20px;font-size:11px">held until 29 Dec</span></div><table class="tiers"><tr><th>Group size</th><th class="r">Per person</th></tr>
+<tr><td>2 travellers</td><td class="r">290 USD</td></tr>
+<tr class="me"><td>4 travellers <span class="pill grn" style="height:18px;font-size:11px;margin-left:4px">your group</span></td><td class="r"><b>244 USD</b></td></tr>
+<tr><td>6 travellers</td><td class="r">226 USD</td></tr>
+<tr><td>10 travellers</td><td class="r">210 USD</td></tr></table>
+<div class="xtra"><div><span>Domestic flight HAN–DAD</span><b>+ 85 USD</b></div><div><span>Single room supplement</span><b>+ 45 USD</b></div></div>
+<div class="tot"><span>Total · group of 4</span><span><b>329 USD</b> / person<br><small>1,316 USD for 4 · ≈ 8,390,000 VND / person</small></span></div><div class="note" style="margin-top:8px">Deposit 30% to confirm · balance on arrival</div></div>
+<div class="ctas"><span class="btn pri">Confirm this trip</span><span class="btn">Request changes</span>
+<div class="cons" style="margin-top:6px"><span class="av me" style="width:32px;height:32px;font-size:11px">AE</span><div style="flex:1"><div style="font-weight:600;font-size:13px">Admin EmoAsia</div><div class="note">Travel consultant</div></div><span class="btn sm">WhatsApp</span></div></div>
+</div>
+<nav class="tabs"><a class="on">Itinerary <small>4 days</small></a><a>What's included</a><a>Before you go</a><a>Booking terms</a></nav>
+<div class="grid"><div class="ag">
+<div class="ar open"><div class="date"><b>Day 1</b><span>Fri 25 Dec</span></div><div><h3>Arrival & the Old Quarter</h3><div class="tr">Airport → Hanoi · 45 min</div></div>
+<div class="meta">🛏 <b>Hoa Sen Hotel</b><br>🍽 Dinner</div><div class="chev">⌃</div>
+<div class="det"><div><p>Welcome to Vietnam! Your guide meets you at the airport and takes you to your hotel in the Old Quarter. In the late afternoon, stroll around Hoan Kiem Lake and the lively streets.</p>
+<div class="tip"><b>Good to know ·</b> Vietnam drives on the right — cross slowly and steadily.</div></div><div class="img" style="--g:linear-gradient(135deg,#c79d62,#7a4f2e 55%,#2c3b39)"></div></div></div>
+<div class="ar"><div class="date"><b>Day 2</b><span>Sat 26 Dec</span></div><div><h3>Ninh Binh — “Ha Long Bay on land”</h3><div class="tr">Hanoi ⇄ Ninh Binh · 2h each way</div></div>
+<div class="meta">🛏 <b>Hoa Sen Hotel</b><br>🍽 Breakfast · Lunch</div><div class="chev">⌄</div></div>
+<div class="ar"><div class="date"><b>Day 3</b><span>Sun 27 Dec</span></div><div><h3>Overnight cruise on Lan Ha Bay</h3><div class="tr">Hanoi → Lan Ha · 2h30</div></div>
+<div class="meta">🛏 <b>Ngoc Trai Cruise</b><br>🍽 Breakfast · Lunch · Dinner</div><div class="chev">⌄</div></div>
+<div class="ar"><div class="date"><b>Day 4</b><span>Mon 28 Dec</span></div><div><h3>Tai chi at sunrise & departure</h3><div class="tr">Lan Ha → Noi Bai airport</div></div>
+<div class="meta">✈ <b>Fly out</b><br>🍽 Breakfast · Brunch</div><div class="chev">⌄</div></div>
+<div style="padding:10px 18px;border-top:1px solid var(--line);font-size:13px;color:var(--pri);font-weight:500">Expand all days ⌄</div>
+</div>
+<aside class="side"><div class="box"><h4>Route</h4><div class="vr">
+<div class="vs"><b>Hanoi</b><span>arrive 25 Dec · 2 nights</span></div><div class="vs"><b>Ninh Binh</b><span>day trip · 2h by car</span></div>
+<div class="vs"><b>Lan Ha Bay</b><span>1 night on cruise · 2h30</span></div><div class="vs" style="padding-bottom:0"><b>Noi Bai airport</b><span>fly out 28 Dec</span></div></div></div>
+<div class="box"><h4>Where you'll stay</h4><div class="st"><span>Hoa Sen Hotel Hanoi<div class="note">Deluxe · 25–27 Dec</div></span><b>2 nights</b></div><div class="st"><span>Ngoc Trai Cruise<div class="note">Deluxe cabin · 27 Dec</div></span><b>1 night</b></div></div>
+<div class="box"><h4>Included at a glance</h4><div class="note" style="line-height:1.8">✓ Hotel & cruise · ✓ Private car · ✓ Guide · ✓ Meals as listed · ✓ Entrance fees<br><span class="red-t">✕</span> Flights · <span class="red-t">✕</span> Visa · <span class="red-t">✕</span> Insurance</div></div></aside></div>
+<footer>EmoAsia Travel · prepared 30 Nov 2026</footer></div>
+<div class="mbar"><div style="flex:1"><div class="pp">329 USD</div><small>/ person · group of 4</small></div><span class="btn">WhatsApp</span><span class="btn pri">Confirm</span></div>
+</body></html>

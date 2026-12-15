@@ -71,6 +71,7 @@ npm run typecheck
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)
 
+- **UI tinh gọn — phần còn lại** ([`docs/UI-REDESIGN.md`](docs/UI-REDESIGN.md) mục "Còn lại"): "Request changes" ở trang khách, SLA theo giờ, cảnh báo giá tour cũ, "Dùng cho request…" từ tour mẫu, đổi tình trạng dịch vụ ngay trên Pill, tên khách sạn tiếng Anh ở trang khách.
 - OnePay (link thanh toán, duyệt trước, IPN tự ghi tiền) + MISA meInvoice (chỉ tạo nháp) — cần sandbox + quy tắc (thời điểm tạo nháp, VAT, USD/VND, mẫu / ký hiệu, người duyệt, hạn link, ai chịu phí).
 - **Pancake**: GĐ1–3 xong — `/leads` (tạo lead + gán sales, gắn request, bỏ qua; Sales thấy / xử lý hội thoại Pancake gán cho mình — `chatLeadScope`), mục Chat trong request / booking (điều hành chỉ xem, tải lịch sử; gắn / gỡ / chuyển chat, dán link Pancake, chọn chat khi tạo request — sales phụ trách làm được), trả lời qua Pancake API (chỉ sales / quản lý, mẫu tin, cảnh báo 24h) — [`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md). Có thể làm thêm: gửi ảnh, private reply, báo sales khi khách nhắn thêm.
 - Email tóm tắt mỗi sáng — cần chọn dịch vụ email + tên miền gửi.
