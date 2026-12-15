@@ -138,10 +138,12 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
   );
 }
 
-export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[] }) {
+export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods, open, onOpenChange }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[]; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   return (
     <ActionDialog
-      trigger={<Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={open !== undefined ? undefined : <Button variant="ghost" size="icon" className="size-7" aria-label="Thanh toán NCC"><Wallet className="size-3.5" /></Button>}
       title="Thanh toán nhà cung cấp"
       action={paySupplier.bind(null, bookingId, serviceId)}
       successMessage="Đã ghi thanh toán NCC"
