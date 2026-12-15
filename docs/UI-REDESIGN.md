@@ -1,6 +1,6 @@
-# Thiết kế lại giao diện — UX tinh gọn (kế hoạch, chưa làm)
+# Thiết kế lại giao diện — UX tinh gọn
 
-Trạng thái: **đã chốt hướng, chưa code** (12/2026). Mockup HTML tĩnh ở [`docs/mockups/ux/`](mockups/ux/) — mở trực tiếp bằng trình duyệt (dùng `base.css` + `sb.js` chung). Dữ liệu trong mockup là dữ liệu mẫu (seed), một số con số đặt giả định — xem mục "Dữ liệu cần kiểm tra".
+Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Indochine, font Be Vietnam Pro, `src/components/lean.tsx`, 8 màn + trang khách `/p` bố cục A). Mockup HTML tĩnh ở [`docs/mockups/ux/`](mockups/ux/) — mở trực tiếp bằng trình duyệt (dùng `base.css` + `sb.js` chung). Dữ liệu trong mockup là dữ liệu mẫu (seed), một số con số đặt giả định — xem mục "Dữ liệu cần kiểm tra".
 
 ## Quyết định đã chốt
 
@@ -13,7 +13,22 @@ Trạng thái: **đã chốt hướng, chưa code** (12/2026). Mockup HTML tĩnh
 | U6 | Font toàn bộ app + trang khách: **Be Vietnam Pro** (bỏ Inter và Playfair Display). |
 | U5 | Giữ quyết định cũ: booking **không** có dải gợi ý bước tiếp theo (request thì có, dạng thẻ "Việc tiếp"). |
 
-## Chưa chốt (hỏi người dùng trước khi làm)
+## Đã chốt sau (12/2026)
+
+- Theme **Indochine**, font **Be Vietnam Pro** cho cả app và trang khách.
+- Giao trong 1 PR lớn.
+
+## Còn lại (chưa làm — cần dữ liệu / tính năng mới, hỏi người dùng trước)
+
+- Nút "Request changes" ở trang khách (báo sales).
+- SLA theo giờ ("còn 40 phút") — `request.received_at` chỉ có ngày.
+- Cảnh báo "giá tour cũ N ngày" — cần cột riêng.
+- "Dùng cho request…" từ tour mẫu; tab "Chương trình gửi khách" trong soạn tour.
+- Đổi tình trạng dịch vụ ngay trên Pill ở phiếu điều tour; lọc dịch vụ.
+- Trang khách: thời gian di chuyển trên dải route, chip kiểu tour, tóm tắt mục Before you go, tên khách sạn tiếng Anh.
+- Hôm nay: phím tắt J/K, ô chọn nhiều việc.
+
+## Trước khi làm (lưu lại để tham khảo)
 
 - **Theme màu**: mockup dùng bảng màu "Indochine" (navy + vàng, nền ngà, font Be Vietnam Pro). Đã đưa 3 phương án (Indochine · Midnight tối · Lotus coral) — chưa chọn.
 - Theme áp cho cả app (đổi `globals.css`) hay cho người dùng tự chọn (có chế độ tối → phải rà màu cứng `bg-white`, nền cảnh báo…).
