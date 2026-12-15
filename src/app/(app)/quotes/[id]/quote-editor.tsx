@@ -1263,6 +1263,14 @@ export function QuoteEditor({
               settings={studio ? settingsPanel : undefined}
               settingsLabel={settingsLabel}
               fullButton={!studio}
+              dayPicker={(dn) => {
+                const day = days.find((x) => x.dayNo === dn);
+                return (
+                  <ProductPicker products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} city={day?.cityId ? cityById.get(day.cityId) : undefined} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
+                    trigger={<Button variant="link" size="sm" className="h-7 px-0"><Plus /> Dòng cho N{dn}</Button>} />
+                );
+              }}
+              onEditDay={tourMode ? undefined : (dn) => { setStudioDay(dn); setPart("itinerary"); }}
               tiers={tourMode ? undefined : tiersCard}
               skips={tourMode ? undefined : skips}
               onSkips={tourMode ? undefined : (x) => edit<CoverageSkip[]>(() => x, setSkips)}
@@ -2009,7 +2017,7 @@ function LinesTable({
 }
 
 function ProductPicker({
-  products, pricesBy, date, pax, defaultRegion, city, cityRegion, onPick,
+  products, pricesBy, date, pax, defaultRegion, city, cityRegion, onPick, trigger,
 }: {
   products: Product[];
   pricesBy: Map<string, ProductPrice[]>;
@@ -2021,6 +2029,8 @@ function ProductPicker({
   city?: City;
   cityRegion?: (id: string) => Region | undefined;
   onPick: (p: Product) => void;
+  /** Nút mở (mặc định "Thêm từ danh mục") */
+  trigger?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [region, setRegion] = useState<Region | "">("");
@@ -2038,7 +2048,7 @@ function ProductPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm"><PackagePlus /> Thêm từ danh mục</Button>
+        {trigger ?? <Button variant="outline" size="sm"><PackagePlus /> Thêm từ danh mục</Button>}
       </PopoverTrigger>
       <PopoverContent className="w-[26rem] p-0" align="start">
         {/* Lọc chính xác theo từng từ (bỏ dấu) thay cho tìm gần đúng mặc định */}
