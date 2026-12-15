@@ -113,7 +113,9 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
       : undefined,
     equivalent: !manual && q.pricePerPax ? `≈ ${vnd(q.pricePerPax)} / person` : undefined,
     notes: [
-      `Deposit ${depositPct}% to confirm · balance on arrival`,
+      hasFlight
+        ? `Deposit ${depositPct}% of land tour + 100% of airfare to confirm · balance on arrival`
+        : `Deposit ${depositPct}% to confirm · balance on arrival`,
       hasFlight ? (manual ? "Airfares are subject to change until the deposit is made." : "Flights as listed are included.") : "International flights are not included.",
     ],
     valid: validUntil
