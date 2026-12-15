@@ -624,8 +624,8 @@ export function QuoteEditor({
     <div className="space-y-4">
       {/* Thanh công cụ */}
       {tourMode ? (
-        <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
-          <div className="min-w-0 flex-1">
+        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-14 md:-mx-6 md:px-6">
+          <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
               <Pill tone={tm.active ? "green" : "gray"}>{tm.active ? "Đang dùng" : "Ngưng dùng"}</Pill>
@@ -648,13 +648,13 @@ export function QuoteEditor({
             {editable && (
               <>
                 <Button variant="outline" size="sm" onClick={refreshPrices} disabled={pending} title="Lấy lại giá vốn theo ngày và số khách xem thử">
-                  <RefreshCw /> Cập nhật giá danh mục
+                  <RefreshCw /> <span className="max-sm:sr-only">Cập nhật giá danh mục</span>
                 </Button>
                 <Button size="sm" variant={dirty ? "default" : "outline"} disabled={pending || !dirty} onClick={() => run(() => save())}>
                   <Save /> Lưu
                 </Button>
                 <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { if (dirty && !(await save(true))) return; const r = await duplicateTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}>
-                  <Copy /> Chép tour
+                  <Copy /> <span className="max-sm:sr-only">Chép tour</span>
                 </Button>
               </>
             )}
