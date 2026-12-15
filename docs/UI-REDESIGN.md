@@ -10,11 +10,12 @@ Trạng thái: **đã chốt hướng, chưa code** (12/2026). Mockup HTML tĩnh
 | U2 | Gom component về **7 primitive** (bảng dưới). |
 | U3 | Trang chương trình gửi khách `/p/<token>`: **bố cục A — giá cố định bên phải** (`program.html`), cùng font / màu với dashboard, **không có header ảnh lớn**, chữ tiếng Anh. Bố cục B (`program2.html`, thẻ tóm tắt + tab) không chọn, giữ để tham khảo. |
 | U4 | Khối giá ở trang khách phải hiện **bảng nhiều cỡ nhóm** (`pax_tiers`, dòng "your group"), các khoản cộng thêm (vé máy bay, phụ thu phòng đơn), tổng của đoàn, hạn giữ giá, cọc. Phụ thu phòng đơn không cộng vào tổng. Nhiều cỡ (≥ 7) → hiện 3 dòng quanh cỡ của đoàn + "See all sizes". |
+| U6 | Font toàn bộ app + trang khách: **Be Vietnam Pro** (bỏ Inter và Playfair Display). |
 | U5 | Giữ quyết định cũ: booking **không** có dải gợi ý bước tiếp theo (request thì có, dạng thẻ "Việc tiếp"). |
 
 ## Chưa chốt (hỏi người dùng trước khi làm)
 
-- **Theme màu**: mockup dùng bảng màu "Indochine" (navy + vàng, nền ngà, font Be Vietnam Pro). Đã đưa 3 phương án (Indochine · Midnight tối · Lotus coral) — chưa chọn. Font Be Vietnam Pro thay Inter cũng cần xác nhận.
+- **Theme màu**: mockup dùng bảng màu "Indochine" (navy + vàng, nền ngà, font Be Vietnam Pro). Đã đưa 3 phương án (Indochine · Midnight tối · Lotus coral) — chưa chọn.
 - Theme áp cho cả app (đổi `globals.css`) hay cho người dùng tự chọn (có chế độ tối → phải rà màu cứng `bg-white`, nền cảnh báo…).
 - Nút **"Request changes"** ở trang khách (tính năng mới: khách gửi yêu cầu sửa → báo sales).
 
