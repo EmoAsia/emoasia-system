@@ -17,19 +17,19 @@
 set -euo pipefail
 
 read_only=false
-sql=""
+sql_file=""; sql_tmp=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -r|--read-only) read_only=true; shift ;;
-    -c) sql="$2"; shift 2 ;;
+    -c) sql_tmp="$(mktemp)"; printf '%s' "$2" > "$sql_tmp"; sql_file="$sql_tmp"; shift 2 ;;
     -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *)
       [[ -f "$1" ]] || { echo "Không thấy file: $1" >&2; exit 2; }
-      sql="$(cat "$1")"; shift ;;
+      sql_file="$1"; shift ;;
   esac
 done
 
-[[ -n "$sql" ]] || { echo "Thiếu SQL (file hoặc -c)" >&2; exit 2; }
+[[ -n "$sql_file" && -s "$sql_file" ]] || { echo "Thiếu SQL (file hoặc -c)" >&2; exit 2; }
 ref="${SUPABASE_PROJECT_REF:-}"
 [[ -n "$ref" ]] || { echo "Thiếu SUPABASE_PROJECT_REF" >&2; exit 2; }
 
@@ -37,8 +37,9 @@ token="${SUPABASE_ACCESS_TOKEN:-proxy-injected}"
 max_out="${SUPABASE_SQL_MAX_OUT:-4000}"
 
 body_file="$(mktemp)"; out_file="$(mktemp)"
-trap 'rm -f "$body_file" "$out_file"' EXIT
-jq -n --arg q "$sql" --argjson ro "$read_only" '{query: $q, read_only: $ro}' > "$body_file"
+trap 'rm -f "$body_file" "$out_file" ${sql_tmp:+"$sql_tmp"}' EXIT
+# --rawfile: SQL đọc từ file, không qua tham số dòng lệnh (giới hạn ~128 KB / tham số)
+jq -n --rawfile q "$sql_file" --argjson ro "$read_only" '{query: $q, read_only: $ro}' > "$body_file"
 
 echo "→ $(wc -c < "$body_file") bytes, read_only=$read_only" >&2
 code=$(curl -sS -o "$out_file" -w '%{http_code}' \
