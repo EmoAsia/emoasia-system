@@ -90,7 +90,15 @@ export function setRowDays<L extends GridLine>(row: GridRow<L>, days: number[], 
 
 // ---------------- Độ phủ theo ngày ----------------
 
-export type Cover = "ok" | "inc" | "gap" | "none";
+export type Cover = "ok" | "inc" | "gap" | "skip" | "none";
+
+/** Ô thiếu đã quyết "không cần" (lưu trên báo giá, quote.coverage_skips): nhóm + ngày + ghi chú + người ghi */
+export interface CoverageSkip {
+  s: string;
+  d: number;
+  note?: string;
+  by?: string;
+}
 
 /** Nhóm của lưới (thứ tự hiển thị) */
 export const GRID_SECTIONS: { key: string; title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string }[] = [
@@ -120,7 +128,7 @@ type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times">;
  * - Guide: dòng guide → ok, tour ghép / du thuyền → inc.
  * - Các nhóm khác: có dòng → ok.
  */
-export function coverage(days: CovDay[], lines: CovLine[]): Record<string, Cover[]> {
+export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[] = []): Record<string, Cover[]> {
   const n = days.length;
   const on = (cats: ProductCategory[], d: number, pred?: (l: CovLine) => boolean) =>
     lines.some((l) => cats.includes(l.category) && (!pred || pred(l)) && lineDays(l, n).includes(d));
@@ -148,6 +156,7 @@ export function coverage(days: CovDay[], lines: CovLine[]): Record<string, Cover
         if (on(["GUIDE"], d)) c = "ok";
         else if (pkg) c = "inc";
       } else if (on(s.cats, d)) c = "ok";
+      if (c === "gap" && skips.some((x) => x.s === s.key && x.d === d)) c = "skip";
       arr.push(c);
     }
     arr.push(wholeOf(s.cats) ? "ok" : "none");
@@ -162,3 +171,27 @@ export function coverageGaps(cov: Record<string, Cover[]>): { section: string; d
   for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1 }));
   return out;
 }
+
+/** Bỏ ô "không cần" không còn ứng với ngày nào (đổi số ngày) */
+export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter((x) => x.d >= 1 && x.d <= nDays && GRID_SECTIONS.some((s) => s.key === x.s));
+
+export const SECTION_SHORT: Record<string, string> = { transport: "xe", hotel: "khách sạn", guide: "guide", meal: "bữa", ticket: "vé", misc: "khoản khác", flight: "vé máy bay", overseas: "tour nước ngoài" };
+
+/** "KS đêm 3, bữa N1" — tóm tắt ô thiếu cho cảnh báo gửi khách */
+export function gapSummary(gaps: { section: string; dayNo: number }[]): string {
+  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} N${g.dayNo}`)).join(", ");
+}
+
+/** Thành phố nghỉ đêm mà 1 hàng khách sạn đang phục vụ (thành phố của đa số đêm) */
+export function rowCity(days: number[], dayCity: (d: number) => string | undefined): string | undefined {
+  const count = new Map<string, number>();
+  for (const d of days) {
+    const c = dayCity(d);
+    if (c) count.set(c, (count.get(c) ?? 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+/** Các đêm cần chỗ ngủ ở 1 thành phố (ngày có nơi nghỉ = thành phố, trừ ngày cuối) */
+export const cityNights = (days: { dayNo: number; cityId?: string }[], cityId: string) =>
+  days.filter((d) => d.cityId === cityId && d.dayNo < days.length).map((d) => d.dayNo);

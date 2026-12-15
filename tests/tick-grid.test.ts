@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverage, coverageGaps, gridRows, lineDays, mealSet, runs, setRowDays, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, lineDays, mealSet, rowCity, runs, setRowDays, type GridLine } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -63,5 +63,23 @@ describe("bảng tick dạng lưới", () => {
     expect(cov.guide.slice(0, 2)).toEqual(["none", "inc"]);
     expect(cov.transport.slice(0, 2)).toEqual(["none", "ok"]);
     expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }]);
+  });
+
+  it("ô đã quyết không cần thì không còn là thiếu", () => {
+    const days = [{ dayNo: 1, cityId: "hn", meals: "D" }, { dayNo: 2, meals: "B" }];
+    const cov = coverage(days, [], [{ s: "meal", d: 1, note: "khách tự túc" }]);
+    expect(cov.meal[0]).toBe("skip");
+    expect(cov.hotel[0]).toBe("gap");
+    expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 1 }]);
+    expect(cleanSkips([{ s: "meal", d: 5 }, { s: "x", d: 1 }, { s: "hotel", d: 1 }], 2)).toEqual([{ s: "hotel", d: 1 }]);
+    expect(gapSummary([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }])).toBe("khách sạn đêm 3, bữa N1");
+  });
+
+  it("thành phố của hàng khách sạn + đêm cần ở thành phố", () => {
+    const city = (d: number) => (d <= 2 ? "hn" : "sp");
+    expect(rowCity([1, 2, 3], city)).toBe("hn");
+    const days = [{ dayNo: 1, cityId: "hn" }, { dayNo: 2, cityId: "hn" }, { dayNo: 3, cityId: "sp" }, { dayNo: 4, cityId: "hn" }];
+    expect(cityNights(days, "hn")).toEqual([1, 2]);
+    expect(cityNights(days, "sp")).toEqual([3]);
   });
 });
