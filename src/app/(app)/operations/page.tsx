@@ -36,6 +36,8 @@ export default async function OperationsPage() {
       supplierDue: f.supplierDue,
       phase: f.ended ? "ENDED" : b.startDate <= today ? "RUNNING" : "UPCOMING",
       ownerId: b.opsOwnerId ?? "none",
+      cutOffDate: b.cutOffDate ?? "",
+      today,
       ownerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
     }));
   const owners = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ value: u.id, label: u.id === user.id ? `${u.name} (tôi)` : u.name }));

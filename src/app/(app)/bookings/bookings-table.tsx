@@ -254,6 +254,9 @@ export function BookingsTable({
   const [tab, setTab] = useState<TabId>("active");
   useEffect(() => {
     try {
+      // Link từ trang khác: ?tab=<id> (không ghi nhớ)
+      const u = new URLSearchParams(window.location.search).get("tab") as TabId | null;
+      if (u && TABS.some((t) => t.id === u)) return setTab(u);
       const v = window.localStorage.getItem(TAB_KEY) as TabId | null;
       if (v && TABS.some((t) => t.id === v)) setTab(v);
     } catch {
