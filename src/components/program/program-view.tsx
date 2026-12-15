@@ -214,7 +214,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
 
           {/* Giá — chỉ ở bản in (màn hình dùng cột phải) */}
           {showPrice && (
-            <div className="avoid-break mt-6 hidden print:block">
+            <div className="avoid-break mt-6 hidden rounded-xl border p-4 print:block">
               <PriceBlock price={price} printAll />
             </div>
           )}
@@ -331,7 +331,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         </main>
 
         {/* Cột phải: giá · xác nhận · người tư vấn (mobile: nằm cuối trang) */}
-        <aside id="confirm" className="scroll-mt-20 lg:sticky lg:top-[76px] print:hidden">
+        <aside id="confirm" className="scroll-mt-24 lg:sticky lg:top-[76px] print:hidden">
           <div className="rounded-xl border bg-card p-[18px]">
             {showPrice && <PriceBlock price={price} />}
             <div className={cn(showPrice && "mt-3.5")}>
@@ -366,7 +366,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         </aside>
       </div>
 
-      <footer className="pb-24 text-center text-xs text-muted-foreground lg:pb-10 print:pb-0">
+      <footer className="px-4 pb-24 text-center text-xs text-muted-foreground lg:pb-10 print:pb-0">
         EmoAsia Travel · proposal RV{q.revision}{q.title && <> · {q.title}</>}{start && <> · prepared {dFull(q.sentAt?.slice(0, 10) ?? today)}</>}
         {start && diffDays(today, start) > 0 && <> · {diffDays(today, start)} days to go</>}
       </footer>
@@ -423,9 +423,8 @@ function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean 
           <span className="whitespace-nowrap">{total.label}</span>
           <span className="text-right">
             <b className="text-xl font-semibold whitespace-nowrap">{total.value}</b>{total.perPerson && " / person"}
-            {(total.sub || equivalent) && (
-              <small className="block text-[11.5px] text-muted-foreground">{[total.sub, equivalent].filter(Boolean).join(" · ")}</small>
-            )}
+            {total.sub && <small className="block text-[11.5px] text-muted-foreground">{total.sub}</small>}
+            {equivalent && <small className="block text-[11.5px] text-muted-foreground">{equivalent}</small>}
           </span>
         </div>
       )}

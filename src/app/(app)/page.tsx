@@ -132,7 +132,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   const overdue = work.filter((t) => t.due && t.due < today && !NO_DUE_BADGE.includes(t.kind)).length;
   const kindUrgent = new Set(byOwner.filter((t) => t.urgency === 0).map((t) => t.kind));
-  const kindChips = sides.flatMap(([, cs]) => cs);
+  const kindChips = sides.filter(([x]) => !side || x === side).flatMap(([, cs]) => cs);
   const filtered = !!(kind || side || owner);
   const filterLabel = [owner ? `Người: ${owner === "me" ? "Tôi" : ownerName(owner === "none" ? undefined : owner)}` : multiOwner ? "Người: tất cả" : null, side ? TASK_SIDE_LABEL[side] : null].filter(Boolean).join(" · ") || "Lọc";
   const ownerFn = multiOwner ? ownerName : undefined;

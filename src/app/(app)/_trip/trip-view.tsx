@@ -3,8 +3,13 @@ import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleDollarSign, FileText, PhoneCall, UserRound,
+  ArrowRight, Calculator, ChevronDown, CircleDollarSign, FileText, PhoneCall, UserRound,
 } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
+import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
+import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
+import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
+import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { messageVars } from "@/lib/domain/message";
@@ -132,6 +137,93 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const closedLead = r.status === "LOST" || !!bk;
   const code = b?.code ?? r.code ?? undefined;
 
+  // ── Hồ sơ request (scope "request"): trạng thái gộp 1 Pill, việc tiếp có hạn, khối dùng Section ──
+  const dm = (x: string) => fmtDate(x).slice(0, 5);
+  const fuLate = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : undefined; // > 0: quá hạn
+  const recvAgo = diffDays(r.receivedAt, today);
+  const liveQuotes = quotes.filter((x) => x.status !== "DECLINED");
+  const reqTone: PillTone = !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
+    : ({ NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" } as const)[r.status];
+  const reqPillText = [
+    REQUEST_STATUS_LABEL[r.status],
+    bk ? bk.bookingNo
+      : r.status === "LOST" ? undefined
+      : r.status === "NEW" && !r.nextFollowUpAt ? (recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay")
+      : fuLate === undefined ? "chưa hẹn follow-up"
+      : fuLate > 0 ? `quá hạn ${fuLate} ngày` : fuLate === 0 ? "follow-up hôm nay" : `follow-up ${dm(r.nextFollowUpAt!)}`,
+  ].filter(Boolean).join(" · ");
+  const nextTitle =
+    r.status === "NEW" ? "Liên hệ khách lần đầu"
+    : r.status === "CONTACTED" && !liveQuotes.length ? "Soạn báo giá"
+    : r.status === "CONTACTED" && !liveQuotes.some((x) => x.status !== "DRAFT") ? "Gửi báo giá cho khách"
+    : r.status === "QUOTED" || r.status === "FOLLOW_UP" ? `Follow-up lần ${fus.length + 1}`
+    : step.label;
+  const nextDue = r.nextFollowUpAt
+    ? { text: fuLate! > 0 ? `hạn ${dm(r.nextFollowUpAt)} · quá ${fuLate} ngày` : fuLate === 0 ? "hạn hôm nay" : `hạn ${fmtDate(r.nextFollowUpAt)}`, tone: fuLate! > 0 ? "red" : fuLate === 0 ? "amber" : undefined }
+    : r.status === "NEW" ? { text: recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay", tone: recvAgo > 0 ? "red" : "amber" }
+    : { text: "chưa đặt lịch", tone: "amber" };
+  const requestOverview = (
+    <div className="space-y-8">
+      <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+        <Section
+          title={<span className="flex items-center gap-2">Khách {otherTrips.length ? <Pill tone="violet">Khách quay lại · {otherTrips.length} chuyến khác</Pill> : <Pill>Khách mới</Pill>}</span>}
+          action={
+            <>
+              {editReq && (
+                <ChangeCustomerDialog
+                  requestId={r.id}
+                  current={customer ? { id: customer.id, name: customer.name, otherTrips: otherTrips.length } : undefined}
+                  hasBooking={false}
+                />
+              )}
+              {customer && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+            </>
+          }
+        >
+          <Dl rows={[
+            ["Phone", <Contact key="p" kind="phone" value={r.phone} />],
+            ["Email", <Contact key="e" kind="email" value={r.email} />],
+            ["Quốc tịch", customer?.nationality ?? r.nationality ?? "—"],
+          ]} />
+        </Section>
+        <Section title="Nhu cầu">
+          <Dl rows={[
+            ["Thời gian", [r.travelDateText, r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `đến ${fmtDate(r.travelStart)}`) : undefined, r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
+            ["Khách", r.pax ? `${r.pax} khách` : "—"],
+            ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
+            ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
+            ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
+            ["Ghi chú", r.customerNotes ?? "—"],
+          ]} />
+        </Section>
+      </div>
+      {r.lostReason && <p className="text-sm text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+      {showQuotes && (
+        <Section
+          title="Báo giá"
+          count={quotes.length ? quotes.length : "chưa có"}
+          action={canQuote ? <NewQuoteButton owner={{ requestId: r.id }} variant="outline" label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Soạn báo giá"} /> : undefined}
+        >
+          {quotes.length > 0 && (
+            <ListBox>
+              {[...quotes].sort((a, c) => c.revision - a.revision).slice(0, 3).map((x) => (
+                <Link key={x.id} href={qUrl(x.revision)} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
+                  <b className="font-semibold">RV{x.revision}</b>
+                  <Pill tone={x.status === "ACCEPTED" || x.customerConfirmedAt ? "green" : x.status === "SENT" ? "blue" : "gray"}>{x.customerConfirmedAt ? "Khách đã xác nhận" : QUOTE_STATUS_LABEL[x.status]}</Pill>
+                  {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(x.sentAt.slice(0, 10))}</span>}
+                  {x.status !== "DRAFT" && x.shareToken && (
+                    <span className={cn((x.viewCount ?? 0) > 0 ? "text-emerald-700" : "text-muted-foreground")}>{(x.viewCount ?? 0) > 0 ? `khách mở ${x.viewCount} lần` : "khách chưa mở"}</span>
+                  )}
+                  {x.pricePerPaxUsd > 0 && <span className="ml-auto tabular-nums">USD {x.pricePerPaxUsd.toLocaleString("vi-VN")}/khách</span>}
+                </Link>
+              ))}
+            </ListBox>
+          )}
+        </Section>
+      )}
+    </div>
+  );
+
   // Mục đang mở do địa chỉ quyết định (thanh chuyến đi)
   const tabs = (
           <Tabs value={activeTab} className="min-w-0">
@@ -168,6 +260,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               )}
 
 
+              {!b ? requestOverview : (
               <Card className="gap-0 py-0">
                 <CardContent className={cn("grid p-0 md:grid-cols-2", b ? "gap-x-10 gap-y-6" : "md:divide-x max-md:divide-y")}>
                   <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
@@ -222,6 +315,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   )}
                 </CardContent>
               </Card>
+              )}
 
               {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
             </TabsContent>
