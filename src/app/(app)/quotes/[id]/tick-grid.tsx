@@ -60,7 +60,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel,
+  onMeal, summary, onSend, sendLabel, fullButton = true,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -101,6 +101,8 @@ export function TickGrid({
   summary?: GridSummary;
   onSend?: () => void;
   sendLabel?: string;
+  /** Hiện nút Toàn màn hình trên thanh công cụ (false khi trang đã có nút ở hàng tab) */
+  fullButton?: boolean;
 }) {
   const n = days.length;
   const [all, setAllState] = useState(true);
@@ -657,7 +659,7 @@ export function TickGrid({
       {full && <Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value) { setAll(true); setMode("cat"); } }} placeholder="Tìm trong danh mục…" className="h-8 w-52" />}
       {seg("Gom hàng theo", [["cat", "Hạng mục"], ["day", "Ngày"]], mode, (v) => setMode(v as "cat" | "day"))}
       {mode === "cat" && seg("Hiện", [["sel", "Đã chọn"], ["all", "Cả danh mục"]], all ? "all" : "sel", (v) => setAll(v === "all"))}
-      {!full && <Button size="sm" onClick={() => onFull(true)} title="Phóng khu vực tính giá ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
+      {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phóng khu vực tính giá ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
     </div>
   );
 
