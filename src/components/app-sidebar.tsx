@@ -112,7 +112,7 @@ export function AppSidebar({
                   const Icon = ICONS[it.icon];
                   return (
                     <SidebarMenuItem key={it.href}>
-                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon} className="data-[active=true]:bg-background data-[active=true]:font-semibold data-[active=true]:shadow-[0_0_0_1px_var(--border)]">
+                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon} className="data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-gold data-[active=true]:shadow-[inset_3px_0_0_var(--gold)]">
                         <Link href={it.soon ? "#" : it.href} aria-disabled={it.soon} className={it.soon ? "opacity-50" : ""}>
                           <Icon className="hidden group-data-[collapsible=icon]:block" />
                           <span>{it.label}</span>
@@ -139,7 +139,7 @@ export function AppSidebar({
                   </Avatar>
                   <span className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{user.roleLabel}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/60">{user.roleLabel}</span>
                   </span>
                 </SidebarMenuButton>
               </DropdownMenuTrigger>

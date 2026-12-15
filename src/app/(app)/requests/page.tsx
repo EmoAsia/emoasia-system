@@ -42,7 +42,12 @@ export default async function RequestsPage() {
     .filter((r) => canSeeRequest(user, r))
     .map((r) => {
       const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
-      const qb = quotesOn && canViewQuotes(user, r, b) ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
+      const qs = quotesOn && canViewQuotes(user, r, b) ? quotesOf.get(r.id) ?? [] : [];
+      const qb = qs.length ? quoteBadge(qs) : null;
+      // Bản đã gửi mới nhất (giá / khách mở link) + bản nháp mới hơn (nếu có)
+      const live = qs.filter((q) => q.status !== "DECLINED").sort((a, c) => c.revision - a.revision);
+      const qMain = live.find((q) => q.status === "ACCEPTED" || q.customerConfirmedAt) ?? live.find((q) => q.status === "SENT") ?? live[0];
+      const qDraft = qMain && qMain.status !== "DRAFT" ? live.find((q) => q.status === "DRAFT" && q.revision > qMain.revision) : undefined;
       return {
       id: r.id,
       href: leadUrl(r),
@@ -67,6 +72,12 @@ export default async function RequestsPage() {
       quoteLabel: qb?.label ?? "",
       quoteTone: qb?.tone ?? "gray",
       quoteId: qb?.quoteId ?? "",
+      quoteRev: qMain?.revision ?? 0,
+      quoteUsd: qMain && qMain.status !== "DRAFT" ? qMain.pricePerPaxUsd || 0 : 0,
+      quoteSentAt: qMain?.sentAt?.slice(0, 10) ?? "",
+      quoteViews: qMain?.viewCount ?? 0,
+      quoteShared: !!qMain?.shareToken,
+      quoteDraftRev: qDraft?.revision ?? 0,
       converted: b && b.status !== "CANCELLED" ? "YES" : "NO",
       bookingId: b?.id ?? "",
       bookingNo: b?.bookingNo ?? "",
@@ -74,6 +85,7 @@ export default async function RequestsPage() {
       bookingCancelled: b?.status === "CANCELLED",
       bookingPrice: b && b.status !== "CANCELLED" && canSeeProfit(user, b) ? sellingPrice(b) : null,
       canFollowUp: !["WON", "LOST"].includes(r.status) && canEditRequest(user, r),
+      canAssign: !r.bookingId && can(user, "request.assign") && canEditRequest(user, r),
       noReplyStreak: noReplyStreak(fusOf.get(r.id) ?? []),
     };
     });
