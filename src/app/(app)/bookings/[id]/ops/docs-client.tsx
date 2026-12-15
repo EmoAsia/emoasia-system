@@ -48,18 +48,20 @@ export function BookingLinkRow({ bookingId, kind, token, title, hint, canEdit }:
 }
 
 /** Ghi số hoá đơn NCC + ngày nhận */
-export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, today }: { bookingId: string; serviceId: string; invoiceNo?: string; receivedAt?: string; today: string }) {
-  const [open, setOpen] = useState(false);
+export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, today, open: openProp, onOpenChange }: { bookingId: string; serviceId: string; invoiceNo?: string; receivedAt?: string; today: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  const [openState, setOpenState] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [no, setNo] = useState(invoiceNo ?? "");
   const [date, setDate] = useState(receivedAt ?? today);
   const [pending, start] = useTransition();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+      {openProp === undefined && <DialogTrigger asChild>
         <Button variant="ghost" size="icon" className="size-7" aria-label="Hoá đơn NCC" title={receivedAt ? `HĐ ${invoiceNo ?? ""}` : "Ghi hoá đơn NCC"}>
           <FileCheck2 className={receivedAt ? "size-3.5 text-emerald-600" : "size-3.5"} />
         </Button>
-      </DialogTrigger>
+      </DialogTrigger>}
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Hoá đơn nhà cung cấp</DialogTitle>

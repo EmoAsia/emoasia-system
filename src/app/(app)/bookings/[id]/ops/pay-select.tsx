@@ -75,6 +75,16 @@ export function PaySelectBar({ bookingNo, today }: { bookingNo: string; today: s
   );
 }
 
+/** Đề nghị thanh toán 1 dòng (mở từ menu ⋯ của dòng); null nếu dòng không đề nghị được */
+export function usePayPick(id: string): PayPick | undefined {
+  return useContext(PayCtx)?.items.get(id);
+}
+export function PayRequestOne({ id, bookingNo, today, onClose }: { id: string; bookingNo: string; today: string; onClose: () => void }) {
+  const it = usePayPick(id);
+  if (!it) return null;
+  return <PayRequestDialog picked={[it]} bookingNo={bookingNo} today={today} onClose={onClose} />;
+}
+
 function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPick[]; bookingNo: string; today: string; onClose: (done: boolean) => void }) {
   const [amt, setAmt] = useState<Record<string, number>>(() => Object.fromEntries(picked.map((p) => [p.serviceId, p.left])));
   const [kind, setKind] = useState<"DEPOSIT" | "FULL">("FULL");

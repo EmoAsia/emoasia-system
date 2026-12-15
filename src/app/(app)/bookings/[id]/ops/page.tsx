@@ -12,6 +12,7 @@ import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { AddServiceMenu, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
+import { ServiceRowMenu } from "./row-menu";
 import { OpsStatusBadge } from "@/components/status-badge";
 import { Meter, Pill, type PillTone } from "@/components/lean";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -30,7 +31,7 @@ import { markTripRead } from "@/lib/data/notifications";
 import { departureChecklist, groupBySupplier, passportExpiring } from "@/lib/domain/ops";
 import { FlightsCard } from "../travellers/flights-card";
 import { VISA_STATUS_LABEL } from "@/lib/domain/types";
-import { BookingLinkRow, InvoiceButton } from "./docs-client";
+import { BookingLinkRow } from "./docs-client";
 import { Button } from "@/components/ui/button";
 
 import { RESOURCE_KIND_LABEL, conflictsFor, dayCount } from "@/lib/domain/resources";
@@ -41,7 +42,7 @@ import { CostComparisonCard } from "@/components/cost-comparison";
 import { compareCosts, quotedCostByService } from "@/lib/domain/quote-ops";
 import { requireUser } from "@/lib/session";
 import {
-  ChangeCodeDialog, CompleteOpsButton, DeleteServiceButton, OpsInfoDialog, OpsLogForm, PaySupplierDialog, PrintButton,
+  ChangeCodeDialog, CompleteOpsButton, DeleteServiceButton, OpsInfoDialog, OpsLogForm, PrintButton,
   ReopenDialog, ServiceDialog,
 } from "./ops-actions";
 import { SupplierTxnsCard } from "./supplier-txns-card";
@@ -293,6 +294,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             {s.supplierName ?? <span className="text-muted-foreground">—</span>}
                             {(s.bookingRef || s.contactInfo) && <div className="text-xs text-muted-foreground">{[s.bookingRef, s.contactInfo].filter(Boolean).join(" · ")}</div>}
                             {s.vat && <div className={cn("text-xs", s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{VAT_LABEL[s.vat]}</div>}
+                            {s.invoiceReceivedAt && <div className="text-xs text-emerald-700">✓ Đã nhận HĐ{s.invoiceNo ? ` ${s.invoiceNo}` : ""}</div>}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
                           <TableCell className="text-right tabular-nums">
@@ -323,10 +325,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             {!paid && !(st && st.status !== "PAID") && <span className="text-muted-foreground">—</span>}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-right print:hidden">
-                            {ops && s.status !== "CANCELLED" && <InvoiceButton bookingId={b.id} serviceId={s.id} invoiceNo={s.invoiceNo} receivedAt={s.invoiceReceivedAt} today={today} />}
-                            {canManageFinance(user) && s.status !== "CANCELLED" && paid < amt && <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? [])} />}
+                            {/* Trên dòng chỉ Sửa · Xoá; thao tác khác (đề nghị TT, trả NCC, hoá đơn) trong ⋯ */}
                             {editable && <ServiceDialog bookingId={b.id} category={s.category} s={s} regions={REGIONS} catalog={catalog} />}
                             {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
+                            <ServiceRowMenu
+                              bookingId={b.id} bookingNo={b.bookingNo} serviceId={s.id} label={s.description} today={today}
+                              invoice={ops && s.status !== "CANCELLED" ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
+                              pay={canManageFinance(user) && s.status !== "CANCELLED" && paid < amt ? { due: amt - paid, funds, methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
+                            />
                           </TableCell>
                         </TableRow>
                         </Fragment>
