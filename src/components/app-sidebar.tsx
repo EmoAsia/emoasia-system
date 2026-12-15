@@ -104,8 +104,8 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarContent>
         {groups.map((g) => (
-          <SidebarGroup key={g.label}>
-            <SidebarGroupLabel>{g.label}</SidebarGroupLabel>
+          <SidebarGroup key={g.label || "home"}>
+            {g.label && <SidebarGroupLabel>{g.label}</SidebarGroupLabel>}
             <SidebarGroupContent>
               <SidebarMenu>
                 {g.items.map((it) => {
