@@ -23,7 +23,7 @@ import { addDays } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
-import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
+import { REQUEST_CATALOG_ONLY, allowedItinerarySources, allowedPricingModes, catalogOnlyQuote, quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes } from "@/lib/rbac";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
@@ -80,6 +80,9 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   const { r, b } = quoteTrip(d, own);
   const err = ownerError(user, own, r, b);
   if (err) return { error: err };
+  // Request: chỉ báo giá từ danh mục + chương trình trong app (giá tay / link ngoài chỉ ở booking)
+  const catalogOnly = catalogOnlyQuote(own);
+  if (catalogOnly && mode === "MANUAL") return { error: REQUEST_CATALOG_ONLY };
   const existing = quotesOfOwner(d.quotes, own);
   const src = fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
   const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
@@ -99,12 +102,19 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       // Bản mới chưa gửi → chưa có xác nhận của khách (xác nhận thuộc về bản cũ)
       // Mảng cho cột jsonb phải JSON.stringify
       // Chọn cách tính giá khi tạo RV mới → đổi cách tính, giữ nguyên ngày / dịch vụ / bảng giá đã có
-      const pricingMode = mode ?? rest.pricingMode ?? "CATALOG";
+      // Request chép từ bản cũ giá tay / link → bản mới về từ danh mục + soạn trong app (giữ ngày, nội dung; giá cỡ nhóm tính lại)
+      const pricingMode = catalogOnly ? "CATALOG" : mode ?? rest.pricingMode ?? "CATALOG";
+      const toCatalog = pricingMode === "CATALOG" && rest.pricingMode === "MANUAL";
       const pax = Math.max(1, rest.adults + rest.children);
       const priceLines = rest.priceLines?.length ? rest.priceLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
-      const nid = await insertRow(q, "quote", { ...rest, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(rest.paxTiers ?? []), revision, status: "DRAFT", createdById: user.id });
+      const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : rest.paxTiers ?? [];
+      const itinerary = catalogOnly ? { itinerarySource: "BUILDER", itineraryUrl: null } : {};
+      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
-      await insertMany(q, "quote_day", d.quoteDays.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
+      const srcDays = d.quoteDays.filter((x) => x.quoteId === src.id);
+      // Bản link ngoài có thể chưa có ngày nào → tạo ngày trống theo số ngày của chuyến
+      if (srcDays.length) await insertMany(q, "quote_day", srcDays.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
+      else await insertMany(q, "quote_day", Array.from({ length: Math.min(60, Math.max(1, info.days ?? 1)) }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
       await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
       return nid;
     }
@@ -211,7 +221,6 @@ const SaveSchema = z.object({
   currency: z.enum(QUOTE_CURRENCIES).optional(),
   rounding: z.enum(QUOTE_ROUNDINGS).optional(),
   depositPercent: z.number().min(0).max(100).nullable().optional(),
-  fxRate: z.number().min(0).max(1_000_000).nullable().optional(),
   priceLines: z.array(PriceLineSchema).max(50).optional(),
   paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
   itinerarySource: z.enum(ITINERARY_SOURCES).optional(),
@@ -237,13 +246,14 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const productIds = new Set(d.products.map((x) => x.id));
   for (const l of lines) if (l.productId && !productIds.has(l.productId)) l.productId = null;
   const mode = v.pricingMode ?? q.pricingMode ?? "CATALOG";
+  // Request: không đổi sang giá tay / link ngoài (bản cũ đang là giá tay / link thì giữ được)
+  if (!allowedPricingModes(q, q.pricingMode).includes(mode)) return { error: REQUEST_CATALOG_ONLY };
+  if (!allowedItinerarySources(q, q.itinerarySource).includes(v.itinerarySource ?? q.itinerarySource ?? "BUILDER")) return { error: REQUEST_CATALOG_ONLY };
   const priceLines = (v.priceLines ?? q.priceLines ?? []).map((l) => ({ ...l, label: l.label || undefined }));
   const currency = v.currency ?? q.currency ?? "USD";
   const rounding = v.rounding ?? q.rounding ?? "UP";
-  const fxRate = currency === "USD" || currency === "VND" ? null : v.fxRate === undefined ? q.fxRate ?? null : v.fxRate || null;
-  if (mode === "MANUAL" && fxRate === null && currency !== "USD" && currency !== "VND") return { error: `Nhập tỉ giá ${currency} (VND / 1 ${currency})` };
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
-  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency, fxRate }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
+  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
   const pricesBy = new Map<string, ProductPrice[]>();
   for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
@@ -274,7 +284,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
       pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),
-      rounding, fxRate,
+      rounding,
       depositPercent: v.depositPercent === undefined ? q.depositPercent ?? null : v.depositPercent,
       itinerarySource: v.itinerarySource ?? q.itinerarySource ?? "BUILDER",
       itineraryUrl: v.itineraryUrl === undefined ? q.itineraryUrl ?? null : v.itineraryUrl || null,
@@ -361,6 +371,24 @@ export async function deleteQuote(id: string) {
   await auditOwner(user.id, q, "quote.delete", { revision: q.revision });
   touch();
   redirect(q.bookingId ? bookingUrl({ id: q.bookingId }, "quotes") : leadUrl({ id: q.requestId! }, "quotes"));
+}
+
+/**
+ * "Thay bằng tour mẫu" ở bản nháp của request → ghi tour vào Ref package của request (như chọn lúc tạo request).
+ * Bản của booking: không đổi request (request đã chốt là lịch sử).
+ */
+export async function setRequestTourFromQuote(id: string, tourId: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const { user, q, r, b } = await loadQuote(id);
+  if (!q) return { error: "Không tìm thấy báo giá" };
+  const err = guard(user, q, r, b);
+  if (err) return { error: err };
+  if (q.bookingId || !r) return { ok: true };
+  if (!(await tourDetail(tourId))) return { error: "Không tìm thấy tour" };
+  if (r.tourProductId === tourId) return { ok: true };
+  await updateRow((await sql()).query, "request", r.id, { tourProductId: tourId });
+  await audit(user.id, "request", r.id, "update", { tourProductId: [r.tourProductId ?? null, tourId], via: `quote RV${q.revision}` });
+  return { ok: true };
 }
 
 /** Bật link chia sẻ chương trình cho khách (mã ngẫu nhiên, không đoán được) */

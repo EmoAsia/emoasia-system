@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { RegisterSW } from "@/components/pwa";
 import { cn } from "@/lib/utils";
 
-const inter = Inter({ subsets: ["latin", "vietnamese"], variable: "--font-sans" });
+const sans = Be_Vietnam_Pro({ subsets: ["latin", "vietnamese"], weight: ["400", "500", "600", "700"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: { default: "EmoAsia System", template: "%s · EmoAsia" },
@@ -15,11 +15,11 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "EmoAsia", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#0E5E5A" };
+export const viewport: Viewport = { themeColor: "#1f2a52" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={cn("font-sans antialiased", inter.variable)}>
+    <html lang="vi" className={cn("font-sans antialiased", sans.variable)}>
       <body>
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster richColors position="top-right" />

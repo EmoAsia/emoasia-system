@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Check, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export interface RevisionOption {
@@ -17,6 +18,26 @@ export interface RevisionOption {
 /** D24: chọn revision ở đầu Itinerary & Pricing (thay dải chip RV) */
 export function RevisionPicker({ options, newSlot }: { options: RevisionOption[]; newSlot?: React.ReactNode }) {
   const cur = options.find((o) => o.current);
+  // Mockup D25: ít bản → nhóm nút liền "Revision [RV2 · bản chính | RV3 · nháp]"; nhiều bản → menu thả xuống
+  if (options.length <= 5 && !newSlot)
+    return (
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-muted-foreground max-sm:sr-only">Revision</span>
+        <nav aria-label="Chọn revision" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5">
+          {[...options].sort((a, b) => a.revision - b.revision).map((o) => (
+            <Link
+              key={o.revision}
+              href={o.href}
+              aria-current={o.current ? "page" : undefined}
+              className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-sm transition-colors", o.current ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
+            >
+              <span className="font-mono font-semibold">RV{o.revision}</span>
+              <span className="text-xs font-normal text-muted-foreground max-sm:hidden">· {o.label.toLowerCase()}{o.manual ? " · giá tay" : ""}</span>
+            </Link>
+          ))}
+        </nav>
+      </div>
+    );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

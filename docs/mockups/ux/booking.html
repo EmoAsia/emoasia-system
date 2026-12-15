@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="base.css"><script src="sb.js"></script>
+<style>.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
+.money{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.money .nums{display:flex;gap:36px;align-items:flex-end}.money .nums div label{font-size:12px;color:var(--mut);display:block}.money .nums b{font-size:20px;font-weight:600}
+.money .meter{height:8px;margin-top:14px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:7px 12px;font-size:13.5px}.kv dt{color:var(--mut)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.doc{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;font-size:13px;margin:0 6px 6px 0}
+.tl{position:relative;padding-left:16px}.tl:before{content:'';position:absolute;left:4px;top:6px;bottom:6px;width:1px;background:var(--line)}
+.ev{position:relative;padding:6px 0 10px;font-size:13px}.ev:before{content:'';position:absolute;left:-15px;top:11px;width:7px;height:7px;border-radius:50%;background:var(--blu)}
+.ev.n:before{background:var(--gold)}.ev .s{font-size:12px;color:var(--mut)}
+.ev.n .bub{background:var(--ambbg);border-radius:8px;padding:7px 10px;margin:3px 0}
+.comp{border:1px solid var(--line);border-radius:10px;background:#fff;padding:9px 11px;color:var(--mut);font-size:13px;display:flex;justify-content:space-between;margin-bottom:12px}
+@media(max-width:600px){.app{display:block}.sb{display:none}.main{padding:14px}.row{flex-wrap:wrap}h1{font-size:22px}.grid,.cols{display:block}.hidem{display:none!important}
+.money .nums{flex-wrap:wrap;gap:14px 26px}.cols>div{margin-bottom:22px}.tabs{overflow:auto;white-space:nowrap}
+.mact{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 14px 22px;display:flex;gap:8px}.mact .btn{flex:1;justify-content:center;height:40px}}
+@media(min-width:601px){.mact{display:none}}</style></head><body><div class="app"><script>document.write(SB('Bookings'))</script>
+<main class="main">
+<div class="crumb hidem">Bookings › <b>Ms. Emma Carter</b></div>
+<div class="row" style="align-items:flex-start"><div>
+<div class="row" style="gap:10px"><h1>Ms. Emma Carter</h1><span class="pill amb drop">Đang điều · 4/7 xác nhận</span></div>
+<div class="sub" style="margin-top:4px">EA26-0001 · 25 → 28/12 (4N) · 4 khách · Hanoi – Ninh Binh – Lan Ha Bay</div></div>
+<div class="sp"></div><div class="row hidem"><span class="btn icon">✎</span><span class="btn icon">⋯</span><span class="btn">Hoạt động</span><span class="btn pri">Gửi tin cho khách</span></div></div>
+<nav class="tabs"><a class="on">Tổng quan</a><a>Itinerary & Pricing <small>RV1</small></a><a>Booking form</a><a>Phiếu điều tour <small>3</small></a><a>Tài chính</a><a>Chat</a></nav>
+<div class="grid"><div>
+<div class="money"><div class="nums">
+<div><label>Giá bán</label><b>24.880.000</b></div><div><label>Đã thu</label><b class="grn-t">0</b></div>
+<div><label>Còn phải thu</label><b class="red-t">24.880.000</b></div><div><label>Lợi nhuận tạm tính</label><b>5.500.000</b> <span class="mut">22,1%</span></div>
+<div class="sp hidem"></div><span class="btn pri hidem" style="align-self:center">Ghi tiền về</span></div>
+<div class="meter"><i style="width:0"></i><i style="width:30%;background:var(--red)"></i><i style="width:70%;background:oklch(.88 .02 262)"></i></div>
+<div class="note" style="margin-top:8px"><span class="red-t">● Deposit 7.471.500 quá hạn 9 ngày</span> &nbsp; ● Balance 17.408.500 hạn 18/12 · <a style="color:var(--pri)">Invoice EA26-0001-INV1 →</a></div></div>
+<div class="cols sec">
+<div><h3 style="font-size:15px;font-weight:600;margin-bottom:10px">Khách <span class="pill grn" style="margin-left:6px">Khách quay lại</span></h3><dl class="kv">
+<dt>Phone</dt><dd>+61 412 555 018 · <a style="color:var(--pri)">WhatsApp</a></dd><dt>Email</dt><dd>emma.carter@example.com</dd><dt>Quốc tịch</dt><dd>Australia</dd>
+<dt>Sales</dt><dd><span class="av me" style="width:20px;height:20px;font-size:9px">AE</span> Admin EmoAsia</dd><dt>Điều hành</dt><dd><span class="av me" style="width:20px;height:20px;font-size:9px">AE</span> Admin EmoAsia</dd></dl></div>
+<div><h3 style="font-size:15px;font-weight:600;margin-bottom:10px">Chuyến đi</h3><dl class="kv">
+<dt>Khách</dt><dd>2 người lớn + 2 trẻ em</dd><dt>Bay đến</dt><dd>VN782 SYD→HAN · 25/12 06:55</dd><dt>Bay về</dt><dd>VN783 HAN→SYD · 28/12 21:35</dd>
+<dt>Ăn uống</dt><dd>1 ăn chay (con gái 12 tuổi)</dd><dt>Lưu ý</dt><dd class="amb-t">Sinh nhật chồng khách ngày 3 — bánh kem trên du thuyền</dd></dl></div></div>
+<div class="sec"><h3>Tài liệu</h3><span class="doc">✈ Vé máy bay khách gửi</span><span class="doc">📄 Invoice INV1</span><span class="doc">🗺 Chương trình RV1 <span class="tag">chính</span></span><span class="doc mut" style="border-style:dashed">+ Thêm</span></div>
+</div>
+<aside class="hidem"><h3 style="font-size:15px;font-weight:600;margin-bottom:10px;display:flex;justify-content:space-between">Hoạt động <span class="seg" style="font-weight:400"><a class="on">Tất cả</a><a>Ghi chú</a><a>Tiền</a></span></h3>
+<div class="comp"><span>Nhắn đồng nghiệp… @ để nhắc tên</span><span>↵</span></div>
+<div class="tl">
+<div class="ev n"><div class="bub">Nhớ đặt bánh kem sinh nhật trên du thuyền ngày 3 và báo bếp 1 suất chay.</div><div class="s">Admin · 09:40 hôm qua</div></div>
+<div class="ev">Gửi yêu cầu đặt du thuyền + guide cho NCC<div class="s">13/12 · Admin</div></div>
+<div class="ev">Đã xác nhận khách sạn và xe đón sân bay<div class="s">06/12 · Admin</div></div>
+<div class="ev">Gửi điều hành · phụ trách Admin<div class="s">04/12</div></div>
+<div class="ev">Gửi invoice INV1 qua WhatsApp<div class="s">03/12 · Admin</div></div></div></aside></div>
+<div class="mact"><span class="btn">Hoạt động</span><span class="btn">Ghi tiền</span><span class="btn pri">Gửi tin</span></div>
+</main></div></body></html>

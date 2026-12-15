@@ -29,6 +29,8 @@ export interface OpsRow {
   supplierDue: number;
   phase: "UPCOMING" | "RUNNING" | "ENDED";
   ownerId: string;
+  cutOffDate: string;
+  today: string;
   ownerName: string;
 }
 
@@ -48,6 +50,8 @@ const QUICK: QuickFilter<OpsRow>[] = [
   { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase === "UPCOMING" && r.daysToStart <= 7 },
   { key: "noowner", label: "Chưa phân công", test: (r) => r.ownerId === "none" && r.phase !== "ENDED" },
   { key: "pending", label: "Có dịch vụ chưa XN", test: (r) => r.pending > 0 },
+  { key: "cutoff", label: "Quá cut-off, còn chưa XN", test: (r) => r.phase !== "ENDED" && !!r.cutOffDate && r.cutOffDate < r.today && r.pending > 0 },
+  { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => r.phase === "ENDED" && r.opsStatus !== "COMPLETED" },
   { key: "roster", label: "Thiếu danh sách đoàn", test: (r) => r.travellers < r.pax && r.phase !== "ENDED" },
   { key: "due", label: "Còn trả NCC", test: (r) => r.supplierDue > 0 },
 ];

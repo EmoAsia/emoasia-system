@@ -1,166 +1,17 @@
-import { InfoTip } from "@/components/info-tip";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { TripView } from "../../_trip/trip-view";
-import { TripActivity } from "../../_trip/activity";
-import { ToneBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
-import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
-import { diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { money, pct } from "@/lib/format";
-import { canSeeBooking, canSeeProfit } from "@/lib/rbac";
+import { getBooking } from "@/lib/data/repo";
+import { todayISO } from "@/lib/domain/dates";
+import { canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
+import { BookingOverview } from "./booking-overview";
 
 export const dynamic = "force-dynamic";
 
+/** Tổng quan booking (có hay không có request gốc) — đầu trang ở khung chung booking-shell */
 export default async function BookingDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
-  // Booking có request gốc → trang booking (TripView, phần booking); request gốc mở qua link
-  if (b.requestId) return <TripView id={b.requestId} section="overview" scope="booking" />;
-  const today = todayISO();
-  const d = await db();
-  const users = await usersMap();
-  const { finance: f, commission: c } = await bookingView(b, today);
-  const docs = d.documents.filter((x) => x.bookingId === b.id);
-  const showProfit = canSeeProfit(user, b);
-  const daysToStart = diffDays(today, b.startDate);
-
-  return (
-    <>
-      {/* Booking cũ không có request: cùng bố cục Tổng quan (cột Hoạt động bên phải) */}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
-      <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader><CardTitle>Thông tin tour</CardTitle></CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                {([
-                  ["Ngày đến → đi", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} (${diffDays(b.startDate, b.endDate) + 1} ngày)`],
-                  ["Khởi hành", daysToStart > 0 ? `còn ${daysToStart} ngày` : f.ended ? "đã kết thúc" : "đang chạy"],
-                  ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
-                  ["Quốc tịch", b.nationality ?? "—"],
-                  ["Sales", users.get(b.salesId)?.name],
-                  ["Sales hỗ trợ", b.supportSalesId ? users.get(b.supportSalesId)?.name : "—"],
-                  ["Ngày chốt", fmtDate(b.closedAt)],
-                  ["Phone", b.phone ?? "—"],
-                  ["Email", b.email ?? "—"],
-                ] as [string, React.ReactNode][]).map(([k, v]) => (
-                  <div key={k} className="contents">
-                    <dt className="text-muted-foreground">{k}</dt>
-                    <dd className="break-words">{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              {b.note && <p className="mt-4 border-t pt-4 text-sm">{b.note}</p>}
-              {b.requestId && <Link href={`/requests/${b.requestId}`} className="mt-3 inline-block text-xs text-muted-foreground hover:underline">← Request gốc</Link>}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Tài chính<InfoTip>Chi phí lấy từ phiếu điều tour (gồm giá vốn vé MB)</InfoTip></CardTitle>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableBody>
-                  <Row k="Land tour VN" v={money(b.landTourVN)} />
-                  {b.landTourIntl > 0 && <Row k="Land tour nước ngoài" v={money(b.landTourIntl)} />}
-                  <Row k="Vé máy bay (bán)" v={money(b.airfare)} />
-                  <Row k="Tổng giá bán" v={money(f.price)} strong />
-                  {(f.extraIncome ?? 0) > 0 && <Row k="Thu khác gắn booking (Thu chi)" v={money(f.extraIncome)} />}
-                  <Row k={`Chi phí (${b.opsStatus === "COMPLETED" ? "đã chốt" : "đang cập nhật"})`} v={money(f.cost)} />
-                  {(f.extraCost ?? 0) > 0 && <Row k="· trong đó chi khác gắn booking (Thu chi)" v={money(f.extraCost)} />}
-                  {showProfit && (
-                    <>
-                      <Row k="Lợi nhuận" v={money(f.profit)} strong />
-                      <Row
-                        k={`Margin (tối thiểu ${f.minMargin}%)`}
-                        v={<span className={cn(f.marginFlag === "HIGH" && "text-amber-600", f.marginFlag === "LOW" && "text-rose-600")}>{pct(f.marginPct)}</span>}
-                      />
-                    </>
-                  )}
-                  <Row k="Đã trả nhà cung cấp" v={money(f.supplierPaid)} />
-                  <Row k="Còn phải trả NCC" v={money(f.supplierDue)} />
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Thanh toán của khách<InfoTip>Invoice, đợt thanh toán và tiền đã nhận ở tab Thanh toán</InfoTip></CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <Table>
-                <TableBody>
-                  <Row k="Đã thu" v={money(f.paid)} />
-                  <Row k="Còn phải thu" v={<span className={cn(f.receivable > 0 && "text-amber-700")}>{money(f.receivable)}</span>} strong />
-                  {!f.ended && <Row k="Còn giữ của khách" v={money(f.holding)} />}
-                </TableBody>
-              </Table>
-              <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/payments`}>Mở Thanh toán →</Link></Button>
-            </CardContent>
-          </Card>
-
-          {showProfit && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  Hoa hồng tháng {fmtMonth(c.month)}
-                  {c.state === "FINAL" ? <ToneBadge t="green">Đã chốt</ToneBadge> : c.state === "ESTIMATED" ? <ToneBadge t="amber">Tạm tính</ToneBadge> : <ToneBadge t="gray">Không tính</ToneBadge>}
-                  <InfoTip>Hoa hồng chốt khi tour kết thúc và được Hoàn tất tour. Trước đó là số tạm tính theo chi phí đang có.</InfoTip>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1 text-sm">
-                <div className="flex justify-between"><span>{users.get(c.main.userId)?.name} ({pct(c.main.rate * 100)})</span><b className="tabular-nums">{money(c.main.amount)}</b></div>
-                {c.support && (
-                  <div className="flex justify-between"><span>{users.get(c.support.userId)?.name} — hỗ trợ ({pct(c.support.rate * 100)})</span><b className="tabular-nums">{money(c.support.amount)}</b></div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader><CardTitle>Tài liệu</CardTitle><CardDescription>{docs.length ? `${docs.length} link tài liệu` : "Chưa có tài liệu"}</CardDescription></CardHeader>
-            <CardContent>
-              <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/docs`}>Mở Tài liệu →</Link></Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Điều hành</CardTitle>
-              <CardDescription>
-                {b.opsStatus === "NOT_SENT" ? "Chưa gửi điều hành" : b.opsStatus === "COMPLETED" ? `Đã chốt ${fmtDate(b.opsCompletedAt)} · ${users.get(b.opsCompletedById ?? "")?.name ?? ""}` : `Đang điều · còn ${f.pendingServices} dịch vụ chưa xác nhận`}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {b.dietary && <p><span className="text-muted-foreground">Ăn uống: </span>{b.dietary}</p>}
-              {b.otherNotes && <p><span className="text-muted-foreground">Lưu ý: </span>{b.otherNotes}</p>}
-              <p className="text-muted-foreground">{d.travellers.filter((t) => t.bookingId === b.id).length}/{b.adults + b.children} khách đã có trong danh sách đoàn</p>
-              {b.opsStatus !== "NOT_SENT" && (
-                <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/bookings/${b.id}/ops`}>Mở phiếu điều tour</Link></Button>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      <TripActivity user={user} b={b} />
-      </div>
-    </>
-  );
-}
-
-function Row({ k, v, strong }: { k: string; v: React.ReactNode; strong?: boolean }) {
-  return (
-    <TableRow>
-      <TableCell className={cn("px-6 text-muted-foreground", strong && "font-medium text-foreground")}>{k}</TableCell>
-      <TableCell className={cn("px-6 text-right tabular-nums", strong && "font-semibold")}>{v}</TableCell>
-    </TableRow>
-  );
+  return <BookingOverview user={user} b={b} today={todayISO()} />;
 }

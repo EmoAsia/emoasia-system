@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>body{padding:36px 44px;background:var(--bg)}.g{display:grid;grid-template-columns:330px 1fr;gap:28px}
+.old{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px}.old h2,.new h2{font-size:15px;margin-bottom:12px}
+.old .it{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-size:13px}.old .it:first-of-type{border:0}
+.old .it s{color:var(--mut)}.old .it b{font-size:12px;color:var(--mut);font-weight:500}
+.new{display:grid;grid-template-columns:1fr 1fr;gap:16px}.c{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.c h4{font-size:13px;font-weight:600;display:flex;justify-content:space-between;margin-bottom:4px}.c h4 code{font:500 12px ui-monospace,monospace;color:var(--pri)}
+.c p{font-size:12.5px;color:var(--mut);margin-bottom:12px}.demo{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.arrow{font-size:12px;color:var(--mut);margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}</style></head><body>
+<h1 style="margin-bottom:4px">Bộ component tinh gọn</h1><div class="sub" style="margin-bottom:22px">7 primitive thay cho ~15 kiểu đang dùng · mỗi thông tin chỉ có một cách hiển thị</div>
+<div class="g"><div class="old"><h2>Đang có (số lần dùng)</h2>
+<div class="it"><s>StatCard</s><b>73</b></div><div class="it"><s>SumCard</s><b>27</b></div><div class="it"><s>Stat · PeriodCountsBar</s><b>8</b></div>
+<div class="it"><s>Card + CardHeader + CardTitle</s><b>143</b></div><div class="it"><s>InfoTip</s><b>108</b></div><div class="it"><s>Badge · StatusBadge · chấm + chữ</s><b>3 kiểu</b></div>
+<div class="it"><s>ListTabs · UrlTabs · TripTabs · Tabs</s><b>4 kiểu</b></div><div class="it"><s>Thanh tóm tắt chữ (phiếu điều tour)</s><b>–</b></div>
+<div class="it"><s>Badge số trong nút (Hoạt động 1)</s><b>–</b></div><div class="it"><s>Banner “… cần xử lý →”</s><b>–</b></div>
+<div class="arrow">Vấn đề: cùng một con số (Còn phải thu) hiện 3 kiểu khác nhau ở 3 trang; trạng thái booking tách 2 badge; mỗi khối là 1 Card có viền → trang nhiều khung, khó quét.</div></div>
+<div class="new">
+<div class="c"><h4>Metric <code>&lt;Metric&gt;</code></h4><p>Số + nhãn + dòng phụ, tuỳ chọn thanh tiến độ. Đặt cạnh nhau trong MetricRow; bấm được để lọc.</p>
+<div class="metrics"><div class="metric"><label>Còn phải thu</label><div class="v">217,9 tr</div><div class="meter"><i style="width:25%;background:var(--grn)"></i><i style="width:12%;background:var(--red)"></i></div></div><div class="metric"><label>Chưa cọc</label><div class="v amb-t">3</div><div class="n">gần nhất 14/01</div></div></div>
+<div class="arrow">thay StatCard · SumCard · Stat · PeriodCountsBar</div></div>
+<div class="c"><h4>Pill <code>&lt;Pill tone menu&gt;</code></h4><p>Một trạng thái gộp, 6 tông màu. Có menu → bấm để đổi ngay tại chỗ.</p>
+<div class="demo"><span class="pill gry">Chưa gửi</span><span class="pill amb drop">Đang điều · 4/7</span><span class="pill blu">Đã gửi yêu cầu</span><span class="pill vio">Giữ chỗ</span><span class="pill grn">Đã xác nhận</span><span class="pill red">Quá hạn</span></div>
+<div class="arrow">thay Badge · StatusBadge · 2 badge booking/điều hành</div></div>
+<div class="c"><h4>Section <code>&lt;Section title action&gt;</code></h4><p>Tiêu đề + đếm + 1 thao tác, nội dung phẳng không khung. Chỉ list/bảng mới có viền.</p>
+<div class="sec" style="margin:0"><h3>Dịch vụ <span class="mut">7 dòng</span><span class="sp"></span><span class="btn sm">+ Thêm</span></h3></div>
+<div class="arrow">thay Card/CardHeader/CardTitle cho khối nội dung</div></div>
+<div class="c"><h4>Tabs <code>&lt;Tabs url&gt;</code></h4><p>Một kiểu gạch chân, nhớ tab trên URL, số đếm nhỏ. Lọc trong danh sách dùng Seg.</p>
+<nav class="tabs" style="margin:0"><a class="on">Tổng quan</a><a>Itinerary <small>RV1</small></a><a>Phiếu điều tour <small>3</small></a></nav>
+<div class="demo" style="margin-top:10px"><div class="seg"><a class="on">Sắp đi</a><a>Đang đi</a><a>Tất cả</a></div></div>
+<div class="arrow">thay ListTabs · UrlTabs · TripTabs · Tabs</div></div>
+<div class="c"><h4>FilterChips <code>&lt;Chips counts&gt;</code></h4><p>Lọc nhanh có số đếm; chip đỏ khi có việc quá hạn.</p>
+<div class="chips"><span class="chip on">Tất cả <b>19</b></span><span class="chip red">Thu tiền <b>5</b></span><span class="chip">Follow-up <b>1</b></span></div>
+<div class="arrow">thay quickFilters + hàng đếm + tab nhóm</div></div>
+<div class="c"><h4>TaskRow <code>&lt;Row action&gt;</code></h4><p>Một dòng việc: loại · ai · chi tiết · hạn · <b>làm luôn tại chỗ</b> (không phải mở trang).</p>
+<div class="list"><div class="li" style="grid-template-columns:70px 1fr 70px auto;border:0"><span style="font-size:12px;font-weight:600" class="red-t">Thu tiền</span><div><div class="t">Ms. Emma Carter</div><div class="code">còn 7.471.500</div></div><span class="red-t" style="font-size:12px">quá 9 ngày</span><span class="btn sm pri">Ghi tiền về</span></div></div>
+<div class="arrow">thay TaskSection + banner “cần xử lý”</div></div>
+<div class="c" style="grid-column:1/3"><h4>SelectionBar <code>&lt;SelectionBar&gt;</code></h4><p>Chọn nhiều dòng → thanh nổi dưới đáy với 1 hành động chính. Dùng chung cho Đề nghị TT, Xác nhận tiền về, Đã lập lệnh.</p>
+<div class="bar" style="position:static;margin:0"><b>2 dịch vụ</b><span style="opacity:.75">Xe Thành Công · 1.880.000</span><span class="sp"></span><span class="btn ghost" style="color:#fff">Bỏ chọn</span><span class="btn gold">Đề nghị thanh toán →</span></div></div>
+</div></div></body></html>

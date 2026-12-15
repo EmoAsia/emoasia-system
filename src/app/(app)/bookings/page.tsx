@@ -3,6 +3,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
+import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BookingsTable, type BookingRow } from "./bookings-table";
@@ -15,10 +16,18 @@ export default async function BookingsPage() {
   if (!can(user, "booking.view")) notFound();
   const today = todayISO();
   const users = await usersMap();
+  const d0 = await db();
+  // Dịch vụ của phiếu điều tour (không tính dòng huỷ) — cột Giai đoạn "Đang điều · đã xác nhận / tổng"
+  const svcTotal = new Map<string, number>();
+  for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
+  const duesBy = new Map<string, PaymentDue[]>();
+  for (const x of d0.paymentDues) duesBy.set(x.bookingId, [...(duesBy.get(x.bookingId) ?? []), x]);
   const rows: BookingRow[] = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
       const showProfit = canSeeProfit(user, b);
+      // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice)
+      const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid, today).filter((x) => x.state === "OVERDUE");
       return {
         id: b.id,
         href: bookingUrl(b),
@@ -50,6 +59,10 @@ export default async function BookingsPage() {
         marginFlag: showProfit && f.cost > 0 ? f.marginFlag : null,
         paid: f.paid,
         receivable: f.receivable,
+        overdue: late.reduce((t, x) => t + x.remaining, 0),
+        overdueSince: late[0]?.dueDate ?? "",
+        servicesTotal: svcTotal.get(b.id) ?? 0,
+        servicesPending: f.pendingServices,
         commissionMonth: c.month,
         commissionState: c.state,
       };

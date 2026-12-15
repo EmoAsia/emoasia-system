@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Product, Supplier } from "@/lib/domain/catalog";
 import { bookingPricesFromQuote, type QuoteLine } from "@/lib/domain/quote";
-import { compareCosts, opsServicesFromQuote } from "@/lib/domain/quote-ops";
+import { compareCosts, opsServicesFromQuote, quotedCostByService } from "@/lib/domain/quote-ops";
 import type { OpsService } from "@/lib/domain/types";
 
 const L = (p: Partial<QuoteLine>): QuoteLine => ({ id: "l", sort: 0, category: "TRANSPORT", name: "x", unit: "VEHICLE_TRIP", unitCost: 0, quantity: 1, times: 1, ...p });
@@ -59,5 +59,19 @@ describe("báo giá → booking", () => {
     expect(c.rows.map((r) => r.actual)).toEqual([1_100_000, 0]);
     expect(c.extra).toEqual([{ id: "3", description: "Phụ thu", actual: 300_000 }]);
     expect(c.diffPct!.toFixed(1)).toBe("-53.3");
+  });
+  it("vốn báo giá từng dòng phiếu điều tour", () => {
+    const lines = [L({ id: "a", name: "Xe", unitCost: 1_000_000 }), L({ id: "b", name: "KS", unitCost: 2_000_000 })];
+    const svc = (p: Partial<OpsService>): OpsService => ({ id: "s", bookingId: "bk", category: "OTHER", description: "d", status: "BOOKED", unitPrice: 0, quantity: 1, ...p }) as OpsService;
+    const m = quotedCostByService(lines, [
+      svc({ id: "1", quoteLineId: "a" }),
+      svc({ id: "2", quoteLineId: "a" }), // cùng dòng báo giá → không tính trùng
+      svc({ id: "3", quoteLineId: "b", status: "CANCELLED" }),
+      svc({ id: "4" }), // ngoài báo giá
+    ]);
+    expect(m.get("1")).toBe(1_000_000);
+    expect(m.get("2")).toBe(0);
+    expect(m.get("3")).toBe(0);
+    expect(m.has("4")).toBe(false);
   });
 });

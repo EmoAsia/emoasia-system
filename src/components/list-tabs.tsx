@@ -8,6 +8,9 @@ export function useListTab<T extends string>(storageKey: string, ids: readonly T
   const [tab, setTab] = useState<T>(initial);
   useEffect(() => {
     try {
+      // Link từ trang khác: ?tab=<id> (không ghi nhớ)
+      const u = new URLSearchParams(window.location.search).get("tab") as T | null;
+      if (u && ids.includes(u)) return setTab(u);
       const v = window.localStorage.getItem(storageKey) as T | null;
       if (v && ids.includes(v)) setTab(v);
     } catch {

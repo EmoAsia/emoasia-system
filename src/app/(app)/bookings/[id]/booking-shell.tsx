@@ -1,9 +1,9 @@
-import { Lock } from "lucide-react";
+import { Lock, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ActivitySheetButton, BookingSectionTitle } from "@/components/booking-nav";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { SendMessageDialog } from "@/components/send-message-dialog";
-import { BookingStatusBadge, OpsStatusBadge } from "@/components/status-badge";
 import { TripBar } from "@/components/trip-bar";
 import { handoffChecks } from "@/lib/data/handoff";
 import { markTripRead } from "@/lib/data/notifications";
@@ -19,7 +19,9 @@ import { tripBarProps } from "@/lib/trip-bar-data";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
-import { BookingStatusDialog, EditBookingDialog, SendToOpsButton } from "./booking-actions";
+import { BookingStatusPill, EditBookingDialog, SendToOpsButton } from "./booking-actions";
+import type { PillTone } from "@/components/lean";
+import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
 
 /**
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
@@ -62,41 +64,58 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
   // Gửi điều hành: nút ở đầu trang khi chưa gửi
   const sendOk = step.kind === "send_to_ops" && editBk;
+  // Đang đi: ngày thứ mấy của chuyến
+  const tripDay = today >= b.startDate && today <= b.endDate && b.status !== "CANCELLED" ? { n: diffDays(b.startDate, today) + 1, of: diffDays(b.startDate, b.endDate) + 1 } : undefined;
   const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length;
+  // Đầu trang chỉ 1 trạng thái: gộp trạng thái booking + điều hành (+ số dịch vụ đã xác nhận / ngày thứ mấy)
+  const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
+  const booked = live.filter((s) => s.status === "BOOKED").length;
+  const pill: { tone: PillTone; label: string } =
+    b.status === "CANCELLED" ? { tone: "red", label: BOOKING_STATUS_LABEL.CANCELLED }
+    : b.opsStatus === "COMPLETED" ? { tone: "green", label: "Hoàn tất tour" }
+    : b.opsStatus === "NOT_SENT" ? { tone: b.status === "PENDING" ? "amber" : "gray", label: b.status === "PENDING" ? "Chưa cọc · chưa gửi điều hành" : "Chưa gửi điều hành" }
+    : tripDay ? { tone: "blue", label: `Đang đi · ngày ${tripDay.n}/${tripDay.of}` }
+    : f.ended ? { tone: "amber", label: "Đã kết thúc · chưa hoàn tất" }
+    : { tone: live.length && booked === live.length ? "green" : "amber", label: live.length ? `Đang điều · ${booked}/${live.length} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
+  const pillTitle = `Booking: ${BOOKING_STATUS_LABEL[b.status]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
 
   return (
     <>
       <PageHeader
         title={<BookingSectionTitle />}
         crumbs={[{ href: "/bookings", label: "Bookings" }, { href: bookingUrl(b), label: b.customerName }]}
-        actions={
-          <>
-            {canMessage && templates.length > 0 && (
-              <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={b.phone ?? r?.phone} email={b.email ?? r?.email} target={{ bookingId: b.id }} />
-            )}
-            {/* Điện thoại: nút phụ gọn (padding nhỏ) nhưng vẫn giữ chữ — icon trơn khó đoán */}
-            <span className="contents max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
-              {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
-              {(editBk || payOk) && <BookingStatusDialog b={b} />}
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
-              <ActivitySheetButton count={noteCount}>
-                <TripActivity user={user} r={r} b={b} sticky={false} />
-              </ActivitySheetButton>
-            </span>
-          </>
-        }
       />
       <PageBody>
         <NotesAutoRefresh />
         <TripBar
           {...bar}
+          people={b.note && b.note.length <= 60 ? b.note : bar.people}
+          link={bar.link ? { ...bar.link, label: "Request gốc" } : undefined}
           active={undefined}
-          stage={stage}
+          actions={
+            <>
+              <ActivitySheetButton count={noteCount}>
+                <TripActivity user={user} r={r} b={b} sticky={false} />
+              </ActivitySheetButton>
+              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
+              {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
+              {canMessage && templates.length > 0 && (
+                <SendMessageDialog
+                  templates={templates}
+                  vars={msgVars}
+                  stage={stage}
+                  phone={b.phone ?? r?.phone}
+                  email={b.email ?? r?.email}
+                  target={{ bookingId: b.id }}
+                  trigger={sendOk ? undefined : <Button size="sm"><Send /> Gửi tin cho khách</Button>}
+                />
+              )}
+            </>
+          }
           badges={
             <>
-              <BookingStatusBadge s={b.status} />
-              <OpsStatusBadge s={b.opsStatus} />
-              {b.opsStatus !== "NOT_SENT" && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> code & giá đã khoá</span>}
+              <BookingStatusPill b={b} tone={pill.tone} label={pill.label} title={pillTitle} canChange={editBk || payOk} />
+              {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code & giá bán đã khoá"><Lock className="size-3.5" /><span className="sr-only">code & giá đã khoá</span></span>}
               {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
             </>
           }

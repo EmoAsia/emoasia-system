@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, Lock, MessageSquare } from "lucide-react";
+import { ArrowRight, Lock } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
 import { NoteComposer } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
-import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
@@ -99,13 +98,18 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
 
   return (
     <Card id="activity" className={cn("gap-3", sticky && "xl:sticky xl:top-18", className)}>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2"><MessageSquare className="size-4" /> Hoạt động<InfoTip><Lock className="size-3" /> Ghi chú nội bộ không sửa, không xoá được</InfoTip></CardTitle>
-        {b && r && <CardAction><Button asChild variant="ghost" size="sm" className="-my-1 text-xs"><Link href={leadUrl(r)}>Trước khi chốt <ArrowRight /></Link></Button></CardAction>}
-      </CardHeader>
       <CardContent className="space-y-3">
-        <NoteComposer target={b ? { bookingId: b.id } : { requestId: r!.id }} mentionables={mentionables} />
-        <ActivityFilter counts={counts} total={evs.length}>
+        <ActivityFilter
+          counts={counts}
+          total={evs.length}
+          head={
+            <div className="flex items-center gap-2">
+              <h2 className="flex items-center gap-1.5 font-semibold">Hoạt động<InfoTip><Lock className="size-3" /> Ghi chú nội bộ không sửa, không xoá được</InfoTip></h2>
+              {b && r && <Link href={leadUrl(r)} className="text-xs text-primary hover:underline">Trước khi chốt <ArrowRight className="inline size-3" /></Link>}
+            </div>
+          }
+          top={<NoteComposer target={b ? { bookingId: b.id } : { requestId: r!.id }} mentionables={mentionables} />}
+        >
           <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
             {evs.map((e, i) => (
               <Event key={i} e={e} users={users} />

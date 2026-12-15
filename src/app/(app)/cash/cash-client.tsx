@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { Banknote, Copy, Search } from "lucide-react";
+import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
+import type { FundOption } from "@/components/fund-select";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
 import { markOrdered, markPaid, rejectRequests } from "@/app/actions/payment-requests";
 import { Input } from "@/components/ui/input";
@@ -11,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/domain/dates";
+import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 
 export interface IncomingRow {
@@ -51,7 +55,21 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{rows.length} khoản · {money(rows.reduce((t, r) => t + r.amount, 0))}đ</p>
-      <div className="overflow-x-auto border-y">
+      {s.sel.size > 0 && (
+        <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
+          <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(total)}đ</span>
+          <span className="flex-1" />
+          {needAccount && (
+            <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-8 rounded-md border bg-background px-2 text-sm">
+              <option value="">Quỹ nhận…</option>
+              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          )}
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setFlagOpen(true)}>Chưa thấy tiền</Button>
+          <Button size="sm" disabled={pending} onClick={confirm}>Xác nhận tiền về</Button>
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full min-w-[720px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-b">
@@ -86,20 +104,6 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
           </tbody>
         </table>
       </div>
-      {s.sel.size > 0 && (
-        <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
-          <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(total)}đ</span>
-          <span className="flex-1" />
-          {needAccount && (
-            <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-8 rounded-md border bg-background px-2 text-sm">
-              <option value="">Quỹ nhận…</option>
-              {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
-          )}
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setFlagOpen(true)}>Chưa thấy tiền</Button>
-          <Button size="sm" disabled={pending} onClick={confirm}>Xác nhận tiền về</Button>
-        </div>
-      )}
       <Dialog open={flagOpen} onOpenChange={setFlagOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -116,7 +120,7 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
 
 export interface RequestRow {
   id: string; status: "PENDING" | "ORDERED" | "PAID" | "REJECTED"; statusLabel: string; kind: string; payee: string; supplierId?: string;
-  bank?: string; unverified: boolean; bookings: { id: string; no: string; customer: string }[]; services: string[]; amount: number;
+  bank?: string; bankFull?: string; accountNo?: string; unverified: boolean; bookings: { id: string; no: string; customer: string }[]; services: string[]; amount: number;
   due?: string; overdue: boolean; by?: string; requestedAt: string; attachments: string[]; note?: string; reason?: string; paidDate?: string; doneAt: string;
 }
 
@@ -142,8 +146,18 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
   const unverified = picked.filter((r) => r.unverified).length;
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ</p>
-      <div className="overflow-x-auto border-y">
+      <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ{rows.some((r) => r.overdue) && <span className="text-rose-700"> · {rows.filter((r) => r.overdue).length} quá hạn</span>}</p>
+      {pick && s.sel.size > 0 && (
+        <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
+          <span className="text-sm"><b>{s.sel.size}</b> đề nghị · {money(total)}đ</span>
+          {unverified > 0 && <span className="text-xs text-amber-700">{unverified} TK chưa xác minh</span>}
+          <span className="flex-1" />
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejectOpen(true)}>Từ chối</Button>
+          {stage === "order" && <Button size="sm" disabled={pending} onClick={() => run(() => markOrdered([...s.sel]), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt")}>Đã lập lệnh</Button>}
+          {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
+        </div>
+      )}
+      <div className="overflow-x-auto rounded-lg border">
         <table className="w-full min-w-[860px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-b">
@@ -162,7 +176,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
                 <td className="py-2 align-top">
                   {r.supplierId ? <Link href={`/suppliers/${r.supplierId}`} className="font-medium hover:underline">{r.payee}</Link> : <span className="font-medium">{r.payee}</span>}
                   <span className="ml-1.5 text-xs text-muted-foreground">{r.kind}</span>
-                  {r.bank ? <div className="text-xs text-muted-foreground">{r.bank}</div> : r.supplierId && <div className="text-xs text-rose-700">Chưa có tài khoản nhận</div>}
+                  {r.bank ? <div className="flex items-center gap-1 text-xs text-muted-foreground" title={r.bankFull}>{r.bank}{r.accountNo && <CopyNo value={r.accountNo} />}</div> : r.supplierId && <div className="text-xs text-rose-700">Chưa có tài khoản nhận</div>}
                   {r.unverified && r.bank && <div className="text-xs text-amber-700">TK chưa xác minh</div>}
                 </td>
                 <td className="py-2 align-top">
@@ -185,16 +199,6 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
           </tbody>
         </table>
       </div>
-      {pick && s.sel.size > 0 && (
-        <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-lg border bg-background px-3 py-2 shadow-sm">
-          <span className="text-sm"><b>{s.sel.size}</b> đề nghị · {money(total)}đ</span>
-          {unverified > 0 && <span className="text-xs text-amber-700">{unverified} TK chưa xác minh</span>}
-          <span className="flex-1" />
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejectOpen(true)}>Từ chối</Button>
-          {stage === "order" && <Button size="sm" disabled={pending} onClick={() => run(() => markOrdered([...s.sel]), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt")}>Đã lập lệnh</Button>}
-          {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
-        </div>
-      )}
       <Dialog open={paidOpen} onOpenChange={setPaidOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -226,5 +230,79 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** Chép số tài khoản đầy đủ (bảng chỉ hiện 4 số cuối) */
+function CopyNo({ value }: { value: string }) {
+  return (
+    <button type="button" aria-label="Chép số tài khoản" title="Chép số tài khoản" className="rounded p-0.5 hover:bg-muted hover:text-foreground"
+      onClick={() => navigator.clipboard.writeText(value).then(() => toast.success("Đã chép số tài khoản"), () => toast.error("Không chép được"))}>
+      <Copy className="size-3" />
+    </button>
+  );
+}
+
+export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[] }
+
+/** Thu chi: ghi tiền khách về — chọn booking (số booking / tên khách / code) rồi điền như ở booking › Thu */
+export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }: { bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[] }) {
+  const [pickOpen, setPickOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [b, setB] = useState<PickBooking | null>(null);
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const nq = norm(q.trim());
+  const list = (nq ? bookings.filter((x) => norm(`${x.no} ${x.code ?? ""} ${x.customer}`).includes(nq)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
+  return (
+    <>
+      <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>
+      <Dialog open={pickOpen} onOpenChange={setPickOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ghi tiền về · chọn booking</DialogTitle>
+            <DialogDescription>Kế toán ghi thì tính ngay vào đã thu và quỹ.</DialogDescription>
+          </DialogHeader>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
+            <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Số booking, tên khách, code…" className="pl-8" aria-label="Tìm booking" />
+          </div>
+          {!nq && <p className="text-xs text-muted-foreground">Booking còn phải thu</p>}
+          <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border text-sm">
+            {list.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">Không có booking nào khớp</li>}
+            {list.map((x) => (
+              <li key={x.id}>
+                <button type="button" className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-muted" onClick={() => { setB(x); setPickOpen(false); }}>
+                  <span className="min-w-0">
+                    <span className="font-mono text-xs">{x.no}</span> <span className="font-medium">{x.customer}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{x.code ? `${x.code} · ` : ""}đi {fmtDate(x.start)}</span>
+                  </span>
+                  <span className={cn("shrink-0 text-xs tabular-nums", x.receivable > 0 ? "text-amber-700" : "text-muted-foreground")}>{x.receivable > 0 ? `còn ${money(x.receivable)}` : "đã thu đủ"}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+      {b && (
+        <AddPaymentDialog
+          key={b.id}
+          id={b.id}
+          open
+          onOpenChange={(o) => { if (!o) setB(null); }}
+          methods={methods}
+          usdRate={usdRate}
+          today={today}
+          invoices={b.invoices}
+          preset={b.invoices.length === 1 ? { invoiceId: b.invoices[0].id } : undefined}
+          funds={funds}
+          head={
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
+              <span><span className="font-mono text-xs">{b.no}</span> <b>{b.customer}</b>{b.receivable > 0 && <span className="text-muted-foreground"> · còn {money(b.receivable)}</span>}</span>
+              <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => { setB(null); setPickOpen(true); }}>Đổi</Button>
+            </div>
+          }
+        />
+      )}
+    </>
   );
 }

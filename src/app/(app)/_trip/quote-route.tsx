@@ -10,7 +10,6 @@ import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
-import { ToneBadge } from "@/components/status-badge";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, isSalesTeam } from "@/lib/rbac";
@@ -59,6 +58,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   const editable = canEdit && q.status === "DRAFT";
   const canAccept = !inBooking && canEdit && q.status === "SENT" && !!r!.salesId && user.role !== "MARKETING";
   const isMain = inBooking && b!.acceptedQuoteId === q.id;
+  /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
+  const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
   const today = todayISO();
   const salesList = r ? d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name })) : [];
   const owner2 = d.users.find((u) => u.id === (inBooking ? b!.salesId : r!.salesId));
@@ -124,15 +125,30 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 href: url(x.revision),
                 current: x.id === q.id,
                 manual: x.pricingMode === "MANUAL",
-                label: inBooking && b!.acceptedQuoteId === x.id ? "Revision chính" : x.customerConfirmedAt ? "Khách xác nhận" : (inBooking ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status],
+                label: inBooking && b!.acceptedQuoteId === x.id ? "Bản chính" : x.customerConfirmedAt ? "Khách xác nhận" : (inBooking ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[x.status],
               }))}
             />
           }
+          notice={mainQ ? (
+            <div key="notice" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+              <span>Đang xem <b>RV{q.revision}</b> · revision chính là <Link href={url(mainQ.revision)} className="font-medium underline-offset-2 hover:underline">RV{mainQ.revision}</Link> <span className="text-muted-foreground">(Booking form tạo từ RV{mainQ.revision})</span></span>
+              {canEdit && q.status !== "DECLINED" && <SetMainQuoteDialog
+                compact
+                quoteId={q.id}
+                revision={q.revision}
+                current={{ landTourVN: b!.landTourVN, landTourIntl: b!.landTourIntl, airfare: b!.airfare }}
+                next={newPrice ? { landTourVN: newPrice.landTourVN, landTourIntl: newPrice.landTourIntl, airfare: newPrice.airfare } : undefined}
+                canPrice={canEditBookingPrice(user, b!)}
+                form={formPreview}
+                locks={q.status === "DRAFT"}
+              />}
+            </div>
+          ) : undefined}
           acceptSlot={
             canAccept ? (
               <ConvertDialog r={r!} sales={salesList} owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
-            ) : isMain ? (
-              <ToneBadge t="green">Revision chính</ToneBadge>
+            ) : isMain || mainQ ? (
+              null
             ) : inBooking && canEdit && q.status !== "DECLINED" ? (
               <SetMainQuoteDialog
                 quoteId={q.id}

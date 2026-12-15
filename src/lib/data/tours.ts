@@ -51,5 +51,5 @@ export async function tourBlocksData() {
   const d = await toursData();
   return d.tours
     .filter((t) => t.active)
-    .map((tour) => ({ tour, days: d.days.filter((x) => x.tourProductId === tour.id), lines: d.lines.filter((x) => x.tourProductId === tour.id) }));
+    .map((tour) => ({ tour, days: d.days.filter((x) => x.tourProductId === tour.id), lines: d.lines.filter((x) => x.tourProductId === tour.id), blocks: d.blocks.filter((x) => x.tourProductId === tour.id) }));
 }

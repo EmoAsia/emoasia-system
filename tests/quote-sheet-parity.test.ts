@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bookingPricesFromQuote, quoteTotals, toUsd, type QuoteLine } from "@/lib/domain/quote";
 import { autoQty } from "@/lib/domain/quote-auto";
-import { bookingPricesFromManual, fmtMoney, manualTotals, programPriceRows } from "@/lib/domain/quote-price";
-import { tierBookingPrices } from "@/lib/domain/quote-tiers";
+import { programPriceRows } from "@/lib/domain/quote-price";
 import { singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 
 // Số liệu giả — chỉ để kiểm tra công thức giống Bảng tính giá trên sheet
@@ -61,29 +60,5 @@ describe("phụ thu phòng đơn gồm du thuyền", () => {
   it("giá bán theo cách làm tròn", () => {
     expect(singleSupplementSell(4_500_000, 20)).toBe(5_630_000);
     expect(singleSupplementSell(4_500_000, 20, "SHEET")).toBe(5_625_000);
-  });
-});
-
-describe("giá tay bằng INR", () => {
-  const mq = { adults: 2, children: 0, usdRate: 25_000, currency: "INR" as const, fxRate: 300 };
-  const pl = [{ category: "LAND_VN" as const, price: 50_000, per: "PAX" as const, quantity: 2 }];
-  it("quy VND theo tỉ giá INR của báo giá", () => {
-    const t = manualTotals(mq, pl);
-    expect(t.total).toBe(100_000);
-    expect(t.totalPrice).toBe(30_000_000);
-    expect(t.pricePerPax).toBe(15_000_000);
-    expect(t.pricePerPaxUsd).toBe(600);
-    expect(bookingPricesFromManual(mq, pl).landTourVN).toBe(30_000_000);
-  });
-  it("chưa có tỉ giá → 0 (server bắt nhập)", () => {
-    expect(manualTotals({ ...mq, fxRate: undefined }, pl).totalPrice).toBe(0);
-  });
-  it("hiển thị INR; giá theo cỡ nhóm quy VND bằng tỉ giá INR", () => {
-    expect(fmtMoney(1234.4, "INR")).toBe("1,234 INR");
-    const tiers = tierBookingPrices(
-      { ...mq, rooms: 1, marginLand: 0, marginFlight: 0, marginOverseas: 0, pricePerPaxUsd: 0, pricingMode: "MANUAL", paxTiers: [{ pax: 4, price: 40_000 }] },
-      { landTourVN: 30_000_000, landTourIntl: 0, airfare: 0 },
-    );
-    expect(tiers[0].landTourVN).toBe(48_000_000);
   });
 });

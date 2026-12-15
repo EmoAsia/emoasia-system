@@ -6,6 +6,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { InfoTip } from "@/components/info-tip";
+import { NotificationBell } from "@/components/notification-bell";
 
 export function PageHeader({
   title,
@@ -42,6 +43,8 @@ export function PageHeader({
         </BreadcrumbList>
       </Breadcrumb>
       {/* Điện thoại: nút thao tác xuống hàng riêng, tự xuống dòng (không đẩy tràn ngang) */}
+      {/* Chuông thông báo: góc phải hàng đầu (điện thoại: cạnh tiêu đề; màn rộng: sau nút thao tác) */}
+      <NotificationBell className="md:order-last" />
       {actions && <div className="flex w-full flex-wrap items-center justify-end gap-2 md:w-auto md:shrink-0 md:flex-nowrap">{actions}</div>}
     </header>
   );

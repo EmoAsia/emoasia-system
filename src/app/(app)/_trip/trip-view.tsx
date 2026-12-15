@@ -3,35 +3,39 @@ import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  ArrowRight, Calculator, CircleDollarSign, FileText, PhoneCall, UserRound,
+  ArrowRight, Calculator, ChevronDown, CircleDollarSign, FileText, PhoneCall, UserRound,
 } from "lucide-react";
+import { InfoTip } from "@/components/info-tip";
+import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
+import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
+import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
+import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { messageVars } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { CustomerKindBadge, FollowUpAlert, RequestStatusBadge, ToneBadge } from "@/components/status-badge";
+import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeView, db } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { scheduleStatus } from "@/lib/domain/schedule";
-import { nextStep, tripStage } from "@/lib/domain/trip";
+import { nextStep, TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money, pct } from "@/lib/format";
 import {
   can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { cn } from "@/lib/utils";
+import { cn, FLAT_CARDS } from "@/lib/utils";
 import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
-import { TripBar } from "@/components/trip-bar";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { QuotesCard } from "./quotes-card";
@@ -87,6 +91,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
   const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
   const nextDue = dues.find((x) => x.state !== "PAID");
+  const overdue = dues.find((x) => x.state === "OVERDUE");
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
@@ -131,6 +136,93 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const closedLead = r.status === "LOST" || !!bk;
   const code = b?.code ?? r.code ?? undefined;
 
+  // ── Hồ sơ request (scope "request"): trạng thái gộp 1 Pill, việc tiếp có hạn, khối dùng Section ──
+  const dm = (x: string) => fmtDate(x).slice(0, 5);
+  const fuLate = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : undefined; // > 0: quá hạn
+  const recvAgo = diffDays(r.receivedAt, today);
+  const liveQuotes = quotes.filter((x) => x.status !== "DECLINED");
+  const reqTone: PillTone = !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
+    : ({ NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" } as const)[r.status];
+  const reqPillText = [
+    REQUEST_STATUS_LABEL[r.status],
+    bk ? bk.bookingNo
+      : r.status === "LOST" ? undefined
+      : r.status === "NEW" && !r.nextFollowUpAt ? (recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay")
+      : fuLate === undefined ? "chưa hẹn follow-up"
+      : fuLate > 0 ? `quá hạn ${fuLate} ngày` : fuLate === 0 ? "follow-up hôm nay" : `follow-up ${dm(r.nextFollowUpAt!)}`,
+  ].filter(Boolean).join(" · ");
+  const nextTitle =
+    r.status === "NEW" ? "Liên hệ khách lần đầu"
+    : r.status === "CONTACTED" && !liveQuotes.length ? "Soạn báo giá"
+    : r.status === "CONTACTED" && !liveQuotes.some((x) => x.status !== "DRAFT") ? "Gửi báo giá cho khách"
+    : r.status === "QUOTED" || r.status === "FOLLOW_UP" ? `Follow-up lần ${fus.length + 1}`
+    : step.label;
+  const reqDue = r.nextFollowUpAt
+    ? { text: fuLate! > 0 ? `hạn ${dm(r.nextFollowUpAt)} · quá ${fuLate} ngày` : fuLate === 0 ? "hạn hôm nay" : `hạn ${fmtDate(r.nextFollowUpAt)}`, tone: fuLate! > 0 ? "red" : fuLate === 0 ? "amber" : undefined }
+    : r.status === "NEW" ? { text: recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay", tone: recvAgo > 0 ? "red" : "amber" }
+    : { text: "chưa đặt lịch", tone: "amber" };
+  const requestOverview = (
+    <div className="space-y-8">
+      <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
+        <Section
+          title={<span className="flex items-center gap-2">Khách {otherTrips.length ? <Pill tone="violet">Khách quay lại · {otherTrips.length} chuyến khác</Pill> : <Pill>Khách mới</Pill>}</span>}
+          action={
+            <>
+              {editReq && (
+                <ChangeCustomerDialog
+                  requestId={r.id}
+                  current={customer ? { id: customer.id, name: customer.name, otherTrips: otherTrips.length } : undefined}
+                  hasBooking={false}
+                />
+              )}
+              {customer && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+            </>
+          }
+        >
+          <Dl rows={[
+            ["Phone", <Contact key="p" kind="phone" value={r.phone} />],
+            ["Email", <Contact key="e" kind="email" value={r.email} />],
+            ["Quốc tịch", customer?.nationality ?? r.nationality ?? "—"],
+          ]} />
+        </Section>
+        <Section title="Nhu cầu">
+          <Dl rows={[
+            ["Thời gian", [r.travelDateText, r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `đến ${fmtDate(r.travelStart)}`) : undefined, r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
+            ["Khách", r.pax ? `${r.pax} khách` : "—"],
+            ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
+            ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
+            ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
+            ["Ghi chú", r.customerNotes ?? "—"],
+          ]} />
+        </Section>
+      </div>
+      {r.lostReason && <p className="text-sm text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+      {showQuotes && (quotes.length > 0 || canQuote) && (
+        <Section
+          title="Báo giá"
+          count={quotes.length ? quotes.length : "chưa có"}
+          action={canQuote ? <NewQuoteButton owner={{ requestId: r.id }} variant="outline" label={quotes.length ? `Tạo RV${Math.max(...quotes.map((x) => x.revision)) + 1}` : "Soạn báo giá"} /> : undefined}
+        >
+          {quotes.length > 0 && (
+            <ListBox>
+              {[...quotes].sort((a, c) => c.revision - a.revision).slice(0, 3).map((x) => (
+                <Link key={x.id} href={qUrl(x.revision)} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
+                  <b className="font-semibold">RV{x.revision}</b>
+                  <Pill tone={x.status === "ACCEPTED" || x.customerConfirmedAt ? "green" : x.status === "SENT" ? "blue" : "gray"}>{x.customerConfirmedAt ? "Khách đã xác nhận" : QUOTE_STATUS_LABEL[x.status]}</Pill>
+                  {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(x.sentAt.slice(0, 10))}</span>}
+                  {x.status !== "DRAFT" && x.shareToken && (
+                    <span className={cn((x.viewCount ?? 0) > 0 ? "text-emerald-700" : "text-muted-foreground")}>{(x.viewCount ?? 0) > 0 ? `khách mở ${x.viewCount} lần` : "khách chưa mở"}</span>
+                  )}
+                  {x.pricePerPaxUsd > 0 && <span className="ml-auto tabular-nums">USD {x.pricePerPaxUsd.toLocaleString("vi-VN")}/khách</span>}
+                </Link>
+              ))}
+            </ListBox>
+          )}
+        </Section>
+      )}
+    </div>
+  );
+
   // Mục đang mở do địa chỉ quyết định (thanh chuyến đi)
   const tabs = (
           <Tabs value={activeTab} className="min-w-0">
@@ -144,11 +236,33 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="overview" className="space-y-4">
+            <TabsContent value="overview" className={cn("space-y-4", b && cn("space-y-0", FLAT_CARDS, "[&_[data-slot=card]]:pb-5"))}>
+              {b && view && (
+                <div className="grid grid-cols-2 gap-x-6 gap-y-4 pb-5 sm:grid-cols-4">
+                  <Stat label="Giá bán" value={money(view.finance.price)} hint={b.airfare > 0 ? `Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}` : undefined} />
+                  <Stat label="Đã thu" value={money(view.finance.paid)} />
+                  <Stat
+                    label="Còn phải thu"
+                    value={<span className={cn(overdue ? "text-rose-600" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
+                    hint={overdue ? <span className="text-rose-600">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
+                  />
+                  {showProfit ? (
+                    <Stat
+                      label="Lợi nhuận"
+                      value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
+                      hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
+                    />
+                  ) : (
+                    <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
+                  )}
+                </div>
+              )}
 
+
+              {!b ? requestOverview : (
               <Card className="gap-0 py-0">
-                <CardContent className="grid p-0 md:grid-cols-2 md:divide-x max-md:divide-y">
-                  <section className="space-y-3 p-4 md:p-5">
+                <CardContent className={cn("grid p-0 md:grid-cols-2", b ? "gap-x-10 gap-y-6" : "md:divide-x max-md:divide-y")}>
+                  <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="flex items-center gap-2 font-semibold">Khách <CustomerKindBadge kind={kind} /></h2>
                       <div className="flex items-center gap-1">
@@ -170,7 +284,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                       ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
                     ]} />
                   </section>
-                  <section className="space-y-3 p-4 md:p-5">
+                  <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
                     <h2 className="font-semibold">Chuyến đi</h2>
                     <Dl rows={b ? [
                       ["Ngày", `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)} · ${diffDays(b.startDate, b.endDate) + 1} ngày`],
@@ -200,52 +314,38 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                   )}
                 </CardContent>
               </Card>
-
-              {b && view && (
-                <Card className="py-0">
-                  <CardContent className="grid grid-cols-3 divide-x p-0">
-                    <Stat label="Giá bán" value={money(view.finance.price)} hint={`Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}`} />
-                    <Stat label="Đã thu" value={money(view.finance.paid)} hint={<span className={cn(view.finance.receivable > 0 && "text-amber-700")}>còn {money(view.finance.receivable)}</span>} />
-                    {showProfit ? (
-                      <Stat
-                        label="Lợi nhuận"
-                        value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}
-                        hint={<>HH T{fmtMonth(view.commission.month)}: {money(view.commission.main.amount + (view.commission.support?.amount ?? 0))} · {view.commission.state === "FINAL" ? "đã chốt" : "tạm tính"}</>}
-                      />
-                    ) : (
-                      <Stat label="Chi phí" value={money(view.finance.cost)} hint="Phiếu điều tour" />
-                    )}
-                  </CardContent>
-                </Card>
               )}
 
               {b && docsCard({ docs, title: "Tài liệu", description: "Link file trên Drive (invoice, chương trình đã chốt…)", form: editBk ? <AddDocumentForm bookingId={b.id} /> : null, id: "docs" })}
             </TabsContent>
 
-            <TabsContent value="follow-up" className="space-y-4">
+            <TabsContent value="follow-up" className="space-y-8">
               {!closedLead && editReq && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="flex flex-wrap items-center gap-2">
+                <Section
+                  title={
+                    <span className="flex flex-wrap items-center gap-2">
                       Ghi follow-up
                       {r.nextFollowUpAt ? <ToneBadge t="gray">Đang hẹn {fmtDate(r.nextFollowUpAt)}</ToneBadge> : <ToneBadge t="amber">Chưa đặt lịch</ToneBadge>}
                       <FollowUpAlert date={r.nextFollowUpAt} today={today} />
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
+                    </span>
+                  }
+                >
+                  <ListBox className="p-4">
                     <FollowUpForm requestId={r.id} today={today} streak={noReplyStreak(fus)} leadHref={leadUrl(r)} />
-                  </CardContent>
-                </Card>
+                  </ListBox>
+                </Section>
               )}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex flex-wrap items-center gap-2">
+              <Section
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
                     Lịch sử follow-up
                     {r.quoteSentAt && <ToneBadge t="blue">Gửi báo giá {fmtDate(r.quoteSentAt)}</ToneBadge>}
-                    {closedLead && (b ? <ToneBadge t="green">Đã chốt booking</ToneBadge> : <ToneBadge t="gray">Không chốt</ToneBadge>)}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
+                    {closedLead && (bk ? <ToneBadge t="green">Đã chốt booking</ToneBadge> : <ToneBadge t="gray">Không chốt</ToneBadge>)}
+                  </span>
+                }
+                count={fus.length || undefined}
+              >
+                <div>
                   {fus.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Chưa có lần follow-up nào.</p>
                   ) : (
@@ -272,8 +372,8 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
                     </ol>
                   )}
                   {!b && r.status === "LOST" && r.lostReason && <p className="mt-3 text-sm"><span className="text-muted-foreground">Lý do không chốt:</span> {r.lostReason}</p>}
-                </CardContent>
-              </Card>
+                </div>
+              </Section>
             </TabsContent>
 
             {b && view && (
@@ -335,46 +435,114 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   if (b) {
     if (activeTab !== "overview") return tabs;
     return (
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="grid items-start gap-x-10 gap-y-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         {tabs}
-        <TripActivity user={user} r={r} b={b} />
+        <TripActivity user={user} r={r} b={b} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
       </div>
     );
   }
 
   // Hồ sơ request (trước hay sau khi chốt)
+  const salesOpts = owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList;
+  const canStatus = !bk && editReq && r.status !== "LOST";
+  const pillTitle = `Giai đoạn: ${TRIP_STAGE_LABEL[stage]}`;
+  const sub = [
+    r.pax ? `${r.pax} khách` : undefined,
+    r.travelDateText ?? (r.travelStart ? fmtDate(r.travelStart) : undefined),
+    r.days ? `${r.days} ngày` : undefined,
+    r.source,
+  ].filter(Boolean) as string[];
   return (
     <>
-      <PageHeader
-        title={r.customerName}
-        crumbs={[{ href: "/requests", label: "Requests" }]}
-        actions={
-          <>
-            {canMessage && templates.length > 0 && (
-              <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={r.phone} email={r.email} target={{ requestId: r.id }} />
-            )}
-            {/* Điện thoại: nút phụ gọn (padding nhỏ) nhưng vẫn giữ chữ — icon trơn khó đoán */}
-            <span className="contents max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
-            {!bk && editReq && r.status !== "LOST" && <StatusDialog id={r.id} status={r.status} />}
-            {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
-            </span>
-          </>
-        }
-      />
+      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
       <PageBody>
         <NotesAutoRefresh />
-        {/* Đầu trang: ai · khi nào · giai đoạn · bước tiếp theo · mục */}
-        <TripBar
-            bookingNo={bk?.bookingNo}
-            code={code}
-            customerName={r.customerName}
-            startDate={r.travelStart}
-            pax={r.pax}
-            people={users.get(r.salesId ?? "")?.name ? `Sales: ${users.get(r.salesId ?? "")!.name}` : ""}
-            active={activeTab}
-            stage={bk ? undefined : stage}
-            link={bk ? { href: bookingUrl(bk), label: `Booking ${bk.bookingNo}` } : undefined}
-            items={requestNavItems({
+        <div className="space-y-4 print:hidden">
+          {/* Đầu trang: tên · trạng thái (1 Pill, bấm để đổi) · dòng phụ có chọn sales · thao tác */}
+          <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 className="text-2xl leading-tight font-semibold tracking-tight">{r.customerName}</h1>
+                {canStatus ? (
+                  <StatusDialog
+                    id={r.id}
+                    status={r.status}
+                    trigger={<button type="button" title={pillTitle} aria-label={`Trạng thái: ${reqPillText} — đổi trạng thái`} className={cn(pillCls(reqTone), "cursor-pointer hover:brightness-95")}>{reqPillText} <ChevronDown className="-mr-0.5 size-3 opacity-60" /></button>}
+                  />
+                ) : (
+                  <Pill tone={reqTone} title={pillTitle}>{reqPillText}</Pill>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground tabular-nums">
+                {sub.map((x, i) => <span key={i}>{x} ·</span>)}
+                {code && <span className="font-mono text-xs" title="Code tour">{code} ·</span>}
+                <span>Sales</span>
+                {!bk && editReq && can(user, "request.assign") ? (
+                  <AssignSalesSelect
+                    requestId={r.id}
+                    value={r.salesId}
+                    options={salesOpts}
+                    className={cn("h-7 w-auto max-w-48 rounded-lg px-2 text-sm font-medium shadow-none", r.salesId ? "text-foreground" : "border-dashed border-amber-400 bg-amber-50 text-amber-700")}
+                  />
+                ) : (
+                  <span className={cn("font-medium", r.salesId ? "text-foreground" : "text-amber-700")}>{owner?.name ?? "Chưa chia"}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
+              {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
+              {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
+              {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
+                <ConvertDialog
+                  r={rCus}
+                  label="Chốt booking"
+                  variant={step.kind === "convert" && r.quoteSentAt ? "default" : "outline"}
+                  sales={salesList.filter((s) => s.id !== r.salesId)}
+                  owner={ownerTag}
+                  assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
+                  today={today}
+                  fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
+                />
+              )}
+              {canMessage && templates.length > 0 && (
+                <SendMessageDialog templates={templates} vars={msgVars} stage={stage} phone={r.phone} email={r.email} target={{ requestId: r.id }} />
+              )}
+            </div>
+          </div>
+
+          {/* Request đã chốt: hồ sơ lead, việc tiếp theo ở booking */}
+          {bk && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] border-l-emerald-500 bg-card px-4 py-3">
+              <div className="min-w-0 flex-1 basis-60">
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  Đã chốt · {fmtDate(bk.closedAt)}
+                  <InfoTip>Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).</InfoTip>
+                </div>
+                <div className="font-semibold">Booking <span className="font-mono">{bk.bookingNo}</span></div>
+              </div>
+              <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>
+            </div>
+          )}
+          {/* Việc tiếp: việc gì · hạn · làm luôn */}
+          {!bk && step.kind !== "none" && (
+            <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] bg-card px-4 py-3", reqDue.tone === "red" ? "border-l-rose-500" : reqDue.tone === "amber" ? "border-l-amber-500" : "border-l-primary")}>
+              <div className="min-w-0 flex-1 basis-60">
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  Việc tiếp · <span className={cn(reqDue.tone === "red" && "text-rose-600", reqDue.tone === "amber" && "text-amber-700")}>{reqDue.text}</span>
+                  <InfoTip>{step.hint}</InfoTip>
+                </div>
+                <div className="font-semibold">{nextTitle}</div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !liveQuotes.length && <NewQuoteButton owner={{ requestId: r.id }} label="Soạn báo giá" variant="outline" />}
+                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={qUrl(quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
+                {editReq && <Button asChild size="sm"><Link href={leadUrl(r, "follow-up")}><PhoneCall /> {r.status === "NEW" ? "Ghi liên hệ" : "Ghi follow-up"}</Link></Button>}
+              </div>
+            </div>
+          )}
+
+          {(() => {
+            const items = requestNavItems({
               requestId: r.id,
               showQuotes,
               quotesCount: quotes.length,
@@ -382,52 +550,19 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               docsCount: docs.length,
               chatCount,
               chatAlways,
-            })}
-            badges={
+            });
+            return (
               <>
-                <RequestStatusBadge s={r.status} />
-                {!closedLead && <FollowUpAlert date={r.nextFollowUpAt} today={today} />}
+                <TripTabs items={items} active={activeTab} />
+                <TripSubTabs items={items} active={activeTab} />
               </>
-            }
-          >
-            {/* Request đã chốt: hồ sơ lead, việc tiếp theo ở booking */}
-            {bk && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2">
-                <p className="min-w-0 flex-1 basis-64 text-sm">
-                  Đã chốt thành booking <b className="font-mono">{bk.bookingNo}</b> ngày {fmtDate(bk.closedAt)}. Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).
-                </p>
-                <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>
-              </div>
-            )}
-            {/* Bước tiếp theo: một dải mảnh ngay trên hàng mục */}
-            {!bk && step.kind !== "none" && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2">
-                <p className="min-w-0 flex-1 basis-64 text-sm"><span className="font-medium">Tiếp theo:</span> {step.hint}</p>
-                <div className="flex flex-wrap gap-2">
-                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !quotes.some((x) => x.status !== "DECLINED") && <NewQuoteButton owner={{ requestId: r.id }} label="Soạn báo giá" variant="ghost" />}
-                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="ghost"><Link href={qUrl(quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
-                {step.kind === "follow_up" && editReq && <Button asChild size="sm"><Link href={leadUrl(r, "follow-up")}><PhoneCall /> {step.label}</Link></Button>}
-                {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
-                {(stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
-                  <ConvertDialog
-                    r={rCus}
-                    label="Chốt booking"
-                    variant={step.kind === "convert" ? "default" : "ghost"}
-                    sales={salesList.filter((s) => s.id !== r.salesId)}
-                    owner={ownerTag}
-                    assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
-                    today={today}
-                    fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
-                  />
-                )}
-                </div>
-              </div>
-            )}
-          </TripBar>
+            );
+          })()}
+        </div>
 
-        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           {tabs}
-          <TripActivity user={user} r={r} bk={bk} hideFollowUps={activeTab === "follow-up"} />
+          <TripActivity user={user} r={r} bk={bk} hideFollowUps={activeTab === "follow-up"} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
         </div>
       </PageBody>
     </>
@@ -446,9 +581,9 @@ function Dl({ rows }: { rows: [string, React.ReactNode][] }) {
 
 function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: React.ReactNode }) {
   return (
-    <div className="min-w-0 space-y-0.5 px-3 py-3 sm:px-5 sm:py-4">
+    <div className="min-w-0 space-y-0.5">
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-base font-semibold tabular-nums sm:text-xl">{value}</div>
+      <div className="text-lg font-semibold whitespace-nowrap tabular-nums sm:text-xl 2xl:text-2xl">{value}</div>
       {hint && <div className="text-[11px] text-muted-foreground sm:text-xs">{hint}</div>}
     </div>
   );

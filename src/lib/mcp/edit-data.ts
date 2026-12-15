@@ -36,7 +36,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
       singleSupplement: q.singleSupplement ?? null, note: q.note ?? "",
       introEn: q.introEn ?? "", coverImageUrl: q.coverImageUrl ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
       pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD", rounding: q.rounding ?? "UP",
-      depositPercent: q.depositPercent ?? null, fxRate: q.fxRate ?? null,
+      depositPercent: q.depositPercent ?? null,
       days: days.map((x) => ({
         dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null,
         descriptionEn: x.descriptionEn ?? "", route: x.route ?? "", imageUrl: x.imageUrl ?? "",

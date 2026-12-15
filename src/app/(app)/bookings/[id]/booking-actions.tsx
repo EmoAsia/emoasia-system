@@ -6,12 +6,13 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { CalendarClock, Pencil, Send, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronDown, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
 import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,6 +20,8 @@ import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking } from "@/lib/domain/types";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money } from "@/lib/format";
+import { pillCls, type PillTone } from "@/components/lean";
+import { cn } from "@/lib/utils";
 
 export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean; priceLocked?: boolean }) {
   const lockHint = priceLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined;
@@ -64,9 +67,15 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
   );
 }
 
-export function BookingStatusDialog({ b }: { b: Booking }) {
+export function BookingStatusDialog({ b, open, onOpenChange }: { b: Booking; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   return (
-    <ActionDialog trigger={<Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>} title="Trạng thái booking" action={setBookingStatus.bind(null, b.id)}>
+    <ActionDialog
+      trigger={open === undefined ? <Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button> : undefined}
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Trạng thái booking"
+      action={setBookingStatus.bind(null, b.id)}
+    >
       {() => (
         <Field label="Trạng thái" htmlFor="status">
           <NativeSelect id="status" name="status" defaultValue={b.status}>
@@ -77,6 +86,39 @@ export function BookingStatusDialog({ b }: { b: Booking }) {
         </Field>
       )}
     </ActionDialog>
+  );
+}
+
+/** Menu ··· ở đầu trang booking: thao tác ít dùng (đổi trạng thái booking) */
+export function BookingMoreMenu({ b, status }: { b: Booking; status: boolean }) {
+  const [statusOpen, setStatusOpen] = useState(false);
+  if (!status) return null;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="sm" aria-label="Thao tác khác"><Ellipsis /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setStatusOpen(true)}><CalendarClock /> Đổi trạng thái booking…</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <BookingStatusDialog b={b} open={statusOpen} onOpenChange={setStatusOpen} />
+    </>
+  );
+}
+
+/** Trạng thái duy nhất ở đầu trang booking; ai sửa được thì bấm để đổi trạng thái booking */
+export function BookingStatusPill({ b, tone, label, title, canChange }: { b: Booking; tone: PillTone; label: string; title?: string; canChange: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!canChange) return <span className={pillCls(tone)} title={title}>{label}</span>;
+  return (
+    <>
+      <button type="button" className={cn(pillCls(tone), "cursor-pointer hover:brightness-95")} title={title} aria-label={`${label} — đổi trạng thái booking`} onClick={() => setOpen(true)}>
+        {label}<ChevronDown className="-ml-0.5 size-3 opacity-60" />
+      </button>
+      <BookingStatusDialog b={b} open={open} onOpenChange={setOpen} />
+    </>
   );
 }
 
@@ -152,8 +194,13 @@ export interface PaymentPreset {
 }
 
 export function AddPaymentDialog({
-  id, methods, usdRate, today, invoices, preset, trigger, funds,
+  id, methods, usdRate, today, invoices, preset, trigger, funds, open, onOpenChange, head,
 }: {
+  /** Điều khiển từ ngoài (Thu chi: chọn booking trước rồi mở) — khi có thì không hiện nút */
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
+  /** Dòng đầu form (vd. booking đang ghi + nút đổi booking) */
+  head?: React.ReactNode;
   id: string;
   methods: string[];
   usdRate: number;
@@ -170,7 +217,9 @@ export function AddPaymentDialog({
   const [fx, setFx] = useState(String(usdRate));
   return (
     <ActionDialog
-      trigger={trigger ?? <Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={open !== undefined ? undefined : trigger ?? <Button variant="outline" size="sm" className="w-full">+ Ghi thanh toán</Button>}
       title="Ghi thanh toán của khách"
       info="Nhập số tiền khách thực trả (cọc hoặc phần còn lại)"
       action={addPayment.bind(null, id)}
@@ -179,6 +228,7 @@ export function AddPaymentDialog({
     >
       {(e) => (
         <>
+          {head && <div className="col-span-2">{head}</div>}
           {invoices && invoices.length > 1 && (
             <Field label="Trả cho invoice" htmlFor="invoiceId" className="col-span-2">
               <NativeSelect id="invoiceId" name="invoiceId" defaultValue={preset?.invoiceId ?? ""}>
