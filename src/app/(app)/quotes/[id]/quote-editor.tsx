@@ -9,12 +9,12 @@ import { QuickOptionDialog } from "./quick-option-dialog";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
 import { fixTitleDays, sendErrors, titleDaysWarning } from "@/lib/domain/quote-check";
 import {
-  ExternalLink, AlertTriangle, Ban, Check, ChevronDown, Copy, CopyPlus, Eye, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
+  ExternalLink, AlertTriangle, Ban, Maximize2, Check, ChevronDown, Copy, CopyPlus, Eye, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Save, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { allowedItinerarySources, allowedPricingModes } from "@/lib/domain/quote-owner";
 import { TickGrid, type OpsTag } from "./tick-grid";
-import { ProgramStudio, type StudioSel } from "./program-studio";
+import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { coverage, coverageGaps, gapSummary, type CoverageSkip } from "@/lib/domain/tick-grid";
@@ -797,39 +797,58 @@ export function QuoteEditor({
       </div>
     );
   };
-  /** Itinerary 3 cột: cột phải — phần chung khách đọc + giá gửi khách */
+  /** Tab Chương trình: thẻ Phần chung dưới trình soạn ngày (mockup) — tóm tắt + giá gửi khách */
+  const blockPreview = (k: BlockKind) => {
+    const bs = blocks.filter((b) => b.kind === k);
+    return bs.length ? bs.map((b) => b.title).filter(Boolean).join(" · ") || `${bs.length} đoạn` : "chưa có";
+  };
   const studioSide = (
+    <section aria-label="Phần chung" className="rounded-xl border bg-card">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b px-4 py-3">
+        <h3 className="font-semibold">Phần chung</h3>
+        <span className="text-xs text-muted-foreground">khách đọc ở đầu / cuối chương trình</span>
+      </div>
+      <ul className="divide-y text-sm">
+        {[
+          { label: "Tên tour · lời mở đầu · ảnh bìa", detail: [h.title || "chưa có tên tour", h.introEn ? null : "chưa có mở đầu", h.coverImageUrl ? null : "chưa có ảnh bìa"].filter(Boolean).join(" · "), ok: !!h.title && !!h.introEn },
+          { label: BLOCK_KIND_LABEL.INCLUDED, detail: blockPreview("INCLUDED"), ok: blocks.some((b) => b.kind === "INCLUDED") },
+          { label: BLOCK_KIND_LABEL.EXCLUDED, detail: blockPreview("EXCLUDED"), ok: blocks.some((b) => b.kind === "EXCLUDED") },
+          { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: blocks.some((b) => b.kind === "POLICY") },
+        ].map((x) => (
+          <li key={x.label} className="flex items-center gap-3 px-4 py-2.5">
+            <span className="shrink-0 font-medium">{x.label}</span>
+            <span className={cn("min-w-0 flex-1 truncate text-right text-xs", x.ok ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")} title={x.detail}>{x.ok && x.label.startsWith("Tên tour") ? "✓" : x.detail}</span>
+            <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setStudioDay("common")}>{editable ? "Sửa" : "Xem"}</Button>
+          </li>
+        ))}
+        <li className={cn("flex flex-wrap items-center gap-3 rounded-b-xl px-4 py-2.5", !manual && covGaps.length ? "bg-amber-50/70 dark:bg-amber-500/5" : "")}>
+          <span className="shrink-0 font-medium">Giá gửi khách</span>
+          <span className="min-w-0 flex-1 text-right text-xs">
+            {!manual && covGaps.length > 0
+              ? <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">giá còn tạm — {covGaps.length} chỗ thiếu ở Tính giá</span>
+              : <b className="text-sm tabular-nums">{manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : "chưa nhập giá") : totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")} / khách` : "chưa có giá"}</b>}
+            {h.showPrice === false && <span className="ml-2 text-muted-foreground">không hiện trên chương trình</span>}
+          </span>
+          <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setPart("pricing")}>Mở Tính giá</Button>
+        </li>
+      </ul>
+    </section>
+  );
+  /** Chọn "Phần chung": tên tour + phần mở đầu / các đoạn */
+  const commonEditor = (
     <div className="space-y-4">
-      <div>
-        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Phần chung</p>
-        <p className="text-xs text-muted-foreground">khách đọc ở đầu / cuối chương trình</p>
-        <ul className="mt-2 divide-y rounded-lg border">
-          {[
-            { label: "Lời mở đầu · ảnh bìa", status: [h.introEn ? "mở đầu ✓" : "chưa có mở đầu", h.coverImageUrl ? "ảnh ✓" : "chưa có ảnh"].join(" · "), ok: !!h.introEn },
-            ...BLOCK_KINDS.map((k) => {
-              const c = blocks.filter((b) => b.kind === k).length;
-              return { label: BLOCK_KIND_LABEL[k], status: c ? `${c} đoạn` : "chưa có", ok: c > 0 };
-            }),
-          ].map((x) => (
-            <li key={x.label} className="flex items-center gap-2 px-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block font-medium">{x.label}</span>
-                <span className={cn("block text-xs", x.ok ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")}>{x.status}</span>
-              </span>
-              <Button variant="ghost" size="sm" className="h-7" onClick={() => setStudioDay("common")}>{editable ? "Sửa" : "Xem"}</Button>
-            </li>
-          ))}
-        </ul>
+      <div className="rounded-xl border bg-card p-4 sm:p-5">
+        <SetFld label="Tên tour (khách đọc)">
+          <Input aria-label="Tên tour" value={h.title ?? ""} disabled={!editable} onChange={(e) => setHeader({ title: e.target.value })} placeholder="7D Northern Vietnam Highlights" className={cn(titleWarn && "border-amber-500")} />
+        </SetFld>
+        {titleWarn && (
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="size-3.5" />{titleWarn}
+            {editable && <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => setHeader({ title: fixTitleDays(h.title ?? "", days.length) })}>Sửa thành “{fixTitleDays(h.title ?? "", days.length)}”</Button>}
+          </p>
+        )}
       </div>
-      <div className="rounded-lg border p-3">
-        <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Giá gửi khách</p>
-        <p className="mt-1 text-base font-semibold tabular-nums">
-          {manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : "chưa nhập giá") : totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")} / khách` : "chưa có giá"}
-        </p>
-        {!manual && covGaps.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-300">giá còn tạm — {covGaps.length} chỗ thiếu ở Tính giá</p>}
-        {h.showPrice === false && <p className="text-xs text-muted-foreground">không hiện giá trên chương trình</p>}
-        <Button variant="outline" size="sm" className="mt-2" onClick={() => setPart("pricing")}>Mở Tính giá</Button>
-      </div>
+      {programCard}
     </div>
   );
   const [openDays, setOpenDays] = useState<Set<number>>(() => new Set());
@@ -968,26 +987,31 @@ export function QuoteEditor({
       )}
 
       {!tourMode && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-          <div role="tablist" aria-label="Itinerary & Pricing" className="flex gap-1">
-            {([["itinerary", "Itinerary", linkIt ? "link ngoài" : `${days.filter((d) => d.title || d.descriptionEn).length}/${days.length} ngày xong`], ["pricing", "Pricing", manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)}/khách` : "giá tay") : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}/khách` : "từ danh mục", covGaps.length ? `${covGaps.length} chỗ thiếu` : null].filter(Boolean).join(" · ")]] as const).map(([k, label, sub]) => (
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-b">
+          <div role="tablist" aria-label="Chương trình & Tính giá" className="-mb-px flex gap-1">
+            {([["itinerary", "Chương trình", linkIt ? "link ngoài" : `${days.filter((d) => dayFlag(d) === "ok").length}/${days.length} ngày xong`], ["pricing", "Tính giá", manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)}/khách` : "giá tay") : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : "từ danh mục", covGaps.length ? `${covGaps.length} chỗ thiếu` : null].filter(Boolean).join(" · ")]] as const).map(([k, label, sub]) => (
               <button
                 key={k}
                 type="button"
                 role="tab"
                 aria-selected={part === k}
                 onClick={() => setPart(k)}
-                className={cn("inline-flex h-9 items-center gap-2 rounded-lg px-3.5 text-sm font-medium transition-colors", part === k ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+                className={cn("inline-flex items-baseline gap-1.5 rounded-t-lg border border-b-0 px-4 py-2.5 text-sm transition-colors", part === k ? "border-border bg-card font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
               >
-                {label} <span className="text-xs font-normal opacity-75">{sub}</span>
+                {label} <span className={cn("text-xs font-normal", part === k ? "text-muted-foreground" : "opacity-80")}>{sub}</span>
               </button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-2 pb-2">
           {part === "pricing" ? (
             modeOptions.length > 1 && <Seg label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, PRICING_MODE_LABEL[m]])} onChange={(m) => setMode(m as PricingMode)} />
           ) : (
             sourceOptions.length > 1 && <Seg label="Nguồn" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={sourceOptions.map((m) => [m, ITINERARY_SOURCE_LABEL[m]])} onChange={(m) => setHeader({ itinerarySource: m as (typeof ITINERARY_SOURCES)[number] })} />
           )}
+          {((part === "pricing" && studio) || (part === "itinerary" && !linkIt)) && (
+            <Button size="sm" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phóng ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>
+          )}
+          </div>
         </div>
       )}
       <div className={cn("grid gap-4", showPr && !studioPricing && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
@@ -1055,7 +1079,7 @@ export function QuoteEditor({
               editable={editable}
             /></div>
           ) : (
-          <details id="quote-info" className={cn("group scroll-mt-36", studioPricing && "hidden")} open={P === "itinerary" || priceAttention || undefined}>
+          <details id="quote-info" className={cn("group scroll-mt-36", (studioPricing || (P === "itinerary" && !linkIt)) && "hidden")} open={P === "itinerary" || priceAttention || undefined}>
             <summary className={cn("flex cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden", P === "itinerary" && "hidden")}>
               <span className="shrink-0 font-medium">Chuyến đi & cài đặt giá</span>
               <span className={cn("min-w-0 truncate text-muted-foreground", priceAttention && "text-amber-700 dark:text-amber-300")}>
@@ -1238,6 +1262,7 @@ export function QuoteEditor({
               onFull={setTickFull}
               settings={studio ? settingsPanel : undefined}
               settingsLabel={settingsLabel}
+              fullButton={!studio}
               tiers={tourMode ? undefined : tiersCard}
               skips={tourMode ? undefined : skips}
               onSkips={tourMode ? undefined : (x) => edit<CoverageSkip[]>(() => x, setSkips)}
@@ -1302,8 +1327,8 @@ export function QuoteEditor({
               selected={studioDay}
               onSelect={setStudioDay}
               renderDay={dayEditor}
-              common={programCard}
-              side={studioSide}
+              common={commonEditor}
+              commonSummary={studioSide}
               onAddDay={editable ? () => { const r = insertDay(days, lines, days.length); setDays(r.days); setLines(r.lines as Line[]); setDirty(true); setStudioDay(r.days.length); } : undefined}
               cityName={(id) => cityById.get(id)?.nameVi ?? cityById.get(id)?.nameEn}
               full={studioFull}
