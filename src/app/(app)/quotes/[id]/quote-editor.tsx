@@ -56,7 +56,7 @@ type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
   Quote,
-  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "rounding" | "depositPercent" | "fxRate" | "itinerarySource" | "itineraryUrl"
+  "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "rounding" | "depositPercent" | "itinerarySource" | "itineraryUrl"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
 export interface DayTourData {
@@ -133,7 +133,7 @@ export function QuoteEditor({
     singleSupplement: quote.singleSupplement, note: quote.note,
     introEn: quote.introEn, coverImageUrl: quote.coverImageUrl, showPrice: quote.showPrice ?? true, validUntil: quote.validUntil,
     pricingMode: quote.pricingMode ?? "CATALOG", currency: quote.currency ?? "USD",
-    rounding: quote.rounding ?? "UP", depositPercent: quote.depositPercent, fxRate: quote.fxRate,
+    rounding: quote.rounding ?? "UP", depositPercent: quote.depositPercent,
     itinerarySource: quote.itinerarySource ?? "BUILDER", itineraryUrl: quote.itineraryUrl,
   });
   const [priceLines, setPriceLines] = useState<PLine[]>((quote.priceLines ?? []).map((l) => ({ ...l, key: newKey() })));
@@ -304,7 +304,7 @@ export function QuoteEditor({
   const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
   const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand, h.rounding);
-  // Phụ thu phòng đơn lưu bằng VND; giá tay nhập theo đơn vị giá của bản (USD / INR…)
+  // Phụ thu phòng đơn lưu bằng VND; giá tay nhập theo đơn vị giá của bản (USD / VND)
   const ssCur = manual ? h.currency : "VND";
   const ssRate = manual ? manualRate(h) : 1;
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
@@ -380,7 +380,6 @@ export function QuoteEditor({
       startDate: h.startDate ?? "",
       singleSupplement: h.singleSupplement ?? null,
       depositPercent: h.depositPercent ?? null,
-      fxRate: h.fxRate ?? null,
       itineraryUrl: h.itineraryUrl ?? "",
       note: h.note ?? "",
       days: days.map((d) => ({
@@ -580,7 +579,7 @@ export function QuoteEditor({
   /** Cài đặt giá thu gọn: 1 dòng tóm tắt; tự mở khi có số cần xem lại */
   const depositShown = h.depositPercent ?? margins.depositPercent ?? 30;
   const priceSummary = manual
-    ? [h.currency, h.currency !== "USD" && h.currency !== "VND" ? `tỉ giá ${h.currency} ${h.fxRate ? h.fxRate.toLocaleString("vi-VN") : "chưa nhập"}` : null, `tỉ giá USD ${h.usdRate.toLocaleString("vi-VN")}`, `cọc ${depositShown}%`, h.singleSupplement ? `phòng đơn ${money(h.singleSupplement)}đ` : null].filter(Boolean).join(" · ")
+    ? [h.currency, `tỉ giá USD ${h.usdRate.toLocaleString("vi-VN")}`, `cọc ${depositShown}%`, h.singleSupplement ? `phòng đơn ${money(h.singleSupplement)}đ` : null].filter(Boolean).join(" · ")
     : [
         `LN land ${h.marginLand}%${h.marginLand < minMargin ? ` (tối thiểu ${minMargin}%)` : ""}`,
         totals.cost.FLIGHT > 0 ? `vé MB ${h.marginFlight}%` : null,
@@ -590,7 +589,7 @@ export function QuoteEditor({
         `cọc ${depositShown}%`,
         h.singleSupplement ? `phòng đơn ${money(h.singleSupplement)}đ` : null,
       ].filter(Boolean).join(" · ");
-  const priceAttention = manual ? h.currency !== "USD" && h.currency !== "VND" && !h.fxRate : h.marginLand < minMargin;
+  const priceAttention = !manual && h.marginLand < minMargin;
   const lockedNote = quote.status === "SENT" ? "Đã gửi khách — bản này được khoá để giữ đúng giá đã báo." : quote.status === "DECLINED" ? "Bản này đã đánh dấu không dùng." : quote.status === "ACCEPTED" ? "Khách đã chốt bản này." : "";
   const dayLines = (dayNo: number | null) => lines.filter((l) => (l.dayNo ?? null) === dayNo);
 
@@ -943,11 +942,6 @@ export function QuoteEditor({
                   </>
                 )}
                 <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
-                {manual && h.currency !== "USD" && h.currency !== "VND" && (
-                  <Fld label={`Tỉ giá ${h.currency} (VND / 1 ${h.currency})`} info="Quy giá tay ra VND cho booking, báo cáo">
-                    <NumInput value={h.fxRate ?? 0} step={0.01} disabled={!editable} onChange={(v) => setHeader({ fxRate: v || undefined })} className={cn(!h.fxRate && "border-amber-500")} ariaLabel={`Tỉ giá ${h.currency}`} />
-                  </Fld>
-                )}
                 {!manual && (
                   <Fld label="Làm tròn giá" info="Làm tròn lên: giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách. Như sheet: giá / khách = tổng ÷ số khách, USD làm tròn thường, tổng USD = tổng VND ÷ tỉ giá.">
                     <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 w-full rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
@@ -1215,7 +1209,7 @@ export function QuoteEditor({
         {/* Tổng kết */}
         {showPr && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
           {manual ? (
-            <ManualSummary t={mTotals} usdRate={h.usdRate} fxRate={h.fxRate} days={days.length} singleSupplement={h.singleSupplement} />
+            <ManualSummary t={mTotals} usdRate={h.usdRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (
           <Card className="gap-3">
             <CardHeader>
@@ -1389,9 +1383,9 @@ function PriceLinesCard({
   );
 }
 
-function ManualSummary({ t, usdRate, fxRate, days, singleSupplement }: { t: ReturnType<typeof manualTotals>; usdRate: number; fxRate?: number; days: number; singleSupplement?: number }) {
+function ManualSummary({ t, usdRate, days, singleSupplement }: { t: ReturnType<typeof manualTotals>; usdRate: number; days: number; singleSupplement?: number }) {
   const cur = t.currency;
-  const rate = cur === "USD" ? usdRate : fxRate;
+  const rate = cur === "USD" ? usdRate : 0;
   return (
     <Card className="gap-3">
       <CardHeader>

@@ -525,7 +525,7 @@ Ghi chú D2c (bảng tick — 12/2026):
   - % cọc trên land tour riêng từng báo giá (`quote.deposit_percent`, sheet 20% / 30%; trống = Thông số kinh doanh): hiện trên chương trình, điền sẵn vào invoice khi chốt booking / tạo invoice (`invoiceDefaults`) — invoice cũng lấy tỉ giá USD của báo giá khách chốt.
   - Phụ thu phòng đơn gợi ý gồm du thuyền như sheet: theo phòng/đêm = giá ÷ 2 × đêm; du thuyền tính theo khách = thêm 1 suất × số lần.
   - Vé xe / tàu tính theo khách (TRANSPORT đơn vị khách / vé): số lượng tự tính = số khách (trước là 1).
-  - Giá tay thêm đơn vị **INR** (báo giá B2B Ấn Độ): quy VND bằng tỉ giá riêng của báo giá (`quote.fx_rate`, VND / 1 INR, bắt buộc khi lưu). Invoice vẫn USD / VND.
+  - ~~Giá tay thêm đơn vị **INR**~~ — **đã bỏ (12/2026)**: giá tay chỉ còn USD / VND; cột `quote.fx_rate` để lại, không dùng. Invoice vẫn USD / VND.
   - Migration 0119: `quote.rounding`, `deposit_percent`, `fx_rate`; `quote_currency_chk` thêm INR.
 - **Xe theo km & xe Sapa** (12/2026):
   - Giá xe trên danh mục = km × đơn giá theo loại xe (`product.km` là km định mức). Dòng xe báo giá / tour mẫu có ô **km** (`quote_line.km`, `tour_product_line.km`; dòng cũ hiện km của sản phẩm): sửa km → giá vốn đổi theo tỉ lệ (`withKm`); giá danh mục của dòng = giá × km dòng ÷ km sản phẩm (`kmCost`) — dùng cho Cập nhật giá danh mục, đổi loại xe, đổi ngày, cỡ nhóm, chèn từ tour. Đi thêm km (vd. +200 km cho 3 ngày), chạy đêm +30 km… nhập vào ô km. Chưa mô hình hoá: phí cầu đường, lưu đêm tài xế, phụ thu đường núi / Tết.

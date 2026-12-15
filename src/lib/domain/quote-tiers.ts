@@ -102,7 +102,7 @@ export function cleanTiers(tiers: PaxTier[], mainPax: number): PaxTier[] {
 
 // ---------------- Nhóm đang báo: land / khách + vé máy bay / khách ----------------
 
-type AnyQuote = CatalogQuote & Pick<Quote, "pricePerPaxUsd"> & { pricingMode?: "CATALOG" | "MANUAL"; currency?: QuoteCurrency; priceLines?: ManualPriceLine[]; fxRate?: number | null };
+type AnyQuote = CatalogQuote & Pick<Quote, "pricePerPaxUsd"> & { pricingMode?: "CATALOG" | "MANUAL"; currency?: QuoteCurrency; priceLines?: ManualPriceLine[] };
 
 export interface MainSplit {
   pax: number;

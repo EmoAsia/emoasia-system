@@ -221,7 +221,6 @@ const SaveSchema = z.object({
   currency: z.enum(QUOTE_CURRENCIES).optional(),
   rounding: z.enum(QUOTE_ROUNDINGS).optional(),
   depositPercent: z.number().min(0).max(100).nullable().optional(),
-  fxRate: z.number().min(0).max(1_000_000).nullable().optional(),
   priceLines: z.array(PriceLineSchema).max(50).optional(),
   paxTiers: z.array(TierSchema).max(MAX_TIERS + 1).optional(),
   itinerarySource: z.enum(ITINERARY_SOURCES).optional(),
@@ -253,10 +252,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const priceLines = (v.priceLines ?? q.priceLines ?? []).map((l) => ({ ...l, label: l.label || undefined }));
   const currency = v.currency ?? q.currency ?? "USD";
   const rounding = v.rounding ?? q.rounding ?? "UP";
-  const fxRate = currency === "USD" || currency === "VND" ? null : v.fxRate === undefined ? q.fxRate ?? null : v.fxRate || null;
-  if (mode === "MANUAL" && fxRate === null && currency !== "USD" && currency !== "VND") return { error: `Nhập tỉ giá ${currency} (VND / 1 ${currency})` };
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
-  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency, fxRate }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
+  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
   const pricesBy = new Map<string, ProductPrice[]>();
   for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
@@ -287,7 +284,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
       pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),
-      rounding, fxRate,
+      rounding,
       depositPercent: v.depositPercent === undefined ? q.depositPercent ?? null : v.depositPercent,
       itinerarySource: v.itinerarySource ?? q.itinerarySource ?? "BUILDER",
       itineraryUrl: v.itineraryUrl === undefined ? q.itineraryUrl ?? null : v.itineraryUrl || null,

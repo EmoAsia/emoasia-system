@@ -10,8 +10,8 @@ export const PRICING_MODES = ["CATALOG", "MANUAL"] as const;
 export type PricingMode = (typeof PRICING_MODES)[number];
 export const PRICING_MODE_LABEL: Record<PricingMode, string> = { CATALOG: "Từ danh mục", MANUAL: "Giá tay" };
 
-/** Đơn vị tiền của bản giá tay. INR (khách / đối tác Ấn Độ) quy ra VND bằng tỉ giá riêng của báo giá (quote.fxRate) */
-export const QUOTE_CURRENCIES = ["USD", "VND", "INR"] as const;
+/** Đơn vị tiền của bản giá tay */
+export const QUOTE_CURRENCIES = ["USD", "VND"] as const;
 export type QuoteCurrency = (typeof QUOTE_CURRENCIES)[number];
 
 /** Hạng mục giá tay → ô giá bán của booking khi chốt */
@@ -40,13 +40,10 @@ export interface ManualPriceLine {
   quantity: number;
 }
 
-type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate"> & { currency?: QuoteCurrency; fxRate?: number | null };
+type ManualQuote = Pick<Quote, "adults" | "children" | "usdRate"> & { currency?: QuoteCurrency };
 
-/** Tỉ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỉ giá USD của báo giá; INR…: quote.fxRate) */
-export const manualRate = (q: ManualQuote): number => {
-  const cur = q.currency ?? "USD";
-  return cur === "VND" ? 1 : cur === "USD" ? q.usdRate || 0 : q.fxRate || 0;
-};
+/** Tỉ giá VND / 1 đơn vị tiền của bản giá tay (USD: tỉ giá USD của báo giá) */
+export const manualRate = (q: ManualQuote): number => ((q.currency ?? "USD") === "VND" ? 1 : q.usdRate || 0);
 
 export const lineTotal = (l: Pick<ManualPriceLine, "price" | "quantity">) => (l.price || 0) * (l.quantity || 0);
 
@@ -115,7 +112,7 @@ export const fmtMoney = (n: number, cur: QuoteCurrency) => `${Math.round(n).toLo
  */
 export function programPriceRows(
   q: Pick<Quote, "adults" | "children" | "usdRate" | "marginLand" | "marginFlight" | "marginOverseas" | "pricePerPaxUsd" | "rounding"> & {
-    pricingMode?: PricingMode; currency?: QuoteCurrency; priceLines?: ManualPriceLine[]; fxRate?: number | null;
+    pricingMode?: PricingMode; currency?: QuoteCurrency; priceLines?: ManualPriceLine[];
   },
   catalogLines: QuoteLine[],
 ): PriceRow[] {
