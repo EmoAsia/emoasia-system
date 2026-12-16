@@ -563,6 +563,43 @@ export function QuoteEditor({
     return () => clearTimeout(t);
   }, [dirty, snapshot, editable, tourMode, saving, save]);
 
+  // Rời màn soạn (bấm link trong app, ẩn tab, đóng màn) → lưu ngay, không chờ hết 2,5 giây
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    if (!editable || tourMode) return;
+    /** Lưu nốt thay đổi; chờ lượt lưu đang chạy xong trước */
+    const flush = async () => {
+      for (let i = 0; savingRef.current && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+      return !dirtyRef.current || (await saveRef.current(true, true));
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!dirtyRef.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+      const url = new URL(a.href, location.href);
+      if (url.origin !== location.origin || (url.pathname === location.pathname && url.search === location.search)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void flush().then((ok) => {
+        if (ok || window.confirm("Chưa lưu được thay đổi. Vẫn rời trang?")) router.push(url.pathname + url.search + url.hash);
+      });
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden" && dirtyRef.current) void flush();
+    };
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("visibilitychange", onHide);
+      // Đóng màn bằng cách khác (nút Back của trình duyệt…) → vẫn gửi lưu
+      if (dirtyRef.current) void flush();
+    };
+  }, [editable, tourMode, router]);
+
   // Ctrl+S để lưu; cảnh báo khi rời trang chưa lưu
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
