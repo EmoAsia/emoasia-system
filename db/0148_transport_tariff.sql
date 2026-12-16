@@ -157,12 +157,21 @@ WHERE t.active AND r.active AND v.active
 CREATE OR REPLACE FUNCTION "app"."sync_transport_catalog"() RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE n_products int; n_prices int; n_off int;
 BEGIN
+  -- Bảng giá tính 1 lần; std = biểu giá ưu tiên cùng miền tuyến (giá chuẩn lấy theo nó trước, không có thì rẻ nhất)
+  DROP TABLE IF EXISTS pg_temp.tq;
+  CREATE TEMP TABLE tq AS
+  SELECT q.*, t.valid_from, t.valid_to, t.vat_included, s.name AS supplier_name, (t.preferred AND t.region IS NOT DISTINCT FROM r.region) AS std
+  FROM "app"."transport_quote" q
+  JOIN "app"."transport_tariff" t ON t.id = q.tariff_id
+  JOIN "app"."supplier" s ON s.id = t.supplier_id
+  JOIN "app"."transport_route" r ON r.id = q.route_id;
+
   -- 1. Dịch vụ: tuyến × loại xe có giá ở ít nhất 1 biểu giá
   INSERT INTO "app"."product" ("code", "service_code", "category", "region", "name", "option_label", "unit", "vehicle", "vehicle_seats",
     "km", "city_ids", "transport_route_id", "vehicle_type_id", "rule_note", "active")
   SELECT 'TRN-' || upper(r.code) || '-' || upper(v.code), upper(r.code), 'TRANSPORT', r.region, r.name, v.name, 'VEHICLE_TRIP', v.name,
     CASE WHEN v.auto_pick THEN v.seats END, round(r.km)::int, r.city_ids, r.id, v.id, r.note, true
-  FROM (SELECT DISTINCT route_id, vehicle_type_id FROM "app"."transport_quote") q
+  FROM (SELECT DISTINCT route_id, vehicle_type_id FROM tq) q
   JOIN "app"."transport_route" r ON r.id = q.route_id
   JOIN "app"."vehicle_type" v ON v.id = q.vehicle_type_id
   ON CONFLICT ("transport_route_id", "vehicle_type_id") WHERE "transport_route_id" IS NOT NULL DO UPDATE SET
@@ -174,59 +183,42 @@ BEGIN
   -- Dịch vụ của tuyến không còn giá → ngưng (không xoá: báo giá / phiếu cũ còn trỏ tới)
   UPDATE "app"."product" p SET "active" = false, "updated_at" = CURRENT_TIMESTAMP
   WHERE p.transport_route_id IS NOT NULL AND p.active
-    AND NOT EXISTS (SELECT 1 FROM "app"."transport_quote" q WHERE q.route_id = p.transport_route_id AND q.vehicle_type_id = p.vehicle_type_id);
+    AND NOT EXISTS (SELECT 1 FROM tq WHERE tq.route_id = p.transport_route_id AND tq.vehicle_type_id = p.vehicle_type_id);
   GET DIAGNOSTICS n_off = ROW_COUNT;
 
   -- 2. Giá: xoá giá sinh từ biểu giá, sinh lại
   DELETE FROM "app"."product_price" WHERE "tariff_id" IS NOT NULL;
   -- Giá NCC: mỗi biểu giá
   INSERT INTO "app"."product_price" ("product_id", "season", "valid_from", "valid_to", "day_type", "cost", "note", "supplier_id", "currency", "pax_type", "vat_included", "tariff_id")
-  SELECT p.id, 'NORMAL', t.valid_from, t.valid_to, 'ALL', q.price,
-    CASE WHEN q.source = 'KM' THEN round(q.km)::text || ' km × ' || round(q.per_km)::text || 'đ/km' ELSE 'Giá trọn' END,
-    t.supplier_id, 'VND', 'ALL', t.vat_included, t.id
-  FROM "app"."transport_quote" q
-  JOIN "app"."transport_tariff" t ON t.id = q.tariff_id
-  JOIN "app"."product" p ON p.transport_route_id = q.route_id AND p.vehicle_type_id = q.vehicle_type_id;
-  -- Giá chuẩn: biểu giá ưu tiên của miền tuyến; tuyến không có biểu giá ưu tiên → biểu giá rẻ nhất
+  SELECT p.id, 'NORMAL', tq.valid_from, tq.valid_to, 'ALL', tq.price,
+    CASE WHEN tq.source = 'KM' THEN round(tq.km)::text || ' km × ' || round(tq.per_km)::text || 'đ/km' ELSE 'Giá trọn' END,
+    tq.supplier_id, 'VND', 'ALL', tq.vat_included, tq.tariff_id
+  FROM tq JOIN "app"."product" p ON p.transport_route_id = tq.route_id AND p.vehicle_type_id = tq.vehicle_type_id;
+  -- Giá chuẩn: biểu giá ưu tiên của miền tuyến; không có → biểu giá rẻ nhất
   INSERT INTO "app"."product_price" ("product_id", "season", "valid_from", "valid_to", "day_type", "cost", "note", "currency", "pax_type", "vat_included", "tariff_id")
-  SELECT p.id, 'NORMAL', x.valid_from, x.valid_to, 'ALL', x.price, x.note, 'VND', 'ALL', x.vat_included, x.tariff_id
-  FROM "app"."product" p
-  JOIN LATERAL (
-    SELECT q.price, t.valid_from, t.valid_to, t.vat_included, t.id AS tariff_id,
-      (CASE WHEN t.preferred AND t.region IS NOT DISTINCT FROM r.region THEN 'Nhà xe ưu tiên: ' ELSE 'Giá thấp nhất: ' END) || s.name AS note
-    FROM "app"."transport_quote" q
-    JOIN "app"."transport_tariff" t ON t.id = q.tariff_id
-    JOIN "app"."supplier" s ON s.id = t.supplier_id
-    JOIN "app"."transport_route" r ON r.id = q.route_id
-    WHERE q.route_id = p.transport_route_id AND q.vehicle_type_id = p.vehicle_type_id
-      AND (
-        (t.preferred AND t.region IS NOT DISTINCT FROM r.region)
-        OR (NOT EXISTS (SELECT 1 FROM "app"."transport_quote" q2 JOIN "app"."transport_tariff" t2 ON t2.id = q2.tariff_id
-                        WHERE q2.route_id = q.route_id AND q2.vehicle_type_id = q.vehicle_type_id AND t2.preferred AND t2.region IS NOT DISTINCT FROM r.region)
-            AND q.price = (SELECT min(q3.price) FROM "app"."transport_quote" q3 WHERE q3.route_id = q.route_id AND q3.vehicle_type_id = q.vehicle_type_id))
-      )
-    ORDER BY t.preferred DESC, q.price, t.valid_from
-  ) x ON true
-  WHERE p.transport_route_id IS NOT NULL AND p.active;
+  SELECT DISTINCT ON (p.id) p.id, 'NORMAL', tq.valid_from, tq.valid_to, 'ALL', tq.price,
+    (CASE WHEN tq.std THEN 'Nhà xe ưu tiên: ' ELSE 'Giá thấp nhất: ' END) || tq.supplier_name, 'VND', 'ALL', tq.vat_included, tq.tariff_id
+  FROM tq JOIN "app"."product" p ON p.transport_route_id = tq.route_id AND p.vehicle_type_id = tq.vehicle_type_id
+  WHERE p.active
+  ORDER BY p.id, tq.std DESC, tq.price, tq.valid_from, tq.tariff_id;
   SELECT count(*) INTO n_prices FROM "app"."product_price" WHERE "tariff_id" IS NOT NULL;
 
   -- 3. NCC cung cấp dịch vụ (ưu tiên = nhà xe ưu tiên của miền)
   DELETE FROM "app"."supplier_product" sp USING "app"."product" p
   WHERE sp.product_id = p.id AND p.transport_route_id IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM "app"."transport_quote" q JOIN "app"."transport_tariff" t ON t.id = q.tariff_id
-                    WHERE q.route_id = p.transport_route_id AND q.vehicle_type_id = p.vehicle_type_id AND t.supplier_id = sp.supplier_id);
+    AND NOT EXISTS (SELECT 1 FROM tq WHERE tq.route_id = p.transport_route_id AND tq.vehicle_type_id = p.vehicle_type_id AND tq.supplier_id = sp.supplier_id);
   UPDATE "app"."supplier_product" sp SET "preferred" = false FROM "app"."product" p
   WHERE sp.product_id = p.id AND p.transport_route_id IS NOT NULL AND sp.preferred;
   INSERT INTO "app"."supplier_product" ("supplier_id", "product_id", "preferred", "active")
-  SELECT DISTINCT ON (q.supplier_id, p.id) q.supplier_id, p.id, false, true
-  FROM "app"."transport_quote" q
-  JOIN "app"."product" p ON p.transport_route_id = q.route_id AND p.vehicle_type_id = q.vehicle_type_id
+  SELECT DISTINCT tq.supplier_id, p.id, false, true
+  FROM tq JOIN "app"."product" p ON p.transport_route_id = tq.route_id AND p.vehicle_type_id = tq.vehicle_type_id
   ON CONFLICT ("supplier_id", "product_id") DO UPDATE SET "active" = true;
   UPDATE "app"."supplier_product" sp SET "preferred" = true
-  FROM "app"."product" p, "app"."transport_route" r, "app"."transport_quote" q, "app"."transport_tariff" t
-  WHERE sp.product_id = p.id AND r.id = p.transport_route_id AND q.route_id = r.id AND q.vehicle_type_id = p.vehicle_type_id
-    AND t.id = q.tariff_id AND t.supplier_id = sp.supplier_id AND t.preferred AND t.region IS NOT DISTINCT FROM r.region;
+  FROM "app"."product" p, tq
+  WHERE sp.product_id = p.id AND tq.route_id = p.transport_route_id AND tq.vehicle_type_id = p.vehicle_type_id
+    AND tq.supplier_id = sp.supplier_id AND tq.std;
 
+  DROP TABLE IF EXISTS pg_temp.tq;
   RETURN jsonb_build_object('products', n_products, 'inactive', n_off, 'prices', n_prices);
 END $$;
 

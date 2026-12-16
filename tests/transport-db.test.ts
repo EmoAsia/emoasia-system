@@ -3,7 +3,7 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 
-/** Biểu giá nhà xe → dịch vụ xe + giá (db/0145, app.sync_transport_catalog) */
+/** Biểu giá nhà xe → dịch vụ xe + giá (db/0148, app.sync_transport_catalog) */
 let db: PGlite;
 const one = async <T>(q: string, p: unknown[] = []) => (await db.query<T>(q, p)).rows[0];
 const id = async (q: string, p: unknown[] = []) => (await one<{ id: string }>(q + " RETURNING id", p)).id;
@@ -76,5 +76,12 @@ describe("đồng bộ biểu giá nhà xe → danh mục", () => {
     expect(await price(rX, "V7", supA)).toEqual([]);
     expect(await price(rX, "V16", null)).toEqual([{ cost: 600000, note: "Giá thấp nhất: Nhà xe B" }]);
     expect(rZ).toBeTruthy();
+  });
+
+  it("2 nhà xe cùng giá thấp nhất → chỉ 1 dòng giá chuẩn", async () => {
+    await db.query("UPDATE app.transport_tariff SET active = true WHERE id = $1", [tA]);
+    await db.query("INSERT INTO app.transport_tariff_price VALUES ($1, $2, $3, 600000)", [tA, rX, veh.V16]);
+    await sync();
+    expect(await price(rX, "V16", null)).toHaveLength(1);
   });
 });

@@ -19,7 +19,7 @@ giá trọn nếu có; không thì km (riêng, không có → chuẩn) × đơn 
 
 ## Sinh danh mục
 
-`app.sync_transport_catalog()` (db/0145) chạy sau mỗi lần lưu tuyến / biểu giá (và nút *Tính lại giá danh mục*):
+`app.sync_transport_catalog()` (db/0148) chạy sau mỗi lần lưu tuyến / biểu giá (và nút *Tính lại giá danh mục*):
 
 - `product`: 1 dịch vụ / tuyến × loại xe có giá ở ít nhất 1 biểu giá (`transport_route_id`, `vehicle_type_id`, mã `TRN-<tuyến>-<loại xe>`,
   mã dịch vụ = mã tuyến, nhãn lựa chọn = tên loại xe). Không còn giá → Ngưng (không xoá).

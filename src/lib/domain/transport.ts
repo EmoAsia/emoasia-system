@@ -4,7 +4,7 @@ import type { Region } from "./catalog";
  * Xe (docs/TRANSPORT.md): tuyến xe + loại xe + biểu giá từng nhà xe.
  * Giá 1 tuyến × loại xe theo 1 biểu giá: giá trọn nếu có, không thì km (riêng của nhà xe, không có → km chuẩn) × đơn giá/km.
  * Đơn giá/km chỉ áp cho tuyến cùng miền với biểu giá (biểu giá không ghi miền → mọi miền) hoặc tuyến nhà xe có km riêng.
- * Cùng quy tắc với view app.transport_quote (db/0145) — DB sinh giá danh mục, hàm ở đây để xem trước khi sửa.
+ * Cùng quy tắc với view app.transport_quote (db/0148) — DB sinh giá danh mục, hàm ở đây để xem trước khi sửa.
  */
 export const ROUTE_KINDS = ["TRANSFER", "DAY", "MULTI_DAY", "LOCAL", "OTHER"] as const;
 export type RouteKind = (typeof ROUTE_KINDS)[number];

@@ -50,7 +50,7 @@ export async function tariffDetail(tariffId?: string) {
   };
 }
 
-/** Sinh lại dịch vụ xe + giá từ biểu giá (db/0145) */
+/** Sinh lại dịch vụ xe + giá từ biểu giá (db/0148) */
 export async function syncTransportCatalog(q: Query) {
   const r = await q<{ r: { products: number; inactive: number; prices: number } }>("SELECT app.sync_transport_catalog() AS r");
   return r[0]?.r;
