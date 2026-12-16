@@ -252,6 +252,25 @@ export function TickGrid({
     setLines((ls) => [...ls, ...runs(use).map(([a, b]) => lineFor(p, a, b - a + 1, ls.length))]);
   };
 
+  /** Dòng tự nhập (chưa có trong danh mục): khách sạn phủ các đêm còn trống ở thành phố; dịch vụ khác ở 1 ngày */
+  const manualLine = (category: ProductCategory, dayNo: number | null, times = 1, sort = 0): Line => {
+    const unit: Unit = category === "HOTEL" ? "ROOM_NIGHT" : "ITEM";
+    return { key: makeKey(), dayNo, sort, category, name: "", unit, unitCost: 0, quantity: autoQty({ category, unit, name: "" }, ctx).quantity, times };
+  };
+  const addManualHotel = (cityId: string) => {
+    if (!editable) return;
+    const taken = new Set(lines.filter(isNightly).flatMap((l) => lineDays(l, n)));
+    const nights = cityNights(days, cityId).filter((d) => !taken.has(d));
+    const use = nights.length ? nights : cityNights(days, cityId);
+    setLines((ls) => [...ls, ...(use.length ? runs(use).map(([a, b]) => manualLine("HOTEL", a, b - a + 1, ls.length)) : [manualLine("HOTEL", null, 1, ls.length)])]);
+  };
+  /** KS của thành phố khác (khi danh mục chưa có KS ở thành phố này) */
+  const hotelsElsewhere = (cityId: string) => {
+    const here = new Set(hotelsIn(cityId).map(({ o }) => o.product.id));
+    return groups.filter((g) => g.category === "HOTEL").flatMap((g) => g.options.filter((o) => !here.has(o.product.id)).map((o) => ({ p: o.product, label: o.label ? `${g.name} · ${o.label}` : g.name })));
+  };
+  const MANUAL = "__manual";
+
   /** Đặt lại ngày của 1 hàng */
   const setDays = (row: GridRow<Line>, ds: number[], whole: boolean) => {
     const base = row.lines[0];
@@ -537,10 +556,17 @@ export function TickGrid({
                     <td className={cn(stick, "left-0 border-b bg-inherit")} />
                     <td className={cn(stick, "left-8 border-b bg-inherit py-1.5 pl-1 font-medium")}>{label}</td>
                     <td className="border-b py-1 pr-3">
-                      <select aria-label={`Chọn khách sạn ở ${cityName(c)}`} value="" disabled={!editable || !options.length} onChange={(e) => { const o = options.find((x) => x.p.id === e.target.value); if (o) addHotel(o.p, c); }}
+                      <select aria-label={`Chọn khách sạn ở ${cityName(c)}`} value="" disabled={!editable}
+                        onChange={(e) => { const v = e.target.value; if (v === MANUAL) return addManualHotel(c); const o = [...options, ...hotelsElsewhere(c)].find((x) => x.p.id === v); if (o) addHotel(o.p, c); }}
                         className="h-7 w-full rounded-md border border-dashed border-amber-500 bg-amber-50 px-1 text-xs font-medium text-amber-900 disabled:opacity-60 dark:bg-amber-500/10 dark:text-amber-100">
-                        <option value="">{options.length ? `Chọn khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây"}</option>
+                        <option value="">{options.length ? `Chọn khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây — chọn…"}</option>
                         {options.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}{(() => { const pr = priceOf(o.p, need[0] ?? null); return pr ? ` — ${money(pr)}` : ""; })()}</option>)}
+                        {!options.length && hotelsElsewhere(c).length > 0 && (
+                          <optgroup label="KS nơi khác">
+                            {hotelsElsewhere(c).map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
+                          </optgroup>
+                        )}
+                        <option value={MANUAL}>+ Nhập tay (chưa có trong danh mục)</option>
                       </select>
                     </td>
                     {days.map((d) => (
@@ -706,11 +732,21 @@ export function TickGrid({
                       <td className="border-b" />
                       <td className="border-b py-1.5 pl-1 font-medium text-amber-900 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : ""}`}</td>
                       <td className="border-b py-1 pr-2">
-                        <select aria-label={`Chọn ${SECTION_SHORT[sec.key]} ngày ${d}`} value="" disabled={!editable || !options.length}
-                          onChange={(e) => { const o = options.find((x) => x.p.id === e.target.value); if (!o) return; if (sec.key === "hotel" && cityId) addHotel(o.p, cityId); else onAdd(o.p, d); }}
+                        <select aria-label={`Chọn ${SECTION_SHORT[sec.key]} ngày ${d}`} value="" disabled={!editable}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === MANUAL) { if (sec.key === "hotel" && cityId) addManualHotel(cityId); else setLines((ls) => [...ls, manualLine(sec.cats[0], d, 1, ls.length)]); return; }
+                            const o = [...options, ...(sec.key === "hotel" && cityId ? hotelsElsewhere(cityId) : [])].find((x) => x.p.id === v); if (!o) return; if (sec.key === "hotel" && cityId) addHotel(o.p, cityId); else onAdd(o.p, d);
+                          }}
                           className="h-7 w-full max-w-md rounded-md border border-dashed border-amber-500 bg-amber-50 px-1 text-xs font-medium text-amber-900 disabled:opacity-60 dark:bg-amber-500/10 dark:text-amber-100">
-                          <option value="">{options.length ? `Chọn (${options.length})…` : "Danh mục chưa có"}</option>
+                          <option value="">{options.length ? `Chọn (${options.length})…` : "Danh mục chưa có — chọn…"}</option>
                           {options.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
+                          {!options.length && sec.key === "hotel" && cityId && hotelsElsewhere(cityId).length > 0 && (
+                            <optgroup label="KS nơi khác">
+                              {hotelsElsewhere(cityId).map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
+                            </optgroup>
+                          )}
+                          <option value={MANUAL}>+ Nhập tay (chưa có trong danh mục)</option>
                         </select>
                       </td>
                       <td className="border-b">{onSkips && editable && <Button size="sm" variant="outline" className="h-7" onClick={() => setSkip(sec.key, d, true)}>Không cần</Button>}</td>
