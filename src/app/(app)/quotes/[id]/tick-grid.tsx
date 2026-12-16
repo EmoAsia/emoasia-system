@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, ChevronDown, Maximize2, Minimize2, Send, Settings2 } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ChevronDown, Maximize2, Minimize2, Send, Settings2 } from "lucide-react";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
@@ -13,7 +13,7 @@ import { dayDate, lineAmount, type QuoteDay, type QuoteLine } from "@/lib/domain
 import { autoQty, defaultOption, lineName, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
 import {
-  GRID_SECTIONS, SECTION_SHORT, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, lineDays, mealSet, rowCity, runs, setRowDays,
+  GRID_SECTIONS, SECTION_SHORT, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays,
   type Cover, type CoverageSkip, type GridRow,
 } from "@/lib/domain/tick-grid";
 import { REGION_LABEL, type Product, type ProductCategory, type Unit } from "@/lib/domain/catalog";
@@ -158,7 +158,7 @@ export function TickGrid({
   useEffect(() => { if (full) setSetOpen(true); }, [full]);
   const [panel, setPanel] = useState<"tiers" | "warn" | null>(null);
   /** Dòng đang mở popup Gán ngày (+ đêm khách sạn còn thiếu của thành phố đó) */
-  const [openRow, setOpenRow] = useState<{ key: string; need?: number[] } | null>(null);
+  const [openRow, setOpenRow] = useState<string | null>(null);
 
   useEffect(() => {
     const v = localStorage.getItem("tickAll");
@@ -344,7 +344,7 @@ export function TickGrid({
     requestAnimationFrame(() => document.getElementById(`tg-sec-${g.section}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
   };
 
-  const totalCols = 8;
+  const totalCols = 7;
 
   /** Hàng nhóm: chip "thiếu N2" / "không cần N2" — bấm để đánh dấu / bỏ đánh dấu không cần */
   const gapChip = (sec: string, c: Cover, d: number) => {
@@ -393,11 +393,10 @@ export function TickGrid({
         <th className="w-9 border-b bg-card" />
         <th className="w-52 border-b bg-card py-2 pl-1 text-left font-medium">Dịch vụ</th>
         <th className="min-w-60 border-b bg-card pr-3 text-left font-medium">Lựa chọn</th>
-        <th className="w-32 border-b bg-card text-left font-medium">× Ngày</th>
+        <th className="w-36 border-b bg-card text-left font-medium">× Ngày</th>
         <th className="w-20 border-b bg-card pr-1 text-right font-medium">SL</th>
         <th className="w-28 border-b bg-card pr-1 text-right font-medium">Đơn giá</th>
-        <th className="w-28 border-b bg-card pr-2 text-right font-medium">Thành tiền</th>
-        <th className="w-12 border-b bg-card" />
+        <th className="w-28 border-b bg-card pr-3 text-right font-medium">Thành tiền</th>
       </tr>
     </thead>
   );
@@ -427,18 +426,17 @@ export function TickGrid({
     if (r.whole) return "Cả tour";
     return rangeText(r.days);
   };
-  const chosen = (r: GridRow<Line>, label?: string, swapOptions?: { p: Product; label: string }[], need?: number[]) => (
-    <ChosenRow key={r.key} row={r} groupByProduct={groupByProduct} productsById={productsById} editable={editable} ctx={ctx} label={label} swapOptions={swapOptions} need={need} change={changeOf(r)}
-      ops={opsTag?.(r.lines[0])} open={openRow?.key === r.key} onOpenDays={() => setOpenRow({ key: r.key, need })}
-      dayText={dayTextOf(r)} warn={warnOf(r)} autoTag={autoTagOf(r)}
-      onPatch={(p) => patchRow(r, p)} onSwap={(p) => r.lines.forEach((l) => onSwap(l.key, p))} onRemove={() => removeRow(r)} />
-  );
-  /** Popup Gán ngày: nút ngày xếp theo chặng + nút nhanh; số ngày cập nhật ô "× Ngày" và thành tiền */
-  const openR = openRow ? rows.find((x) => x.key === openRow.key) : undefined;
-  const daysDialog = (() => {
-    const r = openR;
-    if (!r) return null;
-    const need = openRow?.need;
+  /** Gõ ngày ở ô × Ngày ("1-3, 5", "cả") → đặt lại ngày; false = không đọc được */
+  const commitText = (r: GridRow<Line>, t: string) => {
+    if (t.trim() === dayTextOf(r)) return true;
+    const nightly = isNightly(r.lines[0]);
+    const v = parseDayText(t, nightly ? Math.max(n - 1, 1) : n);
+    if (!v || (v.whole && nightly)) return false;
+    setDays(r, v.whole ? [] : v.days, v.whole);
+    return true;
+  };
+  /** Danh sách chọn ngày của ô × Ngày: nút nhanh + ngày theo chặng (chọn nhiều) */
+  const daysPanel = (r: GridRow<Line>, need?: number[]) => {
     const l = r.lines[0];
     const nightly = isNightly(l);
     const p = l.productId ? productsById.get(l.productId) : undefined;
@@ -447,58 +445,60 @@ export function TickGrid({
     const tag = autoTagOf(r);
     const amount = r.lines.reduce((t, x) => t + lineAmount(x), 0);
     return (
-      <Dialog open onOpenChange={(o) => { if (!o) setOpenRow(null); }}>
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>Gán ngày · {l.name || "Dòng tự nhập"}</DialogTitle>
-            <DialogDescription className="sr-only">Chọn {nightly ? "đêm" : "ngày"} dùng dịch vụ</DialogDescription>
-          </DialogHeader>
-          {editable && (
-            <div className="flex flex-wrap gap-2">
-              {tag === "manual" && (() => { const a = ruleOf(r)!; return <Button size="sm" variant="outline" onClick={() => setDays(r, a.days, a.whole)}>Tự gán lại</Button>; })()}
-              {cities.map((c) => (
-                <Button key={c} size="sm" variant="outline" onClick={() => setDays(r, cityDays(c), false)}>Các {nightly ? "đêm" : "ngày"} ở {cityName(c)}</Button>
-              ))}
-              {!nightly && <Button size="sm" variant={r.whole ? "default" : "outline"} onClick={() => toggle(r, "whole")}>Cả tour</Button>}
-            </div>
-          )}
-          <div className="flex flex-wrap gap-x-5 gap-y-3">
-            {cityRuns(days).map((run) => {
-              const ds = Array.from({ length: run.len }, (_, i) => run.from + i).filter((d) => !nightly || d < n);
-              if (!ds.length) return null;
-              return (
-                <div key={run.from} className="grid gap-1">
-                  <span className="text-[11px] text-muted-foreground"><b className="font-semibold text-foreground">{run.cityId ? cityName(run.cityId) : "—"}</b> · {rangeText(ds)}</span>
-                  <div className="flex gap-1">
-                    {ds.map((d) => {
-                      const on = r.whole || r.days.includes(d);
-                      const date = !tourMode && startDate ? dayDate(startDate, d) : undefined;
-                      return (
-                        <button key={d} type="button" disabled={!editable} aria-pressed={on} aria-label={`${nightly ? "Đêm" : "Ngày"} ${d}`} onClick={() => toggle(r, d)}
-                          className={cn("grid h-12 w-13 place-items-center rounded-md border text-center leading-tight disabled:cursor-default",
-                            on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d) ? "border-dashed border-amber-500 bg-amber-50 text-amber-900" : "bg-background hover:border-primary")}>
-                          <span className="text-[13px] font-semibold">N{d}</span>
-                          {date && <span className="text-[10px] opacity-75">{date.slice(8, 10)}/{date.slice(5, 7)}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
+      <div className="grid gap-2.5">
+        {editable && (
+          <div className="flex flex-wrap gap-1.5">
+            {tag === "manual" && (() => { const a = ruleOf(r)!; return <Button size="sm" variant="outline" onClick={() => setDays(r, a.days, a.whole)}>Tự gán lại</Button>; })()}
+            {cities.map((c) => (
+              <Button key={c} size="sm" variant="outline" onClick={() => setDays(r, cityDays(c), false)}>Các {nightly ? "đêm" : "ngày"} ở {cityName(c)}</Button>
+            ))}
+            {!nightly && <Button size="sm" variant={r.whole ? "default" : "outline"} onClick={() => toggle(r, "whole")}>Cả tour</Button>}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {cityRuns(days).map((run) => {
+            const ds = Array.from({ length: run.len }, (_, i) => run.from + i).filter((d) => !nightly || d < n);
+            if (!ds.length) return null;
+            return (
+              <div key={run.from} className="grid gap-1">
+                <span className="text-[11px] text-muted-foreground"><b className="font-semibold text-foreground">{run.cityId ? cityName(run.cityId) : "—"}</b> · {rangeText(ds)}</span>
+                <div className="flex gap-1">
+                  {ds.map((d) => {
+                    const on = r.whole || r.days.includes(d);
+                    const date = !tourMode && startDate ? dayDate(startDate, d) : undefined;
+                    return (
+                      <button key={d} type="button" disabled={!editable} aria-pressed={on} aria-label={`${nightly ? "Đêm" : "Ngày"} ${d}`} onClick={() => toggle(r, d)}
+                        className={cn("grid h-10 w-11 place-items-center rounded-md border text-center leading-tight disabled:cursor-default",
+                          on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d) ? "border-dashed border-amber-500 bg-amber-50 text-amber-900" : "bg-background hover:border-primary")}>
+                        <span className="text-xs font-semibold">N{d}</span>
+                        {date && <span className="text-[10px] opacity-75">{date.slice(8, 10)}/{date.slice(5, 7)}</span>}
+                      </button>
+                    );
+                  })}
                 </div>
-              );
-            })}
-          </div>
-          <div className="flex flex-wrap items-center gap-3 border-t pt-3">
-            <span className="flex-1 text-sm">
-              <b>{r.whole ? "Cả tour" : `× ${r.days.length} ${nightly ? "đêm" : "ngày"}`}</b>
-              <span className="text-muted-foreground">{r.whole ? "" : ` (${rangeText(r.days)})`} · thành tiền {money(amount)}</span>
-              {tag && <> · <AutoTag v={tag} /></>}
-            </span>
-            <Button onClick={() => setOpenRow(null)}>Xong</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+              </div>
+            );
+          })}
+        </div>
+        <span className="border-t pt-2 text-xs">
+          <b>{r.whole ? "Cả tour" : `× ${r.days.length} ${nightly ? "đêm" : "ngày"}`}</b>
+          <span className="text-muted-foreground"> · thành tiền {money(amount)}</span>
+          {tag && <> · <AutoTag v={tag} /></>}
+        </span>
+      </div>
     );
-  })();
+  };
+  const chosen = (r: GridRow<Line>, label?: string, swapOptions?: { p: Product; label: string }[], need?: number[]) => (
+    <ChosenRow key={r.key} row={r} groupByProduct={groupByProduct} productsById={productsById} editable={editable} ctx={ctx} label={label} swapOptions={swapOptions} need={need} change={changeOf(r)}
+      ops={opsTag?.(r.lines[0])} warn={warnOf(r)} autoTag={autoTagOf(r)}
+      days={
+        <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={!!warnOf(r)}
+          open={openRow === r.key} onOpenChange={(o) => setOpenRow((k) => (o ? r.key : k === r.key ? null : k))} onCommit={(t) => commitText(r, t)}>
+          {openRow === r.key && daysPanel(r, need)}
+        </DaysCombo>
+      }
+      onPatch={(p) => patchRow(r, p)} onSwap={(p) => r.lines.forEach((l) => onSwap(l.key, p))} onRemove={() => removeRow(r)} />
+  );
   const unchosen = (g: ProductGroup) => {
     const o = defaultOption(g, ctx.pax, ctx.vehicles);
     const c = priceOf(o.product, null);
@@ -517,7 +517,6 @@ export function TickGrid({
         <td className="border-b" />
         <td className="border-b" />
         <td className="border-b pr-1 text-right text-xs tabular-nums">{c === undefined ? "chưa có giá" : money(c)}</td>
-        <td className="border-b" />
         <td className="border-b" />
       </tr>
     );
@@ -613,8 +612,7 @@ export function TickGrid({
                     </td>
                     <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 dark:text-amber-200">cần {rangeText(open)}<span className="block font-normal">{open.length} đêm</span></td>
                     <td className="border-b" /><td className="border-b" />
-                    <td className="border-b pr-2 text-right text-xs text-amber-800 dark:text-amber-200">chưa có</td>
-                    <td className="border-b" />
+                    <td className="border-b pr-3 text-right text-xs text-amber-800 dark:text-amber-200">chưa có</td>
                   </tr>
                 );
               })}
@@ -973,7 +971,6 @@ export function TickGrid({
         </div>
         {panelEl}
         {footerBar}
-        {daysDialog}
       </div>
     );
   return (
@@ -983,7 +980,6 @@ export function TickGrid({
       {table}
       {panelEl}
       {footerBar}
-      {daysDialog}
     </div>
   );
 }
@@ -998,14 +994,11 @@ function Tag({ s, cat }: { s: string; cat?: ProductCategory }) {
 }
 
 function ChosenRow({
-  row, groupByProduct, productsById, editable, ctx, label, swapOptions, ops, onPatch, onSwap, onRemove, need, change, open, onOpenDays, dayText, warn, autoTag,
+  row, groupByProduct, productsById, editable, ctx, label, swapOptions, ops, onPatch, onSwap, onRemove, need, change, days, warn, autoTag,
 }: {
-  /** Popup Gán ngày của dòng đang mở */
-  open: boolean;
-  onOpenDays: () => void;
+  /** Ô × Ngày (gõ + chọn nhiều) */
+  days: React.ReactNode;
   onRemove: () => void;
-  /** "N1–2" */
-  dayText: string;
   /** Ngày lệch thành phố của dịch vụ */
   warn?: string;
   /** Ngày đang theo quy tắc tự gán / đã sửa tay */
@@ -1048,7 +1041,7 @@ function ChosenRow({
   ) : <span className="text-xs">{l.name}</span>;
   const nightly = isNightly(l);
   return (
-    <tr className={cn(open && "bg-primary/[0.04]")}>
+    <tr>
       <td className="border-b py-2 pl-3 text-center align-top"><input type="checkbox" checked disabled={!editable} onChange={onRemove} aria-label={`Bỏ ${l.name || "dòng"}`} className="mt-1 size-4" /></td>
       <td className="border-b py-2 pr-2 pl-1 align-top">
         <span className="line-clamp-2 font-medium leading-tight" title={l.name}>{label ?? g?.name ?? (l.productId ? l.name : l.name || "Dòng tự nhập")}</span>
@@ -1062,11 +1055,11 @@ function ChosenRow({
         {caption && <span className="block truncate text-[11px] text-muted-foreground" title={caption}>{caption}</span>}
       </td>
       <td className="border-b py-2 pr-2 align-top">
-        {row.whole ? <b className="text-[13px]">Cả tour</b> : (
-          <span className="flex items-baseline gap-1"><b className="text-[15px] tabular-nums">× {row.days.length}</b><span className="text-xs text-muted-foreground">{nightly ? "đêm" : "ngày"}</span></span>
-        )}
-        {!row.whole && <span className="block text-[11px] text-muted-foreground">{dayText}{autoTag && <> · <AutoTag v={autoTag} /></>}</span>}
-        {row.whole && autoTag && <span className="block text-[11px]"><AutoTag v={autoTag} /></span>}
+        {days}
+        <span className="mt-0.5 block text-[11px] text-muted-foreground">
+          <b className="font-semibold text-foreground tabular-nums">{row.whole ? "cả tour" : `× ${row.days.length} ${nightly ? "đêm" : "ngày"}`}</b>
+          {autoTag && <> · <AutoTag v={autoTag} /></>}
+        </span>
         {warn && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">{warn}</span>}
         {need && need.length > 0 && <span className="block text-[11px] font-medium text-amber-700 dark:text-amber-300">đêm {need.join(", ")} chưa có chỗ ngủ</span>}
       </td>
@@ -1086,14 +1079,63 @@ function ChosenRow({
           <MoneyCell value={l.unitCost} onChange={(v) => onPatch({ unitCost: v })} label={`Giá vốn ${l.name}`} />
         ) : same("unitCost") ? money(l.unitCost) : <span className="text-xs text-muted-foreground">theo ngày</span>}
       </td>
-      <td className="border-b py-2 pr-2 text-right align-top font-medium tabular-nums">{money(amount)}</td>
-      <td className="border-b py-2 pr-3 text-center align-top">
-        <button type="button" onClick={onOpenDays} aria-label={`Gán ngày: ${label ?? l.name}`} title="Gán ngày"
-          className={cn("inline-grid size-8 place-items-center rounded-md border bg-background text-primary hover:border-primary", open && "border-primary ring-2 ring-primary/20", warn && "border-amber-500")}>
-          <CalendarDays className="size-4" />
-        </button>
-      </td>
+      <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums">{money(amount)}</td>
     </tr>
+  );
+}
+
+/** Ô × Ngày: gõ "1-3, 5" / "cả" (Enter) hoặc chọn nhiều ngày trong danh sách xổ xuống */
+function DaysCombo({ value, label, editable, warn, open, onOpenChange, onCommit, children }: {
+  value: string;
+  label: string;
+  editable: boolean;
+  warn?: boolean;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  /** false = không đọc được chuỗi */
+  onCommit: (text: string) => boolean;
+  children: React.ReactNode;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [bad, setBad] = useState(false);
+  const anchor = useRef<HTMLDivElement>(null);
+  const commit = () => {
+    if (draft === null) return;
+    setBad(!onCommit(draft));
+    setDraft(null);
+  };
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverAnchor asChild>
+        <div ref={anchor} className="relative">
+          <input
+            aria-label={`Ngày dùng ${label}`}
+            aria-expanded={open}
+            aria-invalid={bad || undefined}
+            title="Gõ 1-3, 5 hoặc cả (cả tour), Enter để áp"
+            placeholder="VD 1-3, 5"
+            value={draft ?? value}
+            readOnly={!editable}
+            onFocus={() => onOpenChange(true)}
+            onClick={() => onOpenChange(true)}
+            onChange={(e) => { setDraft(e.target.value); setBad(false); }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); commit(); }
+              else if (e.key === "Escape") { setDraft(null); onOpenChange(false); }
+              else if (e.key === "ArrowDown") onOpenChange(true);
+            }}
+            onBlur={commit}
+            className={cn("h-7 w-full rounded-md border bg-background pr-6 pl-1.5 text-xs font-medium tabular-nums", warn && "border-amber-500", bad && "border-destructive ring-1 ring-destructive/30")}
+          />
+          <ChevronDown aria-hidden className="pointer-events-none absolute top-1.5 right-1.5 size-4 text-muted-foreground" />
+        </div>
+      </PopoverAnchor>
+      <PopoverContent align="start" className="w-auto max-w-[min(36rem,calc(100vw-2rem))]"
+        onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(e) => { if (anchor.current?.contains(e.target as Node)) e.preventDefault(); }}>
+        {children}
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, lineDays, mealSet, rowCity, runs, setRowDays, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, type GridLine } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -81,5 +81,23 @@ describe("bảng tick dạng lưới", () => {
     const days = [{ dayNo: 1, cityId: "hn" }, { dayNo: 2, cityId: "hn" }, { dayNo: 3, cityId: "sp" }, { dayNo: 4, cityId: "hn" }];
     expect(cityNights(days, "hn")).toEqual([1, 2]);
     expect(cityNights(days, "sp")).toEqual([3]);
+  });
+});
+
+describe("parseDayText", () => {
+  it("khoảng + danh sách", () => {
+    expect(parseDayText("1-3, 5", 6)).toEqual({ whole: false, days: [1, 2, 3, 5] });
+    expect(parseDayText("N1–N2 n4", 6)).toEqual({ whole: false, days: [1, 2, 4] });
+    expect(parseDayText("3 - 1", 6)).toEqual({ whole: false, days: [1, 2, 3] });
+  });
+  it("cả tour", () => {
+    expect(parseDayText("Cả tour", 6)).toEqual({ whole: true });
+    expect(parseDayText("cả", 6)).toEqual({ whole: true });
+  });
+  it("ngoài phạm vi / sai → bỏ / null", () => {
+    expect(parseDayText("5-9", 6)).toEqual({ whole: false, days: [5, 6] });
+    expect(parseDayText("9", 6)).toBeNull();
+    expect(parseDayText("abc", 6)).toBeNull();
+    expect(parseDayText("", 6)).toBeNull();
   });
 });
