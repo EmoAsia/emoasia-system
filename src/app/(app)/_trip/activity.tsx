@@ -158,6 +158,8 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>;
+    case "request.quote.chosen": return <>Đánh dấu <b>RV{String(dt.revision)}</b> khách chốt{dt.from ? <> (thay RV{String(dt.from)})</> : null}</>;
+    case "request.quote.unchosen": return <>Bỏ chốt RV{String(dt.revision)}</>;
     case "request.quote.decline": return <>Đánh dấu không dùng RV{String(dt.revision)}</>;
     case "request.quote.delete": return <>Xoá bản nháp RV{String(dt.revision)}</>;
     case "request.quote.share": return <>Tạo link chương trình RV{String(dt.revision)} cho khách</>;

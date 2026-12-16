@@ -354,7 +354,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
-  if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: "Chỉ chốt được báo giá đã gửi khách" };
+  if (quote && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} chưa được đánh dấu khách chốt` };
   const { quoteId: _qid, ...bookingData } = v;
   const cities = await citiesData();
   const s = await sql();

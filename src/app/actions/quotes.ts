@@ -413,6 +413,32 @@ export async function shareQuote(id: string) {
   return { ok: true, token };
 }
 
+/**
+ * Request: đánh dấu / bỏ đánh dấu RV khách đã chốt (chưa tạo booking). Mỗi request 1 bản chốt — chốt bản khác thì bản cũ về "Đã gửi khách".
+ * Convert thành booking chỉ từ bản đã chốt.
+ */
+export async function chooseQuote(id: string, on: boolean) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const { user, q, r, b } = await loadQuote(id);
+  if (!q || !q.requestId || q.bookingId || !r) return { error: "Không tìm thấy báo giá của request" };
+  const e = ownerError(user, q, r, b);
+  if (e) return { error: e };
+  if (r.bookingId) return { error: "Request đã có booking" };
+  if (on ? q.status !== "SENT" : q.status !== "ACCEPTED") return { error: on ? "Chỉ chốt được bản đã gửi khách" : "Bản này chưa chốt" };
+  const s = await sql();
+  let prev: number | undefined;
+  await s.tx(async (tx) => {
+    if (on) {
+      const old = await tx<{ revision: number }>("UPDATE app.quote SET status = 'SENT' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status = 'ACCEPTED' RETURNING revision", [r.id, q.id]);
+      prev = old[0]?.revision;
+    }
+    await updateRow(tx, "quote", q.id, { status: on ? "ACCEPTED" : "SENT" });
+  });
+  await auditOwner(user.id, q, on ? "quote.chosen" : "quote.unchosen", { revision: q.revision, from: prev });
+  touch();
+  return { ok: true };
+}
+
 /** Tắt link: khách mở link cũ sẽ không xem được nữa */
 export async function unshareQuote(id: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };

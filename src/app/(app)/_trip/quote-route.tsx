@@ -8,13 +8,14 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, isSalesTeam } from "@/lib/rbac";
+import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
 import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { TripView } from "./trip-view";
+import { ChooseQuoteButton } from "./choose-quote";
 import { ConvertDialog } from "../requests/[id]/request-actions";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
@@ -55,8 +56,9 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   const canEdit = inBooking ? canEditBookingQuotes(user, b!) : canEditQuotes(user, r!) && !r!.bookingId;
   const editable = canEdit && q.status === "DRAFT";
   const isMain = inBooking && b!.acceptedQuoteId === q.id;
-  // Request: bản đã gửi khách → "Convert thành booking" (dùng giá của bản này)
-  const canAccept = !inBooking && canEdit && q.status === "SENT" && !!r!.salesId && user.role !== "MARKETING";
+  // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Convert thành booking" (giá của bản này) / "Bỏ chốt"
+  const canChoose = !inBooking && canEdit && user.role !== "MARKETING";
+  const chosenQ = !inBooking ? quotes.find((x) => x.status === "ACCEPTED") : undefined;
   const salesList = r ? d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name })) : [];
   /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
   const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
@@ -177,10 +179,24 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
               />}
             </div>
           ) : undefined}
-          // Request: bản đã gửi → "Convert thành booking" (giá của bản này); đầu trang có "Tạo booking tay"
+          // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Convert thành booking" (cùng hộp thoại với "Tạo booking" ở đầu trang)
           acceptSlot={
-            !inBooking ? (canAccept ? (
-              <ConvertDialog r={r!} label="Convert thành booking" sales={salesList} owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
+            !inBooking ? (canChoose && q.status === "SENT" ? (
+              <ChooseQuoteButton id={q.id} revision={q.revision} chosenRevision={chosenQ?.revision} on />
+            ) : canChoose && q.status === "ACCEPTED" ? (
+              <>
+                <ChooseQuoteButton id={q.id} revision={q.revision} on={false} />
+                <ConvertDialog
+                  r={r!}
+                  label="Convert thành booking"
+                  sales={salesList}
+                  owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined}
+                  assignable={r!.salesId ? undefined : can(user, "request.assign") ? d.users.filter((u) => isSalesTeam(u)).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode })) : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
+                  today={today}
+                  showSource
+                  fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))}
+                />
+              </>
             ) : null)
             : isMain || mainQ ? (
               null
