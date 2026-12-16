@@ -1336,6 +1336,12 @@ export function QuoteEditor({
               onSelect={setStudioDay}
               renderDay={dayEditor}
               common={commonEditor}
+              title={[customerName, `RV${quote.revision}`].filter(Boolean).join(" · ")}
+              pricingTab={manual ? undefined : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : null, covGaps.length ? `${covGaps.length} thiếu` : null].filter(Boolean).join(" · ")}
+              onPricing={() => { setStudioFull(false); setPart("pricing"); if (studio) setTickFull(true); }}
+              onEditPricing={() => { setStudioFull(false); setPart("pricing"); }}
+              onSend={editable ? () => { setStudioFull(false); setSendOpen(true); } : undefined}
+              sendLabel={`Gửi khách RV${quote.revision}`}
               commonSummary={studioSide}
               onAddDay={editable ? () => { const r = insertDay(days, lines, days.length); setDays(r.days); setLines(r.lines as Line[]); setDirty(true); setStudioDay(r.days.length); } : undefined}
               cityName={(id) => cityById.get(id)?.nameVi ?? cityById.get(id)?.nameEn}
