@@ -23,8 +23,9 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
 
 - **Production hiện chỉ là môi trường thử, chưa đưa vào dùng thật** (người dùng xác nhận 12/2026): dữ liệu trên production có thể xoá / làm lại bất cứ lúc nào, không cần giữ tương thích với dữ liệu cũ khi thiết kế lại. Vẫn nói rõ sẽ xoá gì trước khi chạy. Khi đưa vào dùng thật, người dùng sẽ báo để bỏ dòng này.
 - Migration là file SQL trong `db/NNNN_ten.sql` (đánh số tăng dần), chạy tự động khi app local khởi động (PGlite).
-- **Bản preview trên Vercel dùng chung database production** → migration phải **chạy lên Supabase trước rồi mới merge** (dùng Supabase MCP `apply_migration`, project tên *emoasia-system* — tra bằng `list_projects`). Kiểm tra lại sau khi chạy.
-- **SQL lớn** (dữ liệu, import): không dán qua MCP (tốn token) — chạy `scripts/supabase-sql.sh <file.sql>` (Management API, đọc thẳng từ file; cần `SUPABASE_PROJECT_REF` trong biến môi trường + token Supabase ở network secret cho `api.supabase.com`). Script này và Supabase MCP `execute_sql` / `apply_migration` được cho phép không hỏi trong `.claude/settings.json`.
+- **Bản preview trên Vercel dùng chung database production** → migration phải **chạy lên Supabase trước rồi mới merge**. Kiểm tra lại sau khi chạy.
+- **Luôn dùng Supabase Management API qua `scripts/supabase-sql.sh`** (người dùng quyết 12/2026) cho cả migration lẫn truy vấn kiểm tra: `scripts/supabase-sql.sh db/NNNN_ten.sql` để chạy migration, `scripts/supabase-sql.sh -r -c "select …"` để kiểm tra (chỉ đọc). Script đã được cho phép trong `.claude/settings.json` nên **không hỏi quyền** — chạy thẳng, không dùng Supabase MCP `execute_sql` / `apply_migration` (hay bị hỏi quyền / đứt kết nối).
+- Script đọc SQL thẳng từ file (không tốn token với file lớn); cần `SUPABASE_PROJECT_REF` trong biến môi trường + token Supabase ở network secret cho `api.supabase.com`.
 - Chỉ thay đổi dạng cộng thêm (thêm cột / bảng / constraint), tránh xoá dữ liệu. Thay đổi dữ liệu hàng loạt trên production: đếm trước, xin xác nhận, ghi `audit_log` để hoàn tác được.
 
 ## Bảo mật & dữ liệu
