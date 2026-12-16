@@ -45,7 +45,7 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, cityName, full, onFull, tourMode,
-  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide, renderDayCompact,
+  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide, renderDayCompact, noServices,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -94,6 +94,8 @@ export function ProgramStudio({
   extraSide?: React.ReactNode;
   /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (các ngày xếp dọc, sửa tại chỗ) */
   renderDayCompact?: (d: QuoteDay) => React.ReactNode;
+  /** Bản giá tay: không có dịch vụ danh mục → không có cột DV / gợi ý theo dịch vụ */
+  noServices?: boolean;
 }) {
   const n = days.length;
   const sel: StudioSel = selected === "common" ? "common" : Math.min(Math.max(1, selected), n);
@@ -132,7 +134,7 @@ export function ProgramStudio({
     };
   }, [full, onFull, onSelect, sel, n]);
 
-  const gapsOf = (dn: number) => GRID_SECTIONS.filter((s) => cov[s.key]?.[dn - 1] === "gap");
+  const gapsOf = (dn: number) => noServices ? [] : GRID_SECTIONS.filter((s) => cov[s.key]?.[dn - 1] === "gap");
   const linesOf = (dn: number) => lines.filter((l) => lineDays(l, n).includes(dn));
   const dateOf = (dn: number) => (!tourMode && startDate ? dayDate(startDate, dn) : undefined);
   const card = "rounded-xl border bg-card";
@@ -216,7 +218,7 @@ export function ProgramStudio({
       <span className="mt-1 text-[11px] leading-tight">{label}</span>
     </button>
   );
-  const railEl = day && (
+  const railEl = day && !noServices && (
     <aside aria-label="Dịch vụ của ngày" className="relative flex gap-2 xl:sticky xl:top-20 xl:flex-col xl:self-start">
       {railBtn("dv", dl.length, "DV")}
       {railBtn("gap", dg.length, "gợi ý", dg.length > 0)}
@@ -251,7 +253,7 @@ export function ProgramStudio({
   const nextTodo = days.find((d) => d.dayNo !== (day?.dayNo ?? -1) && dayFlag(d) !== "ok");
   const sideFull = day && (
     <aside aria-label="Dịch vụ và gợi ý" className="min-w-0 space-y-4 self-start">
-      <div className={cn(card, "p-4 text-sm")}>
+      {!noServices && <div className={cn(card, "p-4 text-sm")}>
         <div className="flex items-baseline justify-between gap-2">
           <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Dịch vụ N{day.dayNo}</p>
           {opsHref ? <a href={opsHref} className="text-xs font-medium text-primary underline underline-offset-2">Điều hành</a>
@@ -289,7 +291,7 @@ export function ProgramStudio({
             </div>
           );
         })()}
-      </div>
+      </div>}
       {changes && changes.length > 0 && (
         <div className={cn(card, "p-4 text-sm")}>
           <p className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{changes.length} ngày đổi
@@ -339,7 +341,7 @@ export function ProgramStudio({
               {c && <span className={cn("rounded px-1.5 text-[10px] font-semibold", c.kind === "new" ? "bg-sky-100 text-sky-900" : c.kind === "changed" ? "border border-amber-500 bg-amber-50 text-amber-900" : "border border-rose-400 bg-rose-50 text-rose-800")}>{c.kind === "new" ? "mới" : c.kind === "changed" ? "đổi" : `bỏ ${c.removed.length}`}</span>}
               {gapsOf(d.dayNo).length > 0 && <span className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-900">thiếu {gapsOf(d.dayNo).map((g) => SECTION_SHORT[g.key]).join(", ")}</span>}
               <span className="flex-1" />
-              <span className="text-xs text-muted-foreground">{linesOf(d.dayNo).length} DV</span>
+              {!noServices && <span className="text-xs text-muted-foreground">{linesOf(d.dayNo).length} DV</span>}
               {dayActions?.(d)}
             </div>
             {renderDayCompact!(d)}
@@ -351,7 +353,7 @@ export function ProgramStudio({
   );
 
   const body = (
-    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", day && (full ? "xl:grid-cols-[18rem_minmax(0,1fr)_20rem]" : all ? "" : "xl:grid-cols-[18rem_minmax(0,1fr)_4rem]"), full && "min-h-0 flex-1 overflow-auto bg-muted/40 p-4")}>
+    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", day && (full ? "xl:grid-cols-[18rem_minmax(0,1fr)_20rem]" : all || noServices ? "" : "xl:grid-cols-[18rem_minmax(0,1fr)_4rem]"), full && "min-h-0 flex-1 overflow-auto bg-muted/40 p-4")}>
       {nav}
       <div className="min-w-0 space-y-4">
         {modeSwitch}
