@@ -1126,9 +1126,6 @@ export function QuoteEditor({
                 <Button variant="outline" size="sm" onClick={refreshPrices} disabled={pending} title="Lấy lại giá vốn theo ngày và số khách xem thử">
                   <RefreshCw /> <span className="max-sm:sr-only">Cập nhật giá</span>
                 </Button>
-                <Button size="sm" variant={dirty ? "default" : "outline"} disabled={pending || !dirty} onClick={() => run(() => save())}>
-                  <Save /> Lưu
-                </Button>
                 <Button size="sm" variant="outline" disabled={pending} onClick={() => run(async () => { if (dirty && !(await save(true))) return; const r = await duplicateTour(tourMode.tour.id); if (r?.error) toast.error(r.error); })}>
                   <Copy /> <span className="max-sm:sr-only">Chép tour</span>
                 </Button>
@@ -1502,9 +1499,8 @@ export function QuoteEditor({
                 fromPrices: tourMode ? grid.map((g) => ({ pax: g.pax, usd: g.pricePerPaxUsd })) : undefined,
                 fromMargin: tourMode ? h.marginLand : undefined,
               }}
-              onSend={tourMode ? (editable ? () => run(() => save()) : undefined) : editable ? () => { setTickFull(false); setSendOpen(true); } : undefined}
-              sendLabel={tourMode ? "Lưu" : "Gửi báo giá"}
-              sendAlways={!!tourMode}
+              onSend={!tourMode && editable ? () => { setTickFull(false); setSendOpen(true); } : undefined}
+              sendLabel="Gửi báo giá"
               footerExtra={tourUseButton}
             /></div>
           )}
@@ -1565,8 +1561,8 @@ export function QuoteEditor({
               pricingTab={manual ? undefined : tourMode ? (grid.length ? `từ USD ${Math.min(...grid.map((g) => g.pricePerPaxUsd)).toLocaleString("en-US")}` : undefined) : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : null, covGaps.length ? `${covGaps.length} thiếu` : null].filter(Boolean).join(" · ")}
               onPricing={() => { setStudioFull(false); setPart("pricing"); if (studio) setTickFull(true); }}
               onEditPricing={() => { setStudioFull(false); setPart("pricing"); }}
-              onSend={tourMode ? (editable ? () => run(() => save()) : undefined) : editable ? () => { setStudioFull(false); setSendOpen(true); } : undefined}
-              sendLabel={tourMode ? "Lưu" : "Gửi báo giá"}
+              onSend={!tourMode && editable ? () => { setStudioFull(false); setSendOpen(true); } : undefined}
+              sendLabel="Gửi báo giá"
               headerExtra={tourUseButton}
               extraSide={tourUsageCard}
               commonSummary={studioSide}
