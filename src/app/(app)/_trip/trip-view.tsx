@@ -1,4 +1,5 @@
 import { quotesEnabled } from "@/lib/features";
+import { quoteForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -123,6 +124,8 @@ export async function TripView({ id, section, scope, content, title }: {
   // Trang booking: chương trình của booking; trang request: lịch sử chào giá
   const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
+  /** RV khách đã chốt (request chưa có booking) — chọn sẵn ở "Tạo booking" */
+  const chosenQuote = quotesOn && !r.bookingId ? d.quotes.find((x) => x.requestId === r.id && !x.bookingId && x.status === "ACCEPTED") : undefined;
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
@@ -484,12 +487,15 @@ export async function TripView({ id, section, scope, content, title }: {
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
               {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
-              {/* Tạo booking tay: nhập số từ Sheet (chốt từ báo giá trong app dùng "Convert thành booking" ở bản đã gửi) */}
+              {/* Tạo booking: chọn sẵn RV khách đã chốt; chưa có → tự nhập giá (cùng hộp thoại với "Convert thành booking" ở RV) */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
+                  key={chosenQuote?.id ?? "manual"}
                   r={rCus}
-                  label="Tạo booking tay"
+                  label="Tạo booking"
                   variant="outline"
+                  showSource={quotesOn}
+                  fromQuote={chosenQuote ? quoteForBooking(chosenQuote, d.quoteDays.filter((x) => x.quoteId === chosenQuote.id), d.quoteLines.filter((x) => x.quoteId === chosenQuote.id)) : undefined}
                   sales={salesList.filter((s) => s.id !== r.salesId)}
                   owner={ownerTag}
                   assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
