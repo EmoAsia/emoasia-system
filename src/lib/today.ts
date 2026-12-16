@@ -126,7 +126,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
 
   // 0. Khách đã bấm xác nhận chương trình nhưng chưa chốt booking
   for (const q of quotes) {
-    if (!q.customerConfirmedAt || q.status !== "SENT") continue;
+    if (!q.customerConfirmedAt || (q.bookingId ? q.status !== "SENT" : q.status !== "SENT" && q.status !== "ACCEPTED")) continue;
     // Chương trình của booking: khách xác nhận bản chưa phải revision chính → sales đặt làm revision chính
     if (q.bookingId) {
       const b = bkById.get(q.bookingId);

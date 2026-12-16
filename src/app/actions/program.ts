@@ -29,7 +29,7 @@ export async function confirmProgram(input: { token: string; name: string; note?
   const q = d.quotes.find((x) => x.shareToken === p.data.token);
   if (!q) return { error: "This link is no longer available. Please contact your travel consultant." };
   if (q.customerConfirmedAt) return { ok: true };
-  if (q.status !== "SENT") return { error: "This version can no longer be confirmed. Please contact your travel consultant." };
+  if (q.status !== "SENT" && q.status !== "ACCEPTED") return { error: "This version can no longer be confirmed. Please contact your travel consultant." };
   if (quotesOfOwner(d.quotes, q).some((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")))
     return { error: "A newer version of this itinerary is available. Please confirm the latest version." };
   if (isExpired(quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14), todayISO()))
@@ -44,6 +44,11 @@ export async function confirmProgram(input: { token: string; name: string; note?
       await insertRow(tx, "notification", { userId: b.salesId, kind: "QUOTE_CONFIRMED", bookingId: b.id, quoteId: q.id });
       if (b.status !== "CANCELLED" && b.acceptedQuoteId !== q.id) await notifyOps(tx, b, undefined, `Khách xác nhận chương trình RV${q.revision} — chờ sales đặt làm revision chính`);
       return;
+    }
+    // Request chưa có booking: khách xác nhận = RV đã chốt (bản chốt cũ về "Đã gửi khách")
+    if (r && !r.bookingId) {
+      await tx("UPDATE app.quote SET status = 'SENT' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status = 'ACCEPTED'", [r.id, q.id]);
+      await updateRow(tx, "quote", q.id, { status: "ACCEPTED" });
     }
     await insertRow(tx, "audit_log", { entity: "request", entityId: q.requestId, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });
     if (r?.salesId) await insertRow(tx, "notification", { userId: r.salesId, kind: "QUOTE_CONFIRMED", requestId: q.requestId, quoteId: q.id });

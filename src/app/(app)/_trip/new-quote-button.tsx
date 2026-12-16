@@ -30,15 +30,9 @@ export function NewQuoteButton({ owner, label, variant = "default", fromId }: { 
           <Calculator /> {pending ? "Đang tạo…" : label} <ChevronDown className="opacity-60" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuItem onSelect={() => create("CATALOG")} className="flex-col items-start gap-0.5">
-          <span className="font-medium">Tính giá từ danh mục</span>
-          <span className="text-xs text-muted-foreground">Chọn dịch vụ theo ngày hoặc tick như bảng tính, app tính giá vốn + lợi nhuận</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => create("MANUAL")} className="flex-col items-start gap-0.5">
-          <span className="font-medium">Giá tay</span>
-          <span className="text-xs text-muted-foreground">Soạn chương trình trong app, tự nhập bảng giá (vd. tính trên Sheet)</span>
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => create("CATALOG")}>Từ danh mục</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => create("MANUAL")}>Giá tay</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

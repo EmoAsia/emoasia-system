@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { MoneyInput } from "@/components/money-input";
 import { TourPackageField, type TourOption } from "../tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
@@ -188,7 +189,7 @@ export interface QuoteForBooking {
  * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
  * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
  */
-export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, variant, label }: {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, showSource, variant, label }: {
   r: Lead;
   sales: { id: string; name: string }[];
   /** Sales phụ trách (tag trong code) */
@@ -196,7 +197,10 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   /** Request chưa chia sales → chọn sales phụ trách ngay trong dialog (danh sách người được chọn) */
   assignable?: SalesWithTag[];
   today: string;
+  /** RV khách đã chốt (chọn sẵn làm nguồn giá) */
   fromQuote?: QuoteForBooking;
+  /** Hiện ô chọn nguồn (RV đã chốt / tự nhập) — tắt khi module báo giá tắt */
+  showSource?: boolean;
   variant?: "default" | "outline" | "ghost";
   label?: string;
 }) {
@@ -247,14 +251,14 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   };
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? (fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chốt booking")}</Button>}
-      title={q ? `Chốt booking từ báo giá RV${q.revision}` : "Chốt booking"}
-      description={
+      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? "Tạo booking"}</Button>}
+      title="Tạo booking"
+      info={
         q
           ? q.manual
-            ? "Giá bán, ngày và số khách lấy từ báo giá giá tay (đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
-            : "Giá bán, ngày và số khách lấy từ báo giá (sửa được). Các dịch vụ trong báo giá tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
-          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
+            ? "Giá bán, ngày và số khách lấy từ RV đã chốt (giá tay, đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày và số khách lấy từ RV đã chốt (sửa được). Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking. Muốn lấy giá từ báo giá: đánh dấu Khách chốt ở RV đó trước."
       }
       action={convertToBooking.bind(null, r.id)}
       defaultOpen={autoOpen}
@@ -264,15 +268,16 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     >
       {(e) => (
         <>
-          {fromQuote && (
+          {(showSource || fromQuote) && (
             <fieldset className="sm:col-span-2">
-              <legend className="mb-2 text-sm font-medium">Giá bán lấy từ</legend>
+              <legend className="mb-2 text-sm font-medium">Nguồn giá</legend>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                <label className="flex items-center gap-2">
-                  <input type="radio" name="priceSource" checked={useQuote} onChange={() => pick(true)} /> Báo giá RV{fromQuote.revision} ({fromQuote.manual ? "giá tay" : "từ danh mục"})
+                <label className={cn("flex items-center gap-2", !fromQuote && "text-muted-foreground")}>
+                  <input type="radio" name="priceSource" disabled={!fromQuote} checked={useQuote} onChange={() => pick(true)} />
+                  {fromQuote ? <>RV{fromQuote.revision} (đã chốt)</> : "RV đã chốt — chưa có"}
                 </label>
                 <label className="flex items-center gap-2">
-                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Không theo báo giá, tự nhập giá
+                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Tự nhập giá
                 </label>
               </div>
             </fieldset>

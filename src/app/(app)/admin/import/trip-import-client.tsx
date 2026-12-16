@@ -262,7 +262,7 @@ export function LegacyConvertCard() {
                 {TRIP_TABS.map((t) => `${TRIP_TAB_LABEL[t]} ${res.counts[t]}`).join(" · ")}
                 {res.skipped.requests + res.skipped.bookings > 0 && ` · bỏ qua ${res.skipped.requests} request, ${res.skipped.bookings} booking (ngoài phạm vi / lỗi)`}
               </span>
-              <Button type="button" size="sm" className="ml-auto" onClick={() => download(res.base64, res.fileName)}><Download /> Tải lại file mẫu</Button>
+              <Button type="button" size="sm" className="ml-auto" onClick={() => download(res.base64, res.fileName)}><Download /> Tải file mẫu</Button>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               <div className="space-y-2 rounded-md border p-4 text-sm">

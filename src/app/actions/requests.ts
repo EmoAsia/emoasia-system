@@ -12,7 +12,6 @@ import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
 import { audit, db, getBooking, getRequest, getUser } from "@/lib/data/repo";
-import { notifyOps } from "@/lib/data/trip-notify";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
@@ -290,17 +289,7 @@ export async function addDocument(target: { requestId?: string; bookingId?: stri
   if (target.bookingId && (!b || !canEditBookingSales(user, b))) return { error: "Bạn không có quyền" };
   const parsed = DocSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  // Booking: tick "Chương trình chính" → link này là chương trình của booking (file ngoài)
-  const main = !!b && parsed.data.kind === "PROGRAM" && form.get("main") === "1";
-  const s = await sql();
-  await s.tx(async (q) => {
-    const id = await insertRow(q, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
-    if (main) {
-      await updateRow(q, "booking", b!.id, { programDocId: id });
-      await notifyOps(q, b!, user, `${user.name} gắn file chương trình chính${parsed.data.label ? ` ${parsed.data.label}` : ""}`);
-    }
-  });
-  if (main) await audit(user.id, "booking", b!.id, "program_doc.set", { url: parsed.data.url, label: parsed.data.label });
+  await insertRow((await sql()).query, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
   touch();
   return { ok: true };
 }
@@ -354,7 +343,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
-  if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: "Chỉ chốt được báo giá đã gửi khách" };
+  if (quote && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} chưa được đánh dấu khách chốt` };
   const { quoteId: _qid, ...bookingData } = v;
   const cities = await citiesData();
   const s = await sql();
@@ -391,7 +380,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     }
     return id;
   });
-  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision });
+  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision, manual: quote?.pricingMode === "MANUAL" || undefined });
   touch(requestId);
   redirect(`/bookings/${bookingId}`);
 }

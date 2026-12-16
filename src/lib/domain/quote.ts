@@ -1,3 +1,4 @@
+import type { CoverageSkip } from "./tick-grid";
 import { addDays } from "./dates";
 import { minMarginFor } from "./finance";
 import type { ProductCategory, Unit } from "./catalog";
@@ -71,6 +72,8 @@ export interface Quote {
   /** D24: Itinerary soạn trong app (BUILDER, mặc định) hay link ngoài (LINK, vd. Drive) */
   itinerarySource?: ItinerarySource;
   itineraryUrl?: string;
+  /** Bảng tick: ô thiếu dịch vụ đã đánh dấu không cần (tick-grid.ts) */
+  coverageSkips?: CoverageSkip[];
 }
 
 export const ITINERARY_SOURCES = ["BUILDER", "LINK"] as const;
@@ -104,8 +107,10 @@ export interface QuoteDay {
   title?: string;
   meals?: string;
   overnight?: string;
-  /** Điểm đến của ngày (bảng city) — nơi nghỉ đêm; overnight suy ra từ đây lúc lưu */
+  /** Overnight: nơi nghỉ đêm (bảng city); ngày cuối = nơi kết thúc. overnight (chữ) suy ra từ đây lúc lưu */
   cityId?: string;
+  /** Destinations: các thành phố đi trong ngày (chọn nhiều) — lọc dịch vụ theo các thành phố này + Overnight */
+  destCityIds?: string[];
   descriptionEn?: string;
   /** "Hanoi → Sapa · 5h by limousine" */
   route?: string;

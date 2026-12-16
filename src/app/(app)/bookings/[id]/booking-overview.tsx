@@ -16,6 +16,7 @@ import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, ca
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
+import { PriceDriftBanner } from "../../_trip/price-drift";
 import { AddDocumentForm, ChangeCustomerDialog } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog } from "./booking-actions";
 
@@ -68,6 +69,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   return (
     <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-7">
+        <PriceDriftBanner b={b} />
         {/* Khối tiền */}
         <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -75,7 +77,9 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               <Num label="Giá bán" value={money(f.price)} hint={b.airfare > 0 ? `Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}` : undefined} />
               <Num label="Đã thu" value={money(f.paid)} cls={f.paid > 0 ? "text-emerald-600" : undefined} />
               <Num label="Còn phải thu" value={money(f.receivable)} cls={overdueVnd > 0 ? "text-rose-600" : f.receivable > 0 ? "text-amber-600" : "text-emerald-600"} />
-              {showProfit ? (
+              {showProfit && f.cost <= 0 && b.opsStatus !== "COMPLETED" ? (
+                <Num label="Lợi nhuận tạm tính" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
+              ) : showProfit ? (
                 <Num
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}
@@ -175,7 +179,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               const Icon = DOC_ICON[x.kind];
               return (
                 <a key={x.id} href={x.url} target="_blank" rel="noreferrer" className={chip} title={`${DOCUMENT_KIND_LABEL[x.kind]} · ${fmtDate(x.createdAt)}`}>
-                  <Icon /> <span className="truncate">{x.label || DOCUMENT_KIND_LABEL[x.kind]}</span>{b.programDocId === x.id && tag("chính")}
+                  <Icon /> <span className="truncate">{x.label || DOCUMENT_KIND_LABEL[x.kind]}</span>
                 </a>
               );
             })}

@@ -168,7 +168,7 @@ export function ChatThreadMenu({ conversationId, name }: { conversationId: strin
           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Thao tác với hội thoại" disabled={pending}><MoreHorizontal /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setMoveOpen(true)}><ArrowRightLeft /> Chuyển sang request khác…</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setMoveOpen(true)}><ArrowRightLeft /> Chuyển request</DropdownMenuItem>
           <DropdownMenuItem onSelect={unlink} className="text-rose-600"><Unlink /> Gỡ khỏi chuyến đi</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

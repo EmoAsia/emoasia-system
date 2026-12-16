@@ -118,7 +118,7 @@ export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { 
           <Field label="Quy tắc / lưu ý nội bộ" htmlFor="ruleNote" className="sm:col-span-2">
             <Input id="ruleNote" name="ruleNote" defaultValue={p?.ruleNote} placeholder="Sapa chỉ đi xe ≤ 16 chỗ" />
           </Field>
-          <Field label="Mô tả tiếng Anh (dùng cho chương trình gửi khách)" htmlFor="descriptionEn" className="sm:col-span-2">
+          <Field label="Mô tả tiếng Anh" htmlFor="descriptionEn" className="sm:col-span-2">
             <Textarea id="descriptionEn" name="descriptionEn" rows={3} defaultValue={p?.descriptionEn} />
           </Field>
           <div className="flex items-center gap-2">
@@ -171,7 +171,7 @@ export function PriceDialog({
           <Field label="Đến ngày" htmlFor="validTo" error={e.validTo}>
             <Input id="validTo" name="validTo" type="date" defaultValue={price?.validTo ?? `${defaultYear}-12-31`} />
           </Field>
-          <Field label="Khách từ" htmlFor="minPax" error={e.minPax} hint="Để trống = không giới hạn">
+          <Field label="Khách từ" htmlFor="minPax" error={e.minPax} info="Để trống = không giới hạn">
             <Input id="minPax" name="minPax" inputMode="numeric" defaultValue={price?.minPax} />
           </Field>
           <Field label="Khách đến" htmlFor="maxPax" error={e.maxPax}>
@@ -440,7 +440,7 @@ export function CityDialog({ c }: { c?: CityOpt & { code: string; aliases: strin
               {REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Cách viết khác / địa danh (cách nhau bằng dấu phẩy)" htmlFor="aliases" className="sm:col-span-2">
+          <Field label="Tên khác" htmlFor="aliases" className="sm:col-span-2">
             <Textarea id="aliases" name="aliases" rows={2} defaultValue={c?.aliases.join(", ")} placeholder="Ha Long, Hạ Long, Halong" />
           </Field>
           <Field label="Thứ tự" htmlFor="sort" error={e.sort}><Input id="sort" name="sort" inputMode="numeric" defaultValue={c?.sort ?? ""} /></Field>

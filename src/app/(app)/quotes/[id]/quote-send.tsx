@@ -58,7 +58,7 @@ export function SendQuoteDialog({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>{errors.length ? "Đóng" : "Huỷ"}</Button>
           {errors.length === 0 && (
             <Button disabled={pending} onClick={() => start(async () => { if (await onConfirm()) onOpenChange(false); })}>
-              <Send /> {pending ? "Đang gửi…" : `Khoá RV${revision} & soạn tin`}
+              <Send /> {pending ? "Đang gửi…" : "Khoá & soạn tin"}
             </Button>
           )}
         </DialogFooter>
@@ -100,7 +100,7 @@ export function QuoteMessageDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Gửi tin cho khách · RV{revision}</DialogTitle>
+          <DialogTitle>Tin nhắn kèm link · RV{revision}</DialogTitle>
         </DialogHeader>
         <div className="flex gap-2">
           <Input readOnly aria-label="Link chương trình cho khách" value={url || "Đang tạo link…"} className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />

@@ -100,7 +100,7 @@ export function BookingMoreMenu({ b, status }: { b: Booking; status: boolean }) 
           <Button variant="outline" size="sm" aria-label="Thao tác khác"><Ellipsis /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setStatusOpen(true)}><CalendarClock /> Đổi trạng thái booking…</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setStatusOpen(true)}><CalendarClock /> Đổi trạng thái</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <BookingStatusDialog b={b} open={statusOpen} onOpenChange={setStatusOpen} />

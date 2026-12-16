@@ -99,3 +99,100 @@ export function blocksForQuote(
   }
   return out;
 }
+
+// ---------------- Bao gồm tự sinh từ Tính giá ----------------
+
+/** Tiêu đề các đoạn "Bao gồm" do app sinh từ dịch vụ — đoạn có tiêu đề này là đoạn tự sinh (sinh lại thì thay) */
+export const AUTO_INCLUDED_TITLES = [
+  "Accommodation", "Cruise", "Domestic flights", "Private transport", "Shared tours", "Guide", "Meals", "Entrance fees", "Water", "Tips", "Travel insurance", "E-visa", "Services abroad",
+] as const;
+export const isAutoIncluded = (b: Pick<QuoteBlock, "kind" | "title">) => b.kind === "INCLUDED" && (AUTO_INCLUDED_TITLES as readonly string[]).includes(b.title);
+
+type IncLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times" | "quantity">;
+const shortName = (n: string) => n.split(/\s+[–—-]\s+/)[0].trim();
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * Đoạn "Bao gồm" (tiếng Anh, gửi khách) sinh từ dịch vụ của Tính giá + bữa trong chương trình.
+ * Mỗi nhóm dịch vụ 1 đoạn (tiêu đề cố định — AUTO_INCLUDED_TITLES), không nêu giá.
+ */
+export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals">[]): { title: string; bodyEn: string }[] {
+  const of = (...cats: string[]) => lines.filter((l) => cats.includes(l.category));
+  const out: { title: string; bodyEn: string }[] = [];
+  const hotels = of("HOTEL");
+  if (hotels.length) {
+    const nights = hotels.reduce((t, l) => t + (l.unit === "ROOM_NIGHT" ? Math.max(1, Math.round(l.times || 1)) : 1), 0);
+    out.push({ title: "Accommodation", bodyEn: `${plural(nights, "night")} at ${uniq(hotels.map((l) => shortName(l.name))).join(", ")}` });
+  }
+  const cruise = of("CRUISE");
+  if (cruise.length) out.push({ title: "Cruise", bodyEn: uniq(cruise.map((l) => shortName(l.name))).join(", ") });
+  const flights = of("FLIGHT");
+  if (flights.length) out.push({ title: "Domestic flights", bodyEn: uniq(flights.map((l) => shortName(l.name))).join(", ") });
+  if (of("TRANSPORT").length) out.push({ title: "Private transport", bodyEn: "air-conditioned vehicle with driver as per itinerary" });
+  const join = of("JOIN_TOUR");
+  if (join.length) out.push({ title: "Shared tours", bodyEn: uniq(join.map((l) => shortName(l.name))).join(", ") });
+  if (of("GUIDE").length) out.push({ title: "Guide", bodyEn: "English-speaking guide as per itinerary" });
+  const meals = { B: 0, L: 0, D: 0 };
+  for (const d of days) for (const m of (d.meals ?? "").split("/")) if (m in meals) meals[m as keyof typeof meals]++;
+  if (meals.B + meals.L + meals.D > 0)
+    out.push({ title: "Meals", bodyEn: [meals.B && plural(meals.B, "breakfast", "breakfasts"), meals.L && plural(meals.L, "lunch", "lunches"), meals.D && plural(meals.D, "dinner")].filter(Boolean).join(", ") });
+  if (of("TICKET").length) out.push({ title: "Entrance fees", bodyEn: "sightseeing tickets as per itinerary" });
+  if (of("WATER").length) out.push({ title: "Water", bodyEn: "bottled water during transfers" });
+  if (of("TIPS").length) out.push({ title: "Tips", bodyEn: "tips for guide and driver" });
+  if (of("INSURANCE").length) out.push({ title: "Travel insurance", bodyEn: "as per policy" });
+  if (of("EVISA").length) out.push({ title: "E-visa", bodyEn: "Vietnam e-visa" });
+  const abroad = of("OVERSEAS_TOUR");
+  if (abroad.length) out.push({ title: "Services abroad", bodyEn: uniq(abroad.map((l) => shortName(l.name))).join(", ") });
+  return out;
+}
+
+// ---------------- Ảnh của ngày + định dạng nội dung ----------------
+
+/** 1 ảnh của ngày. Lưu trong cột image_url sẵn có: mỗi dòng "https://… | Chú thích" (bản cũ: 1 link) */
+export interface DayImage {
+  url: string;
+  caption?: string;
+}
+export function parseDayImages(v?: string | null): DayImage[] {
+  return (v ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean).map((x) => {
+    const [url, ...rest] = x.split("|");
+    return { url: url.trim(), caption: rest.join("|").trim() || undefined };
+  }).filter((x) => /^https:\/\//i.test(x.url));
+}
+export const formatDayImages = (xs: DayImage[]) => xs.filter((x) => /^https:\/\//i.test(x.url.trim())).map((x) => (x.caption?.trim() ? `${x.url.trim()} | ${x.caption.trim().replace(/\n/g, " ")}` : x.url.trim())).join("\n");
+/** Chuẩn hoá trước khi lưu: bỏ link không phải https */
+export const cleanDayImages = (v?: string | null) => formatDayImages(parseDayImages(v)) || null;
+
+/** Đoạn của nội dung ngày (định dạng gọn: **đậm**, *nghiêng*, dòng "- " = danh sách, dòng "Tip:" = Good to know) */
+export type RichBlock = { kind: "p"; text: string } | { kind: "ul"; items: string[] } | { kind: "tip"; text: string };
+export function richBlocks(text?: string | null): RichBlock[] {
+  const out: RichBlock[] = [];
+  for (const raw of (text ?? "").split(/\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const li = line.match(/^[-•*]\s+(.*)$/);
+    if (li) {
+      const last = out.at(-1);
+      if (last?.kind === "ul") last.items.push(li[1]);
+      else out.push({ kind: "ul", items: [li[1]] });
+    } else if (/^tip:/i.test(line)) out.push({ kind: "tip", text: line.replace(/^tip:\s*/i, "") });
+    else out.push({ kind: "p", text: line });
+  }
+  return out;
+}
+/** **đậm** / *nghiêng* → đoạn chữ có cờ */
+export function richInline(s: string): { text: string; b?: boolean; i?: boolean }[] {
+  const out: { text: string; b?: boolean; i?: boolean }[] = [];
+  const re = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  let at = 0;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    if (m.index > at) out.push({ text: s.slice(at, m.index) });
+    out.push(m[1] !== undefined ? { text: m[1], b: true } : { text: m[2], i: true });
+    at = m.index + m[0].length;
+  }
+  if (at < s.length) out.push({ text: s.slice(at) });
+  return out;
+}
+/** Bỏ dấu định dạng (đếm từ, so sánh, tin nhắn) */
+export const plainText = (s?: string | null) => (s ?? "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*]+)\*/g, "$1").replace(/^\s*[-•]\s+/gm, "");

@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { ExternalLink } from "lucide-react";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -35,12 +36,12 @@ export function docsCard({ docs, title, description, form, id }: {
   );
 }
 
-/** Itinerary là link ngoài của revision chính (hoặc file "chương trình chính" cũ): 1 dòng, mở link */
+/** Itinerary là link ngoài của revision chính hoặc link Tài liệu loại Chương trình: 1 dòng, mở link */
 export function ProgramDocCard({ doc }: { doc: ProgramLink }) {
   return (
     <Card className="gap-0 py-3">
       <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4">
-        <span className="text-sm"><span className="font-semibold">Itinerary</span>{doc.label && <span className="ml-1.5 font-mono text-xs">{doc.label}</span>} <span className="text-xs text-muted-foreground">· link ngoài</span></span>
+        <span className="text-sm"><span className="font-semibold">Itinerary</span>{doc.label && <span className={cn("ml-1.5 text-xs", /^RV\d+$/.test(doc.label) && "font-mono")}>{doc.label}</span>} <span className="text-xs text-muted-foreground">· link ngoài</span></span>
         <Button asChild size="sm" variant="outline"><a href={doc.url} target="_blank" rel="noreferrer"><ExternalLink /> Mở itinerary</a></Button>
       </CardContent>
     </Card>
@@ -49,15 +50,20 @@ export function ProgramDocCard({ doc }: { doc: ProgramLink }) {
 
 export interface ProgramLink { url: string; label?: string }
 
-/** Link itinerary của booking: revision chính có nguồn link ngoài; booking cũ còn file "chương trình chính" (program_doc_id) */
+/** Link itinerary của booking: revision chính có nguồn link ngoài; không có thì link Tài liệu loại Chương trình mới nhất */
 export function programDocOf(
-  b: { programDocId?: string; acceptedQuoteId?: string },
+  b: { id?: string; acceptedQuoteId?: string },
   docs: DocumentLink[],
   quotes: Quote[] = [],
 ): ProgramLink | undefined {
   const main = b.acceptedQuoteId ? quotes.find((x) => x.id === b.acceptedQuoteId) : undefined;
   const url = itineraryLink(main);
   if (url && main) return { url, label: `RV${main.revision}` };
-  const doc = b.programDocId ? docs.find((x) => x.id === b.programDocId) : undefined;
+  const doc = latestProgramDoc(docs.filter((x) => !b.id || x.bookingId === b.id));
   return doc ? { url: doc.url, label: doc.label } : undefined;
+}
+
+/** Link Tài liệu loại Chương trình mới nhất (thêm sau cùng) */
+export function latestProgramDoc(docs: DocumentLink[]): DocumentLink | undefined {
+  return docs.filter((x) => x.kind === "PROGRAM").at(-1);
 }

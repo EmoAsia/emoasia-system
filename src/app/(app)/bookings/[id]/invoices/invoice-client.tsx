@@ -220,7 +220,7 @@ export function InvoiceEditor({
                     <div key={i} className="grid grid-cols-[1fr_3rem_3rem_5.5rem_auto] items-center gap-2">
                       <Input aria-label="Dịch vụ" value={l.description} disabled={!editable} placeholder="6-day tour Vietnam / International flight…" onChange={(e) => setLine(i, { description: e.target.value })} />
                       <Input aria-label="Số khách" inputMode="numeric" value={String(l.pax)} disabled={!editable} onChange={(e) => setLine(i, { pax: num(e.target.value) })} />
-                      <Input aria-label="Số khách FOC (miễn phí)" inputMode="numeric" value={l.foc ? String(l.foc) : ""} placeholder="0" disabled={!editable} onChange={(e) => setLine(i, { foc: num(e.target.value) || undefined })} />
+                      <Input aria-label="Khách FOC" inputMode="numeric" value={l.foc ? String(l.foc) : ""} placeholder="0" disabled={!editable} onChange={(e) => setLine(i, { foc: num(e.target.value) || undefined })} />
                       <Input aria-label={`Đơn giá ${d.currency}`} inputMode="decimal" value={String(l.unitPrice)} disabled={!editable} onChange={(e) => setLine(i, { unitPrice: num(e.target.value) })} />
                       <div className="flex w-[6.5rem] items-center justify-end gap-1">
                         <span className="truncate text-right text-xs tabular-nums text-muted-foreground">{f(lineTotal(l))}</span>
@@ -239,7 +239,7 @@ export function InvoiceEditor({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">Giảm trừ / phụ thu <span className="font-normal text-muted-foreground">(sau Remaining balance)</span></span>
+                <span className="flex items-center gap-1 text-sm font-medium">Giảm trừ / phụ thu<InfoTip>Tính sau Remaining balance. Số âm là giảm trừ (vd. -50), số dương là phụ thu.</InfoTip></span>
                 {editable && <Button type="button" variant="ghost" size="sm" onClick={() => set({ adjustments: [...d.adjustments, { label: "", amount: 0 }] })}><Plus /> Thêm</Button>}
               </div>
               {d.adjustments.map((a, i) => (
@@ -249,7 +249,6 @@ export function InvoiceEditor({
                   {editable && <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Xoá khoản" onClick={() => set({ adjustments: d.adjustments.filter((_, j) => j !== i) })}><Trash2 className="size-3.5" /></Button>}
                 </div>
               ))}
-              {d.adjustments.length > 0 && <p className="text-xs text-muted-foreground">Số âm là giảm trừ (vd. -50), số dương là phụ thu.</p>}
             </div>
 
             <div className="rounded-md bg-muted/50 p-3 text-sm tabular-nums">
@@ -297,7 +296,7 @@ export function InvoiceEditor({
                         </div>
                         <div className="grid gap-1">
                           <span className="text-[11px] text-muted-foreground">Số tiền ({d.currency})</span>
-                          <Input aria-label="Số tiền của đợt (trống = tự tính)" inputMode="decimal" value={auto ? "" : String(x.amount)} placeholder={`Tự tính: ${s ? f(s.amount) : ""}`} disabled={!editable} onChange={(e) => setInst(x.id, { amount: e.target.value.trim() === "" ? null : num(e.target.value) })} />
+                          <Input aria-label="Số tiền đợt" inputMode="decimal" value={auto ? "" : String(x.amount)} placeholder={`Tự tính: ${s ? f(s.amount) : ""}`} disabled={!editable} onChange={(e) => setInst(x.id, { amount: e.target.value.trim() === "" ? null : num(e.target.value) })} />
                           {!auto && s?.settled && <span className="text-xs text-muted-foreground">Chốt theo số đã nhận: {f(s.amount)}</span>}
                           {!auto && editable && (
                             <label className="flex items-center gap-1.5 text-xs text-muted-foreground" title="Khách trả thiếu đợt này thì coi như xong, phần thiếu dồn sang đợt tự tính sau (vd. The rest deposit)">
@@ -351,7 +350,7 @@ export function InvoiceEditor({
                 setToken(r.token);
                 toast.success("Đã tạo link cho khách");
               })}>
-                <Link2 /> Tạo link cho khách
+                <Link2 /> Tạo link
               </Button>
             )}
             {editable && token && (

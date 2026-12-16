@@ -53,7 +53,7 @@ export function UserDialog({ u }: { u?: User }) {
             <Field label="Cặp — chính (%)" htmlFor="ratePairMain"><Input id="ratePairMain" name="ratePairMain" inputMode="decimal" defaultValue={((u?.ratePairMain ?? 0.05) * 100).toString()} /></Field>
             <Field label="Cặp — phụ (%)" htmlFor="ratePairSub"><Input id="ratePairSub" name="ratePairSub" inputMode="decimal" defaultValue={((u?.ratePairSub ?? 0.03) * 100).toString()} /></Field>
           </div>
-          <Field label="WhatsApp (hiện trên chương trình gửi khách)" htmlFor="whatsapp"><Input id="whatsapp" name="whatsapp" defaultValue={u?.whatsapp} placeholder="+84 9xx xxx xxx" /></Field>
+          <Field label="WhatsApp" htmlFor="whatsapp"><Input id="whatsapp" name="whatsapp" defaultValue={u?.whatsapp} placeholder="+84 9xx xxx xxx" /></Field>
           <Field label="KPI doanh thu / tháng" htmlFor="kpiTarget"><Input id="kpiTarget" name="kpiTarget" inputMode="numeric" defaultValue={u?.kpiTarget ?? 120000000} /></Field>
           <Field label="Cách đăng nhập" error={e.google}>
             <div className="flex flex-wrap gap-4 pt-2 text-sm">

@@ -561,7 +561,7 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
             ) : (
               <div className="flex gap-2">
                 <Button type="button" variant="outline" className="flex-1" onClick={() => setLinkOpen(true)}>
-                  <Link2 /> Gắn vào request…
+                  <Link2 /> Gắn request
                 </Button>
                 {d.status === "NEW" && (
                   <Button type="button" variant="ghost" className="flex-1 text-muted-foreground" disabled={pending} onClick={ignore}>

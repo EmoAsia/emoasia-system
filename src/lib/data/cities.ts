@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { overnightOf, type City } from "../domain/city";
+import type { City } from "../domain/city";
 import { fromRow } from "./rows";
 import { sql } from "./sql";
 
@@ -14,8 +14,10 @@ export const citiesData = cache(async (): Promise<City[]> => {
  * Lưu 1 ngày: có điểm đến → nơi nghỉ đêm = tên tiếng Anh của thành phố (ngày cuối không nghỉ đêm);
  * chưa chọn → giữ chữ nơi nghỉ cũ. Thành phố không còn → bỏ.
  */
-export function dayCity(x: { dayNo: number; cityId?: string | null; overnight?: string }, lastDay: number, cityById: Map<string, City>) {
+export function dayCity(x: { dayNo: number; cityId?: string | null; overnight?: string; destCityIds?: string[] }, cityById: Map<string, City>) {
   const c = x.cityId ? cityById.get(x.cityId) : undefined;
-  if (c) return { cityId: c.id, overnight: overnightOf(c, x.dayNo, lastDay) ?? null };
-  return { cityId: null, overnight: x.overnight || null };
+  // Destinations: chỉ thành phố có thật, không lặp, bỏ Overnight (đã tính sẵn)
+  const destCityIds = [...new Set(x.destCityIds ?? [])].filter((id) => cityById.has(id) && id !== c?.id);
+  if (c) return { cityId: c.id, overnight: c.nameEn, destCityIds };
+  return { cityId: null, overnight: x.overnight || null, destCityIds };
 }

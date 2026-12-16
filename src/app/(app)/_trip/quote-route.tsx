@@ -1,9 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { RequestStatusBadge } from "@/components/status-badge";
-import { TripBar } from "@/components/trip-bar";
-import { Button } from "@/components/ui/button";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
@@ -12,14 +8,17 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, isSalesTeam } from "@/lib/rbac";
+import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
 import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
+import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
-import { requestTripBarProps } from "@/lib/trip-bar-data";
 import { requireUser } from "@/lib/session";
-import { QuoteEditor } from "../quotes/[id]/quote-editor";
+import { TripView } from "./trip-view";
+import { ChooseQuoteButton } from "./choose-quote";
 import { ConvertDialog } from "../requests/[id]/request-actions";
+import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
+import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { SetMainQuoteDialog } from "./set-main-quote";
 import { RevisionPicker } from "./revision-picker";
 import { loadBookingForm } from "@/lib/data/booking-form";
@@ -56,12 +55,14 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Bản của booking: sales phụ trách / quản lý; bản của request: chỉ khi chưa chốt (sau đó là lịch sử)
   const canEdit = inBooking ? canEditBookingQuotes(user, b!) : canEditQuotes(user, r!) && !r!.bookingId;
   const editable = canEdit && q.status === "DRAFT";
-  const canAccept = !inBooking && canEdit && q.status === "SENT" && !!r!.salesId && user.role !== "MARKETING";
   const isMain = inBooking && b!.acceptedQuoteId === q.id;
+  // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Convert thành booking" (giá của bản này) / "Bỏ chốt"
+  const canChoose = !inBooking && canEdit && user.role !== "MARKETING";
+  const chosenQ = !inBooking ? quotes.find((x) => x.status === "ACCEPTED") : undefined;
+  const salesList = r ? d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name })) : [];
   /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
   const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
   const today = todayISO();
-  const salesList = r ? d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name })) : [];
   const owner2 = d.users.find((u) => u.id === (inBooking ? b!.salesId : r!.salesId));
   // Soạn tin gửi khách ngay từ báo giá: điều hành / marketing không liên hệ khách
   const canMessage = canEdit && user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING";
@@ -93,6 +94,36 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
     const plan = planFormFromQuote(items, incoming);
     formPreview = { added: plan.add.length, changed: plan.update.filter((u) => Object.keys(u.patch).some((k) => k !== "quoteLineId")).length, removed: plan.remove.length };
   }
+  // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
+  let bookingCtx: BookingCtx | undefined;
+  if (inBooking) {
+    const pax = Math.max(1, b!.adults + b!.children);
+    const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
+    const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
+    const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
+      ?? (main && main.id !== q.id ? main : undefined)
+      ?? others.sort((a, z) => z.revision - a.revision)[0];
+    bookingCtx = {
+      bookingNo: b!.bookingNo,
+      isMain,
+      mainRevision: main?.revision,
+      opsSent: b!.opsStatus !== "NOT_SENT",
+      soldVnd: b!.landTourVN + b!.landTourIntl + b!.airfare,
+      soldUsd: q.usdRate ? Math.round((b!.landTourVN + b!.landTourIntl + b!.airfare) / pax / q.usdRate) : 0,
+      mainCost: main && main.id !== q.id ? main.totalCost : undefined,
+      changes: await opsChangesForQuote(d, q, b!, await citiesData()),
+      opsHref: bookingUrl(b!, "ops"),
+      base: base ? {
+        revision: base.revision,
+        label: base.customerConfirmedAt ? `khách xác nhận ${fmtDate(base.customerConfirmedAt.slice(0, 10)).slice(0, 5)}` : base.id === main?.id ? "bản chính" : "đã gửi khách",
+        href: url(base.revision),
+        days: d.quoteDays.filter((x) => x.quoteId === base.id),
+        lines: d.quoteLines.filter((x) => x.quoteId === base.id).map((l) => ({ dayNo: l.dayNo, category: l.category, name: l.name, productId: l.productId, unit: l.unit, times: l.times })),
+        blocks: d.quoteBlocks.filter((x) => x.quoteId === base.id).map((x) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn })),
+        introEn: base.introEn,
+      } : undefined,
+    };
+  }
   const newPrice = inBooking ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id)) : undefined;
 
   const inner = (
@@ -117,6 +148,10 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}
+          bookingCtx={bookingCtx}
+          opsServices={inBooking
+            ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, description: x.description, date: x.date, status: x.status, pendingAction: x.pendingAction }))
+            : undefined}
           revisionPicker={
             <RevisionPicker
               key="rv"
@@ -144,10 +179,26 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
               />}
             </div>
           ) : undefined}
+          // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Convert thành booking" (cùng hộp thoại với "Tạo booking" ở đầu trang)
           acceptSlot={
-            canAccept ? (
-              <ConvertDialog r={r!} sales={salesList} owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
-            ) : isMain || mainQ ? (
+            !inBooking ? (canChoose && q.status === "SENT" ? (
+              <ChooseQuoteButton id={q.id} revision={q.revision} chosenRevision={chosenQ?.revision} on />
+            ) : canChoose && q.status === "ACCEPTED" ? (
+              <>
+                <ChooseQuoteButton id={q.id} revision={q.revision} on={false} />
+                <ConvertDialog
+                  r={r!}
+                  label="Convert thành booking"
+                  sales={salesList}
+                  owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined}
+                  assignable={r!.salesId ? undefined : can(user, "request.assign") ? d.users.filter((u) => isSalesTeam(u)).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode })) : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
+                  today={today}
+                  showSource
+                  fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))}
+                />
+              </>
+            ) : null)
+            : isMain || mainQ ? (
               null
             ) : inBooking && canEdit && q.status !== "DECLINED" ? (
               <SetMainQuoteDialog
@@ -159,8 +210,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 form={formPreview}
                 locks={q.status === "DRAFT"}
               />
-            ) : !inBooking && b && q.status === "ACCEPTED" ? (
-              <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b)}>Đã thành booking {b.bookingNo} →</Link></Button>
             ) : null
           }
         />
@@ -168,22 +217,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   );
   // Trong booking: đầu trang + thanh chuyến đi là khung chung (bookings/[id]/layout.tsx)
   if (inBooking) return inner;
-  const bar = await requestTripBarProps(user, r!, "quotes");
-
-  return (
-    <>
-      <PageHeader
-        title={`RV${q.revision}`}
-        crumbs={[
-          { href: "/requests", label: "Requests" },
-          { href: leadUrl(r!), label: r!.customerName },
-        ]}
-      />
-      <PageBody>
-        {/* Thanh chuyến đi bản gọn: không hiện giai đoạn / bước tiếp theo để nhường chỗ cho trình soạn */}
-        <TripBar {...bar} stage={undefined} badges={<RequestStatusBadge s={r!.status} />} />
-        {inner}
-      </PageBody>
-    </>
-  );
+  // Request: cụm đầu trang + hàng mục giống các mục khác của hồ sơ request
+  return <TripView id={r!.id} section="quotes" scope="request" content={inner} title={`RV${q.revision}`} />;
 }

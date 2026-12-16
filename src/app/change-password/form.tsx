@@ -12,10 +12,10 @@ export function ChangePasswordForm() {
   const e = state.fieldErrors ?? {};
   return (
     <form action={action} className="space-y-4">
-      <Field label="Mật khẩu hiện tại (hoặc mật khẩu tạm)" htmlFor="current" error={e.current}>
+      <Field label="Mật khẩu hiện tại" htmlFor="current" error={e.current}>
         <Input id="current" name="current" type="password" autoComplete="current-password" required />
       </Field>
-      <Field label="Mật khẩu mới" htmlFor="next" error={e.next} hint="Ít nhất 10 ký tự, có cả chữ và số">
+      <Field label="Mật khẩu mới" htmlFor="next" error={e.next} info="Ít nhất 10 ký tự, có cả chữ và số">
         <Input id="next" name="next" type="password" autoComplete="new-password" required />
       </Field>
       <Field label="Nhập lại mật khẩu mới" htmlFor="confirm" error={e.confirm}>

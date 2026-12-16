@@ -1,0 +1,281 @@
+/**
+ * Tự gán ngày cho 1 dịch vụ theo chương trình (Overnight + Destinations của từng ngày) — bảng tick gọn.
+ * Dòng có ngày đúng bằng kết quả ở đây = "tự gán" (tự đổi theo khi chương trình đổi); khác = "sửa tay".
+ */
+import type { ProductCategory, Unit } from "./catalog";
+import { gridRows, isNightly, rowKeyOf, setRowDays, type GridLine } from "./tick-grid";
+
+export interface AutoDay {
+  dayNo: number;
+  /** Overnight */
+  cityId?: string;
+  /** Destinations */
+  destCityIds?: string[];
+  title?: string;
+  route?: string;
+}
+export interface AutoProduct {
+  category: ProductCategory;
+  unit: Unit;
+  name: string;
+  cityIds?: string[];
+}
+export interface AutoDays {
+  /** Ngày (với khách sạn / du thuyền: đêm) — rỗng khi `whole` */
+  days: number[];
+  /** Cả tour (1 dòng không gắn ngày) */
+  whole: boolean;
+}
+
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+const isNightlyP = (p: Pick<AutoProduct, "category" | "unit">) => p.unit === "ROOM_NIGHT" && (p.category === "HOTEL" || p.category === "CRUISE");
+
+/** Thành phố của 1 ngày: Destinations + Overnight */
+export const citiesOfDay = (d?: AutoDay) => (d ? [...(d.destCityIds ?? []), ...(d.cityId ? [d.cityId] : [])] : []);
+
+/** Từ khoá nhận ra đón / tiễn sân bay trong tên dịch vụ */
+const PICKUP = /\b(don|pick ?up|arrival)\b/;
+const DROPOFF = /\b(tien|drop ?off|departure|see ?off)\b/;
+const AIRPORT = /(san bay|airport|\bsb\b)/;
+
+export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
+  const n = days.length;
+  if (!n) return { days: [], whole: true };
+  const pc = p.cityIds ?? [];
+  const inCity = (d: AutoDay) => pc.length > 0 && citiesOfDay(d).some((c) => pc.includes(c));
+  const name = fold(p.name);
+
+  // Khách sạn / du thuyền ngủ đêm: các đêm nghỉ ở thành phố của dịch vụ
+  if (isNightlyP(p)) {
+    const nights = days.filter((d) => d.dayNo < n && d.cityId && pc.includes(d.cityId)).map((d) => d.dayNo);
+    return { days: nights, whole: false };
+  }
+
+  // Đón / tiễn sân bay: ngày đầu / ngày cuối
+  if (p.category === "TRANSPORT" && AIRPORT.test(name)) {
+    const pick = PICKUP.test(name), drop = DROPOFF.test(name);
+    if (pick && drop) return { days: n > 1 ? [1, n] : [1], whole: false };
+    if (pick) return { days: [1], whole: false };
+    if (drop) return { days: [n], whole: false };
+  }
+
+  const perDay = p.category === "GUIDE" || (p.category === "TRANSPORT" && p.unit === "DAY");
+
+  // Không gắn thành phố
+  if (!pc.length) {
+    // Guide / xe theo ngày: mọi ngày (gán lại được từng ngày)
+    if (perDay) return { days: days.map((d) => d.dayNo), whole: false };
+    // Theo khách / ngày (nước, tips) hoặc 1 lần (visa, bảo hiểm, phụ thu): cả tour
+    return { days: [], whole: true };
+  }
+
+  const cityDays = days.filter(inCity).map((d) => d.dayNo);
+  if (!cityDays.length) return { days: [], whole: false };
+
+  // Xe liên tỉnh "A – B" (thành phố của dịch vụ có ≥ 2): ngày chuyển chặng — hôm trước ở 1 thành phố của dịch vụ, hôm nay nghỉ đêm ở thành phố khác của dịch vụ
+  if (p.category === "TRANSPORT" && pc.length >= 2) {
+    const move = days.find((d) => {
+      const prev = days.find((x) => x.dayNo === d.dayNo - 1);
+      return !!prev && !!d.cityId && pc.includes(d.cityId) && citiesOfDay(prev).some((c) => pc.includes(c) && c !== d.cityId);
+    });
+    if (move) return { days: [move.dayNo], whole: false };
+  }
+
+  // Guide / xe theo ngày: mọi ngày ở thành phố đó
+  if (perDay) return { days: cityDays, whole: false };
+
+  // Tour, vé, bữa ăn, xe 1 chuyến…: ngày lộ trình / tiêu đề có nhắc tên dịch vụ, không thì ngày đầu ở thành phố đó
+  const words = name.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+  const hit = cityDays.find((dn) => {
+    const d = days.find((x) => x.dayNo === dn);
+    const text = fold(`${d?.title ?? ""} ${d?.route ?? ""}`);
+    return words.length > 0 && words.some((w) => text.includes(w));
+  });
+  return { days: [hit ?? cityDays[0]], whole: false };
+}
+
+/** So ngày của 1 dòng với kết quả tự gán */
+export const sameAutoDays = (cur: AutoDays, auto: AutoDays) =>
+  cur.whole === auto.whole && cur.days.length === auto.days.length && [...cur.days].sort((a, b) => a - b).every((d, i) => d === [...auto.days].sort((a, b) => a - b)[i]);
+
+/**
+ * Chương trình đổi (Overnight / Destinations, cùng số ngày): hàng đang đúng ngày tự gán theo chương trình cũ → chuyển sang ngày tự gán mới.
+ * Hàng sửa tay giữ nguyên. Trả về chính mảng cũ nếu không có gì đổi.
+ */
+export function syncAutoDays<L extends GridLine>(
+  lines: L[],
+  before: AutoDay[],
+  after: AutoDay[],
+  productOf: (id: string) => AutoProduct | undefined,
+  make: (base: L, dayNo: number | null, times?: number) => L,
+): L[] {
+  const n = after.length;
+  let changed = false;
+  const out: L[] = [];
+  const done = new Set<string>();
+  const rows = new Map(gridRows(lines, n).map((r) => [r.key, r]));
+  for (const l of lines) {
+    const r = rows.get(rowKeyOf(l));
+    if (!r || done.has(r.key)) continue;
+    done.add(r.key);
+    const p = l.productId ? productOf(l.productId) : undefined;
+    const full = p ? autoDaysFor(p, before) : undefined;
+    // Bớt ngày: ngày / đêm ngoài tour đã bị bỏ trước khi so → so với phần còn trong tour
+    const lim = isNightly(l) ? n - 1 : n;
+    const a0 = full && !full.whole && before.length > n ? { ...full, days: full.days.filter((d) => d <= lim) } : full;
+    const a1 = p ? autoDaysFor(p, after) : undefined;
+    if (!a0 || !a1 || !sameAutoDays({ days: r.days, whole: r.whole }, a0) || sameAutoDays(a0, a1) || (!a1.whole && !a1.days.length)) {
+      out.push(...r.lines);
+      continue;
+    }
+    changed = true;
+    out.push(...setRowDays(r, a1.days, a1.whole, (dayNo, times) => make(r.lines[0], dayNo, times)));
+  }
+  return changed ? out : lines;
+}
+
+/**
+ * Đổi số ngày của chương trình (thêm / bớt ở cuối):
+ * - bớt: xoá ngày cuối + dịch vụ gắn các ngày đó; khách sạn / du thuyền liền đêm cắt bớt đêm cho vừa tour;
+ * - thêm: ngày cuối cũ lấy lại Overnight từ thành phố cuối trong Destinations của nó.
+ * Dòng đang "tự gán" tự tính lại ngày ở `syncAutoDays` (chạy khi chương trình đổi).
+ */
+export function resizeProgram<D extends AutoDay, L extends GridLine>(
+  days: D[],
+  lines: L[],
+  n: number,
+  max = 60,
+  productOf?: (id: string) => AutoProduct | undefined,
+): { days: D[]; lines: L[]; removedDays: number; removedLines: number; lost: number; trimmed: number } {
+  const target = Math.min(max, Math.max(1, Math.round(n) || 1));
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  if (target === sorted.length) return { days: sorted, lines, removedDays: 0, removedLines: 0, lost: 0, trimmed: 0 };
+  let out: D[];
+  if (target > sorted.length) {
+    out = [...sorted, ...Array.from({ length: target - sorted.length }, (_, k) => ({ dayNo: sorted.length + k + 1 }) as D)];
+    // Ngày cuối cũ: không còn là ngày cuối → lấy lại Overnight
+    const i = sorted.length - 1;
+    const old = out[i];
+    if (old && !old.cityId && old.destCityIds?.length) {
+      const c = old.destCityIds[old.destCityIds.length - 1];
+      out[i] = { ...old, cityId: c, destCityIds: old.destCityIds.filter((x) => x !== c) };
+    }
+  } else {
+    out = sorted.slice(0, target);
+  }
+  // Dịch vụ: bỏ ngày ngoài tour; đêm (khách sạn / du thuyền) phải < ngày cuối
+  const kept: L[] = [];
+  let trimmed = 0, lost = 0;
+  // Dòng tự gán tự tính lại → không đếm vào câu hỏi
+  const auto = productOf ? autoLineKeys(lines, sorted, productOf) : new Set<string>();
+  for (const l of lines) {
+    if (!l.dayNo) { kept.push(l); continue; }
+    if (l.dayNo > target) { if (!auto.has(l.key)) lost++; continue; }
+    if (isNightly(l)) {
+      const room = target - l.dayNo;
+      if (room <= 0) { if (target > 1) { if (!auto.has(l.key)) lost++; continue; } kept.push(l); continue; }
+      const t = Math.max(1, Math.round(l.times || 1));
+      if (t > room && !auto.has(l.key)) trimmed++;
+      kept.push(t > room ? { ...l, times: room } : l);
+      continue;
+    }
+    kept.push(l);
+  }
+  return { days: out, lines: kept, removedDays: Math.max(0, sorted.length - target), removedLines: lines.length - kept.length, lost, trimmed };
+}
+
+/** Hàng đang "tự gán" (ngày trùng quy tắc) theo chương trình `days` — trả về key các dòng của hàng đó */
+function autoLineKeys<L extends GridLine>(lines: L[], days: AutoDay[], productOf: (id: string) => AutoProduct | undefined): Set<string> {
+  const keys = new Set<string>();
+  for (const r of gridRows(lines, days.length)) {
+    const id = r.lines[0].productId;
+    const p = id ? productOf(id) : undefined;
+    if (!p) continue;
+    const a = autoDaysFor(p, days);
+    if ((a.whole || a.days.length) && sameAutoDays({ days: r.days, whole: r.whole }, a)) r.lines.forEach((l) => keys.add(l.key));
+  }
+  return keys;
+}
+
+/** Sau khi chèn / xoá ngày: hàng đang tự gán (theo chương trình cũ) tính lại theo chương trình mới */
+function reapplyAuto<L extends GridLine>(lines: L[], auto: Set<string>, days: AutoDay[], productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L): L[] {
+  const out: L[] = [];
+  for (const r of gridRows(lines, days.length)) {
+    const id = r.lines[0].productId;
+    const p = id ? productOf(id) : undefined;
+    const a = p && r.lines.some((l) => auto.has(l.key)) ? autoDaysFor(p, days) : undefined;
+    if (!a || (!a.whole && !a.days.length) || sameAutoDays({ days: r.days, whole: r.whole }, a)) { out.push(...r.lines); continue; }
+    out.push(...setRowDays(r, a.days, a.whole, (dayNo, times) => make(r.lines[0], dayNo, times)));
+  }
+  // giữ thứ tự dòng gốc cho dòng không đổi
+  const order = new Map(lines.map((l, i) => [l.key, i]));
+  return out.sort((x, y) => (order.get(x.key) ?? 1e9) - (order.get(y.key) ?? 1e9));
+}
+
+/**
+ * Chèn 1 ngày sau ngày `after` (tab Chương trình):
+ * - ngày phía sau dời số, dịch vụ dời theo;
+ * - chèn giữa 2 ngày cùng Overnight → ngày mới cùng Overnight, khách sạn / du thuyền đang ở qua đêm đó thêm 1 đêm;
+ * - chèn sau ngày cuối → ngày cuối cũ chưa có Overnight lấy lại từ Destinations (như `resizeProgram`);
+ * - hàng đang tự gán tính lại theo chương trình mới.
+ */
+export function insertProgramDay<D extends AutoDay, L extends GridLine>(
+  days: D[], lines: L[], after: number,
+  productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
+): { days: D[]; lines: L[] } {
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  const n = sorted.length;
+  const auto = autoLineKeys(lines, sorted, productOf);
+  const prev = sorted.find((d) => d.dayNo === after);
+  const next = sorted.find((d) => d.dayNo === after + 1);
+  const same = prev?.cityId && next?.cityId === prev.cityId ? prev.cityId : undefined;
+  const fresh = { dayNo: after + 1, ...(same ? { cityId: same } : {}) } as D;
+  let out = [...sorted.map((d) => (d.dayNo > after ? { ...d, dayNo: d.dayNo + 1 } : d)), fresh].sort((a, b) => a.dayNo - b.dayNo);
+  if (after === n && prev && !prev.cityId && prev.destCityIds?.length) {
+    const c = prev.destCityIds[prev.destCityIds.length - 1];
+    out = out.map((d) => (d.dayNo === after ? { ...d, cityId: c, destCityIds: d.destCityIds!.filter((x) => x !== c) } : d));
+  }
+  const shifted = lines.map((l) => {
+    if (!l.dayNo) return l;
+    if (l.dayNo > after) return { ...l, dayNo: l.dayNo + 1 };
+    // Đêm `after` và đêm sau đó cùng 1 dòng → ở thêm đêm ngày mới
+    const t = Math.max(1, Math.round(l.times || 1));
+    if (isNightly(l) && same && l.dayNo + t - 1 > after) return { ...l, times: t + 1 };
+    return l;
+  });
+  return { days: out, lines: reapplyAuto(shifted, auto, out, productOf, make) };
+}
+
+/**
+ * Xoá ngày `dayNo` (tab Chương trình): ngày sau dồn lên, dịch vụ riêng ngày đó bị xoá,
+ * khách sạn / du thuyền ở qua đêm đó bớt 1 đêm; hàng đang tự gán tính lại theo chương trình mới.
+ */
+export function removeProgramDay<D extends AutoDay, L extends GridLine>(
+  days: D[], lines: L[], dayNo: number,
+  productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
+): { days: D[]; lines: L[]; lost: number; trimmed: number } {
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  const auto = autoLineKeys(lines, sorted, productOf);
+  const out = sorted.filter((d) => d.dayNo !== dayNo).map((d) => (d.dayNo > dayNo ? { ...d, dayNo: d.dayNo - 1 } : d));
+  const n = out.length;
+  const kept: L[] = [];
+  // Chỉ đếm dòng không tự gán (dòng tự gán tự tính lại)
+  let lost = 0, trimmed = 0;
+  for (const l of lines) {
+    if (!l.dayNo) { kept.push(l); continue; }
+    if (!isNightly(l)) {
+      if (l.dayNo === dayNo) { if (!auto.has(l.key)) lost++; continue; }
+      kept.push(l.dayNo > dayNo ? { ...l, dayNo: l.dayNo - 1 } : l);
+      continue;
+    }
+    const t = Math.max(1, Math.round(l.times || 1));
+    let start = l.dayNo, times = t;
+    if (start > dayNo) start--;
+    else if (start + t - 1 >= dayNo) times--; // đêm bị xoá nằm trong chuỗi
+    times = Math.min(times, n - start); // đêm phải trước ngày cuối
+    if (times <= 0) { if (!auto.has(l.key)) lost++; continue; }
+    if (times < t && !auto.has(l.key)) trimmed++;
+    kept.push(start === l.dayNo && times === t ? l : { ...l, dayNo: start, times });
+  }
+  return { days: out, lines: reapplyAuto(kept, auto, out, productOf, make), lost, trimmed };
+}

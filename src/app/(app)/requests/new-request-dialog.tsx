@@ -187,7 +187,7 @@ export function NewRequestDialog({
                   <span>
                     Khách này đang nhắn trên Pancake: <b>{c.customerName ?? "khách"}</b> ({chatWhere(c)}) — chưa gắn request nào
                   </span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => pickChat(c.id)}>Gắn vào request này</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => pickChat(c.id)}>Gắn</Button>
                 </div>
               ))}
             </div>

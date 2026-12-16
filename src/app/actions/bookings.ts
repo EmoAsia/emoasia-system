@@ -540,23 +540,3 @@ export async function reopenOps(bookingId: string, _: FormState, form: FormData)
   touch(b.id);
   return { ok: true };
 }
-
-/** Đặt / bỏ file chương trình chính (link loại Chương trình ở Tài liệu) của booking */
-export async function setProgramDoc(bookingId: string, docId: string | null): Promise<{ ok?: boolean; error?: string }> {
-  const user = await requireUser();
-  const b = await getBooking(bookingId);
-  if (!b || !canEditBookingSales(user, b)) return { error: "Bạn không có quyền" };
-  const d = await db();
-  const doc = docId ? d.documents.find((x) => x.id === docId && x.bookingId === b.id) : undefined;
-  if (docId && !doc) return { error: "Không tìm thấy link của booking này" };
-  if (doc && doc.kind !== "PROGRAM") return { error: "Chỉ đặt được link loại Chương trình" };
-  if ((b.programDocId ?? null) === docId) return { ok: true };
-  const s = await sql();
-  await s.tx(async (q) => {
-    await updateRow(q, "booking", b.id, { programDocId: docId });
-    await notifyOps(q, b, user, doc ? `${user.name} đổi file chương trình chính${doc.label ? ` → ${doc.label}` : ""}` : `${user.name} bỏ file chương trình chính`);
-  });
-  await audit(user.id, "booking", b.id, docId ? "program_doc.set" : "program_doc.clear", { docId, from: b.programDocId ?? null });
-  touch(b.id);
-  return { ok: true };
-}
