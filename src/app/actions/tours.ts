@@ -97,7 +97,8 @@ export async function createTour() {
 }
 
 /** Lưu toàn bộ tour. Chặn lưu đè khi người khác vừa lưu. */
-export async function saveTour(id: string, input: SaveTourInput): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
+/** quiet: tự lưu khi đang soạn — không làm mới trang */
+export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?: boolean }): Promise<{ error?: string; ok?: boolean; updatedAt?: string }> {
   const g = await guard();
   if ("error" in g) return g;
   const p = SaveSchema.safeParse(input);
@@ -137,7 +138,7 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
     await insertMany(q, "tour_product_block", v.blocks.map((b, i) => ({ ...b, sort: i, tourProductId: id })));
   });
   await audit(g.user.id, "tour_product", id, "update", { name: v.name, active: v.active });
-  touch();
+  if (!opts?.quiet) touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.tour_product WHERE id = $1`, [id]);
   return { ok: true, updatedAt: fresh[0]?.u };
 }

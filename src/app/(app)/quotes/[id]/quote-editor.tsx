@@ -533,11 +533,11 @@ export function QuoteEditor({
       savingRef.current = true;
       setSaving(true);
       const snap = snapRef.current;
-      const r = tourMode ? await saveTour(tourMode.tour.id, tourPayload()) : await saveQuote(quote.id, payloadRef.current(), { quiet });
+      const r = tourMode ? await saveTour(tourMode.tour.id, tourPayload(), { quiet }) : await saveQuote(quote.id, payloadRef.current(), { quiet });
       savingRef.current = false;
       setSaving(false);
       if (r.error) {
-        toast.error(quiet && !tourMode ? `${r.error} · Đã tạm dừng tự lưu` : r.error);
+        toast.error(quiet ? `${r.error} · Đã tạm dừng tự lưu` : r.error);
         if (quiet) autoOff.current = true;
         return false;
       }
@@ -556,12 +556,12 @@ export function QuoteEditor({
     [quote.id, payload, tourMode, tm, ctx],
   );
 
-  // Tự lưu bản nháp sau 2,5 giây ngừng sửa (không làm mới trang). Tour mẫu vẫn lưu tay.
+  // Tự lưu (báo giá nháp & tour mẫu) sau 2,5 giây ngừng sửa (không làm mới trang)
   useEffect(() => {
-    if (!dirty || !editable || tourMode || saving || autoOff.current) return;
+    if (!dirty || !editable || saving || autoOff.current) return;
     const t = setTimeout(() => void save(true, true), 2500);
     return () => clearTimeout(t);
-  }, [dirty, snapshot, editable, tourMode, saving, save]);
+  }, [dirty, snapshot, editable, saving, save]);
 
   // Rời màn soạn (bấm link trong app, ẩn tab, đóng màn) → lưu ngay, không chờ hết 2,5 giây
   const dirtyRef = useRef(dirty);
@@ -569,7 +569,7 @@ export function QuoteEditor({
   const saveRef = useRef(save);
   saveRef.current = save;
   useEffect(() => {
-    if (!editable || tourMode) return;
+    if (!editable) return;
     /** Lưu nốt thay đổi; chờ lượt lưu đang chạy xong trước */
     const flush = async () => {
       for (let i = 0; savingRef.current && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
@@ -598,7 +598,7 @@ export function QuoteEditor({
       // Đóng màn bằng cách khác (nút Back của trình duyệt…) → vẫn gửi lưu
       if (dirtyRef.current) void flush();
     };
-  }, [editable, tourMode, router]);
+  }, [editable, router]);
 
   // Ctrl+S để lưu; cảnh báo khi rời trang chưa lưu
   useEffect(() => {
@@ -1117,7 +1117,7 @@ export function QuoteEditor({
                 </span></>;
               })()}
               {!editable && <span className="inline-flex items-center gap-1 text-xs"><Lock className="size-3" /> Chỉ xem</span>}
-              {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-emerald-700")}>{dirty ? "● Chưa lưu (Ctrl+S)" : "✓ đã lưu"}</span>}
+              {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
