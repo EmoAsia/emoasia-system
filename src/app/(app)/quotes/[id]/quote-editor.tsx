@@ -187,7 +187,7 @@ export function QuoteEditor({
   // Bảng tick: ô thiếu dịch vụ đã đánh dấu "không cần"
   const [skips, setSkips] = useState<CoverageSkip[]>(quote.coverageSkips ?? []);
   // Ngày cuối không có Overnight: thành phố cũ ở ô đó chuyển sang Destinations
-  const [days, setDays] = useState<QuoteDay[]>(() => lastDayNoOvernight(initialDays.length ? initialDays : [{ dayNo: 1 }]));
+  const [days, setDays] = useState<QuoteDay[]>(() => (initialDays.length ? initialDays : [{ dayNo: 1 }]));
   const [blocks, setBlocks] = useState<Block[]>(initialBlocks.map((b) => ({ ...b, key: b.id ?? newKey() })));
   const [shareToken, setShareToken] = useState(quote.shareToken);
   // Xe theo km: dòng cũ chưa ghi km → km định mức của sản phẩm (để hiện ô km)
@@ -283,7 +283,7 @@ export function QuoteEditor({
     setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => kmCost(priceOf(p, l.dayNo, ctx.pax), p.km, l.km), ctx.vehicles));
   }, [ctx, editable, manual, groupOf, priceOf]);
 
-  /** Đổi Số ngày: thêm / bớt ở cuối, ngày cuối không Overnight, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
+  /** Đổi Số ngày: thêm / bớt ở cuối, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
   const changeDayCount = (n: number) => {
     const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS);
     if (r.days.length === days.length) return true;
@@ -916,10 +916,7 @@ export function QuoteEditor({
     <DayContent label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
       images={d.imageUrl ?? ""} onImages={(v) => setDay(d.dayNo, { imageUrl: v })} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
   );
-  /** Overnight: ngày cuối để trống (không nghỉ đêm) */
-  const overnightField = (d: QuoteDay) => d.dayNo === days.length ? (
-    <div aria-label={`Overnight ngày ${d.dayNo}`} className="flex h-9 items-center rounded-md border border-dashed px-3 text-sm text-muted-foreground">—</div>
-  ) : (
+  const overnightField = (d: QuoteDay) => (
     <CityCombo dayNo={d.dayNo} value={d.cityId} legacy={d.cityId ? undefined : d.overnight} disabled={!editable} cities={cities ?? []} used={usedCityIds}
       hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
       onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c ? c.nameEn : undefined })} />
@@ -3086,7 +3083,7 @@ function categoryPatch(l: Pick<QuoteLine, "unit">, category: ProductCategory): P
 // ---------------- Điểm đến ----------------
 
 /**
- * Ô "Điểm đến" của 1 ngày: chọn 1 thành phố (nơi nghỉ đêm — chương trình hiện "Overnight: <tên tiếng Anh>", ngày cuối không hiện).
+ * Ô "Điểm đến" của 1 ngày: chọn 1 thành phố (nơi nghỉ đêm — chương trình hiện "Overnight: <tên tiếng Anh>").
  * Dịch vụ "Thêm từ danh mục" của ngày lọc theo thành phố này. Ngày cũ chỉ có chữ → hiện chữ cũ + gợi ý thành phố khớp.
  */
 function CityCombo({
@@ -3171,13 +3168,6 @@ function CityCombo({
 }
 
 /** Ngày cuối không có Overnight — chuyển thành phố của ô đó sang Destinations */
-function lastDayNoOvernight(ds: QuoteDay[]): QuoteDay[] {
-  const last = ds[ds.length - 1];
-  if (!last?.cityId) return ds;
-  const dest = [...new Set([...(last.destCityIds ?? []), last.cityId])];
-  return [...ds.slice(0, -1), { ...last, cityId: undefined, overnight: undefined, destCityIds: dest }];
-}
-
 /** Destinations của 1 ngày: chọn nhiều thành phố (ngoài Overnight) — lọc dịch vụ theo các thành phố này */
 function CityMulti({ dayNo, values, overnight, onChange, disabled, cities, used }: {
   dayNo: number;

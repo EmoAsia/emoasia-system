@@ -69,9 +69,9 @@ describe("resizeProgram", () => {
     expect(r.days.map((d) => [d.dayNo, d.cityId ?? null, d.destCityIds ?? []])).toEqual([[1, HN, []], [2, HN, []], [3, HN, []], [4, HN, []], [5, null, []]]);
     expect(r.lines).toEqual([hotel]);
   });
-  it("bớt ngày: ngày cuối mới bỏ Overnight, khách sạn cắt đêm, dịch vụ ngày bỏ bị xoá", () => {
+  it("bớt ngày: ngày cuối mới giữ Overnight, khách sạn cắt đêm, dịch vụ ngày bỏ bị xoá", () => {
     const r = resizeProgram(d4, [hotel, guide(3), guide(4)], 3);
-    expect(r.days.at(-1)).toEqual({ dayNo: 3, cityId: undefined, overnight: undefined, destCityIds: [HN] });
+    expect(r.days.at(-1)).toEqual({ dayNo: 3, cityId: HN });
     expect(r.lines.find((l) => l.key === "h")?.times).toBe(2);
     expect(r.lines.map((l) => l.key)).toEqual(["h", "g3"]);
     expect([r.removedDays, r.removedLines, r.trimmed]).toEqual([1, 1, 1]);
