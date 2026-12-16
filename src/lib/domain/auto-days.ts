@@ -3,7 +3,7 @@
  * Dòng có ngày đúng bằng kết quả ở đây = "tự gán" (tự đổi theo khi chương trình đổi); khác = "sửa tay".
  */
 import type { ProductCategory, Unit } from "./catalog";
-import { gridRows, rowKeyOf, setRowDays, type GridLine } from "./tick-grid";
+import { gridRows, isNightly, rowKeyOf, setRowDays, type GridLine } from "./tick-grid";
 
 export interface AutoDay {
   dayNo: number;
@@ -109,7 +109,6 @@ export function syncAutoDays<L extends GridLine>(
   productOf: (id: string) => AutoProduct | undefined,
   make: (base: L, dayNo: number | null, times?: number) => L,
 ): L[] {
-  if (before.length !== after.length) return lines;
   const n = after.length;
   let changed = false;
   const out: L[] = [];
@@ -120,7 +119,10 @@ export function syncAutoDays<L extends GridLine>(
     if (!r || done.has(r.key)) continue;
     done.add(r.key);
     const p = l.productId ? productOf(l.productId) : undefined;
-    const a0 = p ? autoDaysFor(p, before) : undefined;
+    const full = p ? autoDaysFor(p, before) : undefined;
+    // Bớt ngày: ngày / đêm ngoài tour đã bị bỏ trước khi so → so với phần còn trong tour
+    const lim = isNightly(l) ? n - 1 : n;
+    const a0 = full && !full.whole && before.length > n ? { ...full, days: full.days.filter((d) => d <= lim) } : full;
     const a1 = p ? autoDaysFor(p, after) : undefined;
     if (!a0 || !a1 || !sameAutoDays({ days: r.days, whole: r.whole }, a0) || sameAutoDays(a0, a1) || (!a1.whole && !a1.days.length)) {
       out.push(...r.lines);
@@ -130,4 +132,55 @@ export function syncAutoDays<L extends GridLine>(
     out.push(...setRowDays(r, a1.days, a1.whole, (dayNo, times) => make(r.lines[0], dayNo, times)));
   }
   return changed ? out : lines;
+}
+
+/**
+ * Đổi số ngày của chương trình (thêm / bớt ở cuối):
+ * - bớt: xoá ngày cuối + dịch vụ gắn các ngày đó; khách sạn / du thuyền liền đêm cắt bớt đêm cho vừa tour;
+ * - ngày cuối mới không có Overnight (thành phố chuyển sang Destinations);
+ * - thêm: ngày cuối cũ lấy lại Overnight từ thành phố cuối trong Destinations của nó.
+ * Dòng đang "tự gán" tự tính lại ngày ở `syncAutoDays` (chạy khi chương trình đổi).
+ */
+export function resizeProgram<D extends AutoDay & { overnight?: string }, L extends GridLine>(
+  days: D[],
+  lines: L[],
+  n: number,
+  max = 60,
+): { days: D[]; lines: L[]; removedDays: number; removedLines: number; trimmed: number } {
+  const target = Math.min(max, Math.max(1, Math.round(n) || 1));
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  if (target === sorted.length) return { days: sorted, lines, removedDays: 0, removedLines: 0, trimmed: 0 };
+  let out: D[];
+  if (target > sorted.length) {
+    out = [...sorted, ...Array.from({ length: target - sorted.length }, (_, k) => ({ dayNo: sorted.length + k + 1 }) as D)];
+    // Ngày cuối cũ: không còn là ngày cuối → lấy lại Overnight
+    const i = sorted.length - 1;
+    const old = out[i];
+    if (old && !old.cityId && old.destCityIds?.length) {
+      const c = old.destCityIds[old.destCityIds.length - 1];
+      out[i] = { ...old, cityId: c, destCityIds: old.destCityIds.filter((x) => x !== c) };
+    }
+  } else {
+    out = sorted.slice(0, target);
+  }
+  // Ngày cuối mới: không Overnight
+  const last = out[out.length - 1];
+  if (last?.cityId) out[out.length - 1] = { ...last, cityId: undefined, overnight: undefined, destCityIds: [...new Set([...(last.destCityIds ?? []), last.cityId])] };
+  // Dịch vụ: bỏ ngày ngoài tour; đêm (khách sạn / du thuyền) phải < ngày cuối
+  const kept: L[] = [];
+  let trimmed = 0;
+  for (const l of lines) {
+    if (!l.dayNo) { kept.push(l); continue; }
+    if (l.dayNo > target) continue;
+    if (isNightly(l)) {
+      const room = target - l.dayNo;
+      if (room <= 0) { if (target > 1) continue; kept.push(l); continue; }
+      const t = Math.max(1, Math.round(l.times || 1));
+      if (t > room) trimmed++;
+      kept.push(t > room ? { ...l, times: room } : l);
+      continue;
+    }
+    kept.push(l);
+  }
+  return { days: out, lines: kept, removedDays: Math.max(0, sorted.length - target), removedLines: lines.length - kept.length, trimmed };
 }

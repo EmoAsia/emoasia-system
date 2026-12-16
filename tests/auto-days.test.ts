@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoDaysFor, sameAutoDays, syncAutoDays, type AutoDay } from "@/lib/domain/auto-days";
+import { autoDaysFor, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay } from "@/lib/domain/auto-days";
 
 // Hà Nội N1–2, Hạ Long N3, Ninh Bình (đi trong ngày) N4 → nghỉ Hà Nội, về N5
 const HN = "hn", HL = "hl", NB = "nb";
@@ -56,5 +56,43 @@ describe("syncAutoDays", () => {
   it("dòng sửa tay giữ nguyên", () => {
     const ls = [L("a", 2)];
     expect(syncAutoDays(ls, before, after, () => guide, make)).toBe(ls);
+  });
+});
+
+describe("resizeProgram", () => {
+  // 4 ngày: Hà Nội N1–3, về N4 (ngày cuối không Overnight, Hà Nội ở Destinations)
+  const d4: AutoDay[] = [{ dayNo: 1, cityId: HN }, { dayNo: 2, cityId: HN }, { dayNo: 3, cityId: HN }, { dayNo: 4, destCityIds: [HN] }];
+  const hotel = { key: "h", productId: "ks", category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, name: "KS", dayNo: 1, times: 3 };
+  const guide = (dayNo: number) => ({ key: `g${dayNo}`, productId: "g", category: "GUIDE" as const, unit: "DAY" as const, name: "Guide", dayNo, times: 1 });
+  it("thêm ngày: ngày cuối cũ lấy lại Overnight, ngày mới trống", () => {
+    const r = resizeProgram(d4, [hotel], 5);
+    expect(r.days.map((d) => [d.dayNo, d.cityId ?? null, d.destCityIds ?? []])).toEqual([[1, HN, []], [2, HN, []], [3, HN, []], [4, HN, []], [5, null, []]]);
+    expect(r.lines).toEqual([hotel]);
+  });
+  it("bớt ngày: ngày cuối mới bỏ Overnight, khách sạn cắt đêm, dịch vụ ngày bỏ bị xoá", () => {
+    const r = resizeProgram(d4, [hotel, guide(3), guide(4)], 3);
+    expect(r.days.at(-1)).toEqual({ dayNo: 3, cityId: undefined, overnight: undefined, destCityIds: [HN] });
+    expect(r.lines.find((l) => l.key === "h")?.times).toBe(2);
+    expect(r.lines.map((l) => l.key)).toEqual(["h", "g3"]);
+    expect([r.removedDays, r.removedLines, r.trimmed]).toEqual([1, 1, 1]);
+  });
+  it("thêm ngày rồi tự gán lại guide đang tự gán", () => {
+    const g = { category: "GUIDE" as const, unit: "DAY" as const, name: "Guide Hà Nội", cityIds: [HN] };
+    const lines = [1, 2, 3, 4].map(guide);
+    const r = resizeProgram(d4, lines, 5);
+    const out = syncAutoDays(r.lines, d4, r.days, () => g, (b, dayNo) => ({ ...b, key: `n${dayNo}`, dayNo: dayNo ?? 0 }));
+    // N5 trống (chưa có thành phố) nên guide giữ N1–4 nhưng N4 giờ là Overnight → vẫn tự gán
+    expect(out.map((l) => l.dayNo)).toEqual([1, 2, 3, 4]);
+    const g2 = { ...g, cityIds: undefined };
+    const out2 = syncAutoDays(r.lines, d4, r.days, () => g2, (b, dayNo) => ({ ...b, key: `n${dayNo}`, dayNo: dayNo ?? 0 }));
+    expect(out2.map((l) => l.dayNo)).toEqual([1, 2, 3, 4, 5]);
+  });
+  it("bớt ngày: tiễn sân bay chuyển sang ngày cuối mới, guide tự gán giữ tự gán", () => {
+    const d5: AutoDay[] = [...d4.slice(0, 3), { dayNo: 4, cityId: HN }, { dayNo: 5, destCityIds: [HN] }];
+    const tf = { category: "TRANSPORT" as const, unit: "VEHICLE_TRIP" as const, name: "Đón/tiễn sân bay Nội Bài", cityIds: [HN] };
+    const L = (dayNo: number) => ({ key: `t${dayNo}`, productId: "t", category: "TRANSPORT" as const, unit: "VEHICLE_TRIP" as const, name: tf.name, dayNo, times: 1 });
+    const r = resizeProgram(d5, [L(1), L(5)], 3);
+    const out = syncAutoDays(r.lines, d5, r.days, () => tf, (b, dayNo) => ({ ...b, key: `n${dayNo}`, dayNo: dayNo ?? 0 }));
+    expect(out.map((l) => l.dayNo)).toEqual([1, 3]);
   });
 });
