@@ -799,24 +799,47 @@ export function QuoteEditor({
       <SetFld label="Khách & phòng" className="w-60">
         <GuestRooms adults={h.adults} kids={h.children} rooms={h.rooms} disabled={!editable} onChange={(x) => setHeader(x)} />
       </SetFld>
-      <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
-      <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
-      <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
+      {manual ? (
+        <SetFld label="Đơn vị giá">
+          <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+            {QUOTE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        </SetFld>
+      ) : (
+        <>
+          <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
+          <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
+          <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
+        </>
+      )}
       <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9 w-28" /></SetFld>
-      <SetFld label="Làm tròn">
-        <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
-          {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
-        </select>
-      </SetFld>
+      {!manual && (
+        <SetFld label="Làm tròn">
+          <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+            {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
+          </select>
+        </SetFld>
+      )}
       <SetFld label="Cọc">
         <span className="flex items-center gap-1">
           <Input aria-label="% cọc" type="number" inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
             onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
         </span>
       </SetFld>
-      <SetFld label="Phụ thu phòng đơn" className="w-36" hint={ssSuggest > 0 && ssSuggest !== h.singleSupplement ? <>gợi ý USD {toUsd(ssSuggest, h.usdRate, h.rounding)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</> : undefined}>
-        <MoneyInput aria-label="Phụ thu phòng đơn" value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="h-9" />
-      </SetFld>
+      {manual ? (
+        <SetFld label={`Phụ thu phòng đơn (${ssCur})`} className="w-48">
+          <MoneyInput aria-label="Phụ thu phòng đơn" value={ssRate > 0 ? Math.round((h.singleSupplement ?? 0) / ssRate) : 0} disabled={!editable || ssRate <= 0} onChange={(v) => setHeader({ singleSupplement: v ? Math.round(v * ssRate) : undefined })} className="h-9" />
+        </SetFld>
+      ) : (
+        <SetFld label="Phụ thu phòng đơn" className="w-36" hint={ssSuggest > 0 && ssSuggest !== h.singleSupplement ? <>gợi ý USD {toUsd(ssSuggest, h.usdRate, h.rounding)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</> : undefined}>
+          <MoneyInput aria-label="Phụ thu phòng đơn" value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="h-9" />
+        </SetFld>
+      )}
+      {!tourMode && (
+        <SetFld label="Ghi chú nội bộ" className="w-72 max-w-full">
+          <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
+        </SetFld>
+      )}
     </div>
   );
   // Bản đã khoá (đã gửi / chỉ xem): hiện như thường, chỉ đọc — thêm thanh trạng thái gửi khách ở đầu
@@ -829,6 +852,9 @@ export function QuoteEditor({
   /** Báo giá từ danh mục của request / booking: tab Pricing chỉ còn Bảng tick (mockup) — không thẻ Theo ngày, không cột giá bên phải */
   const studio = !manual;
   const studioPricing = studio && P === "pricing";
+  /** Giá tay · Tính giá: bố cục phẳng như Bảng tick — không cột giá bên phải, thanh tổng dính đáy */
+  const manualFlat = manual && !tourMode && P === "pricing";
+  const noAside = studioPricing || manualFlat;
   /** Itinerary là link ngoài (Drive…): không soạn nội dung ngày / chương trình trong app */
   const linkIt = !tourMode && h.itinerarySource === "LINK";
   /** Cài đặt giá thu gọn: 1 dòng tóm tắt; tự mở khi có số cần xem lại */
@@ -1242,7 +1268,7 @@ export function QuoteEditor({
           </div>
         </div>
       )}
-      <div className={cn("grid gap-4", showPr && !studioPricing && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && P === "all" && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
+      <div className={cn("grid gap-4", showPr && !noAside && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && P === "all" && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
         {/* Tour mẫu: mục lục ngày (màn rộng) */}
         {tourMode && P === "all" && (
           <nav aria-label="Mục lục ngày" className="hidden text-sm xl:sticky xl:top-36 xl:block xl:self-start">
@@ -1287,13 +1313,13 @@ export function QuoteEditor({
             />
           )}
           {/* Chuyến đi & cài đặt giá: luôn mở, dùng chung cho cả 2 tab (sửa số ngày khi soạn chương trình không phải sang Tính giá) */}
-          {studio && P !== "all" && !(P === "itinerary" && linkIt) && (
+          {P !== "all" && (
             <section aria-label="Chuyến đi & cài đặt giá" className="rounded-xl border bg-card px-4 py-3">{settingsPanel}</section>
           )}
           <>
           {/* Thông tin chung */}
           {tourMode ? null : (
-          <details id="quote-info" className={cn("group scroll-mt-36", (studioPricing || (P === "itinerary" && !linkIt)) && "hidden")} open={P === "itinerary" || priceAttention || undefined}>
+          <details id="quote-info" className={cn("group scroll-mt-36", P !== "all" && "hidden")} open={P === "itinerary" || priceAttention || undefined}>
             <summary className={cn("flex cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden", P === "itinerary" && "hidden")}>
               <span className="shrink-0 font-medium">Chuyến đi & cài đặt giá</span>
               <span className={cn("min-w-0 truncate text-muted-foreground", priceAttention && "text-amber-700 dark:text-amber-300")}>
@@ -1435,6 +1461,14 @@ export function QuoteEditor({
             /></div>
           )}
           {manual && showPr && (<div id="quote-tiers" className="scroll-mt-36">{tiersCard}</div>)}
+          {manualFlat && (
+            <ManualFooter
+              t={mTotals}
+              usdRate={h.usdRate}
+              singleSupplement={h.singleSupplement}
+              sold={bookingCtx?.soldVnd}
+            />
+          )}
 
           {quickFor && (
             <QuickOptionDialog
@@ -1555,6 +1589,29 @@ export function QuoteEditor({
             </Card>
           )}
 
+          {/* Itinerary là link ngoài: 1 khối link + tên tour (ngày / số ngày ở khối cài đặt trên) */}
+          {P === "itinerary" && linkIt && (
+            <section aria-label="Link chương trình" className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
+              <SetFld label="Link chương trình">
+                <div className="flex gap-2">
+                  <Input aria-label="Link itinerary" value={h.itineraryUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ itineraryUrl: e.target.value })} placeholder="https://docs.google.com/…" className={cn("min-w-0 flex-1", !h.itineraryUrl && "border-amber-500")} />
+                  {h.itineraryUrl && /^https?:\/\//i.test(h.itineraryUrl) && (
+                    <Button asChild variant="outline" size="sm" className="h-9"><a href={h.itineraryUrl} target="_blank" rel="noreferrer"><ExternalLink /> Mở</a></Button>
+                  )}
+                </div>
+              </SetFld>
+              <SetFld label="Tên tour">
+                <Input aria-label="Tên tour" value={h.title ?? ""} disabled={!editable} onChange={(e) => setHeader({ title: e.target.value })} placeholder="7D Northern Vietnam Highlights" className={cn(titleWarn && "border-amber-500")} />
+              </SetFld>
+              {titleWarn && (
+                <p className="flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+                  <AlertTriangle className="size-3.5" />{titleWarn}
+                  {editable && <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => setHeader({ title: fixTitleDays(h.title ?? "", days.length) })}>Sửa thành “{fixTitleDays(h.title ?? "", days.length)}”</Button>}
+                </p>
+              )}
+            </section>
+          )}
+
           {/* Itinerary: 3 cột — danh sách ngày · soạn 1 ngày · dịch vụ của ngày */}
           {P === "itinerary" && !linkIt && (
             <ProgramStudio
@@ -1566,6 +1623,7 @@ export function QuoteEditor({
               onSelect={setStudioDay}
               renderDay={dayEditor}
               renderDayCompact={dayCompact}
+              noServices={manual}
               common={commonEditor}
               changes={progChanges}
               commonChanged={commonChanged}
@@ -1691,7 +1749,7 @@ export function QuoteEditor({
               )}
             </CardContent>
           </Card>}
-          {editable && ((P === "itinerary" && linkIt) || (P === "all" && (manual || view === "days"))) && (
+          {editable && P === "all" && (manual || view === "days") && (
             <Button variant="outline" onClick={() => { const r = insertDay(days, lines, days.length); setDays(r.days); setLines(r.lines as Line[]); setDirty(true); setStudioDay(r.days.length); if (tourMode) setTourOpenDays((x) => new Set(x).add(r.days.length)); }}>
               <Plus /> Ngày
             </Button>
@@ -1703,7 +1761,7 @@ export function QuoteEditor({
         </div>
 
         {/* Tổng kết */}
-        {showPr && !studioPricing && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
+        {showPr && !noAside && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
           {manual ? (
             <ManualSummary t={mTotals} usdRate={h.usdRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (
@@ -1754,7 +1812,7 @@ export function QuoteEditor({
         </aside>}
       </div>
       {/* Màn hẹp: khung giá nằm cuối trang → thanh giá dính đáy */}
-      {!tourMode && showPr && !studioPricing && (
+      {!tourMode && showPr && !noAside && (
         <a href="#quote-price" className="sticky bottom-0 z-20 -mx-4 flex items-center gap-3 border-t bg-background/95 px-4 py-2 text-sm shadow-[0_-2px_8px_rgba(0,0,0,0.06)] backdrop-blur md:-mx-6 md:px-6 xl:hidden print:hidden">
           <span className="text-xs text-muted-foreground">Giá / khách</span>
           <span className="font-semibold tabular-nums">{manual ? fmtMoney(mTotals.perPax, mTotals.currency) : `${money(totals.pricePerPax)}đ`}</span>
@@ -1874,6 +1932,28 @@ function PriceLinesCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Giá tay · Tính giá: thanh tổng dính đáy (cùng kiểu thanh đáy Bảng tick) */
+function ManualFooter({ t, usdRate, singleSupplement, sold }: { t: ReturnType<typeof manualTotals>; usdRate: number; singleSupplement?: number; sold?: number }) {
+  const cur = t.currency;
+  const cell = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
+    <span><span className="block text-[10px] uppercase opacity-70">{label}</span><b className="tabular-nums">{value}</b>{extra}</span>
+  );
+  const diff = sold !== undefined && sold > 0 ? t.totalPrice - sold : 0;
+  return (
+    <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-primary px-4 py-2 text-primary-foreground">
+      {sold !== undefined && sold > 0 && cell("Giá đã chốt", `${money(sold)}đ`)}
+      {sold !== undefined && sold > 0 && cell("Giá hiện tại", `${money(t.totalPrice)}đ`, diff !== 0 && <span className={cn("ml-1 text-xs font-semibold", diff > 0 ? "text-amber-300" : "text-emerald-300")}>{diff > 0 ? "+" : "−"}{money(Math.abs(diff))}</span>)}
+      {cell(`Tổng đoàn · ${t.pax} khách`, fmtMoney(t.total, cur))}
+      {cell("/ khách", fmtMoney(t.perPax, cur))}
+      {cur !== "VND" && usdRate > 0 && cell(`Quy đổi · tỉ giá ${usdRate.toLocaleString("vi-VN")}`, `${money(t.totalPrice)}đ`)}
+      {singleSupplement ? cell("Phụ thu phòng đơn", `${money(singleSupplement)}đ`) : null}
+      <span className="flex-1" />
+      {t.total <= 0 ? <span className="rounded-full bg-amber-300 px-3 py-1 text-sm font-semibold text-amber-950">Chưa nhập giá</span>
+        : <span className="rounded-full bg-white/15 px-3 py-1 text-sm">Giá tay</span>}
+    </div>
   );
 }
 
