@@ -21,7 +21,7 @@ import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { coverage, coverageGaps, gapSummary, type CoverageSkip } from "@/lib/domain/tick-grid";
-import { syncAutoDays } from "@/lib/domain/auto-days";
+import { resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -45,7 +45,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
@@ -283,7 +283,19 @@ export function QuoteEditor({
     setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => kmCost(priceOf(p, l.dayNo, ctx.pax), p.km, l.km), ctx.vehicles));
   }, [ctx, editable, manual, groupOf, priceOf]);
 
-  // Chương trình đổi Overnight / Destinations → dòng đang "tự gán" ngày đổi theo (auto-days.ts)
+  /** Đổi Số ngày: thêm / bớt ở cuối, ngày cuối không Overnight, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
+  const changeDayCount = (n: number) => {
+    const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS);
+    if (r.days.length === days.length) return true;
+    const lost = [r.removedLines > 0 && `xoá ${r.removedLines} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
+    if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
+    setDays(r.days);
+    setLines(r.lines);
+    setDirty(true);
+    return true;
+  };
+
+  // Chương trình đổi Overnight / Destinations / số ngày → dòng đang "tự gán" ngày đổi theo (auto-days.ts)
   const daysRef = useRef(days);
   useEffect(() => {
     const prev = daysRef.current;
@@ -806,15 +818,7 @@ export function QuoteEditor({
           <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
         </SetFld>
         <SetFld label="Số ngày" className="w-14">
-          <DaysInput value={days.length} disabled={!editable} onCommit={(n) => {
-            const r = resizeDays(days, lines, n);
-            if (r.days.length === days.length) return true;
-            if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
-            setDays(r.days);
-            setLines(r.lines as Line[]);
-            setDirty(true);
-            return true;
-          }} />
+          <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
         </SetFld>
         <SetFld label="Người lớn"><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v) })} className="h-9 w-16" /></SetFld>
         <SetFld label="Trẻ em"><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setHeader({ children: v })} className="h-9 w-16" /></SetFld>
@@ -1057,15 +1061,7 @@ export function QuoteEditor({
               tm={tm}
               setTour={setTour}
               days={days.length}
-              onDays={(n) => {
-                const r = resizeDays(days, lines, n);
-                if (r.days.length === days.length) return true;
-                if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
-                setDays(r.days);
-                setLines(r.lines as Line[]);
-                setDirty(true);
-                return true;
-              }}
+              onDays={changeDayCount}
               editable={editable}
             /></div>
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 sm:p-5">
@@ -1361,15 +1357,7 @@ export function QuoteEditor({
                 <DaysInput
                   value={days.length}
                   disabled={!editable}
-                  onCommit={(n) => {
-                    const r = resizeDays(days, lines, n);
-                    if (r.days.length === days.length) return true;
-                    if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
-                    setDays(r.days);
-                    setLines(r.lines as Line[]);
-                    setDirty(true);
-                    return true;
-                  }}
+                  onCommit={changeDayCount}
                 />
               </Fld>
               {showPr && <>
