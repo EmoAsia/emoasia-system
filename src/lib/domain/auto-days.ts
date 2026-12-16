@@ -59,8 +59,12 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
     if (drop) return { days: [n], whole: false };
   }
 
+  const perDay = p.category === "GUIDE" || (p.category === "TRANSPORT" && p.unit === "DAY");
+
   // Không gắn thành phố
   if (!pc.length) {
+    // Guide / xe theo ngày: mọi ngày (gán lại được từng ngày)
+    if (perDay) return { days: days.map((d) => d.dayNo), whole: false };
     // Theo khách / ngày (nước, tips) hoặc 1 lần (visa, bảo hiểm, phụ thu): cả tour
     return { days: [], whole: true };
   }
@@ -78,7 +82,7 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
   }
 
   // Guide / xe theo ngày: mọi ngày ở thành phố đó
-  if (p.category === "GUIDE" || (p.category === "TRANSPORT" && p.unit === "DAY")) return { days: cityDays, whole: false };
+  if (perDay) return { days: cityDays, whole: false };
 
   // Tour, vé, bữa ăn, xe 1 chuyến…: ngày lộ trình / tiêu đề có nhắc tên dịch vụ, không thì ngày đầu ở thành phố đó
   const words = name.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
