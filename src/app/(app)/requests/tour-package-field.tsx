@@ -63,7 +63,7 @@ export function TourPackageField({
             </optgroup>
           )}
         </select>
-        <Input id="refPackage" name="refPackage" aria-label="Ref package (chữ tự do)" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="5D4N" />
+        <Input id="refPackage" name="refPackage" aria-label="Ref package" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="5D4N" />
       </div>
       {error && <span className="text-xs text-destructive">{error}</span>}
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { useState, useTransition } from "react";
 import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save } from "lucide-react";
 import { toast } from "sonner";
@@ -21,8 +22,7 @@ export function BookingLinkRow({ bookingId, kind, token, title, hint, canEdit }:
   return (
     <div className="flex flex-wrap items-center gap-2 py-2">
       <div className="min-w-0 flex-1">
-        <div className="font-medium">{title}</div>
-        <div className="text-xs text-muted-foreground">{hint}</div>
+        <div className="flex items-center gap-1 font-medium">{title}<InfoTip>{hint}</InfoTip></div>
       </div>
       {t ? (
         <>
@@ -97,7 +97,7 @@ export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: stri
       </div>
       {canEdit && (
         <Button size="sm" disabled={pending} onClick={() => start(async () => { const r = await saveRooms(bookingId, rooms); if (r.error) toast.error(r.error); else toast.success("Đã lưu xếp phòng"); })}>
-          <Save /> Lưu xếp phòng
+          <Save /> Lưu
         </Button>
       )}
     </div>

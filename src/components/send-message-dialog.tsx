@@ -110,7 +110,7 @@ export function MessageComposer({
           <Label htmlFor="msg-body">Nội dung</Label>
           {needLink && (
             <Button type="button" variant="outline" size="sm" className="ml-auto h-7" onClick={() => setBody((b) => insertLink(b, link!))}>
-              <Link2 /> Chèn link chương trình
+              <Link2 /> Chèn link
             </Button>
           )}
         </div>

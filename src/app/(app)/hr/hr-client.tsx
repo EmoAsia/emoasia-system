@@ -294,7 +294,7 @@ export function PayrollStatusButtons({ id, status }: { id: string; status: "DRAF
       {status === "FINAL" && (
         <>
           <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "DRAFT"), "Đã mở lại")}>
-            Mở lại để sửa
+            Mở lại
           </Button>
           <Button size="sm" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "PAID"), "Đã đánh dấu đã trả lương")}>
             Đã trả lương
@@ -303,7 +303,7 @@ export function PayrollStatusButtons({ id, status }: { id: string; status: "DRAF
       )}
       {status === "PAID" && (
         <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => setPayrollStatus(id, "FINAL"), "Đã bỏ đánh dấu trả")}>
-          Bỏ đánh dấu đã trả
+          Bỏ đã trả
         </Button>
       )}
     </div>

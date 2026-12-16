@@ -247,7 +247,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   };
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? (fromQuote ? `Khách chốt RV${fromQuote.revision} → tạo booking` : "Chốt booking")}</Button>}
+      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? "Chốt booking"}</Button>}
       title={q ? `Chốt booking từ báo giá RV${q.revision}` : "Chốt booking"}
       description={
         q

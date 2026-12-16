@@ -1316,11 +1316,11 @@ export function QuoteEditor({
                   </Fld>
                 ) : (
                   <>
-                    <Fld label="% LN land (trên giá bán)" hint={`≈ cộng lời ${markupOf(h.marginLand)} trên vốn · tối thiểu ${minMargin}% cho ${pax} khách`}>
+                    <Fld label="% LN land" hint={`≈ cộng lời ${markupOf(h.marginLand)} trên vốn · tối thiểu ${minMargin}% cho ${pax} khách`}>
                       <NumInput value={h.marginLand} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginLand: Math.min(90, v) })} className={cn(h.marginLand < minMargin && "border-amber-500")} />
                     </Fld>
-                    <Fld label="% LN vé MB (trên giá bán)" hint={`≈ cộng lời ${markupOf(h.marginFlight)} trên vốn`}><NumInput value={h.marginFlight} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginFlight: Math.min(90, v) })} /></Fld>
-                    <Fld label="% LN tour nước ngoài (trên giá bán)" hint={`≈ cộng lời ${markupOf(h.marginOverseas)} trên vốn`}><NumInput value={h.marginOverseas} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginOverseas: Math.min(90, v) })} /></Fld>
+                    <Fld label="% LN vé MB" hint={`≈ cộng lời ${markupOf(h.marginFlight)} trên vốn`}><NumInput value={h.marginFlight} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginFlight: Math.min(90, v) })} /></Fld>
+                    <Fld label="% LN tour NN" hint={`≈ cộng lời ${markupOf(h.marginOverseas)} trên vốn`}><NumInput value={h.marginOverseas} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginOverseas: Math.min(90, v) })} /></Fld>
                   </>
                 )}
                 <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
@@ -1331,7 +1331,7 @@ export function QuoteEditor({
                     </select>
                   </Fld>
                 )}
-                <Fld label="% cọc (trên land tour)" info="Hiện trên chương trình gửi khách và điền sẵn vào invoice khi chốt booking; vé máy bay cọc 100%. Để trống = theo Thông số kinh doanh.">
+                <Fld label="% cọc" info="Hiện trên chương trình gửi khách và điền sẵn vào invoice khi chốt booking; vé máy bay cọc 100%. Để trống = theo Thông số kinh doanh.">
                   <Input
                     aria-label="% cọc"
                     type="number"
@@ -2446,15 +2446,15 @@ function ProgramCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Fld label="Lời mở đầu (tiếng Anh)" className="sm:col-span-2">
+          <Fld label="Lời mở đầu" className="sm:col-span-2">
             <Textarea value={h.introEn ?? ""} disabled={!editable} onChange={(e) => setHeader({ introEn: e.target.value })} rows={3} placeholder={`Dear ${customerName?.trim() || "…"}, thank you for choosing EmoAsia Travel. Here is your tailor-made itinerary…`} />
           </Fld>
-          <Fld label="Ảnh bìa (link https://)">
+          <Fld label="Ảnh bìa">
             <Input value={h.coverImageUrl ?? ""} disabled={!editable} onChange={(e) => setHeader({ coverImageUrl: e.target.value })} placeholder="https://…" />
           </Fld>
           {!isTour && (
             <>
-              <Fld label="Báo giá có hiệu lực đến" info="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
+              <Fld label="Hiệu lực đến" info="Để trống = ngày gửi + số ngày ở Thông số kinh doanh">
                 <Input type="date" value={h.validUntil ?? ""} disabled={!editable} onChange={(e) => setHeader({ validUntil: e.target.value || undefined })} />
               </Fld>
               <label className="flex items-center gap-2 text-sm">
@@ -2777,7 +2777,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
         )}
         {sel && (
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSel(null)}>← Chọn tour khác</Button>
+            <Button variant="ghost" onClick={() => setSel(null)}>← Tour khác</Button>
             <Button onClick={() => { onReplace(sel); close(false); }}>Thay bằng tour này</Button>
           </DialogFooter>
         )}
@@ -2894,7 +2894,7 @@ function TourDaysDialog({ dayNo, tours, onInsert, compact }: { dayNo: number; to
                 reset();
               }}
             >
-              {mode === "merge" ? "Gộp vào ngày này" : `Chèn ${pick.length || ""} ngày`}
+              {mode === "merge" ? "Gộp vào ngày" : `Chèn ${pick.length || ""} ngày`}
             </Button>
           </DialogFooter>
         )}

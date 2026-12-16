@@ -43,7 +43,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Card>
           <CardHeader>
             <CardTitle>Đăng nhập</CardTitle>
-            <CardDescription>Dùng tài khoản Google Workspace, hoặc email và mật khẩu được cấp.</CardDescription>
+            <CardDescription>Google Workspace hoặc email + mật khẩu được cấp.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {error && ERRORS[error] && (
@@ -55,7 +55,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             {google ? (
               <Button variant="outline" className="w-full" asChild>
                 <a href="/api/auth/google">
-                  <GoogleIcon /> Đăng nhập bằng Google Workspace
+                  <GoogleIcon /> Đăng nhập Google
                 </a>
               </Button>
             ) : (
