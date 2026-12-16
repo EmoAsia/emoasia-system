@@ -26,7 +26,7 @@ import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { REQUEST_CATALOG_ONLY, allowedItinerarySources, allowedPricingModes, catalogOnlyQuote, quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
-import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canViewBookingQuotes } from "@/lib/rbac";
+import { can, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canViewBookingQuotes } from "@/lib/rbac";
 import { opsChangesForQuote, type OpsChanges } from "@/lib/data/booking-quote";
 import { sendFormUpdate } from "./booking-form";
 import { quoteForBooking } from "@/lib/quote-booking";
@@ -535,7 +535,7 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
   if (newTotal !== soldTotal) {
     if (opts.price) await updateRow((await sql()).query, "booking", b.id, { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare });
     await audit(user.id, "booking", b.id, opts.price ? "price.from_quote" : "price.keep", {
-      revision: q.revision, before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
+      quoteId: q.id, revision: q.revision, before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
     });
   }
   const r2 = await sendFormUpdate(b.id);
@@ -558,4 +558,25 @@ export async function useTourForRequest(tourId: string, requestId: string) {
     await audit(user.id, "request", r.id, "update", { tourProductId: [r.tourProductId ?? null, tourId], via: "tour mẫu · Dùng cho request" });
   }
   return createQuote({ requestId }, undefined, undefined, tourId);
+}
+
+/** Cảnh báo "Giá bán khác RV chính": cập nhật giá bán theo RV chính (`price`) hoặc giữ (ghi nhật ký, ẩn cảnh báo tới khi số đổi) */
+export async function resolvePriceDrift(bookingId: string, price: boolean): Promise<{ error?: string; ok?: boolean }> {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const user = await requireUser();
+  const d = await db();
+  const b = d.bookings.find((x) => x.id === bookingId);
+  if (!b) return { error: "Không tìm thấy booking" };
+  if (!canEditBookingQuotes(user, b) && !can(user, "booking.edit_any")) return { error: "Bạn không có quyền" };
+  const q = b.acceptedQuoteId ? d.quotes.find((x) => x.id === b.acceptedQuoteId) : undefined;
+  if (!q) return { error: "Booking chưa có RV chính" };
+  const p = quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id));
+  const before = { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare };
+  const after = { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare };
+  if (price) await updateRow((await sql()).query, "booking", b.id, after);
+  await audit(user.id, "booking", b.id, price ? "price.from_quote" : "price.keep", {
+    quoteId: q.id, revision: q.revision, before, after: price ? after : undefined, quoteTotal: after.landTourVN + after.landTourIntl + after.airfare,
+  });
+  touch();
+  return { ok: true };
 }

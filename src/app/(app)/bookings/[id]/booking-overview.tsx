@@ -16,6 +16,7 @@ import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, ca
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
+import { PriceDriftBanner } from "../../_trip/price-drift";
 import { AddDocumentForm, ChangeCustomerDialog } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog } from "./booking-actions";
 
@@ -68,6 +69,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   return (
     <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="min-w-0 space-y-7">
+        <PriceDriftBanner b={b} />
         {/* Khối tiền */}
         <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
