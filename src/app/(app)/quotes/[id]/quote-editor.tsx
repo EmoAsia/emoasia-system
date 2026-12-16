@@ -76,6 +76,8 @@ export interface BookingCtx {
   opsSent: boolean;
   /** Giá bán đã chốt của booking, USD / khách */
   soldUsd: number;
+  /** Giá bán booking (VND, cả đoàn) */
+  soldVnd?: number;
   /** Vốn của bản chính (khi đang xem bản khác) */
   mainCost?: number;
   changes: OpsChanges;
@@ -706,13 +708,18 @@ export function QuoteEditor({
     />
   );
   // Booking: bản này thành bản chính (nếu chưa) + gửi bản cập nhật Booking form cho điều hành
+  const [pushOpen, setPushOpen] = useState(false);
   const pushOps = bookingCtx && bookingCtx.opsSent && (editable || bookingCtx.isMain) && !manual ? () => run(async () => {
     if (dirty && !(await save(true, true))) return;
-    if (!confirm(bookingCtx.isMain ? "Gửi bản cập nhật Booking form cho điều hành?" : `RV${quote.revision} sẽ thành bản chính (khoá lại) và gửi bản cập nhật Booking form cho điều hành. Tiếp tục?`)) return;
-    const r = await pushQuoteToOps(quote.id);
-    if (r.error) toast.error(r.error);
-    else { toast.success(`Đã gửi điều hành Booking form v${r.version}`); setTickFull(false); setStudioFull(false); router.refresh(); }
+    setPushOpen(true);
   }) : undefined;
+  const confirmPush = (price: boolean) => run(async () => {
+    const r = await pushQuoteToOps(quote.id, { price });
+    if (r.error) { toast.error(r.error); return; }
+    setPushOpen(false);
+    toast.success(`Đã gửi điều hành Booking form v${r.version}${price ? " · đã cập nhật giá bán" : ""}`);
+    setTickFull(false); setStudioFull(false); router.refresh();
+  });
   // Booking · Chương trình: so với bản khách đã xác nhận / đã gửi
   const base = bookingCtx?.base;
   const progChanges = useMemo(() => (base ? programChanges(base, { days, lines }) : undefined), [base, days, lines]);
@@ -1199,6 +1206,18 @@ export function QuoteEditor({
       {!tourMode && notice}
       {!tourMode && editable && dayTours && dayTours.length > 0 && (
         <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={dayTours} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
+      )}
+      {bookingCtx && pushOps && (
+        <PushOpsDialog
+          open={pushOpen}
+          onOpenChange={setPushOpen}
+          revision={quote.revision}
+          isMain={bookingCtx.isMain}
+          soldVnd={bookingCtx.soldVnd ?? 0}
+          quoteVnd={totals.totalPrice}
+          pending={pending}
+          onConfirm={confirmPush}
+        />
       )}
       {!tourMode && editable && (
         <SendQuoteDialog open={sendOpen} onOpenChange={setSendOpen} revision={quote.revision} errors={sendErrs} warnings={sendWarns} onConfirm={confirmSend} />
@@ -3122,5 +3141,51 @@ function Seg({ label, value, options, onChange, disabled, hideLabel }: { label: 
         ))}
       </div>
     </div>
+  );
+}
+
+/** Booking: gửi bản cập nhật cho điều hành — giá theo bản này khác giá bán đã chốt → chọn giữ hay cập nhật giá bán */
+function PushOpsDialog({ open, onOpenChange, revision, isMain, soldVnd, quoteVnd, pending, onConfirm }: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  revision: number;
+  isMain: boolean;
+  soldVnd: number;
+  quoteVnd: number;
+  pending: boolean;
+  onConfirm: (price: boolean) => void;
+}) {
+  const [choice, setChoice] = useState<"keep" | "update" | "">("");
+  const diff = quoteVnd - soldVnd;
+  const differs = soldVnd > 0 && diff !== 0;
+  return (
+    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setChoice(""); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center">
+            Gửi điều hành
+            <InfoTip>Gửi bản cập nhật Booking form theo dịch vụ của RV{revision}: dòng chưa đặt tự cập nhật, dòng đã đặt chuyển Cần đổi / Cần huỷ.{isMain ? "" : ` RV${revision} thành bản chính và khoá lại.`}</InfoTip>
+          </DialogTitle>
+          <DialogDescription>{isMain ? `Bản chính RV${revision}` : `RV${revision} thành bản chính`}</DialogDescription>
+        </DialogHeader>
+        {differs && (
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2">
+              <span className="text-muted-foreground">Giá bán booking</span><span className="text-right tabular-nums">{fmtMoney(soldVnd, "VND")}</span>
+              <span className="text-muted-foreground">Theo RV{revision}</span>
+              <span className="text-right tabular-nums">{fmtMoney(quoteVnd, "VND")} <b className={diff > 0 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700"}>({diff > 0 ? "+" : "−"}{fmtMoney(Math.abs(diff), "VND")})</b></span>
+            </div>
+            <div className="grid gap-2" role="radiogroup" aria-label="Giá bán">
+              <label className="flex items-start gap-2"><input type="radio" name="pushPrice" className="mt-1" checked={choice === "keep"} onChange={() => setChoice("keep")} /> <span>Giữ giá bán{diff > 0 && <span className="block text-xs text-muted-foreground">công ty chịu chênh</span>}</span></label>
+              <label className="flex items-start gap-2"><input type="radio" name="pushPrice" className="mt-1" checked={choice === "update"} onChange={() => setChoice("update")} /> <span>Cập nhật giá bán theo RV{revision}</span></label>
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Huỷ</Button>
+          <Button disabled={pending || (differs && !choice)} onClick={() => onConfirm(differs && choice === "update")}><Send /> Gửi điều hành</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

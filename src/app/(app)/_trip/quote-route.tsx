@@ -106,6 +106,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       isMain,
       mainRevision: main?.revision,
       opsSent: b!.opsStatus !== "NOT_SENT",
+      soldVnd: b!.landTourVN + b!.landTourIntl + b!.airfare,
       soldUsd: q.usdRate ? Math.round((b!.landTourVN + b!.landTourIntl + b!.airfare) / pax / q.usdRate) : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,
       changes: await opsChangesForQuote(d, q, b!, await citiesData()),

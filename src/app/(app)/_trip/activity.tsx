@@ -170,6 +170,14 @@ function auditText(a: AuditEntry): React.ReactNode | null {
       const keys = Object.keys(dt);
       return keys.length ? <>Sửa booking: {keys.join(", ")}</> : null;
     }
+    case "booking.price.from_quote":
+    case "booking.price.keep": {
+      const sum = (x: unknown) => { const o = (x ?? {}) as Record<string, number>; return (o.landTourVN ?? 0) + (o.landTourIntl ?? 0) + (o.airfare ?? 0); };
+      const before = sum(dt.before);
+      return a.action === "price.from_quote"
+        ? <>Cập nhật giá bán theo RV{String(dt.revision)}: {money(before)}đ → <b>{money(sum(dt.after))}đ</b></>
+        : <>Giữ giá bán <b>{money(before)}đ</b> khi gửi RV{String(dt.revision)} cho điều hành (theo RV: {money(Number(dt.quoteTotal))}đ)</>;
+    }
     case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
     case "booking.ops_completed": return <><b>Hoàn tất tour</b></>;
     case "booking.ops_reopened": return <>Mở lại phiếu điều tour: {String(dt.reason ?? "")}</>;

@@ -484,7 +484,7 @@ export async function quoteOpsChanges(id: string): Promise<OpsChanges | null> {
  * "Gửi cập nhật cho điều hành" ở Tính giá của booking: bản đang xem thành revision chính (nếu chưa), Booking form cập nhật
  * theo dịch vụ của bản này, rồi gửi bản mới cho điều hành (như nút Gửi cập nhật ở mục Dịch vụ).
  */
-export async function pushQuoteToOps(id: string): Promise<{ error?: string; version?: number }> {
+export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {}): Promise<{ error?: string; version?: number }> {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, d, q, r, b } = await loadQuote(id);
   if (!q || !q.bookingId || !b) return { error: "Không tìm thấy chương trình của booking" };
@@ -499,6 +499,18 @@ export async function pushQuoteToOps(id: string): Promise<{ error?: string; vers
     const lines = d.quoteLines.filter((x) => x.quoteId === q.id);
     const services = opsServicesForQuote(d, q, lines, b.startDate, b.adults + b.children, await citiesData());
     await (await sql()).tx(async (tx) => { await applyQuoteToForm(tx, b.id, services); });
+  }
+  // Giá bán: giữ số đã chốt hoặc cập nhật theo bản này (sales phụ trách được chọn) — ghi nhật ký cả 2 trường hợp
+  const lines = d.quoteLines.filter((x) => x.quoteId === q.id);
+  const p = quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines);
+  const before = { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare };
+  const soldTotal = b.landTourVN + b.landTourIntl + b.airfare;
+  const newTotal = p.landTourVN + p.landTourIntl + p.airfare;
+  if (newTotal !== soldTotal) {
+    if (opts.price) await updateRow((await sql()).query, "booking", b.id, { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare });
+    await audit(user.id, "booking", b.id, opts.price ? "price.from_quote" : "price.keep", {
+      revision: q.revision, before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
+    });
   }
   const r2 = await sendFormUpdate(b.id);
   if (r2.error) return { error: r2.error };
