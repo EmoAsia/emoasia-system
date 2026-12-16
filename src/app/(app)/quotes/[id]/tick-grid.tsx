@@ -399,22 +399,6 @@ export function TickGrid({
     </thead>
   );
 
-  /** Dải chặng: thành phố nghỉ đêm theo ngày (thay các cột ngày) */
-  const bands = (
-    <tr>
-      <td colSpan={totalCols} className="border-b bg-muted/20 px-3 py-2">
-        <span className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="mr-1 text-muted-foreground">Chặng</span>
-          {cityRuns(days).map((r) => (
-            <span key={r.from} className={cn("rounded-full px-2 py-0.5 font-medium", r.cityId ? cityCls(r.cityId) : "bg-muted text-muted-foreground")}>
-              {r.cityId ? cityName(r.cityId) : (days.find((x) => x.dayNo === r.from)?.destCityIds ?? []).map((c) => cityName(c)).filter(Boolean).join(", ") || (r.from + r.len - 1 === n ? "kết thúc" : "chưa có Overnight")} <span className="font-normal opacity-80">{rangeText(Array.from({ length: r.len }, (_, i) => r.from + i))}</span>
-            </span>
-          ))}
-        </span>
-      </td>
-    </tr>
-  );
-
   /** Ngày lệch thành phố của dịch vụ (dịch vụ gắn thành phố, ngày đó không đi qua thành phố nào của dịch vụ) */
   const warnOf = (r: GridRow<Line>) => {
     const l = r.lines[0];
@@ -545,7 +529,6 @@ export function TickGrid({
     <table className="w-full min-w-[60rem] border-separate border-spacing-0 text-sm">
       {head}
       <tbody>
-        {bands}
         {changesOnly && booking && booking.removed.length > 0 && (
           <tr>
             <td colSpan={totalCols} className="border-b bg-rose-50 py-2 pl-3 text-sm text-rose-900">
