@@ -26,6 +26,7 @@ import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
   durationLabel, insertDayTour, insertTourDaysAfter, normRegions, quoteFromTour, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourBlock, type TourDay, type TourLine, type TourProduct,
 } from "@/lib/domain/tour";
+import { programChanges, replaceName } from "@/lib/domain/program-diff";
 import { BLOCK_KINDS, BLOCK_KIND_LABEL, includedFromLines, isAutoIncluded, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
 import { Pill } from "@/components/lean";
@@ -654,6 +655,33 @@ export function QuoteEditor({
       onRemove={removeTier}
     />
   );
+  // Booking: bản này thành bản chính (nếu chưa) + gửi bản cập nhật Booking form cho điều hành
+  const pushOps = bookingCtx && bookingCtx.opsSent && (editable || bookingCtx.isMain) && !manual ? () => run(async () => {
+    if (dirty && !(await save(true, true))) return;
+    if (!confirm(bookingCtx.isMain ? "Gửi bản cập nhật Booking form cho điều hành?" : `RV${quote.revision} sẽ thành bản chính (khoá lại) và gửi bản cập nhật Booking form cho điều hành. Tiếp tục?`)) return;
+    const r = await pushQuoteToOps(quote.id);
+    if (r.error) toast.error(r.error);
+    else { toast.success(`Đã gửi điều hành Booking form v${r.version}`); setTickFull(false); setStudioFull(false); router.refresh(); }
+  }) : undefined;
+  // Booking · Chương trình: so với bản khách đã xác nhận / đã gửi
+  const base = bookingCtx?.base;
+  const progChanges = useMemo(() => (base ? programChanges(base, { days, lines }) : undefined), [base, days, lines]);
+  const normT = (x?: string) => (x ?? "").trim();
+  const commonChanged = !!base && (normT(h.introEn) !== normT(base.introEn) || JSON.stringify(blocks.map((b) => [b.kind, normT(b.title), normT(b.bodyEn)]).sort()) !== JSON.stringify(base.blocks.map((b) => [b.kind, normT(b.title), normT(b.bodyEn)]).sort()));
+  const [keepName, setKeepName] = useState<Set<number>>(new Set());
+  const changeBanner = (d: QuoteDay) => {
+    const c = progChanges?.find((x) => x.dayNo === d.dayNo);
+    if (!c || !base) return null;
+    const what = c.hotel ? `khách sạn ${c.hotel.from} → ${c.hotel.to}` : [c.fields.join(", "), c.added.length ? `thêm ${c.added.join(", ")}` : "", c.removed.length ? `bỏ ${c.removed.join(", ")}` : ""].filter(Boolean).join(" · ");
+    return (
+      <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:bg-amber-500/10 dark:text-amber-100">
+        <b>{c.kind === "new" ? "Ngày này có thêm" : "Ngày này đã đổi"} so với RV{base.revision} ({base.label}):</b> {what || "nội dung"}
+        {c.hotel?.inText && !keepName.has(d.dayNo) && editable && (
+          <> — nội dung còn nhắc {c.hotel.from}: <button type="button" className="font-medium underline underline-offset-2" onClick={() => setDay(d.dayNo, { descriptionEn: replaceName(d.descriptionEn ?? "", c.hotel!.from, c.hotel!.to) })}>Thay bằng tên mới</button> · <button type="button" className="font-medium underline underline-offset-2" onClick={() => setKeepName((x) => new Set(x).add(d.dayNo))}>Giữ nguyên</button></>
+        )}
+      </div>
+    );
+  };
   const tiersCard = (
     <PaxTiersCard
       tiers={tiers}
@@ -874,12 +902,19 @@ export function QuoteEditor({
         <li className={cn("flex flex-wrap items-center gap-3 rounded-b-xl px-4 py-2.5", !manual && covGaps.length ? "bg-amber-50/70 dark:bg-amber-500/5" : "")}>
           <span className="shrink-0 font-medium">Giá gửi khách</span>
           <span className="min-w-0 flex-1 text-right text-xs">
-            {!manual && covGaps.length > 0
+            {bookingCtx && bookingCtx.soldUsd > 0 && !manual ? (
+              <span className={cn(totals.pricePerPaxUsd > bookingCtx.soldUsd ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+                đã chốt USD {bookingCtx.soldUsd.toLocaleString("en-US")} · dịch vụ hiện tại USD {totals.pricePerPaxUsd.toLocaleString("en-US")}
+                {totals.pricePerPaxUsd !== bookingCtx.soldUsd && ` (${totals.pricePerPaxUsd > bookingCtx.soldUsd ? "+" : ""}${(totals.pricePerPaxUsd - bookingCtx.soldUsd).toLocaleString("en-US")})`}
+              </span>
+            ) : !manual && covGaps.length > 0
               ? <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">giá còn tạm — {covGaps.length} chỗ thiếu ở Tính giá</span>
               : <b className="text-sm tabular-nums">{manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : "chưa nhập giá") : totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")} / khách` : "chưa có giá"}</b>}
             {h.showPrice === false && <span className="ml-2 text-muted-foreground">không hiện trên chương trình</span>}
           </span>
-          <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setPart("pricing")}>Mở Tính giá</Button>
+          {bookingCtx && bookingCtx.soldUsd > 0 && totals.pricePerPaxUsd > bookingCtx.soldUsd && editable
+            ? <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setSendOpen(true)}>Báo khách phụ thu?</Button>
+            : <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setPart("pricing")}>Mở Tính giá</Button>}
         </li>
       </ul>
     </section>
@@ -1337,13 +1372,7 @@ export function QuoteEditor({
                 curUsd: totals.pricePerPaxUsd,
                 costDelta: bookingCtx.mainCost !== undefined ? totals.totalCost - bookingCtx.mainCost : undefined,
                 pushing: pending,
-                onPush: editable || bookingCtx.isMain ? () => run(async () => {
-                  if (dirty && !(await save(true, true))) return;
-                  if (!confirm(bookingCtx.isMain ? "Gửi bản cập nhật Booking form cho điều hành?" : `RV${quote.revision} sẽ thành bản chính (khoá lại) và gửi bản cập nhật Booking form cho điều hành. Tiếp tục?`)) return;
-                  const r = await pushQuoteToOps(quote.id);
-                  if (r.error) toast.error(r.error);
-                  else { toast.success(`Đã gửi điều hành Booking form v${r.version}`); setTickFull(false); router.refresh(); }
-                }) : undefined,
+                onPush: pushOps,
               } : undefined}
               onMeal={(dn, m) => {
                 const d = days.find((x) => x.dayNo === dn);
@@ -1405,6 +1434,14 @@ export function QuoteEditor({
               onSelect={setStudioDay}
               renderDay={dayEditor}
               common={commonEditor}
+              changes={progChanges}
+              commonChanged={commonChanged}
+              changeBanner={base ? changeBanner : undefined}
+              baseLabel={base ? `RV${base.revision} · ${base.label}` : undefined}
+              compareHref={base?.href}
+              onPushOps={pushOps}
+              serviceTag={bookingCtx ? (l) => opsTag?.(l as Line) : undefined}
+              opsHref={bookingCtx?.opsSent ? bookingCtx.opsHref : undefined}
               title={[customerName, `RV${quote.revision}`].filter(Boolean).join(" · ")}
               pricingTab={manual ? undefined : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : null, covGaps.length ? `${covGaps.length} thiếu` : null].filter(Boolean).join(" · ")}
               onPricing={() => { setStudioFull(false); setPart("pricing"); if (studio) setTickFull(true); }}
