@@ -15,10 +15,12 @@ import { quoteForBooking } from "@/lib/quote-booking";
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, isSalesTeam } from "@/lib/rbac";
 import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
+import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
 import { requestTripBarProps } from "@/lib/trip-bar-data";
 import { requireUser } from "@/lib/session";
-import { QuoteEditor } from "../quotes/[id]/quote-editor";
+import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
+import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { ConvertDialog } from "../requests/[id]/request-actions";
 import { SetMainQuoteDialog } from "./set-main-quote";
 import { RevisionPicker } from "./revision-picker";
@@ -93,6 +95,35 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
     const plan = planFormFromQuote(items, incoming);
     formPreview = { added: plan.add.length, changed: plan.update.filter((u) => Object.keys(u.patch).some((k) => k !== "quoteLineId")).length, removed: plan.remove.length };
   }
+  // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
+  let bookingCtx: BookingCtx | undefined;
+  if (inBooking) {
+    const pax = Math.max(1, b!.adults + b!.children);
+    const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
+    const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
+    const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
+      ?? (main && main.id !== q.id ? main : undefined)
+      ?? others.sort((a, z) => z.revision - a.revision)[0];
+    bookingCtx = {
+      bookingNo: b!.bookingNo,
+      isMain,
+      mainRevision: main?.revision,
+      opsSent: b!.opsStatus !== "NOT_SENT",
+      soldUsd: q.usdRate ? Math.round((b!.landTourVN + b!.landTourIntl + b!.airfare) / pax / q.usdRate) : 0,
+      mainCost: main && main.id !== q.id ? main.totalCost : undefined,
+      changes: await opsChangesForQuote(d, q, b!, await citiesData()),
+      opsHref: bookingUrl(b!, "ops"),
+      base: base ? {
+        revision: base.revision,
+        label: base.customerConfirmedAt ? `khách xác nhận ${fmtDate(base.customerConfirmedAt.slice(0, 10)).slice(0, 5)}` : base.id === main?.id ? "bản chính" : "đã gửi khách",
+        href: url(base.revision),
+        days: d.quoteDays.filter((x) => x.quoteId === base.id),
+        lines: d.quoteLines.filter((x) => x.quoteId === base.id).map((l) => ({ dayNo: l.dayNo, category: l.category, name: l.name, productId: l.productId, unit: l.unit, times: l.times })),
+        blocks: d.quoteBlocks.filter((x) => x.quoteId === base.id).map((x) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn })),
+        introEn: base.introEn,
+      } : undefined,
+    };
+  }
   const newPrice = inBooking ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id)) : undefined;
 
   const inner = (
@@ -117,8 +148,9 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}
-          opsServices={inBooking && b!.acceptedQuoteId === q.id
-            ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, date: x.date, status: x.status, pendingAction: x.pendingAction }))
+          bookingCtx={bookingCtx}
+          opsServices={inBooking
+            ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, description: x.description, date: x.date, status: x.status, pendingAction: x.pendingAction }))
             : undefined}
           revisionPicker={
             <RevisionPicker

@@ -14,6 +14,8 @@ import {
 import { toast } from "sonner";
 import { allowedItinerarySources, allowedPricingModes } from "@/lib/domain/quote-owner";
 import { TickGrid, type OpsTag } from "./tick-grid";
+import { pushQuoteToOps, quoteOpsChanges } from "@/app/actions/quotes";
+import type { OpsChanges } from "@/lib/data/booking-quote";
 import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -65,6 +67,30 @@ type Header = Pick<
   "title" | "startDate" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "singleSupplement" | "note" | "introEn" | "coverImageUrl" | "showPrice" | "validUntil" | "rounding" | "depositPercent" | "itinerarySource" | "itineraryUrl"
 > & { pricingMode: PricingMode; currency: QuoteCurrency };
 type Block = QuoteBlock & { key: string };
+/** Booking: so với bản đã gửi điều hành (Tính giá) và bản khách đã xác nhận / đã gửi (Chương trình) — mockup Booking */
+export interface BookingCtx {
+  bookingNo?: string;
+  isMain: boolean;
+  mainRevision?: number;
+  opsSent: boolean;
+  /** Giá bán đã chốt của booking, USD / khách */
+  soldUsd: number;
+  /** Vốn của bản chính (khi đang xem bản khác) */
+  mainCost?: number;
+  changes: OpsChanges;
+  opsHref: string;
+  /** Bản để so chương trình (khách đã xác nhận → bản chính → bản đã gửi mới nhất) */
+  base?: {
+    revision: number;
+    label: string;
+    href: string;
+    days: QuoteDay[];
+    lines: Pick<QuoteLine, "dayNo" | "category" | "name" | "productId" | "unit" | "times">[];
+    blocks: Pick<QuoteBlock, "kind" | "title" | "bodyEn">[];
+    introEn?: string;
+  };
+}
+
 export interface DayTourData {
   tour: TourProduct;
   days: TourDay[];
@@ -82,8 +108,10 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices,
+  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx,
 }: {
+  /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
+  bookingCtx?: BookingCtx;
   quote: Quote;
   initialDays: QuoteDay[];
   initialLines: QuoteLine[];
@@ -120,7 +148,7 @@ export function QuoteEditor({
   /** Hạn báo giá mặc định (ngày gửi + số ngày ở Thông số kinh doanh) khi chưa đặt tay */
   validUntilDefault?: string;
   /** Booking (bản chính): dịch vụ trên phiếu điều tour — hiện tình trạng đặt theo dòng ở Bảng tick */
-  opsServices?: { quoteLineId?: string; productId?: string; date?: string; status: ServiceStatus; pendingAction?: "CHANGE" | "CANCEL" }[];
+  opsServices?: { quoteLineId?: string; productId?: string; description?: string; date?: string; status: ServiceStatus; pendingAction?: "CHANGE" | "CANCEL" }[];
 }) {
   const router = useRouter();
   // Lựa chọn vừa tạo nhanh: dùng ngay, không chờ tải lại danh mục
@@ -501,6 +529,8 @@ export function QuoteEditor({
         return false;
       }
       if (r.updatedAt) setUpdatedAt(r.updatedAt);
+      // Booking: tính lại thay đổi so với bản đã gửi điều hành theo bản vừa lưu
+      if (bookingCtx && !tourMode) void quoteOpsChanges(quote.id).then((c) => c && setOpsChanges(c));
       // Sửa thêm trong lúc lưu → vẫn còn thay đổi chưa lưu
       if (snapRef.current === snap) setDirty(false);
       setSavedAt(new Date().toTimeString().slice(0, 5));
@@ -584,6 +614,7 @@ export function QuoteEditor({
   /** Bản xem gọn cho bản đã gửi / chỉ xem; bấm "Xem đầy đủ" để mở cả bảng giá vốn */
   /** Bảng tick phóng toàn màn hình */
   const [tickFull, setTickFull] = useState(false);
+  const [opsChanges, setOpsChanges] = useState<OpsChanges | undefined>(bookingCtx?.changes);
   const [studioDay, setStudioDay] = useState<StudioSel>(1);
   const [studioFull, setStudioFull] = useState(false);
   // Booking: dòng ↔ dịch vụ điều hành (theo dòng gốc, hoặc cùng sản phẩm + ngày)
@@ -591,7 +622,8 @@ export function QuoteEditor({
     if (!opsServices?.length) return undefined;
     return (l: Line): OpsTag | undefined => {
       const date = l.dayNo ? dayDate(h.startDate, l.dayNo) : undefined;
-      const sv = opsServices.find((x) => l.id && x.quoteLineId === l.id) ?? opsServices.find((x) => l.productId && x.productId === l.productId && (!date || x.date === date));
+      const sv = opsServices.find((x) => l.id && x.quoteLineId === l.id) ?? opsServices.find((x) => l.productId && x.productId === l.productId && (!date || x.date === date))
+        ?? opsServices.find((x) => x.description?.trim().toLowerCase() === l.name.trim().toLowerCase() && (!date || !x.date || x.date === date));
       if (!sv) return { label: "Chưa có ở phiếu điều tour", tone: "todo" };
       if (sv.pendingAction) return { label: sv.pendingAction === "CANCEL" ? "Cần huỷ" : "Cần đổi", tone: "change" };
       const tone: OpsTag["tone"] = sv.status === "BOOKED" ? "ok" : sv.status === "PENDING" ? "todo" : sv.status === "DECLINED" || sv.status === "CANCELLED" ? "change" : "wait";
@@ -1295,6 +1327,24 @@ export function QuoteEditor({
               onSkips={tourMode ? undefined : (x) => edit<CoverageSkip[]>(() => x, setSkips)}
               tourMode={!!tourMode}
               opsTag={opsTag}
+              booking={bookingCtx && opsChanges ? {
+                title: [customerName, bookingCtx.bookingNo, bookingCtx.isMain ? `Bản chính RV${quote.revision}` : `RV${quote.revision}${bookingCtx.mainRevision ? ` · bản chính RV${bookingCtx.mainRevision}` : ""}`].filter(Boolean).join(" · "),
+                sentLabel: bookingCtx.opsSent && opsChanges.sentAt ? `Đã gửi điều hành bản ${fmtDate(opsChanges.sentAt.slice(0, 10)).slice(0, 5)}` : undefined,
+                counts: bookingCtx.opsSent ? opsChanges.counts : undefined,
+                removed: opsChanges.removed,
+                kindOf: (i) => opsChanges.lineKinds[i],
+                soldUsd: bookingCtx.soldUsd,
+                curUsd: totals.pricePerPaxUsd,
+                costDelta: bookingCtx.mainCost !== undefined ? totals.totalCost - bookingCtx.mainCost : undefined,
+                pushing: pending,
+                onPush: editable || bookingCtx.isMain ? () => run(async () => {
+                  if (dirty && !(await save(true, true))) return;
+                  if (!confirm(bookingCtx.isMain ? "Gửi bản cập nhật Booking form cho điều hành?" : `RV${quote.revision} sẽ thành bản chính (khoá lại) và gửi bản cập nhật Booking form cho điều hành. Tiếp tục?`)) return;
+                  const r = await pushQuoteToOps(quote.id);
+                  if (r.error) toast.error(r.error);
+                  else { toast.success(`Đã gửi điều hành Booking form v${r.version}`); setTickFull(false); router.refresh(); }
+                }) : undefined,
+              } : undefined}
               onMeal={(dn, m) => {
                 const d = days.find((x) => x.dayNo === dn);
                 const set = new Set((d?.meals ?? "").split("/").filter(Boolean));

@@ -26,7 +26,9 @@ import { minMarginFor } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { REQUEST_CATALOG_ONLY, allowedItinerarySources, allowedPricingModes, catalogOnlyQuote, quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
-import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes } from "@/lib/rbac";
+import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canViewBookingQuotes } from "@/lib/rbac";
+import { opsChangesForQuote, type OpsChanges } from "@/lib/data/booking-quote";
+import { sendFormUpdate } from "./booking-form";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
 import { applyQuoteToForm, insertServicesWithForm } from "@/lib/data/booking-form";
@@ -467,4 +469,37 @@ export async function setMainQuote(id: string, opts: { price?: boolean; services
 /** Form "Dùng làm revision chính" (ActionDialog): ô tick price / services */
 export async function setMainQuoteForm(id: string, _: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
   return setMainQuote(id, { price: form.get("price") === "1", services: form.get("services") === "1" });
+}
+
+/** Tính giá của booking: thay đổi so với bản Booking form đã gửi điều hành (gọi lại sau mỗi lần tự lưu) */
+export async function quoteOpsChanges(id: string): Promise<OpsChanges | null> {
+  const { user, d, q, b } = await loadQuote(id);
+  if (!q || !q.bookingId || !b || !canViewBookingQuotes(user, b)) return null;
+  return opsChangesForQuote(d, q, b, await citiesData());
+}
+
+/**
+ * "Gửi cập nhật cho điều hành" ở Tính giá của booking: bản đang xem thành revision chính (nếu chưa), Booking form cập nhật
+ * theo dịch vụ của bản này, rồi gửi bản mới cho điều hành (như nút Gửi cập nhật ở mục Dịch vụ).
+ */
+export async function pushQuoteToOps(id: string): Promise<{ error?: string; version?: number }> {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const { user, d, q, r, b } = await loadQuote(id);
+  if (!q || !q.bookingId || !b) return { error: "Không tìm thấy chương trình của booking" };
+  const e = ownerError(user, q, r, b);
+  if (e) return { error: e };
+  if (b.opsStatus === "NOT_SENT") return { error: "Booking chưa gửi điều hành — bấm Gửi điều hành ở đầu trang booking" };
+  if (q.pricingMode === "MANUAL") return { error: "Bản tính giá tay không có dịch vụ để gửi điều hành" };
+  if (b.acceptedQuoteId !== q.id) {
+    const m = await setMainQuote(q.id, { services: true });
+    if (m.error) return { error: m.error };
+  } else {
+    const lines = d.quoteLines.filter((x) => x.quoteId === q.id);
+    const services = opsServicesForQuote(d, q, lines, b.startDate, b.adults + b.children, await citiesData());
+    await (await sql()).tx(async (tx) => { await applyQuoteToForm(tx, b.id, services); });
+  }
+  const r2 = await sendFormUpdate(b.id);
+  if (r2.error) return { error: r2.error };
+  touch();
+  return { version: r2.version };
 }

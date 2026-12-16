@@ -194,3 +194,26 @@ export function planFormFromQuote(current: FormItem[], incoming: Omit<FormSnap, 
   }
   return { update, add, remove: live.filter((x) => !used.has(x.id)).map((x) => x.id) };
 }
+
+/**
+ * Tính giá của booking: dịch vụ hiện tại (sinh từ báo giá) so với bản Booking form đã gửi điều hành gần nhất —
+ * dòng nào mới, đổi, dòng gửi rồi giờ không còn (cần huỷ). Ghép như planFormFromQuote (loại + tên + ngày).
+ * Chưa gửi lần nào → null.
+ */
+export function diffQuoteVsSent(sent: FormSnap[] | undefined, incoming: Omit<FormSnap, "id" | "sort">[]): {
+  kinds: ("NEW" | "CHANGED" | "SAME")[];
+  removed: FormSnap[];
+  counts: { added: number; changed: number; removed: number };
+} | null {
+  if (!sent) return null;
+  const key = (x: { category: string; description: string; date?: string }) => `${x.category}|${x.description.trim().toLowerCase()}|${x.date ?? ""}`;
+  const used = new Set<ID>();
+  const kinds = incoming.map((n) => {
+    const hit = sent.find((x) => !used.has(x.id) && key(x) === key(n));
+    if (!hit) return "NEW" as const;
+    used.add(hit.id);
+    return changedFields(hit, n).length ? ("CHANGED" as const) : ("SAME" as const);
+  });
+  const removed = sent.filter((x) => !used.has(x.id));
+  return { kinds, removed, counts: { added: kinds.filter((k) => k === "NEW").length, changed: kinds.filter((k) => k === "CHANGED").length, removed: removed.length } };
+}
