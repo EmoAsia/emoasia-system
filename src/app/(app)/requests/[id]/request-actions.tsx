@@ -274,7 +274,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
                 <label className={cn("flex items-center gap-2", !fromQuote && "text-muted-foreground")}>
                   <input type="radio" name="priceSource" disabled={!fromQuote} checked={useQuote} onChange={() => pick(true)} />
-                  {fromQuote ? <>RV{fromQuote.revision} · khách chốt ({fromQuote.manual ? "giá tay" : "từ danh mục"})</> : "RV đã chốt — chưa có"}
+                  {fromQuote ? <>RV{fromQuote.revision} (đã chốt)</> : "RV đã chốt — chưa có"}
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Tự nhập giá
