@@ -179,7 +179,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               const Icon = DOC_ICON[x.kind];
               return (
                 <a key={x.id} href={x.url} target="_blank" rel="noreferrer" className={chip} title={`${DOCUMENT_KIND_LABEL[x.kind]} · ${fmtDate(x.createdAt)}`}>
-                  <Icon /> <span className="truncate">{x.label || DOCUMENT_KIND_LABEL[x.kind]}</span>{b.programDocId === x.id && tag("chính")}
+                  <Icon /> <span className="truncate">{x.label || DOCUMENT_KIND_LABEL[x.kind]}</span>
                 </a>
               );
             })}
