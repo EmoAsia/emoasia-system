@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoDaysFor, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay } from "@/lib/domain/auto-days";
+import { autoDaysFor, insertProgramDay, removeProgramDay, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay, type AutoProduct } from "@/lib/domain/auto-days";
 
 // Hà Nội N1–2, Hạ Long N3, Ninh Bình (đi trong ngày) N4 → nghỉ Hà Nội, về N5
 const HN = "hn", HL = "hl", NB = "nb";
@@ -94,5 +94,46 @@ describe("resizeProgram", () => {
     const r = resizeProgram(d5, [L(1), L(5)], 3);
     const out = syncAutoDays(r.lines, d5, r.days, () => tf, (b, dayNo) => ({ ...b, key: `n${dayNo}`, dayNo: dayNo ?? 0 }));
     expect(out.map((l) => l.dayNo)).toEqual([1, 3]);
+  });
+});
+
+describe("chèn / xoá ngày giữa chương trình", () => {
+  // Hà Nội N1–2, Hạ Long N3, về N4
+  const d4: AutoDay[] = [{ dayNo: 1, cityId: HN }, { dayNo: 2, cityId: HN }, { dayNo: 3, cityId: HL }, { dayNo: 4 }];
+  const P: Record<string, AutoProduct> = {
+    ks: { category: "HOTEL", unit: "ROOM_NIGHT", name: "KS", cityIds: [HN] },
+    g: { category: "GUIDE", unit: "DAY", name: "Guide" },
+    v: { category: "TICKET", unit: "TICKET", name: "Vé Hạ Long", cityIds: [HL] },
+  };
+  const of = (id: string) => P[id];
+  const make = <T extends { key: string }>(b: T, dayNo: number | null, times?: number) => ({ ...b, key: `${b.key}-${dayNo}`, dayNo, times: times ?? 1 });
+  const ks = { key: "ks", productId: "ks", category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, name: "KS", dayNo: 1, times: 2 };
+  const g = (d: number) => ({ key: `g${d}`, productId: "g", category: "GUIDE" as const, unit: "DAY" as const, name: "Guide", dayNo: d, times: 1 });
+  const v = { key: "v", productId: "v", category: "TICKET" as const, unit: "TICKET" as const, name: "Vé Hạ Long", dayNo: 3, times: 1 };
+  const nights = (ls: { productId: string | null; dayNo: number | null; times: number }[], id: string) => ls.filter((l) => l.productId === id).map((l) => [l.dayNo, l.times]);
+  const dayNos = (ls: { productId: string | null; dayNo: number | null }[], id: string) => ls.filter((l) => l.productId === id).map((l) => l.dayNo).sort((a, b) => (a ?? 0) - (b ?? 0));
+
+  it("chèn giữa 2 ngày Hà Nội: ngày mới ở Hà Nội, KS thêm 1 đêm, guide kéo thêm, vé dời theo", () => {
+    const r = insertProgramDay(d4, [ks, g(1), g(2), g(3), g(4), v], 1, of, make);
+    expect(r.days.map((d) => [d.dayNo, d.cityId ?? null])).toEqual([[1, HN], [2, HN], [3, HN], [4, HL], [5, null]]);
+    expect(nights(r.lines, "ks")).toEqual([[1, 3]]);
+    expect(dayNos(r.lines, "g")).toEqual([1, 2, 3, 4, 5]);
+    expect(dayNos(r.lines, "v")).toEqual([4]);
+  });
+  it("chèn sau ngày cuối: ngày mới trống", () => {
+    const r = insertProgramDay(d4, [ks], 4, of, make);
+    expect(r.days.map((d) => d.dayNo)).toEqual([1, 2, 3, 4, 5]);
+    expect(nights(r.lines, "ks")).toEqual([[1, 2]]);
+  });
+  it("xoá ngày giữa: KS bớt đêm, dịch vụ riêng ngày đó bị xoá, ngày sau dồn lên", () => {
+    const r = removeProgramDay(d4, [ks, g(1), g(2), g(3), g(4), v], 2, of, make);
+    expect(r.days.map((d) => [d.dayNo, d.cityId ?? null])).toEqual([[1, HN], [2, HL], [3, null]]);
+    expect(nights(r.lines, "ks")).toEqual([[1, 1]]);
+    expect(dayNos(r.lines, "g")).toEqual([1, 2, 3]);
+    expect(dayNos(r.lines, "v")).toEqual([2]);
+  });
+  it("xoá ngày đầu của chuỗi đêm", () => {
+    const r = removeProgramDay(d4, [ks], 1, of, make);
+    expect(nights(r.lines, "ks")).toEqual([[1, 1]]);
   });
 });
