@@ -376,7 +376,7 @@ export function ProgramStudio({
           <span className="flex-1" />
           {todo > 0 && !changes && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900" title="Ngày trống / mô tả ngắn + chỗ thiếu dịch vụ">Còn {todo} việc</span>}
           {compareHref && <a href={compareHref} className="text-sm font-medium text-primary underline underline-offset-2">So sánh</a>}
-          {onSend && <Button size="sm" variant={onPushOps ? "outline" : "default"} onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+          {onSend && <Button size="sm" variant={onPushOps ? "outline" : "default"} onClick={onSend}><Send /> {sendLabel ?? "Gửi báo giá"}</Button>}
           {headerExtra}
           {onPushOps && <Button size="sm" onClick={onPushOps}>Gửi điều hành</Button>}
         </div>

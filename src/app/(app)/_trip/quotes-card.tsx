@@ -61,8 +61,8 @@ export function QuotesCard({ quotes, mainId, title, info, action, empty, href }:
                   <TableCell className="text-right tabular-nums">{x.pricePerPax ? <>{money(x.pricePerPax)}đ<div className="text-xs text-muted-foreground">USD {x.pricePerPaxUsd}</div></> : "—"}</TableCell>
                   <TableCell className="pr-6">
                     <div className="flex justify-end gap-0.5">
-                      <Button asChild variant="ghost" size="icon" className="size-8" title="Xem như khách">
-                        <a href={`/program-preview/${x.id}`} target="_blank" rel="noreferrer" aria-label={`Xem chương trình RV${x.revision} như khách`}><Eye /></a>
+                      <Button asChild variant="ghost" size="icon" className="size-8" title="Preview">
+                        <a href={`/program-preview/${x.id}`} target="_blank" rel="noreferrer" aria-label={`Preview RV${x.revision}`}><Eye /></a>
                       </Button>
                       {x.shareToken && <CopyLinkButton path={`/p/${x.shareToken}`} label={`Chép link khách RV${x.revision}`} />}
                     </div>

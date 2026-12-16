@@ -887,7 +887,7 @@ export function TickGrid({
         <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi cập nhật cho điều hành</Button>
       )}
       {footerExtra}
-      {(full || sendAlways) && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+      {(full || sendAlways) && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi báo giá"}</Button>}
     </div>
   );
   const panelEl = panel && (

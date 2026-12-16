@@ -1118,7 +1118,7 @@ export function QuoteEditor({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
               {editable && <DropdownMenuItem disabled={saving || !dirty} onSelect={() => run(() => save())}><Save /> Lưu ngay <span className="ml-auto pl-4 text-xs text-muted-foreground">Ctrl+S</span></DropdownMenuItem>}
-              <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem như khách</a></DropdownMenuItem>
+              <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Preview</a></DropdownMenuItem>
               {canRevise && quote.status !== "DRAFT" && <DropdownMenuItem onSelect={() => setMsgOpen(true)}><MessageCircle /> Soạn tin kèm link chương trình</DropdownMenuItem>}
               {modeItems}
                 {editable && dayTours && dayTours.length > 0 && (
@@ -1156,7 +1156,7 @@ export function QuoteEditor({
             </DropdownMenu>
           {editable && (
             <Button size="sm" variant={sendErrs.length ? "outline" : "default"} disabled={pending} title={sendErrs.length ? `Chưa gửi được: ${sendErrs.join(" · ")}` : undefined} onClick={() => setSendOpen(true)}>
-              <Send /> Gửi khách
+              <Send /> Gửi báo giá
             </Button>
           )}
           {tabTools}
@@ -1467,7 +1467,7 @@ export function QuoteEditor({
                 fromMargin: tourMode ? h.marginLand : undefined,
               }}
               onSend={tourMode ? (editable ? () => run(() => save()) : undefined) : editable ? () => { setTickFull(false); setSendOpen(true); } : undefined}
-              sendLabel={tourMode ? "Lưu tour mẫu" : `Gửi khách RV${quote.revision}`}
+              sendLabel={tourMode ? "Lưu tour mẫu" : "Gửi báo giá"}
               sendAlways={!!tourMode}
               footerExtra={tourUseButton}
             /></div>
@@ -1530,7 +1530,7 @@ export function QuoteEditor({
               onPricing={() => { setStudioFull(false); setPart("pricing"); if (studio) setTickFull(true); }}
               onEditPricing={() => { setStudioFull(false); setPart("pricing"); }}
               onSend={tourMode ? (editable ? () => run(() => save()) : undefined) : editable ? () => { setStudioFull(false); setSendOpen(true); } : undefined}
-              sendLabel={tourMode ? "Lưu tour mẫu" : `Gửi khách RV${quote.revision}`}
+              sendLabel={tourMode ? "Lưu tour mẫu" : "Gửi báo giá"}
               headerExtra={tourUseButton}
               extraSide={tourUsageCard}
               commonSummary={studioSide}
