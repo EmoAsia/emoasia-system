@@ -1,7 +1,7 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
 import type { DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
-import { BLOCK_KIND_EN, isExpired, quoteValidUntil, stays, type BlockKind } from "@/lib/domain/program";
+import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { fmtMoney, manualRate, type PriceRow } from "@/lib/domain/quote-price";
@@ -235,9 +235,10 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
               <ol>
                 {days.map((day, idx) => {
                   const date = start ? addDays(start, day.dayNo - 1) : undefined;
-                  const paras = (day.descriptionEn ?? "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
-                  const tips = paras.filter((p) => /^tip:/i.test(p)).map((p) => p.replace(/^tip:\s*/i, ""));
-                  const text = paras.filter((p) => !/^tip:/i.test(p));
+                  const blocks = richBlocks(day.descriptionEn);
+                  const tips = blocks.filter((b) => b.kind === "tip").map((b) => (b as { text: string }).text);
+                  const text = blocks.filter((b) => b.kind !== "tip");
+                  const imgs = parseDayImages(day.imageUrl);
                   const meals = new Set((day.meals ?? "").split("/").filter(Boolean));
                   const mealText = MEALS.filter(([k]) => meals.has(k)).map(([, l]) => l).join(" · ");
                   const hotels = hotelsOn(day.dayNo);
@@ -249,9 +250,16 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                         <span><small className="block text-[9.5px] font-medium uppercase opacity-75">Day</small>{day.dayNo}</span>
                       </div>
                       <div className="flex min-w-0 flex-col gap-4 rounded-xl border bg-card p-3.5 sm:flex-row sm:px-[18px]">
-                        {day.imageUrl && (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={day.imageUrl} alt="" className="h-32 w-full shrink-0 rounded-lg object-cover sm:order-last sm:h-[104px] sm:w-[150px]" />
+                        {imgs.length > 0 && (
+                          <div className="grid shrink-0 gap-1.5 sm:order-last sm:w-[150px]">
+                            {imgs.map((im, i) => (
+                              <figure key={i} className="relative">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img src={im.url} alt={im.caption ?? ""} className={cn("w-full rounded-lg object-cover", i === 0 ? "h-32 sm:h-[104px]" : "h-20 sm:h-[72px]")} />
+                                {im.caption && <figcaption className="absolute inset-x-0 bottom-0 rounded-b-lg bg-black/45 px-2 py-0.5 text-[11px] text-white">{im.caption}</figcaption>}
+                              </figure>
+                            ))}
+                          </div>
                         )}
                         <div className="min-w-0 flex-1">
                           {date && <div className="text-xs text-muted-foreground">{dLong(date)}</div>}
@@ -262,10 +270,14 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                               {mealText && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{mealText}</span>}
                             </div>
                           )}
-                          {text.map((p, i) => <p key={i} className="mt-1 leading-relaxed text-foreground/85">{p}</p>)}
+                          {text.map((b, i) => b.kind === "ul" ? (
+                            <ul key={i} className="mt-1 list-disc space-y-0.5 pl-5 leading-relaxed text-foreground/85">{b.items.map((it, j) => <li key={j}><Rich text={it} /></li>)}</ul>
+                          ) : (
+                            <p key={i} className="mt-1 leading-relaxed text-foreground/85"><Rich text={(b as { text: string }).text} /></p>
+                          ))}
                           {tips.map((t, i) => (
                             <div key={i} className="mt-2.5 rounded-md border-l-[3px] border-gold bg-muted px-3 py-1.5 text-[13px]">
-                              <b>Good to know ·</b> {t}
+                              <b>Good to know ·</b> <Rich text={t} />
                             </div>
                           ))}
                           {(overnight || !meals.size) && (
@@ -441,4 +453,9 @@ function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean 
       </div>
     </div>
   );
+}
+
+/** **đậm** / *nghiêng* trong nội dung ngày */
+function Rich({ text }: { text: string }) {
+  return <>{richInline(text).map((x, i) => (x.b ? <b key={i} className="font-semibold">{x.text}</b> : x.i ? <i key={i}>{x.text}</i> : <span key={i}>{x.text}</span>))}</>;
 }

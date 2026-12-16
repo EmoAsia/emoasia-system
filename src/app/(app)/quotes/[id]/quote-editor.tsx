@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { allowedItinerarySources, allowedPricingModes } from "@/lib/domain/quote-owner";
 import { TickGrid, type OpsTag } from "./tick-grid";
 import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
+import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { coverage, coverageGaps, gapSummary, type CoverageSkip } from "@/lib/domain/tick-grid";
@@ -23,7 +24,7 @@ import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
   durationLabel, insertDayTour, insertTourDaysAfter, normRegions, quoteFromTour, tourDayCount, regionsLabel, regionsOfLines, singleSupplementCost, singleSupplementSell, tourLinesFromQuote, tourPriceGrid, type TourBlock, type TourDay, type TourLine, type TourProduct,
 } from "@/lib/domain/tour";
-import { BLOCK_KINDS, BLOCK_KIND_LABEL, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
+import { BLOCK_KINDS, BLOCK_KIND_LABEL, includedFromLines, isAutoIncluded, suggestDescription, type BlockKind, type ContentBlock, type QuoteBlock } from "@/lib/domain/program";
 import { ToneBadge } from "@/components/status-badge";
 import { Pill } from "@/components/lean";
 import { Button } from "@/components/ui/button";
@@ -717,6 +718,18 @@ export function QuoteEditor({
   const lockedNote = quote.status === "SENT" ? "Đã gửi khách — bản này được khoá để giữ đúng giá đã báo." : quote.status === "DECLINED" ? "Bản này đã đánh dấu không dùng." : quote.status === "ACCEPTED" ? "Khách đã chốt bản này." : "";
   const dayLines = (dayNo: number | null) => lines.filter((l) => (l.dayNo ?? null) === dayNo);
 
+  /** Đoạn có sẵn cho nội dung ngày: gợi ý từ dịch vụ trong ngày + nội dung các tour ½ / 1 ngày */
+  const snippetsFor = (dayNo: number): Snippet[] => {
+    const sug = suggestDescription(dayNo, lines, (id) => products.find((p) => p.id === id)?.descriptionEn);
+    return [
+      ...(sug ? [{ label: "Gợi ý từ dịch vụ trong ngày", text: sug, group: "Từ danh mục" }] : []),
+      ...(dayTours ?? []).flatMap((t) => t.days.filter((x) => x.descriptionEn?.trim()).map((x) => ({ label: [t.tour.name, x.title].filter(Boolean).join(" · "), text: x.descriptionEn!, group: "Tour ½ / 1 ngày" }))),
+    ];
+  };
+  const dayContent = (d: QuoteDay, rows?: number) => (
+    <DayContent label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
+      images={d.imageUrl ?? ""} onImages={(v) => setDay(d.dayNo, { imageUrl: v })} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
+  );
   /** Ô của 1 ngày (tiêu đề, bữa, điểm đến, nội dung gửi khách) — dùng ở thẻ ngày và ở chương trình dưới Bảng tick */
   const dayFields = (d: QuoteDay) => (
     <>
@@ -739,29 +752,25 @@ export function QuoteEditor({
                     <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
                     <div className="mt-2 grid gap-2">
                       <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Tuyến, vd: Hanoi → Sapa · 5h by limousine" />
-                      <Textarea aria-label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { descriptionEn: e.target.value })} rows={4} placeholder="Morning: … Afternoon: … (dòng bắt đầu bằng “Tip:” sẽ hiện thành ô Good to know)" />
-                      <div className="flex flex-wrap gap-2">
-                        <Input aria-label={`Ảnh ngày ${d.dayNo}`} value={d.imageUrl ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { imageUrl: e.target.value })} placeholder="Link ảnh (https://…) — tuỳ chọn" className="min-w-0 flex-1" />
-                        {editable && (
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              const text = suggestDescription(d.dayNo, lines, (id) => products.find((p) => p.id === id)?.descriptionEn);
-                              if (!text) return toast.info("Các dịch vụ ngày này chưa có mô tả tiếng Anh trong danh mục");
-                              setDay(d.dayNo, { descriptionEn: d.descriptionEn ? `${d.descriptionEn}\n\n${text}` : text });
-                            }}
-                          >
-                            <Sparkles /> Gợi ý từ danh mục
-                          </Button>
-                        )}
-                      </div>
+                      {dayContent(d, 5)}
                     </div>
                   </details>
     </>
   );
+  // Bao gồm tự sinh từ Tính giá (đoạn có tiêu đề cố định — sinh lại thì thay, đoạn tự thêm giữ nguyên)
+  const autoInc = useMemo(() => includedFromLines(lines, days), [lines, days]);
+  const autoNow = blocks.filter(isAutoIncluded);
+  const autoStale = autoNow.length > 0 && JSON.stringify(autoNow.map((b) => [b.title, b.bodyEn])) !== JSON.stringify(autoInc.map((b) => [b.title, b.bodyEn]));
+  const applyAutoIncluded = () => edit<Block[]>((bs) => {
+    const rest = bs.filter((b) => !isAutoIncluded(b));
+    const at = Math.max(0, rest.findIndex((b) => b.kind === "INCLUDED"));
+    const gen = autoInc.map((x) => ({ key: newKey(), kind: "INCLUDED" as const, title: x.title, bodyEn: x.bodyEn, sort: 0 }));
+    const out = rest.some((b) => b.kind === "INCLUDED") ? [...rest.slice(0, at), ...gen, ...rest.slice(at)] : [...rest, ...gen];
+    return out.map((b, i) => ({ ...b, sort: i }));
+  }, setBlocks);
   const programCard = (
     <ProgramCard
+      autoIncluded={!manual && autoInc.length ? { count: autoNow.length, stale: autoStale, apply: applyAutoIncluded } : undefined}
       customerName={customerName}
       isTour={!!tourMode}
       h={h}
@@ -774,8 +783,6 @@ export function QuoteEditor({
   );
   /** Itinerary 3 cột: trình soạn 1 ngày (mockup) — bữa ăn đồng bộ với Tính giá */
   const dayEditor = (d: QuoteDay) => {
-    const words = (d.descriptionEn ?? "").trim().split(/\s+/).filter(Boolean).length;
-    const img = d.imageUrl && /^https:\/\//i.test(d.imageUrl) ? d.imageUrl : undefined;
     return (
       <div className="grid gap-4">
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_15rem]">
@@ -802,22 +809,7 @@ export function QuoteEditor({
             <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
           </SetFld>
         </div>
-        <SetFld label="Nội dung" hint={<span className="flex flex-wrap items-center gap-2">{words} từ · tiếng Anh · dòng bắt đầu bằng “Tip:” hiện thành ô Good to know
-          {editable && (
-            <Button variant="outline" size="sm" className="h-7" onClick={() => {
-              const text = suggestDescription(d.dayNo, lines, (id) => products.find((p) => p.id === id)?.descriptionEn);
-              if (!text) return toast.info("Các dịch vụ ngày này chưa có mô tả tiếng Anh trong danh mục");
-              setDay(d.dayNo, { descriptionEn: d.descriptionEn ? `${d.descriptionEn}\n\n${text}` : text });
-            }}><Sparkles /> Gợi ý từ danh mục</Button>
-          )}</span>}>
-          <Textarea aria-label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { descriptionEn: e.target.value })} rows={10} placeholder="Morning: … Afternoon: … Evening: …" className="min-h-56 text-[15px] leading-relaxed" />
-        </SetFld>
-        <SetFld label="Ảnh">
-          <div className="flex flex-wrap items-center gap-3">
-            {img && <img src={img} alt="" className="h-16 w-24 rounded-md border object-cover" />}
-            <Input aria-label={`Ảnh ngày ${d.dayNo}`} value={d.imageUrl ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { imageUrl: e.target.value })} placeholder="Link ảnh (https://…) — tuỳ chọn" className="min-w-0 flex-1" />
-          </div>
-        </SetFld>
+        <SetFld label="Nội dung">{dayContent(d)}</SetFld>
       </div>
     );
   };
@@ -835,14 +827,16 @@ export function QuoteEditor({
       <ul className="divide-y text-sm">
         {[
           { label: "Tên tour · lời mở đầu · ảnh bìa", detail: [h.title || "chưa có tên tour", h.introEn ? null : "chưa có mở đầu", h.coverImageUrl ? null : "chưa có ảnh bìa"].filter(Boolean).join(" · "), ok: !!h.title && !!h.introEn },
-          { label: BLOCK_KIND_LABEL.INCLUDED, detail: blockPreview("INCLUDED"), ok: blocks.some((b) => b.kind === "INCLUDED") },
+          { label: BLOCK_KIND_LABEL.INCLUDED, detail: blockPreview("INCLUDED"), ok: blocks.some((b) => b.kind === "INCLUDED"), auto: true },
           { label: BLOCK_KIND_LABEL.EXCLUDED, detail: blockPreview("EXCLUDED"), ok: blocks.some((b) => b.kind === "EXCLUDED") },
           { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: blocks.some((b) => b.kind === "POLICY") },
         ].map((x) => (
           <li key={x.label} className="flex items-center gap-3 px-4 py-2.5">
             <span className="shrink-0 font-medium">{x.label}</span>
+            {"auto" in x && !manual && autoNow.length > 0 && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", autoStale ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")}>tự sinh từ Tính giá · {autoNow.length} dòng</span>}
+            {"auto" in x && !manual && editable && autoInc.length > 0 && (autoNow.length === 0 || autoStale) && <Button variant="ghost" size="sm" className="h-7 shrink-0 text-primary" onClick={applyAutoIncluded}>{autoNow.length ? "Cập nhật" : "Tự sinh"}</Button>}
             <span className={cn("min-w-0 flex-1 truncate text-right text-xs", x.ok ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")} title={x.detail}>{x.ok && x.label.startsWith("Tên tour") ? "✓" : x.detail}</span>
-            <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setStudioDay("common")}>{editable ? "Sửa" : "Xem"}</Button>
+            <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setStudioDay("common")}>{"auto" in x ? (editable ? "Xem / sửa" : "Xem") : editable ? "Sửa" : "Xem"}</Button>
           </li>
         ))}
         <li className={cn("flex flex-wrap items-center gap-3 rounded-b-xl px-4 py-2.5", !manual && covGaps.length ? "bg-amber-50/70 dark:bg-amber-500/5" : "")}>
@@ -2233,8 +2227,10 @@ function ProductPicker({
 // ---------------- Chương trình gửi khách ----------------
 
 function ProgramCard({
-  h, setHeader, blocks, setBlocks, library, editable, isTour, customerName,
+  h, setHeader, blocks, setBlocks, library, editable, isTour, customerName, autoIncluded,
 }: {
+  /** Bao gồm tự sinh từ Tính giá: số đoạn đang có, đã cũ so với dịch vụ, sinh lại */
+  autoIncluded?: { count: number; stale: boolean; apply: () => void };
   isTour?: boolean;
   customerName?: string;
   h: Header;
@@ -2286,6 +2282,7 @@ function ProgramCard({
               <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm hover:bg-muted/40 [&::-webkit-details-marker]:hidden">
                 <ChevronDown className="size-4 shrink-0 -rotate-90 text-muted-foreground transition-transform group-open:rotate-0" />
                 <span className="font-semibold">{BLOCK_KIND_LABEL[k]}</span>
+                {k === "INCLUDED" && autoIncluded && autoIncluded.count > 0 && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", autoIncluded.stale ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")}>tự sinh từ Tính giá · {autoIncluded.count} dòng{autoIncluded.stale ? " · cần cập nhật" : ""}</span>}
                 <span className="text-xs text-muted-foreground">
                   {list.length ? `${list.length} đoạn` : defaults ? `dùng mặc định của thư viện (${defaults})` : "chưa có"}
                   {custom > 0 && <> · <span className="text-primary">{custom} sửa riêng</span></>}
@@ -2294,6 +2291,9 @@ function ProgramCard({
               <div className="space-y-2 px-3 pb-3">
                 {editable && (
                   <div className="flex flex-wrap justify-end gap-1.5">
+                    {k === "INCLUDED" && autoIncluded && (autoIncluded.count === 0 || autoIncluded.stale) && (
+                      <Button variant="outline" size="sm" className="h-8" onClick={autoIncluded.apply}><Sparkles /> {autoIncluded.count ? "Cập nhật từ Tính giá" : "Tự sinh từ Tính giá"}</Button>
+                    )}
                     {unused.length > 0 && (
                       <select
                         aria-label={`Thêm đoạn ${BLOCK_KIND_LABEL[k]} từ thư viện`}

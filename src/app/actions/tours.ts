@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { cleanDayImages } from "@/lib/domain/program";
 import { audit, db } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
@@ -42,7 +43,7 @@ const DaySchema = z.object({
   cityId: z.string().uuid().nullable().optional(),
   descriptionEn: z.string().max(10_000).optional(),
   route: z.string().max(300).optional(),
-  imageUrl: z.string().max(1000).optional(),
+  imageUrl: z.string().max(4000).optional(),
 });
 const BlockSchema = z.object({
   kind: z.enum(BLOCK_KINDS),
@@ -121,7 +122,7 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
     await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
     await insertMany(q, "tour_product_day", v.days.map((x) => ({
       ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, lastDay, cityById), route: x.route || null,
-      descriptionEn: x.descriptionEn || null, imageUrl: x.imageUrl && /^https:\/\//i.test(x.imageUrl) ? x.imageUrl : null,
+      descriptionEn: x.descriptionEn || null, imageUrl: cleanDayImages(x.imageUrl),
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({
       ...x, sort: i, tourProductId: id, dayNo: x.dayNo && dayNos.has(x.dayNo) ? x.dayNo : null,
