@@ -646,6 +646,8 @@ Mục tiêu: sales tập trung **chiết tính giá**; điều hành coi **Booki
 
 ### Revision chính (thay "chương trình chính")
 
+> 12/2026: không còn khái niệm "chương trình chính" cho file ngoài — booking có **bất kỳ** link Tài liệu loại Chương trình (kể cả link import) là có chương trình (thẻ Itinerary · link ngoài, checklist bàn giao); nhiều link thì lấy link thêm sau cùng. Đã bỏ action `setProgramDoc` và cờ `main` khi thêm link.
+
 - Chỉ còn **revision chính** = `booking.accepted_quote_id`. Tự đặt khi chốt (bản được chép từ request — D23). Đổi: ··· › *Dùng RVn làm revision chính* → hộp xác nhận nêu giá bán đổi bao nhiêu + Booking form cập nhật ra sao (n thêm · n đổi · n bỏ) — các thay đổi vào Booking form như sales sửa tay, vẫn phải *Gửi cập nhật*.
 - Link chương trình làm ngoài app = nguồn Itinerary của revision (`quote.itinerary_url`). Bỏ `booking.program_doc_id` (để lại cột, không dùng), bỏ ô tick "chương trình chính" khi thêm link Tài liệu và thẻ `ProgramDocCard`; Tài liệu chỉ còn là nơi lưu file.
 - Bàn giao điều hành: revision chính có Itinerary (đủ ngày hoặc có link) + Pricing.
