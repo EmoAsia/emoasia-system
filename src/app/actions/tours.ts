@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { cleanDayImages } from "@/lib/domain/program";
 import { audit, db } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
@@ -42,7 +43,7 @@ const DaySchema = z.object({
   cityId: z.string().uuid().nullable().optional(),
   descriptionEn: z.string().max(10_000).optional(),
   route: z.string().max(300).optional(),
-  imageUrl: z.string().max(1000).optional(),
+  imageUrl: z.string().max(4000).optional(),
 });
 const BlockSchema = z.object({
   kind: z.enum(BLOCK_KINDS),
@@ -60,6 +61,10 @@ const SaveSchema = z.object({
   coverImageUrl: httpUrl.optional(),
   note: z.string().max(5000).optional(),
   active: z.boolean(),
+  seasonNote: z.string().trim().max(300).optional(),
+  tags: z.string().trim().max(500).optional(),
+  /** Vừa bấm "Cập nhật giá" → ghi ngày kiểm giá */
+  pricesChecked: z.boolean().optional(),
   days: z.array(DaySchema).min(1).max(60),
   lines: z.array(LineSchema).max(500),
   blocks: z.array(BlockSchema).max(100),
@@ -115,13 +120,15 @@ export async function saveTour(id: string, input: SaveTourInput): Promise<{ erro
     await updateRow(q, "tour_product", id, {
       code, name: v.name, durationDays: v.durationDays, regions: normRegions(v.regions), introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null,
       note: v.note || null, active: v.active, updatedAt: now,
+      seasonNote: v.seasonNote === undefined ? undefined : v.seasonNote || null, tags: v.tags === undefined ? undefined : v.tags || null,
+      ...(v.pricesChecked ? { priceCheckedAt: now } : {}),
     });
     await q("DELETE FROM app.tour_product_day WHERE tour_product_id = $1", [id]);
     await q("DELETE FROM app.tour_product_line WHERE tour_product_id = $1", [id]);
     await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
     await insertMany(q, "tour_product_day", v.days.map((x) => ({
       ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, lastDay, cityById), route: x.route || null,
-      descriptionEn: x.descriptionEn || null, imageUrl: x.imageUrl && /^https:\/\//i.test(x.imageUrl) ? x.imageUrl : null,
+      descriptionEn: x.descriptionEn || null, imageUrl: cleanDayImages(x.imageUrl),
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({
       ...x, sort: i, tourProductId: id, dayNo: x.dayNo && dayNos.has(x.dayNo) ? x.dayNo : null,

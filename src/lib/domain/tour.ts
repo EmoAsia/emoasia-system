@@ -20,6 +20,12 @@ export interface TourProduct {
   coverImageUrl?: string;
   note?: string;
   active: boolean;
+  /** Lần cuối bấm "Cập nhật giá" (lấy lại giá vốn dự phòng từ danh mục) */
+  priceCheckedAt?: string;
+  /** Gợi ý thời điểm đi, vd. "Tháng 10–4" */
+  seasonNote?: string;
+  /** Nhãn tìm kiếm, cách nhau bằng dấu phẩy */
+  tags?: string;
   createdById?: string;
   createdAt?: string;
   updatedAt?: string;

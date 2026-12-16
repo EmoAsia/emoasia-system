@@ -7,6 +7,7 @@ import { InfoTip } from "@/components/info-tip";
 import { cn } from "@/lib/utils";
 import { dayDate, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
 import type { ProductCategory } from "@/lib/domain/catalog";
+import type { DayChange } from "@/lib/domain/program-diff";
 import { GRID_SECTIONS, SECTION_SHORT, isNightly, lineDays, type Cover } from "@/lib/domain/tick-grid";
 
 const DOW_FULL = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -44,11 +45,11 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, cityName, full, onFull, tourMode,
-  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel,
+  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide,
 }: {
   days: QuoteDay[];
   startDate?: string;
-  lines: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times" | "name" | "quantity">[];
+  lines: QuoteLine[];
   /** Độ phủ theo nhóm (coverage() của tick-grid) */
   cov: Record<string, Cover[]>;
   selected: StudioSel;
@@ -75,6 +76,22 @@ export function ProgramStudio({
   onEditPricing?: () => void;
   onSend?: () => void;
   sendLabel?: string;
+  /** Booking: thay đổi so với bản khách đã xác nhận / đã gửi */
+  changes?: DayChange[];
+  commonChanged?: boolean;
+  /** Dải "Ngày này đã đổi sau khi khách xác nhận" (editor dựng, có nút thay tên) */
+  changeBanner?: (d: QuoteDay) => React.ReactNode;
+  /** "RV2 · khách xác nhận 03/12" */
+  baseLabel?: string;
+  compareHref?: string;
+  onPushOps?: () => void;
+  /** Booking: tình trạng điều hành của dòng */
+  serviceTag?: (l: QuoteLine) => { label: string; tone: string } | undefined;
+  opsHref?: string;
+  /** Nút thêm ở thanh trên (toàn màn hình) — tour mẫu: Dùng cho request… */
+  headerExtra?: React.ReactNode;
+  /** Thẻ thêm ở cột phải (toàn màn hình) — tour mẫu: Đang dùng tour này */
+  extraSide?: React.ReactNode;
 }) {
   const n = days.length;
   const sel: StudioSel = selected === "common" ? "common" : Math.min(Math.max(1, selected), n);
@@ -113,7 +130,7 @@ export function ProgramStudio({
   const nav = (
     <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-auto")}>
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
-        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{n} ngày</span>
+        <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{n} ngày{changes?.length ? ` · ${changes.length} đổi` : ""}</span>
         {onAddDay && <Button variant="outline" size="sm" className="h-7" onClick={onAddDay}><Plus /> Ngày</Button>}
       </div>
       <ol className="flex gap-1 overflow-x-auto px-2 pb-2 md:block md:space-y-0.5 md:overflow-visible">
@@ -132,7 +149,14 @@ export function ProgramStudio({
                     {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : `N${d.dayNo}`, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : "về"].join(" · ")}
                   </span>
                 </span>
-                {f === "ok" ? <span className="shrink-0 text-sm text-emerald-600">✓</span>
+                {(() => {
+                  const c = changes?.find((x) => x.dayNo === d.dayNo);
+                  if (!c) return null;
+                  return <span className={cn("shrink-0 rounded px-1.5 text-[10px] font-semibold", c.kind === "new" ? "bg-sky-100 text-sky-900" : c.kind === "changed" ? "border border-amber-500 bg-amber-50 text-amber-900" : "border border-rose-400 bg-rose-50 text-rose-800")}>
+                    {c.kind === "new" ? "mới" : c.kind === "changed" ? "đổi" : `bỏ ${c.removed.length}`}
+                  </span>;
+                })()}
+                {changes?.some((x) => x.dayNo === d.dayNo) ? null : f === "ok" ? <span className="shrink-0 text-sm text-emerald-600">✓</span>
                   : <span className={cn("shrink-0 rounded px-1.5 text-[10px] font-semibold", f === "empty" ? "bg-amber-100 text-amber-900" : "bg-amber-50 text-amber-800")}>{f === "empty" ? "trống" : "ngắn"}</span>}
               </button>
             </li>
@@ -146,6 +170,7 @@ export function ProgramStudio({
               <span className="block text-sm font-semibold">Phần chung</span>
               <span className="block truncate text-[11px] text-muted-foreground">mở đầu · bao gồm · chính sách</span>
             </span>
+            {commonChanged && <span className="shrink-0 rounded border border-amber-500 bg-amber-50 px-1.5 text-[10px] font-semibold text-amber-900">đổi</span>}
           </button>
         </li>
       </ol>
@@ -157,12 +182,13 @@ export function ProgramStudio({
     <section aria-label={`Ngày ${day.dayNo}`} className={cn(card, "min-w-0 space-y-4 p-4 sm:p-5")}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-md bg-primary px-2 py-0.5 text-base font-bold text-primary-foreground">N{day.dayNo}</span>
-        <span className="text-sm text-muted-foreground">{date ? `${DOW_FULL[new Date(`${date}T00:00:00`).getDay()]} ${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : `Ngày ${day.dayNo}`}</span>
+        <span className="text-sm text-muted-foreground">{date ? `${DOW_FULL[new Date(`${date}T00:00:00`).getDay()]} ${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : tourMode ? `Ngày ${day.dayNo} · không có ngày tháng` : `Ngày ${day.dayNo}`}</span>
         <span className="flex-1" />
         {day.dayNo > 1 && <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo - 1)} aria-label="Ngày trước">‹ N{day.dayNo - 1}</Button>}
         <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo >= n ? "common" : day.dayNo + 1)} aria-label="Ngày sau">{day.dayNo >= n ? "Phần chung" : `N${day.dayNo + 1}`} ›</Button>
         {dayActions?.(day)}
       </div>
+      {changeBanner?.(day)}
       {renderDay(day)}
     </section>
   ) : (
@@ -215,8 +241,9 @@ export function ProgramStudio({
     <aside aria-label="Dịch vụ và gợi ý" className="min-w-0 space-y-4 self-start">
       <div className={cn(card, "p-4 text-sm")}>
         <div className="flex items-baseline justify-between gap-2">
-          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Dịch vụ ngày {day.dayNo} · từ Tính giá</p>
-          {onEditPricing && <button type="button" onClick={onEditPricing} className="text-xs font-medium text-primary underline underline-offset-2">Sửa ở Tính giá</button>}
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Dịch vụ ngày {day.dayNo} · {serviceTag ? "điều hành" : "từ Tính giá"}</p>
+          {opsHref ? <a href={opsHref} className="text-xs font-medium text-primary underline underline-offset-2">Phiếu điều tour</a>
+            : onEditPricing && <button type="button" onClick={onEditPricing} className="text-xs font-medium text-primary underline underline-offset-2">Sửa ở Tính giá</button>}
         </div>
         {dl.length === 0 ? <p className="mt-2 text-muted-foreground">Chưa có dịch vụ</p> : (
           <ul className="mt-2 divide-y">
@@ -229,6 +256,7 @@ export function ProgramStudio({
                     <span className="block" title={l.name}>{l.name}</span>
                     {isNightly(l) && (l.times ?? 1) > 1 && <span className="block text-[11px] text-muted-foreground">{l.times} đêm</span>}
                   </span>
+                  {(() => { const t = serviceTag?.(l); return t ? <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", t.tone === "ok" ? "bg-emerald-100 text-emerald-900" : t.tone === "change" ? "border border-amber-500 bg-amber-50 text-amber-900" : t.tone === "wait" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>{t.label}</span> : null; })()}
                 </li>
               );
             })}
@@ -250,6 +278,23 @@ export function ProgramStudio({
           );
         })()}
       </div>
+      {changes && changes.length > 0 && (
+        <div className={cn(card, "p-4 text-sm")}>
+          <p className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Chưa gửi khách · {changes.length} ngày đổi
+            <InfoTip>So với {baseLabel ?? "bản đã gửi khách"}. Gửi khách bản cập nhật → khách xem và xác nhận lại qua link. Điều hành chỉ nhận phần dịch vụ (Gửi điều hành).</InfoTip></p>
+          <ul className="mt-2 space-y-1">
+            {changes.map((c) => (
+              <li key={c.dayNo} className="flex gap-1.5">
+                <span className={cn("mt-0.5 shrink-0 rounded px-1.5 text-[10px] font-semibold", c.kind === "new" ? "bg-sky-100 text-sky-900" : c.kind === "changed" ? "border border-amber-500 bg-amber-50 text-amber-900" : "border border-rose-400 bg-rose-50 text-rose-800")}>{c.kind === "new" ? "mới" : c.kind === "changed" ? "đổi" : "bỏ"}</span>
+                <button type="button" onClick={() => onSelect(c.dayNo)} className="min-w-0 text-left hover:underline">
+                  N{c.dayNo} · {c.hotel ? `${c.hotel.from} → ${c.hotel.to}` : c.kind === "new" ? `thêm ${c.added.join(", ") || "ngày mới"}` : c.kind === "removed" ? `bỏ ${c.removed.join(", ")}` : [c.fields.join(", "), c.added.length ? `thêm ${c.added.join(", ")}` : "", c.removed.length ? `bỏ ${c.removed.join(", ")}` : ""].filter(Boolean).join(" · ")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {extraSide}
       {nextTodo && (
         <div className={cn(card, "p-4 text-sm")}>
           <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Ngày {nextTodo.dayNo} · {dayFlag(nextTodo) === "empty" ? "đang trống" : "mô tả còn ngắn"}</p>
@@ -278,14 +323,18 @@ export function ProgramStudio({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2">
           <Button variant="outline" size="sm" onClick={() => onFull(false)}><Minimize2 /> Thu nhỏ <kbd className="ml-1 rounded border px-1 text-[10px]">Esc</kbd></Button>
           {title && <span className="font-semibold">{title}</span>}
+          {baseLabel && <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{baseLabel}</span>}
           <div role="tablist" aria-label="Chương trình & Tính giá" className="flex rounded-lg bg-muted p-0.5 text-sm">
             <button type="button" role="tab" aria-selected className="rounded-md bg-background px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>
             {onPricing && <button type="button" role="tab" aria-selected={false} onClick={onPricing} className="rounded-md px-3 py-1 text-muted-foreground hover:text-foreground">Tính giá {pricingTab && <span className="text-xs">· {pricingTab}</span>}</button>}
           </div>
           <InfoTip>Alt + ↑ / ↓ để chuyển ngày. Bữa ăn đồng bộ với Tính giá.</InfoTip>
           <span className="flex-1" />
-          {todo > 0 && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900" title="Ngày trống / mô tả ngắn + chỗ thiếu dịch vụ">Còn {todo} việc</span>}
-          {onSend && <Button size="sm" onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+          {todo > 0 && !changes && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900" title="Ngày trống / mô tả ngắn + chỗ thiếu dịch vụ">Còn {todo} việc</span>}
+          {compareHref && <a href={compareHref} className="text-sm font-medium text-primary underline underline-offset-2">So sánh</a>}
+          {onSend && <Button size="sm" variant={onPushOps ? "outline" : "default"} onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+          {headerExtra}
+          {onPushOps && <Button size="sm" onClick={onPushOps}>Gửi điều hành</Button>}
         </div>
         {body}
       </div>
