@@ -297,7 +297,10 @@ export function TickGrid({
   };
   const toggle = (row: GridRow<Line>, d: number | "whole") => {
     if (!editable) return;
-    if (d === "whole") return setDays(row, [], !row.whole);
+    // Bỏ "Cả tour" → chuyển thành mọi ngày (đêm) để bỏ bớt từng ngày, không xoá dòng
+    const all = Array.from({ length: isNightly(row.lines[0]) ? Math.max(n - 1, 1) : n }, (_, i) => i + 1);
+    if (d === "whole") return row.whole ? setDays(row, all, false) : setDays(row, [], true);
+    if (row.whole) return setDays(row, all.filter((x) => x !== d), false);
     const has = row.days.includes(d);
     const ds = has ? row.days.filter((x) => x !== d) : [...row.days, d];
     if (ds.length === 0 && !row.whole) return removeRow(row);
@@ -471,7 +474,7 @@ export function TickGrid({
                       const on = r.whole || r.days.includes(d);
                       const date = !tourMode && startDate ? dayDate(startDate, d) : undefined;
                       return (
-                        <button key={d} type="button" disabled={!editable || r.whole} aria-pressed={on} aria-label={`${nightly ? "Đêm" : "Ngày"} ${d}`} onClick={() => toggle(r, d)}
+                        <button key={d} type="button" disabled={!editable} aria-pressed={on} aria-label={`${nightly ? "Đêm" : "Ngày"} ${d}`} onClick={() => toggle(r, d)}
                           className={cn("grid h-12 w-13 place-items-center rounded-md border text-center leading-tight disabled:cursor-default",
                             on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d) ? "border-dashed border-amber-500 bg-amber-50 text-amber-900" : "bg-background hover:border-primary")}>
                           <span className="text-[13px] font-semibold">N{d}</span>

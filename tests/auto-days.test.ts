@@ -34,6 +34,9 @@ describe("autoDaysFor", () => {
   it("không gắn thành phố: cả tour", () => {
     expect(autoDaysFor({ category: "WATER", unit: "PAX", name: "Nước uống" }, days)).toEqual({ days: [], whole: true });
   });
+  it("guide / xe theo ngày không gắn thành phố: mọi ngày, không phải cả tour", () => {
+    expect(autoDaysFor({ category: "GUIDE", unit: "DAY", name: "Guide tiếng Anh" }, days)).toEqual({ days: days.map((d) => d.dayNo), whole: false });
+  });
   it("sameAutoDays không phụ thuộc thứ tự", () => {
     expect(sameAutoDays({ days: [2, 1], whole: false }, { days: [1, 2], whole: false })).toBe(true);
     expect(sameAutoDays({ days: [1], whole: false }, { days: [1, 2], whole: false })).toBe(false);
