@@ -391,7 +391,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     }
     return id;
   });
-  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision });
+  await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision, manual: quote?.pricingMode === "MANUAL" || undefined });
   touch(requestId);
   redirect(`/bookings/${bookingId}`);
 }
