@@ -247,9 +247,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   };
   return (
     <ActionDialog
-      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? "Chốt booking"}</Button>}
-      title={q ? `Chốt booking từ báo giá RV${q.revision}` : "Chốt booking"}
-      description={
+      trigger={<Button size="sm" variant={variant}><ArrowRightLeft /> {label ?? "Tạo booking tay"}</Button>}
+      title={q ? `Convert RV${q.revision} thành booking` : "Tạo booking tay"}
+      info={
         q
           ? q.manual
             ? "Giá bán, ngày và số khách lấy từ báo giá giá tay (đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
