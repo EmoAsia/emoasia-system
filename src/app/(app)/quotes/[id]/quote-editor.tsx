@@ -918,8 +918,8 @@ export function QuoteEditor({
           { label: `${BLOCK_KIND_LABEL.BEFORE_YOU_GO} · ${BLOCK_KIND_LABEL.POLICY}`, detail: [blockPreview("BEFORE_YOU_GO"), blockPreview("POLICY")].join(" · "), ok: blocks.some((b) => b.kind === "POLICY") },
           ...(tourMode ? [{ label: "Gợi ý thời điểm · nhãn tìm kiếm", detail: [tm.seasonNote, tm.tags].filter(Boolean).join(" · ") || "chưa có", ok: !!(tm.seasonNote || tm.tags) }] : []),
         ].map((x) => (
-          <li key={x.label} className="flex items-center gap-3 px-4 py-2.5">
-            <span className="shrink-0 font-medium">{x.label}</span>
+          <li key={x.label} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 sm:flex-nowrap">
+            <span className="min-w-0 font-medium sm:shrink-0">{x.label}</span>
             {"auto" in x && !manual && autoNow.length > 0 && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", autoStale ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-900")}>tự sinh từ Tính giá · {autoNow.length} dòng</span>}
             {"auto" in x && !manual && editable && autoInc.length > 0 && (autoNow.length === 0 || autoStale) && <Button variant="ghost" size="sm" className="h-7 shrink-0 text-primary" onClick={applyAutoIncluded}>{autoNow.length ? "Cập nhật" : "Tự sinh"}</Button>}
             <span className={cn("min-w-0 flex-1 truncate text-right text-xs", x.ok ? "text-muted-foreground" : "text-amber-700 dark:text-amber-300")} title={x.detail}>{x.ok && x.label.startsWith("Tên tour") ? "✓" : x.detail}</span>
