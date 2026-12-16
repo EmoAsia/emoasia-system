@@ -21,6 +21,7 @@ import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { coverage, coverageGaps, gapSummary, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -280,6 +281,17 @@ export function QuoteEditor({
     if (!editable || manual) return;
     setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => kmCost(priceOf(p, l.dayNo, ctx.pax), p.km, l.km), ctx.vehicles));
   }, [ctx, editable, manual, groupOf, priceOf]);
+
+  // Chương trình đổi Overnight / Destinations → dòng đang "tự gán" ngày đổi theo (auto-days.ts)
+  const daysRef = useRef(days);
+  useEffect(() => {
+    const prev = daysRef.current;
+    daysRef.current = days;
+    const sig = (ds: QuoteDay[]) => JSON.stringify(ds.map((d) => [d.cityId ?? null, d.destCityIds ?? []]));
+    if (!editable || manual || prev === days || sig(prev) === sig(days)) return;
+    setLines((ls) => syncAutoDays(ls, prev, days, (id) => productsById.get(id),
+      (base, dayNo, times) => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times })));
+  }, [days, editable, manual, productsById]);
 
   const addProduct = (p: Product, dayNo: number | null) => {
     const pr = priceOf(p, dayNo);

@@ -10,6 +10,7 @@ import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
 import { autoQty, defaultOption, lineName, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
+import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
 import {
   GRID_SECTIONS, SECTION_SHORT, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, lineDays, mealSet, rowCity, runs, setRowDays,
   type Cover, type CoverageSkip, type GridRow,
@@ -227,7 +228,7 @@ export function TickGrid({
     const c = cityOf(cityId);
     return groups.filter((g) => g.category === "HOTEL").flatMap((g) => g.options.filter((o) => productInCity(o.product, c)).map((o) => ({ g, o })));
   };
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d").toLowerCase();
+  const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
   const terms = fold(q).split(/\s+/).filter(Boolean);
   const inTrip = (g: ProductGroup) => tripCities.length === 0 || g.options.some((o) => tripCities.some((c) => productInCity(o.product, c)));
   /** Tiêu đề vùng của 1 dịch vụ: thành phố đầu tiên của chuyến có dịch vụ đó, không thì miền */
@@ -318,8 +319,14 @@ export function TickGrid({
     if (!editable) return;
     const o = p ?? defaultOption(g, ctx.pax, ctx.vehicles).product;
     if (d !== "auto") return onAdd(o, d);
-    const firstDay = days.find((x) => dayCities(x).some((c) => productInCity(o, cityOf(c))))?.dayNo;
-    onAdd(o, firstDay ?? null);
+    // Tự gán ngày theo chương trình (Overnight + Destinations)
+    const a = autoDaysFor({ category: o.category, unit: o.unit, name: o.name, cityIds: o.cityIds }, days);
+    if (a.whole) return onAdd(o, null);
+    if (!a.days.length) {
+      const firstDay = days.find((x) => dayCities(x).some((c) => productInCity(o, cityOf(c))))?.dayNo;
+      return onAdd(o, firstDay ?? null);
+    }
+    setLines((ls) => [...ls, ...(isNightly(o) ? runs(a.days).map(([x, y]) => lineFor(o, x, y - x + 1, ls.length)) : a.days.map((x, i) => lineFor(o, x, undefined, ls.length + i)))]);
   };
   const skipOf = (s: string, d: number) => skips.find((x) => x.s === s && x.d === d);
   const setSkip = (s: string, d: number, on: boolean, text?: string) => {
@@ -419,6 +426,16 @@ export function TickGrid({
     });
     return bad.length ? `N${bad.join(", N")} không ở ${p.cityIds.map((c) => cityName(c)).filter(Boolean).join(" / ") || "thành phố của dịch vụ"} — xem lại` : undefined;
   };
+  /** Ngày tự gán của dòng (dịch vụ danh mục); undefined = dòng tự nhập */
+  const ruleOf = (r: GridRow<Line>): AutoDays | undefined => {
+    const p = r.lines[0].productId ? productsById.get(r.lines[0].productId) : undefined;
+    return p ? autoDaysFor({ category: p.category, unit: p.unit, name: p.name, cityIds: p.cityIds }, days) : undefined;
+  };
+  const autoTagOf = (r: GridRow<Line>) => {
+    const a = ruleOf(r);
+    if (!a || (!a.whole && !a.days.length)) return undefined;
+    return sameAutoDays({ days: r.days, whole: r.whole }, a) ? "auto" as const : "manual" as const;
+  };
   const dayTextOf = (r: GridRow<Line>) => {
     if (r.whole) return "Cả tour";
     const t = rangeText(r.days);
@@ -428,7 +445,7 @@ export function TickGrid({
     <SectionRows key={r.key}>
       <ChosenRow row={r} n={n} groupByProduct={groupByProduct} productsById={productsById} editable={editable} ctx={ctx} label={label} swapOptions={swapOptions} need={need} change={changeOf(r)}
         ops={opsTag?.(r.lines[0])} detail={detail} open={openRow === r.key} onOpenDays={() => setOpenRow(openRow === r.key ? null : r.key)}
-        dayText={dayTextOf(r)} warn={warnOf(r)}
+        dayText={dayTextOf(r)} warn={warnOf(r)} autoTag={autoTagOf(r)}
         onPatch={(p) => patchRow(r, p)} onSwap={(p) => r.lines.forEach((l) => onSwap(l.key, p))} />
       {openRow === r.key && (
         <tr>
@@ -448,7 +465,9 @@ export function TickGrid({
       <div className="rounded-lg border border-primary/30 bg-background p-3">
         <div className="flex flex-wrap items-center gap-2">
           <b className="text-sm">{nightly ? "Đêm" : "Ngày"} dùng: {dayTextOf(r)}</b>
+          {autoTagOf(r) && <AutoTag v={autoTagOf(r)!} />}
           <span className="flex-1" />
+          {editable && autoTagOf(r) === "manual" && (() => { const a = ruleOf(r)!; return <Button size="sm" variant="outline" className="h-7" onClick={() => setDays(r, a.days, a.whole)}>Tự gán lại</Button>; })()}
           {editable && cities.map((c) => (
             <Button key={c} size="sm" variant="outline" className="h-7" onClick={() => setDays(r, cityDays(c), false)}>Các {nightly ? "đêm" : "ngày"} ở {cityName(c)}</Button>
           ))}
@@ -989,7 +1008,7 @@ function Tag({ s, cat }: { s: string; cat?: ProductCategory }) {
 }
 
 function ChosenRow({
-  row, n, groupByProduct, productsById, editable, ctx, label, swapOptions, ops, onPatch, onSwap, need, change, detail, open, onOpenDays, dayText, warn,
+  row, n, groupByProduct, productsById, editable, ctx, label, swapOptions, ops, onPatch, onSwap, need, change, detail, open, onOpenDays, dayText, warn, autoTag,
 }: {
   /** Hiện cột SL / Đơn giá (công tắc "Chi tiết giá") */
   detail: boolean;
@@ -1000,6 +1019,8 @@ function ChosenRow({
   dayText: string;
   /** Ngày lệch thành phố của dịch vụ */
   warn?: string;
+  /** Ngày đang theo quy tắc tự gán / đã sửa tay */
+  autoTag?: "auto" | "manual";
   /** Booking: mới / đổi so với bản đã gửi điều hành */
   change?: "NEW" | "CHANGED";
   row: GridRow<Line>;
@@ -1058,7 +1079,7 @@ function ChosenRow({
       <td className="border-b py-2 pr-3 align-top">
         <button type="button" onClick={onOpenDays} aria-expanded={open} aria-label={`Ngày dùng ${label ?? l.name}: ${dayText}`}
           className={cn("block w-full rounded-lg border bg-background px-2.5 py-1.5 text-left transition-colors hover:border-primary", open ? "border-primary ring-2 ring-primary/20" : warn ? "border-amber-500" : "border-border")}>
-          <span className="flex items-center gap-2 text-[13px] font-semibold">{dayText}</span>
+          <span className="flex items-center gap-2 text-[13px] font-semibold">{dayText}{autoTag && <AutoTag v={autoTag} />}</span>
           <span className="mt-1.5 flex gap-0.5" aria-hidden="true">
             {segs.map((on, i) => <span key={i} className={cn("h-1.5 flex-1 rounded-sm", on ? "bg-primary" : need?.includes(i + 1) ? "bg-amber-300" : "bg-muted")} />)}
           </span>
@@ -1106,6 +1127,15 @@ function MoneyCell({ value, onChange, label }: { value: number; onChange: (v: nu
       onBlur={() => setText(null)}
       className={cn("h-7 w-24 rounded-md border bg-transparent px-1 text-right", !value && "border-amber-500")}
     />
+  );
+}
+
+function AutoTag({ v }: { v: "auto" | "manual" }) {
+  return (
+    <span className={cn("rounded px-1.5 py-px text-[10px] font-medium", v === "auto" ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200" : "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200")}
+      title={v === "auto" ? "Theo chương trình (Overnight / Destinations) — đổi chương trình là tự đổi theo" : "Đã sửa tay — không tự đổi theo chương trình"}>
+      {v === "auto" ? "tự gán" : "sửa tay"}
+    </span>
   );
 }
 
