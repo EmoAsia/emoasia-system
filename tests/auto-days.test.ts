@@ -131,6 +131,13 @@ describe("chèn / xoá ngày giữa chương trình", () => {
     expect(nights(r.lines, "ks")).toEqual([[1, 1]]);
     expect(dayNos(r.lines, "g")).toEqual([1, 2, 3]);
     expect(dayNos(r.lines, "v")).toEqual([2]);
+    // guide tự gán không tính; KS tự gán không tính
+    expect([r.lost, r.trimmed]).toEqual([0, 0]);
+  });
+  it("đếm dòng sửa tay bị mất / bớt đêm", () => {
+    const ks1 = { ...ks, times: 3 }; // 3 đêm ≠ quy tắc → sửa tay
+    const r = removeProgramDay(d4, [ks1, g(3), v], 3, of, make); // g3 sửa tay bị mất, vé N3 tự gán không đếm
+    expect([r.lost, r.trimmed]).toEqual([1, 1]);
   });
   it("xoá ngày đầu của chuỗi đêm", () => {
     const r = removeProgramDay(d4, [ks], 1, of, make);
