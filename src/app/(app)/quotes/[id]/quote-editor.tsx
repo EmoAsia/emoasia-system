@@ -44,7 +44,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  ITINERARY_SOURCES, ITINERARY_SOURCE_LABEL, type ItinerarySource, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
+  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, insertDay, lineAmount, quoteTotals, removeDay, resizeDays, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
@@ -781,75 +781,64 @@ export function QuoteEditor({
     <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(90, x))} className={cn("h-9 w-16", warn && "border-amber-500")} />%</span>
   );
   const settingsPanel = (
-    <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-      {!tourMode && sourceOptions.length > 1 && (
-        <SetFld label="Chương trình">
-          <Seg hideLabel label="Chương trình" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={sourceOptions.map((m) => [m, m === "LINK" ? "Link ngoài" : "Soạn trong app"] as const)} onChange={(m) => setHeader({ itinerarySource: m as ItinerarySource })} />
+    <div className="space-y-3">
+      {/* Hàng 1: chuyến đi + ghi chú nội bộ */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
+          <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
         </SetFld>
-      )}
-      {!tourMode && modeOptions.length > 1 && (
-        <SetFld label="Cách tính">
-          <Seg hideLabel label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, m === "MANUAL" ? "Giá tay" : "Danh mục"] as const)} onChange={(m) => setMode(m as PricingMode)} />
+        <SetFld label="Số ngày" className="w-14">
+          <DaysInput value={days.length} disabled={!editable} onCommit={(n) => {
+            const r = resizeDays(days, lines, n);
+            if (r.days.length === days.length) return true;
+            if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
+            setDays(r.days);
+            setLines(r.lines as Line[]);
+            setDirty(true);
+            return true;
+          }} />
         </SetFld>
-      )}
-      <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
-        <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
-      </SetFld>
-      <SetFld label="Số ngày" className="w-14">
-        <DaysInput value={days.length} disabled={!editable} onCommit={(n) => {
-          const r = resizeDays(days, lines, n);
-          if (r.days.length === days.length) return true;
-          if (r.removedLines > 0 && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ xoá ${r.removedLines} dịch vụ của các ngày đó. Tiếp tục?`)) return false;
-          setDays(r.days);
-          setLines(r.lines as Line[]);
-          setDirty(true);
-          return true;
-        }} />
-      </SetFld>
-      <SetFld label={manual ? "Khách" : "Khách & phòng"} className={manual ? "w-52" : "w-60"}>
-        <GuestRooms adults={h.adults} kids={h.children} rooms={h.rooms} disabled={!editable} onChange={(x) => setHeader(x)} noRooms={manual} />
-      </SetFld>
-      {manual ? (
-        <SetFld label="Đơn vị giá">
-          <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
-            {QUOTE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+        <SetFld label={manual ? "Khách" : "Khách & phòng"} className={manual ? "w-52" : "w-64"}>
+          <GuestRooms adults={h.adults} kids={h.children} rooms={h.rooms} disabled={!editable} onChange={(x) => setHeader(x)} noRooms={manual} />
         </SetFld>
-      ) : (
-        <>
-          <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
-          <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
-          <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
-        </>
-      )}
-      <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9 w-28" /></SetFld>
-      {!manual && (
-        <SetFld label="Làm tròn">
-          <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
-            {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
-          </select>
+        {!tourMode && (
+          <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
+            <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
+          </SetFld>
+        )}
+      </div>
+      {/* Hàng 2: cài đặt giá */}
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3 border-t pt-3">
+        {manual ? (
+          <SetFld label="Đơn vị giá">
+            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+              {QUOTE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </SetFld>
+        ) : (
+          <>
+            <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
+            <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
+            <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
+          </>
+        )}
+        <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9 w-28" /></SetFld>
+        <SetFld label="Cọc">
+          <span className="flex items-center gap-1">
+            <Input aria-label="% cọc" type="number" inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
+              onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
+          </span>
         </SetFld>
-      )}
-      <SetFld label="Cọc">
-        <span className="flex items-center gap-1">
-          <Input aria-label="% cọc" type="number" inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
-            onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
-        </span>
-      </SetFld>
-      {manual ? (
-        <SetFld label={`Phụ thu phòng đơn (${ssCur})`} className="w-48">
-          <MoneyInput aria-label="Phụ thu phòng đơn" value={ssRate > 0 ? Math.round((h.singleSupplement ?? 0) / ssRate) : 0} disabled={!editable || ssRate <= 0} onChange={(v) => setHeader({ singleSupplement: v ? Math.round(v * ssRate) : undefined })} className="h-9" />
-        </SetFld>
-      ) : (
-        <SetFld label="Phụ thu phòng đơn" className="w-36" hint={ssSuggest > 0 && ssSuggest !== h.singleSupplement ? <>gợi ý USD {toUsd(ssSuggest, h.usdRate, h.rounding)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</> : undefined}>
-          <MoneyInput aria-label="Phụ thu phòng đơn" value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="h-9" />
-        </SetFld>
-      )}
-      {!tourMode && (
-        <SetFld label="Ghi chú nội bộ" className="w-72 max-w-full">
-          <Input aria-label="Ghi chú nội bộ" value={h.note ?? ""} disabled={!editable} onChange={(e) => setHeader({ note: e.target.value })} className="h-9" />
-        </SetFld>
-      )}
+        {manual ? (
+          <SetFld label={`Phụ thu phòng đơn (${ssCur})`} className="w-48">
+            <MoneyInput aria-label="Phụ thu phòng đơn" value={ssRate > 0 ? Math.round((h.singleSupplement ?? 0) / ssRate) : 0} disabled={!editable || ssRate <= 0} onChange={(v) => setHeader({ singleSupplement: v ? Math.round(v * ssRate) : undefined })} className="h-9" />
+          </SetFld>
+        ) : (
+          <SetFld label="Phụ thu phòng đơn" className="w-40" hint={ssSuggest > 0 && ssSuggest !== h.singleSupplement ? <>gợi ý USD {toUsd(ssSuggest, h.usdRate, h.rounding)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</> : undefined}>
+            <MoneyInput aria-label="Phụ thu phòng đơn" value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="h-9" />
+          </SetFld>
+        )}
+      </div>
     </div>
   );
   // Bản đã khoá (đã gửi / chỉ xem): hiện như thường, chỉ đọc — thêm thanh trạng thái gửi khách ở đầu
@@ -859,6 +848,15 @@ export function QuoteEditor({
   const P = part as "itinerary" | "pricing" | "all";
   const showIt = P !== "pricing";
   const showPr = P !== "itinerary";
+  /** Bản nháp của booking: chọn kiểu của tab đang mở (hàng riêng trên nội dung tab) */
+  const modeRow = !tourMode && (P === "itinerary" ? sourceOptions.length > 1 : P === "pricing" ? modeOptions.length > 1 : false) && (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted-foreground">{P === "itinerary" ? "Chương trình" : "Cách tính"}</span>
+      {P === "itinerary"
+        ? <Seg hideLabel label="Chương trình" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={sourceOptions.map((m) => [m, m === "LINK" ? "Link ngoài" : "Soạn trong app"] as const)} onChange={(m) => setHeader({ itinerarySource: m as ItinerarySource })} />
+        : <Seg hideLabel label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, m === "MANUAL" ? "Giá tay" : "Danh mục"] as const)} onChange={(m) => setMode(m as PricingMode)} />}
+    </div>
+  );
   /** Báo giá từ danh mục của request / booking: tab Pricing chỉ còn Bảng tick (mockup) — không thẻ Theo ngày, không cột giá bên phải */
   const studio = !manual;
   const studioPricing = studio && P === "pricing";
@@ -1311,6 +1309,7 @@ export function QuoteEditor({
           {P !== "all" && (
             <section aria-label="Chuyến đi & cài đặt giá" className="rounded-xl border bg-card px-4 py-3">{settingsPanel}</section>
           )}
+          {modeRow}
           <>
           {/* Thông tin chung */}
           {tourMode ? null : (
