@@ -2183,6 +2183,7 @@ function GuestRooms({ adults, kids, rooms, disabled, onChange }: { adults: numbe
 }
 
 function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: boolean; onCommit: (n: number) => boolean }) {
+  const label = "Số ngày";
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
@@ -2192,6 +2193,7 @@ function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: bo
   };
   return (
     <Input
+      aria-label={label}
       inputMode="numeric"
       value={text}
       disabled={disabled}
@@ -2230,10 +2232,10 @@ function Fld({ label, hint, info, className, children }: { label: string; hint?:
   );
 }
 
-function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ariaLabel }: { value: number; onChange: (v: number) => void; step?: number; min?: number; className?: string; disabled?: boolean; ariaLabel?: string }) {
+function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ariaLabel, "aria-label": al }: { value: number; onChange: (v: number) => void; step?: number; min?: number; className?: string; disabled?: boolean; ariaLabel?: string; "aria-label"?: string }) {
   return (
     <Input
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? al}
       type="number"
       inputMode="decimal"
       step={step}
@@ -2247,12 +2249,12 @@ function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ari
 }
 
 /** Ô tiền: hiện có dấu chấm nghìn, nhận số gõ có/không dấu */
-function MoneyInput({ value, onChange, disabled, className, ariaLabel }: { value: number; onChange: (v: number) => void; disabled?: boolean; className?: string; ariaLabel?: string }) {
+function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-label": al }: { value: number; onChange: (v: number) => void; disabled?: boolean; className?: string; ariaLabel?: string; "aria-label"?: string }) {
   const [text, setText] = useState<string | null>(null);
   return (
     <Input
       inputMode="numeric"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? al}
       disabled={disabled}
       value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
       onFocus={() => setText(value ? String(value) : "")}
