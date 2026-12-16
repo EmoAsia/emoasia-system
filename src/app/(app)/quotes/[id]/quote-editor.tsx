@@ -597,6 +597,30 @@ export function QuoteEditor({
       return { label: SERVICE_STATUS_LABEL[sv.status], tone };
     };
   }, [opsServices, h.startDate]);
+  // Tính giá (mockup): giá theo cỡ nhóm dạng cột — ✕ ở đầu cột, xoá có Hoàn tác
+  const removeTier = (key: string) => {
+    const t = tiers.find((x) => x.key === key);
+    if (!t) return;
+    edit<Tier[]>((ts) => ts.filter((x) => x.key !== key), setTiers);
+    toast(`Đã xoá cỡ nhóm ${t.pax} khách`, { action: { label: "Hoàn tác", onClick: () => edit<Tier[]>((ts) => (ts.some((x) => x.pax === t.pax) ? ts : [...ts, t]), setTiers) } });
+  };
+  const tiersCompare = (
+    <TiersCompare
+      tiers={tiers}
+      mainPax={pax}
+      mainRooms={h.rooms}
+      mainUsd={main.landPerPax}
+      mainCostPerPax={totals.totalCost / Math.max(1, pax)}
+      mainMargin={h.marginLand}
+      ssUsd={h.singleSupplement ? toUsd(h.singleSupplement, h.usdRate, h.rounding) : 0}
+      calc={tierCalc}
+      usdRate={h.usdRate}
+      editable={editable}
+      onChange={(key, patch) => edit<Tier[]>((ts) => ts.map((t) => (t.key === key ? { ...t, ...patch } : t)), setTiers)}
+      onAdd={(n) => edit<Tier[]>((ts) => [...ts, { key: newKey(), pax: n, price: 0, auto: true }], setTiers)}
+      onRemove={removeTier}
+    />
+  );
   const tiersCard = (
     <PaxTiersCard
       tiers={tiers}
@@ -624,14 +648,14 @@ export function QuoteEditor({
     `cọc ${depositPct}%`,
   ].join(" · ");
   const pctInput = (v: number, set: (n: number) => void, warn?: boolean, label?: string) => (
-    <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(90, x))} className={cn("h-9 w-20", warn && "border-amber-500")} />%</span>
+    <span className="flex items-center gap-1"><NumInput aria-label={label} value={v} step={0.5} disabled={!editable} onChange={(x) => set(Math.min(90, x))} className={cn("h-9 w-16", warn && "border-amber-500")} />%</span>
   );
   const settingsPanel = (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3 lg:grid-cols-5 2xl:grid-cols-10">
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
       <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
-        <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9" />
+        <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
       </SetFld>
-      <SetFld label="Số ngày">
+      <SetFld label="Số ngày" className="w-14">
         <DaysInput value={days.length} disabled={!editable} onCommit={(n) => {
           const r = resizeDays(days, lines, n);
           if (r.days.length === days.length) return true;
@@ -642,25 +666,25 @@ export function QuoteEditor({
           return true;
         }} />
       </SetFld>
-      <SetFld label="Khách & phòng" className="col-span-2 sm:col-span-1 2xl:col-span-2">
+      <SetFld label="Khách & phòng" className="w-60">
         <GuestRooms adults={h.adults} kids={h.children} rooms={h.rooms} disabled={!editable} onChange={(x) => setHeader(x)} />
       </SetFld>
-      <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}% cho ${pax} khách`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
+      <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
       <SetFld label="Lãi vé MB" hint={totals.cost.FLIGHT > 0 ? undefined : "chưa có vé"}>{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
-      <SetFld label="Lãi tour nước ngoài" hint={totals.cost.OVERSEAS > 0 ? undefined : "không có"}>{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
-      <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9" /></SetFld>
+      <SetFld label="Lãi tour NN" hint={totals.cost.OVERSEAS > 0 ? undefined : "không có"}>{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
+      <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9 w-28" /></SetFld>
       <SetFld label="Làm tròn">
         <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
           {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
         </select>
       </SetFld>
-      <SetFld label="Cọc" hint="land · vé máy bay 100%">
+      <SetFld label="Cọc" hint="land · vé MB 100%">
         <span className="flex items-center gap-1">
           <Input aria-label="% cọc" type="number" inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
-            onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-20 tabular-nums" />%
+            onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
         </span>
       </SetFld>
-      <SetFld label="Phụ thu phòng đơn" className="col-span-2 sm:col-span-1 2xl:col-span-2" hint={ssSuggest > 0 && ssSuggest !== h.singleSupplement ? <>gợi ý từ dòng KS: {money(ssSuggest)}đ {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</> : undefined}>
+      <SetFld label="Phụ thu phòng đơn" className="w-36" hint={ssSuggest > 0 && ssSuggest !== h.singleSupplement ? <>gợi ý USD {toUsd(ssSuggest, h.usdRate, h.rounding)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</> : undefined}>
         <MoneyInput aria-label="Phụ thu phòng đơn" value={h.singleSupplement ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleSupplement: v || undefined })} className="h-9" />
       </SetFld>
     </div>
@@ -1271,7 +1295,8 @@ export function QuoteEditor({
                 );
               }}
               onEditDay={tourMode ? undefined : (dn) => { setStudioDay(dn); setPart("itinerary"); }}
-              tiers={tourMode ? undefined : tiersCard}
+              tiers={tourMode ? undefined : studio ? tiersCompare : tiersCard}
+              title={[customerName, `RV${quote.revision}`].filter(Boolean).join(" · ")}
               skips={tourMode ? undefined : skips}
               onSkips={tourMode ? undefined : (x) => edit<CoverageSkip[]>(() => x, setSkips)}
               tourMode={!!tourMode}
@@ -1781,6 +1806,86 @@ function PaxTiersCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** Giá theo cỡ nhóm dạng cột (Tính giá — mockup): đoàn này + từng cỡ nhóm, ✕ ở đầu cột */
+function TiersCompare({
+  tiers, mainPax, mainRooms, mainUsd, mainCostPerPax, mainMargin, ssUsd, calc, usdRate, editable, onChange, onAdd, onRemove,
+}: {
+  tiers: Tier[];
+  mainPax: number;
+  mainRooms: number;
+  mainUsd: number;
+  mainCostPerPax: number;
+  mainMargin: number;
+  ssUsd: number;
+  calc: Map<number, CatalogTierResult>;
+  usdRate: number;
+  editable: boolean;
+  onChange: (key: string, p: Partial<PaxTier>) => void;
+  onAdd: (pax: number) => void;
+  onRemove: (key: string) => void;
+}) {
+  const cols = [...tiers].filter((t) => t.pax >= 1).sort((a, b) => a.pax - b.pax);
+  const used = new Set([mainPax, ...tiers.map((t) => t.pax)]);
+  const suggest = COMMON_GROUP_SIZES.filter((n) => !used.has(n));
+  const usd = (v: number) => `USD ${Math.round(v).toLocaleString("en-US")}`;
+  const row = (label: string, main: React.ReactNode, cell: (t: Tier, r?: CatalogTierResult) => React.ReactNode, strong?: boolean) => (
+    <tr className="border-b last:border-0">
+      <td className={cn("py-2 pr-3 pl-1 whitespace-nowrap", strong && "font-semibold")}>{label}</td>
+      <td className={cn("bg-primary/5 px-3 text-right tabular-nums", strong && "font-semibold")}>{main}</td>
+      {cols.map((t) => <td key={t.key} className={cn("px-3 text-right tabular-nums", strong && "font-semibold")}>{cell(t, calc.get(t.pax))}</td>)}
+    </tr>
+  );
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 className="font-semibold">Giá theo cỡ nhóm</h3>
+        <InfoTip>Gửi kèm chương trình: cùng dịch vụ, số lượng / phòng / xe và giá vốn tính lại theo từng cỡ nhóm; % lãi land theo mức tối thiểu của cỡ nhóm. Sửa tay giá từng cỡ được.</InfoTip>
+        <span className="flex-1" />
+        {editable && cols.length < MAX_TIERS && (
+          <select aria-label="Thêm cỡ nhóm" value="" onChange={(e) => { const n = Number(e.target.value); if (n) onAdd(n); }} className="h-8 rounded-md border bg-background px-2 text-sm">
+            <option value="">+ Cỡ nhóm</option>
+            {suggest.map((n) => <option key={n} value={n}>{n} khách</option>)}
+          </select>
+        )}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[32rem] text-sm">
+          <thead>
+            <tr className="text-xs">
+              <th className="w-40" />
+              <th className="rounded-t-md bg-primary px-3 py-1.5 text-right font-semibold text-primary-foreground">{mainPax} khách · đoàn này</th>
+              {cols.map((t) => (
+                <th key={t.key} className="px-3 py-1.5 text-right font-medium text-muted-foreground">
+                  <span className="inline-flex items-center gap-1.5">{t.pax} khách
+                    {editable && <button type="button" aria-label={`Xoá cỡ nhóm ${t.pax} khách`} onClick={() => onRemove(t.key)} className="grid size-5 place-items-center rounded border hover:border-destructive hover:bg-destructive hover:text-white"><X className="size-3" /></button>}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {row("Phòng", `${mainRooms} phòng`, (t) => `${Math.ceil(t.pax / 2)} phòng`)}
+            {row("Vốn / khách", money(mainCostPerPax), (t, r) => (r ? money(r.totalCost / t.pax) : "–"))}
+            {row("Lãi land", `${mainMargin}%`, (t, r) => {
+              const m = !r ? null : t.auto ? r.marginLand : overrideMargin(r, t.price, usdRate);
+              return m === null || m === undefined ? "–" : `${m.toFixed(m % 1 ? 1 : 0)}%`;
+            })}
+            {row("Land / khách", usd(mainUsd), (t, r) => (t.auto ? (r ? usd(r.landPerPaxUsd) : "–") : (
+              <NumInput ariaLabel={`Giá land / khách nhóm ${t.pax}`} value={t.price} disabled={!editable} onChange={(v) => onChange(t.key, { price: v })} className={cn("ml-auto h-8 w-24 text-right", !t.price && "border-amber-500")} />
+            )), true)}
+            {row("Cách tính", <span className="rounded bg-muted px-1.5 text-xs">tự</span>, (t, r) => (
+              <button type="button" disabled={!editable} onClick={() => onChange(t.key, t.auto ? { auto: false, price: r?.landPerPaxUsd ?? 0 } : { auto: true })}
+                className={cn("rounded px-1.5 text-xs", t.auto ? "bg-muted" : "bg-amber-100 text-amber-900")} title={t.auto ? "Bấm để sửa tay giá" : "Bấm để app tự tính lại"}>{t.auto ? "tự" : "sửa tay"}</button>
+            ))}
+            {row("Phụ thu phòng đơn", ssUsd ? usd(ssUsd) : "–", () => (ssUsd ? usd(ssUsd) : "–"))}
+          </tbody>
+        </table>
+      </div>
+      {cols.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Chưa có cỡ nhóm khác — chọn “+ Cỡ nhóm”.</p>}
+    </div>
   );
 }
 
