@@ -45,7 +45,7 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, cityName, full, onFull, tourMode,
-  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref,
+  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -88,6 +88,10 @@ export function ProgramStudio({
   /** Booking: tình trạng điều hành của dòng */
   serviceTag?: (l: QuoteLine) => { label: string; tone: string } | undefined;
   opsHref?: string;
+  /** Nút thêm ở thanh trên (toàn màn hình) — tour mẫu: Dùng cho request… */
+  headerExtra?: React.ReactNode;
+  /** Thẻ thêm ở cột phải (toàn màn hình) — tour mẫu: Đang dùng tour này */
+  extraSide?: React.ReactNode;
 }) {
   const n = days.length;
   const sel: StudioSel = selected === "common" ? "common" : Math.min(Math.max(1, selected), n);
@@ -178,7 +182,7 @@ export function ProgramStudio({
     <section aria-label={`Ngày ${day.dayNo}`} className={cn(card, "min-w-0 space-y-4 p-4 sm:p-5")}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-md bg-primary px-2 py-0.5 text-base font-bold text-primary-foreground">N{day.dayNo}</span>
-        <span className="text-sm text-muted-foreground">{date ? `${DOW_FULL[new Date(`${date}T00:00:00`).getDay()]} ${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : `Ngày ${day.dayNo}`}</span>
+        <span className="text-sm text-muted-foreground">{date ? `${DOW_FULL[new Date(`${date}T00:00:00`).getDay()]} ${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : tourMode ? `Ngày ${day.dayNo} · không có ngày tháng` : `Ngày ${day.dayNo}`}</span>
         <span className="flex-1" />
         {day.dayNo > 1 && <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo - 1)} aria-label="Ngày trước">‹ N{day.dayNo - 1}</Button>}
         <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo >= n ? "common" : day.dayNo + 1)} aria-label="Ngày sau">{day.dayNo >= n ? "Phần chung" : `N${day.dayNo + 1}`} ›</Button>
@@ -290,6 +294,7 @@ export function ProgramStudio({
           </ul>
         </div>
       )}
+      {extraSide}
       {nextTodo && (
         <div className={cn(card, "p-4 text-sm")}>
           <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Ngày {nextTodo.dayNo} · {dayFlag(nextTodo) === "empty" ? "đang trống" : "mô tả còn ngắn"}</p>
@@ -328,6 +333,7 @@ export function ProgramStudio({
           {todo > 0 && !changes && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900" title="Ngày trống / mô tả ngắn + chỗ thiếu dịch vụ">Còn {todo} việc</span>}
           {compareHref && <a href={compareHref} className="text-sm font-medium text-primary underline underline-offset-2">So sánh</a>}
           {onSend && <Button size="sm" variant={onPushOps ? "outline" : "default"} onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+          {headerExtra}
           {onPushOps && <Button size="sm" onClick={onPushOps}>Gửi điều hành</Button>}
         </div>
         {body}

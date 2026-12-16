@@ -76,7 +76,7 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
  * các bản sau chép toàn bộ ngày + dịch vụ + bảng giá tay từ bản `fromId` (hoặc bản mới nhất).
  * `mode` (khi tạo mới, không chép): cách tính giá — từ danh mục hoặc giá tay.
  */
-export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode) {
+export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
   const d = await db();
@@ -88,13 +88,15 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   const catalogOnly = catalogOnlyQuote(own);
   if (catalogOnly && mode === "MANUAL") return { error: REQUEST_CATALOG_ONLY };
   const existing = quotesOfOwner(d.quotes, own);
-  const src = fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
+  // tourId: "Dùng cho request…" từ tour mẫu → bản mới dựng từ tour (không chép bản cũ)
+  const src = tourId ? undefined : fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
   const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
   // Thông tin mặc định của bản đầu: booking → theo booking (ngày, số khách); request → theo request
   const info = b && own.bookingId
     ? { pax: Math.max(1, b.adults + b.children), adults: Math.max(1, b.adults), children: b.children, start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, tourId: r?.tourProductId, ref: r?.refPackage }
     : { pax: Math.max(1, r!.pax ?? 2), adults: Math.max(1, r!.pax ?? 2), children: 0, start: r!.travelStart, days: r!.days, tourId: r!.tourProductId, ref: r!.refPackage };
-  const tourSrc = !src && info.tourId ? await tourDetail(info.tourId) : undefined;
+  const tourSrc = tourId ? await tourDetail(tourId) : !src && info.tourId ? await tourDetail(info.tourId) : undefined;
+  if (tourId && !tourSrc) return { error: "Không tìm thấy tour" };
   const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
   const s = await sql();
   await s.tx(async (q) => {
@@ -502,4 +504,20 @@ export async function pushQuoteToOps(id: string): Promise<{ error?: string; vers
   if (r2.error) return { error: r2.error };
   touch();
   return { version: r2.version };
+}
+
+/** "Dùng cho request…" ở tour mẫu: ghi tour vào Ref package của request + tạo bản báo giá mới dựng từ tour (mở bản đó) */
+export async function useTourForRequest(tourId: string, requestId: string) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const user = await requireUser();
+  const d = await db();
+  const r = d.requests.find((x) => x.id === requestId);
+  if (!r) return { error: "Không tìm thấy request" };
+  if (!canEditQuotes(user, r) || r.bookingId) return { error: "Bạn không sửa được báo giá của request này" };
+  if (!(await tourDetail(tourId))) return { error: "Không tìm thấy tour" };
+  if (r.tourProductId !== tourId) {
+    await updateRow((await sql()).query, "request", r.id, { tourProductId: tourId });
+    await audit(user.id, "request", r.id, "update", { tourProductId: [r.tourProductId ?? null, tourId], via: "tour mẫu · Dùng cho request" });
+  }
+  return createQuote({ requestId }, undefined, undefined, tourId);
 }

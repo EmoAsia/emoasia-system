@@ -9,7 +9,8 @@ import { defaultMargins, type Quote } from "@/lib/domain/quote";
 import { groupProducts } from "@/lib/domain/quote-auto";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
-import { canManageTours, canQuickCreateOption, canViewTours } from "@/lib/rbac";
+import { canEditQuotes, canManageTours, canQuickCreateOption, canViewTours } from "@/lib/rbac";
+import { fmtDate } from "@/lib/domain/dates";
 import { requireUser } from "@/lib/session";
 import { QuoteEditor } from "../../quotes/[id]/quote-editor";
 
@@ -43,6 +44,19 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   };
   const days = Array.from({ length: nDays }, (_, i) => t.days.find((x) => x.dayNo === i + 1) ?? { dayNo: i + 1 });
   const editable = canManageTours(user);
+  // Tour đang dùng ở đâu: báo giá chép từ tour (request / booking), request còn bản nháp
+  const used = d.quotes.filter((x) => x.sourceTourProductId === t.tour.id);
+  const usage = {
+    requests: new Set(used.filter((x) => x.requestId).map((x) => x.requestId)).size,
+    bookings: new Set([...used.filter((x) => x.bookingId).map((x) => x.bookingId), ...d.bookings.filter((b) => used.some((x) => x.requestId && x.requestId === b.requestId)).map((b) => b.id)]).size,
+    drafts: new Set(used.filter((x) => x.requestId && x.status === "DRAFT").map((x) => x.requestId)).size,
+  };
+  // "Dùng cho request…": request đang mở mà người dùng soạn báo giá được
+  const requestOptions = d.requests
+    .filter((r) => !r.bookingId && r.status !== "LOST" && r.status !== "WON" && canEditQuotes(user, r))
+    .sort((a, z) => (z.receivedAt ?? "").localeCompare(a.receivedAt ?? ""))
+    .slice(0, 200)
+    .map((r) => ({ id: r.id, label: [r.code, r.customerName, r.travelStart ? fmtDate(r.travelStart) : null].filter(Boolean).join(" · ") }));
   return (
     <>
       <PageHeader title={t.tour.name} crumbs={[{ href: "/tours", label: "Tour mẫu" }]} />
@@ -60,7 +74,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           canRevise={false}
           margins={d.settings}
           tripHref="/tours"
-          tourMode={{ tour: t.tour }}
+          tourMode={{ tour: t.tour, usage, requestOptions }}
           canQuickOption={canQuickCreateOption(user)}
           dayTours={editable ? (await tourBlocksData()).filter((x) => x.tour.id !== t.tour.id) : undefined}
           cities={await citiesData()}

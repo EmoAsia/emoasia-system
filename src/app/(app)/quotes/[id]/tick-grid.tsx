@@ -54,6 +54,9 @@ export interface GridSummary {
   /** Giá land / khách (USD) theo các cỡ nhóm khác; manual = sửa tay */
   tiers: { pax: number; usd: number; manual?: boolean }[];
   warnings: string[];
+  /** Tour mẫu: "Giá từ" theo cỡ đoàn (USD / khách) thay cho tổng vốn / land / lãi */
+  fromPrices?: { pax: number; usd: number }[];
+  fromMargin?: number;
 }
 
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
@@ -81,7 +84,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay, title, booking,
+  onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay, title, booking, sendAlways, footerExtra,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -132,6 +135,10 @@ export function TickGrid({
   title?: string;
   /** Booking: thay đổi so với bản đã gửi điều hành */
   booking?: GridBooking;
+  /** Hiện nút onSend cả khi không toàn màn hình (tour mẫu: Lưu tour mẫu) */
+  sendAlways?: boolean;
+  /** Nút thêm ở thanh đáy (tour mẫu: Dùng cho request…) */
+  footerExtra?: React.ReactNode;
 }) {
   const n = days.length;
   const [all, setAllState] = useState(true);
@@ -837,18 +844,24 @@ export function TickGrid({
           </span>
         </span>
       )}
-      {!bk && <span><span className="block text-[10px] uppercase opacity-70">Tổng vốn · {sum.pax} khách</span><b className="tabular-nums">{money(sum.cost)}</b></span>}
-      <span title={`Giá / khách cả vé máy bay: USD ${sum.perPaxUsd.toLocaleString("en-US")} · ${money(sum.perPax)}đ`}><span className="block text-[10px] uppercase opacity-70">Land / khách</span><b className="tabular-nums">USD {sum.landUsd.toLocaleString("en-US")}</b></span>
+      {sum.fromPrices && (
+        <span>
+          <span className="block text-[10px] uppercase opacity-70">Giá từ (USD / khách){sum.fromMargin !== undefined ? ` · lãi ${sum.fromMargin}%` : ""}</span>
+          <b className="tabular-nums">{sum.fromPrices.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd.toLocaleString("en-US")}</span></span>)}</b>
+        </span>
+      )}
+      {!bk && !sum.fromPrices && <span><span className="block text-[10px] uppercase opacity-70">Tổng vốn · {sum.pax} khách</span><b className="tabular-nums">{money(sum.cost)}</b></span>}
+      {!sum.fromPrices && <><span title={`Giá / khách cả vé máy bay: USD ${sum.perPaxUsd.toLocaleString("en-US")} · ${money(sum.perPax)}đ`}><span className="block text-[10px] uppercase opacity-70">Land / khách</span><b className="tabular-nums">USD {sum.landUsd.toLocaleString("en-US")}</b></span>
       <span title={sum.marginPct === null ? undefined : `Lãi thực tế trên giá bán: ${sum.marginPct.toFixed(1)}%`}>
         <span className="block text-[10px] uppercase opacity-70">Lãi land</span>
         <b className={cn("tabular-nums", sum.marginLand < sum.minMargin && "text-amber-300")}>{sum.marginLand}%</b>
         {settings && <button type="button" aria-label="Sửa % lãi" onClick={() => setSetOpen(true)} className="ml-1 text-xs opacity-70 hover:opacity-100">✎</button>}
-      </span>
+      </span></>}
       {tiers && (
         <button type="button" onClick={() => setPanel(panel === "tiers" ? null : "tiers")} aria-expanded={panel === "tiers"} className={cn("rounded-md border border-white/30 px-2.5 py-1 text-left hover:bg-white/10", panel === "tiers" && "bg-white/15")}>
-          <span className="block text-[10px] uppercase opacity-70">Theo cỡ nhóm {panel === "tiers" ? "▾" : "▴"}</span>
+          <span className="block text-[10px] uppercase opacity-70">{sum.fromPrices ? "Cỡ nhóm" : "Theo cỡ nhóm"} {panel === "tiers" ? "▾" : "▴"}</span>
           <b className="tabular-nums">
-            {sum.tiers.length === 0 ? "+ thêm cỡ nhóm" : full ? (
+            {sum.fromPrices ? "bảng giá từ" : sum.tiers.length === 0 ? "+ thêm cỡ nhóm" : full ? (
               <>
                 {sum.tiers.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd.toLocaleString("en-US")}</span></span>)}
                 {sum.tiers.some((t) => t.manual) && <span className="ml-1.5 rounded bg-amber-300 px-1 text-[10px] font-semibold text-amber-950">{sum.tiers.filter((t) => t.manual).length} sửa tay</span>}
@@ -873,7 +886,8 @@ export function TickGrid({
       {bk?.onPush && bk.counts && bk.counts.added + bk.counts.changed + bk.counts.removed > 0 && (
         <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi cập nhật cho điều hành</Button>
       )}
-      {full && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+      {footerExtra}
+      {(full || sendAlways) && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
     </div>
   );
   const panelEl = panel && (

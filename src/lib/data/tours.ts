@@ -18,7 +18,7 @@ const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:M
 export const toursData = cache(async (): Promise<ToursData> => {
   const s = await sql();
   const [tours, days, lines, blocks] = await Promise.all([
-    s.query(`SELECT *, ${ts("created_at")}, ${ts("updated_at")} FROM app.tour_product ORDER BY duration_days DESC, name`).then((r) => r.map((x) => fromRow<TourProduct>(x))),
+    s.query(`SELECT *, ${ts("created_at")}, ${ts("updated_at")}, ${ts("price_checked_at")} FROM app.tour_product ORDER BY duration_days DESC, name`).then((r) => r.map((x) => fromRow<TourProduct>(x))),
     s.query("SELECT * FROM app.tour_product_day ORDER BY tour_product_id, day_no").then((r) => r.map((x) => fromRow<TourDay>(x))),
     s.query("SELECT * FROM app.tour_product_line ORDER BY tour_product_id, day_no NULLS LAST, sort").then((r) => r.map((x) => fromRow<TourLine>(x))),
     s.query("SELECT * FROM app.tour_product_block ORDER BY tour_product_id, kind, sort").then((r) => r.map((x) => fromRow<TourBlock>(x))),
