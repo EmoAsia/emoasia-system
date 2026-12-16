@@ -19,10 +19,10 @@ export interface RevisionOption {
 export function RevisionPicker({ options, newSlot }: { options: RevisionOption[]; newSlot?: React.ReactNode }) {
   const cur = options.find((o) => o.current);
   // Mockup D25: ít bản → nhóm nút liền "Revision [RV2 · bản chính | RV3 · nháp]"; nhiều bản → menu thả xuống
-  if (options.length <= 5 && !newSlot)
+  // ≤ 2 bản → nhóm nút liền "[RV1 · đã gửi | RV2 · nháp]"; nhiều hơn → nút thả xuống (thanh báo giá giữ 1 dòng)
+  if (options.length <= 2 && !newSlot)
     return (
       <div className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground max-sm:sr-only">Revision</span>
         <nav aria-label="Chọn revision" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-muted p-0.5">
           {[...options].sort((a, b) => a.revision - b.revision).map((o) => (
             <Link

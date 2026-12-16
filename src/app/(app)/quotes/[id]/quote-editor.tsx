@@ -1008,12 +1008,48 @@ export function QuoteEditor({
   );
   const [openDays, setOpenDays] = useState<Set<number>>(() => new Set());
   /** Tour mẫu: form thông tin tour thu gọn (mở khi tour chưa có tên); ngày gập 1 dòng, mở sẵn ngày 1 */
-  const [tourInfoOpen, setTourInfoOpen] = useState(() => !!tourMode && !quote.title);
   const [tourOpenDays, setTourOpenDays] = useState<Set<number>>(() => new Set([1]));
   const openTourDay = (n: number) => {
     setTourOpenDays((x) => new Set(x).add(n));
     requestAnimationFrame(() => document.querySelector(`[data-day="${n}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
+
+  /** Tab Chương trình / Tính giá (dạng thẻ) + công cụ của tab (cách tính / nguồn, toàn màn hình) */
+  const tabsList = (
+          <div role="tablist" aria-label="Chương trình & Tính giá" className="-mb-px flex gap-1">
+            {([["itinerary", "Chương trình", linkIt ? "link ngoài" : `${days.filter((d) => dayFlag(d) === "ok").length}/${days.length} ngày xong`], ["pricing", "Tính giá", manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)}/khách` : "giá tay") : tourMode ? (grid.length ? `từ USD ${Math.min(...grid.map((g) => g.pricePerPaxUsd)).toLocaleString("en-US")}` : "từ danh mục") : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : "từ danh mục", covGaps.length ? `${covGaps.length} chỗ thiếu` : null].filter(Boolean).join(" · ")]] as const).map(([k, label, sub]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={part === k}
+                onClick={() => setPart(k)}
+                className={cn("inline-flex items-baseline gap-1.5 rounded-t-lg border border-b-0 px-4 py-2.5 text-sm transition-colors", part === k ? "border-border bg-card font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
+              >
+                {label} <span className={cn("text-xs font-normal", part === k ? "text-muted-foreground" : "opacity-80")}>{sub}</span>
+              </button>
+            ))}
+          </div>
+  );
+  /** Công cụ của tab: toàn màn hình (cách tính / nguồn chuyển vào menu ⋯ — ít khi đổi, giữ thanh 1 dòng) */
+  const tabTools = ((part === "pricing" && studio) || (part === "itinerary" && !linkIt)) && (
+    <Button size="sm" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phóng ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>
+  );
+  /** Cách tính / nguồn chương trình (menu ⋯; tour mẫu vẫn hiện ô chọn ở hàng tab) */
+  const modeItems = (
+    <>
+      {part === "pricing" && modeOptions.length > 1 && modeOptions.map((m) => (
+        <DropdownMenuItem key={m} disabled={!editable || h.pricingMode === m} onSelect={() => setMode(m)}>
+          <Check className={cn(h.pricingMode === m ? "opacity-100" : "opacity-0")} /> Cách tính: {PRICING_MODE_LABEL[m]}
+        </DropdownMenuItem>
+      ))}
+      {part === "itinerary" && sourceOptions.length > 1 && sourceOptions.map((m) => (
+        <DropdownMenuItem key={m} disabled={!editable || (h.itinerarySource ?? "BUILDER") === m} onSelect={() => setHeader({ itinerarySource: m })}>
+          <Check className={cn((h.itinerarySource ?? "BUILDER") === m ? "opacity-100" : "opacity-0")} /> Chương trình: {ITINERARY_SOURCE_LABEL[m]}
+        </DropdownMenuItem>
+      ))}
+    </>
+  );
 
   return (
     <div className="space-y-4">
@@ -1065,11 +1101,14 @@ export function QuoteEditor({
           </div>
         </div>
       ) : (
-      <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6">
-        {revisionPicker ? <>{revisionPicker}</> : <><span className="font-mono text-sm font-semibold">RV{quote.revision}</span>
-        <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge></>}
-        {!editable && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3" /> {lockedNote || "Chỉ xem"}</span>}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+      <div className="sticky top-14 z-10 -mx-4 flex flex-wrap items-end gap-x-3 gap-y-1 border-b bg-background/95 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
+        <div className="flex items-center gap-2 pb-2">
+          {revisionPicker ? <>{revisionPicker}</> : <><span className="font-mono text-sm font-semibold">RV{quote.revision}</span>
+          <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge></>}
+          {!editable && <span title={lockedNote || "Chỉ xem"} aria-label={lockedNote || "Chỉ xem"} className="text-muted-foreground"><Lock className="size-3.5" /></span>}
+        </div>
+        {tabsList}
+        <div className="ml-auto flex flex-wrap items-center gap-2 pb-2">
           {editable && <span className={cn("text-xs", dirty ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")} title="Tự lưu sau vài giây ngừng sửa · Ctrl+S để lưu ngay">{saving ? "Đang lưu…" : dirty ? "● Có thay đổi" : savedAt ? `Đã lưu ${savedAt}` : "Đã lưu"}</span>}
           {acceptSlot && <span className="contents">{acceptSlot}</span>}
           {canRevise && quote.status !== "DRAFT" && <ShareButton quoteId={quote.id} token={shareToken} onChange={setShareToken} viewCount={quote.viewCount ?? 0} lastViewedAt={quote.lastViewedAt} draft={false} />}
@@ -1080,6 +1119,8 @@ export function QuoteEditor({
             <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
               {editable && <DropdownMenuItem disabled={saving || !dirty} onSelect={() => run(() => save())}><Save /> Lưu ngay <span className="ml-auto pl-4 text-xs text-muted-foreground">Ctrl+S</span></DropdownMenuItem>}
               <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem như khách</a></DropdownMenuItem>
+              {canRevise && quote.status !== "DRAFT" && <DropdownMenuItem onSelect={() => setMsgOpen(true)}><MessageCircle /> Soạn tin kèm link chương trình</DropdownMenuItem>}
+              {modeItems}
                 {editable && dayTours && dayTours.length > 0 && (
                   <DropdownMenuItem onSelect={() => setReplaceOpen(true)}><MapPinned /> Thay bằng tour mẫu…</DropdownMenuItem>
                 )}
@@ -1101,11 +1142,6 @@ export function QuoteEditor({
                     <MapIcon /> Lưu thành tour mẫu
                   </DropdownMenuItem>
                 )}
-                {canRevise && quote.status !== "DRAFT" && (
-                  <DropdownMenuItem onSelect={() => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}>
-                    <CopyPlus /> Tạo RV mới từ bản này
-                  </DropdownMenuItem>
-                )}
                 {canRevise && quote.status === "SENT" && (
                   <DropdownMenuItem onSelect={() => run(async () => { const r = await declineQuote(quote.id); if (r.error) toast.error(r.error); else router.refresh(); })}>
                     <Ban /> Không dùng bản này
@@ -1123,11 +1159,7 @@ export function QuoteEditor({
               <Send /> Gửi khách
             </Button>
           )}
-          {canRevise && quote.status !== "DRAFT" && (
-            <Button size="sm" variant={quote.status === "SENT" ? "default" : "outline"} onClick={() => setMsgOpen(true)}>
-              <MessageCircle /> <span className="max-sm:sr-only">Gửi tin cho khách</span>
-            </Button>
-          )}
+          {tabTools}
         </div>
       </div>
       )}
@@ -1150,37 +1182,14 @@ export function QuoteEditor({
         </div>
       )}
 
-      {(
+      {tourMode && (
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-b">
-          <div role="tablist" aria-label="Chương trình & Tính giá" className="-mb-px flex gap-1">
-            {([["itinerary", "Chương trình", linkIt ? "link ngoài" : `${days.filter((d) => dayFlag(d) === "ok").length}/${days.length} ngày xong`], ["pricing", "Tính giá", manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)}/khách` : "giá tay") : tourMode ? (grid.length ? `từ USD ${Math.min(...grid.map((g) => g.pricePerPaxUsd)).toLocaleString("en-US")}` : "từ danh mục") : [totals.pricePerPaxUsd > 0 ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : "từ danh mục", covGaps.length ? `${covGaps.length} chỗ thiếu` : null].filter(Boolean).join(" · ")]] as const).map(([k, label, sub]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={part === k}
-                onClick={() => setPart(k)}
-                className={cn("inline-flex items-baseline gap-1.5 rounded-t-lg border border-b-0 px-4 py-2.5 text-sm transition-colors", part === k ? "border-border bg-card font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
-              >
-                {label} <span className={cn("text-xs font-normal", part === k ? "text-muted-foreground" : "opacity-80")}>{sub}</span>
-              </button>
-            ))}
-          </div>
+          {tabsList}
           <div className="flex flex-wrap items-center gap-2 pb-2">
-          {part === "pricing" ? (
-            modeOptions.length > 1 && <Seg label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, PRICING_MODE_LABEL[m]])} onChange={(m) => setMode(m as PricingMode)} />
-          ) : (
-            sourceOptions.length > 1 && <Seg label="Nguồn" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={sourceOptions.map((m) => [m, ITINERARY_SOURCE_LABEL[m]])} onChange={(m) => setHeader({ itinerarySource: m as (typeof ITINERARY_SOURCES)[number] })} />
-          )}
-          {((part === "pricing" && studio) || (part === "itinerary" && !linkIt)) && (
-            <Button size="sm" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phóng ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>
-          )}
+            {part === "pricing" && modeOptions.length > 1 && <Seg hideLabel label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, PRICING_MODE_LABEL[m]])} onChange={(m) => setMode(m as PricingMode)} />}
+            {tabTools}
           </div>
         </div>
-      )}
-      {/* Chuyến đi & cài đặt giá: luôn mở, dùng chung cho cả 2 tab (sửa số ngày khi soạn chương trình không phải sang Tính giá) */}
-      {studio && P !== "all" && !(P === "itinerary" && linkIt) && (
-        <section aria-label="Chuyến đi & cài đặt giá" className="rounded-xl border bg-card px-4 py-3">{settingsPanel}</section>
       )}
       <div className={cn("grid gap-4", showPr && !studioPricing && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && P === "all" && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
         {/* Tour mẫu: mục lục ngày (màn rộng) */}
@@ -1225,6 +1234,10 @@ export function QuoteEditor({
               pending={pending}
               onNewRv={() => run(async () => { const r = await createQuote(quote.bookingId ? { bookingId: quote.bookingId } : { requestId: quote.requestId! }, quote.id); if (r?.error) toast.error(r.error); })}
             />
+          )}
+          {/* Chuyến đi & cài đặt giá: luôn mở, dùng chung cho cả 2 tab (sửa số ngày khi soạn chương trình không phải sang Tính giá) */}
+          {studio && P !== "all" && !(P === "itinerary" && linkIt) && (
+            <section aria-label="Chuyến đi & cài đặt giá" className="rounded-xl border bg-card px-4 py-3">{settingsPanel}</section>
           )}
           <>
           {/* Thông tin chung */}
@@ -1716,9 +1729,7 @@ function LockedBar({ quote, canRevise, pending, onNewRv }: { quote: Quote; canRe
         <span className="text-muted-foreground">{quote.shareToken ? "Khách chưa mở link" : "Chưa tạo link cho khách"}</span>
       ))}
       <span className="ml-auto flex flex-wrap gap-2">
-        <Button asChild size="sm" variant="outline">
-          <a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Xem như khách</a>
-        </Button>
+        
         {canRevise && quote.status !== "DRAFT" && <Button size="sm" disabled={pending} onClick={onNewRv}><CopyPlus /> Tạo RV mới để sửa</Button>}
       </span>
     </div>
@@ -3067,10 +3078,10 @@ function CityCombo({
 }
 
 /** Ô chọn dạng nhóm nút liền (mockup D25): nhãn nhỏ + các lựa chọn trên nền xám */
-function Seg({ label, value, options, onChange, disabled }: { label: string; value: string; options: (readonly [string, string])[]; onChange: (v: string) => void; disabled?: boolean }) {
+function Seg({ label, value, options, onChange, disabled, hideLabel }: { label: string; value: string; options: (readonly [string, string])[]; onChange: (v: string) => void; disabled?: boolean; hideLabel?: boolean }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-xs text-muted-foreground">{label}</span>
+      {!hideLabel && <span className="text-xs text-muted-foreground">{label}</span>}
       <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
         {options.map(([v, l]) => (
           <button key={v} type="button" disabled={disabled} aria-pressed={value === v} onClick={() => onChange(v)}

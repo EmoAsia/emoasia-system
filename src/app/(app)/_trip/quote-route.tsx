@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Button } from "@/components/ui/button";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
@@ -9,7 +8,7 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, isSalesTeam } from "@/lib/rbac";
+import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
@@ -18,7 +17,6 @@ import { requireUser } from "@/lib/session";
 import { TripView } from "./trip-view";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
-import { ConvertDialog } from "../requests/[id]/request-actions";
 import { SetMainQuoteDialog } from "./set-main-quote";
 import { RevisionPicker } from "./revision-picker";
 import { loadBookingForm } from "@/lib/data/booking-form";
@@ -55,12 +53,10 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Bản của booking: sales phụ trách / quản lý; bản của request: chỉ khi chưa chốt (sau đó là lịch sử)
   const canEdit = inBooking ? canEditBookingQuotes(user, b!) : canEditQuotes(user, r!) && !r!.bookingId;
   const editable = canEdit && q.status === "DRAFT";
-  const canAccept = !inBooking && canEdit && q.status === "SENT" && !!r!.salesId && user.role !== "MARKETING";
   const isMain = inBooking && b!.acceptedQuoteId === q.id;
   /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
   const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
   const today = todayISO();
-  const salesList = r ? d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name })) : [];
   const owner2 = d.users.find((u) => u.id === (inBooking ? b!.salesId : r!.salesId));
   // Soạn tin gửi khách ngay từ báo giá: điều hành / marketing không liên hệ khách
   const canMessage = canEdit && user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING";
@@ -176,10 +172,10 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
               />}
             </div>
           ) : undefined}
+          // Request: "Chốt booking" / "Mở booking" đã có ở đầu trang (cụm đầu trang chung) — không lặp ở thanh báo giá
           acceptSlot={
-            canAccept ? (
-              <ConvertDialog r={r!} sales={salesList} owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined} today={today} fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))} />
-            ) : isMain || mainQ ? (
+            !inBooking ? null
+            : isMain || mainQ ? (
               null
             ) : inBooking && canEdit && q.status !== "DECLINED" ? (
               <SetMainQuoteDialog
@@ -191,8 +187,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 form={formPreview}
                 locks={q.status === "DRAFT"}
               />
-            ) : !inBooking && b && q.status === "ACCEPTED" ? (
-              <Button asChild size="sm" variant="outline"><Link href={bookingUrl(b)}>Đã thành booking {b.bookingNo} →</Link></Button>
             ) : null
           }
         />
