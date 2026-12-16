@@ -84,7 +84,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay, title, booking, sendAlways, footerExtra,
+  onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -135,8 +135,6 @@ export function TickGrid({
   title?: string;
   /** Booking: thay đổi so với bản đã gửi điều hành */
   booking?: GridBooking;
-  /** Hiện nút onSend cả khi không toàn màn hình (tour mẫu: Lưu tour mẫu) */
-  sendAlways?: boolean;
   /** Nút thêm ở thanh đáy (tour mẫu: Dùng cho request…) */
   footerExtra?: React.ReactNode;
 }) {
@@ -887,7 +885,7 @@ export function TickGrid({
         <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi điều hành</Button>
       )}
       {footerExtra}
-      {(full || sendAlways) && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi báo giá"}</Button>}
+      {full && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi báo giá"}</Button>}
     </div>
   );
   const panelEl = panel && (
