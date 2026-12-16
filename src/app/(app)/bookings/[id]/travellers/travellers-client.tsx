@@ -26,16 +26,16 @@ export function TravellerDialog({ bookingId, t }: { bookingId: string; t?: Trave
     >
       {(e) => (
         <>
-          <Field label="Họ tên (như hộ chiếu) *" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={t?.name} /></Field>
+          <Field label="Họ tên *" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={t?.name} /></Field>
           <Field label="Giới tính" htmlFor="sex">
             <NativeSelect id="sex" name="sex" defaultValue={t?.sex ?? ""}><option value="">—</option><option value="F">Nữ</option><option value="M">Nam</option></NativeSelect>
           </Field>
           <Field label="Ngày sinh" htmlFor="dob" info="Trẻ em: cần cho giá phòng / vé"><Input id="dob" name="dob" type="date" defaultValue={t?.dob} /></Field>
           <Field label="Số hộ chiếu" htmlFor="passportNo"><Input id="passportNo" name="passportNo" defaultValue={t?.passportNo} /></Field>
-          <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry" hint="Phải còn ≥ 6 tháng tính từ ngày đến"><Input id="passportExpiry" name="passportExpiry" type="date" defaultValue={t?.passportExpiry} /></Field>
+          <Field label="Hết hạn hộ chiếu" htmlFor="passportExpiry" info="Phải còn ≥ 6 tháng tính từ ngày đến"><Input id="passportExpiry" name="passportExpiry" type="date" defaultValue={t?.passportExpiry} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={t?.nationality} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={t?.note} placeholder="Tour leader, sinh nhật, dị ứng…" /></Field>
-          <Field label="Phòng" htmlFor="room" hint="Khách cùng phòng ghi giống nhau, vd. R1 DBL"><Input id="room" name="room" defaultValue={t?.room} /></Field>
+          <Field label="Phòng" htmlFor="room" info="Khách cùng phòng ghi giống nhau, vd. R1 DBL"><Input id="room" name="room" defaultValue={t?.room} /></Field>
           <Field label="Visa" htmlFor="visaStatus">
             <NativeSelect id="visaStatus" name="visaStatus" defaultValue={t?.visaStatus ?? ""}>
               <option value="">Chưa rõ</option>
@@ -93,10 +93,10 @@ export function FlightDialog({ bookingId, travellers, f }: { bookingId: string; 
               {FLIGHT_DIRECTIONS.map((x) => <option key={x} value={x}>{FLIGHT_DIRECTION_LABEL[x]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Mã chuyến bay *" htmlFor="flightNo" error={e.flightNo} hint="vd. VN123, PR593, VJ1234">
+          <Field label="Mã chuyến bay *" htmlFor="flightNo" error={e.flightNo} info="vd. VN123, PR593, VJ1234">
             <Input id="flightNo" name="flightNo" defaultValue={f?.flightNo} autoComplete="off" className="font-mono uppercase" required />
           </Field>
-          <Field label="Sân bay đi *" htmlFor="depAirport" error={e.depAirport} hint="Mã 3 chữ cái (SYD, HAN…)">
+          <Field label="Sân bay đi *" htmlFor="depAirport" error={e.depAirport} info="Mã 3 chữ cái (SYD, HAN…)">
             <Input id="depAirport" name="depAirport" defaultValue={f?.depAirport} list="airports" maxLength={3} autoComplete="off" className="font-mono uppercase" required />
           </Field>
           <Field label="Sân bay đến *" htmlFor="arrAirport" error={e.arrAirport}>
@@ -104,9 +104,9 @@ export function FlightDialog({ bookingId, travellers, f }: { bookingId: string; 
           </Field>
           <datalist id="airports">{VN_AIRPORTS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</datalist>
           <Field label="Ngày cất cánh *" htmlFor="depDate" error={e.depDate}><Input id="depDate" name="depDate" type="date" defaultValue={f?.depDate} required /></Field>
-          <Field label="Giờ cất cánh *" htmlFor="depTime" error={e.depTime} hint="Giờ địa phương sân bay đi"><Input id="depTime" name="depTime" type="time" defaultValue={f?.depTime} required /></Field>
+          <Field label="Giờ cất cánh *" htmlFor="depTime" error={e.depTime} info="Giờ địa phương sân bay đi"><Input id="depTime" name="depTime" type="time" defaultValue={f?.depTime} required /></Field>
           <Field label="Ngày hạ cánh *" htmlFor="arrDate" error={e.arrDate}><Input id="arrDate" name="arrDate" type="date" defaultValue={f?.arrDate} required /></Field>
-          <Field label="Giờ hạ cánh *" htmlFor="arrTime" error={e.arrTime} hint="Giờ địa phương sân bay đến"><Input id="arrTime" name="arrTime" type="time" defaultValue={f?.arrTime} required /></Field>
+          <Field label="Giờ hạ cánh *" htmlFor="arrTime" error={e.arrTime} info="Giờ địa phương sân bay đến"><Input id="arrTime" name="arrTime" type="time" defaultValue={f?.arrTime} required /></Field>
           <Field label="Ai đặt vé" htmlFor="bookedBy">
             <NativeSelect id="bookedBy" name="bookedBy" defaultValue={f?.bookedBy ?? "CUSTOMER"}>
               {FLIGHT_BOOKED_BY.map((x) => <option key={x} value={x}>{FLIGHT_BOOKED_BY_LABEL[x]}</option>)}

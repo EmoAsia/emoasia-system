@@ -44,7 +44,7 @@ export function ResolveCancelButton({ bookingId, serviceId, description }: { boo
               else { toast.success("Đã huỷ dịch vụ"); setOpen(false); }
             })}
           >
-            Xác nhận đã huỷ
+            Đã huỷ
           </Button>
         </DialogFooter>
       </DialogContent>

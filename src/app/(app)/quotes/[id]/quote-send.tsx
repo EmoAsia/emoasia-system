@@ -58,7 +58,7 @@ export function SendQuoteDialog({
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>{errors.length ? "Đóng" : "Huỷ"}</Button>
           {errors.length === 0 && (
             <Button disabled={pending} onClick={() => start(async () => { if (await onConfirm()) onOpenChange(false); })}>
-              <Send /> {pending ? "Đang gửi…" : `Khoá RV${revision} & soạn tin`}
+              <Send /> {pending ? "Đang gửi…" : "Khoá & soạn tin"}
             </Button>
           )}
         </DialogFooter>

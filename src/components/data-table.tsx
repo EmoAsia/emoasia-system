@@ -398,7 +398,7 @@ export function DataTable<T>({
                     saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
                   }}
                 >
-                  <BookmarkPlus /> Lưu bộ lọc hiện tại…
+                  <BookmarkPlus /> Lưu bộ lọc
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

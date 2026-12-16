@@ -76,7 +76,7 @@ function Rows({ initial, error }: { initial: VehicleRule[]; error?: string }) {
           <Plus className="size-4" /> Thêm dòng
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => setRows(toRows(DEFAULT_VEHICLE_RULES))}>
-          <RotateCcw className="size-4" /> Về mặc định (như sheet)
+          <RotateCcw className="size-4" /> Mặc định
         </Button>
       </div>
     </div>
