@@ -400,7 +400,12 @@ export function QuoteEditor({
   };
   const cityRegion = useCallback((id: string) => cityById.get(id)?.region, [cityById]);
   /** Thành phố đã chọn ở các ngày (lên đầu ô Điểm đến, làm nút lọc ở Bảng tick) */
-  const usedCityIds = [...new Set(days.map((d) => d.cityId).filter((x): x is string => !!x))];
+  const usedCityIds = [...new Set(days.flatMap((d) => [d.cityId, ...(d.destCityIds ?? [])]).filter((x): x is string => !!x))];
+  /** Ô thêm dịch vụ của 1 ngày: lọc theo Overnight + Destinations */
+  const dayPickCities = (d?: QuoteDay): { city?: City; alsoCities: City[] } => {
+    const all = d ? [d.cityId, ...(d.destCityIds ?? [])].map((id) => (id ? cityById.get(id) : undefined)).filter((c): c is City => !!c) : [];
+    return { city: all[0], alsoCities: all.slice(1) };
+  };
   /** Ngày chưa chọn điểm đến: gợi ý theo chữ nơi nghỉ cũ, hoặc tên khách sạn phủ đêm đó khớp 1 thành phố */
   const hotelHint = (dayNo: number): City | undefined => {
     const d = days.find((x) => x.dayNo === dayNo);
@@ -434,7 +439,7 @@ export function QuoteEditor({
       itineraryUrl: h.itineraryUrl ?? "",
       note: h.note ?? "",
       days: days.map((d) => ({
-        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
+        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, destCityIds: d.destCityIds ?? [], descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
       })),
       introEn: h.introEn ?? "",
       coverImageUrl: h.coverImageUrl ?? "",
@@ -894,6 +899,9 @@ export function QuoteEditor({
     <DayContent label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
       images={d.imageUrl ?? ""} onImages={(v) => setDay(d.dayNo, { imageUrl: v })} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
   );
+  const destField = (d: QuoteDay) => (
+    <CityMulti dayNo={d.dayNo} values={d.destCityIds ?? []} overnight={d.cityId} disabled={!editable} cities={cities ?? []} used={usedCityIds} onChange={(ids) => setDay(d.dayNo, { destCityIds: ids })} />
+  );
   /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · lộ trình · nội dung) */
   const dayCompact = (d: QuoteDay) => (
     <div className="grid gap-2">
@@ -904,6 +912,7 @@ export function QuoteEditor({
           onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c && d.dayNo < days.length ? c.nameEn : undefined })} />
         <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
       </div>
+      {destField(d)}
       <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Lộ trình, vd: Hanoi → Sapa · 5h by limousine" />
       {dayContent(d, 4)}
     </div>
@@ -967,7 +976,7 @@ export function QuoteEditor({
           <SetFld label="Tiêu đề">
             <Input aria-label={`Tiêu đề ngày ${d.dayNo}`} value={d.title ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { title: e.target.value })} placeholder="vd: Hanoi Arrival" className={cn(!d.title && "border-amber-500")} />
           </SetFld>
-          <SetFld label={d.dayNo < days.length ? "Nghỉ đêm" : "Điểm đến"}>
+          <SetFld label={d.dayNo < days.length ? "Overnight" : "Kết thúc tại"}>
             <CityCombo
               dayNo={d.dayNo}
               value={d.cityId}
@@ -980,11 +989,12 @@ export function QuoteEditor({
               onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c && d.dayNo < days.length ? c.nameEn : undefined })}
             />
           </SetFld>
-          <SetFld label="Lộ trình">
-            <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="vd: Hanoi → Sapa · 5h by limousine" />
-          </SetFld>
+          <SetFld label="Destinations">{destField(d)}</SetFld>
           <SetFld label="Bữa">
             <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
+          </SetFld>
+          <SetFld label="Lộ trình" className="sm:col-span-2">
+            <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="vd: Hanoi → Sapa · 5h by limousine" />
           </SetFld>
         </div>
         <SetFld label="Nội dung">{dayContent(d)}</SetFld>
@@ -1508,7 +1518,7 @@ export function QuoteEditor({
               dayPicker={(dn) => {
                 const day = days.find((x) => x.dayNo === dn);
                 return (
-                  <ProductPicker products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} city={day?.cityId ? cityById.get(day.cityId) : undefined} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
+                  <ProductPicker products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} {...dayPickCities(day)} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
                     trigger={<Button variant="link" size="sm" className="h-7 px-0"><Plus /> Dịch vụ</Button>} />
                 );
               }}
@@ -1718,7 +1728,7 @@ export function QuoteEditor({
                     <LinesTable lines={ls} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
-                        <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} city={d.cityId ? cityById.get(d.cityId) : undefined} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
+                        <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} {...dayPickCities(d)} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
                         {dayTours && dayTours.length > 0 && <TourDaysDialog dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => addManual(d.dayNo)}><Plus /> Dòng</Button>
                       </div>
@@ -2414,7 +2424,7 @@ function LinesTable({
 }
 
 function ProductPicker({
-  products, pricesBy, date, pax, defaultRegion, city, cityRegion, onPick, trigger,
+  products, pricesBy, date, pax, defaultRegion, city, alsoCities = [], cityRegion, onPick, trigger,
 }: {
   products: Product[];
   pricesBy: Map<string, ProductPrice[]>;
@@ -2424,6 +2434,8 @@ function ProductPicker({
   defaultRegion?: Region;
   /** Điểm đến của ngày → mặc định chỉ hiện dịch vụ của thành phố này (+ dịch vụ chung) */
   city?: City;
+  /** Destinations khác của ngày — lọc "thành phố" gồm cả các thành phố này */
+  alsoCities?: City[];
   cityRegion?: (id: string) => Region | undefined;
   onPick: (p: Product) => void;
   /** Nút mở (mặc định "Thêm từ danh mục") */
@@ -2456,7 +2468,7 @@ function ProductPicker({
           <CommandInput placeholder="Tìm xe, khách sạn, vé… (gõ không dấu được)" />
           {city ? (
             <div className="flex flex-wrap gap-1 border-b px-2 py-1.5" role="group" aria-label="Lọc theo điểm đến">
-              {([["city", city.nameEn], ...(city.region ? [["region", REGION_LABEL[city.region]]] : []), ["all", "Tất cả"]] as [typeof scope, string][]).map(([k, label]) => (
+              {([["city", [city, ...alsoCities].map((c) => c.nameEn).join(" + ")], ...(city.region ? [["region", REGION_LABEL[city.region]]] : []), ["all", "Tất cả"]] as [typeof scope, string][]).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
@@ -2479,7 +2491,7 @@ function ProductPicker({
                   p.category === c &&
                   p.active &&
                   (city
-                    ? scope === "city" ? productInCity(p, city) : scope === "region" ? productInRegion(p, city.region, cityRegion ?? (() => undefined)) : true
+                    ? scope === "city" ? [city, ...alsoCities].some((c) => productInCity(p, c)) : scope === "region" ? productInRegion(p, city.region, cityRegion ?? (() => undefined)) : true
                     : !region || !p.region || p.region === region),
               );
               if (ps.length === 0) return null;
@@ -3168,6 +3180,58 @@ function CityCombo({
         </Button>
       )}
     </div>
+  );
+}
+
+/** Destinations của 1 ngày: chọn nhiều thành phố (ngoài Overnight) — lọc dịch vụ theo các thành phố này */
+function CityMulti({ dayNo, values, overnight, onChange, disabled, cities, used }: {
+  dayNo: number;
+  values: string[];
+  /** Overnight của ngày — đã tính sẵn, không chọn lại */
+  overnight?: string;
+  onChange: (ids: string[]) => void;
+  disabled?: boolean;
+  cities: City[];
+  used: string[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const t = cityNorm(q);
+  const match = (c: City) => !t || cityTerms(c).some((x) => x.includes(t)) || cityNorm(c.code).includes(t);
+  const list = cities.filter((c) => (c.active || values.includes(c.id)) && c.id !== overnight && match(c));
+  const top = used.map((id) => list.find((c) => c.id === id)).filter((c): c is City => !!c);
+  const chosen = values.map((id) => cities.find((c) => c.id === id)).filter((c): c is City => !!c);
+  const toggle = (id: string) => onChange(values.includes(id) ? values.filter((x) => x !== id) : [...values, id]);
+  const item = (c: City, prefix: string) => (
+    <CommandItem key={`${prefix}-${c.id}`} value={`${prefix}-${c.id}`} onSelect={() => toggle(c.id)}>
+      <div className="min-w-0 flex-1"><span>{c.nameEn}</span>{c.nameVi !== c.nameEn && <span className="ml-1.5 text-xs text-muted-foreground">{c.nameVi}</span>}</div>
+      {values.includes(c.id) && <Check className="size-4" />}
+    </CommandItem>
+  );
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ(""); }}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" disabled={disabled} aria-label={`Destinations ngày ${dayNo}`} className={cn("h-auto min-h-9 w-full min-w-0 flex-wrap justify-start gap-1 px-2 py-1 font-normal", !chosen.length && "text-muted-foreground")}>
+          {chosen.length ? chosen.map((c) => <span key={c.id} className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{c.nameEn}</span>) : <span className="px-1 text-sm">+ Thành phố đi trong ngày</span>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[20rem] p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput placeholder="Tìm thành phố (Hue, Da Nang…)" value={q} onValueChange={setQ} />
+          <CommandList className="max-h-80">
+            {top.length > 0 && <CommandGroup heading="Đã dùng trong lịch trình">{top.map((c) => item(c, "u"))}</CommandGroup>}
+            {REGIONS.map((r) => {
+              const cs = list.filter((c) => c.region === r && !top.includes(c));
+              return cs.length ? <CommandGroup key={r} heading={REGION_LABEL[r]}>{cs.map((c) => item(c, r))}</CommandGroup> : null;
+            })}
+            {list.filter((c) => !c.region && !top.includes(c)).length > 0 && (
+              <CommandGroup heading="Khác">{list.filter((c) => !c.region && !top.includes(c)).map((c) => item(c, "o"))}</CommandGroup>
+            )}
+            {list.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có thành phố khớp.</p>}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 

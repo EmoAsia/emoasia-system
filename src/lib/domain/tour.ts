@@ -156,7 +156,7 @@ export function quoteFromTour(tour: Pick<TourProduct, "durationDays">, days: Tou
     days: Array.from({ length: n }, (_, i) => {
       const d = byNo.get(i + 1);
       return {
-        dayNo: i + 1, title: d?.title, meals: d?.meals, overnight: d?.overnight, cityId: d?.cityId, route: d?.route, descriptionEn: d?.descriptionEn, imageUrl: d?.imageUrl,
+        dayNo: i + 1, title: d?.title, meals: d?.meals, overnight: d?.overnight, cityId: d?.cityId, destCityIds: d?.destCityIds, route: d?.route, descriptionEn: d?.descriptionEn, imageUrl: d?.imageUrl,
       };
     }),
     lines: linesFromTour(lines.filter((l) => !l.dayNo || l.dayNo <= n), n, o),
@@ -192,6 +192,7 @@ export function insertDayTour<D extends QuoteDay>(
       route: day.route?.trim() ? day.route : t?.route,
       overnight: day.overnight?.trim() || day.cityId ? day.overnight : t?.overnight,
       cityId: day.cityId || t?.cityId,
+      destCityIds: [...new Set([...(day.destCityIds ?? []), ...(t?.destCityIds ?? []), ...(t?.cityId && day.cityId && t.cityId !== day.cityId ? [t.cityId] : [])])],
       meals: mergeMeals(day.meals, t?.meals),
       imageUrl: day.imageUrl || t?.imageUrl,
       descriptionEn: desc ? (day.descriptionEn?.trim() ? `${day.descriptionEn.trim()}\n\n${desc}` : desc) : day.descriptionEn,
@@ -228,7 +229,7 @@ export function insertTourDaysAfter<D extends QuoteDay, L extends Pick<QuoteLine
   const newDays: QuoteDay[] = picked.map((src, i) => {
     const t = tourDays.find((x) => x.dayNo === src);
     return {
-      dayNo: after + 1 + i, title: t?.title, meals: t?.meals, overnight: t?.overnight, cityId: t?.cityId, route: t?.route,
+      dayNo: after + 1 + i, title: t?.title, meals: t?.meals, overnight: t?.overnight, cityId: t?.cityId, destCityIds: t?.destCityIds, route: t?.route,
       descriptionEn: t?.descriptionEn, imageUrl: t?.imageUrl,
     };
   });

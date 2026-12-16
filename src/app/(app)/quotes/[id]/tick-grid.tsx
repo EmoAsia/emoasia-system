@@ -202,6 +202,8 @@ export function TickGrid({
   const usedGroups = useMemo(() => new Set(lines.map((l) => (l.productId ? groupByProduct.get(l.productId)?.key : undefined)).filter(Boolean)), [lines, groupByProduct]);
   const cityOf = (id?: string) => (id ? tripCities.find((c) => c.id === id) : undefined);
   const dayCity = (d: number) => days.find((x) => x.dayNo === d)?.cityId;
+  /** Overnight + Destinations của 1 ngày */
+  const dayCities = (x?: QuoteDay) => (x ? [x.cityId, ...(x.destCityIds ?? [])].filter((c): c is string => !!c) : []);
   /** Thành phố có đêm nghỉ (theo thứ tự đêm đầu tiên) */
   const nightCities = useMemo(() => {
     const out: string[] = [];
@@ -210,7 +212,7 @@ export function TickGrid({
   }, [days, n]);
   const cityOrder = useMemo(() => {
     const out: string[] = [];
-    for (const d of days) if (d.cityId && !out.includes(d.cityId)) out.push(d.cityId);
+    for (const d of days) for (const c of [...(d.destCityIds ?? []), ...(d.cityId ? [d.cityId] : [])]) if (!out.includes(c)) out.push(c);
     return out;
   }, [days]);
   const cityCls = (id: string) => CITY_CLS[Math.max(0, cityOrder.indexOf(id)) % CITY_CLS.length];
@@ -310,7 +312,7 @@ export function TickGrid({
     if (!editable) return;
     const o = p ?? defaultOption(g, ctx.pax, ctx.vehicles).product;
     if (d !== "auto") return onAdd(o, d);
-    const firstDay = days.find((x) => x.cityId && productInCity(o, cityOf(x.cityId)))?.dayNo;
+    const firstDay = days.find((x) => dayCities(x).some((c) => productInCity(o, cityOf(c))))?.dayNo;
     onAdd(o, firstDay ?? null);
   };
   const skipOf = (s: string, d: number) => skips.find((x) => x.s === s && x.d === d);
@@ -726,7 +728,7 @@ export function TickGrid({
                   const cityId = day.cityId;
                   const options = sec.key === "hotel" && cityId
                     ? hotelsIn(cityId).map(({ g, o }) => ({ p: o.product, label: o.label ? `${g.name} · ${o.label}` : g.name }))
-                    : groups.filter((g) => sec.cats.includes(g.category) && (!cityId || g.options.some((o) => productInCity(o.product, cityOf(cityId))))).map((g) => ({ p: defaultOption(g, ctx.pax, ctx.vehicles).product, label: g.name }));
+                    : groups.filter((g) => sec.cats.includes(g.category) && (!dayCities(day).length || g.options.some((o) => dayCities(day).some((c) => productInCity(o.product, cityOf(c)))))).map((g) => ({ p: defaultOption(g, ctx.pax, ctx.vehicles).product, label: g.name }));
                   out.push(
                     <tr key={`gap-${sec.key}-${d}`} className="bg-amber-50/60 dark:bg-amber-500/5">
                       <td className="border-b" />
