@@ -66,14 +66,15 @@ export function TourCodeField({
       label={label}
       htmlFor={id}
       error={error}
+      info="Tự chạy theo tên khách, sales, ngày đến, số ngày, số khách; sửa tay được, xoá trắng để chạy lại."
       hint={
         differs
-          ? `Khác code gợi ý ${code.suggested} (theo ngày, số ngày, số khách hiện tại) — bấm “Theo gợi ý” hoặc xoá trắng để code tự chạy theo`
+          ? `Gợi ý: ${code.suggested}`
           : code.manual
-            ? "Đã sửa tay — xoá trắng để code tự chạy theo các ô"
+            ? "Đã sửa tay"
             : !code.hasSales && code.preview
               ? noSalesHint
-              : "Tự chạy theo tên khách, sales, ngày đến, số ngày, số khách — sửa tay được"
+              : undefined
       }
       className={className}
     >

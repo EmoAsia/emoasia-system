@@ -22,7 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeView, db } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { scheduleStatus } from "@/lib/domain/schedule";
-import { nextStep, TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
+import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money, pct } from "@/lib/format";
 import {
   can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
@@ -33,7 +33,6 @@ import { cn, FLAT_CARDS } from "@/lib/utils";
 import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
-import { quoteForBooking } from "@/lib/quote-booking";
 import { NewQuoteButton } from "./new-quote-button";
 import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
@@ -89,7 +88,6 @@ export async function TripView({ id, section, scope, content, title }: {
   const adText = r?.adId ? <>{adName && <>{adName} · </>}<span className="font-mono text-xs">{r.adId}</span></> : null;
   const view = b ? computeView(d, b, today) : undefined;
   const stage = tripStage(r, bk, today);
-  const step = nextStep(stage, { receivable: view?.finance.receivable, quoteSent: !!r.quoteSentAt });
   const customer = d.customers.find((c) => c.id === r.customerId);
   // Quốc tịch là thông tin của khách hàng: form sửa / chốt lấy theo hồ sơ khách
   const rCus = { ...r, nationality: customer?.nationality ?? r.nationality };
@@ -127,8 +125,6 @@ export async function TripView({ id, section, scope, content, title }: {
   const quotesOn = quotesEnabled(d.settings);
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
-  const sentQuotes = quotes.filter((x) => x.status === "SENT").sort((a, c) => c.revision - a.revision);
-  const latestSent = sentQuotes.find((x) => x.customerConfirmedAt) ?? sentQuotes[0];
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
   const canQuote = quotesOn && (b ? canEditBookingQuotes(user, b) : canEditQuotes(user, r) && !bk);
   const qUrl = (rv: number) => (b ? bookingQuoteUrl(b, rv) : leadQuoteUrl(r, rv));
@@ -488,17 +484,16 @@ export async function TripView({ id, section, scope, content, title }: {
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
               {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
-              {/* Chốt được ngay từ giai đoạn Lead: báo giá trong app hoặc nhập tay số từ Sheet */}
+              {/* Tạo booking tay: nhập số từ Sheet (chốt từ báo giá trong app dùng "Convert thành booking" ở bản đã gửi) */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   r={rCus}
-                  label="Chốt booking"
-                  variant={step.kind === "convert" && r.quoteSentAt ? "default" : "outline"}
+                  label="Tạo booking tay"
+                  variant="outline"
                   sales={salesList.filter((s) => s.id !== r.salesId)}
                   owner={ownerTag}
                   assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
                   today={today}
-                  fromQuote={quotesOn && latestSent ? quoteForBooking(latestSent, d.quoteDays.filter((x) => x.quoteId === latestSent.id), d.quoteLines.filter((x) => x.quoteId === latestSent.id)) : undefined}
                 />
               )}
               {canMessage && templates.length > 0 && (
