@@ -137,11 +137,10 @@ export function syncAutoDays<L extends GridLine>(
 /**
  * Đổi số ngày của chương trình (thêm / bớt ở cuối):
  * - bớt: xoá ngày cuối + dịch vụ gắn các ngày đó; khách sạn / du thuyền liền đêm cắt bớt đêm cho vừa tour;
- * - ngày cuối mới không có Overnight (thành phố chuyển sang Destinations);
  * - thêm: ngày cuối cũ lấy lại Overnight từ thành phố cuối trong Destinations của nó.
  * Dòng đang "tự gán" tự tính lại ngày ở `syncAutoDays` (chạy khi chương trình đổi).
  */
-export function resizeProgram<D extends AutoDay & { overnight?: string }, L extends GridLine>(
+export function resizeProgram<D extends AutoDay, L extends GridLine>(
   days: D[],
   lines: L[],
   n: number,
@@ -163,9 +162,6 @@ export function resizeProgram<D extends AutoDay & { overnight?: string }, L exte
   } else {
     out = sorted.slice(0, target);
   }
-  // Ngày cuối mới: không Overnight
-  const last = out[out.length - 1];
-  if (last?.cityId) out[out.length - 1] = { ...last, cityId: undefined, overnight: undefined, destCityIds: [...new Set([...(last.destCityIds ?? []), last.cityId])] };
   // Dịch vụ: bỏ ngày ngoài tour; đêm (khách sạn / du thuyền) phải < ngày cuối
   const kept: L[] = [];
   let trimmed = 0;

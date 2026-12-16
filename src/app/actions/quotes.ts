@@ -281,7 +281,6 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
   });
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
-  const lastDay = Math.max(...v.days.map((x) => x.dayNo));
   const s = await sql();
   const now = new Date().toISOString();
   await s.tx(async (tx) => {
@@ -301,7 +300,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     await tx("DELETE FROM app.quote_line WHERE quote_id = $1", [id]);
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);
     await insertMany(tx, "quote_day", v.days.map((x) => ({
-      ...x, quoteId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, lastDay, cityById), descriptionEn: x.descriptionEn || null,
+      ...x, quoteId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById), descriptionEn: x.descriptionEn || null,
       route: x.route || null, imageUrl: cleanDayImages(x.imageUrl),
     })));
     if (v.blocks) {

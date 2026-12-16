@@ -115,7 +115,6 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
   const d = await db();
   const productIds = new Set(d.products.map((x) => x.id));
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
-  const lastDay = Math.max(...v.days.map((x) => x.dayNo));
   const s = await sql();
   const now = new Date().toISOString();
   await s.tx(async (q) => {
@@ -129,7 +128,7 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
     await q("DELETE FROM app.tour_product_line WHERE tour_product_id = $1", [id]);
     await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
     await insertMany(q, "tour_product_day", v.days.map((x) => ({
-      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, lastDay, cityById), route: x.route || null,
+      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById), route: x.route || null,
       descriptionEn: x.descriptionEn || null, imageUrl: cleanDayImages(x.imageUrl),
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({
