@@ -290,10 +290,13 @@ export function QuoteEditor({
     setDays(r.days); setLines(r.lines); setDirty(true);
     return r;
   };
+  /** Xoá ngày; hỏi trước nếu mất dịch vụ không tự gán (dòng tự gán tự tính lại nên không đếm). false = huỷ */
   const dropDay = (dayNo: number) => {
     const r = removeProgramDay(days, lines, dayNo, (id) => productsById.get(id), autoMake);
+    const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ của ngày đó`, r.trimmed > 0 && `bớt 1 đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
+    if (lost && !confirm(`Xoá ngày ${dayNo} sẽ ${lost}. Tiếp tục?`)) return false;
     setDays(r.days); setLines(r.lines); setDirty(true);
-    return r;
+    return true;
   };
   /** Đổi Số ngày: thêm / bớt ở cuối, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
   const changeDayCount = (n: number) => {
@@ -1647,7 +1650,6 @@ export function QuoteEditor({
               full={studioFull}
               onFull={setStudioFull}
               dayActions={editable ? (d) => {
-                const ls = dayLines(d.dayNo);
                 return (
                   <>
                     {dayTours && dayTours.length > 0 && <TourDaysDialog compact dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
@@ -1656,8 +1658,8 @@ export function QuoteEditor({
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Thao tác ngày ${d.dayNo}`}><MoreHorizontal /></Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onSelect={() => { const r = addDayAfter(d.dayNo); setStudioDay(d.dayNo + 1); }}><Plus /> Chèn ngày sau</DropdownMenuItem>
-                        <DropdownMenuItem disabled={days.length <= 1} className="text-destructive" onSelect={() => { if (ls.length && !confirm(`Xoá ngày ${d.dayNo} và ${ls.length} dịch vụ của ngày đó?`)) return; dropDay(d.dayNo); setStudioDay(Math.max(1, d.dayNo - 1)); }}><Trash2 /> Xoá ngày {d.dayNo}</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => { addDayAfter(d.dayNo); setStudioDay(d.dayNo + 1); }}><Plus /> Chèn ngày sau</DropdownMenuItem>
+                        <DropdownMenuItem disabled={days.length <= 1} className="text-destructive" onSelect={() => { if (dropDay(d.dayNo)) setStudioDay(Math.max(1, d.dayNo - 1)); }}><Trash2 /> Xoá ngày {d.dayNo}</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </>
@@ -1703,10 +1705,10 @@ export function QuoteEditor({
                       <>
                         {/* Tab Itinerary / giá tay: không có bảng dịch vụ (nơi có nút Chèn từ tour) → đặt ở đầu ngày */}
                         {!(showPr && !manual) && dayTours && dayTours.length > 0 && <TourDaysDialog compact dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
-                        <Button variant="ghost" size="sm" onClick={() => { const r = addDayAfter(d.dayNo); }} title="Chèn 1 ngày sau ngày này">
+                        <Button variant="ghost" size="sm" onClick={() => addDayAfter(d.dayNo)} title="Chèn 1 ngày sau ngày này">
                           <Plus /> <span className="max-sm:sr-only">Chèn ngày</span>
                         </Button>
-                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Xoá ngày ${d.dayNo}`} disabled={days.length <= 1} onClick={() => { if (ls.length && !confirm(`Xoá ngày ${d.dayNo} và ${ls.length} dịch vụ của ngày đó?`)) return; dropDay(d.dayNo); }}>
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Xoá ngày ${d.dayNo}`} disabled={days.length <= 1} onClick={() => dropDay(d.dayNo)}>
                           <X />
                         </Button>
                       </>

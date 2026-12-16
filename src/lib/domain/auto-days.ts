@@ -250,16 +250,18 @@ export function insertProgramDay<D extends AutoDay, L extends GridLine>(
 export function removeProgramDay<D extends AutoDay, L extends GridLine>(
   days: D[], lines: L[], dayNo: number,
   productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
-): { days: D[]; lines: L[] } {
+): { days: D[]; lines: L[]; lost: number; trimmed: number } {
   const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
   const auto = autoLineKeys(lines, sorted, productOf);
   const out = sorted.filter((d) => d.dayNo !== dayNo).map((d) => (d.dayNo > dayNo ? { ...d, dayNo: d.dayNo - 1 } : d));
   const n = out.length;
   const kept: L[] = [];
+  // Chỉ đếm dòng không tự gán (dòng tự gán tự tính lại)
+  let lost = 0, trimmed = 0;
   for (const l of lines) {
     if (!l.dayNo) { kept.push(l); continue; }
     if (!isNightly(l)) {
-      if (l.dayNo === dayNo) continue;
+      if (l.dayNo === dayNo) { if (!auto.has(l.key)) lost++; continue; }
       kept.push(l.dayNo > dayNo ? { ...l, dayNo: l.dayNo - 1 } : l);
       continue;
     }
@@ -268,8 +270,9 @@ export function removeProgramDay<D extends AutoDay, L extends GridLine>(
     if (start > dayNo) start--;
     else if (start + t - 1 >= dayNo) times--; // đêm bị xoá nằm trong chuỗi
     times = Math.min(times, n - start); // đêm phải trước ngày cuối
-    if (times <= 0) continue;
+    if (times <= 0) { if (!auto.has(l.key)) lost++; continue; }
+    if (times < t && !auto.has(l.key)) trimmed++;
     kept.push(start === l.dayNo && times === t ? l : { ...l, dayNo: start, times });
   }
-  return { days: out, lines: reapplyAuto(kept, auto, out, productOf, make) };
+  return { days: out, lines: reapplyAuto(kept, auto, out, productOf, make), lost, trimmed };
 }
