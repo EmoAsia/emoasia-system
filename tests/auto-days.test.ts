@@ -76,6 +76,13 @@ describe("resizeProgram", () => {
     expect(r.lines.map((l) => l.key)).toEqual(["h", "g3"]);
     expect([r.removedDays, r.removedLines, r.trimmed]).toEqual([1, 1, 1]);
   });
+  it("bớt ngày: không đếm dòng tự gán vào câu hỏi", () => {
+    const P = { category: "GUIDE" as const, unit: "DAY" as const, name: "Guide" };
+    const r = resizeProgram(d4, [1, 2, 3, 4].map(guide), 3, 60, () => P);
+    expect([r.removedLines, r.lost]).toEqual([1, 0]);
+    const r2 = resizeProgram(d4, [guide(4)], 3, 60, () => P); // chỉ N4 = sửa tay
+    expect(r2.lost).toBe(1);
+  });
   it("thêm ngày rồi tự gán lại guide đang tự gán", () => {
     const g = { category: "GUIDE" as const, unit: "DAY" as const, name: "Guide Hà Nội", cityIds: [HN] };
     const lines = [1, 2, 3, 4].map(guide);

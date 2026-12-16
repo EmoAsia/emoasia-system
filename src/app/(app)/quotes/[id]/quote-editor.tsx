@@ -300,9 +300,9 @@ export function QuoteEditor({
   };
   /** Đổi Số ngày: thêm / bớt ở cuối, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
   const changeDayCount = (n: number) => {
-    const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS);
+    const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS, (id) => productsById.get(id));
     if (r.days.length === days.length) return true;
-    const lost = [r.removedLines > 0 && `xoá ${r.removedLines} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
+    const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
     setDays(r.days);
     setLines(r.lines);

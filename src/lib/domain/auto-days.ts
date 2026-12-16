@@ -145,10 +145,11 @@ export function resizeProgram<D extends AutoDay, L extends GridLine>(
   lines: L[],
   n: number,
   max = 60,
-): { days: D[]; lines: L[]; removedDays: number; removedLines: number; trimmed: number } {
+  productOf?: (id: string) => AutoProduct | undefined,
+): { days: D[]; lines: L[]; removedDays: number; removedLines: number; lost: number; trimmed: number } {
   const target = Math.min(max, Math.max(1, Math.round(n) || 1));
   const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
-  if (target === sorted.length) return { days: sorted, lines, removedDays: 0, removedLines: 0, trimmed: 0 };
+  if (target === sorted.length) return { days: sorted, lines, removedDays: 0, removedLines: 0, lost: 0, trimmed: 0 };
   let out: D[];
   if (target > sorted.length) {
     out = [...sorted, ...Array.from({ length: target - sorted.length }, (_, k) => ({ dayNo: sorted.length + k + 1 }) as D)];
@@ -164,21 +165,23 @@ export function resizeProgram<D extends AutoDay, L extends GridLine>(
   }
   // Dịch vụ: bỏ ngày ngoài tour; đêm (khách sạn / du thuyền) phải < ngày cuối
   const kept: L[] = [];
-  let trimmed = 0;
+  let trimmed = 0, lost = 0;
+  // Dòng tự gán tự tính lại → không đếm vào câu hỏi
+  const auto = productOf ? autoLineKeys(lines, sorted, productOf) : new Set<string>();
   for (const l of lines) {
     if (!l.dayNo) { kept.push(l); continue; }
-    if (l.dayNo > target) continue;
+    if (l.dayNo > target) { if (!auto.has(l.key)) lost++; continue; }
     if (isNightly(l)) {
       const room = target - l.dayNo;
-      if (room <= 0) { if (target > 1) continue; kept.push(l); continue; }
+      if (room <= 0) { if (target > 1) { if (!auto.has(l.key)) lost++; continue; } kept.push(l); continue; }
       const t = Math.max(1, Math.round(l.times || 1));
-      if (t > room) trimmed++;
+      if (t > room && !auto.has(l.key)) trimmed++;
       kept.push(t > room ? { ...l, times: room } : l);
       continue;
     }
     kept.push(l);
   }
-  return { days: out, lines: kept, removedDays: Math.max(0, sorted.length - target), removedLines: lines.length - kept.length, trimmed };
+  return { days: out, lines: kept, removedDays: Math.max(0, sorted.length - target), removedLines: lines.length - kept.length, lost, trimmed };
 }
 
 /** Hàng đang "tự gán" (ngày trùng quy tắc) theo chương trình `days` — trả về key các dòng của hàng đó */
