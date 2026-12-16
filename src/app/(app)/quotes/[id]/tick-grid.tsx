@@ -30,8 +30,12 @@ export interface GridSummary {
   perPaxUsd: number;
   marginPct: number | null;
   minMargin: number;
-  /** Giá land / khách (USD) theo các cỡ nhóm khác */
-  tiers: { pax: number; usd: number }[];
+  /** Land tour / khách (USD, không gồm vé máy bay) */
+  landUsd: number;
+  /** % lãi land đang đặt */
+  marginLand: number;
+  /** Giá land / khách (USD) theo các cỡ nhóm khác; manual = sửa tay */
+  tiers: { pax: number; usd: number; manual?: boolean }[];
   warnings: string[];
 }
 
@@ -113,7 +117,10 @@ export function TickGrid({
   const n = days.length;
   const [all, setAllState] = useState(true);
   const [mode, setMode] = useState<"cat" | "day">("cat");
-  const [onlyGaps, setOnlyGaps] = useState(false);
+  /** Gom theo ngày: mở hết / chỉ mở ngày đang xem / chỉ ngày còn thiếu */
+  const [dayView, setDayView] = useState<"all" | "one" | "gaps">(() => (days.length > 5 ? "one" : "all"));
+  const [curDay, setCurDay] = useState(1);
+  const onlyGaps = dayView === "gaps";
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [gapOpen, setGapOpen] = useState<string | null>(null);
@@ -558,13 +565,16 @@ export function TickGrid({
           const dayRows = rows.filter((r) => r.days.includes(d));
           const dayGaps = GRID_SECTIONS.filter((s) => cov[s.key]?.[d - 1] === "gap");
           const dayCost = dayRows.reduce((t, r) => t + r.lines.filter((l) => lineDays(l, n).includes(d)).reduce((s, l) => s + (isNightly(l) ? l.unitCost * l.quantity : lineAmount(l)), 0), 0);
-          const isOpen = !closed.has(`d${d}`);
+          const isOpen = dayView === "one" ? d === curDay : !closed.has(`d${d}`);
           const m = mealSet(day.meals);
           return (
             <SectionRows key={d}>
-              <tr>
+              <tr id={`tg-day-${d}`} className="scroll-mt-40">
                 <td className="border-b border-t-2 bg-primary/5 text-center">
-                  <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Thu" : "Mở"} ngày ${d}`} onClick={() => setClosed((s) => { const x = new Set(s); if (x.has(`d${d}`)) x.delete(`d${d}`); else x.add(`d${d}`); return x; })} className="size-6 text-xs text-muted-foreground">{isOpen ? "▾" : "▸"}</button>
+                  <button type="button" aria-expanded={isOpen} aria-label={`${isOpen ? "Thu" : "Mở"} ngày ${d}`} onClick={() => {
+                    if (dayView === "one") { setCurDay(isOpen ? 0 : d); return; }
+                    setClosed((s) => { const x = new Set(s); if (x.has(`d${d}`)) x.delete(`d${d}`); else x.add(`d${d}`); return x; });
+                  }} className="size-6 text-xs text-muted-foreground">{isOpen ? "▾" : "▸"}</button>
                 </td>
                 <td colSpan={5} className="border-b border-t-2 bg-primary/5 py-2 pl-1">
                   <span className="mr-2 rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">N{d}</span>
@@ -577,9 +587,22 @@ export function TickGrid({
                     ))}
                   </span>
                   {day.cityId && <span className={cn("ml-2 rounded px-1.5 text-xs font-medium", cityCls(day.cityId))}>đêm {cityName(day.cityId)}</span>}
-                  {dayGaps.length > 0
+                  {isOpen ? (dayGaps.length > 0
                     ? <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-100">{dayGaps.length} thiếu</span>
-                    : <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900">đủ</span>}
+                    : <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900">đủ</span>) : (
+                    <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+                      {GRID_SECTIONS.map((sec) => {
+                        const c = cov[sec.key]?.[d - 1];
+                        if (!c || c === "none") return null;
+                        return (
+                          <span key={sec.key} className={cn("rounded px-1.5 py-0.5 text-[11px] font-semibold",
+                            c === "ok" ? "bg-emerald-100 text-emerald-900" : c === "gap" ? "border border-dashed border-amber-500 bg-amber-50 text-amber-900" : "bg-muted text-muted-foreground")}>
+                            {TAG_SHORT[sec.key]} {c === "ok" ? "✓" : c === "inc" ? "gồm" : c === "gap" ? "thiếu" : "không cần"}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  )}
                 </td>
                 <td className="border-b border-t-2 bg-primary/5 pr-3 text-right text-xs">vốn <b className="tabular-nums">{money(dayCost)}</b></td>
               </tr>
@@ -696,7 +719,25 @@ export function TickGrid({
     </table>
   );
 
-  const table = <div className={cn("overflow-x-auto", full && "overflow-visible")}>{mode === "cat" ? byCategory : byDay}</div>;
+  /** Gom theo ngày: dải ô ngày — bấm để mở ngày đó (ô thiếu viền vàng) */
+  const dayStrip = mode === "day" && (
+    <div className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
+      {days.map((d) => {
+        const gap = GRID_SECTIONS.some((s) => cov[s.key]?.[d.dayNo - 1] === "gap");
+        const on = dayView === "one" ? curDay === d.dayNo : false;
+        return (
+          <button key={d.dayNo} type="button" aria-pressed={on} onClick={() => { setCurDay(d.dayNo); if (dayView === "gaps" && !gap) setDayView("one"); if (dayView === "all") setDayView("one"); requestAnimationFrame(() => document.getElementById(`tg-day-${d.dayNo}`)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}
+            title={d.title}
+            className={cn("grid min-w-11 place-items-center rounded-md border px-1.5 py-1 leading-tight", on ? "border-primary bg-primary/10 ring-1 ring-primary" : gap ? "border-dashed border-amber-500 bg-amber-50" : "hover:bg-muted")}>
+            <b className="text-sm">{d.dayNo}</b>
+            <span className="text-[10px] text-muted-foreground">{d.cityId ? abbr(cityName(d.cityId)) : "–"}</span>
+          </button>
+        );
+      })}
+      <span className="ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground"><span className="size-3 rounded border border-primary bg-primary/10" /> đang mở <span className="ml-2 size-3 rounded border border-dashed border-amber-500 bg-amber-50" /> còn thiếu</span>
+    </div>
+  );
+  const table = <>{dayStrip}<div className={cn("overflow-x-auto", full && "overflow-visible")}>{mode === "cat" ? byCategory : byDay}</div></>;
 
   const seg = (label: string, items: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => (
     <div role="group" aria-label={label} className="flex rounded-lg bg-muted p-0.5 text-sm">
@@ -714,7 +755,7 @@ export function TickGrid({
         <button type="button" onClick={() => setSetOpen(!setOpen)} aria-expanded={setOpen}
           className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-sm", setOpen ? "border-primary bg-primary/5" : "hover:bg-muted")}>
           <Settings2 className="size-4 shrink-0" />
-          <span className="min-w-0 truncate">{full ? "Khách & cài đặt giá" : settingsLabel ?? "Khách & cài đặt giá"}</span>
+          <span className="min-w-0 truncate">{full && setOpen ? "Khách & cài đặt giá" : settingsLabel ?? "Khách & cài đặt giá"}</span>
           <ChevronDown className={cn("size-4 shrink-0 transition-transform", setOpen && "rotate-180")} />
         </button>
       )}
@@ -724,7 +765,7 @@ export function TickGrid({
       {full && <Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value) { setAll(true); setMode("cat"); } }} placeholder="Tìm trong danh mục…" className="h-8 w-52" />}
       {seg("Gom hàng theo", [["cat", "Hạng mục"], ["day", "Ngày"]], mode, (v) => setMode(v as "cat" | "day"))}
       {mode === "cat" && seg("Hiện", [["sel", "Đã chọn"], ["all", "Cả danh mục"]], all ? "all" : "sel", (v) => setAll(v === "all"))}
-      {mode === "day" && seg("Ngày", [["all", "Mọi ngày"], ["gap", "Chỉ ngày còn thiếu"]], onlyGaps ? "gap" : "all", (v) => setOnlyGaps(v === "gap"))}
+      {mode === "day" && seg("Mở ngày", [["all", "Mở hết"], ["one", "Chỉ mở ngày đang xem"], ["gaps", "Chỉ ngày còn thiếu"]], dayView, (v) => { setDayView(v as "all" | "one" | "gaps"); setClosed(new Set()); })}
       {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phóng khu vực tính giá ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
     </div>
   );
@@ -733,12 +774,23 @@ export function TickGrid({
   const footerBar = sum && (
     <div className={cn("flex flex-wrap items-center gap-x-6 gap-y-1 bg-primary px-4 py-2 text-primary-foreground", !full && "sticky bottom-0 z-20 rounded-b-xl")}>
       <span><span className="block text-[10px] uppercase opacity-70">Tổng vốn · {sum.pax} khách</span><b className="tabular-nums">{money(sum.cost)}</b></span>
-      <span><span className="block text-[10px] uppercase opacity-70">Giá / khách</span><b className="tabular-nums">USD {sum.perPaxUsd.toLocaleString("en-US")}</b> <span className="text-xs opacity-70 tabular-nums">{money(sum.perPax)}đ</span></span>
-      <span><span className="block text-[10px] uppercase opacity-70">Lãi</span><b className={cn("tabular-nums", sum.marginPct !== null && sum.marginPct < sum.minMargin && "text-amber-300")}>{sum.marginPct === null ? "—" : `${sum.marginPct.toFixed(1)}%`}</b></span>
+      <span title={`Giá / khách cả vé máy bay: USD ${sum.perPaxUsd.toLocaleString("en-US")} · ${money(sum.perPax)}đ`}><span className="block text-[10px] uppercase opacity-70">Land / khách</span><b className="tabular-nums">USD {sum.landUsd.toLocaleString("en-US")}</b></span>
+      <span title={sum.marginPct === null ? undefined : `Lãi thực tế trên giá bán: ${sum.marginPct.toFixed(1)}%`}>
+        <span className="block text-[10px] uppercase opacity-70">Lãi land</span>
+        <b className={cn("tabular-nums", sum.marginLand < sum.minMargin && "text-amber-300")}>{sum.marginLand}%</b>
+        {settings && <button type="button" aria-label="Sửa % lãi" onClick={() => setSetOpen(true)} className="ml-1 text-xs opacity-70 hover:opacity-100">✎</button>}
+      </span>
       {tiers && (
         <button type="button" onClick={() => setPanel(panel === "tiers" ? null : "tiers")} aria-expanded={panel === "tiers"} className={cn("rounded-md border border-white/30 px-2.5 py-1 text-left hover:bg-white/10", panel === "tiers" && "bg-white/15")}>
           <span className="block text-[10px] uppercase opacity-70">Theo cỡ nhóm {panel === "tiers" ? "▾" : "▴"}</span>
-          <b className="tabular-nums">{sum.tiers.length ? (full ? `${sum.tiers.map((t) => t.pax).join(" · ")} khách` : sum.tiers.map((t) => `${t.pax} · ${t.usd.toLocaleString("en-US")}`).join(" · ")) : "+ thêm cỡ nhóm"}</b>
+          <b className="tabular-nums">
+            {sum.tiers.length === 0 ? "+ thêm cỡ nhóm" : full ? (
+              <>
+                {sum.tiers.map((t, i) => <span key={t.pax}>{i > 0 && " · "}{t.pax} khách <span className="text-amber-300">{t.usd.toLocaleString("en-US")}</span></span>)}
+                {sum.tiers.some((t) => t.manual) && <span className="ml-1.5 rounded bg-amber-300 px-1 text-[10px] font-semibold text-amber-950">{sum.tiers.filter((t) => t.manual).length} sửa tay</span>}
+              </>
+            ) : sum.tiers.map((t) => `${t.pax} · ${t.usd.toLocaleString("en-US")}`).join(" · ")}
+          </b>
         </button>
       )}
       <span className="flex-1" />

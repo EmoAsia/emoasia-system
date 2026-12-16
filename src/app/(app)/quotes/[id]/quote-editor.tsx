@@ -1309,8 +1309,8 @@ export function QuoteEditor({
                 setDay(dn, { meals: (["B", "L", "D"] as const).filter((x) => set.has(x)).join("/") });
               }}
               summary={!tourMode || tickFull ? {
-                cost: totals.totalCost, pax, perPax: totals.pricePerPax, perPaxUsd: totals.pricePerPaxUsd, marginPct: totals.marginPct, minMargin,
-                tiers: tourMode ? [] : tiers.filter((t) => t.pax >= 1 && t.pax !== pax).map((t) => ({ pax: t.pax, usd: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price })),
+                cost: totals.totalCost, pax, perPax: totals.pricePerPax, perPaxUsd: totals.pricePerPaxUsd, marginPct: totals.marginPct, minMargin, landUsd: main.landPerPax, marginLand: h.marginLand,
+                tiers: tourMode ? [] : tiers.filter((t) => t.pax >= 1 && t.pax !== pax).map((t) => ({ pax: t.pax, usd: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, manual: !t.auto })).sort((a, b) => a.pax - b.pax),
                 warnings: [...totals.warnings, ...extraWarnings],
               } : undefined}
               onSend={!tourMode && editable ? () => { setTickFull(false); setSendOpen(true); } : undefined}
