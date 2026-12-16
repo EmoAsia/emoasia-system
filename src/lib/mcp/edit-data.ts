@@ -38,7 +38,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
       pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD", rounding: q.rounding ?? "UP",
       depositPercent: q.depositPercent ?? null,
       days: days.map((x) => ({
-        dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null,
+        dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [],
         descriptionEn: x.descriptionEn ?? "", route: x.route ?? "", imageUrl: x.imageUrl ?? "",
       })),
       lines: lines.map((l, i) => ({
@@ -65,7 +65,7 @@ export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[];
       code: t.tour.code ?? "", name: t.tour.name, durationDays: t.tour.durationDays, regions: t.tour.regions ?? [],
       introEn: t.tour.introEn ?? "", coverImageUrl: t.tour.coverImageUrl ?? "", note: t.tour.note ?? "", active: t.tour.active,
       days: [...t.days].sort((a, z) => a.dayNo - z.dayNo).map((x) => ({
-        dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null,
+        dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [],
         descriptionEn: x.descriptionEn ?? "", route: x.route ?? "", imageUrl: x.imageUrl ?? "",
       })),
       lines: [...t.lines].sort(bySort).map((l, i) => ({

@@ -160,7 +160,7 @@ export function ProgramStudio({
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate text-sm font-semibold", !d.title && "font-normal text-muted-foreground italic")}>{d.title || "Chưa có tiêu đề"}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">
-                    {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : `N${d.dayNo}`, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : "về"].join(" · ")}
+                    {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : `N${d.dayNo}`, (d.destCityIds ?? []).map((c) => cityName(c)).filter(Boolean).join(", ") || null, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : "về"].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {(() => {

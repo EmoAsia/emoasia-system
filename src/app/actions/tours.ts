@@ -41,6 +41,7 @@ const DaySchema = z.object({
   meals: z.string().max(50).optional(),
   overnight: z.string().max(300).optional(),
   cityId: z.string().uuid().nullable().optional(),
+  destCityIds: z.array(z.string().uuid()).max(12).optional(),
   descriptionEn: z.string().max(10_000).optional(),
   route: z.string().max(300).optional(),
   imageUrl: z.string().max(4000).optional(),
