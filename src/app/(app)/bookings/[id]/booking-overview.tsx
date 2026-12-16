@@ -77,7 +77,9 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               <Num label="Giá bán" value={money(f.price)} hint={b.airfare > 0 ? `Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}` : undefined} />
               <Num label="Đã thu" value={money(f.paid)} cls={f.paid > 0 ? "text-emerald-600" : undefined} />
               <Num label="Còn phải thu" value={money(f.receivable)} cls={overdueVnd > 0 ? "text-rose-600" : f.receivable > 0 ? "text-amber-600" : "text-emerald-600"} />
-              {showProfit ? (
+              {showProfit && f.cost <= 0 && b.opsStatus !== "COMPLETED" ? (
+                <Num label="Lợi nhuận tạm tính" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
+              ) : showProfit ? (
                 <Num
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}

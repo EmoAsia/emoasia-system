@@ -214,7 +214,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </div>
             <div className="text-xl font-semibold tracking-tight tabular-nums">
               {money(f.cost)}
-              {showProfit && <span className="ml-1.5 text-sm font-normal text-muted-foreground">· lãi {money(f.profit)} ({pct(f.marginPct)})</span>}
+              {showProfit && f.cost > 0 && <span className="ml-1.5 text-sm font-normal text-muted-foreground">· lãi {money(f.profit)} ({pct(f.marginPct)})</span>}
             </div>
             <div className="text-xs text-muted-foreground">Điều hành <span className="font-medium text-foreground">{users.get(b.opsOwnerId ?? "")?.name ?? "chưa gán"}</span></div>
           </div>

@@ -242,7 +242,9 @@ export async function TripView({ id, section, scope, content, title }: {
                     value={<span className={cn(overdue ? "text-rose-600" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
                     hint={overdue ? <span className="text-rose-600">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
                   />
-                  {showProfit ? (
+                  {showProfit && view.finance.cost <= 0 && b?.opsStatus !== "COMPLETED" ? (
+                    <Stat label="Lợi nhuận" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
+                  ) : showProfit ? (
                     <Stat
                       label="Lợi nhuận"
                       value={<>{money(view.finance.profit)} <span className="text-xs font-normal text-muted-foreground">{pct(view.finance.marginPct)}</span></>}

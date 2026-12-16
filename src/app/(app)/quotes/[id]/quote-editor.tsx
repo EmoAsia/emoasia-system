@@ -796,8 +796,8 @@ export function QuoteEditor({
           return true;
         }} />
       </SetFld>
-      <SetFld label="Khách & phòng" className="w-60">
-        <GuestRooms adults={h.adults} kids={h.children} rooms={h.rooms} disabled={!editable} onChange={(x) => setHeader(x)} />
+      <SetFld label={manual ? "Khách" : "Khách & phòng"} className={manual ? "w-52" : "w-60"}>
+        <GuestRooms adults={h.adults} kids={h.children} rooms={h.rooms} disabled={!editable} onChange={(x) => setHeader(x)} noRooms={manual} />
       </SetFld>
       {manual ? (
         <SetFld label="Đơn vị giá">
@@ -2231,7 +2231,7 @@ function SetFld({ label, hint, children, className }: { label: string; hint?: Re
 }
 
 /** Khách & phòng: nút tóm tắt mở hộp +/− */
-function GuestRooms({ adults, kids, rooms, disabled, onChange }: { adults: number; kids: number; rooms: number; disabled?: boolean; onChange: (x: { adults?: number; children?: number; rooms?: number }) => void }) {
+function GuestRooms({ adults, kids, rooms, disabled, onChange, noRooms }: { adults: number; kids: number; rooms: number; disabled?: boolean; onChange: (x: { adults?: number; children?: number; rooms?: number }) => void; /** Giá tay: không dùng số phòng */ noRooms?: boolean }) {
   const [open, setOpen] = useState(false);
   const step = (label: string, v: number, min: number, set: (n: number) => void) => (
     <div className="flex items-center justify-between gap-4 py-1.5">
@@ -2246,15 +2246,15 @@ function GuestRooms({ adults, kids, rooms, disabled, onChange }: { adults: numbe
   return (
     <div className="relative">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn("flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-background px-3 text-sm", open && "border-primary")}>
-        <span className="truncate">{adults} người lớn · {kids} trẻ em · {rooms} phòng</span>
+        <span className="truncate">{adults} người lớn · {kids} trẻ em{noRooms ? "" : ` · ${rooms} phòng`}</span>
         <ChevronDown className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div className="absolute left-0 top-full z-40 mt-1 w-72 rounded-lg border bg-popover p-3 shadow-lg">
           {step("Người lớn", adults, 1, (n) => onChange({ adults: n }))}
           {step("Trẻ em (2–11 tuổi)", kids, 0, (n) => onChange({ children: n }))}
-          {step("Số phòng", rooms, 0, (n) => onChange({ rooms: n }))}
-          <p className="mt-1 text-xs text-muted-foreground">Đổi số khách / phòng: SL “tự” và giá theo bậc khách tính lại ngay; dòng đã sửa tay giữ nguyên.</p>
+          {!noRooms && step("Số phòng", rooms, 0, (n) => onChange({ rooms: n }))}
+          {!noRooms && <p className="mt-1 text-xs text-muted-foreground">Đổi số khách / phòng: SL “tự” và giá theo bậc khách tính lại ngay; dòng đã sửa tay giữ nguyên.</p>}
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={() => setOpen(false)}>Xong</Button>
         </div>
       )}
