@@ -1,0 +1,124 @@
+import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UrlTabs } from "@/components/url-tabs";
+import { citiesData } from "@/lib/data/cities";
+import { db } from "@/lib/data/repo";
+import { tariffDetail, transportData } from "@/lib/data/transport";
+import { todayISO } from "@/lib/domain/dates";
+import { supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
+import { standardTariff, tariffIndex } from "@/lib/domain/transport";
+import { canEditSupplierRates, canManageCatalog, canViewTransport } from "@/lib/rbac";
+import { requireUser } from "@/lib/session";
+import { pickTab } from "@/lib/tabs";
+import { CompareView, ResyncButton, RouteDialog, RoutesTable, TariffDialog, TariffsTable, type CompareData, type RouteRow, type TariffRow } from "./transport-client";
+
+export const metadata = { title: "Xe & tuyến" };
+export const dynamic = "force-dynamic";
+
+const TABS = ["routes", "tariffs", "compare", "vehicles"] as const;
+const dmy = (d: string) => d.split("-").reverse().join("/");
+
+/** Xe (docs/TRANSPORT.md): tuyến xe, biểu giá nhà xe, so giá — nguồn sinh dịch vụ xe + giá trong danh mục */
+export default async function TransportPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const user = await requireUser();
+  if (!canViewTransport(user)) notFound();
+  const tab = pickTab((await searchParams).tab, TABS);
+  const [{ vehicles, routes, tariffs }, detail, cities, d] = await Promise.all([transportData(), tariffDetail(), citiesData(), db()]);
+  const today = todayISO();
+  const quoteOf = tariffIndex(detail.rates, detail.kms, detail.prices);
+  const live = tariffs.filter((t) => t.active);
+  const activeVehicles = vehicles.filter((v) => v.active);
+  const cityOpts = cities.filter((c) => c.active).map((c) => ({ id: c.id, label: c.nameEn }));
+  const editRoutes = canManageCatalog(user);
+  const editTariffs = canEditSupplierRates(user);
+
+  const routeRows: RouteRow[] = routes.map((r) => {
+    let std: RouteRow["std"] = null;
+    const sups = new Set<string>();
+    for (const v of activeVehicles) {
+      const qs = live.map((t) => ({ tariff: t, q: quoteOf(t, r, v.id) })).filter((x) => x.q).map((x) => ({ tariff: x.tariff, price: x.q!.price }));
+      qs.forEach((x) => sups.add(x.tariff.supplierId));
+      if (!std || (v.code === "V16" && std.vehicle !== "16 chỗ")) {
+        const s = standardTariff(r, qs);
+        if (s) std = { price: s.price, vehicle: v.name, supplier: s.tariff.supplierName, preferred: s.preferred };
+      }
+    }
+    return {
+      id: r.id, code: r.code, name: r.name, aliases: r.aliases.join(", "), region: r.region ?? "", kind: r.kind, km: r.km ?? null,
+      suppliers: r.active ? sups.size : 0, std: r.active ? std : null, active: r.active, route: r,
+    };
+  });
+
+  const rateCount = new Map<string, number>(), kmCount = new Map<string, number>(), fixedCount = new Map<string, number>();
+  for (const x of detail.rates) rateCount.set(x.tariffId, (rateCount.get(x.tariffId) ?? 0) + 1);
+  for (const x of detail.kms) kmCount.set(x.tariffId, (kmCount.get(x.tariffId) ?? 0) + 1);
+  for (const x of detail.prices) fixedCount.set(x.tariffId, (fixedCount.get(x.tariffId) ?? 0) + 1);
+  const tariffRows: TariffRow[] = tariffs.map((t) => {
+    const covered = routes.filter((r) => r.active && activeVehicles.some((v) => quoteOf(t, r, v.id))).length;
+    const method = [
+      rateCount.get(t.id) ? `đơn giá/km ${rateCount.get(t.id)} loại xe` : "",
+      kmCount.get(t.id) ? `${kmCount.get(t.id)} km riêng` : "",
+      fixedCount.get(t.id) ? `${fixedCount.get(t.id)} giá trọn` : "",
+    ].filter(Boolean).join(" · ") || "Chưa có giá";
+    const flags = [t.vatIncluded && "VAT", t.tollIncluded && "cao tốc", t.overnightIncluded && "lưu đêm"].filter(Boolean).join(", ");
+    return {
+      id: t.id, supplier: t.supplierName, name: t.name, region: t.region ?? "", valid: `${dmy(t.validFrom)} – ${dmy(t.validTo)}`, validTo: t.validTo,
+      preferred: t.preferred && t.active, method, flags, routes: covered, status: !t.active ? "off" : t.validTo < today ? "expired" : "active",
+    };
+  });
+
+  const compare: CompareData = {
+    routes: routes.filter((r) => r.active).map((r) => ({ id: r.id, name: r.name, code: r.code, region: r.region ?? "", km: r.km ?? null })),
+    tariffs: live.map((t) => ({ id: t.id, supplier: `${t.supplierName}${tariffs.filter((x) => x.active && x.supplierId === t.supplierId).length > 1 ? ` · ${t.name}` : ""}`, region: t.region ?? "", preferred: t.preferred })),
+    vehicles: activeVehicles.map((v) => ({ id: v.id, label: v.name })),
+    prices: {},
+  };
+  for (const r of routes) if (r.active) for (const v of activeVehicles) for (const t of live) {
+    const q = quoteOf(t, r, v.id);
+    if (q) compare.prices[`${r.id}|${v.id}|${t.id}`] = { price: q.price, km: q.km };
+  }
+  const supplierOpts = d.suppliers.filter((s) => supplierStatus(s) !== "BLOCKED" && supplierStatus(s) !== "INACTIVE").map((s) => ({ id: s.id, label: `${s.name} · ${s.code}`, transport: supplierTypes(s).includes("TRANSPORT") })).sort((a, b) => a.label.localeCompare(b.label));
+
+  return (
+    <>
+      <PageHeader
+        title="Xe & tuyến"
+        info="Tuyến xe + biểu giá của từng nhà xe (đơn giá/km, km riêng của nhà xe, giá trọn). App tự sinh dịch vụ xe (tuyến × loại xe) và giá trong Dịch vụ & giá: giá chuẩn theo nhà xe ưu tiên của miền (không có thì rẻ nhất), giá NCC theo từng biểu giá. Sửa biểu giá là giá danh mục cập nhật ngay."
+        actions={<>{editTariffs && <ResyncButton />}{editRoutes && <RouteDialog cities={cityOpts} />}{editTariffs && <TariffDialog suppliers={supplierOpts} />}</>}
+      />
+      <PageBody>
+        <UrlTabs value={tab} first={TABS[0]}>
+          <TabsList>
+            <TabsTrigger value="routes">Tuyến xe ({routes.filter((r) => r.active).length})</TabsTrigger>
+            <TabsTrigger value="tariffs">Biểu giá nhà xe ({live.length})</TabsTrigger>
+            <TabsTrigger value="compare">So giá</TabsTrigger>
+            <TabsTrigger value="vehicles">Loại xe</TabsTrigger>
+          </TabsList>
+          <TabsContent value="routes" className="mt-4"><RoutesTable rows={routeRows} cities={cityOpts} edit={editRoutes} /></TabsContent>
+          <TabsContent value="tariffs" className="mt-4"><TariffsTable rows={tariffRows} /></TabsContent>
+          <TabsContent value="compare" className="mt-4"><CompareView data={compare} /></TabsContent>
+          <TabsContent value="vehicles" className="mt-4">
+            <div className="overflow-hidden rounded-xl border bg-card">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 text-xs text-muted-foreground">
+                  <tr><th className="px-3 py-2 text-left font-medium">Mã</th><th className="px-3 py-2 text-left font-medium">Loại xe</th><th className="px-3 py-2 text-right font-medium">Số chỗ</th><th className="px-3 py-2 text-left font-medium">Báo giá tự chọn theo số khách</th></tr>
+                </thead>
+                <tbody>
+                  {vehicles.map((v) => (
+                    <tr key={v.id} className="border-t">
+                      <td className="px-3 py-2 font-mono">{v.code}</td>
+                      <td className="px-3 py-2">{v.name}</td>
+                      <td className="px-3 py-2 text-right">{v.seats}</td>
+                      <td className="px-3 py-2">{v.autoPick ? "Có" : "Không — chọn tay"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </TabsContent>
+        </UrlTabs>
+      </PageBody>
+    </>
+  );
+}
