@@ -782,6 +782,16 @@ export function QuoteEditor({
   );
   const settingsPanel = (
     <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+      {!tourMode && sourceOptions.length > 1 && (
+        <SetFld label="Chương trình">
+          <Seg hideLabel label="Chương trình" value={h.itinerarySource ?? "BUILDER"} disabled={!editable} options={sourceOptions.map((m) => [m, m === "LINK" ? "Link ngoài" : "Soạn trong app"] as const)} onChange={(m) => setHeader({ itinerarySource: m as ItinerarySource })} />
+        </SetFld>
+      )}
+      {!tourMode && modeOptions.length > 1 && (
+        <SetFld label="Cách tính">
+          <Seg hideLabel label="Cách tính" value={h.pricingMode} disabled={!editable} options={modeOptions.map((m) => [m, m === "MANUAL" ? "Giá tay" : "Danh mục"] as const)} onChange={(m) => setMode(m as PricingMode)} />
+        </SetFld>
+      )}
       <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
         <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
       </SetFld>
@@ -1105,20 +1115,6 @@ export function QuoteEditor({
     <Button size="sm" onClick={() => (part === "pricing" ? setTickFull(true) : setStudioFull(true))} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>
   );
   /** Cách tính / nguồn chương trình (menu ⋯; tour mẫu vẫn hiện ô chọn ở hàng tab) */
-  const modeItems = (
-    <>
-      {part === "pricing" && modeOptions.length > 1 && modeOptions.map((m) => (
-        <DropdownMenuItem key={m} disabled={!editable || h.pricingMode === m} onSelect={() => setMode(m)}>
-          <Check className={cn(h.pricingMode === m ? "opacity-100" : "opacity-0")} /> Cách tính: {PRICING_MODE_LABEL[m]}
-        </DropdownMenuItem>
-      ))}
-      {part === "itinerary" && sourceOptions.length > 1 && sourceOptions.map((m) => (
-        <DropdownMenuItem key={m} disabled={!editable || (h.itinerarySource ?? "BUILDER") === m} onSelect={() => setHeader({ itinerarySource: m })}>
-          <Check className={cn((h.itinerarySource ?? "BUILDER") === m ? "opacity-100" : "opacity-0")} /> Chương trình: {ITINERARY_SOURCE_LABEL[m]}
-        </DropdownMenuItem>
-      ))}
-    </>
-  );
 
   return (
     <div className="space-y-4">
@@ -1185,7 +1181,6 @@ export function QuoteEditor({
             <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
               <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Preview</a></DropdownMenuItem>
               {canRevise && quote.status !== "DRAFT" && <DropdownMenuItem onSelect={() => setMsgOpen(true)}><MessageCircle /> Tin nhắn kèm link</DropdownMenuItem>}
-              {modeItems}
                 {editable && dayTours && dayTours.length > 0 && (
                   <DropdownMenuItem onSelect={() => setReplaceOpen(true)}><MapPinned /> Thay tour mẫu</DropdownMenuItem>
                 )}
@@ -1938,18 +1933,18 @@ function PriceLinesCard({
 /** Giá tay · Tính giá: thanh tổng dính đáy (cùng kiểu thanh đáy Bảng tick) */
 function ManualFooter({ t, usdRate, singleSupplement, sold }: { t: ReturnType<typeof manualTotals>; usdRate: number; singleSupplement?: number; sold?: number }) {
   const cur = t.currency;
-  const cell = (label: string, value: React.ReactNode, extra?: React.ReactNode) => (
-    <span><span className="block text-[10px] uppercase opacity-70">{label}</span><b className="tabular-nums">{value}</b>{extra}</span>
+  const cell = (label: string, value: React.ReactNode, extra?: React.ReactNode, cls?: string) => (
+    <span className={cls}><span className="block text-[10px] uppercase opacity-70">{label}</span><b className="tabular-nums">{value}</b>{extra}</span>
   );
   const diff = sold !== undefined && sold > 0 ? t.totalPrice - sold : 0;
   return (
     <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl bg-primary px-4 py-2 text-primary-foreground">
-      {sold !== undefined && sold > 0 && cell("Giá đã chốt", `${money(sold)}đ`)}
+      {sold !== undefined && sold > 0 && cell("Giá đã chốt", `${money(sold)}đ`, undefined, "max-sm:hidden")}
       {sold !== undefined && sold > 0 && cell("Giá hiện tại", `${money(t.totalPrice)}đ`, diff !== 0 && <span className={cn("ml-1 text-xs font-semibold", diff > 0 ? "text-amber-300" : "text-emerald-300")}>{diff > 0 ? "+" : "−"}{money(Math.abs(diff))}</span>)}
       {cell(`Tổng đoàn · ${t.pax} khách`, fmtMoney(t.total, cur))}
-      {cell("/ khách", fmtMoney(t.perPax, cur))}
-      {cur !== "VND" && usdRate > 0 && cell(`Quy đổi · tỉ giá ${usdRate.toLocaleString("vi-VN")}`, `${money(t.totalPrice)}đ`)}
-      {singleSupplement ? cell("Phụ thu phòng đơn", `${money(singleSupplement)}đ`) : null}
+      {cell("/ khách", fmtMoney(t.perPax, cur), undefined, "max-sm:hidden")}
+      {cur !== "VND" && usdRate > 0 && cell(`Quy đổi · tỉ giá ${usdRate.toLocaleString("vi-VN")}`, `${money(t.totalPrice)}đ`, undefined, "max-sm:hidden")}
+      {singleSupplement ? cell("Phụ thu phòng đơn", `${money(singleSupplement)}đ`, undefined, "max-sm:hidden") : null}
       <span className="flex-1" />
       {t.total <= 0 ? <span className="rounded-full bg-amber-300 px-3 py-1 text-sm font-semibold text-amber-950">Chưa nhập giá</span>
         : <span className="rounded-full bg-white/15 px-3 py-1 text-sm">Giá tay</span>}
