@@ -180,3 +180,96 @@ export function resizeProgram<D extends AutoDay, L extends GridLine>(
   }
   return { days: out, lines: kept, removedDays: Math.max(0, sorted.length - target), removedLines: lines.length - kept.length, trimmed };
 }
+
+/** Hàng đang "tự gán" (ngày trùng quy tắc) theo chương trình `days` — trả về key các dòng của hàng đó */
+function autoLineKeys<L extends GridLine>(lines: L[], days: AutoDay[], productOf: (id: string) => AutoProduct | undefined): Set<string> {
+  const keys = new Set<string>();
+  for (const r of gridRows(lines, days.length)) {
+    const id = r.lines[0].productId;
+    const p = id ? productOf(id) : undefined;
+    if (!p) continue;
+    const a = autoDaysFor(p, days);
+    if ((a.whole || a.days.length) && sameAutoDays({ days: r.days, whole: r.whole }, a)) r.lines.forEach((l) => keys.add(l.key));
+  }
+  return keys;
+}
+
+/** Sau khi chèn / xoá ngày: hàng đang tự gán (theo chương trình cũ) tính lại theo chương trình mới */
+function reapplyAuto<L extends GridLine>(lines: L[], auto: Set<string>, days: AutoDay[], productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L): L[] {
+  const out: L[] = [];
+  for (const r of gridRows(lines, days.length)) {
+    const id = r.lines[0].productId;
+    const p = id ? productOf(id) : undefined;
+    const a = p && r.lines.some((l) => auto.has(l.key)) ? autoDaysFor(p, days) : undefined;
+    if (!a || (!a.whole && !a.days.length) || sameAutoDays({ days: r.days, whole: r.whole }, a)) { out.push(...r.lines); continue; }
+    out.push(...setRowDays(r, a.days, a.whole, (dayNo, times) => make(r.lines[0], dayNo, times)));
+  }
+  // giữ thứ tự dòng gốc cho dòng không đổi
+  const order = new Map(lines.map((l, i) => [l.key, i]));
+  return out.sort((x, y) => (order.get(x.key) ?? 1e9) - (order.get(y.key) ?? 1e9));
+}
+
+/**
+ * Chèn 1 ngày sau ngày `after` (tab Chương trình):
+ * - ngày phía sau dời số, dịch vụ dời theo;
+ * - chèn giữa 2 ngày cùng Overnight → ngày mới cùng Overnight, khách sạn / du thuyền đang ở qua đêm đó thêm 1 đêm;
+ * - chèn sau ngày cuối → ngày cuối cũ chưa có Overnight lấy lại từ Destinations (như `resizeProgram`);
+ * - hàng đang tự gán tính lại theo chương trình mới.
+ */
+export function insertProgramDay<D extends AutoDay, L extends GridLine>(
+  days: D[], lines: L[], after: number,
+  productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
+): { days: D[]; lines: L[] } {
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  const n = sorted.length;
+  const auto = autoLineKeys(lines, sorted, productOf);
+  const prev = sorted.find((d) => d.dayNo === after);
+  const next = sorted.find((d) => d.dayNo === after + 1);
+  const same = prev?.cityId && next?.cityId === prev.cityId ? prev.cityId : undefined;
+  const fresh = { dayNo: after + 1, ...(same ? { cityId: same } : {}) } as D;
+  let out = [...sorted.map((d) => (d.dayNo > after ? { ...d, dayNo: d.dayNo + 1 } : d)), fresh].sort((a, b) => a.dayNo - b.dayNo);
+  if (after === n && prev && !prev.cityId && prev.destCityIds?.length) {
+    const c = prev.destCityIds[prev.destCityIds.length - 1];
+    out = out.map((d) => (d.dayNo === after ? { ...d, cityId: c, destCityIds: d.destCityIds!.filter((x) => x !== c) } : d));
+  }
+  const shifted = lines.map((l) => {
+    if (!l.dayNo) return l;
+    if (l.dayNo > after) return { ...l, dayNo: l.dayNo + 1 };
+    // Đêm `after` và đêm sau đó cùng 1 dòng → ở thêm đêm ngày mới
+    const t = Math.max(1, Math.round(l.times || 1));
+    if (isNightly(l) && same && l.dayNo + t - 1 > after) return { ...l, times: t + 1 };
+    return l;
+  });
+  return { days: out, lines: reapplyAuto(shifted, auto, out, productOf, make) };
+}
+
+/**
+ * Xoá ngày `dayNo` (tab Chương trình): ngày sau dồn lên, dịch vụ riêng ngày đó bị xoá,
+ * khách sạn / du thuyền ở qua đêm đó bớt 1 đêm; hàng đang tự gán tính lại theo chương trình mới.
+ */
+export function removeProgramDay<D extends AutoDay, L extends GridLine>(
+  days: D[], lines: L[], dayNo: number,
+  productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
+): { days: D[]; lines: L[] } {
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  const auto = autoLineKeys(lines, sorted, productOf);
+  const out = sorted.filter((d) => d.dayNo !== dayNo).map((d) => (d.dayNo > dayNo ? { ...d, dayNo: d.dayNo - 1 } : d));
+  const n = out.length;
+  const kept: L[] = [];
+  for (const l of lines) {
+    if (!l.dayNo) { kept.push(l); continue; }
+    if (!isNightly(l)) {
+      if (l.dayNo === dayNo) continue;
+      kept.push(l.dayNo > dayNo ? { ...l, dayNo: l.dayNo - 1 } : l);
+      continue;
+    }
+    const t = Math.max(1, Math.round(l.times || 1));
+    let start = l.dayNo, times = t;
+    if (start > dayNo) start--;
+    else if (start + t - 1 >= dayNo) times--; // đêm bị xoá nằm trong chuỗi
+    times = Math.min(times, n - start); // đêm phải trước ngày cuối
+    if (times <= 0) continue;
+    kept.push(start === l.dayNo && times === t ? l : { ...l, dayNo: start, times });
+  }
+  return { days: out, lines: reapplyAuto(kept, auto, out, productOf, make) };
+}
