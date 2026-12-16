@@ -1,4 +1,4 @@
-import { Lock, Send } from "lucide-react";
+import { Lock, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActivitySheetButton, BookingSectionTitle } from "@/components/booking-nav";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
@@ -107,7 +107,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                   phone={b.phone ?? r?.phone}
                   email={b.email ?? r?.email}
                   target={{ bookingId: b.id }}
-                  trigger={sendOk ? undefined : <Button size="sm"><Send /> Gửi tin cho khách</Button>}
+                  trigger={sendOk ? undefined : <Button size="sm"><MessageSquareText /> Tin nhắn mẫu</Button>}
                 />
               )}
             </>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Copy, Link2, Mail, MessageCircle, Send } from "lucide-react";
+import { Copy, Link2, Mail, MessageCircle, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { logMessage } from "@/app/actions/messages";
 import { Button } from "@/components/ui/button";
@@ -164,13 +164,13 @@ export function SendMessageDialog({
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline" size="sm">
-            <Send /> Gửi tin cho khách
+            <MessageSquareText /> Tin nhắn mẫu
           </Button>
         )}
       </DialogTrigger>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Gửi tin cho khách</DialogTitle>
+          <DialogTitle>Tin nhắn mẫu</DialogTitle>
           <DialogDescription>Chọn mẫu, sửa nếu cần rồi mở WhatsApp hoặc email. Tin sẽ được ghi vào Hoạt động.</DialogDescription>
         </DialogHeader>
         {open && (

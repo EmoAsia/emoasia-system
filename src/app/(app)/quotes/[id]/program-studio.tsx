@@ -253,9 +253,9 @@ export function ProgramStudio({
     <aside aria-label="Dịch vụ và gợi ý" className="min-w-0 space-y-4 self-start">
       <div className={cn(card, "p-4 text-sm")}>
         <div className="flex items-baseline justify-between gap-2">
-          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Dịch vụ ngày {day.dayNo} · {serviceTag ? "điều hành" : "từ Tính giá"}</p>
-          {opsHref ? <a href={opsHref} className="text-xs font-medium text-primary underline underline-offset-2">Phiếu điều tour</a>
-            : onEditPricing && <button type="button" onClick={onEditPricing} className="text-xs font-medium text-primary underline underline-offset-2">Sửa ở Tính giá</button>}
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Dịch vụ N{day.dayNo}</p>
+          {opsHref ? <a href={opsHref} className="text-xs font-medium text-primary underline underline-offset-2">Điều hành</a>
+            : onEditPricing && <button type="button" onClick={onEditPricing} className="text-xs font-medium text-primary underline underline-offset-2">Tính giá</button>}
         </div>
         {dl.length === 0 ? <p className="mt-2 text-muted-foreground">Chưa có dịch vụ</p> : (
           <ul className="mt-2 divide-y">
@@ -292,7 +292,7 @@ export function ProgramStudio({
       </div>
       {changes && changes.length > 0 && (
         <div className={cn(card, "p-4 text-sm")}>
-          <p className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Chưa gửi khách · {changes.length} ngày đổi
+          <p className="flex items-center gap-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{changes.length} ngày đổi
             <InfoTip>So với {baseLabel ?? "bản đã gửi khách"}. Gửi khách bản cập nhật → khách xem và xác nhận lại qua link. Điều hành chỉ nhận phần dịch vụ (Gửi điều hành).</InfoTip></p>
           <ul className="mt-2 space-y-1">
             {changes.map((c) => (
@@ -320,7 +320,7 @@ export function ProgramStudio({
 
   const modeSwitch = renderDayCompact && (
     <div role="group" aria-label="Cách xem chương trình" className="inline-flex rounded-lg bg-muted p-0.5 text-sm">
-      {([[false, "Từng ngày"], [true, "Cả chương trình"]] as const).map(([v, l]) => (
+      {([[false, "Từng ngày"], [true, "Tất cả"]] as const).map(([v, l]) => (
         <button key={l} type="button" aria-pressed={all === v} onClick={() => setAllMode(v)} className={cn("rounded-md px-3 py-1", all === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
       ))}
     </div>
@@ -376,7 +376,7 @@ export function ProgramStudio({
           <span className="flex-1" />
           {todo > 0 && !changes && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900" title="Ngày trống / mô tả ngắn + chỗ thiếu dịch vụ">Còn {todo} việc</span>}
           {compareHref && <a href={compareHref} className="text-sm font-medium text-primary underline underline-offset-2">So sánh</a>}
-          {onSend && <Button size="sm" variant={onPushOps ? "outline" : "default"} onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
+          {onSend && <Button size="sm" variant={onPushOps ? "outline" : "default"} onClick={onSend}><Send /> {sendLabel ?? "Gửi báo giá"}</Button>}
           {headerExtra}
           {onPushOps && <Button size="sm" onClick={onPushOps}>Gửi điều hành</Button>}
         </div>
