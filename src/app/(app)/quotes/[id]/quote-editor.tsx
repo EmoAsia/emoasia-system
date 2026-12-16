@@ -186,7 +186,8 @@ export function QuoteEditor({
   const [tiers, setTiers] = useState<Tier[]>((quote.paxTiers ?? []).map((t) => ({ ...t, key: newKey() })));
   // Bảng tick: ô thiếu dịch vụ đã đánh dấu "không cần"
   const [skips, setSkips] = useState<CoverageSkip[]>(quote.coverageSkips ?? []);
-  const [days, setDays] = useState<QuoteDay[]>(initialDays.length ? initialDays : [{ dayNo: 1 }]);
+  // Ngày cuối không có Overnight: thành phố cũ ở ô đó chuyển sang Destinations
+  const [days, setDays] = useState<QuoteDay[]>(() => lastDayNoOvernight(initialDays.length ? initialDays : [{ dayNo: 1 }]));
   const [blocks, setBlocks] = useState<Block[]>(initialBlocks.map((b) => ({ ...b, key: b.id ?? newKey() })));
   const [shareToken, setShareToken] = useState(quote.shareToken);
   // Xe theo km: dòng cũ chưa ghi km → km định mức của sản phẩm (để hiện ô km)
@@ -911,6 +912,14 @@ export function QuoteEditor({
     <DayContent label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
       images={d.imageUrl ?? ""} onImages={(v) => setDay(d.dayNo, { imageUrl: v })} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
   );
+  /** Overnight: ngày cuối để trống (không nghỉ đêm) */
+  const overnightField = (d: QuoteDay) => d.dayNo === days.length ? (
+    <div aria-label={`Overnight ngày ${d.dayNo}`} className="flex h-9 items-center rounded-md border border-dashed px-3 text-sm text-muted-foreground">—</div>
+  ) : (
+    <CityCombo dayNo={d.dayNo} value={d.cityId} legacy={d.cityId ? undefined : d.overnight} disabled={!editable} cities={cities ?? []} used={usedCityIds}
+      hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
+      onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c ? c.nameEn : undefined })} />
+  );
   const destField = (d: QuoteDay) => (
     <CityMulti dayNo={d.dayNo} values={d.destCityIds ?? []} overnight={d.cityId} disabled={!editable} cities={cities ?? []} used={usedCityIds} onChange={(ids) => setDay(d.dayNo, { destCityIds: ids })} />
   );
@@ -919,9 +928,7 @@ export function QuoteEditor({
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_13rem_auto]">
         <Input aria-label={`Tiêu đề ngày ${d.dayNo}`} value={d.title ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { title: e.target.value })} placeholder="Tiêu đề" className={cn("font-medium", !d.title && "border-amber-500")} />
-        <CityCombo dayNo={d.dayNo} value={d.cityId} legacy={d.cityId ? undefined : d.overnight} disabled={!editable} cities={cities ?? []} used={usedCityIds}
-          hint={!d.cityId ? hotelHint(d.dayNo) : undefined} lastDay={d.dayNo === days.length}
-          onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c && d.dayNo < days.length ? c.nameEn : undefined })} />
+        {overnightField(d)}
         <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
       </div>
       {destField(d)}
@@ -935,17 +942,7 @@ export function QuoteEditor({
                   <div className="grid gap-2 sm:grid-cols-[1fr_auto_14rem]">
                     <Input aria-label={`Tiêu đề ngày ${d.dayNo}`} value={d.title ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { title: e.target.value })} placeholder="Tiêu đề ngày (tiếng Anh), vd: Hanoi Arrival" />
                     <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
-                    <CityCombo
-                      dayNo={d.dayNo}
-                      value={d.cityId}
-                      legacy={d.cityId ? undefined : d.overnight}
-                      disabled={!editable}
-                      cities={cities ?? []}
-                      used={usedCityIds}
-                      hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
-                      lastDay={d.dayNo === days.length}
-                      onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c && d.dayNo < days.length ? c.nameEn : undefined })}
-                    />
+                    {overnightField(d)}
                   </div>
                   <details className="group rounded-md border bg-muted/20 px-3 py-2" open={!!d.descriptionEn}>
                     <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
@@ -988,18 +985,8 @@ export function QuoteEditor({
           <SetFld label="Tiêu đề">
             <Input aria-label={`Tiêu đề ngày ${d.dayNo}`} value={d.title ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { title: e.target.value })} placeholder="vd: Hanoi Arrival" className={cn(!d.title && "border-amber-500")} />
           </SetFld>
-          <SetFld label={d.dayNo < days.length ? "Overnight" : "Kết thúc tại"}>
-            <CityCombo
-              dayNo={d.dayNo}
-              value={d.cityId}
-              legacy={d.cityId ? undefined : d.overnight}
-              disabled={!editable}
-              cities={cities ?? []}
-              used={usedCityIds}
-              hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
-              lastDay={d.dayNo === days.length}
-              onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c && d.dayNo < days.length ? c.nameEn : undefined })}
-            />
+          <SetFld label="Overnight">
+            {overnightField(d)}
           </SetFld>
           <SetFld label="Destinations">{destField(d)}</SetFld>
           <SetFld label="Bữa">
@@ -3193,6 +3180,14 @@ function CityCombo({
       )}
     </div>
   );
+}
+
+/** Ngày cuối không có Overnight — chuyển thành phố của ô đó sang Destinations */
+function lastDayNoOvernight(ds: QuoteDay[]): QuoteDay[] {
+  const last = ds[ds.length - 1];
+  if (!last?.cityId) return ds;
+  const dest = [...new Set([...(last.destCityIds ?? []), last.cityId])];
+  return [...ds.slice(0, -1), { ...last, cityId: undefined, overnight: undefined, destCityIds: dest }];
 }
 
 /** Destinations của 1 ngày: chọn nhiều thành phố (ngoài Overnight) — lọc dịch vụ theo các thành phố này */
