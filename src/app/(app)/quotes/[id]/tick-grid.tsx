@@ -359,8 +359,8 @@ export function TickGrid({
     <thead className={cn(full && "sticky top-0 z-20")}>
       <tr className="text-xs text-muted-foreground">
         <th className={cn(stick, "left-0 w-8 border-b bg-card")} />
-        <th className={cn(stick, "left-8 w-52 border-b bg-card py-2 pl-1 text-left font-medium")}>Dòng (như sheet)</th>
-        <th className="min-w-60 border-b bg-card pr-3 text-left font-medium">Dịch vụ cụ thể — chọn trong danh mục</th>
+        <th className={cn(stick, "left-8 w-52 border-b bg-card py-2 pl-1 text-left font-medium")}>Dịch vụ</th>
+        <th className="min-w-60 border-b bg-card pr-3 text-left font-medium">Lựa chọn</th>
         {days.map((d) => {
           const date = !tourMode && startDate ? dayDate(startDate, d.dayNo) : undefined;
           return (
@@ -801,7 +801,7 @@ export function TickGrid({
         <button type="button" onClick={() => setSetOpen(!setOpen)} aria-expanded={setOpen}
           className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-sm", setOpen ? "border-primary bg-primary/5" : "hover:bg-muted")}>
           <Settings2 className="size-4 shrink-0" />
-          <span className="min-w-0 truncate">{full && setOpen ? "Khách & cài đặt giá" : settingsLabel ?? "Khách & cài đặt giá"}</span>
+          <span className="min-w-0 truncate">{full && setOpen ? "Cài đặt" : settingsLabel ?? "Cài đặt"}</span>
           <ChevronDown className={cn("size-4 shrink-0 transition-transform", setOpen && "rotate-180")} />
         </button>
       )}
@@ -815,9 +815,9 @@ export function TickGrid({
       <div className="flex-1" />
       {full && <Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value) { setAll(true); setMode("cat"); } }} placeholder="Tìm trong danh mục…" className="h-8 w-52" />}
       {seg("Gom hàng theo", [["cat", "Hạng mục"], ["day", "Ngày"]], mode, (v) => setMode(v as "cat" | "day"))}
-      {mode === "cat" && seg("Hiện", booking?.counts ? [["sel", "Đã chọn"], ["chg", "Chỉ thay đổi"], ["all", "Cả danh mục"]] : [["sel", "Đã chọn"], ["all", "Cả danh mục"]], changesOnly ? "chg" : all ? "all" : "sel", (v) => { setChangesOnly(v === "chg"); setAll(v === "all"); })}
-      {mode === "day" && seg("Mở ngày", [["all", "Mở hết"], ["one", "Chỉ mở ngày đang xem"], ["gaps", "Chỉ ngày còn thiếu"]], dayView, (v) => { setDayView(v as "all" | "one" | "gaps"); setClosed(new Set()); })}
-      {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phóng khu vực tính giá ra toàn màn hình (phím F)"><Maximize2 /> Toàn màn hình <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
+      {mode === "cat" && seg("Hiện", booking?.counts ? [["sel", "Đã chọn"], ["chg", "Thay đổi"], ["all", "Danh mục"]] : [["sel", "Đã chọn"], ["all", "Danh mục"]], changesOnly ? "chg" : all ? "all" : "sel", (v) => { setChangesOnly(v === "chg"); setAll(v === "all"); })}
+      {mode === "day" && seg("Mở ngày", [["all", "Tất cả"], ["one", "1 ngày"], ["gaps", "Thiếu"]], dayView, (v) => { setDayView(v as "all" | "one" | "gaps"); setClosed(new Set()); })}
+      {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
     </div>
   );
 
@@ -828,14 +828,14 @@ export function TickGrid({
       {bk && bk.soldUsd > 0 && (
         <>
           <span><span className="block text-[10px] uppercase opacity-70">Giá đã chốt</span><b className="tabular-nums">USD {bk.soldUsd.toLocaleString("en-US")}</b></span>
-          <span><span className="block text-[10px] uppercase opacity-70">Giá theo dịch vụ hiện tại</span><b className="tabular-nums">USD {bk.curUsd.toLocaleString("en-US")}</b>
+          <span><span className="block text-[10px] uppercase opacity-70">Giá hiện tại</span><b className="tabular-nums">USD {bk.curUsd.toLocaleString("en-US")}</b>
             {bk.curUsd !== bk.soldUsd && <span className={cn("ml-1 text-xs font-semibold", bk.curUsd > bk.soldUsd ? "text-amber-300" : "text-emerald-300")}>{bk.curUsd > bk.soldUsd ? "+" : ""}{(bk.curUsd - bk.soldUsd).toLocaleString("en-US")}</span>}</span>
-          {bk.costDelta !== undefined && bk.costDelta !== 0 && <span><span className="block text-[10px] uppercase opacity-70">Vốn so với bản chính</span><b className="tabular-nums">{bk.costDelta > 0 ? "+" : ""}{money(bk.costDelta)}</b></span>}
+          {bk.costDelta !== undefined && bk.costDelta !== 0 && <span><span className="block text-[10px] uppercase opacity-70">Chênh vốn</span><b className="tabular-nums">{bk.costDelta > 0 ? "+" : ""}{money(bk.costDelta)}</b></span>}
         </>
       )}
       {bk?.counts && (
         <span>
-          <span className="block text-[10px] uppercase opacity-70">Thay đổi so với bản đã gửi</span>
+          <span className="block text-[10px] uppercase opacity-70">Thay đổi</span>
           <span className="flex gap-1 text-[11px] font-semibold">
             {bk.counts.changed > 0 && <span className="rounded-full bg-amber-300 px-2 text-amber-950">{bk.counts.changed} cần đổi</span>}
             {bk.counts.added > 0 && <span className="rounded-full bg-sky-200 px-2 text-sky-950">{bk.counts.added} mới</span>}
@@ -884,7 +884,7 @@ export function TickGrid({
         <span className="rounded-full bg-white/15 px-3 py-1 text-sm">Đủ dịch vụ</span>
       )}
       {bk?.onPush && bk.counts && bk.counts.added + bk.counts.changed + bk.counts.removed > 0 && (
-        <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi cập nhật cho điều hành</Button>
+        <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi điều hành</Button>
       )}
       {footerExtra}
       {(full || sendAlways) && onSend && !bk?.counts && <Button size="sm" className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={onSend}><Send /> {sendLabel ?? "Gửi báo giá"}</Button>}
