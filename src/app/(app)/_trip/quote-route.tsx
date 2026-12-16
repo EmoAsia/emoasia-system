@@ -1,8 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
-import { RequestStatusBadge } from "@/components/status-badge";
-import { TripBar } from "@/components/trip-bar";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
@@ -17,8 +14,8 @@ import { tourBlocksData } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
-import { requestTripBarProps } from "@/lib/trip-bar-data";
 import { requireUser } from "@/lib/session";
+import { TripView } from "./trip-view";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { ConvertDialog } from "../requests/[id]/request-actions";
@@ -203,22 +200,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   );
   // Trong booking: đầu trang + thanh chuyến đi là khung chung (bookings/[id]/layout.tsx)
   if (inBooking) return inner;
-  const bar = await requestTripBarProps(user, r!, "quotes");
-
-  return (
-    <>
-      <PageHeader
-        title={`RV${q.revision}`}
-        crumbs={[
-          { href: "/requests", label: "Requests" },
-          { href: leadUrl(r!), label: r!.customerName },
-        ]}
-      />
-      <PageBody>
-        {/* Thanh chuyến đi bản gọn: không hiện giai đoạn / bước tiếp theo để nhường chỗ cho trình soạn */}
-        <TripBar {...bar} stage={undefined} badges={<RequestStatusBadge s={r!.status} />} />
-        {inner}
-      </PageBody>
-    </>
-  );
+  // Request: cụm đầu trang + hàng mục giống các mục khác của hồ sơ request
+  return <TripView id={r!.id} section="quotes" scope="request" content={inner} title={`RV${q.revision}`} />;
 }

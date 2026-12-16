@@ -60,7 +60,15 @@ export type TripScope = "request" | "booking";
  * `scope = "booking"` cho /bookings/<id>[/quotes|/payments|/chat]. `id` là id request.
  * Nhật ký tách riêng: request = trước khi chốt (+ báo giá cũ), booking = từ lúc chốt.
  */
-export async function TripView({ id, section, scope }: { id: string; section: TripViewSection; scope: TripScope }) {
+export async function TripView({ id, section, scope, content, title }: {
+  id: string;
+  section: TripViewSection;
+  scope: TripScope;
+  /** Hồ sơ request: nội dung thay phần của mục (trang soạn báo giá RVn) — cụm đầu trang + hàng mục giữ như các mục khác */
+  content?: React.ReactNode;
+  /** Tiêu đề trên breadcrumb khi có `content` (vd. "RV2") */
+  title?: string;
+}) {
   const user = await requireUser();
   const activeTab = section;
   const d = await db();
@@ -136,11 +144,10 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   const closedLead = r.status === "LOST" || !!bk;
   const code = b?.code ?? r.code ?? undefined;
 
-  // ── Hồ sơ request (scope "request"): trạng thái gộp 1 Pill, việc tiếp có hạn, khối dùng Section ──
+  // ── Hồ sơ request (scope "request"): trạng thái gộp 1 Pill, khối dùng Section (bỏ khối "Việc tiếp" — 12/2026) ──
   const dm = (x: string) => fmtDate(x).slice(0, 5);
   const fuLate = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : undefined; // > 0: quá hạn
   const recvAgo = diffDays(r.receivedAt, today);
-  const liveQuotes = quotes.filter((x) => x.status !== "DECLINED");
   const reqTone: PillTone = !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
     : ({ NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" } as const)[r.status];
   const reqPillText = [
@@ -151,16 +158,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
       : fuLate === undefined ? "chưa hẹn follow-up"
       : fuLate > 0 ? `quá hạn ${fuLate} ngày` : fuLate === 0 ? "follow-up hôm nay" : `follow-up ${dm(r.nextFollowUpAt!)}`,
   ].filter(Boolean).join(" · ");
-  const nextTitle =
-    r.status === "NEW" ? "Liên hệ khách lần đầu"
-    : r.status === "CONTACTED" && !liveQuotes.length ? "Soạn báo giá"
-    : r.status === "CONTACTED" && !liveQuotes.some((x) => x.status !== "DRAFT") ? "Gửi báo giá cho khách"
-    : r.status === "QUOTED" || r.status === "FOLLOW_UP" ? `Follow-up lần ${fus.length + 1}`
-    : step.label;
-  const reqDue = r.nextFollowUpAt
-    ? { text: fuLate! > 0 ? `hạn ${dm(r.nextFollowUpAt)} · quá ${fuLate} ngày` : fuLate === 0 ? "hạn hôm nay" : `hạn ${fmtDate(r.nextFollowUpAt)}`, tone: fuLate! > 0 ? "red" : fuLate === 0 ? "amber" : undefined }
-    : r.status === "NEW" ? { text: recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay", tone: recvAgo > 0 ? "red" : "amber" }
-    : { text: "chưa đặt lịch", tone: "amber" };
   const requestOverview = (
     <div className="space-y-8">
       <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
@@ -454,7 +451,7 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
   ].filter(Boolean) as string[];
   return (
     <>
-      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
+      <PageHeader title={title ?? r.customerName} crumbs={title ? [{ href: "/requests", label: "Requests" }, { href: leadUrl(r), label: r.customerName }] : [{ href: "/requests", label: "Requests" }]} />
       <PageBody>
         <NotesAutoRefresh />
         <div className="space-y-4 print:hidden">
@@ -523,24 +520,6 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
               <Button asChild size="sm"><Link href={bookingUrl(bk)}>Mở booking <ArrowRight /></Link></Button>
             </div>
           )}
-          {/* Việc tiếp: việc gì · hạn · làm luôn */}
-          {!bk && step.kind !== "none" && (
-            <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] bg-card px-4 py-3", reqDue.tone === "red" ? "border-l-rose-500" : reqDue.tone === "amber" ? "border-l-amber-500" : "border-l-primary")}>
-              <div className="min-w-0 flex-1 basis-60">
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  Việc tiếp · <span className={cn(reqDue.tone === "red" && "text-rose-600", reqDue.tone === "amber" && "text-amber-700")}>{reqDue.text}</span>
-                  <InfoTip>{step.hint}</InfoTip>
-                </div>
-                <div className="font-semibold">{nextTitle}</div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {(stage === "LEAD" || stage === "QUOTE") && canQuote && !liveQuotes.length && <NewQuoteButton owner={{ requestId: r.id }} label="Soạn báo giá" variant="outline" />}
-                {(stage === "LEAD" || stage === "QUOTE") && quotesOn && quotes.some((x) => x.status === "DRAFT") && <Button asChild size="sm" variant="outline"><Link href={qUrl(quotes.filter((x) => x.status === "DRAFT").at(-1)!.revision)}><Calculator /> Mở báo giá nháp</Link></Button>}
-                {editReq && <Button asChild size="sm"><Link href={leadUrl(r, "follow-up")}><PhoneCall /> {r.status === "NEW" ? "Ghi liên hệ" : "Ghi follow-up"}</Link></Button>}
-              </div>
-            </div>
-          )}
-
           {(() => {
             const items = requestNavItems({
               requestId: r.id,
@@ -560,10 +539,10 @@ export async function TripView({ id, section, scope }: { id: string; section: Tr
           })()}
         </div>
 
-        <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        {content ? <div className="mt-4">{content}</div> : <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           {tabs}
           <TripActivity user={user} r={r} bk={bk} hideFollowUps={activeTab === "follow-up"} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
-        </div>
+        </div>}
       </PageBody>
     </>
   );
