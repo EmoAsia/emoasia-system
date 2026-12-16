@@ -45,7 +45,7 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, cityName, full, onFull, tourMode,
-  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide,
+  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel, changes, commonChanged, changeBanner, baseLabel, compareHref, onPushOps, serviceTag, opsHref, headerExtra, extraSide, renderDayCompact,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -92,11 +92,23 @@ export function ProgramStudio({
   headerExtra?: React.ReactNode;
   /** Thẻ thêm ở cột phải (toàn màn hình) — tour mẫu: Đang dùng tour này */
   extraSide?: React.ReactNode;
+  /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (các ngày xếp dọc, sửa tại chỗ) */
+  renderDayCompact?: (d: QuoteDay) => React.ReactNode;
 }) {
   const n = days.length;
   const sel: StudioSel = selected === "common" ? "common" : Math.min(Math.max(1, selected), n);
   const day = sel === "common" ? undefined : days.find((d) => d.dayNo === sel);
   const [rail, setRail] = useState<"dv" | "gap" | null>(null);
+  /** Từng ngày / Cả chương trình (nhớ trên trình duyệt) */
+  const [allMode, setAllModeState] = useState(false);
+  useEffect(() => { if (localStorage.getItem("programAll") === "1") setAllModeState(true); }, []);
+  const setAllMode = (v: boolean) => { setAllModeState(v); localStorage.setItem("programAll", v ? "1" : "0"); };
+  const all = allMode && !!renderDayCompact;
+  /** Bấm ngày ở cột trái: chế độ Cả chương trình thì cuộn tới ngày đó */
+  const pick = (s: StudioSel) => {
+    onSelect(s);
+    if (all) requestAnimationFrame(() => document.getElementById(s === "common" ? "studio-common" : `studio-day-${s}`)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -128,7 +140,7 @@ export function ProgramStudio({
   const done = days.filter((d) => dayFlag(d) === "ok").length;
 
   const nav = (
-    <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-auto")}>
+    <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-32 md:max-h-[calc(100vh-9rem)] md:overflow-auto")}>
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{n} ngày{changes?.length ? ` · ${changes.length} đổi` : ""}</span>
         {onAddDay && <Button variant="outline" size="sm" className="h-7" onClick={onAddDay}><Plus /> Ngày</Button>}
@@ -140,7 +152,7 @@ export function ProgramStudio({
           const on = d.dayNo === sel;
           return (
             <li key={d.dayNo} className="shrink-0">
-              <button type="button" onClick={() => onSelect(d.dayNo)} aria-current={on ? "step" : undefined}
+              <button type="button" onClick={() => pick(d.dayNo)} aria-current={on ? "step" : undefined}
                 className={cn("flex w-full items-center gap-2.5 rounded-lg border-l-[3px] px-2 py-1.5 text-left max-md:w-48", on ? "border-l-primary bg-primary/10" : "border-l-transparent hover:bg-muted")}>
                 <b className="w-6 shrink-0 text-center text-sm tabular-nums text-muted-foreground">{d.dayNo}</b>
                 <span className="min-w-0 flex-1">
@@ -163,7 +175,7 @@ export function ProgramStudio({
           );
         })}
         <li className="shrink-0 md:mt-2 md:border-t md:pt-2">
-          <button type="button" onClick={() => onSelect("common")} aria-current={sel === "common" ? "step" : undefined}
+          <button type="button" onClick={() => pick("common")} aria-current={sel === "common" ? "step" : undefined}
             className={cn("flex w-full items-center gap-2.5 rounded-lg border-l-[3px] px-2 py-1.5 text-left max-md:w-48", sel === "common" ? "border-l-primary bg-primary/10" : "border-l-transparent hover:bg-muted")}>
             <b className="w-6 shrink-0 text-center text-sm text-muted-foreground">·</b>
             <span className="min-w-0 flex-1">
@@ -306,14 +318,46 @@ export function ProgramStudio({
     </aside>
   );
 
+  const modeSwitch = renderDayCompact && (
+    <div role="group" aria-label="Cách xem chương trình" className="inline-flex rounded-lg bg-muted p-0.5 text-sm">
+      {([[false, "Từng ngày"], [true, "Cả chương trình"]] as const).map(([v, l]) => (
+        <button key={l} type="button" aria-pressed={all === v} onClick={() => setAllMode(v)} className={cn("rounded-md px-3 py-1", all === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
+      ))}
+    </div>
+  );
+  const allDays = all && (
+    <div className="space-y-3">
+      {days.map((d) => {
+        const dt = dateOf(d.dayNo);
+        const c = changes?.find((x) => x.dayNo === d.dayNo);
+        return (
+          <section key={d.dayNo} id={`studio-day-${d.dayNo}`} aria-label={`Ngày ${d.dayNo}`} onFocusCapture={() => sel !== d.dayNo && onSelect(d.dayNo)}
+            className={cn(card, "scroll-mt-40 space-y-3 p-4", sel === d.dayNo && "ring-1 ring-primary/40")}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-primary px-2 py-0.5 text-sm font-bold text-primary-foreground">N{d.dayNo}</span>
+              <span className="text-sm text-muted-foreground">{dt ? `${DOW_FULL[new Date(`${dt}T00:00:00`).getDay()]} ${dt.slice(8, 10)}/${dt.slice(5, 7)}` : tourMode ? "không có ngày tháng" : ""}</span>
+              {c && <span className={cn("rounded px-1.5 text-[10px] font-semibold", c.kind === "new" ? "bg-sky-100 text-sky-900" : c.kind === "changed" ? "border border-amber-500 bg-amber-50 text-amber-900" : "border border-rose-400 bg-rose-50 text-rose-800")}>{c.kind === "new" ? "mới" : c.kind === "changed" ? "đổi" : `bỏ ${c.removed.length}`}</span>}
+              {gapsOf(d.dayNo).length > 0 && <span className="rounded bg-amber-100 px-1.5 text-[10px] font-medium text-amber-900">thiếu {gapsOf(d.dayNo).map((g) => SECTION_SHORT[g.key]).join(", ")}</span>}
+              <span className="flex-1" />
+              <span className="text-xs text-muted-foreground">{linesOf(d.dayNo).length} DV</span>
+              {dayActions?.(d)}
+            </div>
+            {renderDayCompact!(d)}
+          </section>
+        );
+      })}
+      <div id="studio-common" className="scroll-mt-40">{commonSummary}</div>
+    </div>
+  );
+
   const body = (
-    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", day && (full ? "xl:grid-cols-[18rem_minmax(0,1fr)_20rem]" : "xl:grid-cols-[18rem_minmax(0,1fr)_4rem]"), full && "min-h-0 flex-1 overflow-auto bg-muted/40 p-4")}>
+    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", day && (full ? "xl:grid-cols-[18rem_minmax(0,1fr)_20rem]" : all ? "" : "xl:grid-cols-[18rem_minmax(0,1fr)_4rem]"), full && "min-h-0 flex-1 overflow-auto bg-muted/40 p-4")}>
       {nav}
       <div className="min-w-0 space-y-4">
-        {editor}
-        {day && commonSummary}
+        {modeSwitch}
+        {all && sel !== "common" ? allDays : <>{editor}{day && commonSummary}</>}
       </div>
-      {full ? sideFull : railEl}
+      {all ? (full ? sideFull : null) : full ? sideFull : railEl}
     </div>
   );
 
