@@ -816,6 +816,20 @@ export function QuoteEditor({
     <DayContent label={`Mô tả ngày ${d.dayNo}`} value={d.descriptionEn ?? ""} onChange={(v) => setDay(d.dayNo, { descriptionEn: v })}
       images={d.imageUrl ?? ""} onImages={(v) => setDay(d.dayNo, { imageUrl: v })} disabled={!editable} snippets={snippetsFor(d.dayNo)} rows={rows} />
   );
+  /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · lộ trình · nội dung) */
+  const dayCompact = (d: QuoteDay) => (
+    <div className="grid gap-2">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_13rem_auto]">
+        <Input aria-label={`Tiêu đề ngày ${d.dayNo}`} value={d.title ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { title: e.target.value })} placeholder="Tiêu đề (khách đọc)" className={cn("font-medium", !d.title && "border-amber-500")} />
+        <CityCombo dayNo={d.dayNo} value={d.cityId} legacy={d.cityId ? undefined : d.overnight} disabled={!editable} cities={cities ?? []} used={usedCityIds}
+          hint={!d.cityId ? hotelHint(d.dayNo) : undefined} lastDay={d.dayNo === days.length}
+          onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c && d.dayNo < days.length ? c.nameEn : undefined })} />
+        <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
+      </div>
+      <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Lộ trình, vd: Hanoi → Sapa · 5h by limousine" />
+      {dayContent(d, 4)}
+    </div>
+  );
   /** Ô của 1 ngày (tiêu đề, bữa, điểm đến, nội dung gửi khách) — dùng ở thẻ ngày và ở chương trình dưới Bảng tick */
   const dayFields = (d: QuoteDay) => (
     <>
@@ -1484,6 +1498,7 @@ export function QuoteEditor({
               selected={studioDay}
               onSelect={setStudioDay}
               renderDay={dayEditor}
+              renderDayCompact={dayCompact}
               common={commonEditor}
               changes={progChanges}
               commonChanged={commonChanged}

@@ -98,8 +98,9 @@ export function DayContent({
       </div>
       <Textarea ref={ref} aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} rows={rows}
         placeholder="Morning: … Afternoon: … Evening: …  (dòng bắt đầu bằng “Tip:” hiện thành ô Good to know)"
-        className="min-h-48 rounded-none border-0 text-[15px] leading-relaxed shadow-none focus-visible:ring-0" />
-      <div className="flex flex-wrap gap-2 px-3 pb-3">
+        className={cn("rounded-none border-0 text-[15px] leading-relaxed shadow-none focus-visible:ring-0", rows <= 5 ? "min-h-24" : "min-h-48")} />
+      {/* Chế độ gọn (Cả chương trình): chưa có ảnh thì chỉ dùng nút "+ Ảnh" trên thanh */}
+      <div className={cn("flex flex-wrap gap-2 px-3 pb-3", rows <= 5 && imgs.length === 0 && !imgOpen && "hidden")}>
         {imgs.map((im, i) => (
           <figure key={i} className="relative h-20 w-28 overflow-hidden rounded-lg border bg-muted">
             {/* eslint-disable-next-line @next/next/no-img-element */}
