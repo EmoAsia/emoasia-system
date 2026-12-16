@@ -551,18 +551,6 @@ export function TickGrid({
                     </tr>
                   );
                 }
-                // Đêm trống đã đánh dấu "Không cần" (khách tự lo chỗ ở…) → dòng mờ, bỏ đánh dấu được
-                const openNeed = open.filter((d) => !skipOf("hotel", d));
-                if (open.length && openNeed.length === 0) {
-                  return (
-                    <tr key={`slot-${c}`} className="text-muted-foreground">
-                      <td className={cn(stick, "left-0 border-b")} />
-                      <td className={cn(stick, "left-8 border-b py-1.5 pl-1")}>{label}</td>
-                      <td colSpan={n + 3} className="border-b py-1.5 text-xs"><span className="mr-1 rounded bg-muted px-1.5 py-0.5 font-medium">không cần</span>đêm {open.join(", ")}</td>
-                      <td colSpan={2} className="border-b pr-3 text-right">{onSkips && editable && <Button size="sm" variant="ghost" className="h-7" onClick={() => onSkips(skips.filter((x) => !(x.s === "hotel" && open.includes(x.d))))}>Bỏ đánh dấu</Button>}</td>
-                    </tr>
-                  );
-                }
                 return (
                   <tr key={`slot-${c}`} className="bg-amber-50/40 dark:bg-amber-500/5">
                     <td className={cn(stick, "left-0 border-b bg-inherit")} />
@@ -586,11 +574,7 @@ export function TickGrid({
                         {open.includes(d.dayNo) && <span className="mx-auto block size-6 rounded border border-dashed border-amber-500 bg-amber-100/70 dark:bg-amber-500/20" title="Đêm cần khách sạn" />}
                       </td>
                     ))}
-                    <td colSpan={4} className="border-b pr-3 text-right text-xs text-amber-800 dark:text-amber-200">
-                      <span className="inline-flex items-center gap-2">{open.length} đêm chưa có
-                        {onSkips && editable && <Button size="sm" variant="outline" className="h-7" onClick={() => onSkips([...skips.filter((x) => !(x.s === "hotel" && open.includes(x.d))), ...open.map((d) => ({ s: "hotel", d, by: userName }))])}>Không cần</Button>}
-                      </span>
-                    </td>
+                    <td colSpan={4} className="border-b pr-3 text-right text-xs text-amber-800 dark:text-amber-200">{open.length} đêm chưa có</td>
                   </tr>
                 );
               })}
