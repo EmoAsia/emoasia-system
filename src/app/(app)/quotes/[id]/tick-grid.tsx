@@ -407,7 +407,7 @@ export function TickGrid({
           <span className="mr-1 text-muted-foreground">Chặng</span>
           {cityRuns(days).map((r) => (
             <span key={r.from} className={cn("rounded-full px-2 py-0.5 font-medium", r.cityId ? cityCls(r.cityId) : "bg-muted text-muted-foreground")}>
-              {r.cityId ? cityName(r.cityId) : "chưa có nơi nghỉ"} <span className="font-normal opacity-80">{rangeText(Array.from({ length: r.len }, (_, i) => r.from + i))}</span>
+              {r.cityId ? cityName(r.cityId) : r.from + r.len - 1 === n ? "kết thúc" : "chưa có Overnight"} <span className="font-normal opacity-80">{rangeText(Array.from({ length: r.len }, (_, i) => r.from + i))}</span>
             </span>
           ))}
         </span>
