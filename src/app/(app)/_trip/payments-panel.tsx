@@ -1,3 +1,4 @@
+import { PriceDriftBanner } from "./price-drift";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
@@ -56,6 +57,7 @@ export function PaymentsPanel({
 
   if (part === "invoices") return (
     <div className="space-y-4">
+      <PriceDriftBanner b={b} />
       <Card>
         <CardHeader>
           <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Hạn các đợt nhắc trên trang Hôm nay.</InfoTip></CardTitle>
