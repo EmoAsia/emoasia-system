@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Minimize2, Plus } from "lucide-react";
+import { Minimize2, Plus, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/info-tip";
 import { cn } from "@/lib/utils";
 import { dayDate, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
+import type { ProductCategory } from "@/lib/domain/catalog";
 import { GRID_SECTIONS, SECTION_SHORT, isNightly, lineDays, type Cover } from "@/lib/domain/tick-grid";
 
 const DOW_FULL = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
@@ -13,6 +14,24 @@ const DOW_FULL = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ N
 export const SHORT_DESC = 120;
 
 export type StudioSel = number | "common";
+
+/** Nhãn ngắn theo nhóm dịch vụ (cột dịch vụ của ngày) */
+const CAT_TAG: Partial<Record<ProductCategory, [string, string]>> = {
+  TRANSPORT: ["Xe", "bg-sky-100 text-sky-900"], JOIN_TOUR: ["Tour", "bg-amber-100 text-amber-900"], CRUISE: ["Tàu", "bg-amber-100 text-amber-900"],
+  HOTEL: ["KS", "bg-emerald-100 text-emerald-900"], GUIDE: ["HDV", "bg-violet-100 text-violet-900"], MEAL: ["Ăn", "bg-orange-100 text-orange-900"],
+  TICKET: ["Vé", "bg-cyan-100 text-cyan-900"], FLIGHT: ["Bay", "bg-rose-100 text-rose-900"], OVERSEAS_TOUR: ["NN", "bg-lime-100 text-lime-900"],
+};
+/** Từ khoá tiếng Anh để đối chiếu nội dung ngày ↔ dịch vụ */
+const CAT_WORDS: Partial<Record<ProductCategory, [string, RegExp]>> = {
+  TRANSPORT: ["xe", /transfer|drive|driver|car|van|bus|limousine|pick ?up|road/i],
+  JOIN_TOUR: ["tour ghép", /tour|excursion|day trip/i],
+  CRUISE: ["du thuyền", /cruise|boat|junk|bay/i],
+  HOTEL: ["khách sạn", /hotel|check[- ]?in|resort|overnight|homestay|stay/i],
+  GUIDE: ["guide", /guide/i],
+  MEAL: ["bữa ăn", /lunch|dinner|breakfast|meal|brunch|restaurant/i],
+  TICKET: ["vé", /ticket|entrance|visit|show|museum|temple/i],
+  FLIGHT: ["bay", /flight|fly|airport/i],
+};
 
 /** Trạng thái soạn của 1 ngày */
 export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
@@ -25,6 +44,7 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, cityName, full, onFull, tourMode,
+  title, pricingTab, onPricing, onEditPricing, onSend, sendLabel,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -46,6 +66,15 @@ export function ProgramStudio({
   full: boolean;
   onFull: (v: boolean) => void;
   tourMode?: boolean;
+  /** Toàn màn hình: tên khách · RV */
+  title?: string;
+  /** Toàn màn hình: nhãn tab Tính giá ("USD 359 · 2 thiếu") + chuyển sang Tính giá */
+  pricingTab?: string;
+  onPricing?: () => void;
+  /** "Sửa ở Tính giá" ở cột dịch vụ của ngày */
+  onEditPricing?: () => void;
+  onSend?: () => void;
+  sendLabel?: string;
 }) {
   const n = days.length;
   const sel: StudioSel = selected === "common" ? "common" : Math.min(Math.max(1, selected), n);
@@ -78,6 +107,8 @@ export function ProgramStudio({
   const linesOf = (dn: number) => lines.filter((l) => lineDays(l, n).includes(dn));
   const dateOf = (dn: number) => (!tourMode && startDate ? dayDate(startDate, dn) : undefined);
   const card = "rounded-xl border bg-card";
+  const todo = days.filter((d) => dayFlag(d) !== "ok").length + days.reduce((t, d) => t + gapsOf(d.dayNo).length, 0);
+  const done = days.filter((d) => dayFlag(d) === "ok").length;
 
   const nav = (
     <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-20 md:max-h-[calc(100vh-6rem)] md:overflow-auto")}>
@@ -178,24 +209,83 @@ export function ProgramStudio({
     </aside>
   );
 
+  /** Toàn màn hình: cột phải rộng — dịch vụ của ngày (từ Tính giá), đối chiếu nội dung, gợi ý cho ngày còn trống */
+  const nextTodo = days.find((d) => d.dayNo !== (day?.dayNo ?? -1) && dayFlag(d) !== "ok");
+  const sideFull = day && (
+    <aside aria-label="Dịch vụ và gợi ý" className="min-w-0 space-y-4 self-start">
+      <div className={cn(card, "p-4 text-sm")}>
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Dịch vụ ngày {day.dayNo} · từ Tính giá</p>
+          {onEditPricing && <button type="button" onClick={onEditPricing} className="text-xs font-medium text-primary underline underline-offset-2">Sửa ở Tính giá</button>}
+        </div>
+        {dl.length === 0 ? <p className="mt-2 text-muted-foreground">Chưa có dịch vụ</p> : (
+          <ul className="mt-2 divide-y">
+            {dl.map((l, i) => {
+              const tag = CAT_TAG[l.category];
+              return (
+                <li key={i} className="flex items-start gap-2 py-1.5">
+                  <span className={cn("mt-0.5 w-10 shrink-0 rounded text-center text-[10px] font-bold", tag?.[1] ?? "bg-muted text-muted-foreground")}>{tag?.[0] ?? "Khác"}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block" title={l.name}>{l.name}</span>
+                    {isNightly(l) && (l.times ?? 1) > 1 && <span className="block text-[11px] text-muted-foreground">{l.times} đêm</span>}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {dg.length > 0 && <p className="mt-2 rounded-md border border-dashed border-amber-500 bg-amber-50 p-2 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">Chưa có dịch vụ: {dg.map((s) => SECTION_SHORT[s.key]).join(", ")}</p>}
+        {(() => {
+          const text = day.descriptionEn ?? "";
+          const cats = [...new Set(dl.map((l) => l.category))].filter((c) => CAT_WORDS[c]);
+          if (!cats.length || !text.trim()) return null;
+          const miss = cats.filter((c) => !CAT_WORDS[c]![1].test(text));
+          return (
+            <div className="mt-3 rounded-md border border-dashed p-2 text-xs">
+              <p><b className="text-primary">Đối chiếu nội dung ↔ dịch vụ:</b>{" "}
+                {cats.map((c) => <span key={c} className={cn("mr-1.5", miss.includes(c) ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{miss.includes(c) ? "✗" : "✓"} {CAT_WORDS[c]![0]}</span>)}
+              </p>
+              <p className="mt-0.5 text-muted-foreground">{miss.length ? `Nội dung chưa nhắc: ${miss.map((c) => CAT_WORDS[c]![0]).join(", ")}` : "Nội dung có nhắc đủ các dịch vụ."}</p>
+            </div>
+          );
+        })()}
+      </div>
+      {nextTodo && (
+        <div className={cn(card, "p-4 text-sm")}>
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Ngày {nextTodo.dayNo} · {dayFlag(nextTodo) === "empty" ? "đang trống" : "mô tả còn ngắn"}</p>
+          <p className="mt-1">{nextTodo.title || "Chưa có tiêu đề"}</p>
+          {linesOf(nextTodo.dayNo).length > 0 && <p className="mt-1 text-xs text-muted-foreground">Dịch vụ: {linesOf(nextTodo.dayNo).map((l) => l.name).join(", ")}</p>}
+          <Button variant="outline" size="sm" className="mt-2 w-full" onClick={() => onSelect(nextTodo.dayNo)}>Mở N{nextTodo.dayNo}</Button>
+        </div>
+      )}
+    </aside>
+  );
+
   const body = (
-    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", day && "xl:grid-cols-[18rem_minmax(0,1fr)_4rem]", full && "min-h-0 flex-1 overflow-auto p-4")}>
+    <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[18rem_minmax(0,1fr)]", day && (full ? "xl:grid-cols-[18rem_minmax(0,1fr)_20rem]" : "xl:grid-cols-[18rem_minmax(0,1fr)_4rem]"), full && "min-h-0 flex-1 overflow-auto bg-muted/40 p-4")}>
       {nav}
       <div className="min-w-0 space-y-4">
         {editor}
         {day && commonSummary}
       </div>
-      {railEl}
+      {full ? sideFull : railEl}
     </div>
   );
 
   if (full)
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-muted/40" role="dialog" aria-label="Soạn chương trình toàn màn hình">
-        <div className="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-2">
+      <div className="fixed inset-0 z-50 flex flex-col bg-background" role="dialog" aria-label="Soạn chương trình toàn màn hình">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background px-4 py-2">
           <Button variant="outline" size="sm" onClick={() => onFull(false)}><Minimize2 /> Thu nhỏ <kbd className="ml-1 rounded border px-1 text-[10px]">Esc</kbd></Button>
-          <span className="text-sm font-semibold">Chương trình</span>
+          {title && <span className="font-semibold">{title}</span>}
+          <div role="tablist" aria-label="Chương trình & Tính giá" className="flex rounded-lg bg-muted p-0.5 text-sm">
+            <button type="button" role="tab" aria-selected className="rounded-md bg-background px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>
+            {onPricing && <button type="button" role="tab" aria-selected={false} onClick={onPricing} className="rounded-md px-3 py-1 text-muted-foreground hover:text-foreground">Tính giá {pricingTab && <span className="text-xs">· {pricingTab}</span>}</button>}
+          </div>
           <InfoTip>Alt + ↑ / ↓ để chuyển ngày. Bữa ăn đồng bộ với Tính giá.</InfoTip>
+          <span className="flex-1" />
+          {todo > 0 && <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-medium text-amber-900" title="Ngày trống / mô tả ngắn + chỗ thiếu dịch vụ">Còn {todo} việc</span>}
+          {onSend && <Button size="sm" onClick={onSend}><Send /> {sendLabel ?? "Gửi khách"}</Button>}
         </div>
         {body}
       </div>
