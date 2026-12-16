@@ -1178,6 +1178,10 @@ export function QuoteEditor({
           </div>
         </div>
       )}
+      {/* Chuyến đi & cài đặt giá: luôn mở, dùng chung cho cả 2 tab (sửa số ngày khi soạn chương trình không phải sang Tính giá) */}
+      {studio && P !== "all" && !(P === "itinerary" && linkIt) && (
+        <section aria-label="Chuyến đi & cài đặt giá" className="rounded-xl border bg-card px-4 py-3">{settingsPanel}</section>
+      )}
       <div className={cn("grid gap-4", showPr && !studioPricing && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && P === "all" && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
         {/* Tour mẫu: mục lục ngày (màn rộng) */}
         {tourMode && P === "all" && (
@@ -1406,7 +1410,7 @@ export function QuoteEditor({
               onSwap={swapProduct}
               full={tickFull}
               onFull={setTickFull}
-              settings={studio ? settingsPanel : undefined}
+              settings={studio && tickFull ? settingsPanel : undefined}
               settingsLabel={tourMode ? `Xem thử với ${h.startDate ? fmtDate(h.startDate) : "—"} · ${pax} khách · ${h.rooms} phòng` : settingsLabel}
               fullButton={!studio}
               dayPicker={(dn) => {
