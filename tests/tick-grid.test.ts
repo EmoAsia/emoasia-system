@@ -72,7 +72,7 @@ describe("bảng tick dạng lưới", () => {
     expect(cov.hotel[0]).toBe("gap");
     expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 1 }]);
     expect(cleanSkips([{ s: "meal", d: 5 }, { s: "x", d: 1 }, { s: "hotel", d: 1 }], 2)).toEqual([{ s: "hotel", d: 1 }]);
-    expect(gapSummary([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }])).toBe("khách sạn đêm 3, bữa N1");
+    expect(gapSummary([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }])).toBe("khách sạn đêm D3, bữa D1");
   });
 
   it("thành phố của hàng khách sạn + đêm cần ở thành phố", () => {
@@ -88,6 +88,7 @@ describe("parseDayText", () => {
   it("khoảng + danh sách", () => {
     expect(parseDayText("1-3, 5", 6)).toEqual({ whole: false, days: [1, 2, 3, 5] });
     expect(parseDayText("N1–N2 n4", 6)).toEqual({ whole: false, days: [1, 2, 4] });
+    expect(parseDayText("D1–3, D5", 6)).toEqual({ whole: false, days: [1, 2, 3, 5] });
     expect(parseDayText("3 - 1", 6)).toEqual({ whole: false, days: [1, 2, 3] });
   });
   it("cả tour", () => {

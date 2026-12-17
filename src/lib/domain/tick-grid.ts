@@ -179,7 +179,7 @@ export const SECTION_SHORT: Record<string, string> = { transport: "xe", hotel: "
 
 /** "KS đêm 3, bữa N1" — tóm tắt ô thiếu cho cảnh báo gửi khách */
 export function gapSummary(gaps: { section: string; dayNo: number }[]): string {
-  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} N${g.dayNo}`)).join(", ");
+  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm D${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} D${g.dayNo}`)).join(", ");
 }
 
 /** Thành phố nghỉ đêm mà 1 hàng khách sạn đang phục vụ (thành phố của đa số đêm) */
@@ -197,7 +197,7 @@ export const cityNights = (days: { dayNo: number; cityId?: string }[], cityId: s
   days.filter((d) => d.cityId === cityId && d.dayNo < days.length).map((d) => d.dayNo);
 
 /**
- * Đọc chuỗi ngày gõ tay ở ô × Ngày: "1-3, 5", "N1–N3 N5", "cả" / "cả tour" / "all" → cả tour.
+ * Đọc chuỗi ngày gõ tay ở ô × Ngày: "1-3, 5", "D1–D3 D5" (cả "N1"),, "cả" / "cả tour" / "all" → cả tour.
  * `max` = ngày (đêm) lớn nhất được chọn. Không đọc được / không còn ngày nào → null (giữ nguyên).
  */
 export function parseDayText(text: string, max: number): { whole: true } | { whole: false; days: number[] } | null {
@@ -207,7 +207,7 @@ export function parseDayText(text: string, max: number): { whole: true } | { who
   const tokens = s.replace(/[–—]/g, "-").replace(/\s*-\s*/g, "-").replace(/\b(ngay|dem)\b/g, "").split(/[,;\s]+/).filter(Boolean);
   const out = new Set<number>();
   for (const t of tokens) {
-    const m = /^n?(\d+)(?:-n?(\d+))?$/.exec(t);
+    const m = /^[nd]?(\d+)(?:-[nd]?(\d+))?$/.exec(t);
     if (!m) return null;
     const a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
     for (let d = Math.min(a, b); d <= Math.max(a, b); d++) if (d >= 1 && d <= max) out.add(d);
