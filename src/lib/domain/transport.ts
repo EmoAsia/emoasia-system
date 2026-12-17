@@ -36,7 +36,34 @@ export interface TransportRoute {
   note?: string;
   sort: number;
   active: boolean;
+  /** Tuyến miền núi: + % miền núi của nhà xe (giá theo km) */
+  mountain?: boolean;
 }
+
+/** Đoạn cao tốc: phí 1 chiều theo hạng xe (1: dưới 12 chỗ · 2: 12–30 · 3: từ 31) */
+export interface TollSegment {
+  id: string;
+  code: string;
+  name: string;
+  region?: Region;
+  km?: number;
+  priceC1: number;
+  priceC2: number;
+  priceC3: number;
+  note?: string;
+  sort: number;
+  active: boolean;
+}
+export interface RouteToll { routeId: string; segmentId: string; passes: number }
+
+export const HOLIDAY_KINDS = ["TET", "PEAK"] as const;
+export type HolidayKind = (typeof HOLIDAY_KINDS)[number];
+export const HOLIDAY_KIND_LABEL: Record<HolidayKind, string> = { TET: "Tết (giá mùa Tết)", PEAK: "Lễ (giá cao điểm)" };
+export interface TransportHoliday { id: string; name: string; dateFrom: string; dateTo: string; kind: HolidayKind; active: boolean }
+
+/** Hạng xe khi qua trạm theo số chỗ */
+export const tollClassOf = (seats: number): 1 | 2 | 3 => (seats < 12 ? 1 : seats <= 30 ? 2 : 3);
+export const tollPrice = (s: Pick<TollSegment, "priceC1" | "priceC2" | "priceC3">, cls: 1 | 2 | 3) => (cls === 1 ? s.priceC1 : cls === 2 ? s.priceC2 : s.priceC3);
 
 export interface TransportTariff {
   id: string;
@@ -69,40 +96,77 @@ export interface QuotedPrice {
   source: "FIXED" | "KM";
   km?: number;
   perKm?: number;
+  /** Phần xe (km × đơn giá hoặc giá trọn) */
+  base: number;
+  mountainFee?: number;
+  toll?: number;
+  overnight?: number;
+  nights?: number;
 }
 
-/** Giá 1 tuyến × loại xe theo 1 biểu giá (undefined = nhà xe không chạy) */
-export function tariffQuote(
-  t: Pick<TransportTariff, "region">,
-  route: Pick<TransportRoute, "km" | "region">,
-  fixed: number | undefined,
-  ownKm: number | undefined,
-  perKm: number | undefined,
-): QuotedPrice | undefined {
-  if (fixed !== undefined) return { price: fixed, source: "FIXED" };
+type TariffFees = Pick<TransportTariff, "region"> & Partial<Pick<TransportTariff, "tollIncluded" | "overnightIncluded" | "overnightFee" | "mountainPct">>;
+type RouteFees = Pick<TransportRoute, "km" | "region"> & Partial<Pick<TransportRoute, "mountain" | "kind" | "days">>;
+
+/**
+ * Giá 1 tuyến × loại xe theo 1 biểu giá (undefined = nhà xe không chạy) — cùng quy tắc với view app.transport_quote (db/0149).
+ * Giá theo km cộng phụ phí: miền núi % (tuyến miền núi), cao tốc (nhà xe ghi chưa gồm; `toll` = phí cả tuyến của hạng xe),
+ * lưu đêm × (số ngày − 1) (tuyến nhiều ngày, nhà xe chưa gồm). Giá trọn coi như đã gồm.
+ */
+export function tariffQuote(t: TariffFees, route: RouteFees, fixed: number | undefined, ownKm: number | undefined, perKm: number | undefined, toll?: number): QuotedPrice | undefined {
+  if (fixed !== undefined) return { price: fixed, source: "FIXED", base: fixed };
   const km = ownKm ?? route.km;
   if (perKm === undefined || km === undefined) return undefined;
   if (ownKm === undefined && t.region && t.region !== route.region) return undefined;
-  return { price: Math.round(km * perKm), source: "KM", km, perKm };
+  const base = Math.round(km * perKm);
+  const mountainFee = route.mountain && t.mountainPct ? Math.round((km * perKm * t.mountainPct) / 100) : undefined;
+  const tollFee = t.tollIncluded === false && toll ? toll : undefined;
+  const nights = route.kind === "MULTI_DAY" && (route.days ?? 0) > 1 ? Math.ceil(route.days!) - 1 : 0;
+  const overnight = t.overnightIncluded !== true && t.overnightFee && nights ? t.overnightFee * nights : undefined;
+  return {
+    price: base + (mountainFee ?? 0) + (tollFee ?? 0) + (overnight ?? 0), source: "KM", km, perKm, base, mountainFee, toll: tollFee, overnight,
+    nights: overnight ? nights : undefined,
+  };
+}
+
+/** Mô tả cách tính: "1000 km × 6.800đ + miền núi 1.020.000 + cao tốc …" */
+export function quoteHow(q: QuotedPrice, fmt: (n: number) => string = (n) => n.toLocaleString("vi-VN")): string {
+  if (q.source === "FIXED") return "Giá trọn";
+  return [
+    `${q.km} km × ${fmt(q.perKm!)}đ`,
+    q.mountainFee ? `miền núi ${fmt(q.mountainFee)}` : "",
+    q.toll ? `cao tốc ${fmt(q.toll)}` : "",
+    q.overnight ? `lưu đêm ${q.nights} đêm ${fmt(q.overnight)}` : "",
+  ].filter(Boolean).join(" + ");
+}
+
+/** Phí cao tốc cả tuyến theo hạng xe (tổng phí 1 chiều × số lượt các đoạn) */
+export function routeTolls(segments: TollSegment[], routeTolls: RouteToll[]) {
+  const seg = new Map(segments.filter((s) => s.active).map((s) => [s.id, s]));
+  const by = new Map<string, RouteToll[]>();
+  for (const rt of routeTolls) by.set(rt.routeId, [...(by.get(rt.routeId) ?? []), rt]);
+  return (routeId: string, seats: number) => {
+    const cls = tollClassOf(seats);
+    return (by.get(routeId) ?? []).reduce((t, rt) => { const s = seg.get(rt.segmentId); return t + (s ? tollPrice(s, cls) * rt.passes : 0); }, 0);
+  };
 }
 
 /** Tra giá theo biểu giá từ các bảng con (dùng cho màn sửa / so giá) */
-export function tariffIndex(rates: TariffRate[], kms: TariffKm[], prices: TariffPrice[]) {
+export function tariffIndex(rates: TariffRate[], kms: TariffKm[], prices: TariffPrice[], tollOf?: (routeId: string, seats: number) => number) {
   const rate = new Map(rates.map((r) => [`${r.tariffId}|${r.vehicleTypeId}`, r.perKm]));
   const km = new Map(kms.map((k) => [`${k.tariffId}|${k.routeId}`, k.km]));
   const fixed = new Map(prices.map((p) => [`${p.tariffId}|${p.routeId}|${p.vehicleTypeId}`, p.price]));
-  return (t: Pick<TransportTariff, "id" | "region">, r: Pick<TransportRoute, "id" | "km" | "region">, vehicleTypeId: string) =>
-    tariffQuote(t, r, fixed.get(`${t.id}|${r.id}|${vehicleTypeId}`), km.get(`${t.id}|${r.id}`), rate.get(`${t.id}|${vehicleTypeId}`));
+  return (t: TariffFees & Pick<TransportTariff, "id">, r: RouteFees & Pick<TransportRoute, "id">, vehicle: { id: string; seats: number }) =>
+    tariffQuote(t, r, fixed.get(`${t.id}|${r.id}|${vehicle.id}`), km.get(`${t.id}|${r.id}`), rate.get(`${t.id}|${vehicle.id}`), tollOf?.(r.id, vehicle.seats));
 }
 
 /**
  * Giá chuẩn (báo giá) của tuyến × loại xe: biểu giá ưu tiên cùng miền tuyến; không có thì giá thấp nhất.
  * Trả về id biểu giá được chọn.
  */
-export function standardTariff<T extends Pick<TransportTariff, "id" | "region" | "preferred">>(
+export function standardTariff<T extends Pick<TransportTariff, "id" | "region" | "preferred">, Q extends { tariff: T; price: number }>(
   route: Pick<TransportRoute, "region">,
-  quotes: { tariff: T; price: number }[],
-): { tariff: T; price: number; preferred: boolean } | undefined {
+  quotes: Q[],
+): (Q & { preferred: boolean }) | undefined {
   if (!quotes.length) return undefined;
   const pref = quotes.find((q) => q.tariff.preferred && (q.tariff.region ?? null) === (route.region ?? null));
   if (pref) return { ...pref, preferred: true };
