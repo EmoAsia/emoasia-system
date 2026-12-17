@@ -11,11 +11,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
-import { tariffQuote, type TariffKm, type TariffPrice, type TariffRate } from "@/lib/domain/transport";
+import { quoteHow, tariffQuote, tollClassOf, type RouteKind, type TariffKm, type TariffPrice, type TariffRate } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-interface RouteOpt { id: string; code: string; name: string; region: string | null; km: number | null }
+interface RouteOpt { id: string; code: string; name: string; region: string | null; km: number | null; mountain: boolean; kind: RouteKind; days: number | null; toll: [number, number, number] }
 
 /** "1.200.000" / "1,200,000" / "1200000" → 1200000; trống → undefined; sai → NaN */
 const parseMoney = (s: string) => (s.trim() === "" ? undefined : /^[\d.,\s]+$/.test(s) ? Number(s.replace(/[.,\s]/g, "")) : NaN);
@@ -23,8 +23,8 @@ const parseKm = (s: string) => (s.trim() === "" ? undefined : Number(s.replace("
 const fmt = (n: number | undefined) => (n === undefined ? "" : n.toLocaleString("vi-VN"));
 
 export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit }: {
-  tariff: { id: string; region: string | null; updatedAt: string };
-  vehicles: { id: string; name: string }[];
+  tariff: { id: string; region: string | null; updatedAt: string; tollIncluded?: boolean; overnightIncluded?: boolean; overnightFee?: number; mountainPct?: number };
+  vehicles: { id: string; name: string; seats: number }[];
   routes: RouteOpt[];
   rates: TariffRate[];
   kms: TariffKm[];
@@ -43,13 +43,15 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
   const [allVehicles, setAllVehicles] = useState(rates.length + prices.length === 0);
   const [q, setQ] = useState("");
 
-  const t = { region: (tariff.region ?? undefined) as Region | undefined };
+  const t = { ...tariff, region: (tariff.region ?? undefined) as Region | undefined };
+  const seatsOf = new Map(vehicles.map((v) => [v.id, v.seats]));
   const quote = (r: RouteOpt, vid: string) => {
     const f = parseMoney(fixed[`${r.id}|${vid}`] ?? "");
     const k = parseKm(km[r.id] ?? "");
     const p = parseMoney(rate[vid] ?? "");
-    return tariffQuote(t, { km: r.km ?? undefined, region: (r.region ?? undefined) as Region | undefined },
-      f !== undefined && !Number.isNaN(f) ? f : undefined, k !== undefined && !Number.isNaN(k) ? k : undefined, p !== undefined && !Number.isNaN(p) ? p : undefined);
+    return tariffQuote(t, { km: r.km ?? undefined, region: (r.region ?? undefined) as Region | undefined, mountain: r.mountain, kind: r.kind, days: r.days ?? undefined },
+      f !== undefined && !Number.isNaN(f) ? f : undefined, k !== undefined && !Number.isNaN(k) ? k : undefined, p !== undefined && !Number.isNaN(p) ? p : undefined,
+      r.toll[tollClassOf(seatsOf.get(vid) ?? 16) - 1]);
   };
 
   const shownVehicles = useMemo(
@@ -154,7 +156,7 @@ export function TariffGrid({ tariff, vehicles, routes, rates, kms, prices, edit 
                   return (
                     <td key={v.id} className="px-2 py-1.5">
                       <Input aria-label={`Giá trọn ${r.name} ${v.name}`} inputMode="numeric" disabled={!edit} value={fixed[key] ?? ""}
-                        placeholder={qv && qv.source === "KM" ? money(qv.price) : "—"} title={qv?.source === "KM" ? `${qv.km} km × ${money(qv.perKm)}` : undefined}
+                        placeholder={qv && qv.source === "KM" ? money(qv.price) : "—"} title={qv?.source === "KM" ? quoteHow(qv) : undefined}
                         onChange={(e) => set((s) => ({ ...s, [key]: e.target.value }), setFixed)}
                         className={cn("h-8 w-28 text-right tabular-nums placeholder:italic placeholder:text-muted-foreground/60", own && "font-medium")}
                         onBlur={() => { const n = parseMoney(fixed[key] ?? ""); if (n !== undefined && !Number.isNaN(n)) setFixed((s) => ({ ...s, [key]: fmt(n) })); }} />

@@ -8,6 +8,7 @@ import { REGION_LABEL } from "@/lib/domain/catalog";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { money } from "@/lib/format";
+import { routeTolls } from "@/lib/domain/transport";
 import { canEditSupplierRates, canViewTransport } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { TariffDialog } from "../../transport-client";
@@ -23,9 +24,10 @@ export default async function TariffPage({ params }: { params: Promise<{ id: str
   const user = await requireUser();
   if (!canViewTransport(user)) notFound();
   const { id } = await params;
-  const [{ vehicles, routes, tariffs }, detail, d] = await Promise.all([transportData(), tariffDetail(id), db()]);
+  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls }, detail, d] = await Promise.all([transportData(), tariffDetail(id), db()]);
   const t = tariffs.find((x) => x.id === id);
   if (!t) notFound();
+  const tollOf = routeTolls(segments, rtolls);
   const edit = canEditSupplierRates(user);
   const supplierOpts = d.suppliers.filter((s) => s.id === t.supplierId || (supplierStatus(s) !== "BLOCKED" && supplierStatus(s) !== "INACTIVE")).map((s) => ({ id: s.id, label: `${s.name} · ${s.code}`, transport: supplierTypes(s).includes("TRANSPORT") })).sort((a, b) => a.label.localeCompare(b.label));
   const fees = [
@@ -57,9 +59,9 @@ export default async function TariffPage({ params }: { params: Promise<{ id: str
         </div>
         {t.note && <p className="whitespace-pre-line rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">{t.note}</p>}
         <TariffGrid
-          tariff={{ id: t.id, region: t.region ?? null, updatedAt: t.updatedAt }}
-          vehicles={vehicles.filter((v) => v.active).map((v) => ({ id: v.id, name: v.name }))}
-          routes={routes.filter((r) => r.active).map((r) => ({ id: r.id, code: r.code, name: r.name, region: r.region ?? null, km: r.km ?? null }))}
+          tariff={{ id: t.id, region: t.region ?? null, updatedAt: t.updatedAt, tollIncluded: t.tollIncluded, overnightIncluded: t.overnightIncluded, overnightFee: t.overnightFee, mountainPct: t.mountainPct }}
+          vehicles={vehicles.filter((v) => v.active).map((v) => ({ id: v.id, name: v.name, seats: v.seats }))}
+          routes={routes.filter((r) => r.active).map((r) => ({ id: r.id, code: r.code, name: r.name, region: r.region ?? null, km: r.km ?? null, mountain: !!r.mountain, kind: r.kind, days: r.days ?? null, toll: [tollOf(r.id, 4), tollOf(r.id, 16), tollOf(r.id, 45)] as [number, number, number] }))}
           rates={detail.rates}
           kms={detail.kms}
           prices={detail.prices}

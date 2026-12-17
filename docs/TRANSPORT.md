@@ -35,8 +35,23 @@ Báo giá, tour mẫu, phiếu điều tour dùng các dịch vụ / giá này n
 ô rẻ nhất tô xanh) · Loại xe. `/transport/tariffs/<id>`: thông tin biểu giá + lưới đơn giá/km, km riêng, giá trọn (ô trống hiện giá tính theo km).
 Quyền: tuyến — Quản lý / Quản trị (`canManageCatalog`); biểu giá — Ops Manager / Quản lý / Quản trị (`canEditSupplierRates`).
 
-## Còn lại (GĐ2)
+## GĐ2 — phụ phí (db/0149)
 
-- Bảng phí cao tốc theo đoạn × nhóm xe; tuyến ghi đi qua đoạn nào → cộng phí khi nhà xe chưa gồm cao tốc.
-- Báo giá tự gợi ý dòng phụ phí: lưu đêm lái xe theo số đêm, lễ tết %, ngoài giờ.
+Tính sẵn vào giá danh mục (chỉ **giá theo km** — giá trọn coi như nhà xe đã gồm):
+
+| Phụ phí | Nguồn | Cách tính |
+|---|---|---|
+| Miền núi | `transport_route.mountain` + `transport_tariff.mountain_pct` | + km × đơn giá × % |
+| Cao tốc | `toll_segment` (phí 1 chiều theo hạng xe: 1 dưới 12 chỗ · 2 từ 12–30 · 3 từ 31 — `vehicle_type.toll_class`), `transport_route_toll` (đoạn × số lượt) | + Σ phí × lượt, khi biểu giá ghi **chưa gồm** cao tốc (`toll_included = false`; chưa rõ → không cộng) |
+| Lưu đêm lái xe | `transport_tariff.overnight_fee` | tuyến nhiều ngày: + phí × (số ngày − 1), khi chưa gồm lưu đêm |
+| Lễ tết | `transport_tariff.holiday_pct` + lịch `transport_holiday` (TET / PEAK) | thêm dòng giá mùa Tết / Cao điểm trong khoảng ngày lễ (cả giá trọn), + % trên phần xe (không tính cao tốc / lưu đêm) — báo giá tự lấy theo ngày đi |
+| Đón / tiễn đêm, ngoài giờ, lưu đêm lẻ | `night_fee`, `overtime_fee_hour`, `overnight_fee` | dịch vụ **Phụ phí xe <miền>** (`product.transport_fee`, mã `TRN-FEE-<MIỀN>-<NIGHT\|OVERTIME\|OVERNIGHT>`), giá chuẩn theo nhà xe ưu tiên / thấp nhất — sales tick khi cần |
+
+Ghi chú giá (`product_price.note`) ghi cách tính: `1000 km × 6800đ/km + miền núi … + cao tốc … + lưu đêm 2 đêm …`.
+Màn: tab **Cao tốc** và **Ngày lễ** ở `/transport`; hộp thoại tuyến có ô số lượt từng đoạn cao tốc + ô Tuyến miền núi. Hàm TS cùng quy tắc: `tariffQuote`, `routeTolls`, `quoteHow` (`src/lib/domain/transport.ts`).
+
+## Còn lại
+
+- Cao tốc chưa có giá: Đà Nẵng – Quảng Ngãi, La Sơn – Túy Loan, CT06 / 07 / 08, TP.HCM – Trung Lương, Biên Hòa – Vũng Tàu…
 - Phú Quốc: giá theo khu khách sạn xuất phát (hiện nhập thành tuyến riêng theo khu).
+- "Đã gồm cao tốc" theo từng loại xe (vd. nhà xe gồm cho 16–29c nhưng không cho 7c) — hiện 1 cờ cho cả biểu giá.

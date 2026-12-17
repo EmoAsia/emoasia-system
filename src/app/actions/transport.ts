@@ -8,7 +8,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { syncTransportCatalog, transportData } from "@/lib/data/transport";
 import { REGIONS } from "@/lib/domain/catalog";
-import { ROUTE_CODE_RE, ROUTE_KINDS, suggestRouteCode } from "@/lib/domain/transport";
+import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, suggestRouteCode } from "@/lib/domain/transport";
 import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -32,7 +32,22 @@ const RouteSchema = z.object({
   note: opt,
   sort: z.union([z.literal("").transform(() => 0), z.coerce.number().int().min(0).max(100_000)]),
   active: z.enum(["on"]).optional(),
+  mountain: z.enum(["on"]).optional(),
 });
+
+/** Cao tốc của tuyến từ form: ô "toll.<segmentId>" = số lượt (trống / 0 = không đi) */
+function tollsOf(form: FormData): { segmentId: string; passes: number }[] | string {
+  const out: { segmentId: string; passes: number }[] = [];
+  for (const [k, v] of form.entries()) {
+    if (!k.startsWith("toll.")) continue;
+    const s = String(v).trim();
+    if (!s || s === "0") continue;
+    const n = Number(s);
+    if (!Number.isInteger(n) || n < 1 || n > 20) return "Số lượt qua cao tốc là số nguyên 1–20";
+    out.push({ segmentId: k.slice(5), passes: n });
+  }
+  return out;
+}
 
 /** Thêm / sửa tuyến xe (Quản lý / Quản trị) — sinh lại dịch vụ xe */
 export async function saveRoute(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
@@ -40,9 +55,12 @@ export async function saveRoute(id: string | undefined, _: ActionState, form: Fo
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa tuyến xe" };
   const p = RouteSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
-  const v = { ...p.data, code: p.data.code || suggestRouteCode(p.data.name), active: p.data.active === "on", cityIds: form.getAll("cityIds").map(String).filter(Boolean) };
+  const v = { ...p.data, code: p.data.code || suggestRouteCode(p.data.name), active: p.data.active === "on", mountain: p.data.mountain === "on", cityIds: form.getAll("cityIds").map(String).filter(Boolean) };
   if (!ROUTE_CODE_RE.test(v.code)) return { fieldErrors: { code: "Mã 2–40 ký tự: chữ in, số, dấu -" } };
-  const { routes } = await transportData();
+  const tolls = tollsOf(form);
+  if (typeof tolls === "string") return { error: tolls };
+  const { routes, segments } = await transportData();
+  if (tolls.some((t) => !segments.some((s) => s.id === t.segmentId))) return { error: "Không tìm thấy đoạn cao tốc" };
   if (routes.some((r) => r.id !== id && r.code.toUpperCase() === v.code)) return { fieldErrors: { code: "Mã đã dùng cho tuyến khác" } };
   const s = await sql();
   const rid = await s.tx(async (q) => {
@@ -51,10 +69,12 @@ export async function saveRoute(id: string | undefined, _: ActionState, form: Fo
       if (!routes.some((r) => r.id === id)) throw new Error("Không tìm thấy tuyến");
       await updateRow(q, "transport_route", id, { ...v, updatedAt: new Date().toISOString() });
     } else rid = await insertRow(q, "transport_route", v);
+    await q("DELETE FROM app.transport_route_toll WHERE route_id = $1", [rid]);
+    for (const t of tolls) await q("INSERT INTO app.transport_route_toll (route_id, segment_id, passes) VALUES ($1, $2, $3)", [rid, t.segmentId, t.passes]);
     await syncTransportCatalog(q);
     return rid!;
   });
-  await audit(user.id, "transport_route", rid, id ? "update" : "create", { code: v.code, km: v.km });
+  await audit(user.id, "transport_route", rid, id ? "update" : "create", { code: v.code, km: v.km, mountain: v.mountain, tolls });
   touch();
   return { ok: true };
 }
@@ -158,4 +178,72 @@ export async function resyncTransport(): Promise<{ error?: string; products?: nu
   await audit(user.id, "transport_tariff", undefined, "resync", r ?? {});
   touch();
   return { products: r?.products, prices: r?.prices };
+}
+
+const money = (max: number) => z.union([z.literal("").transform(() => 0), z.coerce.number().min(0).max(max)]);
+const SegmentSchema = z.object({
+  code: z.string().trim().toUpperCase().min(2, "Nhập mã").max(40),
+  name: z.string().trim().min(1, "Nhập tên đoạn").max(200),
+  region,
+  km: z.union([z.literal("").transform(() => null), z.coerce.number().positive().max(5000)]),
+  priceC1: money(1e8),
+  priceC2: money(1e8),
+  priceC3: money(1e8),
+  note: opt,
+  sort: z.union([z.literal("").transform(() => 0), z.coerce.number().int().min(0).max(100_000)]),
+  active: z.enum(["on"]).optional(),
+});
+
+/** Thêm / sửa đoạn cao tốc (Ops Manager / Quản lý / Quản trị) — tính lại giá xe */
+export async function saveTollSegment(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  if (!canEditSupplierRates(user)) return { error: "Chỉ Ops Manager, Quản lý hoặc Admin được sửa phí cao tốc" };
+  const p = SegmentSchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return errors(p.error);
+  const v = { ...p.data, active: p.data.active === "on" };
+  const { segments } = await transportData();
+  if (id && !segments.some((s) => s.id === id)) return { error: "Không tìm thấy đoạn cao tốc" };
+  if (segments.some((s) => s.id !== id && s.code.toUpperCase() === v.code)) return { fieldErrors: { code: "Mã đã dùng" } };
+  const s = await sql();
+  const sid = await s.tx(async (q) => {
+    let sid = id;
+    if (id) await updateRow(q, "toll_segment", id, v);
+    else sid = await insertRow(q, "toll_segment", v);
+    await syncTransportCatalog(q);
+    return sid!;
+  });
+  await audit(user.id, "toll_segment", sid, id ? "update" : "create", { code: v.code, c1: v.priceC1, c2: v.priceC2, c3: v.priceC3 });
+  touch();
+  return { ok: true };
+}
+
+const HolidaySchema = z.object({
+  name: z.string().trim().min(1, "Nhập tên").max(200),
+  dateFrom: date,
+  dateTo: date,
+  kind: z.enum(HOLIDAY_KINDS),
+  active: z.enum(["on"]).optional(),
+});
+
+/** Thêm / sửa ngày lễ (giá lễ tết của nhà xe tính theo lịch này) — tính lại giá xe */
+export async function saveHoliday(id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
+  const user = await requireUser();
+  if (!canEditSupplierRates(user)) return { error: "Chỉ Ops Manager, Quản lý hoặc Admin được sửa lịch ngày lễ" };
+  const p = HolidaySchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return errors(p.error);
+  if (p.data.dateTo < p.data.dateFrom) return { fieldErrors: { dateTo: "Ngày kết thúc trước ngày bắt đầu" } };
+  const v = { ...p.data, active: p.data.active === "on" };
+  const { holidays } = await transportData();
+  if (id && !holidays.some((h) => h.id === id)) return { error: "Không tìm thấy ngày lễ" };
+  const s = await sql();
+  const hid = await s.tx(async (q) => {
+    let hid = id;
+    if (id) await updateRow(q, "transport_holiday", id, v);
+    else hid = await insertRow(q, "transport_holiday", v);
+    await syncTransportCatalog(q);
+    return hid!;
+  });
+  await audit(user.id, "transport_holiday", hid, id ? "update" : "create", v);
+  touch();
+  return { ok: true };
 }
