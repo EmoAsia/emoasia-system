@@ -160,7 +160,7 @@ export function ProgramStudio({
                 <span className="min-w-0 flex-1">
                   <span className={cn("block truncate text-sm font-semibold", !d.title && "font-normal text-muted-foreground italic")}>{d.title || "Chưa có tiêu đề"}</span>
                   <span className="block truncate text-[11px] text-muted-foreground">
-                    {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : `N${d.dayNo}`, (d.destCityIds ?? []).map((c) => cityName(c)).filter(Boolean).join(", ") || null, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : "về"].filter(Boolean).join(" · ")}
+                    {[date ? `${date.slice(8, 10)}/${date.slice(5, 7)}` : `D${d.dayNo}`, (d.destCityIds ?? []).map((c) => cityName(c)).filter(Boolean).join(", ") || null, d.dayNo < n ? `đêm ${d.cityId ? cityName(d.cityId) ?? "—" : "—"}` : "về"].filter(Boolean).join(" · ")}
                   </span>
                 </span>
                 {(() => {
@@ -199,7 +199,7 @@ export function ProgramStudio({
         <span className="text-sm text-muted-foreground">{date ? `${DOW_FULL[new Date(`${date}T00:00:00`).getDay()]} ${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}` : tourMode ? `Ngày ${day.dayNo} · không có ngày tháng` : `Ngày ${day.dayNo}`}</span>
         <span className="flex-1" />
         {day.dayNo > 1 && <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo - 1)} aria-label="Ngày trước">‹ N{day.dayNo - 1}</Button>}
-        <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo >= n ? "common" : day.dayNo + 1)} aria-label="Ngày sau">{day.dayNo >= n ? "Phần chung" : `N${day.dayNo + 1}`} ›</Button>
+        <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(day.dayNo >= n ? "common" : day.dayNo + 1)} aria-label="Ngày sau">{day.dayNo >= n ? "Phần chung" : `D${day.dayNo + 1}`} ›</Button>
         {dayActions?.(day)}
       </div>
       {changeBanner?.(day)}
