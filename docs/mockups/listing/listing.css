@@ -1,0 +1,49 @@
+@import url('../ux/base.css');
+.main{padding:18px 28px 32px}
+.head{display:flex;align-items:flex-end;gap:10px}
+.head h1{font-size:22px}
+.head .sub{margin-left:4px;padding-bottom:3px}
+.tabs{margin:14px 0 14px}
+/* Hàng "Cần xử lý" — chip có số, bấm để lọc */
+.todo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.todo .lbl{font-size:12px;color:var(--mut);font-weight:500;margin-right:4px}
+.chip.warn b{color:var(--amb)}
+.chip .x{font-size:11.5px;color:var(--mut);font-weight:400}
+.chip.on .x{color:oklch(.85 .03 262)}
+/* Thanh công cụ */
+.tool{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.srch{width:300px;height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;padding:0 10px;color:var(--mut);gap:6px;font-size:13px}
+.flt{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:#fff;display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.flt span{color:var(--mut)}.flt.set{border-color:var(--pri);background:var(--blubg)}
+.flt:after{content:'▾';font-size:10px;opacity:.5}
+.flt.plain:after{content:''}
+.grpby{font-size:12.5px;color:var(--mut);display:flex;align-items:center;gap:6px}
+/* Bảng */
+.list table td{padding:9px 12px}
+.list th{white-space:nowrap}
+.grp{padding:7px 12px}
+.grp .c{font-weight:500;text-transform:none;letter-spacing:0}
+.grp.amb{color:var(--amb);background:var(--ambbg)}
+.t{font-weight:500}
+.code{font-size:11.5px}
+.sm{font-size:12px;color:var(--mut)}
+.money{min-width:130px}.money .meter{margin-top:4px;height:5px}
+.avs{display:flex;gap:3px}
+.av.ops{background:oklch(.93 .04 155);color:var(--grn)}
+.av.none{background:var(--ambbg);color:var(--amb);border:1px dashed var(--amb)}
+.foot td{background:oklch(.985 .006 85);font-weight:600;border-top:1px solid var(--line)}
+.act{font-size:12.5px;font-weight:500}
+.cbx{width:28px}
+.dim{opacity:.55}
+.q{font-size:12.5px}.q b{font-weight:600}
+.ann{position:relative}
+.annot{font-size:11px}
+.legend{margin-top:14px;border:1px dashed oklch(.62 .2 350);border-radius:10px;padding:10px 14px;background:#fff;font-size:12.5px;display:grid;grid-template-columns:1fr 1fr;gap:4px 22px}
+.legend div:before{content:attr(data-n);display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:oklch(.62 .2 350);color:#fff;font-size:10px;font-weight:600;margin-right:6px}
+td.grp{display:table-cell}
+.seg a{white-space:nowrap}
+.grpby{white-space:nowrap}
+.sr .srch{height:32px;border:1px solid var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;padding:0 10px;color:var(--mut)}
+.tool .srch{width:auto;flex:0 0 220px;white-space:nowrap;overflow:hidden}
+.tool .btn.ghost{padding:0 6px}
+.tool{flex-wrap:wrap;row-gap:8px}.tool .srch{flex:0 1 220px;min-width:160px}

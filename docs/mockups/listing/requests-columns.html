@@ -1,0 +1,85 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="listing.css"><script src="sb.js"></script>
+<style>
+.scroll{overflow-x:auto;position:relative}
+.scroll table{min-width:1900px;border-collapse:separate;border-spacing:0}
+.scroll td,.scroll th{background:#fff}
+.scroll th{background:oklch(.985 .006 85)}
+.stk{position:sticky;z-index:2}
+.cbx.stk{left:0;width:40px;min-width:40px}
+.k.stk{left:40px;width:290px;min-width:290px;box-shadow:inset -1px 0 0 var(--line)}
+th.stk{z-index:3}
+.mono{font-family:ui-monospace,monospace;font-size:11px}
+.adid{font-size:12px;color:var(--blu)}
+.need{max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sal{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:13px}
+.chia{border:1px dashed var(--amb);background:var(--ambbg);color:var(--amb)}
+.fu{display:flex;align-items:center;gap:8px}.fu b{font-size:15px;min-width:10px}
+.dots{display:flex;gap:3px}.dots i{width:8px;height:8px;border-radius:50%;background:var(--soft);border:1px solid var(--line)}.dots i.on{background:var(--pri);border-color:var(--pri)}
+th.sep,td.sep{border-left:2px dashed oklch(.82 .03 262)}
+tr.g td{padding:7px 12px}
+.scroll td.grp{display:table-cell;background:var(--soft)}
+.scroll td.grp.red{background:var(--redbg)}.scroll td.grp.amb{background:var(--ambbg)}
+.hint{position:absolute;right:0;top:0;bottom:0;width:56px;background:linear-gradient(90deg,transparent,#0000001c);pointer-events:none;z-index:4;border-radius:0 12px 12px 0}
+.sbar{height:10px;margin:6px 0 0;background:var(--soft);border-radius:5px;position:relative}.sbar i{position:absolute;top:1px;bottom:1px;border-radius:4px;background:oklch(.72 .03 262)}
+th .pr{font-size:10px;font-weight:600;color:#fff;background:oklch(.62 .2 350);border-radius:8px;padding:0 5px;margin-left:5px}
+</style></head>
+<body><div class="app"><script>document.write(SB('Requests'))</script>
+<main class="main">
+<div class="head"><h1>Requests</h1><span class="sub">31 request · 18 ra booking (58%) · doanh thu 470,8 tr</span><div class="sp"></div><span class="btn">⛓ Nối booking</span><span class="btn pri">+ Request mới</span></div>
+<div class="tabs"><a class="on">Đang mở <small>9</small></a><a>Đã chốt <small>18</small></a><a>Mất <small>4</small></a><a>Tất cả <small>31</small></a></div>
+<div class="todo"><span class="lbl">Cần xử lý</span>
+<span class="chip warn">Chưa chia sales <b>2</b></span><span class="chip warn">Chưa liên hệ <b>2</b></span><span class="chip red">Follow-up quá hạn <b>1</b></span><span class="chip">Follow-up hôm nay <b>1</b></span><span class="chip">Báo giá chờ khách <b>4</b></span><span class="chip">Của tôi <b>3</b></span></div>
+<div class="tool"><div class="srch">⌕ Tìm tên, phone, email, code…</div>
+<span class="flt"><span>Sales</span> tất cả</span><span class="flt"><span>Nguồn</span> tất cả</span><span class="flt"><span>Ngày nhận</span> mọi lúc</span><span class="flt plain">＋ Lọc thêm</span>
+<div class="sp"></div><span class="grpby">Nhóm theo <span class="seg"><a class="on">Việc tiếp</a><a>Sales</a><a>Không</a></span></span><span class="btn ghost">☰ Cột</span></div>
+<div class="list" style="position:relative"><div class="scroll" id="sc"><table>
+<tr><th class="stk cbx"><span class="cb"></span></th><th class="stk k">Code · Khách · Nhu cầu<span class="pr">1</span></th><th>Ngày nhận<span class="pr">2</span></th><th>Sales<span class="pr">3</span></th><th>Ngày đi<span class="pr">4</span></th><th class="r">Pax<span class="pr">5</span></th><th>Follow-up<span class="pr">6</span></th><th>Trạng thái<span class="pr">7</span></th>
+<th class="sep">Việc tiếp</th><th>Báo giá</th><th>Nguồn</th><th>Ads ID</th><th>Booking</th><th>Kênh liên hệ</th><th style="width:20px"></th></tr>
+<tr class="g"><td class="stk cbx grp red"></td><td class="stk k grp red">Quá hạn <span class="c">· 2</span></td><td class="grp red" colspan="13"></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code mono">260127-S1-SARAH</div><div class="t">Mrs. Sarah Johnson</div><div class="sm need">Classic North–South</div></td>
+<td>28/11<div class="sm">19 ngày trước</div></td><td><div class="sal"><span class="av">VL</span><span>Vũ Long</span></div></td><td>26/01/2027<div class="sm">4 ngày</div></td><td class="r">2</td><td><div class="fu"><b class="red-t">3</b><span class="dots"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span></div><div class="sm">gần nhất 05/12</div><div class="sm red-t">2 lần không trả lời</div></td><td><span class="pill amb">Đang follow up</span></td>
+<td class="sep act red-t">Follow-up lần 4 · quá 3 ngày</td><td class="q"><b>RV1</b> · USD 283/khách<div class="sm ">gửi 05/12</div></td><td><span class="tag">Tripadvisor</span></td><td><span class="mut">—</span></td><td class="sm">—</td><td class="sm">Email · WhatsApp</td><td></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code">chưa có code</div><div class="t">Ms. Chloe Martin</div><div class="sm need">Family with 2 teens, North + Central</div></td>
+<td>16/12<div class="sm">1 ngày trước</div></td><td><span class="btn sm chia">Chia sales ▾</span></td><td>chưa rõ<div class="sm">8 ngày</div></td><td class="r">2+2</td><td><div class="fu"><b class="">0</b><span class="dots"><i></i><i></i><i></i><i></i></span></div><div class="sm">chưa follow-up</div></td><td><span class="pill blu">Mới</span></td>
+<td class="sep act red-t">Liên hệ · nhận 1 ngày trước</td><td class="q"><span class="mut">—</span></td><td><span class="tag">Website</span></td><td><span class="mut">—</span></td><td class="sm">—</td><td class="sm">Email</td><td></td></tr>
+<tr class="g"><td class="stk cbx grp amb"></td><td class="stk k grp amb">Hôm nay <span class="c">· 2</span></td><td class="grp amb" colspan="13"></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code">chưa có code</div><div class="t">Mr. Oliver Bennett</div><div class="sm need">Honeymoon, likes beaches and food tours</div></td>
+<td>17/12<div class="sm">hôm nay</div></td><td><span class="btn sm chia">Chia sales ▾</span></td><td>Tháng 3/2027<div class="sm">10 ngày</div></td><td class="r">2</td><td><div class="fu"><b class="">0</b><span class="dots"><i></i><i></i><i></i><i></i></span></div><div class="sm">chưa follow-up</div></td><td><span class="pill blu">Mới</span></td>
+<td class="sep act amb-t">Liên hệ · nhận hôm nay</td><td class="q"><span class="mut">—</span></td><td><span class="tag">FB Ads</span></td><td><span class="mono adid">120215847730460</span></td><td class="sm">—</td><td class="sm">Messenger</td><td></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code mono">310127-S2-HANNAH</div><div class="t">Ms. Hannah Schmidt</div><div class="sm need">Hà Nội – Hạ Long – Ninh Bình</div></td>
+<td>14/12<div class="sm">3 ngày trước</div></td><td><div class="sal"><span class="av">PA</span><span>Phạm Ngọc Anh</span></div></td><td>31/01/2027<div class="sm">4 ngày</div></td><td class="r">2</td><td><div class="fu"><b class="">1</b><span class="dots"><i class="on"></i><i></i><i></i><i></i></span></div><div class="sm">gần nhất 15/12</div></td><td><span class="pill vio">Đã liên hệ</span></td>
+<td class="sep act amb-t">Soạn báo giá · hôm nay</td><td class="q"><span class="mut">—</span></td><td><span class="tag">Website</span></td><td><span class="mut">—</span></td><td class="sm">—</td><td class="sm">Email</td><td></td></tr>
+<tr class="g"><td class="stk cbx grp "></td><td class="stk k grp ">Sắp tới <span class="c">· 5</span></td><td class="grp " colspan="13"></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code mono">050227-S2-LUCAS</div><div class="t">Mr. Lucas Silva</div><div class="sm need">Central coast, slow pace</div></td>
+<td>09/12<div class="sm">8 ngày trước</div></td><td><div class="sal"><span class="av">PA</span><span>Phạm Ngọc Anh</span></div></td><td>05/02/2027<div class="sm">4 ngày</div></td><td class="r">2</td><td><div class="fu"><b class="">1</b><span class="dots"><i class="on"></i><i></i><i></i><i></i></span></div><div class="sm">gần nhất 12/12</div></td><td><span class="pill amb">Đã gửi báo giá</span></td>
+<td class="sep act ">Follow-up lần 2 · 19/12</td><td class="q"><b>RV1</b> · USD 359/khách<div class="sm grn-t">đã mở 4 lần</div></td><td><span class="tag">Fanpage</span></td><td><span class="mono adid">120214392018575</span></td><td class="sm">—</td><td class="sm">WhatsApp</td><td></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code mono">200227-S3-AISHA</div><div class="t">Ms. Aisha Khan</div><div class="sm need">Halal food, Sapa trekking</div></td>
+<td>10/12<div class="sm">7 ngày trước</div></td><td><div class="sal"><span class="av">TH</span><span>Trần Thu Hà</span></div></td><td>20/02/2027<div class="sm">4 ngày</div></td><td class="r">4</td><td><div class="fu"><b class="">1</b><span class="dots"><i class="on"></i><i></i><i></i><i></i></span></div><div class="sm">gần nhất 13/12</div></td><td><span class="pill amb">Đã gửi báo giá</span></td>
+<td class="sep act ">Follow-up lần 2 · 20/12</td><td class="q"><b>RV1</b> · USD 585/khách<div class="sm grn-t">đã mở 2 lần</div></td><td><span class="tag">Email</span></td><td><span class="mut">—</span></td><td class="sm">—</td><td class="sm">Email</td><td></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code">chưa có code</div><div class="t">Ms. Emma Carter</div><div class="sm need">Lần này 2 vợ chồng, muốn đi miền Trung</div></td>
+<td>11/12<div class="sm">6 ngày trước</div></td><td><div class="sal"><span class="av">AE</span><span>Admin EmoAsia</span></div></td><td>Mùa thu 2027<div class="sm">6 ngày</div></td><td class="r">2</td><td><div class="fu"><b class="">2</b><span class="dots"><i class="on"></i><i class="on"></i><i></i><i></i></span></div><div class="sm">gần nhất 14/12</div></td><td><span class="pill vio">Đã liên hệ</span></td>
+<td class="sep act ">Soạn báo giá · 21/12</td><td class="q"><span class="mut">—</span></td><td><span class="tag">Khách cũ</span></td><td><span class="mut">—</span></td><td class="sm">—</td><td class="sm">Email</td><td></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code mono">170327-S1-KENJI</div><div class="t">Mr. Kenji Tanaka</div><div class="sm need">Group 6, golf + Hội An</div></td>
+<td>08/12<div class="sm">9 ngày trước</div></td><td><div class="sal"><span class="av">VL</span><span>Vũ Long</span></div></td><td>17/03/2027<div class="sm">4 ngày</div></td><td class="r">6</td><td><div class="fu"><b class="">0</b><span class="dots"><i></i><i></i><i></i><i></i></span></div><div class="sm">chưa follow-up</div></td><td><span class="pill amb">Đã gửi báo giá</span></td>
+<td class="sep act ">Follow-up lần 1 · 22/12</td><td class="q"><b>RV1</b> · USD 233/khách<div class="sm red-t">chưa mở link</div></td><td><span class="tag">B2B</span></td><td><span class="mut">—</span></td><td class="sm">—</td><td class="sm">Email</td><td></td></tr>
+<tr><td class="stk cbx"><span class="cb"></span></td><td class="stk k"><div class="code mono">020327-S2-DANIEL</div><div class="t">Mr. Daniel Weber</div><div class="sm need">Mekong + Sài Gòn</div></td>
+<td>07/12<div class="sm">10 ngày trước</div></td><td><div class="sal"><span class="av">PA</span><span>Phạm Ngọc Anh</span></div></td><td>02/03/2027<div class="sm">6 ngày</div></td><td class="r">3</td><td><div class="fu"><b class="">1</b><span class="dots"><i class="on"></i><i></i><i></i><i></i></span></div><div class="sm">gần nhất 11/12</div></td><td><span class="pill vio">Đã liên hệ</span></td>
+<td class="sep act ">Soạn báo giá · 18/12</td><td class="q"><span class="mut">—</span></td><td><span class="tag">WhatsApp</span></td><td><span class="mono adid">120213077461289</span></td><td class="sm">—</td><td class="sm">WhatsApp</td><td></td></tr>
+</table></div><div class="hint" id="hint"></div></div>
+<div class="sbar"><i id="thumb"></i></div>
+<div class="legend">
+<div data-n="1">Cố định bên trái khi trượt ngang: code (chưa có → "chưa có code") · tên khách · nhu cầu 1 dòng</div>
+<div data-n="2">Ngày nhận + "N ngày trước"</div>
+<div data-n="3">Sales: avatar + tên; chưa chia → nút "Chia sales" ngay trên dòng</div>
+<div data-n="4">Ngày đi (hoặc chữ "Tháng 3", "Mùa thu") + số ngày</div>
+<div data-n="5">Pax: người lớn + trẻ em (2+2)</div>
+<div data-n="6">Số lần follow-up (số + chấm), ngày gần nhất, cảnh báo "N lần không trả lời"</div>
+<div data-n="7">Trạng thái: 1 Pill. Sau vạch đứt (trượt ngang): Việc tiếp · Báo giá · Nguồn · Ads ID · Booking · Kênh liên hệ</div>
+</div>
+</main></div>
+<script>
+const sc=document.getElementById('sc'),th=document.getElementById('thumb');
+const f=()=>{const r=sc.clientWidth/sc.scrollWidth;th.style.width=(r*100)+'%';th.style.left=(sc.scrollLeft/sc.scrollWidth*100)+'%';document.getElementById('hint').style.display=sc.scrollLeft+sc.clientWidth>=sc.scrollWidth-2?'none':''};
+sc.addEventListener('scroll',f);setTimeout(f,50);
+</script>
+</body></html>
