@@ -53,7 +53,7 @@ describe("đồng bộ biểu giá nhà xe → danh mục", () => {
   });
 
   it("giá chuẩn = nhà xe ưu tiên của miền, kể cả khi đắt hơn", async () => {
-    expect(await price(rX, "V16", null)).toEqual([{ cost: 680000, note: "Nhà xe ưu tiên: Nhà xe A" }]);
+    expect(await price(rX, "V16", null)).toEqual([{ cost: 680000, note: "Nhà xe ưu tiên: Nhà xe A · 100 km × 6800đ/km" }]);
     const pref = await one<{ name: string }>(
       `SELECT s.name FROM app.supplier_product sp JOIN app.supplier s ON s.id = sp.supplier_id JOIN app.product p ON p.id = sp.product_id
        WHERE p.code = 'TRN-HN-APT-V16' AND sp.preferred`);
@@ -64,7 +64,7 @@ describe("đồng bộ biểu giá nhà xe → danh mục", () => {
     await db.query("UPDATE app.transport_tariff SET preferred = false WHERE id = $1", [tA]);
     await db.query("UPDATE app.transport_tariff_rate SET per_km = 5000 WHERE tariff_id = $1 AND vehicle_type_id = $2", [tA, veh.V16]);
     await sync();
-    expect(await price(rX, "V16", null)).toEqual([{ cost: 500000, note: "Giá thấp nhất: Nhà xe A" }]);
+    expect(await price(rX, "V16", null)).toEqual([{ cost: 500000, note: "Giá thấp nhất: Nhà xe A · 100 km × 5000đ/km" }]);
     expect(await price(rY, "V16", supA)).toEqual([{ cost: 1400000, note: "280 km × 5000đ/km" }]);
   });
 
@@ -74,7 +74,7 @@ describe("đồng bộ biểu giá nhà xe → danh mục", () => {
     const v7 = await one<{ active: boolean }>("SELECT active FROM app.product WHERE code = 'TRN-HN-APT-V7'");
     expect(v7.active).toBe(false);
     expect(await price(rX, "V7", supA)).toEqual([]);
-    expect(await price(rX, "V16", null)).toEqual([{ cost: 600000, note: "Giá thấp nhất: Nhà xe B" }]);
+    expect(await price(rX, "V16", null)).toEqual([{ cost: 600000, note: "Giá thấp nhất: Nhà xe B · Giá trọn" }]);
     expect(rZ).toBeTruthy();
   });
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { resyncTransport, saveRoute, saveTariff } from "@/app/actions/transport";
+import { resyncTransport, saveHoliday, saveRoute, saveTariff, saveTollSegment } from "@/app/actions/transport";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -16,11 +16,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
-import { ROUTE_KINDS, ROUTE_KIND_LABEL, type RouteKind, type TransportRoute, type TransportTariff } from "@/lib/domain/transport";
+import { HOLIDAY_KINDS, HOLIDAY_KIND_LABEL, ROUTE_KINDS, ROUTE_KIND_LABEL, type RouteKind, type TollSegment, type TransportHoliday, type TransportRoute, type TransportTariff } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export interface Opt { id: string; label: string }
+export type SegmentOpt = Opt;
 const dmy = (d: string) => d.split("-").reverse().join("/");
 const regionLabel = (r?: string) => (r ? REGION_LABEL[r as Region] ?? r : "Mọi miền");
 
@@ -36,12 +37,17 @@ export interface RouteRow {
   km: number | null;
   suppliers: number;
   /** Giá chuẩn xe 16 chỗ (hoặc loại xe đầu tiên có giá) */
-  std: { price: number; vehicle: string; supplier: string; preferred: boolean } | null;
+  std: { price: number; vehicle: string; supplier: string; preferred: boolean; how: string } | null;
   active: boolean;
   route: TransportRoute;
+  /** segmentId → số lượt */
+  tolls: Record<string, number>;
+  /** Phí cao tốc cả tuyến xe 16 chỗ */
+  toll16: number;
+  mountain: boolean;
 }
 
-export function RoutesTable({ rows, cities, edit }: { rows: RouteRow[]; cities: Opt[]; edit: boolean }) {
+export function RoutesTable({ rows, cities, segments, edit }: { rows: RouteRow[]; cities: Opt[]; segments: SegmentOpt[]; edit: boolean }) {
   const columns: ColumnDef<RouteRow, unknown>[] = [
     {
       accessorKey: "name",
@@ -52,6 +58,12 @@ export function RoutesTable({ rows, cities, edit }: { rows: RouteRow[]; cities: 
         <div className="min-w-64">
           <div className={cn("font-medium", !r.active && "text-muted-foreground line-through")}>{r.name}</div>
           <div className="text-xs text-muted-foreground"><span className="font-mono">{r.code}</span>{r.aliases && <> · {r.aliases}</>}</div>
+          {(r.mountain || r.toll16 > 0) && (
+            <div className="mt-0.5 flex flex-wrap gap-1">
+              {r.mountain && <Pill tone="violet">Miền núi</Pill>}
+              {r.toll16 > 0 && <Pill tone="blue" title="Phí cao tốc cả tuyến, xe 16 chỗ">Cao tốc {money(r.toll16)}</Pill>}
+            </div>
+          )}
         </div>
       ),
     },
@@ -68,7 +80,7 @@ export function RoutesTable({ rows, cities, edit }: { rows: RouteRow[]; cities: 
         r.std ? (
           <div className="text-right tabular-nums">
             {money(r.std.price)} <span className="text-xs text-muted-foreground">· {r.std.vehicle}</span>
-            <div className="text-xs text-muted-foreground">{r.std.preferred ? "ưu tiên" : "rẻ nhất"}: {r.std.supplier}</div>
+            <div className="text-xs text-muted-foreground" title={r.std.how}>{r.std.preferred ? "ưu tiên" : "rẻ nhất"}: {r.std.supplier}</div>
           </div>
         ) : <span className="text-muted-foreground">—</span>,
     },
@@ -77,7 +89,7 @@ export function RoutesTable({ rows, cities, edit }: { rows: RouteRow[]; cities: 
       header: "",
       enableHiding: false,
       enableSorting: false,
-      cell: ({ row: { original: r } }) => <RouteDialog r={r.route} cities={cities} />,
+      cell: ({ row: { original: r } }) => <RouteDialog r={r.route} cities={cities} segments={segments} tolls={r.tolls} />,
     } as ColumnDef<RouteRow, unknown>] : []),
   ];
   return (
@@ -96,7 +108,7 @@ export function RoutesTable({ rows, cities, edit }: { rows: RouteRow[]; cities: 
   );
 }
 
-export function RouteDialog({ r, cities }: { r?: TransportRoute; cities: Opt[] }) {
+export function RouteDialog({ r, cities, segments, tolls = {} }: { r?: TransportRoute; cities: Opt[]; segments: SegmentOpt[]; tolls?: Record<string, number> }) {
   const [sel, setSel] = useState<string[]>(r?.cityIds ?? []);
   return (
     <ActionDialog
@@ -134,6 +146,21 @@ export function RouteDialog({ r, cities }: { r?: TransportRoute; cities: Opt[] }
               ))}
             </div>
           </Field>
+          <Field label="Cao tốc đi qua (số lượt, khứ hồi = 2)" className="sm:col-span-2" info="Giá theo km của nhà xe chưa gồm cao tốc được cộng phí các đoạn này theo hạng xe.">
+            <div className="grid max-h-40 gap-1.5 overflow-y-auto rounded-md border p-2 sm:grid-cols-2">
+              {segments.map((x) => (
+                <label key={x.id} className="flex items-center gap-2 text-sm">
+                  <Input name={`toll.${x.id}`} inputMode="numeric" defaultValue={tolls[x.id] ?? ""} placeholder="0" aria-label={`Số lượt ${x.label}`} className="h-7 w-12 text-right" />
+                  <span className="min-w-0 truncate">{x.label}</span>
+                </label>
+              ))}
+              {segments.length === 0 && <span className="text-sm text-muted-foreground">Chưa có đoạn cao tốc (tab Cao tốc)</span>}
+            </div>
+          </Field>
+          <div className="flex items-center gap-2">
+            <Checkbox id="route-mountain" name="mountain" defaultChecked={r?.mountain ?? false} />
+            <Label htmlFor="route-mountain">Tuyến miền núi (+ % miền núi của nhà xe)</Label>
+          </div>
           <Field label="Tên khác (cách nhau dấu phẩy)" htmlFor="aliases" className="sm:col-span-2">
             <Textarea id="aliases" name="aliases" rows={2} defaultValue={r?.aliases.join(", ")} placeholder="City tour HN, Full day Hanoi city tour" />
           </Field>
@@ -293,6 +320,72 @@ export function ResyncButton() {
   );
 }
 
+// ---------------- Cao tốc / ngày lễ ----------------
+
+export function SegmentDialog({ s }: { s?: TollSegment }) {
+  return (
+    <ActionDialog
+      trigger={s ? <Button variant="ghost" size="icon" aria-label={`Sửa ${s.name}`}><Pencil /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm đoạn cao tốc</Button>}
+      title={s ? `Sửa: ${s.name}` : "Thêm đoạn cao tốc"}
+      info="Phí 1 chiều theo hạng xe qua trạm: dưới 12 chỗ (4–11 chỗ, limousine 9 / 11), 12–30 chỗ (16, 29, limousine 28), từ 31 chỗ (35, 45). Lưu là giá các tuyến đi qua đoạn này cập nhật."
+      action={saveTollSegment.bind(null, s?.id)}
+      formClassName="sm:grid-cols-3"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên đoạn *" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={s?.name} placeholder="CT Nội Bài – Lào Cai (CT05)" /></Field>
+          <Field label="Mã *" htmlFor="code" error={e.code}><Input id="code" name="code" defaultValue={s?.code} placeholder="HN-LC" className="font-mono uppercase" /></Field>
+          <Field label="Miền" htmlFor="region">
+            <NativeSelect id="region" name="region" defaultValue={s?.region ?? ""}>
+              <option value="">—</option>
+              {REGIONS.map((x) => <option key={x} value={x}>{REGION_LABEL[x]}</option>)}
+            </NativeSelect>
+          </Field>
+          <Field label="Km" htmlFor="km" error={e.km}><Input id="km" name="km" inputMode="decimal" defaultValue={s?.km ?? ""} /></Field>
+          <Field label="Thứ tự" htmlFor="sort"><Input id="sort" name="sort" inputMode="numeric" defaultValue={s?.sort ?? ""} /></Field>
+          <Field label="Dưới 12 chỗ (đ)" htmlFor="priceC1" error={e.priceC1}><Input id="priceC1" name="priceC1" inputMode="numeric" defaultValue={s?.priceC1 ?? ""} /></Field>
+          <Field label="12–30 chỗ (đ)" htmlFor="priceC2" error={e.priceC2}><Input id="priceC2" name="priceC2" inputMode="numeric" defaultValue={s?.priceC2 ?? ""} /></Field>
+          <Field label="Từ 31 chỗ (đ)" htmlFor="priceC3" error={e.priceC3}><Input id="priceC3" name="priceC3" inputMode="numeric" defaultValue={s?.priceC3 ?? ""} /></Field>
+          <Field label="Ghi chú" htmlFor="note" className="sm:col-span-3"><Input id="note" name="note" defaultValue={s?.note} /></Field>
+          <div className="flex items-center gap-2">
+            <Checkbox id="seg-active" name="active" defaultChecked={s?.active ?? true} />
+            <Label htmlFor="seg-active">Đang dùng</Label>
+          </div>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
+export function HolidayDialog({ h }: { h?: TransportHoliday }) {
+  return (
+    <ActionDialog
+      trigger={h ? <Button variant="ghost" size="icon" aria-label={`Sửa ${h.name}`}><Pencil /></Button> : <Button size="sm" variant="outline"><Plus /> Thêm ngày lễ</Button>}
+      title={h ? `Sửa: ${h.name}` : "Thêm ngày lễ"}
+      info="Nhà xe có % lễ tết: trong khoảng ngày này giá xe cộng % (trên phần xe, không tính cao tốc / lưu đêm). Báo giá tự lấy giá theo ngày đi."
+      action={saveHoliday.bind(null, h?.id)}
+      formClassName="sm:grid-cols-2"
+    >
+      {(e) => (
+        <>
+          <Field label="Tên *" htmlFor="name" error={e.name} className="sm:col-span-2"><Input id="name" name="name" defaultValue={h?.name} placeholder="Tết Nguyên đán 2028" /></Field>
+          <Field label="Từ ngày *" htmlFor="dateFrom" error={e.dateFrom}><Input id="dateFrom" name="dateFrom" type="date" defaultValue={h?.dateFrom} /></Field>
+          <Field label="Đến ngày *" htmlFor="dateTo" error={e.dateTo}><Input id="dateTo" name="dateTo" type="date" defaultValue={h?.dateTo} /></Field>
+          <Field label="Loại" htmlFor="kind">
+            <NativeSelect id="kind" name="kind" defaultValue={h?.kind ?? "PEAK"}>
+              {HOLIDAY_KINDS.map((k) => <option key={k} value={k}>{HOLIDAY_KIND_LABEL[k]}</option>)}
+            </NativeSelect>
+          </Field>
+          <div className="flex items-center gap-2 self-end pb-2">
+            <Checkbox id="hol-active" name="active" defaultChecked={h?.active ?? true} />
+            <Label htmlFor="hol-active">Đang dùng</Label>
+          </div>
+        </>
+      )}
+    </ActionDialog>
+  );
+}
+
 // ---------------- So giá ----------------
 
 export interface CompareData {
@@ -300,7 +393,7 @@ export interface CompareData {
   tariffs: { id: string; supplier: string; region: string; preferred: boolean }[];
   vehicles: Opt[];
   /** `${routeId}|${vehicleId}|${tariffId}` → giá */
-  prices: Record<string, { price: number; km?: number }>;
+  prices: Record<string, { price: number; km?: number; how: string }>;
 }
 
 export function CompareView({ data }: { data: CompareData }) {
@@ -360,7 +453,7 @@ export function CompareView({ data }: { data: CompareData }) {
                       <div className="text-xs text-muted-foreground"><span className="font-mono">{r.code}</span>{r.km ? ` · ${r.km} km chuẩn` : ""}</div>
                     </td>
                     {cells.map((c, i) => (
-                      <td key={tariffs[i].id} className={cn("px-3 py-2 text-right tabular-nums", c && vals.length > 1 && c.price === min && "bg-emerald-50 font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200")}>
+                      <td key={tariffs[i].id} title={c?.how} className={cn("px-3 py-2 text-right tabular-nums", c && vals.length > 1 && c.price === min && "bg-emerald-50 font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200")}>
                         {c ? <>{money(c.price)}{c.km !== undefined && <div className="text-xs font-normal text-muted-foreground">{c.km} km</div>}</> : <span className="text-muted-foreground">—</span>}
                       </td>
                     ))}

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import type { TariffKm, TariffPrice, TariffRate, TransportRoute, TransportTariff, VehicleType } from "../domain/transport";
+import type { RouteToll, TariffKm, TariffPrice, TariffRate, TollSegment, TransportHoliday, TransportRoute, TransportTariff, VehicleType } from "../domain/transport";
 import { fromRow } from "./rows";
 import { sql, type Query } from "./sql";
 
@@ -9,12 +9,15 @@ const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(
 /** Tuyến xe, loại xe, biểu giá (kèm tên NCC) — cache theo request */
 export const transportData = cache(async () => {
   const s = await sql();
-  const [vehicles, routes, tariffs] = await Promise.all([
+  const [vehicles, routes, tariffs, segments, routeTolls, holidays] = await Promise.all([
     s.query("SELECT * FROM app.vehicle_type ORDER BY sort, seats"),
     s.query("SELECT * FROM app.transport_route ORDER BY region NULLS LAST, sort, name"),
     s.query(`SELECT t.*, s.name AS supplier_name, to_char(t.valid_from, 'YYYY-MM-DD') AS vf, to_char(t.valid_to, 'YYYY-MM-DD') AS vt,
       to_char(t.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ua
       FROM app.transport_tariff t JOIN app.supplier s ON s.id = t.supplier_id ORDER BY t.active DESC, t.region NULLS LAST, s.name, t.valid_from DESC`),
+    s.query("SELECT * FROM app.toll_segment ORDER BY region NULLS LAST, sort, name"),
+    s.query("SELECT route_id, segment_id, passes FROM app.transport_route_toll"),
+    s.query("SELECT id, name, kind, active, to_char(date_from, 'YYYY-MM-DD') AS date_from, to_char(date_to, 'YYYY-MM-DD') AS date_to FROM app.transport_holiday ORDER BY date_from"),
   ]);
   return {
     vehicles: vehicles.map((r) => fromRow<VehicleType>(r)),
@@ -22,6 +25,9 @@ export const transportData = cache(async () => {
       const x = fromRow<TransportRoute>(r);
       return { ...x, km: num(r.km), days: num(r.days), cityIds: x.cityIds ?? [], aliases: x.aliases ?? [], sort: x.sort ?? 0 };
     }),
+    segments: segments.map((r) => ({ ...fromRow<TollSegment>(r), km: num(r.km), priceC1: Number(r.price_c1), priceC2: Number(r.price_c2), priceC3: Number(r.price_c3), sort: Number(r.sort ?? 0) })),
+    routeTolls: routeTolls.map((r) => ({ ...fromRow<RouteToll>(r), passes: Number(r.passes) })),
+    holidays: holidays.map((r) => fromRow<TransportHoliday>(r)),
     tariffs: tariffs.map((r) => {
       const x = fromRow<TransportTariff>(r);
       return {
