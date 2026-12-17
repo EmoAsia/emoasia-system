@@ -3,13 +3,15 @@
 import { FollowUpDialog } from "@/components/follow-up-form";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
 import { assignRequestSales } from "@/app/actions/requests";
-import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
-import { Metric, MetricRow, Seg } from "@/components/lean";
+import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
+import { chipCls, Seg } from "@/components/lean";
+import { ListTabs, useListTab } from "@/components/list-tabs";
+import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { inPeriod, periodOptions, periodRange } from "@/lib/domain/period";
 import { moneyShort } from "@/lib/format";
@@ -19,6 +21,7 @@ import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { FOLLOW_UP_COUNT_LABEL, FOLLOW_UP_STATE_LABEL, followUpCountBucket, followUpState, type FollowUpCountBucket } from "@/lib/domain/follow-up";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { QUOTE_STATE_LABEL, type QuoteState } from "@/lib/domain/quote";
+import { DUE_GROUP_LABEL, DUE_GROUPS, dueGroup, isOpenRequest as OPEN, nextAction } from "@/lib/domain/request-list";
 import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
 
 export interface RequestRow {
@@ -36,6 +39,8 @@ export interface RequestRow {
   days: number | null;
   route: string;
   source: string;
+  /** Ads ID quảng cáo Facebook (từ Pancake) */
+  adId: string;
   status: RequestStatus;
   nextFollowUpAt: string;
   followUps: number;
@@ -72,46 +77,38 @@ export interface RequestRow {
   noReplyStreak: number;
 }
 
-const OPEN = (r: RequestRow) => r.status !== "WON" && r.status !== "LOST";
 const pct = (a: number, b: number) => `${(b ? (a / b) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 0 })}%`;
 const dm = (d: string) => fmtDate(d).slice(0, 5);
 
-type SegKey = "open" | "won" | "lost" | "all";
-const SEG_TEST: Record<SegKey, (r: RequestRow) => boolean> = {
+const TABS = [
+  { id: "open", label: "Đang mở" },
+  { id: "won", label: "Đã chốt" },
+  { id: "lost", label: "Mất" },
+  { id: "all", label: "Tất cả" },
+] as const;
+type TabKey = (typeof TABS)[number]["id"];
+const TAB_TEST: Record<TabKey, (r: RequestRow) => boolean> = {
   open: OPEN,
   won: (r) => r.status === "WON",
   lost: (r) => r.status === "LOST",
   all: () => true,
 };
 
-function quickFilters(today: string): QuickFilter<RequestRow>[] {
+type GroupKey = "due" | "sales" | "none";
+const GROUP_KEYS: GroupKey[] = ["due", "sales", "none"];
+
+function quickFilters(today: string, meId: string): QuickFilter<RequestRow>[] {
   return [
     { key: "unassigned", label: "Chưa chia sales", test: (r) => !r.salesId && OPEN(r) },
-    { key: "new", label: "Mới, chưa liên hệ", test: (r) => r.status === "NEW" },
+    { key: "new", label: "Chưa liên hệ", test: (r) => r.status === "NEW" },
+    { key: "fu_overdue", label: "Follow-up quá hạn", test: (r) => followUpState(r, today) === "OVERDUE" },
+    { key: "fu_today", label: "Follow-up hôm nay", test: (r) => followUpState(r, today) === "TODAY" },
+    // Link cũ từ Dashboard / Tổng quan (?quick=fu_due) — không có chip riêng
     { key: "fu_due", label: "Follow-up đến hạn", test: (r) => ["OVERDUE", "TODAY"].includes(followUpState(r, today)) },
     { key: "quote_wait", label: "Báo giá chờ khách", test: (r) => OPEN(r) && (r.quoteState === "SENT" || r.quoteState === "VIEWED") },
+    { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId },
     { key: "won", label: "Đã ra booking", test: (r) => r.converted === "YES" },
   ];
-}
-
-/** Việc tiếp của request còn mở: việc gì + hạn (đỏ quá hạn, vàng hôm nay) */
-function nextAction(r: RequestRow, today: string): { label: string; due: string; tone?: "red" | "amber" } | null {
-  if (!OPEN(r)) return null;
-  const label =
-    r.status === "NEW" ? "Liên hệ"
-    : r.status === "CONTACTED" ? (r.quoteState === "NONE" ? "Soạn báo giá" : r.quoteState === "DRAFT" ? "Gửi báo giá" : "Follow-up")
-    : `Follow-up lần ${r.followUps + 1}`;
-  if (r.nextFollowUpAt) {
-    const n = diffDays(r.nextFollowUpAt, today);
-    if (n > 0) return { label, due: `quá ${n} ngày`, tone: "red" };
-    if (n === 0) return { label, due: "hôm nay", tone: "amber" };
-    return { label, due: dm(r.nextFollowUpAt) };
-  }
-  if (r.status === "NEW") {
-    const n = diffDays(r.receivedAt, today);
-    return n > 0 ? { label, due: `nhận ${n} ngày trước`, tone: "red" } : { label, due: "nhận hôm nay", tone: "amber" };
-  }
-  return { label, due: "chưa hẹn", tone: "amber" };
 }
 
 const initials = (name: string) => {
@@ -119,13 +116,16 @@ const initials = (name: string) => {
   return ((w[0]?.[0] ?? "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase();
 };
 
-/** Ô Sales trên dòng: avatar; người có quyền chia bấm để chia / đổi sales */
+/** Ô Sales trên dòng: avatar + tên; người có quyền chia bấm để chia / đổi sales */
 function SalesCell({ r, options }: { r: RequestRow; options: { value: string; label: string }[] }) {
   const [pending, start] = useTransition();
-  const avatar = r.salesId ? (
-    <span title={r.salesName} className="inline-flex size-7 items-center justify-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-800">{initials(r.salesName)}</span>
+  const who = r.salesId ? (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-sky-100 text-[11px] font-semibold text-sky-800">{initials(r.salesName)}</span>
+      <span className="text-[13px]">{r.salesName}</span>
+    </span>
   ) : null;
-  if (!r.canAssign) return avatar ?? <span className="text-xs text-amber-700">Chưa chia</span>;
+  if (!r.canAssign) return who ?? <span className="text-xs text-amber-700">Chưa chia</span>;
   const pick = (id: string | null) =>
     start(async () => {
       const res = await assignRequestSales(r.id, id);
@@ -136,14 +136,14 @@ function SalesCell({ r, options }: { r: RequestRow; options: { value: string; la
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {r.salesId ? (
-          <button type="button" disabled={pending} aria-label={`Đổi sales: ${r.salesName}`} className="rounded-full disabled:opacity-50">{avatar}</button>
+          <button type="button" disabled={pending} aria-label={`Đổi sales: ${r.salesName}`} className="rounded-md text-left hover:opacity-80 disabled:opacity-50">{who}</button>
         ) : (
-          <button type="button" disabled={pending} aria-label={`Chia sales: ${r.customerName}`} className="inline-flex h-7 items-center gap-1 rounded-md border border-dashed border-amber-400 bg-amber-50 px-2 text-xs font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-50">
-            Chia <ChevronDown className="size-3" />
+          <button type="button" disabled={pending} aria-label={`Chia sales: ${r.customerName}`} className="inline-flex h-7 items-center gap-1 rounded-md border border-dashed border-amber-400 bg-amber-50 px-2 text-xs font-medium whitespace-nowrap text-amber-700 hover:bg-amber-100 disabled:opacity-50">
+            Chia sales <ChevronDown className="size-3" />
           </button>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-80 w-52 overflow-y-auto">
+      <DropdownMenuContent align="start" className="max-h-80 w-52 overflow-y-auto">
         {options.map((o) => (
           <DropdownMenuItem key={o.value} onSelect={() => pick(o.value)} className={cn(o.value === r.salesId && "font-semibold")}>{o.label}</DropdownMenuItem>
         ))}
@@ -153,88 +153,72 @@ function SalesCell({ r, options }: { r: RequestRow; options: { value: string; la
   );
 }
 
-function ConvertSummary({ rows, all, today, ctl, showSales }: { rows: RequestRow[]; all: RequestRow[]; today: string; ctl: SummaryCtl; showSales: boolean }) {
-  // Dòng tổng: mọi request trong khoảng thời gian đang lọc (không theo ô Đang mở / Đã chốt / Mất)
+/** Hàng "Cần xử lý": chip có số, bấm để lọc + dòng tổng (theo khoảng thời gian đang lọc) */
+function TodoChips({ rows, all, today, ctl, showSales, meId, closed }: { rows: RequestRow[]; all: RequestRow[]; today: string; ctl: SummaryCtl; showSales: boolean; meId: string; closed: boolean }) {
   const range = periodRange(ctl.period, today);
   const inPer = range ? all.filter((r) => inPeriod(r.receivedAt, range)) : all;
   const won = inPer.filter((r) => r.converted === "YES");
   const revenue = won.reduce((t, r) => t + (r.bookingPrice ?? 0), 0);
   const hasRevenue = won.some((r) => r.bookingPrice !== null);
   const perLabel = ctl.period ? periodOptions("past").find((o) => o.value === ctl.period)?.label ?? "Khoảng đã chọn" : undefined;
-  const q = Object.fromEntries(quickFilters(today).map((f) => [f.key, rows.filter(f.test)]));
-  const overdue = rows.filter((r) => followUpState(r, today) === "OVERDUE").length;
-  const oldestUnassigned = q.unassigned.reduce((m, r) => (r.receivedAt < m ? r.receivedAt : m), today);
-  const ageU = diffDays(oldestUnassigned, today);
-  const newOld = q.new.filter((r) => r.receivedAt < today).length;
+  const q = Object.fromEntries(quickFilters(today, meId).map((f) => [f.key, rows.filter(f.test)]));
+  const ageU = diffDays(q.unassigned.reduce((m, r) => (r.receivedAt < m ? r.receivedAt : m), today), today);
   const unopened = q.quote_wait.filter((r) => r.quoteShared && r.quoteViews === 0).length;
-  const m = (key: string) => ({ active: ctl.quick === key, onClick: () => ctl.toggleQuick(key) });
+  const chip = (key: string, label: string, tone: "warn" | "bad" | undefined, hint?: string) => {
+    const n = q[key].length;
+    const on = ctl.quick === key;
+    return (
+      <button key={key} type="button" aria-pressed={on} onClick={() => ctl.toggleQuick(key)} className={chipCls(on)}>
+        {label}
+        <b className={cn(!on && n > 0 && tone === "warn" && "text-amber-600", !on && n > 0 && tone === "bad" && "text-rose-600")}>{n}</b>
+        {hint && n > 0 && <span className={cn("text-xs font-normal", on ? "opacity-75" : "text-muted-foreground")}>{hint}</span>}
+      </button>
+    );
+  };
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-muted-foreground tabular-nums">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
+        {!closed && (
+          <>
+            <span className="mr-1 text-xs font-medium text-muted-foreground">Cần xử lý</span>
+            {showSales && chip("unassigned", "Chưa chia sales", "warn", ageU > 0 ? `cũ nhất ${ageU} ngày` : "nhận hôm nay")}
+            {chip("new", "Chưa liên hệ", "warn")}
+            {chip("fu_overdue", "Follow-up quá hạn", "bad")}
+            {chip("fu_today", "Follow-up hôm nay", undefined)}
+            {chip("quote_wait", "Báo giá chờ khách", undefined, unopened ? `${unopened} chưa mở link` : undefined)}
+          </>
+        )}
+        {chip("mine", "Của tôi", undefined)}
+      </div>
+      <p className="ml-auto text-sm text-muted-foreground tabular-nums">
         {[perLabel, `${inPer.length.toLocaleString("vi-VN")} request`, `${won.length.toLocaleString("vi-VN")} ra booking (${pct(won.length, inPer.length)})`, hasRevenue ? `doanh thu ${moneyShort(revenue)}` : undefined].filter(Boolean).join(" · ")}
       </p>
-      <MetricRow>
-        {showSales && (
-          <Metric label="Chưa chia sales" value={q.unassigned.length} tone={q.unassigned.length ? "warn" : undefined}
-            hint={q.unassigned.length ? (ageU > 0 ? `cũ nhất ${ageU} ngày` : "nhận hôm nay") : undefined} {...m("unassigned")} />
-        )}
-        <Metric label="Mới, chưa liên hệ" value={q.new.length} tone={q.new.length ? "warn" : undefined} hint={newOld ? `nhận từ hôm qua: ${newOld}` : undefined} {...m("new")} />
-        <Metric label="Follow-up đến hạn" value={q.fu_due.length} tone={overdue ? "bad" : undefined} hint={`${overdue} quá hạn · ${q.fu_due.length - overdue} hôm nay`} {...m("fu_due")} />
-        <Metric label="Báo giá chờ khách" value={q.quote_wait.length} hint={unopened ? `${unopened} khách chưa mở link` : undefined}
-          info="Đã gửi báo giá (khách đã mở hoặc chưa), request chưa chốt / chưa mất" {...m("quote_wait")} />
-      </MetricRow>
-      {showSales && <BySales rows={rows} today={today} />}
     </div>
   );
 }
 
-/** Bảng nhỏ theo sales (gập / mở) — theo các dòng đang lọc */
-function BySales({ rows, today }: { rows: RequestRow[]; today: string }) {
-  const groups = new Map<string, RequestRow[]>();
-  for (const r of rows) groups.set(r.salesName, [...(groups.get(r.salesName) ?? []), r]);
-  const list = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
-  if (list.length === 0) return null;
+/** Số lần follow-up: số + chấm (tối đa 4), ngày gần nhất, cảnh báo khách không trả lời */
+function FollowUpCell({ r }: { r: RequestRow }) {
   return (
-    <details className="rounded-lg border bg-card text-sm">
-      <summary className="cursor-pointer px-3 py-2 font-medium select-none">Theo sales ({list.length})</summary>
-      <div className="overflow-x-auto border-t">
-        <table className="w-full min-w-[32rem]">
-          <thead className="text-xs text-muted-foreground">
-            <tr className="border-b">
-              <th className="px-3 py-1.5 text-left font-normal">Sales</th>
-              <th className="px-3 text-right font-normal">Request</th>
-              <th className="px-3 text-right font-normal">Chưa liên hệ</th>
-              <th className="px-3 text-right font-normal">FU quá hạn</th>
-              <th className="px-3 text-right font-normal">Ra booking</th>
-              <th className="px-3 text-right font-normal">Tỷ lệ</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {list.map(([name, rs]) => {
-              const won = rs.filter((r) => r.converted === "YES").length;
-              const fresh = rs.filter((r) => r.status === "NEW").length;
-              const od = rs.filter((r) => followUpState(r, today) === "OVERDUE").length;
-              return (
-                <tr key={name} className="border-b last:border-0">
-                  <td className={cn("px-3 py-1.5", name === "Chưa chia" && "text-amber-600")}>{name}</td>
-                  <td className="px-3 text-right">{rs.length}</td>
-                  <td className={cn("px-3 text-right", fresh > 0 && "text-amber-600")}>{fresh}</td>
-                  <td className={cn("px-3 text-right", od > 0 && "text-rose-600")}>{od}</td>
-                  <td className="px-3 text-right">{won}</td>
-                  <td className="px-3 text-right">{pct(won, rs.length)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <div className="whitespace-nowrap">
+      <div className="flex items-center gap-2">
+        <b className={cn("tabular-nums", r.noReplyStreak >= 2 && "text-rose-600")}>{r.followUps}</b>
+        <span className="flex gap-0.5" aria-hidden>
+          {Array.from({ length: 4 }, (_, i) => (
+            <i key={i} className={cn("size-2 rounded-full border", i < r.followUps ? "border-primary bg-primary" : "bg-muted")} />
+          ))}
+        </span>
       </div>
-    </details>
+      <div className="text-xs text-muted-foreground">{r.lastFollowUpAt ? `gần nhất ${dm(r.lastFollowUpAt)}` : "chưa follow-up"}</div>
+      {r.noReplyStreak >= 2 && <div className="text-xs text-rose-600">{r.noReplyStreak} lần không trả lời</div>}
+    </div>
   );
 }
 
 export function RequestsTable({
   rows,
   today,
+  meId,
   salesOptions,
   sources,
   showSales,
@@ -242,60 +226,125 @@ export function RequestsTable({
 }: {
   rows: RequestRow[];
   today: string;
+  meId: string;
   salesOptions: { value: string; label: string }[];
   sources: string[];
   showSales: boolean;
   showQuotes?: boolean;
 }) {
-  const [seg, setSeg] = useState<SegKey>("open");
+  const [tab, pickTab] = useListTab<TabKey>("requests:seg", TABS.map((t) => t.id), "open");
+  const [group, setGroup] = useState<GroupKey>("due");
   useEffect(() => {
-    const v = localStorage.getItem("requests:seg") as SegKey | null;
-    if (v && v in SEG_TEST) setSeg(v);
+    try {
+      const v = window.localStorage.getItem("requests:group") as GroupKey | null;
+      if (v && GROUP_KEYS.includes(v)) setGroup(v);
+    } catch {
+      /* bỏ qua */
+    }
   }, []);
-  const pickSeg = (v: SegKey) => {
-    setSeg(v);
-    localStorage.setItem("requests:seg", v);
+  const pickGroup = (g: GroupKey) => {
+    setGroup(g);
+    try {
+      window.localStorage.setItem("requests:group", g);
+    } catch {
+      /* bỏ qua */
+    }
   };
-  const data = useMemo(() => rows.filter(SEG_TEST[seg]), [rows, seg]);
-  const openCount = useMemo(() => rows.filter(OPEN).length, [rows]);
+  const data = useMemo(() => rows.filter(TAB_TEST[tab]), [rows, tab]);
+  const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter(TAB_TEST[t.id]).length])) as Record<TabKey, number>, [rows]);
+
+  const groupBy = useCallback(
+    (r: RequestRow): RowGroup | null => {
+      if (group === "sales") return { key: r.salesId || "~", label: r.salesId ? r.salesName : "Chưa chia sales", rank: r.salesId ? 0 : -1, tone: r.salesId ? undefined : "amber" };
+      if (group !== "due") return null;
+      const g = dueGroup(r, today);
+      if (!g) return null;
+      return { key: g, label: DUE_GROUP_LABEL[g], rank: DUE_GROUPS.indexOf(g), tone: g === "OVERDUE" ? "red" : g === "TODAY" ? "amber" : undefined };
+    },
+    [group, today],
+  );
 
   const columns: ColumnDef<RequestRow, unknown>[] = [
     {
       accessorKey: "customerName",
-      header: "Khách · nhu cầu",
+      header: "Code · Khách · Nhu cầu",
       meta: { label: "Khách" },
       enableHiding: false,
       cell: ({ row }) => {
         const r = row.original;
-        const sub = r.bookingNo ? `→ ${r.bookingNo}${r.bookingCode ? ` · ${r.bookingCode}` : ""}` : r.route || r.code;
         return (
-          <div className="max-w-80 min-w-52">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Link href={r.href} className="truncate font-medium hover:underline">{r.customerName}</Link>
-              {r.source && <span className="shrink-0 rounded bg-muted px-1.5 text-[11px] leading-[18px] text-muted-foreground">{r.source}</span>}
-            </div>
-            {sub && <div className={cn("truncate text-xs text-muted-foreground", r.bookingCancelled && "line-through")} title={sub}>{sub}</div>}
+          <div className="w-40 sm:w-64">
+            {r.code && <div className="truncate font-mono text-[11px] text-muted-foreground">{r.code}</div>}
+            <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
+            {r.route && <div className="truncate text-xs text-muted-foreground" title={r.route}>{r.route}</div>}
           </div>
         );
       },
     },
-    { accessorKey: "receivedAt", header: "Ngày nhận", meta: { label: "Ngày nhận" }, cell: ({ getValue }) => fmtDate(getValue() as string) },
+    {
+      accessorKey: "receivedAt",
+      header: "Ngày nhận",
+      meta: { label: "Ngày nhận" },
+      cell: ({ getValue }) => {
+        const d = getValue() as string;
+        const n = diffDays(d, today);
+        return (
+          <div className="whitespace-nowrap">
+            {dm(d)}
+            <div className="text-xs text-muted-foreground">{n <= 0 ? "hôm nay" : `${n} ngày trước`}</div>
+          </div>
+        );
+      },
+    },
+    { accessorKey: "salesId", header: "Sales", meta: { label: "Sales" }, sortingFn: (a, b) => a.original.salesName.localeCompare(b.original.salesName, "vi"), cell: ({ row }) => <SalesCell r={row.original} options={salesOptions} /> },
     {
       accessorKey: "travel",
-      header: "Đi",
+      header: "Ngày đi",
       meta: { label: "Ngày đi" },
       cell: ({ row }) => (
         <div className="whitespace-nowrap">
-          {row.original.travelIsDate ? dm(row.original.travel) : <span className="text-muted-foreground">{row.original.travel || "chưa rõ"}</span>}
+          {row.original.travelIsDate ? fmtDate(row.original.travel) : <span className="text-muted-foreground">{row.original.travel || "chưa rõ"}</span>}
           {row.original.days ? <div className="text-xs text-muted-foreground">{row.original.days} ngày</div> : null}
         </div>
       ),
     },
-    { accessorKey: "pax", header: "Khách", meta: { label: "Số khách", align: "right" } },
-    { accessorKey: "days", header: "Ngày", meta: { label: "Số ngày", align: "right" } },
-    { accessorKey: "route", header: "Hành trình / notes", meta: { label: "Hành trình", className: "max-w-56 truncate" } },
-    { accessorKey: "source", header: "Nguồn", meta: { label: "Nguồn" } },
-    { accessorKey: "status", header: "Giai đoạn", meta: { label: "Giai đoạn" }, cell: ({ row }) => <RequestStatusBadge s={row.original.status} /> },
+    { accessorKey: "pax", header: "Pax", meta: { label: "Pax", align: "right" } },
+    {
+      accessorKey: "followUps",
+      header: "Follow-up",
+      meta: { label: "Follow-up" },
+      filterFn: (row, _id, v) => !v || v === "__all" || followUpCountBucket(row.original.followUps) === v,
+      cell: ({ row }) => <FollowUpCell r={row.original} />,
+    },
+    { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: ({ row }) => <RequestStatusBadge s={row.original.status} /> },
+    {
+      accessorKey: "nextFollowUpAt",
+      header: "Việc tiếp",
+      meta: { label: "Việc tiếp", headerClassName: "border-l border-dashed", className: "border-l border-dashed" },
+      // Bộ lọc theo tình trạng lịch (Quá hạn / Hôm nay / Đã hẹn / Chưa đặt lịch), cột vẫn sắp theo ngày hẹn
+      filterFn: (row, _id, v) => !v || v === "__all" || followUpState(row.original, today) === v,
+      cell: ({ row }) => {
+        const r = row.original;
+        const n = nextAction(r, today);
+        if (!n) return <span className="text-muted-foreground">—</span>;
+        return (
+          <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+            <span className={cn("font-medium", n.tone === "red" && "text-rose-600", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
+            {r.canFollowUp && (
+              <span className="opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 max-md:opacity-100">
+                <FollowUpDialog
+                  requestId={r.id}
+                  title={r.code ? `${r.customerName} · ${r.code}` : r.customerName}
+                  today={today}
+                  streak={r.noReplyStreak}
+                  leadHref={`/requests/${r.id}`}
+                />
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
     {
       accessorKey: "quoteState",
       header: "Báo giá",
@@ -326,44 +375,16 @@ export function RequestsTable({
       },
     },
     {
-      accessorKey: "nextFollowUpAt",
-      header: "Việc tiếp",
-      meta: { label: "Việc tiếp" },
-      // Bộ lọc theo tình trạng lịch (Quá hạn / Hôm nay / Đã hẹn / Chưa đặt lịch), cột vẫn sắp theo ngày hẹn
-      filterFn: (row, _id, v) => !v || v === "__all" || followUpState(row.original, today) === v,
-      cell: ({ row }) => {
-        const r = row.original;
-        const n = nextAction(r, today);
-        if (!n) return <span className="text-muted-foreground">—</span>;
-        return (
-          <div className="flex items-center justify-between gap-2 whitespace-nowrap">
-            <span className={cn(n.tone === "red" && "text-rose-600", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
-            {r.canFollowUp && (
-              <span className="opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 max-md:opacity-100">
-                <FollowUpDialog
-                  requestId={r.id}
-                  title={r.code ? `${r.customerName} · ${r.code}` : r.customerName}
-                  today={today}
-                  streak={r.noReplyStreak}
-                  leadHref={`/requests/${r.id}`}
-                />
-              </span>
-            )}
-          </div>
-        );
-      },
+      accessorKey: "source",
+      header: "Nguồn",
+      meta: { label: "Nguồn" },
+      cell: ({ getValue }) => (getValue() ? <span className="rounded bg-muted px-1.5 text-[11px] leading-[18px] whitespace-nowrap text-muted-foreground">{getValue() as string}</span> : null),
     },
     {
-      accessorKey: "followUps",
-      header: "FL",
-      meta: { label: "Số lần FL", align: "right" },
-      filterFn: (row, _id, v) => !v || v === "__all" || followUpCountBucket(row.original.followUps) === v,
-      cell: ({ row }) => (
-        <div className="text-right whitespace-nowrap tabular-nums">
-          {row.original.followUps}
-          {row.original.lastFollowUpAt && <div className="text-xs text-muted-foreground">gần nhất {fmtDate(row.original.lastFollowUpAt)}</div>}
-        </div>
-      ),
+      accessorKey: "adId",
+      header: "Ads ID",
+      meta: { label: "Ads ID" },
+      cell: ({ getValue }) => (getValue() ? <span className="font-mono text-xs text-sky-700">{getValue() as string}</span> : <span className="text-muted-foreground">—</span>),
     },
     {
       accessorKey: "converted",
@@ -375,49 +396,63 @@ export function RequestsTable({
           <Link href={row.original.href} className={`font-mono text-xs whitespace-nowrap hover:underline ${row.original.bookingCancelled ? "text-muted-foreground line-through" : ""}`}>
             {row.original.bookingNo}
           </Link>
-        ) : null,
+        ) : <span className="text-muted-foreground">—</span>,
     },
-    { accessorKey: "salesId", header: "Sales", meta: { label: "Sales" }, sortingFn: (a, b) => a.original.salesName.localeCompare(b.original.salesName), cell: ({ row }) => <SalesCell r={row.original} options={salesOptions} /> },
+    {
+      id: "contact",
+      header: "Liên hệ",
+      meta: { label: "Liên hệ" },
+      enableSorting: false,
+      accessorFn: (r) => [r.phone && "SĐT", r.email && "Email"].filter(Boolean).join(" · "),
+      cell: ({ getValue }) => <span className="text-xs whitespace-nowrap text-muted-foreground">{(getValue() as string) || "—"}</span>,
+    },
   ];
 
   // Báo giá trong app tắt (feature flag) → bỏ cột + bộ lọc báo giá
   const cols = showQuotes ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "quoteState");
   return (
-    <DataTable
-      storageKey="requests"
-      columns={cols}
-      data={data}
-      rowHref={(r) => r.href}
-      toolbar={
-        <Seg
-          label="Lọc theo giai đoạn"
-          className="max-w-[calc(100vw-8rem)] overflow-x-auto"
-          value={seg}
-          onChange={pickSeg}
-          options={[
-            { id: "open", label: <>Đang mở <span className="font-normal opacity-60 tabular-nums">{openCount}</span></> },
-            { id: "won", label: "Đã chốt" },
-            { id: "lost", label: "Mất" },
-            { id: "all", label: "Tất cả" },
-          ]}
-        />
-      }
-      summary={(r, ctl) => <ConvertSummary rows={r} all={rows} today={today} ctl={ctl} showSales={showSales} />}
-      period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
-      quickFilters={quickFilters(today)}
-      searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode}`}
-      searchPlaceholder="Tìm tên, phone, email, code…"
-      initialSorting={[{ id: "receivedAt", desc: true }]}
-      initialHidden={{ salesId: showSales, receivedAt: false, days: false, route: false, source: false, followUps: false, converted: false }}
-      facets={[
-        ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
-        { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
-        { columnId: "status", label: "Giai đoạn", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) },
-        ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
-        { columnId: "nextFollowUpAt", label: "Follow-up", options: Object.entries(FOLLOW_UP_STATE_LABEL).map(([value, label]) => ({ value, label })) },
-        { columnId: "followUps", label: "Số lần FL", options: (Object.keys(FOLLOW_UP_COUNT_LABEL) as FollowUpCountBucket[]).map((value) => ({ value, label: FOLLOW_UP_COUNT_LABEL[value] })) },
-        { columnId: "converted", label: "Convert", options: [{ value: "YES", label: "Đã ra booking" }, { value: "NO", label: "Chưa ra booking" }] },
-      ]}
-    />
+    <div className="space-y-3">
+      <ListTabs label="Giai đoạn request" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
+      <DataTable
+        storageKey="requests:v2"
+        columns={cols}
+        data={data}
+        rowHref={(r) => r.href}
+        summaryTop
+        groupBy={group === "none" ? undefined : groupBy}
+        toolbar={
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="max-sm:sr-only">Nhóm theo</span>
+            <Seg
+              label="Nhóm theo"
+              value={group}
+              onChange={pickGroup}
+              options={[
+                { id: "due", label: "Việc tiếp" },
+                ...(showSales ? [{ id: "sales" as const, label: "Sales" }] : []),
+                { id: "none", label: "Không" },
+              ]}
+            />
+            <InfoTip>Việc tiếp: Quá hạn → Hôm nay → Chưa hẹn → Sắp tới (chỉ request đang mở). Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
+          </span>
+        }
+        summary={(r, ctl) => <TodoChips rows={r} all={rows} today={today} ctl={ctl} showSales={showSales} meId={meId} closed={tab === "won" || tab === "lost"} />}
+        period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
+        quickFilters={quickFilters(today, meId)}
+        searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId}`}
+        searchPlaceholder="Tìm tên, phone, email, code…"
+        initialSorting={[{ id: "receivedAt", desc: true }]}
+        initialHidden={{ salesId: showSales }}
+        facets={[
+          ...(showSales ? [{ columnId: "salesId", label: "Sales", options: salesOptions }] : []),
+          { columnId: "source", label: "Nguồn", options: sources.map((s) => ({ value: s, label: s })) },
+          { columnId: "status", label: "Trạng thái", options: REQUEST_STATUSES.map((s) => ({ value: s, label: REQUEST_STATUS_LABEL[s] })) },
+          ...(showQuotes ? [{ columnId: "quoteState", label: "Báo giá", options: (Object.keys(QUOTE_STATE_LABEL) as QuoteState[]).map((s) => ({ value: s, label: QUOTE_STATE_LABEL[s] })) }] : []),
+          { columnId: "nextFollowUpAt", label: "Follow-up", options: Object.entries(FOLLOW_UP_STATE_LABEL).map(([value, label]) => ({ value, label })) },
+          { columnId: "followUps", label: "Số lần FL", options: (Object.keys(FOLLOW_UP_COUNT_LABEL) as FollowUpCountBucket[]).map((value) => ({ value, label: FOLLOW_UP_COUNT_LABEL[value] })) },
+          { columnId: "converted", label: "Convert", options: [{ value: "YES", label: "Đã ra booking" }, { value: "NO", label: "Chưa ra booking" }] },
+        ]}
+      />
+    </div>
   );
 }
