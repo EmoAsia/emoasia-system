@@ -1,0 +1,87 @@
+import fs from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+
+/** Biểu giá nhà xe → dịch vụ xe + giá (db/0148, app.sync_transport_catalog) */
+let db: PGlite;
+const one = async <T>(q: string, p: unknown[] = []) => (await db.query<T>(q, p)).rows[0];
+const id = async (q: string, p: unknown[] = []) => (await one<{ id: string }>(q + " RETURNING id", p)).id;
+const veh: Record<string, string> = {};
+let supA: string, supB: string, tA: string, tB: string, rX: string, rY: string, rZ: string;
+
+const sync = () => one<{ r: { products: number; prices: number } }>("SELECT app.sync_transport_catalog() AS r");
+const price = async (route: string, vcode: string, supplier: string | null) =>
+  (await db.query<{ cost: string; note: string }>(
+    `SELECT pp.cost, pp.note FROM app.product_price pp JOIN app.product p ON p.id = pp.product_id
+     WHERE p.transport_route_id = $1 AND p.vehicle_type_id = $2 AND pp.supplier_id IS NOT DISTINCT FROM $3`,
+    [route, veh[vcode], supplier],
+  )).rows.map((x) => ({ cost: Number(x.cost), note: x.note }));
+
+beforeAll(async () => {
+  db = new PGlite();
+  await db.exec("CREATE ROLE anon; CREATE ROLE authenticated;");
+  const dir = path.join(__dirname, "..", "db");
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
+  for (const r of (await db.query<{ id: string; code: string }>("SELECT id, code FROM app.vehicle_type")).rows) veh[r.code] = r.id;
+  supA = await id("INSERT INTO app.supplier (name, code) VALUES ('Nhà xe A', 'NX-A')");
+  supB = await id("INSERT INTO app.supplier (name, code) VALUES ('Nhà xe B', 'NX-B')");
+  rX = await id("INSERT INTO app.transport_route (code, name, region, km, kind) VALUES ('HN-APT', 'Đón sân bay HN', 'NORTH', 100, 'TRANSFER')");
+  rY = await id("INSERT INTO app.transport_route (code, name, region, km) VALUES ('HN-NB-HN', 'Hà Nội - Ninh Bình - Hà Nội', 'NORTH', 280)");
+  rZ = await id("INSERT INTO app.transport_route (code, name, region, km) VALUES ('DN-BANA', 'Đà Nẵng - Bà Nà', 'CENTRAL', 100)");
+  tA = await id("INSERT INTO app.transport_tariff (supplier_id, name, region, valid_from, valid_to, preferred) VALUES ($1, 'A 2027', 'NORTH', '2027-01-01', '2027-12-31', true)", [supA]);
+  tB = await id("INSERT INTO app.transport_tariff (supplier_id, name, region, valid_from, valid_to) VALUES ($1, 'B 2027', 'NORTH', '2027-01-01', '2027-12-31')", [supB]);
+  await db.query("INSERT INTO app.transport_tariff_rate VALUES ($1, $2, 6400), ($1, $3, 6800)", [tA, veh.V7, veh.V16]);
+  await db.query("INSERT INTO app.transport_tariff_rate VALUES ($1, $2, 7000)", [tB, veh.V16]);
+  await db.query("INSERT INTO app.transport_tariff_km VALUES ($1, $2, 300)", [tB, rY]);
+  await db.query("INSERT INTO app.transport_tariff_price VALUES ($1, $2, $3, 600000)", [tB, rX, veh.V16]);
+}, 60_000);
+
+describe("đồng bộ biểu giá nhà xe → danh mục", () => {
+  it("sinh dịch vụ tuyến × loại xe có giá; tuyến khác miền không tính theo km", async () => {
+    await sync();
+    const ps = (await db.query<{ code: string; service_code: string; option_label: string; vehicle_seats: number | null; active: boolean }>(
+      "SELECT code, service_code, option_label, vehicle_seats, active FROM app.product WHERE transport_route_id IS NOT NULL ORDER BY code")).rows;
+    expect(ps.map((p) => p.code)).toEqual(["TRN-HN-APT-V16", "TRN-HN-APT-V7", "TRN-HN-NB-HN-V16", "TRN-HN-NB-HN-V7"]);
+    expect(ps[0]).toMatchObject({ service_code: "HN-APT", option_label: "16 chỗ", vehicle_seats: 16, active: true });
+  });
+
+  it("giá NCC: km × đơn giá, km riêng của nhà xe, giá trọn ưu tiên hơn km", async () => {
+    expect(await price(rX, "V7", supA)).toEqual([{ cost: 640000, note: "100 km × 6400đ/km" }]);
+    expect(await price(rY, "V16", supB)).toEqual([{ cost: 2100000, note: "300 km × 7000đ/km" }]);
+    expect(await price(rX, "V16", supB)).toEqual([{ cost: 600000, note: "Giá trọn" }]);
+  });
+
+  it("giá chuẩn = nhà xe ưu tiên của miền, kể cả khi đắt hơn", async () => {
+    expect(await price(rX, "V16", null)).toEqual([{ cost: 680000, note: "Nhà xe ưu tiên: Nhà xe A" }]);
+    const pref = await one<{ name: string }>(
+      `SELECT s.name FROM app.supplier_product sp JOIN app.supplier s ON s.id = sp.supplier_id JOIN app.product p ON p.id = sp.product_id
+       WHERE p.code = 'TRN-HN-APT-V16' AND sp.preferred`);
+    expect(pref?.name).toBe("Nhà xe A");
+  });
+
+  it("không có nhà xe ưu tiên → giá thấp nhất; sửa đơn giá thì mọi tuyến cập nhật", async () => {
+    await db.query("UPDATE app.transport_tariff SET preferred = false WHERE id = $1", [tA]);
+    await db.query("UPDATE app.transport_tariff_rate SET per_km = 5000 WHERE tariff_id = $1 AND vehicle_type_id = $2", [tA, veh.V16]);
+    await sync();
+    expect(await price(rX, "V16", null)).toEqual([{ cost: 500000, note: "Giá thấp nhất: Nhà xe A" }]);
+    expect(await price(rY, "V16", supA)).toEqual([{ cost: 1400000, note: "280 km × 5000đ/km" }]);
+  });
+
+  it("ngưng biểu giá → dịch vụ không còn giá chuyển Ngưng, giá cũ bị xoá", async () => {
+    await db.query("UPDATE app.transport_tariff SET active = false WHERE id = $1", [tA]);
+    await sync();
+    const v7 = await one<{ active: boolean }>("SELECT active FROM app.product WHERE code = 'TRN-HN-APT-V7'");
+    expect(v7.active).toBe(false);
+    expect(await price(rX, "V7", supA)).toEqual([]);
+    expect(await price(rX, "V16", null)).toEqual([{ cost: 600000, note: "Giá thấp nhất: Nhà xe B" }]);
+    expect(rZ).toBeTruthy();
+  });
+
+  it("2 nhà xe cùng giá thấp nhất → chỉ 1 dòng giá chuẩn", async () => {
+    await db.query("UPDATE app.transport_tariff SET active = true WHERE id = $1", [tA]);
+    await db.query("INSERT INTO app.transport_tariff_price VALUES ($1, $2, $3, 600000)", [tA, rX, veh.V16]);
+    await sync();
+    expect(await price(rX, "V16", null)).toHaveLength(1);
+  });
+});

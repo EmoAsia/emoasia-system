@@ -234,6 +234,10 @@ export function canQuickCreateOption(user: User): boolean {
 export function canReviewOptions(user: User): boolean {
   return canEditSupplierRates(user);
 }
+/** Xe & tuyến (biểu giá nhà xe, so giá): như trang NCC — không cho Sales */
+export function canViewTransport(user: User): boolean {
+  return canViewSuppliers(user) && user.role !== "SALES" && user.role !== "SALES_MANAGER";
+}
 /** Import danh mục theo mẫu (D22 GĐ3): Quản lý / Quản trị */
 export function canImportCatalog(user: User): boolean {
   return can(user, "catalog.manage");
