@@ -10,7 +10,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, canViewTransport, isAdmin } from "@/lib/rbac";
 import { mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
@@ -44,6 +44,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (canViewTours(user) && quotesEnabled((await db()).settings)) catalog.items.push({ href: "/tours", label: "Tour mẫu", icon: "map" });
   if (canViewSuppliers(user) && user.role !== "SALES" && user.role !== "SALES_MANAGER") catalog.items.push({ href: "/suppliers", label: "Nhà cung cấp", icon: "supplier" });
   if (canViewCatalog(user)) catalog.items.push({ href: "/catalog", label: "Dịch vụ & giá", icon: "package" });
+  if (canViewTransport(user)) catalog.items.push({ href: "/transport", label: "Xe & tuyến", icon: "bus" });
   if (can(user, "ops.view") && user.role !== "SALES") catalog.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "idcard" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
