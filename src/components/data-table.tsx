@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { StickyHScroll } from "@/components/sticky-hscroll";
+import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
 
 export interface Facet {
@@ -176,7 +176,7 @@ export function DataTable<T>({
   summaryTop?: boolean;
   /** Nhóm dòng (null = không có tiêu đề nhóm, xếp cuối) */
   groupBy?: (row: T) => RowGroup | null;
-  /** Thanh trượt ngang dính đáy màn hình (bảng rộng, dài): trượt ngang không cần cuộn xuống cuối bảng */
+  /** Bảng rộng + dài: tiêu đề cột dính dưới header trang, thanh trượt ngang dính đáy màn hình (PinnedHScroll) */
   stickyScrollbar?: boolean;
 }) {
   const router = useRouter();
@@ -190,7 +190,8 @@ export function DataTable<T>({
   const [quick, setQuick] = useState<string | undefined>();
   const [views, setViews] = useState<SavedView[]>([]);
   const loaded = useRef(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
 
   // Khôi phục trạng thái lần trước (sau khi mount để không lệch hydrate)
   useEffect(() => {
@@ -469,8 +470,8 @@ export function DataTable<T>({
 
       {!summaryTop && summary?.(baseRows, ctl)}
 
-      <div className={cn("rounded-lg border", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
-        <Table containerRef={scrollRef} containerClassName={cn(stickyScrollbar && "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}>
+      <div ref={wrapRef} className={cn("rounded-lg border", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+        <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
@@ -483,6 +484,10 @@ export function DataTable<T>({
                       className={cn(
                         "whitespace-nowrap",
                         hi === 0 && STICKY_HEAD,
+                        // Thứ tự: PIN.first (relative) trước PIN.head (sticky) để tiêu đề cột đầu vẫn dính
+                        stickyScrollbar && hi === 0 && PIN.first,
+                        stickyScrollbar && PIN.head,
+                        stickyScrollbar && hi === 0 && "z-30",
                         meta?.align === "right" && "text-right",
                         meta?.headerClassName,
                       )}
@@ -525,7 +530,7 @@ export function DataTable<T>({
                       g.tone === "red" ? "bg-rose-50 text-rose-700" : g.tone === "amber" ? "bg-amber-50 text-amber-700" : g.tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-muted/60 text-muted-foreground",
                     )}
                   >
-                    <div className="sticky left-0 w-fit px-3 py-1.5">
+                    <div className={cn("sticky left-0 w-fit px-3 py-1.5", stickyScrollbar && PIN.first)}>
                       {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
                     </div>
                   </TableCell>
@@ -547,7 +552,7 @@ export function DataTable<T>({
                     {row.getVisibleCells().map((cell, ci) => {
                       const meta = cell.column.columnDef.meta;
                       return (
-                        <TableCell key={cell.id} className={cn(ci === 0 && STICKY_CELL, meta?.align === "right" && "text-right tabular-nums", meta?.className)}>
+                        <TableCell key={cell.id} className={cn(ci === 0 && STICKY_CELL, ci === 0 && stickyScrollbar && PIN.first, meta?.align === "right" && "text-right tabular-nums", meta?.className)}>
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </TableCell>
                       );
@@ -561,7 +566,7 @@ export function DataTable<T>({
             <TableFooter>
               <TableRow>
                 {table.getVisibleLeafColumns().map((c, i) => (
-                  <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
+                  <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, i === 0 && stickyScrollbar && PIN.first, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
                     {c.columnDef.meta?.total ? c.columnDef.meta.total(filteredRows) : i === 0 ? `Tổng (${filteredRows.length})` : null}
                   </TableCell>
                 ))}
@@ -569,7 +574,7 @@ export function DataTable<T>({
             </TableFooter>
           )}
         </Table>
-        {stickyScrollbar && <StickyHScroll target={scrollRef} />}
+        {stickyScrollbar && <PinnedHScroll wrap={wrapRef} table={tableRef} />}
       </div>
 
       <div className="flex items-center justify-between text-sm text-muted-foreground">
