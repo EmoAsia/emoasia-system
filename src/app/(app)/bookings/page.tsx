@@ -6,6 +6,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { payPart } from "@/lib/domain/booking-list";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
 
@@ -22,6 +23,8 @@ export default async function BookingsPage() {
   for (const sv of d0.services) if (sv.status !== "CANCELLED") svcTotal.set(sv.bookingId, (svcTotal.get(sv.bookingId) ?? 0) + 1);
   const duesBy = new Map<string, PaymentDue[]>();
   for (const x of d0.paymentDues) duesBy.set(x.bookingId, [...(duesBy.get(x.bookingId) ?? []), x]);
+  const paysBy = new Map<string, typeof d0.payments>();
+  for (const x of d0.payments) paysBy.set(x.bookingId, [...(paysBy.get(x.bookingId) ?? []), x]);
   const rows: BookingRow[] = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
@@ -63,6 +66,10 @@ export default async function BookingsPage() {
         overdueSince: late[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
+        deposit: payPart(paysBy.get(b.id) ?? [], "DEPOSIT"),
+        balance: payPart(paysBy.get(b.id) ?? [], "BALANCE"),
+        // Hoa hồng = sales chính + sales hỗ trợ (ẩn khi không được xem lợi nhuận)
+        commission: showProfit && c.state !== "NONE" ? c.main.amount + (c.support?.amount ?? 0) : null,
         commissionMonth: c.month,
         commissionState: c.state,
       };

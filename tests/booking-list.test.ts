@@ -18,3 +18,18 @@ describe("timeGroup", () => {
     expect(timeGroup(b("2026-12-25", "2026-12-28", "CANCELLED"), T)).toBe("CANCELLED");
   });
 });
+
+import { payPart } from "@/lib/domain/booking-list";
+describe("payPart", () => {
+  const pays = [
+    { date: "2026-11-02", amount: 5_000_000, method: "Chuyển khoản", kind: "DEPOSIT" },
+    { date: "2026-11-01", amount: 3_000_000, method: "Tiền mặt", kind: "DEPOSIT" },
+    { date: "2026-12-10", amount: 20_000_000, method: "Chuyển khoản", kind: "BALANCE" },
+    { date: "2026-12-12", amount: -1_000_000, kind: "REFUND" },
+  ];
+  it("gộp theo loại, ngày đầu / cuối, hình thức không trùng", () => {
+    expect(payPart(pays, "DEPOSIT")).toEqual({ amount: 8_000_000, first: "2026-11-01", last: "2026-11-02", methods: ["Tiền mặt", "Chuyển khoản"] });
+    expect(payPart(pays, "BALANCE").amount).toBe(20_000_000);
+    expect(payPart([], "BALANCE")).toEqual({ amount: 0, first: "", last: "", methods: [] });
+  });
+});
