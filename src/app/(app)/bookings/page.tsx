@@ -97,6 +97,7 @@ export default async function BookingsPage() {
       <PageBody>
         <BookingsTable
           rows={rows}
+          meId={user.id}
           salesOptions={salesOptions}
           months={months}
           closedMonths={closedMonths}
