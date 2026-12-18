@@ -2,12 +2,13 @@
 
 import { nationalityOptions } from "@/lib/domain/countries";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
-import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
-import { PeriodCountsBar } from "@/components/summary-cards";
-import { Meter, Metric, MetricRow, Pill, Seg, type PillTone } from "@/components/lean";
-import { periodCounts } from "@/lib/domain/period";
+import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
+import { chipCls, Meter, Pill, Seg, type PillTone } from "@/components/lean";
+import { ListTabs, useListTab } from "@/components/list-tabs";
+import { InfoTip } from "@/components/info-tip";
+import { TIME_GROUP_LABEL, TIME_GROUPS, timeGroup } from "@/lib/domain/booking-list";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -71,10 +72,9 @@ const monthFilter: FilterFn<BookingRow> = (row, columnId, value) => {
   return String(row.getValue(columnId) ?? "").startsWith(String(value));
 };
 
+// "Sắp đi" / "Đang đi" không còn tab riêng — thành nhóm dòng (Nhóm theo: Thời gian)
 const TABS = [
   { id: "active", label: "Sắp đi & đang đi" },
-  { id: "upcoming", label: "Sắp đi" },
-  { id: "ongoing", label: "Đang đi" },
   { id: "finished", label: "Đã kết thúc" },
   { id: "cancelled", label: "Huỷ" },
   { id: "all", label: "Tất cả" },
@@ -89,10 +89,6 @@ function inTab(r: BookingRow, tab: TabId, today: string): boolean {
       return true;
     case "cancelled":
       return cancelled;
-    case "upcoming":
-      return !cancelled && r.startDate > today;
-    case "ongoing":
-      return !cancelled && r.startDate <= today && r.endDate >= today;
     case "active":
       return !cancelled && r.endDate >= today;
     case "finished":
@@ -113,49 +109,46 @@ export function CutOff({ date, done, today }: { date: string; done: boolean; tod
 }
 
 const live = (r: BookingRow) => r.status !== "CANCELLED";
-function quickFilters(today: string): QuickFilter<BookingRow>[] {
+function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
   return [
     { key: "deposit", label: "Chưa cọc", test: (r) => r.status === "PENDING" },
+    { key: "overdue", label: "Quá hạn thu", test: (r) => live(r) && r.overdue > 0 },
     { key: "cutoff", label: "Quá cut-off", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.opsStatus !== "COMPLETED" },
     { key: "noops", label: "Chưa giao điều hành", test: (r) => live(r) && r.opsOwnerId === "none" && r.endDate >= today },
+    { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
+    // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
   ];
 }
 
-/** Ô số theo bộ lọc hiện tại (bấm để lọc) + đếm booking chốt theo kỳ */
-function Summary({ rows, all, today, ctl, showFinance }: { rows: BookingRow[]; all: BookingRow[]; today: string; ctl: SummaryCtl; showFinance: boolean }) {
-  const price = total(rows, "price");
-  const withProfit = rows.filter((r) => r.profit !== null);
-  const profit = total(withProfit, "profit");
-  const profitBase = total(withProfit, "price");
-  const margin = profitBase ? (profit / profitBase) * 100 : null;
-  const paid = total(rows, "paid");
-  const receivable = total(rows, "receivable");
-  const overdue = total(rows, "overdue");
-  const q = Object.fromEntries(quickFilters(today).map((f) => [f.key, rows.filter(f.test)]));
+/** Hàng "Cần xử lý": chip có số, bấm để lọc */
+function TodoChips({ rows, today, ctl, showFinance, meId, cancelled }: { rows: BookingRow[]; today: string; ctl: SummaryCtl; showFinance: boolean; meId: string; cancelled: boolean }) {
+  const q = Object.fromEntries(quickFilters(today, meId).map((f) => [f.key, rows.filter(f.test)]));
   const nextDeposit = q.deposit.map((r) => r.startDate).filter((d) => d >= today).sort()[0];
   const cutoffPending = total(q.cutoff, "servicesPending");
-  const toggle = (k: string) => () => ctl.toggleQuick(k);
+  const chip = (key: string, label: string, tone: "warn" | "bad" | undefined, hint?: string) => {
+    const n = q[key].length;
+    const on = ctl.quick === key;
+    return (
+      <button key={key} type="button" aria-pressed={on} onClick={() => ctl.toggleQuick(key)} className={chipCls(on)}>
+        {label}
+        <b className={cn(!on && n > 0 && tone === "warn" && "text-amber-600", !on && n > 0 && tone === "bad" && "text-rose-600")}>{n}</b>
+        {hint && n > 0 && <span className={cn("text-xs font-normal", on ? "opacity-75" : "text-muted-foreground")}>{hint}</span>}
+      </button>
+    );
+  };
   return (
-    <div className="space-y-2">
-      <MetricRow className="lg:grid-cols-5">
-        <Metric label="Booking" value={rows.length.toLocaleString("vi-VN")} unit={`${total(rows, "pax").toLocaleString("vi-VN")} khách`}
-          hint={showFinance ? `Giá bán ${moneyShort(price)}${margin != null ? ` · lãi ${pct(margin)}` : ""}` : undefined}
-          info={showFinance ? `Lợi nhuận ${money(profit)} · chi phí ${moneyShort(total(rows, "cost"))} · VN ${moneyShort(total(rows, "landTourVN"))} · NN ${moneyShort(total(rows, "landTourIntl"))} · Vé ${moneyShort(total(rows, "airfare"))}` : undefined} />
-        <Metric label="Chưa cọc" value={q.deposit.length} tone={q.deposit.length ? "warn" : undefined} hint={nextDeposit ? `gần nhất khởi hành ${fmtDate(nextDeposit).slice(0, 5)}` : undefined} active={ctl.quick === "deposit"} onClick={toggle("deposit")} />
-        <Metric label="Quá cut-off" value={q.cutoff.length} tone={q.cutoff.length ? "bad" : undefined} hint={cutoffPending ? `còn ${cutoffPending} dịch vụ chưa xác nhận` : undefined}
-          info="Đã qua hạn chốt dịch vụ mà điều hành chưa chốt xong" active={ctl.quick === "cutoff"} onClick={toggle("cutoff")} />
-        <Metric label="Chưa giao điều hành" value={q.noops.length} tone={q.noops.length ? "warn" : undefined} active={ctl.quick === "noops"} onClick={toggle("noops")} />
-        {showFinance ? (
-          <Metric label="Còn phải thu" value={moneyShort(receivable)} tone={receivable > 0 ? "warn" : undefined} active={ctl.quick === "receivable"} onClick={toggle("receivable")}
-            hint={<>{q.receivable.length} booking · đã thu {price ? pct((paid / price) * 100) : moneyShort(paid)}{overdue > 0 && <span className="text-rose-600"> · quá hạn {moneyShort(overdue)}</span>}</>}>
-            {price > 0 && <Meter parts={[{ value: paid, className: "bg-emerald-600" }, { value: overdue, className: "bg-rose-500" }, { value: Math.max(0, receivable - overdue), className: "bg-transparent" }]} />}
-          </Metric>
-        ) : (
-          <Metric label="Còn phải thu" value={q.receivable.length} unit="booking" active={ctl.quick === "receivable"} onClick={toggle("receivable")} />
-        )}
-      </MetricRow>
-      <PeriodCountsBar label="Booking chốt" counts={periodCounts(all.filter(live), (r) => r.closedAt, today)} ctl={ctl} field="closedAt" />
+    <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
+      {!cancelled && (
+        <>
+          <span className="mr-1 text-xs font-medium text-muted-foreground">Cần xử lý</span>
+          {chip("deposit", "Chưa cọc", "warn", nextDeposit ? `gần nhất đi ${fmtDate(nextDeposit).slice(0, 5)}` : undefined)}
+          {showFinance && chip("overdue", "Quá hạn thu", "bad", moneyShort(total(q.overdue, "overdue")))}
+          {chip("cutoff", "Quá cut-off", "bad", cutoffPending ? `${cutoffPending} DV chưa xác nhận` : undefined)}
+          {chip("noops", "Chưa giao điều hành", "warn")}
+        </>
+      )}
+      {chip("mine", "Của tôi", undefined)}
     </div>
   );
 }
@@ -232,8 +225,12 @@ function Av({ name, label, warn }: { name: string; label: string; warn?: boolean
   );
 }
 
+type GroupKey = "time" | "sales" | "none";
+const GROUP_KEYS: GroupKey[] = ["time", "sales", "none"];
+
 export function BookingsTable({
   rows,
+  meId,
   salesOptions,
   months,
   closedMonths,
@@ -243,6 +240,7 @@ export function BookingsTable({
   showFinance,
 }: {
   rows: BookingRow[];
+  meId: string;
   salesOptions: { value: string; label: string }[];
   months: string[];
   closedMonths: string[];
@@ -251,26 +249,33 @@ export function BookingsTable({
   showSales: boolean;
   showFinance: boolean;
 }) {
-  const [tab, setTab] = useState<TabId>("active");
+  const [tab, pickTab] = useListTab<TabId>(TAB_KEY, TABS.map((t) => t.id), "active");
+  const [group, setGroup] = useState<GroupKey>("time");
   useEffect(() => {
     try {
-      // Link từ trang khác: ?tab=<id> (không ghi nhớ)
-      const u = new URLSearchParams(window.location.search).get("tab") as TabId | null;
-      if (u && TABS.some((t) => t.id === u)) return setTab(u);
-      const v = window.localStorage.getItem(TAB_KEY) as TabId | null;
-      if (v && TABS.some((t) => t.id === v)) setTab(v);
+      const v = window.localStorage.getItem("bookings:group") as GroupKey | null;
+      if (v && GROUP_KEYS.includes(v)) setGroup(v);
     } catch {
       /* bỏ qua */
     }
   }, []);
-  const pickTab = (t: TabId) => {
-    setTab(t);
+  const pickGroup = (g: GroupKey) => {
+    setGroup(g);
     try {
-      window.localStorage.setItem(TAB_KEY, t);
+      window.localStorage.setItem("bookings:group", g);
     } catch {
       /* bỏ qua */
     }
   };
+  const groupBy = useCallback(
+    (r: BookingRow): RowGroup | null => {
+      if (group === "sales") return { key: r.salesId || "~", label: r.salesName || "Chưa có sales" };
+      if (group !== "time") return null;
+      const g = timeGroup(r, today);
+      return { key: g, label: TIME_GROUP_LABEL[g], rank: TIME_GROUPS.indexOf(g), tone: g === "ONGOING" ? "violet" : undefined };
+    },
+    [group, today],
+  );
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter((r) => inTab(r, t.id, today)).length])) as Record<TabId, number>, [rows, today]);
   const data = useMemo(() => rows.filter((r) => inTab(r, tab, today)), [rows, tab, today]);
 
@@ -473,13 +478,32 @@ export function BookingsTable({
 
   return (
     <div className="space-y-3">
-      <Seg label="Nhóm booking" value={tab} onChange={pickTab} className="max-w-full overflow-x-auto"
-        options={TABS.map((t) => ({ id: t.id, label: <>{t.label} <span className="ml-0.5 text-xs text-muted-foreground tabular-nums">{counts[t.id]}</span></> }))} />
+      <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
         storageKey="bookings"
         columns={columns}
         data={data}
-        summary={(r, ctl) => <Summary rows={r} all={rows} today={today} ctl={ctl} showFinance={showFinance} />}
+        summaryTop
+        stickyScrollbar
+        pagerTop
+        groupBy={group === "none" ? undefined : groupBy}
+        pagerStart={
+          <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span>Nhóm theo</span>
+            <Seg
+              label="Nhóm theo"
+              value={group}
+              onChange={pickGroup}
+              options={[
+                { id: "time", label: "Thời gian" },
+                ...(showSales ? [{ id: "sales" as const, label: "Sales" }] : []),
+                { id: "none", label: "Không" },
+              ]}
+            />
+            <InfoTip>Thời gian: Đang đi → 7 ngày tới → 30 ngày tới → Sau đó → Đã kết thúc → Huỷ. Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
+          </span>
+        }
+        summary={(r, ctl) => <TodoChips rows={r} today={today} ctl={ctl} showFinance={showFinance} meId={meId} cancelled={tab === "cancelled"} />}
         period={{
           today,
           fields: [
@@ -487,7 +511,7 @@ export function BookingsTable({
             { key: "closedAt", label: "Ngày chốt", date: (r) => r.closedAt },
           ],
         }}
-        quickFilters={quickFilters(today)}
+        quickFilters={quickFilters(today, meId)}
         showTotals
         rowHref={(r) => r.href}
         searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}
