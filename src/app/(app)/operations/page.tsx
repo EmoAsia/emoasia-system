@@ -45,7 +45,7 @@ export default async function OperationsPage() {
     <>
       <PageHeader title="Phiếu điều tour" />
       <PageBody>
-        <OpsTable rows={rows} owners={owners} today={today} />
+        <OpsTable rows={rows} owners={owners} today={today} meId={user.id} />
       </PageBody>
     </>
   );
