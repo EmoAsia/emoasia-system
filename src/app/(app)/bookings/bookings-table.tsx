@@ -63,6 +63,8 @@ export interface BookingRow {
   commissionState: CommissionState;
   /** Tiền khách đã thu theo loại (Cọc / Thanh toán còn lại) */
   deposit: PayPart;
+  /** Hạn đợt cọc theo invoice ("" nếu chưa có invoice) */
+  depositDue: string;
   balance: PayPart;
   /** Hoa hồng (sales chính + hỗ trợ), null nếu không được xem */
   commission: number | null;
@@ -177,22 +179,6 @@ function stage(r: BookingRow, today: string): { label: string; tone: PillTone; r
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-/** Tiền khách: còn phải thu + thanh đã thu / quá hạn */
-function MoneyCell({ r, today }: { r: BookingRow; today: string }) {
-  if (r.status === "CANCELLED") return <span className="text-muted-foreground">—</span>;
-  const late = r.overdue > 0;
-  return (
-    <div className="w-32" title={`Đã thu ${money(r.paid)} / ${money(r.price)}`}>
-      {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-600")}>còn {moneyShort(r.receivable)}</b> : <span className="text-muted-foreground">đã thu đủ</span>}
-      {r.price > 0 && <Meter parts={[{ value: r.paid, className: "bg-emerald-600" }, { value: r.overdue, className: "bg-rose-500" }, { value: Math.max(0, r.receivable - r.overdue), className: "bg-transparent" }]} />}
-      <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">
-        đã thu {moneyShort(r.paid)}
-        {late && r.overdueSince && <span className="text-rose-600"> · quá hạn {diffDays(r.overdueSince, today)} ngày</span>}
-      </div>
-    </div>
-  );
-}
-
 /** Cut-off: "quá N ngày" (đỏ) / "dd/mm · còn N ngày" (cam, ≤ 7 ngày) / dd/mm */
 function CutOffCell({ r, today }: { r: BookingRow; today: string }) {
   if (!r.cutOffDate) return <span className="text-muted-foreground">—</span>;
@@ -217,21 +203,45 @@ function Av({ name, label, warn }: { name: string; label: string; warn?: boolean
   );
 }
 
-/** Cọc / Remaining balance: số đã thu · ngày · hình thức; còn lại: "còn X" (đỏ khi có đợt quá hạn) */
-function PayCell({ r, part, today }: { r: BookingRow; part: "deposit" | "balance"; today: string }) {
-  const p = r[part];
-  const dates = p.first ? (p.first === p.last ? ddmm(p.first) : `${ddmm(p.first)} – ${ddmm(p.last)}`) : "";
-  const open = part === "deposit" ? r.status === "PENDING" && p.amount === 0 : r.status !== "CANCELLED" && r.receivable > 0;
+const payWhen = (p: PayPart) =>
+  [p.first ? (p.first === p.last ? ddmm(p.first) : `${ddmm(p.first)} – ${ddmm(p.last)}`) : "", p.methods.join(", ")].filter(Boolean).join(" · ");
+
+/** Đặt cọc: số đã cọc · ngày · hình thức; chưa cọc → hạn cọc (đỏ khi quá) */
+function DepositCell({ r, today }: { r: BookingRow; today: string }) {
+  const p = r.deposit;
+  if (p.amount) {
+    return (
+      <div className="text-right whitespace-nowrap">
+        <span className="tabular-nums">{money(p.amount)}</span>
+        {payWhen(p) && <div className="text-xs text-muted-foreground">{payWhen(p)}</div>}
+      </div>
+    );
+  }
+  if (r.status !== "PENDING") return <div className="text-right text-muted-foreground">—</div>;
+  const late = !!r.depositDue && r.depositDue < today;
   return (
-    <div className="min-w-28 text-right whitespace-nowrap">
-      {p.amount ? <span className="tabular-nums">{money(p.amount)}</span> : <span className="text-muted-foreground">—</span>}
-      {(dates || p.methods.length > 0) && <div className="text-xs text-muted-foreground">{[dates, p.methods.join(", ")].filter(Boolean).join(" · ")}</div>}
-      {open && (
-        <div className={cn("text-xs", r.overdue > 0 ? "text-rose-600" : "text-amber-700")}>
-          {part === "deposit" ? "chưa cọc" : `còn ${moneyShort(r.receivable)}`}
-          {r.overdue > 0 && r.overdueSince && ` · quá hạn ${diffDays(r.overdueSince, today)} ngày`}
-        </div>
-      )}
+    <div className="text-right whitespace-nowrap">
+      <span className="text-muted-foreground">—</span>
+      <div className={cn("text-xs", late ? "text-rose-600" : "text-amber-700")}>
+        chưa cọc{r.depositDue && (late ? ` · quá hạn ${diffDays(r.depositDue, today)} ngày` : ` · hạn ${ddmm(r.depositDue)}`)}
+      </div>
+    </div>
+  );
+}
+
+/** Thanh toán còn lại: còn phải thu (đỏ khi có đợt quá hạn) + thanh đã thu cả booking + khoản còn lại đã thu · ngày · hình thức */
+function BalanceCell({ r, today }: { r: BookingRow; today: string }) {
+  if (r.status === "CANCELLED") return <span className="text-muted-foreground">—</span>;
+  const late = r.overdue > 0;
+  const p = r.balance;
+  return (
+    <div className="w-40" title={`Đã thu ${money(r.paid)} / ${money(r.price)}`}>
+      {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-600")}>còn {money(r.receivable)}</b> : <span className="text-muted-foreground">đã thu đủ</span>}
+      {r.price > 0 && <Meter parts={[{ value: r.paid, className: "bg-emerald-600" }, { value: r.overdue, className: "bg-rose-500" }, { value: Math.max(0, r.receivable - r.overdue), className: "bg-transparent" }]} />}
+      <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">
+        {p.amount ? <>đã thu {moneyShort(p.amount)}{payWhen(p) && ` · ${payWhen(p)}`}</> : <>đã thu {r.price ? pct((r.paid / r.price) * 100) : moneyShort(r.paid)}</>}
+      </div>
+      {late && r.overdueSince && <div className="text-xs text-rose-600">quá hạn {diffDays(r.overdueSince, today)} ngày</div>}
     </div>
   );
 }
@@ -301,9 +311,9 @@ export function BookingsTable({
   const columns: ColumnDef<BookingRow, unknown>[] = [
     {
       accessorKey: "code",
-      header: "Khách",
+      header: "Khách hàng",
       enableHiding: false,
-      meta: { label: "Khách / code" },
+      meta: { label: "Khách hàng · số booking" },
       cell: ({ row }) => (
         <div className="max-w-72 min-w-48">
           <Link href={row.original.href} className="block truncate font-medium hover:underline">
@@ -343,18 +353,18 @@ export function BookingsTable({
       },
     },
     { accessorKey: "endDate", header: "Ngày đi", meta: { label: "Ngày đi" }, cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums">{fmtDate(getValue() as string)}</span> },
-    { accessorKey: "pax", header: "Pax", meta: { label: "Pax", align: "right", total: (r) => r.reduce((t, x) => t + x.pax, 0) } },
+    { accessorKey: "pax", header: "Số khách", meta: { label: "Số khách", align: "right", total: (r) => r.reduce((t, x) => t + x.pax, 0) } },
     {
       accessorKey: "cutOffDate",
-      header: "Cut-off",
-      meta: { label: "Cut-off" },
+      header: "Hạn chốt DV",
+      meta: { label: "Hạn chốt dịch vụ (cut-off)" },
       sortingFn: (a, b) => (a.original.cutOffDate || "9999").localeCompare(b.original.cutOffDate || "9999"),
       cell: ({ row }) => <CutOffCell r={row.original} today={today} />,
     },
     {
       accessorKey: "otherNotes",
-      header: "Lưu ý",
-      meta: { label: "Lưu ý" },
+      header: "Ghi chú",
+      meta: { label: "Ghi chú" },
       enableSorting: false,
       cell: ({ row }) =>
         row.original.otherNotes ? (
@@ -369,15 +379,15 @@ export function BookingsTable({
     {
       id: "stage",
       accessorFn: (r) => stage(r, today).rank,
-      header: "Giai đoạn",
-      meta: { label: "Giai đoạn" },
+      header: "Tình trạng",
+      meta: { label: "Tình trạng" },
       cell: ({ row }) => {
         const st = stage(row.original, today);
         return <Pill tone={st.tone}>{st.label}</Pill>;
       },
     },
-    { accessorKey: "status", header: "Booking", meta: { label: "Trạng thái booking" }, cell: ({ row }) => <BookingStatusBadge s={row.original.status} /> },
-    { accessorKey: "opsStatus", header: "Trạng thái điều hành", meta: { label: "Trạng thái điều hành" }, cell: ({ row }) => <OpsStatusBadge s={row.original.opsStatus} /> },
+    { accessorKey: "status", header: "Trạng thái booking", meta: { label: "Trạng thái booking" }, cell: ({ row }) => <BookingStatusBadge s={row.original.status} /> },
+    { accessorKey: "opsStatus", header: "Điều hành", meta: { label: "Điều hành (trạng thái)" }, cell: ({ row }) => <OpsStatusBadge s={row.original.opsStatus} /> },
     {
       id: "owners",
       accessorFn: (r) => r.salesName,
@@ -401,32 +411,37 @@ export function BookingsTable({
       sortingFn: (a, b) => a.original.opsOwnerName.localeCompare(b.original.opsOwnerName, "vi"),
       cell: ({ row }) => <span className="whitespace-nowrap">{row.original.opsOwnerName || <span className="text-muted-foreground">Chưa giao</span>}</span>,
     },
-    money$("price", "Tổng giá bán"),
+    money$("price", "Giá bán"),
   ];
   if (showFinance) {
-    const payCol = (k: "deposit" | "balance", header: string, label: string): ColumnDef<BookingRow, unknown> => ({
-      id: k,
-      accessorFn: (r) => r[k].amount,
-      header,
-      meta: { label, align: "right", total: (rs) => money(rs.reduce((t, x) => t + x[k].amount, 0)) },
-      cell: ({ row }) => <PayCell r={row.original} part={k} today={today} />,
-    });
-    // Sau "Lưu ý": Cọc · Remaining balance
+    // Sau "Ghi chú": Đặt cọc · Thanh toán còn lại (gộp cả đã thu / còn phải thu)
     columns.splice(columns.findIndex((c) => (c as { accessorKey?: string }).accessorKey === "otherNotes") + 1, 0,
-      payCol("deposit", "Cọc", "Cọc (số · ngày · hình thức)"),
-      payCol("balance", "Remaining balance", "Remaining balance (số · ngày · hình thức)"),
+      {
+        id: "deposit",
+        accessorFn: (r) => r.deposit.amount,
+        header: "Đặt cọc",
+        meta: { label: "Đặt cọc", align: "right", total: (rs) => money(rs.reduce((t, x) => t + x.deposit.amount, 0)) },
+        cell: ({ row }) => <DepositCell r={row.original} today={today} />,
+      },
+      {
+        id: "balance",
+        accessorFn: (r) => r.receivable,
+        header: "Thanh toán còn lại",
+        meta: { label: "Thanh toán còn lại", total: (rs) => <>còn {money(total(rs, "receivable"))}<div className="text-xs font-normal text-muted-foreground">đã thu {money(total(rs, "paid"))}</div></> },
+        cell: ({ row }) => <BalanceCell r={row.original} today={today} />,
+      },
     );
   }
   // Land tour · Vé MB · Tour NN · Tổng chi phí (xem được cả khi không có quyền tài chính, như trước)
-  columns.push(money$("landTourVN", "Land tour"), money$("airfare", "Vé MB"), money$("landTourIntl", "Tour NN"), money$("cost", "Tổng chi phí"));
+  columns.push(money$("landTourVN", "Land tour VN"), money$("airfare", "Vé máy bay"), money$("landTourIntl", "Tour nước ngoài"), money$("cost", "Chi phí"));
   if (showFinance) {
     columns.push(
       money$("profit", "Lợi nhuận"),
       money$("commission", "Hoa hồng"),
       {
         accessorKey: "commissionMonth",
-        header: "Tháng HH",
-        meta: { label: "Tháng trả hoa hồng" },
+        header: "Kỳ hoa hồng",
+        meta: { label: "Kỳ hoa hồng (tháng trả)" },
         cell: ({ row }) => (
           <div className="flex items-center gap-1.5 whitespace-nowrap">
             {fmtMonth(row.original.commissionMonth)}
@@ -436,14 +451,8 @@ export function BookingsTable({
       },
       // ── Ẩn mặc định ──
       {
-        accessorKey: "receivable",
-        header: "Đã thu · còn phải thu",
-        meta: { label: "Đã thu · còn phải thu", total: (rs) => <>{money(total(rs, "receivable"))}<div className="text-xs font-normal text-muted-foreground">đã thu {money(total(rs, "paid"))}</div></> },
-        cell: ({ row }) => <MoneyCell r={row.original} today={today} />,
-      },
-      {
         accessorKey: "margin",
-        header: "Tỷ suất LN",
+        header: "Tỷ suất LN (%)",
         meta: {
           label: "Tỷ suất lợi nhuận (LN / giá bán)",
           align: "right",
@@ -464,7 +473,7 @@ export function BookingsTable({
   // Thứ tự cột hiện (người dùng chốt 12/2026); cột không có trong danh sách (đang ẩn) đứng sau
   const ORDER = [
     "code", "salesId", "startDate", "endDate", "pax", "cutOffDate", "otherNotes",
-    "deposit", "balance", "receivable",
+    "deposit", "balance",
     "landTourVN", "airfare", "landTourIntl", "price", "cost", "profit", "margin", "commission", "commissionMonth",
     "opsStatus", "stage",
   ];
@@ -476,7 +485,7 @@ export function BookingsTable({
     <div className="space-y-3">
       <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="bookings:v4"
+        storageKey="bookings:v5"
         columns={ordered}
         data={data}
         summaryTop
