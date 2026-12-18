@@ -411,16 +411,15 @@ export function RequestsTable({
   // Báo giá trong app tắt (feature flag) → bỏ cột + bộ lọc báo giá
   const cols = showQuotes ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "quoteState");
   return (
-    // Màn rộng: cả khối cao đúng phần dưới header (3.5rem) trừ lề PageBody (2 × 1.5rem) → bảng lấp phần còn lại
-    <div className="flex flex-col gap-3 md:h-[calc(100dvh-6.5rem)] md:min-h-[32rem]">
-      <div className="shrink-0"><ListTabs label="Giai đoạn request" tabs={TABS} value={tab} onChange={pickTab} counts={counts} /></div>
+    <div className="space-y-3">
+      <ListTabs label="Giai đoạn request" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
         storageKey="requests:v2"
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
         summaryTop
-        stickyHeader
+        stickyScrollbar
         groupBy={group === "none" ? undefined : groupBy}
         toolbar={
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
