@@ -8,7 +8,7 @@ import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/c
 import { chipCls, Meter, Pill, Seg, type PillTone } from "@/components/lean";
 import { ListTabs, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
-import { TIME_GROUP_LABEL, TIME_GROUPS, timeGroup } from "@/lib/domain/booking-list";
+import { TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -61,6 +61,11 @@ export interface BookingRow {
   servicesPending: number;
   commissionMonth: string;
   commissionState: CommissionState;
+  /** Tiền khách đã thu theo loại (Cọc / Thanh toán còn lại) */
+  deposit: PayPart;
+  balance: PayPart;
+  /** Hoa hồng (sales chính + hỗ trợ), null nếu không được xem */
+  commission: number | null;
 }
 
 const total = (rows: BookingRow[], k: keyof BookingRow) => rows.reduce((t, r) => t + (Number(r[k]) || 0), 0);
@@ -172,22 +177,6 @@ function stage(r: BookingRow, today: string): { label: string; tone: PillTone; r
 
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
-/** "13 → 17/12" + còn N ngày / đang đi · ngày k/n */
-function TripDates({ r, today }: { r: BookingRow; today: string }) {
-  if (!r.startDate) return null;
-  const sameMonth = r.startDate.slice(0, 7) === r.endDate.slice(0, 7);
-  const year = r.endDate.slice(0, 4) !== today.slice(0, 4) ? `/${r.endDate.slice(2, 4)}` : "";
-  const until = diffDays(today, r.startDate);
-  const len = diffDays(r.startDate, r.endDate) + 1;
-  const sub = r.status === "CANCELLED" ? null : until > 0 ? `còn ${until} ngày` : r.endDate >= today ? `đang đi · ngày ${1 - until}/${len}` : null;
-  return (
-    <div className="whitespace-nowrap tabular-nums" title={`${fmtDate(r.startDate)} → ${fmtDate(r.endDate)}`}>
-      {sameMonth ? r.startDate.slice(8, 10) : ddmm(r.startDate)} → {ddmm(r.endDate)}{year}
-      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
-    </div>
-  );
-}
-
 /** Tiền khách: còn phải thu + thanh đã thu / quá hạn */
 function MoneyCell({ r, today }: { r: BookingRow; today: string }) {
   if (r.status === "CANCELLED") return <span className="text-muted-foreground">—</span>;
@@ -222,6 +211,25 @@ function Av({ name, label, warn }: { name: string; label: string; warn?: boolean
       className={cn("inline-flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold", warn ? "bg-amber-50 text-amber-700" : "bg-sky-50 text-sky-800")}>
       {name ? initials(name) : "?"}
     </span>
+  );
+}
+
+/** Cọc / Remaining balance: số đã thu · ngày · hình thức; còn lại: "còn X" (đỏ khi có đợt quá hạn) */
+function PayCell({ r, part, today }: { r: BookingRow; part: "deposit" | "balance"; today: string }) {
+  const p = r[part];
+  const dates = p.first ? (p.first === p.last ? ddmm(p.first) : `${ddmm(p.first)} – ${ddmm(p.last)}`) : "";
+  const open = part === "deposit" ? r.status === "PENDING" && p.amount === 0 : r.status !== "CANCELLED" && r.receivable > 0;
+  return (
+    <div className="min-w-28 text-right whitespace-nowrap">
+      {p.amount ? <span className="tabular-nums">{money(p.amount)}</span> : <span className="text-muted-foreground">—</span>}
+      {(dates || p.methods.length > 0) && <div className="text-xs text-muted-foreground">{[dates, p.methods.join(", ")].filter(Boolean).join(" · ")}</div>}
+      {open && (
+        <div className={cn("text-xs", r.overdue > 0 ? "text-rose-600" : "text-amber-700")}>
+          {part === "deposit" ? "chưa cọc" : `còn ${moneyShort(r.receivable)}`}
+          {r.overdue > 0 && r.overdueSince && ` · quá hạn ${diffDays(r.overdueSince, today)} ngày`}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -279,6 +287,14 @@ export function BookingsTable({
   const counts = useMemo(() => Object.fromEntries(TABS.map((t) => [t.id, rows.filter((r) => inTab(r, t.id, today)).length])) as Record<TabId, number>, [rows, today]);
   const data = useMemo(() => rows.filter((r) => inTab(r, tab, today)), [rows, tab, today]);
 
+  const money$ = (k: keyof BookingRow, label: string, header = label): ColumnDef<BookingRow, unknown> => ({
+    accessorKey: k,
+    header,
+    meta: { label, align: "right", total: sum(k) },
+    cell: ({ getValue }) => (getValue() == null ? <span className="text-muted-foreground">—</span> : <span className="whitespace-nowrap">{money(getValue() as number)}</span>),
+  });
+  // Thứ tự hiện (12/2026, người dùng chốt): Khách · Sales · Ngày đến · Ngày đi · Pax · Cut-off · Lưu ý · Cọc · Remaining balance ·
+  // Land tour · Vé MB · Tour NN · Tổng chi phí · Lợi nhuận · Hoa hồng · Tháng HH — các cột khác ẩn, mở ở nút Cột
   const columns: ColumnDef<BookingRow, unknown>[] = [
     {
       accessorKey: "code",
@@ -298,6 +314,7 @@ export function BookingsTable({
       accessorKey: "salesId",
       header: "Sales",
       meta: { label: "Sales" },
+      sortingFn: (a, b) => a.original.salesName.localeCompare(b.original.salesName, "vi"),
       cell: ({ row }) => (
         <div className="whitespace-nowrap">
           {row.original.salesName}
@@ -306,38 +323,46 @@ export function BookingsTable({
       ),
     },
     {
-      accessorKey: "closedAt",
-      header: "Ngày chốt",
-      filterFn: monthFilter,
-      meta: { label: "Ngày chốt" },
-      cell: ({ getValue }) => fmtDate(getValue() as string),
-    },
-    {
       accessorKey: "startDate",
-      header: "Ngày",
-      meta: { label: "Ngày đi → về" },
-      cell: ({ row }) => <TripDates r={row.original} today={today} />,
-    },
-    {
-      accessorKey: "endDate",
-      header: "Đi",
-      meta: { label: "Ngày đi" },
-      cell: ({ getValue }) => fmtDate(getValue() as string),
-    },
-    {
-      accessorKey: "pax",
-      header: "Khách",
-      meta: {
-        label: "Số khách",
-        align: "right",
-        total: (r) => r.reduce((t, x) => t + x.pax, 0),
+      header: "Ngày đến",
+      meta: { label: "Ngày đến" },
+      cell: ({ row }) => {
+        const r = row.original;
+        const until = diffDays(today, r.startDate);
+        const len = diffDays(r.startDate, r.endDate) + 1;
+        const sub = r.status === "CANCELLED" ? null : until > 0 ? `còn ${until} ngày` : r.endDate >= today ? `đang đi · ngày ${1 - until}/${len}` : null;
+        return (
+          <div className="whitespace-nowrap tabular-nums">
+            {fmtDate(r.startDate)}
+            {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+          </div>
+        );
       },
     },
+    { accessorKey: "endDate", header: "Ngày đi", meta: { label: "Ngày đi" }, cell: ({ getValue }) => <span className="whitespace-nowrap tabular-nums">{fmtDate(getValue() as string)}</span> },
+    { accessorKey: "pax", header: "Pax", meta: { label: "Pax", align: "right", total: (r) => r.reduce((t, x) => t + x.pax, 0) } },
     {
-      accessorKey: "nationality",
-      header: "Quốc tịch",
-      meta: { label: "Quốc tịch" },
+      accessorKey: "cutOffDate",
+      header: "Cut-off",
+      meta: { label: "Cut-off" },
+      sortingFn: (a, b) => (a.original.cutOffDate || "9999").localeCompare(b.original.cutOffDate || "9999"),
+      cell: ({ row }) => <CutOffCell r={row.original} today={today} />,
     },
+    {
+      accessorKey: "otherNotes",
+      header: "Lưu ý",
+      meta: { label: "Lưu ý" },
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.otherNotes ? (
+          <div className="line-clamp-2 max-w-60 min-w-40 text-xs whitespace-pre-line" title={row.original.otherNotes}>
+            {row.original.otherNotes}
+          </div>
+        ) : <span className="text-muted-foreground">—</span>,
+    },
+    // ── Ẩn mặc định ──
+    { accessorKey: "closedAt", header: "Ngày chốt", filterFn: monthFilter, meta: { label: "Ngày chốt" }, cell: ({ getValue }) => fmtDate(getValue() as string) },
+    { accessorKey: "nationality", header: "Quốc tịch", meta: { label: "Quốc tịch" } },
     {
       id: "stage",
       accessorFn: (r) => stage(r, today).rank,
@@ -348,25 +373,8 @@ export function BookingsTable({
         return <Pill tone={st.tone}>{st.label}</Pill>;
       },
     },
-    {
-      accessorKey: "status",
-      header: "Booking",
-      meta: { label: "Trạng thái booking" },
-      cell: ({ row }) => <BookingStatusBadge s={row.original.status} />,
-    },
-    {
-      accessorKey: "opsStatus",
-      header: "Điều hành",
-      meta: { label: "Trạng thái điều hành" },
-      cell: ({ row }) => <OpsStatusBadge s={row.original.opsStatus} />,
-    },
-    {
-      accessorKey: "cutOffDate",
-      header: "Cut-off",
-      meta: { label: "Cut-off" },
-      sortingFn: (a, b) => (a.original.cutOffDate || "9999").localeCompare(b.original.cutOffDate || "9999"),
-      cell: ({ row }) => <CutOffCell r={row.original} today={today} />,
-    },
+    { accessorKey: "status", header: "Booking", meta: { label: "Trạng thái booking" }, cell: ({ row }) => <BookingStatusBadge s={row.original.status} /> },
+    { accessorKey: "opsStatus", header: "Điều hành", meta: { label: "Trạng thái điều hành" }, cell: ({ row }) => <OpsStatusBadge s={row.original.opsStatus} /> },
     {
       id: "owners",
       accessorFn: (r) => r.salesName,
@@ -384,61 +392,51 @@ export function BookingsTable({
       },
     },
     {
-      accessorKey: "otherNotes",
-      header: "Lưu ý khác",
-      meta: { label: "Lưu ý khác" },
-      enableSorting: false,
-      cell: ({ row }) =>
-        row.original.otherNotes ? (
-          <div className="line-clamp-2 max-w-60 min-w-40 text-xs whitespace-pre-line" title={row.original.otherNotes}>
-            {row.original.otherNotes}
-          </div>
-        ) : null,
-    },
-    {
       accessorKey: "opsOwnerId",
       header: "Người điều hành",
       meta: { label: "Người điều hành" },
       sortingFn: (a, b) => a.original.opsOwnerName.localeCompare(b.original.opsOwnerName, "vi"),
       cell: ({ row }) => <span className="whitespace-nowrap">{row.original.opsOwnerName || <span className="text-muted-foreground">Chưa giao</span>}</span>,
     },
-    {
-      accessorKey: "price",
-      header: "Giá bán",
-      meta: { label: "Giá bán", align: "right", total: sum("price") },
-      cell: ({ getValue }) => money(getValue() as number),
-    },
-    {
-      accessorKey: "airfare",
-      header: "Vé MB",
-      meta: { label: "Vé MB (bán)", align: "right", total: sum("airfare") },
-      cell: ({ getValue }) => money(getValue() as number),
-    },
-    {
-      accessorKey: "cost",
-      header: "Chi phí",
-      meta: {
-        label: "Chi phí (phiếu điều tour)",
-        align: "right",
-        total: sum("cost"),
-      },
-      cell: ({ getValue }) => money(getValue() as number),
-    },
+    money$("price", "Giá bán"),
   ];
   if (showFinance) {
-    // Tiền khách (còn phải thu + thanh đã thu) đứng ngay sau Giai đoạn
-    columns.splice(columns.findIndex((c) => c.id === "stage") + 1, 0, {
-      accessorKey: "receivable",
-      header: "Tiền khách",
-      meta: { label: "Tiền khách (còn phải thu)", total: sum("receivable") },
-      cell: ({ row }) => <MoneyCell r={row.original} today={today} />,
+    const payCol = (k: "deposit" | "balance", header: string, label: string): ColumnDef<BookingRow, unknown> => ({
+      id: k,
+      accessorFn: (r) => r[k].amount,
+      header,
+      meta: { label, align: "right", total: (rs) => money(rs.reduce((t, x) => t + x[k].amount, 0)) },
+      cell: ({ row }) => <PayCell r={row.original} part={k} today={today} />,
     });
+    // Sau "Lưu ý": Cọc · Remaining balance
+    columns.splice(columns.findIndex((c) => (c as { accessorKey?: string }).accessorKey === "otherNotes") + 1, 0,
+      payCol("deposit", "Cọc", "Cọc (số · ngày · hình thức)"),
+      payCol("balance", "Remaining balance", "Remaining balance (số · ngày · hình thức)"),
+    );
+  }
+  // Land tour · Vé MB · Tour NN · Tổng chi phí (xem được cả khi không có quyền tài chính, như trước)
+  columns.push(money$("landTourVN", "Land tour"), money$("airfare", "Vé MB"), money$("landTourIntl", "Tour NN"), money$("cost", "Tổng chi phí"));
+  if (showFinance) {
     columns.push(
+      money$("profit", "Lợi nhuận"),
+      money$("commission", "Hoa hồng"),
       {
-        accessorKey: "profit",
-        header: "Lợi nhuận",
-        meta: { label: "Lợi nhuận", align: "right", total: sum("profit") },
-        cell: ({ getValue }) => money(getValue() as number | null),
+        accessorKey: "commissionMonth",
+        header: "Tháng HH",
+        meta: { label: "Tháng trả hoa hồng" },
+        cell: ({ row }) => (
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
+            {fmtMonth(row.original.commissionMonth)}
+            {row.original.commissionState === "FINAL" ? <ToneBadge t="green">Chốt</ToneBadge> : row.original.commissionState === "ESTIMATED" ? <ToneBadge t="amber">Tạm</ToneBadge> : null}
+          </div>
+        ),
+      },
+      // ── Ẩn mặc định ──
+      {
+        accessorKey: "receivable",
+        header: "Tiền khách",
+        meta: { label: "Tiền khách (còn phải thu)", total: sum("receivable") },
+        cell: ({ row }) => <MoneyCell r={row.original} today={today} />,
       },
       {
         accessorKey: "margin",
@@ -456,23 +454,7 @@ export function BookingsTable({
           <span className={cn(row.original.marginFlag === "HIGH" && "font-medium text-amber-600", row.original.marginFlag === "LOW" && "font-medium text-rose-600")}>{pct(row.original.margin)}</span>
         ),
       },
-      {
-        accessorKey: "paid",
-        header: "Đã thu",
-        meta: { label: "Đã thu", align: "right", total: sum("paid") },
-        cell: ({ getValue }) => money(getValue() as number),
-      },
-      {
-        accessorKey: "commissionMonth",
-        header: "Tháng HH",
-        meta: { label: "Tháng hoa hồng" },
-        cell: ({ row }) => (
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            {fmtMonth(row.original.commissionMonth)}
-            {row.original.commissionState === "FINAL" ? <ToneBadge t="green">Chốt</ToneBadge> : row.original.commissionState === "ESTIMATED" ? <ToneBadge t="amber">Tạm</ToneBadge> : null}
-          </div>
-        ),
-      },
+      money$("paid", "Đã thu"),
     );
   }
 
@@ -480,7 +462,7 @@ export function BookingsTable({
     <div className="space-y-3">
       <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="bookings"
+        storageKey="bookings:v2"
         columns={columns}
         data={data}
         summaryTop
@@ -518,21 +500,18 @@ export function BookingsTable({
         searchPlaceholder="Tìm số booking, code, tên khách…"
         initialSorting={[{ id: "startDate", desc: false }]}
         initialHidden={{
-          salesId: false,
           closedAt: false,
-          endDate: false,
           nationality: false,
+          stage: false,
           status: false,
           opsStatus: false,
-          otherNotes: false,
+          owners: false,
+          opsOwnerId: false,
           price: false,
-          airfare: false,
-          cost: false,
-          profit: false,
+          receivable: false,
           margin: false,
           paid: false,
-          opsOwnerId: false,
-          commissionMonth: false,
+          ...(showSales ? {} : { salesId: false }),
         }}
         facets={[
           {
