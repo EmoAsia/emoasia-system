@@ -14,7 +14,7 @@ import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import type { MarginFlag } from "@/lib/domain/finance";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
-import { BOOKING_STATUSES, OPS_STATUSES, type BookingStatus, type OpsStatus } from "@/lib/domain/types";
+import { BOOKING_STATUSES, OPS_STATUSES, type BookingCurrency, type BookingStatus, type OpsStatus } from "@/lib/domain/types";
 import { money, moneyShort, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,12 @@ export interface BookingRow {
   nationality: string;
   status: BookingStatus;
   opsStatus: OpsStatus;
+  /** Giá bán quy VND */
   price: number;
+  /** Tiền tệ giá bán của booking + tỷ giá (VND: 1) + giá bán theo tiền tệ gốc */
+  currency: BookingCurrency;
+  fxRate: number;
+  priceOrig: number;
   landTourVN: number;
   landTourIntl: number;
   airfare: number;
@@ -411,7 +416,17 @@ export function BookingsTable({
       sortingFn: (a, b) => a.original.opsOwnerName.localeCompare(b.original.opsOwnerName, "vi"),
       cell: ({ row }) => <span className="whitespace-nowrap">{row.original.opsOwnerName || <span className="text-muted-foreground">Chưa giao</span>}</span>,
     },
-    money$("price", "Giá bán"),
+    {
+      accessorKey: "price",
+      header: "Giá bán",
+      meta: { label: "Giá bán (VND)", align: "right", total: sum("price") },
+      cell: ({ row }) => (
+        <div className="text-right whitespace-nowrap">
+          <span className="tabular-nums">{money(row.original.price)}</span>
+          {row.original.currency === "USD" && <div className="text-xs text-muted-foreground">{money(row.original.priceOrig)} USD</div>}
+        </div>
+      ),
+    },
   ];
   if (showFinance) {
     // Sau "Ghi chú": Đặt cọc · Thanh toán còn lại (gộp cả đã thu / còn phải thu)
@@ -432,8 +447,17 @@ export function BookingsTable({
       },
     );
   }
-  // Land tour · Vé MB · Tour NN · Tổng chi phí (xem được cả khi không có quyền tài chính, như trước)
-  columns.push(money$("landTourVN", "Land tour VN"), money$("airfare", "Vé máy bay"), money$("landTourIntl", "Tour nước ngoài"), money$("cost", "Chi phí"));
+  // Tiền tệ · Tỷ giá · Land tour · Vé MB · Tour NN · Chi phí (xem được cả khi không có quyền tài chính, như trước) — số tiền quy VND
+  columns.push(
+    { accessorKey: "currency", header: "Tiền tệ", meta: { label: "Tiền tệ" }, cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
+    {
+      accessorKey: "fxRate",
+      header: "Tỷ giá",
+      meta: { label: "Tỷ giá (VND / 1 USD)", align: "right" },
+      cell: ({ row }) => (row.original.currency === "USD" ? <span className="tabular-nums">{money(row.original.fxRate)}</span> : <span className="text-muted-foreground">—</span>),
+    },
+    money$("landTourVN", "Land tour VN"), money$("airfare", "Vé máy bay"), money$("landTourIntl", "Tour nước ngoài"), money$("cost", "Chi phí"),
+  );
   if (showFinance) {
     columns.push(
       money$("profit", "Lợi nhuận"),
@@ -474,7 +498,7 @@ export function BookingsTable({
   const ORDER = [
     "code", "salesId", "startDate", "endDate", "pax", "cutOffDate", "otherNotes",
     "deposit", "balance",
-    "landTourVN", "airfare", "landTourIntl", "price", "cost", "profit", "margin", "commission", "commissionMonth",
+    "currency", "fxRate", "landTourVN", "airfare", "landTourIntl", "price", "cost", "profit", "margin", "commission", "commissionMonth",
     "opsStatus", "stage",
   ];
   const colId = (c: ColumnDef<BookingRow, unknown>) => c.id ?? (c as { accessorKey?: string }).accessorKey ?? "";
@@ -485,7 +509,7 @@ export function BookingsTable({
     <div className="space-y-3">
       <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="bookings:v5"
+        storageKey="bookings:v6"
         columns={ordered}
         data={data}
         summaryTop

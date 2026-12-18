@@ -21,3 +21,8 @@ export function pct(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(v)) return "–";
   return `${dec.format(v)}%`;
 }
+
+/** Số tiền kèm đơn vị theo tiền tệ booking: "1.250 USD" / "25.400.000đ" (thiếu = VND) */
+export function moneyCur(v: number | null | undefined, currency?: "VND" | "USD"): string {
+  return currency === "USD" ? `${money(v)} USD` : `${money(v)}đ`;
+}

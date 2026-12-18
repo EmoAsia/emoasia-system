@@ -70,12 +70,12 @@ const REQUEST_FIELDS = [
 ];
 const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
-  req("adults"), f("children"), f("landTourVN", "giá land tour VN (VND)"), f("landTourIntl", "giá tour nước ngoài (VND)"), f("airfare", "vé máy bay (VND)"),
+  req("adults"), f("children"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)"), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency)"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
   f("supportSalesId", "id sales hỗ trợ"), f("nationality"), f("quoteId", "id báo giá khách chốt"),
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
-  req("adults"), f("children"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("supportSalesId"), f("note"),
+  req("adults"), f("children"), f("currency", "USD | VND (bỏ trống = giữ)"), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("supportSalesId"), f("note"),
 ];
 const TRAVELLER_FIELDS = [
   req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportExpiry", DATE), f("note"), f("room"),

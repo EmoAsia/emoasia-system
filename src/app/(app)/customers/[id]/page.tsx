@@ -66,6 +66,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             )}
             {canCreate && user.role !== "MARKETING" && (
               <NewBookingDialog
+                usdRate={d.settings.usdRate}
                 sources={d.settings.requestSources}
                 sales={salesList}
                 me={user.id}

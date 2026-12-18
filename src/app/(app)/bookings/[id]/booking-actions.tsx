@@ -17,14 +17,17 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
-import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking } from "@/lib/domain/types";
+import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking, type BookingCurrency } from "@/lib/domain/types";
+import { BookingCurrencyFields } from "@/components/booking-currency-fields";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money } from "@/lib/format";
 import { pillCls, type PillTone } from "@/components/lean";
 import { cn } from "@/lib/utils";
 
-export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean; priceLocked?: boolean }) {
+export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate }: { b: Booking; sales: { id: string; name: string }[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
   const lockHint = priceLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined;
+  const [currency, setCurrency] = useState<BookingCurrency>(b.currency ?? "VND");
+  const [fx, setFx] = useState(String(b.currency === "USD" ? b.fxRate ?? usdRate : usdRate));
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>}
@@ -49,9 +52,11 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked }: { b: Bo
           <Field label="Code tour" htmlFor="code" error={e.code} hint={b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành — đổi code ở Phiếu điều tour (báo sales / NCC)" : codeLocked ? "Đã khoá" : undefined} className="sm:col-span-2">
             <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly={codeLocked || b.opsStatus !== "NOT_SENT"} />
           </Field>
-          <Field label="Land tour VN" htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
-          <Field label="Land tour nước ngoài" htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
-          <Field label="Vé máy bay (giá bán)" htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
+          <BookingCurrencyFields currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} errors={e} readOnly={priceLocked}
+            hint={currency !== (b.currency ?? "VND") ? "Đổi tiền tệ không tự đổi số tiền bên dưới — nhập lại giá theo tiền tệ mới" : undefined} />
+          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue={b.supportSalesId ?? ""}>
               <option value="">— Không —</option>
