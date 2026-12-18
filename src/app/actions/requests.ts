@@ -20,7 +20,7 @@ import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/custo
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
+import { BOOKING_CURRENCIES, DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -306,6 +306,9 @@ const ConvertSchema = z
     landTourVN: z.preprocess(stripThousands, z.coerce.number().min(0)),
     landTourIntl: z.preprocess(stripThousands, z.coerce.number().min(0)),
     airfare: z.preprocess(stripThousands, z.coerce.number().min(0)),
+    /** Tiền tệ giá bán (db/0150) — không gửi = VND (MCP / form cũ); giao diện mặc định USD */
+    currency: z.enum(BOOKING_CURRENCIES).optional(),
+    fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
     supportSalesId: opt,
     /** Request chưa chia sales → sales phụ trách chọn lúc chốt */
     salesId: opt,
@@ -344,7 +347,10 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
   if (quote && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} chưa được đánh dấu khách chốt` };
-  const { quoteId: _qid, ...bookingData } = v;
+  const currency = v.currency ?? "VND";
+  const fxRate = currency === "USD" ? v.fxRate ?? settings.usdRate : 1;
+  const { quoteId: _qid, ...rest } = v;
+  const bookingData = { ...rest, currency, fxRate };
   const cities = await citiesData();
   const s = await sql();
   const bookingId = await s.tx(async (q) => {
@@ -364,7 +370,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
     if (cus) await updateRow(q, "customer", cus.id, customerPatch(cus, { nationality: v.nationality }, "fill"));
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
-    await insertDefaultInvoice(q, { ...v, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
+    await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
     if (quote) {
       // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });

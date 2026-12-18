@@ -10,6 +10,7 @@
  * Hàm thuần, có test (tests/invoice.test.ts).
  */
 import { addDays, diffDays } from "./dates";
+import { bookingToVnd } from "./finance";
 import type { Booking, ID, ISODate, Payment } from "./types";
 import type { DueState, PaymentDue } from "./schedule";
 
@@ -284,15 +285,18 @@ export function invoiceDues(
 
 // ---------- Tạo mới ----------
 
-/** Dòng mặc định từ booking (giá VND → tiền tệ invoice); sales sửa lại mô tả / tách dòng trước khi gửi */
+/** Dòng mặc định từ booking (giá theo tiền tệ booking → tiền tệ invoice); sales sửa lại mô tả / tách dòng trước khi gửi */
 export function defaultInvoiceLines(
-  b: Pick<Booking, "adults" | "children" | "startDate" | "endDate" | "landTourVN" | "landTourIntl" | "airfare">,
+  b: Pick<Booking, "adults" | "children" | "startDate" | "endDate" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">,
   fxRate: number,
   currency: InvoiceCurrency = "USD",
 ): InvoiceLine[] {
   const pax = Math.max(1, (b.adults || 0) + (b.children || 0));
   const days = Math.round((Date.parse(b.endDate) - Date.parse(b.startDate)) / 86_400_000) + 1;
-  const per = (vnd: number) => round(vnd / pax / (currency === "VND" ? 1 : fxRate || 1));
+  const from = b.currency ?? "VND";
+  // Cùng tiền tệ: giữ nguyên; khác: qua VND (tỷ giá booking để ra VND, tỷ giá invoice để ra USD)
+  const conv = (n: number) => (from === currency ? n : currency === "VND" ? bookingToVnd(b, n) : n / (fxRate || 1));
+  const per = (n: number) => round(conv(n) / pax);
   const lines: InvoiceLine[] = [];
   if (b.landTourVN > 0) lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: per(b.landTourVN) });
   if (b.landTourIntl > 0) lines.push({ group: "PACKAGE", description: "Land tour (international)", pax, unitPrice: per(b.landTourIntl) });

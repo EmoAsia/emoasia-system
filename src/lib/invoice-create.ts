@@ -14,12 +14,14 @@ export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPer
 /** Tạo 1 invoice nháp từ giá booking (lịch mặc định: cọc tự tính + phần còn lại ngày đến) */
 export async function insertDefaultInvoice(
   q: Query,
-  b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare"> & { bookingNo?: string },
+  b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & { bookingNo?: string },
   settings: Pick<Settings, "usdRate" | "depositPercent">,
   opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string },
 ): Promise<{ id: string; invoiceNo: string }> {
   const issued = todayISO();
   const currency = opts.currency ?? "USD";
+  // Booking tính bằng USD: invoice dùng tỷ giá của booking (giá bán, lợi nhuận và invoice khớp nhau)
+  const fxRate = b.currency === "USD" && b.fxRate ? b.fxRate : settings.usdRate;
   // Số invoice ghép từ số booking cố định (booking vừa tạo trong cùng transaction: DB cấp số → đọc lại)
   const bookingNo = b.bookingNo ?? (await q<{ booking_no: string }>("SELECT booking_no FROM app.booking WHERE id = $1", [b.id]))[0]?.booking_no;
   if (!bookingNo) throw new Error("Booking chưa có số booking");
@@ -30,8 +32,8 @@ export async function insertDefaultInvoice(
     title: opts.title,
     issuedDate: issued,
     currency,
-    fxRate: settings.usdRate,
-    lines: JSON.stringify(defaultInvoiceLines(b, settings.usdRate, currency)),
+    fxRate,
+    lines: JSON.stringify(defaultInvoiceLines(b, fxRate, currency)),
     depositLandPct: settings.depositPercent ?? 30,
     depositOtherPct: 100,
     installments: JSON.stringify(defaultInstallments(issued, b.startDate)),

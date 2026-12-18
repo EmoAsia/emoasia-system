@@ -7,6 +7,7 @@ import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { payPart } from "@/lib/domain/booking-list";
+import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
 
@@ -48,9 +49,13 @@ export default async function BookingsPage() {
         status: b.status,
         opsStatus: b.opsStatus,
         price: f.price,
-        landTourVN: b.landTourVN,
-        landTourIntl: b.landTourIntl,
-        airfare: b.airfare,
+        // Các cột tiền quy VND (cộng tổng được); tiền tệ gốc + tỷ giá ở cột riêng
+        landTourVN: bookingToVnd(b, b.landTourVN),
+        landTourIntl: bookingToVnd(b, b.landTourIntl),
+        airfare: bookingToVnd(b, b.airfare),
+        currency: b.currency ?? "VND",
+        fxRate: b.currency === "USD" ? b.fxRate ?? 1 : 1,
+        priceOrig: sellingPriceRaw(b),
         opsOwnerId: b.opsOwnerId ?? "none",
         cutOffDate: b.cutOffDate ?? "",
         otherNotes: b.otherNotes ?? "",
@@ -93,6 +98,7 @@ export default async function BookingsPage() {
         actions={
           can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
+              usdRate={(await db()).settings.usdRate}
               sources={(await db()).settings.requestSources}
               sales={(await db()).users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={user.id}

@@ -397,6 +397,8 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   {
     const { b, services } = mkTrip({ name: "Ms. Sophie Dubois", nationality: "France", phone: "+33 6 12 34 56 78", email: "sophie.dubois@example.com", sales: U.sales2, ops: U.ops1, source: "Website", received: -28, closed: -16, start: 12, adults: 2, plan: NORTH_4, margin: 0.25, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
     db.services.splice(db.services.indexOf(services[4]), 1); // chưa nhập du thuyền → lãi đang cao
+    // Giá bán bằng USD (db/0150): booking mẫu tính tiền tệ USD + tỷ giá riêng
+    Object.assign(b, { currency: "USD", fxRate: rate, landTourVN: Math.round(b.landTourVN / rate), airfare: Math.round(b.airfare / rate) });
     const { inv, deposit } = mkInvoice(b, T(-16));
     usd(b, inv.id, T(-14), deposit, "DEPOSIT", "9pay", "9Pay");
   }

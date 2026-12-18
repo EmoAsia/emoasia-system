@@ -108,6 +108,9 @@ export interface DocumentLink {
   createdAt: ISODate;
 }
 
+export const BOOKING_CURRENCIES = ["USD", "VND"] as const;
+export type BookingCurrency = (typeof BOOKING_CURRENCIES)[number];
+
 export const BOOKING_STATUSES = ["PENDING", "RECEIVED", "DONE", "CANCELLED"] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
@@ -147,6 +150,10 @@ export interface Booking {
   landTourIntl: number;
   /** Giá bán vé máy bay (giá vốn nằm trong Phiếu điều tour) */
   airfare: number;
+  /** Tiền tệ của 3 ô giá bán trên (db/0150; DB mặc định VND — thiếu = VND). Quy VND: bookingToVnd (finance) */
+  currency?: BookingCurrency;
+  /** Số VND / 1 USD, cố định theo booking (VND: 1) — quy VND cho lợi nhuận / hoa hồng / báo cáo */
+  fxRate?: number;
   note?: string;
   // --- Điều hành ---
   opsStatus: OpsStatus;
