@@ -13,8 +13,6 @@ import { chipCls, Seg } from "@/components/lean";
 import { ListTabs, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { inPeriod, periodOptions, periodRange } from "@/lib/domain/period";
-import { moneyShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { RequestStatusBadge } from "@/components/status-badge";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
@@ -77,7 +75,6 @@ export interface RequestRow {
   noReplyStreak: number;
 }
 
-const pct = (a: number, b: number) => `${(b ? (a / b) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 0 })}%`;
 const dm = (d: string) => fmtDate(d).slice(0, 5);
 
 const TABS = [
@@ -153,14 +150,8 @@ function SalesCell({ r, options }: { r: RequestRow; options: { value: string; la
   );
 }
 
-/** Hàng "Cần xử lý": chip có số, bấm để lọc + dòng tổng (theo khoảng thời gian đang lọc) */
-function TodoChips({ rows, all, today, ctl, showSales, meId, closed }: { rows: RequestRow[]; all: RequestRow[]; today: string; ctl: SummaryCtl; showSales: boolean; meId: string; closed: boolean }) {
-  const range = periodRange(ctl.period, today);
-  const inPer = range ? all.filter((r) => inPeriod(r.receivedAt, range)) : all;
-  const won = inPer.filter((r) => r.converted === "YES");
-  const revenue = won.reduce((t, r) => t + (r.bookingPrice ?? 0), 0);
-  const hasRevenue = won.some((r) => r.bookingPrice !== null);
-  const perLabel = ctl.period ? periodOptions("past").find((o) => o.value === ctl.period)?.label ?? "Khoảng đã chọn" : undefined;
+/** Hàng "Cần xử lý": chip có số, bấm để lọc */
+function TodoChips({ rows, today, ctl, showSales, meId, closed }: { rows: RequestRow[]; today: string; ctl: SummaryCtl; showSales: boolean; meId: string; closed: boolean }) {
   const q = Object.fromEntries(quickFilters(today, meId).map((f) => [f.key, rows.filter(f.test)]));
   const ageU = diffDays(q.unassigned.reduce((m, r) => (r.receivedAt < m ? r.receivedAt : m), today), today);
   const unopened = q.quote_wait.filter((r) => r.quoteShared && r.quoteViews === 0).length;
@@ -176,8 +167,7 @@ function TodoChips({ rows, all, today, ctl, showSales, meId, closed }: { rows: R
     );
   };
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
+    <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
         {!closed && (
           <>
             <span className="mr-1 text-xs font-medium text-muted-foreground">Cần xử lý</span>
@@ -189,10 +179,6 @@ function TodoChips({ rows, all, today, ctl, showSales, meId, closed }: { rows: R
           </>
         )}
         {chip("mine", "Của tôi", undefined)}
-      </div>
-      <p className="ml-auto text-sm text-muted-foreground tabular-nums">
-        {[perLabel, `${inPer.length.toLocaleString("vi-VN")} request`, `${won.length.toLocaleString("vi-VN")} ra booking (${pct(won.length, inPer.length)})`, hasRevenue ? `doanh thu ${moneyShort(revenue)}` : undefined].filter(Boolean).join(" · ")}
-      </p>
     </div>
   );
 }
@@ -420,6 +406,7 @@ export function RequestsTable({
         rowHref={(r) => r.href}
         summaryTop
         stickyScrollbar
+        pagerTop
         groupBy={group === "none" ? undefined : groupBy}
         toolbar={
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -437,7 +424,7 @@ export function RequestsTable({
             <InfoTip>Việc tiếp: Quá hạn → Hôm nay → Chưa hẹn → Sắp tới (chỉ request đang mở). Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
           </span>
         }
-        summary={(r, ctl) => <TodoChips rows={r} all={rows} today={today} ctl={ctl} showSales={showSales} meId={meId} closed={tab === "won" || tab === "lost"} />}
+        summary={(r, ctl) => <TodoChips rows={r} today={today} ctl={ctl} showSales={showSales} meId={meId} closed={tab === "won" || tab === "lost"} />}
         period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
         quickFilters={quickFilters(today, meId)}
         searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId}`}

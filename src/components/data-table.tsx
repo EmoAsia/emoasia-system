@@ -151,6 +151,7 @@ export function DataTable<T>({
   summaryTop = false,
   groupBy,
   stickyScrollbar = false,
+  pagerTop = false,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -178,6 +179,8 @@ export function DataTable<T>({
   groupBy?: (row: T) => RowGroup | null;
   /** Bảng rộng + dài: tiêu đề cột dính dưới header trang, thanh trượt ngang dính đáy màn hình (PinnedHScroll) */
   stickyScrollbar?: boolean;
+  /** Hiện dòng đếm + phân trang cả trên bảng */
+  pagerTop?: boolean;
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -312,6 +315,29 @@ export function DataTable<T>({
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
   const colCount = table.getVisibleLeafColumns().length;
+
+  // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng)
+  const pager = (
+    <div className="flex items-center justify-between text-sm text-muted-foreground">
+      <span>
+        {filteredRows.length} dòng
+        {filteredRows.length !== data.length && ` / ${data.length}`}
+      </span>
+      {table.getPageCount() > 1 && (
+        <div className="flex items-center gap-2">
+          <span>
+            Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+            Trước
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+            Sau
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-3">
@@ -470,6 +496,7 @@ export function DataTable<T>({
 
       {!summaryTop && summary?.(baseRows, ctl)}
 
+      {pagerTop && pager}
       <div ref={wrapRef} className={cn("rounded-lg border", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/50">
@@ -577,25 +604,7 @@ export function DataTable<T>({
         {stickyScrollbar && <PinnedHScroll wrap={wrapRef} table={tableRef} />}
       </div>
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>
-          {filteredRows.length} dòng
-          {filteredRows.length !== data.length && ` / ${data.length}`}
-        </span>
-        {table.getPageCount() > 1 && (
-          <div className="flex items-center gap-2">
-            <span>
-              Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
-            </span>
-            <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-              Trước
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-              Sau
-            </Button>
-          </div>
-        )}
-      </div>
+      {pager}
     </div>
   );
 }
