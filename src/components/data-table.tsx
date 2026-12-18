@@ -123,6 +123,8 @@ function readUrlFilters(): ViewState | null {
 /** Cột đầu (code / tên) đứng yên khi cuộn ngang bảng */
 const STICKY_HEAD = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
 const STICKY_CELL = "sticky left-0 z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
+/** Tiêu đề cột dính trên khi bảng cuộn trong khung (nền đặc + kẻ dưới vì viền của hàng không đi theo) */
+const STICKY_TOP = "sticky top-0 z-20 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] shadow-[inset_0_-1px_0_var(--border)]";
 const STICKY_FOOT = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
 
 const equalsFilter: FilterFn<unknown> = (row, columnId, value) => {
@@ -149,6 +151,7 @@ export function DataTable<T>({
   quickFilters = [],
   summaryTop = false,
   groupBy,
+  stickyHeader = false,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -174,6 +177,9 @@ export function DataTable<T>({
   summaryTop?: boolean;
   /** Nhóm dòng (null = không có tiêu đề nhóm, xếp cuối) */
   groupBy?: (row: T) => RowGroup | null;
+  /** Bảng lấp phần cao còn lại của khung cha (cha phải giới hạn chiều cao) và cuộn bên trong:
+   *  tiêu đề cột dính trên, thanh trượt ngang luôn ở đáy khung đang thấy */
+  stickyHeader?: boolean;
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -308,7 +314,7 @@ export function DataTable<T>({
   const colCount = table.getVisibleLeafColumns().length;
 
   return (
-    <div className="space-y-3">
+    <div className={cn(stickyHeader ? "flex min-h-0 flex-1 flex-col gap-3 [&>*]:shrink-0" : "space-y-3")}>
       {summaryTop && summary?.(baseRows, ctl)}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
@@ -464,9 +470,9 @@ export function DataTable<T>({
 
       {!summaryTop && summary?.(baseRows, ctl)}
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
-          <TableHeader className="bg-muted/50">
+      <div className={cn("overflow-hidden rounded-lg border", stickyHeader && "flex min-h-72 !shrink flex-1 flex-col")}>
+        <Table containerClassName={cn(stickyHeader && "min-h-0 flex-1 overflow-auto max-md:max-h-[75dvh]")}>
+          <TableHeader className={cn(!stickyHeader && "bg-muted/50")}>
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
                 {hg.headers.map((h, hi) => {
@@ -475,7 +481,14 @@ export function DataTable<T>({
                   return (
                     <TableHead
                       key={h.id}
-                      className={cn("whitespace-nowrap", hi === 0 && STICKY_HEAD, meta?.align === "right" && "text-right", meta?.headerClassName)}
+                      className={cn(
+                        "whitespace-nowrap",
+                        hi === 0 && STICKY_HEAD,
+                        stickyHeader && STICKY_TOP,
+                        stickyHeader && hi === 0 && "z-30",
+                        meta?.align === "right" && "text-right",
+                        meta?.headerClassName,
+                      )}
                     >
                       {h.isPlaceholder ? null : h.column.getCanSort() ? (
                         <button
