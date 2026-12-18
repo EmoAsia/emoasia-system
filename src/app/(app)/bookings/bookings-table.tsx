@@ -294,7 +294,7 @@ export function BookingsTable({
     cell: ({ getValue }) => (getValue() == null ? <span className="text-muted-foreground">—</span> : <span className="whitespace-nowrap">{money(getValue() as number)}</span>),
   });
   // Thứ tự hiện (12/2026, người dùng chốt): Khách · Sales · Ngày đến · Ngày đi · Pax · Cut-off · Lưu ý · Cọc · Remaining balance ·
-  // Land tour · Vé MB · Tour NN · Tổng chi phí · Lợi nhuận · Hoa hồng · Tháng HH — các cột khác ẩn, mở ở nút Cột
+  // Land tour · Vé MB · Tour NN · Tổng chi phí · Lợi nhuận · Hoa hồng · Tháng HH · Giai đoạn — các cột khác ẩn, mở ở nút Cột
   const columns: ColumnDef<BookingRow, unknown>[] = [
     {
       accessorKey: "code",
@@ -458,11 +458,14 @@ export function BookingsTable({
     );
   }
 
+  // Giai đoạn đứng cuối bảng (người dùng chốt 12/2026)
+  columns.push(...columns.splice(columns.findIndex((c) => c.id === "stage"), 1));
+
   return (
     <div className="space-y-3">
       <ListTabs label="Nhóm booking" tabs={TABS} value={tab} onChange={pickTab} counts={counts} />
       <DataTable
-        storageKey="bookings:v2"
+        storageKey="bookings:v3"
         columns={columns}
         data={data}
         summaryTop
@@ -502,7 +505,6 @@ export function BookingsTable({
         initialHidden={{
           closedAt: false,
           nationality: false,
-          stage: false,
           status: false,
           opsStatus: false,
           owners: false,
