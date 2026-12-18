@@ -152,6 +152,7 @@ export function DataTable<T>({
   groupBy,
   stickyScrollbar = false,
   pagerTop = false,
+  pagerStart,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -181,6 +182,8 @@ export function DataTable<T>({
   stickyScrollbar?: boolean;
   /** Hiện dòng đếm + phân trang cả trên bảng */
   pagerTop?: boolean;
+  /** Bên trái hàng phân trang trên bảng (vd. Nhóm theo) */
+  pagerStart?: React.ReactNode;
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -316,26 +319,30 @@ export function DataTable<T>({
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
   const colCount = table.getVisibleLeafColumns().length;
 
-  // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng)
+  // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng, bên phải pagerStart)
+  const count = (
+    <span>
+      {filteredRows.length} dòng
+      {filteredRows.length !== data.length && ` / ${data.length}`}
+    </span>
+  );
+  const pages = table.getPageCount() > 1 && (
+    <div className="flex items-center gap-2">
+      <span>
+        Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
+      </span>
+      <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+        Trước
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+        Sau
+      </Button>
+    </div>
+  );
   const pager = (
     <div className="flex items-center justify-between text-sm text-muted-foreground">
-      <span>
-        {filteredRows.length} dòng
-        {filteredRows.length !== data.length && ` / ${data.length}`}
-      </span>
-      {table.getPageCount() > 1 && (
-        <div className="flex items-center gap-2">
-          <span>
-            Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
-          </span>
-          <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-            Trước
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-            Sau
-          </Button>
-        </div>
-      )}
+      {count}
+      {pages}
     </div>
   );
 
@@ -496,7 +503,15 @@ export function DataTable<T>({
 
       {!summaryTop && summary?.(baseRows, ctl)}
 
-      {pagerTop && pager}
+      {pagerTop && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <div className="flex items-center">{pagerStart}</div>
+          <div className="ml-auto flex items-center gap-3">
+            {count}
+            {pages}
+          </div>
+        </div>
+      )}
       <div ref={wrapRef} className={cn("rounded-lg border", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/50">
