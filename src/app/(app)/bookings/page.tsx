@@ -64,6 +64,8 @@ export default async function BookingsPage() {
         receivable: f.receivable,
         overdue: late.reduce((t, x) => t + x.remaining, 0),
         overdueSince: late[0]?.dueDate ?? "",
+        // Đợt sớm nhất của invoice = đợt cọc (orderedInstallments) — hạn cọc khi chưa cọc
+        depositDue: [...(duesBy.get(b.id) ?? [])].sort((x, y) => x.dueDate.localeCompare(y.dueDate))[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
         deposit: payPart(paysBy.get(b.id) ?? [], "DEPOSIT"),
