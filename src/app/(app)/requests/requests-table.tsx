@@ -408,9 +408,9 @@ export function RequestsTable({
         stickyScrollbar
         pagerTop
         groupBy={group === "none" ? undefined : groupBy}
-        toolbar={
+        pagerStart={
           <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="max-sm:sr-only">Nhóm theo</span>
+            <span>Nhóm theo</span>
             <Seg
               label="Nhóm theo"
               value={group}
