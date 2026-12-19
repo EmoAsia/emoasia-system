@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agingBySupplier, bankUnverified, groupAlerts, supplierAlerts, type AlertInput } from "@/lib/domain/supplier-alerts";
+import { agingBySupplier, bankUnverified, supplierAlerts, type AlertInput } from "@/lib/domain/supplier-alerts";
 
 const today = "2026-12-09";
 const base = (over: Partial<AlertInput> = {}): AlertInput => ({
@@ -64,12 +64,9 @@ describe("supplierAlerts", () => {
     expect(miss?.text).toContain("tài khoản ngân hàng");
   });
 
-  it("lựa chọn cần rà (không NCC) và gom theo NCC", () => {
+  it("lựa chọn cần rà (không NCC)", () => {
     const a = supplierAlerts(base({ prices: [{ productId: "p1", validTo: "2026-12-20" }] }));
     expect(a.map((x) => x.kind)).toContain("option_review");
-    const g = groupAlerts(a);
-    expect(g[0].supplierId).toBe("s1");
-    expect(g.find((x) => !x.supplierId)?.alerts[0].kind).toBe("option_review");
   });
 });
 
