@@ -491,7 +491,7 @@ export async function setMainQuote(id: string, opts: { price?: boolean; services
     const f = form && form.added + form.changed + form.removed > 0 ? ` · Booking form: ${[form.added && `${form.added} thêm`, form.changed && `${form.changed} đổi`, form.removed && `${form.removed} bỏ`].filter(Boolean).join(", ")} (chưa gửi)` : "";
     await notifyOps(tx, b, user, `${user.name} đặt RV${q.revision} làm revision chính${p ? " (cập nhật giá bán)" : ""}${f}`);
   });
-  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, form });
+  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { currency: b.currency ?? "VND", landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, form });
   touch();
   return { ok: true };
 }
@@ -537,7 +537,7 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
   if (newTotal !== soldTotal) {
     if (opts.price) await updateRow((await sql()).query, "booking", b.id, { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare });
     await audit(user.id, "booking", b.id, opts.price ? "price.from_quote" : "price.keep", {
-      quoteId: q.id, revision: q.revision, before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
+      quoteId: q.id, revision: q.revision, currency: b.currency ?? "VND", before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
     });
   }
   const r2 = await sendFormUpdate(b.id);
@@ -577,7 +577,7 @@ export async function resolvePriceDrift(bookingId: string, price: boolean): Prom
   const after = { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare };
   if (price) await updateRow((await sql()).query, "booking", b.id, after);
   await audit(user.id, "booking", b.id, price ? "price.from_quote" : "price.keep", {
-    quoteId: q.id, revision: q.revision, before, after: price ? after : undefined, quoteTotal: after.landTourVN + after.landTourIntl + after.airfare,
+    quoteId: q.id, revision: q.revision, currency: b.currency ?? "VND", before, after: price ? after : undefined, quoteTotal: after.landTourVN + after.landTourIntl + after.airfare,
   });
   touch();
   return { ok: true };

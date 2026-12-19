@@ -243,7 +243,7 @@ function CopyNo({ value }: { value: string }) {
   );
 }
 
-export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[] }
+export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[]; /** Tỷ giá của booking tính bằng USD (db/0150) */ fxRate?: number }
 
 /** Thu chi: ghi tiền khách về — chọn booking (số booking / tên khách / code) rồi điền như ở booking › Thu */
 export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }: { bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[] }) {
@@ -290,7 +290,7 @@ export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }:
           open
           onOpenChange={(o) => { if (!o) setB(null); }}
           methods={methods}
-          usdRate={usdRate}
+          usdRate={b.fxRate ?? usdRate}
           today={today}
           invoices={b.invoices}
           preset={b.invoices.length === 1 ? { invoiceId: b.invoices[0].id } : undefined}

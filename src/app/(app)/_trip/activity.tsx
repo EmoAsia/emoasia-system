@@ -8,7 +8,7 @@ import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import type { Booking, Lead, User } from "@/lib/domain/types";
-import { money } from "@/lib/format";
+import { money, moneyCur } from "@/lib/format";
 import { canSeeTrip } from "@/lib/rbac";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
@@ -90,7 +90,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
     });
   notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true }));
   audit.forEach((a) => {
-    const t = auditText(a);
+    const t = auditText(a, booking?.currency);
     if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
   });
   evs.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
@@ -147,7 +147,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   }
 }
 
-function auditText(a: AuditEntry): React.ReactNode | null {
+function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD"): React.ReactNode | null {
   const dt = a.detail ?? {};
   switch (`${a.entity}.${a.action}`) {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
@@ -176,9 +176,11 @@ function auditText(a: AuditEntry): React.ReactNode | null {
     case "booking.price.keep": {
       const sum = (x: unknown) => { const o = (x ?? {}) as Record<string, number>; return (o.landTourVN ?? 0) + (o.landTourIntl ?? 0) + (o.airfare ?? 0); };
       const before = sum(dt.before);
+      // Số theo tiền tệ booking lúc ghi (dt.currency, từ db/0150); nhật ký cũ = VND
+      const cur = (dt.currency as "VND" | "USD" | undefined) ?? (dt.before ? "VND" : bookingCurrency);
       return a.action === "price.from_quote"
-        ? <>Cập nhật giá bán theo RV{String(dt.revision)}: {money(before)}đ → <b>{money(sum(dt.after))}đ</b></>
-        : <>Giữ giá bán <b>{money(before)}đ</b> (RV{String(dt.revision)}: {money(Number(dt.quoteTotal))}đ)</>;
+        ? <>Cập nhật giá bán theo RV{String(dt.revision)}: {moneyCur(before, cur)} → <b>{moneyCur(sum(dt.after), cur)}</b></>
+        : <>Giữ giá bán <b>{moneyCur(before, cur)}</b> (RV{String(dt.revision)}: {moneyCur(Number(dt.quoteTotal), cur)})</>;
     }
     case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
     case "booking.ops_completed": return <><b>Hoàn tất tour</b></>;
