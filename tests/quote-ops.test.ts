@@ -8,10 +8,10 @@ const L = (p: Partial<QuoteLine>): QuoteLine => ({ id: "l", sort: 0, category: "
 const q = { adults: 4, children: 0, marginLand: 17, marginFlight: 8, marginOverseas: 10, usdRate: 25_000 };
 
 describe("báo giá → booking", () => {
-  it("chia giá bán theo nhóm, tổng = giá/khách × số khách", () => {
+  it("chia giá bán theo nhóm, tổng = tổng giá bán (làm tròn như sheet)", () => {
     const lines = [L({ unitCost: 3_200_000 }), L({ category: "HOTEL", unit: "ROOM_NIGHT", unitCost: 1_350_000, quantity: 2, times: 3 }), L({ category: "FLIGHT", unit: "PAX", unitCost: 2_000_000, quantity: 4 })];
     const p = bookingPricesFromQuote(q, lines);
-    expect(p.total).toBe(22_320_000);
+    expect(p.total).toBe(22_310_110);
     expect(p.airfare).toBe(8_696_000); // 8tr / 0,92 làm tròn nghìn
     expect(p.landTourIntl).toBe(0);
     expect(p.landTourVN + p.landTourIntl + p.airfare).toBe(p.total);

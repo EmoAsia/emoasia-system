@@ -22,7 +22,7 @@ import { groupProducts, kmCost } from "@/lib/domain/quote-auto";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import { tourDetail } from "@/lib/data/tours";
 import { addDays } from "@/lib/domain/dates";
-import { minMarginFor } from "@/lib/domain/finance";
+import { minMarginFor, pricesInBooking } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { REQUEST_CATALOG_ONLY, allowedItinerarySources, allowedPricingModes, catalogOnlyQuote, quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
@@ -143,7 +143,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     const nid = await insertRow(q, "quote", {
       requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, status: "DRAFT", title: tour?.name || info.ref || undefined,
       startDate: info.start, adults: info.adults, children: info.children, rooms,
-      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: d.settings.quoteRounding ?? "UP",
+      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: "SHEET",
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
       introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
@@ -259,7 +259,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   if (!allowedItinerarySources(q, q.itinerarySource).includes(v.itinerarySource ?? q.itinerarySource ?? "BUILDER")) return { error: REQUEST_CATALOG_ONLY };
   const priceLines = (v.priceLines ?? q.priceLines ?? []).map((l) => ({ ...l, label: l.label || undefined }));
   const currency = v.currency ?? q.currency ?? "USD";
-  const rounding = v.rounding ?? q.rounding ?? "UP";
+  // Mọi báo giá làm tròn như sheet (bỏ lựa chọn 12/2026)
+  const rounding = "SHEET" as const;
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
   const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
@@ -470,7 +471,9 @@ export async function setMainQuote(id: string, opts: { price?: boolean; services
   if (opts.price && !canEditBookingPrice(user, b)) return { error: "Đã gửi điều hành — chỉ quản lý sửa được giá bán" };
   // Booking form cập nhật theo dịch vụ của revision mới (như sales sửa tay — vẫn phải Gửi cập nhật); bản tính tay không có dịch vụ
   const addServices = !!opts.services && q.pricingMode !== "MANUAL";
-  const p = opts.price ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines) : undefined;
+  const qp = opts.price ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines) : undefined;
+  // Giá báo giá (VND) → tiền tệ booking
+  const p = qp ? pricesInBooking(b, qp) : undefined;
   const cities = await citiesData();
   const s = await sql();
   let form: { added: number; changed: number; removed: number } | undefined;
@@ -489,7 +492,7 @@ export async function setMainQuote(id: string, opts: { price?: boolean; services
     const f = form && form.added + form.changed + form.removed > 0 ? ` · Booking form: ${[form.added && `${form.added} thêm`, form.changed && `${form.changed} đổi`, form.removed && `${form.removed} bỏ`].filter(Boolean).join(", ")} (chưa gửi)` : "";
     await notifyOps(tx, b, user, `${user.name} đặt RV${q.revision} làm revision chính${p ? " (cập nhật giá bán)" : ""}${f}`);
   });
-  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, form });
+  await audit(user.id, "booking", b.id, "quote.main", { revision: q.revision, from: d.quotes.find((x) => x.id === b.acceptedQuoteId)?.revision, price: p ? { currency: b.currency ?? "VND", landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare, before: { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare } } : undefined, form });
   touch();
   return { ok: true };
 }
@@ -528,14 +531,14 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
   }
   // Giá bán: giữ số đã chốt hoặc cập nhật theo bản này (sales phụ trách được chọn) — ghi nhật ký cả 2 trường hợp
   const lines = d.quoteLines.filter((x) => x.quoteId === q.id);
-  const p = quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines);
+  const p = pricesInBooking(b, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), lines));
   const before = { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare };
   const soldTotal = b.landTourVN + b.landTourIntl + b.airfare;
   const newTotal = p.landTourVN + p.landTourIntl + p.airfare;
   if (newTotal !== soldTotal) {
     if (opts.price) await updateRow((await sql()).query, "booking", b.id, { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare });
     await audit(user.id, "booking", b.id, opts.price ? "price.from_quote" : "price.keep", {
-      quoteId: q.id, revision: q.revision, before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
+      quoteId: q.id, revision: q.revision, currency: b.currency ?? "VND", before, after: opts.price ? { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare } : undefined, quoteTotal: newTotal,
     });
   }
   const r2 = await sendFormUpdate(b.id);
@@ -570,12 +573,12 @@ export async function resolvePriceDrift(bookingId: string, price: boolean): Prom
   if (!canEditBookingQuotes(user, b) && !can(user, "booking.edit_any")) return { error: "Bạn không có quyền" };
   const q = b.acceptedQuoteId ? d.quotes.find((x) => x.id === b.acceptedQuoteId) : undefined;
   if (!q) return { error: "Booking chưa có RV chính" };
-  const p = quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id));
+  const p = pricesInBooking(b, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id)));
   const before = { landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare };
   const after = { landTourVN: p.landTourVN, landTourIntl: p.landTourIntl, airfare: p.airfare };
   if (price) await updateRow((await sql()).query, "booking", b.id, after);
   await audit(user.id, "booking", b.id, price ? "price.from_quote" : "price.keep", {
-    quoteId: q.id, revision: q.revision, before, after: price ? after : undefined, quoteTotal: after.landTourVN + after.landTourIntl + after.airfare,
+    quoteId: q.id, revision: q.revision, currency: b.currency ?? "VND", before, after: price ? after : undefined, quoteTotal: after.landTourVN + after.landTourIntl + after.airfare,
   });
   touch();
   return { ok: true };

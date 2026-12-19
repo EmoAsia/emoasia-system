@@ -10,12 +10,12 @@ const q = { adults: 6, children: 0, marginLand: 20, marginFlight: 8, marginOvers
 const land = [L({ unitCost: 10_000_000 })]; // bán 12.500.000 → 2.083.333,33 / khách
 
 describe("làm tròn giá như sheet", () => {
-  it("UP (mặc định): lên 10.000đ, USD lên, tổng = giá/khách × số khách", () => {
-    const t = quoteTotals(q, land);
-    expect(t.pricePerPax).toBe(2_090_000);
-    expect(t.totalPrice).toBe(12_540_000);
-    expect(t.pricePerPaxUsd).toBe(84);
-    expect(t.totalUsd).toBe(84 * 6);
+  it("mọi báo giá làm tròn như sheet (bỏ kiểu lên 10.000đ, kể cả bản cũ ghi UP)", () => {
+    const t = quoteTotals({ ...q, rounding: "UP" }, land);
+    expect(t.pricePerPax).toBe(2_083_333);
+    expect(t.totalPrice).toBe(12_500_000);
+    expect(t.pricePerPaxUsd).toBe(83);
+    expect(t.totalUsd).toBe(500);
   });
   it("SHEET: giá/khách = tổng ÷ khách, USD = ROUND, tổng USD = ROUND(tổng VND / tỉ giá)", () => {
     const t = quoteTotals({ ...q, rounding: "SHEET" }, land);
@@ -26,7 +26,7 @@ describe("làm tròn giá như sheet", () => {
     expect(bookingPricesFromQuote({ ...q, rounding: "SHEET" }, land).total).toBe(12_500_000);
   });
   it("toUsd theo cách làm tròn", () => {
-    expect(toUsd(2_510_000, 25_000)).toBe(101);
+    expect(toUsd(2_510_000, 25_000)).toBe(100);
     expect(toUsd(2_510_000, 25_000, "SHEET")).toBe(100);
     expect(toUsd(100, 0)).toBe(0);
   });
@@ -58,7 +58,7 @@ describe("phụ thu phòng đơn gồm du thuyền", () => {
     expect(singleSupplementCost(lines)).toBe(4_500_000);
   });
   it("giá bán theo cách làm tròn", () => {
-    expect(singleSupplementSell(4_500_000, 20)).toBe(5_630_000);
+    expect(singleSupplementSell(4_500_000, 20)).toBe(5_625_000);
     expect(singleSupplementSell(4_500_000, 20, "SHEET")).toBe(5_625_000);
   });
 });

@@ -19,8 +19,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { DOCUMENT_KINDS, type Lead, type RequestStatus } from "@/lib/domain/types";
-import { money } from "@/lib/format";
+import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
+import { money, moneyCur } from "@/lib/format";
+import { BookingCurrencyFields } from "@/components/booking-currency-fields";
 
 export function StatusDialog({ id, status, trigger }: { id: string; status: RequestStatus; trigger?: React.ReactNode }) {
   const [s, setS] = useState<RequestStatus>(status);
@@ -181,6 +182,9 @@ export interface QuoteForBooking {
   landTourVN: number;
   landTourIntl: number;
   airfare: number;
+  usdRate?: number;
+  /** Tiền tệ đã báo khách — mặc định tiền tệ booking */
+  currency?: BookingCurrency;
   /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
   tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
 }
@@ -189,7 +193,7 @@ export interface QuoteForBooking {
  * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
  * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
  */
-export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, showSource, variant, label }: {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, showSource, variant, label, usdRate }: {
   r: Lead;
   sales: { id: string; name: string }[];
   /** Sales phụ trách (tag trong code) */
@@ -203,6 +207,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   showSource?: boolean;
   variant?: "default" | "outline" | "ghost";
   label?: string;
+  /** Tỷ giá điền sẵn (Thông số kinh doanh) */
+  usdRate: number;
 }) {
   // ?chot=1: vừa ghi follow-up "Khách đồng ý" → mở sẵn dialog, rồi bỏ tham số khỏi URL
   const autoOpen = useSearchParams().get("chot") === "1";
@@ -217,9 +223,13 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const owner = ownerProp ?? (picked ? { tag: picked.tag, salesCode: picked.salesCode } : undefined);
   const [useQuote, setUseQuote] = useState(!!fromQuote);
   const q = useQuote ? fromQuote : undefined;
-  const [vn, setVn] = useState(q ? String(q.landTourVN) : "");
-  const [intl, setIntl] = useState(q ? String(q.landTourIntl) : "");
-  const [air, setAir] = useState(q ? String(q.airfare) : "");
+  // Tiền tệ giá bán: theo tiền tệ đã báo khách (không có báo giá: USD); giá báo giá (VND) quy theo tỷ giá đang nhập
+  const [currency, setCurrency] = useState<BookingCurrency>(fromQuote?.currency ?? "USD");
+  const [fx, setFx] = useState(String(fromQuote?.usdRate || usdRate));
+  const conv = (vnd: number, cur = currency, rate = fx) => (cur === "USD" ? Math.round(vnd / (Number(rate) || 1)) : vnd);
+  const [vn, setVn] = useState(q ? String(conv(q.landTourVN)) : "");
+  const [intl, setIntl] = useState(q ? String(conv(q.landTourIntl)) : "");
+  const [air, setAir] = useState(q ? String(conv(q.airfare)) : "");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
   const [adults, setAdults] = useState(String(fromQuote?.adults ?? r.pax ?? 2));
   const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
@@ -237,17 +247,27 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const quotePax = fromQuote ? fromQuote.adults + fromQuote.children : 0;
   const options = fromQuote ? [{ pax: quotePax, landTourVN: fromQuote.landTourVN, landTourIntl: fromQuote.landTourIntl, airfare: fromQuote.airfare }, ...(fromQuote.tiers ?? [])] : [];
   const match = q ? options.find((o) => o.pax === paxNow) : undefined;
-  const matchApplied = match && Number(vn) === match.landTourVN && Number(intl) === match.landTourIntl && Number(air) === match.airfare;
-  const applyTier = (o: (typeof options)[number]) => {
-    setVn(String(o.landTourVN));
-    setIntl(String(o.landTourIntl));
-    setAir(String(o.airfare));
+  const matchApplied = match && Number(vn) === conv(match.landTourVN) && Number(intl) === conv(match.landTourIntl) && Number(air) === conv(match.airfare);
+  const applyTier = (o: (typeof options)[number], cur = currency, rate = fx) => {
+    setVn(String(conv(o.landTourVN, cur, rate)));
+    setIntl(String(conv(o.landTourIntl, cur, rate)));
+    setAir(String(conv(o.airfare, cur, rate)));
   };
   const pick = (fromApp: boolean) => {
     setUseQuote(fromApp);
-    setVn(fromApp && fromQuote ? String(fromQuote.landTourVN) : "");
-    setIntl(fromApp && fromQuote ? String(fromQuote.landTourIntl) : "");
-    setAir(fromApp && fromQuote ? String(fromQuote.airfare) : "");
+    setVn(fromApp && fromQuote ? String(conv(fromQuote.landTourVN)) : "");
+    setIntl(fromApp && fromQuote ? String(conv(fromQuote.landTourIntl)) : "");
+    setAir(fromApp && fromQuote ? String(conv(fromQuote.airfare)) : "");
+  };
+  // Đổi tiền tệ / tỷ giá khi đang lấy giá theo báo giá → quy lại giá (giá tự nhập giữ nguyên)
+  const base = q ? (matchApplied && match ? match : options[0]) : undefined;
+  const onCurrency = (c: BookingCurrency) => {
+    setCurrency(c);
+    if (base) applyTier(base, c, fx);
+  };
+  const onFx = (v: string) => {
+    setFx(v);
+    if (base && currency === "USD" && Number(v) > 0) applyTier(base, currency, v);
   };
   return (
     <ActionDialog
@@ -256,8 +276,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
       info={
         q
           ? q.manual
-            ? "Giá bán, ngày và số khách lấy từ RV đã chốt (giá tay, đã quy ra VND, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
-            : "Giá bán, ngày và số khách lấy từ RV đã chốt (sửa được). Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+            ? "Giá bán, ngày và số khách lấy từ RV đã chốt (giá tay, quy theo tiền tệ + tỷ giá đang chọn, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày và số khách lấy từ RV đã chốt (quy theo tiền tệ + tỷ giá đang chọn, sửa được). Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
           : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking. Muốn lấy giá từ báo giá: đánh dấu Khách chốt ở RV đó trước."
       }
       action={convertToBooking.bind(null, r.id)}
@@ -307,7 +327,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
             !matchApplied && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
                 <span>
-                  Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {money(match.landTourVN + match.landTourIntl + match.airfare)}đ
+                  Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(conv(match.landTourVN + match.landTourIntl + match.airfare), currency)}
                   {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
@@ -321,9 +341,10 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
             )
           ))}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
-          <Field label="Land tour VN (VND)" htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
-          <Field label="Land tour nước ngoài (VND)" htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
-          <Field label="Vé máy bay — giá bán (VND)" htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>
+          <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} errors={e} />
+          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>
@@ -333,7 +354,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
             </NativeSelect>
           </Field>
           <div className="rounded-lg bg-muted px-4 py-3 text-sm sm:col-span-2">
-            Tổng giá bán: <b className="tabular-nums">{money(total)}đ</b>
+            Tổng giá bán: <b className="tabular-nums">{moneyCur(total, currency)}</b>
+            {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round(total * Number(fx)))}đ</span>}
           </div>
         </>
       )}

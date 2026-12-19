@@ -5,7 +5,6 @@ import { InlineActionForm } from "@/components/action-dialog";
 import { Field } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL } from "@/lib/domain/quote";
 import type { Settings } from "@/lib/domain/types";
 
 /** Thông số kinh doanh chia tab: mỗi form chỉ gửi ô của tab mình (saveSettings chỉ ghi các ô có trên form). */
@@ -22,11 +21,6 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
           <Field label="Margin tối thiểu đoàn ≥ 10 khách (%)" htmlFor="minMarginGroup10" error={e.minMarginGroup10}><Input id="minMarginGroup10" name="minMarginGroup10" inputMode="decimal" defaultValue={s.minMarginGroup10} /></Field>
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20" error={e.minMarginGroup20}><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
           <Field label="% cọc" info="Gợi ý cho báo giá mới, tính trên land tour" htmlFor="depositPercent" error={e.depositPercent}><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
-          <Field label="Làm tròn giá" htmlFor="quoteRounding" error={e.quoteRounding} info="Làm tròn lên: giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách. Như sheet: giá / khách = tổng ÷ số khách, USD làm tròn thường, tổng USD = tổng VND ÷ tỉ giá. Từng báo giá vẫn đổi được.">
-            <select id="quoteRounding" name="quoteRounding" defaultValue={s.quoteRounding ?? "UP"} className="h-9 w-full rounded-md border bg-transparent px-2 text-sm">
-              {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
-            </select>
-          </Field>
           <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" error={e.quoteValidDays} info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
         </>
       )}

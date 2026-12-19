@@ -4,16 +4,18 @@ import { Star } from "lucide-react";
 import { ActionDialog } from "@/components/action-dialog";
 import { Button } from "@/components/ui/button";
 import { setMainQuoteForm } from "@/app/actions/quotes";
-import { money } from "@/lib/format";
+import { moneyCur } from "@/lib/format";
 
 type Prices = { landTourVN: number; landTourIntl: number; airfare: number };
 
 /** Đặt 1 bản của booking làm chương trình chính; tuỳ chọn cập nhật giá bán / sinh phiếu điều tour theo bản này */
-export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice, form, locks, compact }: {
+export function SetMainQuoteDialog({ quoteId, revision, current, next, currency, canPrice, form, locks, compact }: {
   quoteId: string;
   revision: number;
   current: Prices;
   next?: Prices;
+  /** Tiền tệ giá bán của booking (current / next đã theo tiền tệ này) */
+  currency?: "VND" | "USD";
   canPrice: boolean;
   /** Booking form sẽ đổi ra sao nếu cập nhật theo bản này (bản tính từ danh mục) */
   form?: { added: number; changed: number; removed: number };
@@ -40,7 +42,7 @@ export function SetMainQuoteDialog({ quoteId, revision, current, next, canPrice,
             <label className="flex items-start gap-2">
               <input type="checkbox" name="price" value="1" disabled={!canPrice || !priceDiff} className="mt-0.5 size-4 accent-primary" />
               <span>
-                Cập nhật giá bán theo bản này: {money(total(current))} → <b>{money(total(next))}</b>
+                Cập nhật giá bán theo bản này: {moneyCur(total(current), currency)} → <b>{moneyCur(total(next), currency)}</b>
                 {!priceDiff && <span className="text-muted-foreground"> (không đổi)</span>}
                 {priceDiff && !canPrice && <span className="block text-xs text-muted-foreground">Đã gửi điều hành — chỉ quản lý sửa được giá bán</span>}
               </span>

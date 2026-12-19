@@ -1,0 +1,62 @@
+import { diffDays, fmtDate } from "./dates";
+import type { ISODate, RequestStatus } from "./types";
+
+/** Phần request cần cho danh sách Requests: việc tiếp + nhóm theo hạn */
+export interface RequestDueInput {
+  status: RequestStatus;
+  receivedAt: ISODate;
+  /** "" = chưa hẹn */
+  nextFollowUpAt: ISODate | "";
+  followUps: number;
+  /** "NONE" | "DRAFT" | "SENT" | … (QuoteState) */
+  quoteState: string;
+}
+
+export const isOpenRequest = (r: { status: RequestStatus }) => r.status !== "WON" && r.status !== "LOST";
+
+export type NextActionTone = "red" | "amber";
+export interface NextAction {
+  label: string;
+  due: string;
+  tone?: NextActionTone;
+}
+
+const dm = (d: string) => fmtDate(d).slice(0, 5);
+
+/** Việc tiếp của request còn mở: việc gì + hạn (đỏ quá hạn, vàng hôm nay / chưa hẹn) */
+export function nextAction(r: RequestDueInput, today: ISODate): NextAction | null {
+  if (!isOpenRequest(r)) return null;
+  const label =
+    r.status === "NEW" ? "Liên hệ"
+    : r.status === "CONTACTED" ? (r.quoteState === "NONE" ? "Soạn báo giá" : r.quoteState === "DRAFT" ? "Gửi báo giá" : "Follow-up")
+    : `Follow-up lần ${r.followUps + 1}`;
+  if (r.nextFollowUpAt) {
+    const n = diffDays(r.nextFollowUpAt, today);
+    if (n > 0) return { label, due: `quá ${n} ngày`, tone: "red" };
+    if (n === 0) return { label, due: "hôm nay", tone: "amber" };
+    return { label, due: dm(r.nextFollowUpAt) };
+  }
+  if (r.status === "NEW") {
+    const n = diffDays(r.receivedAt, today);
+    return n > 0 ? { label, due: `nhận ${n} ngày trước`, tone: "red" } : { label, due: "nhận hôm nay", tone: "amber" };
+  }
+  return { label, due: "chưa hẹn", tone: "amber" };
+}
+
+/** Nhóm dòng theo hạn việc tiếp (chỉ request còn mở) — theo thứ tự hiện */
+export const DUE_GROUPS = ["OVERDUE", "TODAY", "UNSCHEDULED", "UPCOMING"] as const;
+export type DueGroup = (typeof DUE_GROUPS)[number];
+export const DUE_GROUP_LABEL: Record<DueGroup, string> = {
+  OVERDUE: "Quá hạn",
+  TODAY: "Hôm nay",
+  UNSCHEDULED: "Chưa hẹn",
+  UPCOMING: "Sắp tới",
+};
+
+/** Request mới chưa liên hệ tính theo ngày nhận: nhận trước hôm nay = quá hạn */
+export function dueGroup(r: RequestDueInput, today: ISODate): DueGroup | null {
+  if (!isOpenRequest(r)) return null;
+  if (r.nextFollowUpAt) return r.nextFollowUpAt < today ? "OVERDUE" : r.nextFollowUpAt === today ? "TODAY" : "UPCOMING";
+  if (r.status === "NEW") return r.receivedAt < today ? "OVERDUE" : "TODAY";
+  return "UNSCHEDULED";
+}

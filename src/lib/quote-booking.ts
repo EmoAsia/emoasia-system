@@ -19,6 +19,10 @@ export function quoteForBooking(q: Quote, days: QuoteDay[], lines: QuoteLine[]) 
     landTourVN: p.landTourVN,
     landTourIntl: p.landTourIntl,
     airfare: p.airfare,
+    /** Tỷ giá của báo giá — điền sẵn khi chốt booking bằng USD (giá quy lại đúng số USD của báo giá) */
+    usdRate: q.usdRate,
+    /** Tiền tệ đã báo khách → mặc định tiền tệ booking khi chốt (INR… → USD) */
+    currency: (q.currency === "VND" ? "VND" : "USD") as "USD" | "VND",
     /** Giá điền sẵn cho các cỡ nhóm khác (khi số khách lúc chốt khớp 1 cỡ nhóm) */
     tiers: tierBookingPrices(q, p),
   };

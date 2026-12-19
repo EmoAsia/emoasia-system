@@ -87,6 +87,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
     .filter((b) => b.status !== "CANCELLED")
     .map((b) => ({
       id: b.id, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: recv.get(b.id) ?? 0,
+      fxRate: b.currency === "USD" ? b.fxRate : undefined,
       invoices: d.customerInvoices.filter((i) => i.bookingId === b.id && i.status !== "VOID").map((i) => ({ id: i.id, label: `${i.invoiceNo}${i.title ? ` · ${i.title}` : ""}${i.billTo?.name ? ` · ${i.billTo.name}` : ""}` })),
     }))
     .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));

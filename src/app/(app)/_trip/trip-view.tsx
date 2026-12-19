@@ -24,6 +24,7 @@ import { computeView, db } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
+import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
 import {
   can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
@@ -111,6 +112,8 @@ export async function TripView({ id, section, scope, content, title }: {
     total: view?.finance.price,
     paid: view?.finance.paid,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
+    currency: b?.currency,
+    fxRate: b?.fxRate,
   });
   const templates = d.messageTemplates.filter((t) => t.active);
   const canMessage = user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING"; // điều hành không liên hệ khách
@@ -235,7 +238,7 @@ export async function TripView({ id, section, scope, content, title }: {
             <TabsContent value="overview" className={cn("space-y-4", b && cn("space-y-0", FLAT_CARDS, "[&_[data-slot=card]]:pb-5"))}>
               {b && view && (
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4 pb-5 sm:grid-cols-4">
-                  <Stat label="Giá bán" value={money(view.finance.price)} hint={b.airfare > 0 ? `Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}` : undefined} />
+                  <Stat label="Giá bán" value={money(view.finance.price)} hint={priceHint(b)} />
                   <Stat label="Đã thu" value={money(view.finance.paid)} />
                   <Stat
                     label="Còn phải thu"
@@ -492,6 +495,7 @@ export async function TripView({ id, section, scope, content, title }: {
               {/* Tạo booking: chọn sẵn RV khách đã chốt; chưa có → tự nhập giá (cùng hộp thoại với "Convert thành booking" ở RV) */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
+                  usdRate={d.settings.usdRate}
                   key={chosenQuote?.id ?? "manual"}
                   r={rCus}
                   label="Tạo booking"

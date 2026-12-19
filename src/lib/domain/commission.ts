@@ -1,5 +1,5 @@
 import { monthOf } from "./dates";
-import type { BookingFinance } from "./finance";
+import { bookingToVnd, type BookingFinance } from "./finance";
 import type { Booking, ID, KpiTier, User } from "./types";
 
 export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
@@ -62,7 +62,7 @@ export function bookingCommission(
 export function kpiRevenue(bookings: Booking[], salesId: ID, month: string): number {
   return bookings
     .filter((b) => b.salesId === salesId && b.status !== "CANCELLED" && b.closedAt.startsWith(month))
-    .reduce((t, b) => t + (b.landTourVN || 0) + (b.landTourIntl || 0), 0);
+    .reduce((t, b) => t + bookingToVnd(b, (b.landTourVN || 0) + (b.landTourIntl || 0)), 0);
 }
 
 export interface KpiResult {

@@ -18,3 +18,13 @@ describe("mẫu tin", () => {
     expect(mailtoLink("a@b.com", "S", "B\nC")).toBe("mailto:a@b.com?subject=S&body=B%0AC");
   });
 });
+
+import { describe as d2, expect as e2, it as i2 } from "vitest";
+d2("biến tiền theo tiền tệ booking (db/0150)", () => {
+  i2("booking USD: tổng / còn lại hiện USD theo tỷ giá booking", () => {
+    const v = messageVars({ customer: "Ms. Alice Walker", total: 38_250_000, paid: 12_750_000, currency: "USD", fxRate: 25_500 });
+    e2(v.total).toBe("1,500 USD");
+    e2(v.balance).toBe("1,000 USD");
+    e2(messageVars({ customer: "A", total: 45_000_000 }).total).toBe("45,000,000 VND");
+  });
+});

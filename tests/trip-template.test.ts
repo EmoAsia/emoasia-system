@@ -322,3 +322,24 @@ describe("mẫu request / booking: sửa theo mã (booking_no / request_id)", ()
     expect(p.tabs.REQUESTS).toMatchObject({ create: 0, update: 0, unchanged: 2 });
   });
 });
+
+describe("mẫu booking: tiền tệ giá bán (db/0150)", () => {
+  it("xuất booking USD kèm currency + fx_rate (số theo USD)", () => {
+    const rows = exportTripRows(existing({ bookings: [{ ...BK, currency: "USD", fxRate: 25_400, landTourVN: 1_200, airfare: 400 }] }));
+    expect(rows.BOOKINGS[0]).toMatchObject({ currency: "USD", fx_rate: 25_400, land_tour_vn: 1_200, airfare: 400 });
+  });
+  it("tạo booking USD không có fx_rate → tỷ giá Thông số + cảnh báo; VND → tỷ giá 1", () => {
+    const base = { sales_code: "sales_5", customer_name: "Dan", adults: "2", closed_at: "2026-11-01", start_date: "2027-01-10", end_date: "2027-01-12", land_tour_vn: "900" };
+    const p = planTripImport({ BOOKINGS: sheet([{ ...base, code: "USD-DAN-1", currency: "USD" }, { ...base, code: "VND-DAN-2", currency: "" }]) }, existing(), TODAY);
+    expect(p.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(p.ops.bookings[0].values).toMatchObject({ currency: "USD", fxRate: 25_000, landTourVN: 900 });
+    expect(p.ops.bookings[1].values).toMatchObject({ currency: "VND", fxRate: 1 });
+    expect(p.issues.some((i) => i.level === "warning" && /fx_rate/.test(i.message))).toBe(true);
+  });
+  it("sửa booking USD sang VND → tỷ giá về 1", () => {
+    const prev = { ...BK, currency: "USD" as const, fxRate: 25_400, landTourVN: 1_200, airfare: 400 };
+    const p = planTripImport({ BOOKINGS: sheet([{ booking_no: "EA26-0007", code: "", currency: "VND", land_tour_vn: "30000000", airfare: "10000000" }]) }, existing({ bookings: [prev] }), TODAY);
+    expect(p.issues.filter((i) => i.level === "error")).toEqual([]);
+    expect(p.ops.bookings[0].values).toMatchObject({ currency: "VND", fxRate: 1, landTourVN: 30_000_000 });
+  });
+});
