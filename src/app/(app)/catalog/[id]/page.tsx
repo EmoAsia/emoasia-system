@@ -8,6 +8,7 @@ import type { SupplierOption } from "@/components/supplier-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ToneBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { tariffHref } from "@/lib/domain/transport";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditFor, db } from "@/lib/data/repo";
@@ -94,6 +95,21 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {supplier && <span className="text-muted-foreground">· Thuộc NCC: <Link href={`/suppliers/${supplier.id}`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
           {!p.active && <ToneBadge t="gray">Ngưng dùng</ToneBadge>}
         </div>
+        {(p.transportRouteId || p.transportFee) && (
+          <Alert>
+            <AlertTitle>Tự tính từ biểu giá xe</AlertTitle>
+            <AlertDescription>
+              <div>Giá của dịch vụ này sinh từ biểu giá các nhà xe{p.transportRouteId ? " (tuyến × loại xe, cộng sẵn cao tốc / lưu đêm / miền núi, giá lễ tết)" : ""} — sửa ở đó, sửa tay tại đây sẽ bị ghi đè khi tính lại.</div>
+              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                <Link href="/catalog?tab=transport" className="font-medium text-primary hover:underline">Tuyến & so giá</Link>
+                {links.map((l) => {
+                  const sup = d.suppliers.find((x) => x.id === l.supplierId);
+                  return sup ? <Link key={l.id} href={tariffHref(sup.id)} className="font-medium text-primary hover:underline">Biểu giá {sup.name}{l.preferred ? " (ưu tiên)" : ""}</Link> : null;
+                })}
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
         {p.ruleNote && <p className="rounded-md border-l-2 border-amber-500 bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">⚠ {p.ruleNote}</p>}
 
         {(overlaps.length > 0 || gaps.length > 0) && p.active && (

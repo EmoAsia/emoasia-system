@@ -13,6 +13,8 @@ import { UrlTabs } from "@/components/url-tabs";
 import { citiesData } from "@/lib/data/cities";
 import { auditFor, db } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
+import { transportData } from "@/lib/data/transport";
+import { SupplierTariffsPanel } from "../../catalog/transport/tariff-panel";
 import { PRODUCT_CATEGORY_LABEL, REGION_LABEL, UNIT_LABEL, priceFor } from "@/lib/domain/catalog";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
@@ -24,7 +26,7 @@ import {
 } from "@/lib/domain/suppliers";
 import { money, moneyShort } from "@/lib/format";
 import {
-  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers,
+  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
@@ -36,7 +38,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const TABS = ["info", "services", "contracts", "bookings", "payables", "log"] as const;
+const TABS = ["info", "services", "transport", "contracts", "bookings", "payables", "log"] as const;
 const dmy = (d?: string) => (d ? d.split("-").reverse().join("/") : "—");
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const CONTRACT_TONE = { FUTURE: "blue", ACTIVE: "green", EXPIRING: "amber", EXPIRED: "red", INACTIVE: "gray" } as const;
@@ -49,14 +51,18 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: s ? s.name : "Nhà cung cấp" };
 }
 
-export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; tariff?: string }> }) {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
   const { id } = await params;
   const [d, ex, cities] = await Promise.all([db(), supplierExtras(), citiesData()]);
   const s = d.suppliers.find((x) => x.id === id);
   if (!s) notFound();
-  const tab = pickTab((await searchParams).tab, TABS);
+  const sp = await searchParams;
+  // Biểu giá xe (docs/TRANSPORT.md): nhà xe (loại Xe) hoặc NCC đã có biểu giá
+  const showTransport = canViewTransport(user) && (supplierTypes(s).includes("TRANSPORT") || (await transportData()).tariffs.some((t) => t.supplierId === s.id));
+  const picked = pickTab(sp.tab, TABS);
+  const tab = picked === "transport" && !showTransport ? "info" : picked;
   const today = todayISO();
   const edit = canEditSuppliers(user);
   const canStatus = canManageSupplierStatus(user);
@@ -146,12 +152,18 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           <TabsList className="max-w-full overflow-x-auto">
             <TabsTrigger value="info">Thông tin</TabsTrigger>
             <TabsTrigger value="services">Dịch vụ & giá ({products.length})</TabsTrigger>
+            {showTransport && <TabsTrigger value="transport">Biểu giá xe</TabsTrigger>}
             <TabsTrigger value="contracts">Hợp đồng ({contracts.length})</TabsTrigger>
             <TabsTrigger value="bookings">Booking ({bookingRows.length})</TabsTrigger>
             <TabsTrigger value="payables">Công nợ</TabsTrigger>
             <TabsTrigger value="log">Nhật ký</TabsTrigger>
           </TabsList>
 
+          {showTransport && (
+            <TabsContent value="transport">
+              <SupplierTariffsPanel user={user} supplierId={s.id} tariffId={sp.tariff} />
+            </TabsContent>
+          )}
           <TabsContent value="info" className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader><CardTitle className="text-base">Pháp lý & thanh toán</CardTitle></CardHeader>

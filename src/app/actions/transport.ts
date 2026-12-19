@@ -8,7 +8,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { syncTransportCatalog, transportData } from "@/lib/data/transport";
 import { REGIONS } from "@/lib/domain/catalog";
-import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, suggestRouteCode } from "@/lib/domain/transport";
+import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, suggestRouteCode, tariffHref } from "@/lib/domain/transport";
 import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -123,7 +123,7 @@ export async function saveTariff(id: string | undefined, _: ActionState, form: F
   });
   await audit(user.id, "transport_tariff", tid, id ? "update" : "create", { name: v.name, preferred: v.preferred, active: v.active });
   touch();
-  if (!id) redirect(`/transport/tariffs/${tid}`);
+  if (!id) redirect(tariffHref(v.supplierId, tid));
   return { ok: true };
 }
 
