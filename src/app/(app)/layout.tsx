@@ -78,7 +78,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
     hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
   }
 
-  // Điều hành hôm nay (/operations/board) vẫn còn (mở bằng địa chỉ), không có trong menu; trang Hôm nay (/today) đã gỡ 12/2026. Thông báo ở chuông header
+  // Trang Hôm nay (/today) và Điều hành hôm nay (/operations/board) đã gỡ 12/2026. Thông báo ở chuông header
   // D26: menu gọn theo phạm vi release (cờ releaseMenu) — Quản trị luôn thấy đủ
   if (releaseMenuEnabled((await db()).settings) && !isAdmin(user)) {
     const keep = new Set(["/leads", "/requests", "/bookings", "/cash", "/operations/payables"]);
