@@ -26,7 +26,7 @@ const OPS: Step[] = [
   { title: "Nhận booking", body: <>Sales gửi điều hành và chọn bạn → bạn nhận thông báo. Danh sách ở <Link href="/operations" className="underline">Phiếu điều tour</Link>.</> },
   { title: "Phiếu điều tour", body: <>Thêm dịch vụ (khách sạn, xe, guide, vé…) theo <b>Chương trình đã chốt</b>, gửi yêu cầu cho NCC, cập nhật trạng thái xác nhận, nhập <b>ngày cut-off</b>. Danh sách khách, chuyến bay, visa do sales nhập ở tab <b>Danh sách khách</b>; dịch vụ cần đặt sales ghi ở <b>Booking form › Dịch vụ</b> (hiện luôn trong phiếu) — bạn cũng sửa được, sales được báo. Trang Hôm nay nhắc <b>đón / tiễn bay</b> hôm nay và ngày mai.</> },
   { title: "Khi có thay đổi", body: <>Sales sửa ngày / số khách / danh sách khách, gửi chương trình mới, huỷ booking → bạn nhận thông báo và dòng trong Operation notes. Cần hỏi khách thì nhờ sales (gõ <b>@tên</b> ở Hoạt động) — điều hành không liên hệ khách trực tiếp.</> },
-  { title: "Theo dõi", body: <><Link href="/operations/board" className="underline">Điều hành hôm nay</Link> và <Link href="/operations/calendar" className="underline">Lịch tour</Link>; trang Hôm nay nhắc giữ chỗ / hạn cọc NCC, cut-off, dịch vụ chưa xác nhận.</> },
+  { title: "Theo dõi", body: <><Link href="/operations" className="underline">Phiếu điều tour</Link> (hàng Cần xử lý: chưa phân công, dịch vụ chưa xác nhận, quá cut-off…) và <Link href="/operations/calendar" className="underline">Lịch tour</Link>.</> },
   { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế, trả NCC → điều hành phụ trách (hoặc Ops Manager / Quản lý) bấm <b>Hoàn tất tour</b> ở Phiếu điều tour; mở lại: cùng những người đó, ghi lý do.</> },
 ];
 
