@@ -49,7 +49,7 @@ import {
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
 } from "@/lib/domain/quote";
 import {
-  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine,
+  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, catalogCurrency, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine,
   type ManualPriceLine, type PricingMode, type QuoteCurrency,
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
@@ -250,7 +250,8 @@ export function QuoteEditor({
     return m;
   }, [manual, tiers, h, lines, products, pricesBy, margins, groupOf]);
   const main = useMemo(
-    () => mainSplit({ ...h, pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),
+    // Màn soạn (nội bộ) luôn tách giá danh mục theo USD; "Báo khách bằng" chỉ đổi đơn vị trên chương trình gửi khách
+    () => mainSplit({ ...h, currency: manual ? h.currency : "USD", pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),
     [h, totals.pricePerPaxUsd, priceLines, lines],
   );
   const setPriceLine = (key: string, patch: Partial<ManualPriceLine>) => edit<PLine[]>((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)), setPriceLines);
@@ -692,7 +693,9 @@ export function QuoteEditor({
     return go;
   });
   const quoteVars = {
-    price_per_pax: manual ? fmtMoney(mTotals.perPax, mTotals.currency) : totals.pricePerPaxUsd ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : "",
+    price_per_pax: manual ? fmtMoney(mTotals.perPax, mTotals.currency)
+      : catalogCurrency(h) === "VND" ? (totals.pricePerPax ? fmtMoney(totals.pricePerPax, "VND") : "")
+      : totals.pricePerPaxUsd ? `USD ${totals.pricePerPaxUsd.toLocaleString("en-US")}` : "",
     valid_until: h.validUntil || validUntilDefault ? enDateVar(h.validUntil || validUntilDefault!) : "",
     revision: String(quote.revision),
   };
@@ -854,6 +857,14 @@ export function QuoteEditor({
           </SetFld>
         ) : (
           <>
+            {!tourMode && (
+              <SetFld label="Báo khách bằng">
+                <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+                  <option value="USD">USD</option>
+                  <option value="VND">VND</option>
+                </select>
+              </SetFld>
+            )}
             <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
             <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
@@ -1397,6 +1408,14 @@ export function QuoteEditor({
                   </Fld>
                 ) : (
                   <>
+                    {!tourMode && (
+                      <Fld label="Báo khách bằng">
+                        <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
+                          <option value="USD">USD</option>
+                          <option value="VND">VND</option>
+                        </select>
+                      </Fld>
+                    )}
                     <Fld label="% LN land" hint={`≈ cộng lời ${markupOf(h.marginLand)} trên vốn · tối thiểu ${minMargin}% cho ${pax} khách`}>
                       <NumInput value={h.marginLand} step={0.5} disabled={!editable} onChange={(v) => setHeader({ marginLand: Math.min(90, v) })} className={cn(h.marginLand < minMargin && "border-amber-500")} />
                     </Fld>
