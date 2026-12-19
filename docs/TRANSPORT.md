@@ -31,9 +31,12 @@ Báo giá, tour mẫu, phiếu điều tour dùng các dịch vụ / giá này n
 
 ## Màn hình
 
-`/transport` (Danh mục › Xe & tuyến; như NCC — không cho Sales): Tuyến xe · Biểu giá nhà xe · So giá (tuyến × nhà xe theo miền + loại xe,
-ô rẻ nhất tô xanh) · Loại xe. `/transport/tariffs/<id>`: thông tin biểu giá + lưới đơn giá/km, km riêng, giá trọn (ô trống hiện giá tính theo km).
-Quyền: tuyến — Quản lý / Quản trị (`canManageCatalog`); biểu giá — Ops Manager / Quản lý / Quản trị (`canEditSupplierRates`).
+Không có mục menu riêng (12/2026 gộp vào 2 chỗ quen thuộc; `/transport`, `/transport/tariffs/<id>` chỉ còn chuyển hướng):
+- **Dịch vụ & giá › tab Xe** (`/catalog?tab=transport&sub=…`, `catalog/transport/transport-panel.tsx`): Tuyến xe · Biểu giá nhà xe · So giá (tuyến × nhà xe theo miền + loại xe, ô rẻ nhất tô xanh) · Cao tốc · Ngày lễ · Loại xe. Không cho Sales (`canViewTransport`).
+- **Hồ sơ nhà xe › tab Biểu giá xe** (`/suppliers/<id>?tab=transport&tariff=<id>`, `catalog/transport/tariff-panel.tsx`; hiện khi NCC loại Xe hoặc đã có biểu giá): chọn biểu giá, thông tin + lưới đơn giá/km, km riêng, giá trọn (ô trống hiện giá tính theo km). Link: `tariffHref`.
+- Dịch vụ xe tự sinh trong danh sách Sản phẩm có nhãn *Tự tính từ biểu giá xe*; trang dịch vụ có thông báo + link sang biểu giá các nhà xe (sửa tay giá ở đó bị ghi đè khi tính lại).
+
+Quyền: tuyến — Quản lý / Quản trị (`canManageCatalog`); biểu giá, cao tốc, ngày lễ — Ops Manager / Quản lý / Quản trị (`canEditSupplierRates`).
 
 ## GĐ2 — phụ phí (db/0149)
 

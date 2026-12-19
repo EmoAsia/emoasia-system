@@ -12,7 +12,8 @@ import { pickTab } from "@/lib/tabs";
 import { db } from "@/lib/data/repo";
 import { REGION_LABEL, overlappingPrices, priceFor, standardPrices, uncoveredRanges, type ProductPrice } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { canExportCatalog, canManageCatalog, canReviewOptions, canViewCatalog } from "@/lib/rbac";
+import { canExportCatalog, canManageCatalog, canReviewOptions, canViewCatalog, canViewTransport } from "@/lib/rbac";
+import { TransportPanel } from "./transport/transport-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
@@ -23,9 +24,9 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Danh mục & giá" };
 export const dynamic = "force-dynamic";
 
-const TABS = ["products", "cities"] as const;
+const TABS = ["products", "transport", "cities"] as const;
 
-export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string; sub?: string }> }) {
   const user = await requireUser();
   if (!canViewCatalog(user)) notFound();
   const d = await db();
@@ -33,10 +34,12 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
   const today = todayISO();
   const manage = canManageCatalog(user);
-  const rawTab = (await searchParams).tab;
+  const sp = await searchParams;
+  const rawTab = sp.tab;
   // Nhà cung cấp đã tách thành trang riêng (D22)
   if (rawTab === "suppliers") redirect("/suppliers");
-  const tab = pickTab(rawTab, TABS);
+  const picked = pickTab(rawTab, TABS);
+  const tab = picked === "transport" && !canViewTransport(user) ? "products" : picked;
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
   const byProduct = new Map<string, ProductPrice[]>();
   for (const p of standardPrices(d.productPrices)) byProduct.set(p.productId, [...(byProduct.get(p.productId) ?? []), p]);
@@ -54,7 +57,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       id: p.id, name: p.name, vehicle: p.vehicle, category: p.category, region: p.region ?? "", unit: p.unit,
       cities: (p.cityIds ?? []).map((id) => cityName.get(id)).filter(Boolean).join(", "),
       supplier: p.supplierId ? sup.get(p.supplierId) ?? "" : "", current: cur?.cost ?? null, prices: ps.length,
-      warn: p.active ? warns.join(" · ") : "", active: p.active ? "yes" : "no",
+      warn: p.active ? warns.join(" · ") : "", active: p.active ? "yes" : "no", auto: !!(p.transportRouteId || p.transportFee),
     };
   });
   const review = d.products.filter((p) => p.needsReview && p.active);
@@ -85,11 +88,17 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         <UrlTabs value={tab} first={TABS[0]}>
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
+            {canViewTransport(user) && <TabsTrigger value="transport">Xe</TabsTrigger>}
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="products">
             <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
           </TabsContent>
+          {canViewTransport(user) && (
+            <TabsContent value="transport">
+              <TransportPanel user={user} sub={sp.sub} />
+            </TabsContent>
+          )}
           <TabsContent value="cities" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
