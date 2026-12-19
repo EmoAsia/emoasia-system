@@ -45,8 +45,8 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, QUOTE_ROUNDINGS, QUOTE_ROUNDING_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, lineAmount, quoteTotals, MAX_QUOTE_DAYS,
-  type PriceGroup, type Quote, type QuoteDay, type QuoteLine, type QuoteRounding,
+  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, lineAmount, quoteTotals, MAX_QUOTE_DAYS,
+  type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
   PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, catalogCurrency, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine,
@@ -922,7 +922,6 @@ export function QuoteEditor({
         totals.cost.FLIGHT > 0 ? `vé MB ${h.marginFlight}%` : null,
         totals.cost.OVERSEAS > 0 ? `tour nước ngoài ${h.marginOverseas}%` : null,
         `tỉ giá ${h.usdRate.toLocaleString("vi-VN")}`,
-        QUOTE_ROUNDING_LABEL[h.rounding ?? "UP"],
         `cọc ${depositShown}%`,
         h.singleSupplement ? `phòng đơn ${money(h.singleSupplement)}đ` : null,
       ].filter(Boolean).join(" · ");
@@ -1424,13 +1423,6 @@ export function QuoteEditor({
                   </>
                 )}
                 <Fld label="Tỉ giá USD"><MoneyInput value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} /></Fld>
-                {!manual && (
-                  <Fld label="Làm tròn giá" info="Làm tròn lên: giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách. Như sheet: giá / khách = tổng ÷ số khách, USD làm tròn thường, tổng USD = tổng VND ÷ tỉ giá.">
-                    <select aria-label="Làm tròn giá" value={h.rounding ?? "UP"} disabled={!editable} onChange={(e) => setHeader({ rounding: e.target.value as QuoteRounding })} className="h-9 w-full rounded-md border bg-transparent px-2 text-sm disabled:opacity-60">
-                      {QUOTE_ROUNDINGS.map((r) => <option key={r} value={r}>{QUOTE_ROUNDING_LABEL[r]}</option>)}
-                    </select>
-                  </Fld>
-                )}
                 <Fld label="% cọc" info="Hiện trên chương trình gửi khách và điền sẵn vào invoice khi chốt booking; vé máy bay cọc 100%. Để trống = theo Thông số kinh doanh.">
                   <Input
                     aria-label="% cọc"
@@ -1788,7 +1780,7 @@ export function QuoteEditor({
           ) : (
           <Card className="gap-3">
             <CardHeader>
-              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}<InfoTip>{h.rounding === "SHEET" ? "Làm tròn như sheet: giá/khách = tổng ÷ số khách; USD làm tròn thường; tổng USD = tổng VND ÷ tỉ giá." : "Giá/khách làm tròn lên 10.000đ; USD làm tròn lên 1 USD."} % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %).</InfoTip></CardTitle>
+              <CardTitle>{tourMode ? "Giá tham khảo" : "Giá báo khách"}<InfoTip>Làm tròn như sheet: giá/khách = tổng ÷ số khách; USD làm tròn thường; tổng USD = tổng VND ÷ tỉ giá. % lợi nhuận tính trên giá bán: giá bán = vốn / (1 − %).</InfoTip></CardTitle>
               <CardDescription>{tourMode ? `Xem thử với ${pax} khách, ngày đến ${h.startDate ? fmtDate(h.startDate) : "—"} · ${days.length} ngày` : `${pax} khách · ${days.length} ngày`}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3 text-sm">

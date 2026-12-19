@@ -85,19 +85,18 @@ export const itineraryLink = (q: Pick<Quote, "itinerarySource" | "itineraryUrl">
   q?.itinerarySource === "LINK" && q.itineraryUrl ? q.itineraryUrl : undefined;
 
 /**
- * Làm tròn giá báo khách:
- * - UP: giá / khách làm tròn lên 10.000đ, USD làm tròn lên; tổng = giá / khách × số khách (mặc định).
- * - SHEET: như Bảng tính giá trên Google Sheet — giá / khách = tổng / số khách, USD = ROUND(VND / tỉ giá),
- *   tổng USD = ROUND(tổng VND / tỉ giá).
+ * Làm tròn giá báo khách (12/2026: mọi báo giá làm tròn như Bảng tính giá trên Google Sheet — bỏ lựa chọn):
+ * giá / khách = tổng / số khách (làm tròn đến đồng), USD = ROUND(VND / tỉ giá), tổng USD = ROUND(tổng VND / tỉ giá).
+ * `quote.rounding` / `Settings.quoteRounding` còn trong DB nhưng không dùng; kiểu UP (lên 10.000đ / 1 USD) đã bỏ.
  */
 export const QUOTE_ROUNDINGS = ["UP", "SHEET"] as const;
 export type QuoteRounding = (typeof QUOTE_ROUNDINGS)[number];
 export const QUOTE_ROUNDING_LABEL: Record<QuoteRounding, string> = { UP: "Lên 10.000đ / 1 USD", SHEET: "Như sheet" };
 
 /** VND → USD theo cách làm tròn của báo giá */
-export function toUsd(vnd: number, rate: number, rounding?: QuoteRounding): number {
+export function toUsd(vnd: number, rate: number, _rounding?: QuoteRounding): number {
   if (!(rate > 0) || !vnd) return 0;
-  return rounding === "SHEET" ? Math.round(vnd / rate) : Math.ceil(vnd / rate - 1e-9);
+  return Math.round(vnd / rate);
 }
 
 export interface QuoteDay {
@@ -202,7 +201,8 @@ export function quoteTotals(
   };
   const raw = price.LAND + price.FLIGHT + price.OVERSEAS;
   const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS;
-  const sheet = q.rounding === "SHEET";
+  // Như sheet cho mọi báo giá (xem QUOTE_ROUNDINGS)
+  const sheet = true;
   const pricePerPax = raw > 0 ? (sheet ? Math.round(raw / pax) : ceilTo(raw / pax, 10_000)) : 0;
   const totalPrice = sheet ? Math.round(raw) : pricePerPax * pax;
   const pricePerPaxUsd = toUsd(sheet ? raw / pax : pricePerPax, q.usdRate, q.rounding);

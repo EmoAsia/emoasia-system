@@ -12,11 +12,11 @@ describe("báo giá", () => {
       L({ category: "FLIGHT", unit: "PAX", unitCost: 2_000_000, quantity: 4 }), // 8tr
     ]);
     expect(t.cost).toEqual({ LAND: 11_300_000, FLIGHT: 8_000_000, OVERSEAS: 0 });
-    // land 11.3tr / 0.83 = 13.614.457,8 ; vé 8tr / 0.92 = 8.695.652,2 ; tổng 22.310.110 / 4 = 5.577.527,5 → 5.580.000
-    expect(t.pricePerPax).toBe(5_580_000);
-    expect(t.totalPrice).toBe(22_320_000);
-    expect(t.pricePerPaxUsd).toBe(224); // 5.580.000 / 25.000 = 223,2 → 224
-    expect(t.profit).toBe(22_320_000 - 19_300_000);
+    // land 11.3tr / 0.83 = 13.614.457,8 ; vé 8tr / 0.92 = 8.695.652,2 ; tổng 22.310.110 / 4 = 5.577.527,5 → 5.577.528 (làm tròn như sheet)
+    expect(t.pricePerPax).toBe(5_577_528);
+    expect(t.totalPrice).toBe(22_310_110);
+    expect(t.pricePerPaxUsd).toBe(223); // 5.577.527,5 / 25.000 = 223,1 → 223
+    expect(t.profit).toBe(22_310_110 - 19_300_000);
     expect(t.byDay.get(1)).toBe(8_100_000);
   });
   it("cảnh báo margin thấp và dòng chưa có giá", () => {

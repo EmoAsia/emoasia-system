@@ -109,7 +109,7 @@ describe("giá từ & phụ thu phòng đơn", () => {
       { category: "TICKET" as const, unit: "TICKET" as const, unitCost: 999, times: 1 },
     ];
     expect(singleSupplementCost(hotels)).toBe(1_400_000);
-    expect(singleSupplementSell(1_400_000, 17)).toBe(1_690_000); // 1.686.747 → làm tròn lên
+    expect(singleSupplementSell(1_400_000, 17)).toBe(1_686_747); // làm tròn như sheet
     expect(singleSupplementSell(0, 17)).toBe(0);
   });
   it("bảng giá theo cỡ đoàn: xe chia đều, giá / khách giảm khi đoàn lớn", () => {
@@ -120,8 +120,8 @@ describe("giá từ & phụ thu phòng đơn", () => {
     ];
     const g = tourPriceGrid(lines, 2, { paxList: [2, 4], margins: () => ({ marginLand: 20, marginFlight: 8, marginOverseas: 10 }), usdRate: 25_000 });
     // 2 khách: (1.2tr + 1 phòng × 1tr) / 0.8 / 2 = 1.375.000; 4 khách: (1.2tr + 2tr) / 0.8 / 4 = 1.000.000
-    expect(g.map((r) => [r.pax, r.pricePerPax, r.pricePerPaxUsd, r.missing])).toEqual([[2, 1_380_000, 56, 1], [4, 1_000_000, 40, 1]]);
-    expect(g[0].singleSupplement).toBe(630_000);
+    expect(g.map((r) => [r.pax, r.pricePerPax, r.pricePerPaxUsd, r.missing])).toEqual([[2, 1_375_000, 55, 1], [4, 1_000_000, 40, 1]]);
+    expect(g[0].singleSupplement).toBe(625_000);
   });
 });
 

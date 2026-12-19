@@ -178,7 +178,7 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   if (!tiers.length || !base.length) return base;
   const m = mainSplit(q, catalogLines);
   const cur = m.currency;
-  // Cỡ nhóm của báo giá từ danh mục lưu USD → báo khách VND thì quy theo tỷ giá báo giá (lên 10.000đ)
+  // Cỡ nhóm của báo giá từ danh mục lưu USD → báo khách VND thì quy theo tỷ giá báo giá (làm tròn như sheet)
   const tierPrice = (p: number) => (q.pricingMode !== "MANUAL" && cur === "VND" ? catalogVndPerPax(p * (q.usdRate || 0), 1, q.rounding) : p);
   const all = [...tiers.map((t) => ({ pax: t.pax, price: tierPrice(t.price), main: false })), { pax: m.pax, price: m.landPerPax, main: true }].sort((a, b) => a.pax - b.pax);
   const rows: PriceRow[] = all.map((t) => ({
