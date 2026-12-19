@@ -112,6 +112,8 @@ export async function TripView({ id, section, scope, content, title }: {
     total: view?.finance.price,
     paid: view?.finance.paid,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
+    currency: b?.currency,
+    fxRate: b?.fxRate,
   });
   const templates = d.messageTemplates.filter((t) => t.active);
   const canMessage = user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING"; // điều hành không liên hệ khách

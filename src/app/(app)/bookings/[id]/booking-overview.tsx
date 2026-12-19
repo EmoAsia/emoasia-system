@@ -95,7 +95,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               <AddPaymentDialog
                 id={b.id}
                 methods={d.settings.paymentMethods}
-                usdRate={d.settings.usdRate}
+                usdRate={b.currency === "USD" && b.fxRate ? b.fxRate : d.settings.usdRate}
                 today={today}
                 invoices={invOptions}
                 funds={fundOptionsOf(d)}

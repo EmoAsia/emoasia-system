@@ -60,6 +60,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     total: f.price,
     paid: f.paid,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
+    currency: b.currency,
+    fxRate: b.fxRate,
   });
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
   // Gửi điều hành: nút ở đầu trang khi chưa gửi

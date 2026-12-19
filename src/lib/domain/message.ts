@@ -51,7 +51,7 @@ export function firstName(name: string): string {
   return parts[0] || name;
 }
 
-const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
+const vndText = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
 
 export interface MessageContext {
   customer: string;
@@ -62,9 +62,12 @@ export interface MessageContext {
   endDate?: string;
   pax?: number;
   days?: number;
+  /** Số tiền (VND) — booking tính bằng USD thì hiện USD theo tỷ giá của booking (db/0150) */
   total?: number;
   paid?: number;
   nextDue?: { amount: number; dueDate: string };
+  currency?: "VND" | "USD";
+  fxRate?: number;
   /** Gửi báo giá: link chương trình, giá / khách đã định dạng, hạn báo giá, số RV */
   programLink?: string;
   pricePerPax?: string;
@@ -74,6 +77,7 @@ export interface MessageContext {
 
 export function messageVars(c: MessageContext): Record<string, string> {
   const balance = c.total !== undefined ? c.total - (c.paid ?? 0) : undefined;
+  const vnd = (n: number) => (c.currency === "USD" ? `${Math.round(n / (c.fxRate || 1)).toLocaleString("en-US")} USD` : vndText(n));
   return {
     first_name: firstName(c.customer),
     customer: c.customer,

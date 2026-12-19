@@ -111,9 +111,11 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("end_date", "date", { field: "endDate", required: true, keep: true }),
     E("status", "status", "booking_status", { keep: true, def: "RECEIVED", help: "Trống = RECEIVED (tạo) / giữ nguyên (sửa). CANCELLED = huỷ booking" }),
     E("ops_status", "opsStatus", "ops_status", { keep: true, def: "NOT_SENT" }),
-    C("land_tour_vn", "money", { field: "landTourVN", keep: true, def: 0, help: "Giá bán land tour VN (VND)" }),
+    E("currency", "currency", "currency", { keep: true, def: "VND", help: "Tiền tệ của 3 cột giá bán (USD / VND). Trống = VND (tạo) / giữ nguyên (sửa)" }),
+    C("fx_rate", "money", { field: "fxRate", keep: true, help: "Tỷ giá VND / 1 USD khi currency = USD; trống = giữ nguyên / tỷ giá trong Thông số kinh doanh" }),
+    C("land_tour_vn", "money", { field: "landTourVN", keep: true, def: 0, help: "Giá bán land tour VN (theo currency)" }),
     C("land_tour_intl", "money", { field: "landTourIntl", keep: true, def: 0 }),
-    C("airfare", "money", { field: "airfare", keep: true, def: 0, help: "Giá bán vé máy bay (VND)" }),
+    C("airfare", "money", { field: "airfare", keep: true, def: 0, help: "Giá bán vé máy bay (theo currency)" }),
     C("bkk_status", "text", { field: "bkkStatus" }),
     C("cut_off_date", "date", { field: "cutOffDate" }),
     C("note", "text", { field: "note" }),
@@ -599,6 +601,16 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           c.warn(`Đổi code ${prev.code} → ${code} (file cũ sẽ ghi đè code đã đổi trong app)`);
         }
         if (values.status === "CANCELLED") c.warn("Booking sẽ chuyển sang Huỷ");
+      }
+      // Tiền tệ giá bán (db/0150): VND → tỷ giá 1; USD chưa có tỷ giá → theo Thông số kinh doanh
+      const cur = (values.currency as string | undefined) ?? prev?.currency ?? "VND";
+      if (cur === "VND" && (!prev || Number(prev.fxRate ?? 1) !== 1)) values.fxRate = 1;
+      if (cur === "USD" && values.fxRate === undefined && prev?.currency !== "USD") {
+        values.fxRate = ex.usdRate;
+        c.warn(`USD không có fx_rate — dùng tỷ giá ${ex.usdRate}`);
+      }
+      if (!present.has("currency") && prev?.currency === "USD" && ["landTourVN", "landTourIntl", "airfare"].some((f) => values[f] !== undefined)) {
+        c.warn("Booking tính giá bằng USD — giá bán trong file được hiểu là USD (thêm cột currency nếu là VND)");
       }
       // Gắn request
       let linkRequestKey: string | undefined;
