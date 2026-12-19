@@ -143,7 +143,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     const nid = await insertRow(q, "quote", {
       requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, status: "DRAFT", title: tour?.name || info.ref || undefined,
       startDate: info.start, adults: info.adults, children: info.children, rooms,
-      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: d.settings.quoteRounding ?? "UP",
+      ...defaultMargins(pax, d.settings), usdRate: d.settings.usdRate, createdById: user.id, rounding: "SHEET",
       pricingMode: mode === "MANUAL" ? "MANUAL" : "CATALOG", currency: "USD",
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
       introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
@@ -259,7 +259,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   if (!allowedItinerarySources(q, q.itinerarySource).includes(v.itinerarySource ?? q.itinerarySource ?? "BUILDER")) return { error: REQUEST_CATALOG_ONLY };
   const priceLines = (v.priceLines ?? q.priceLines ?? []).map((l) => ({ ...l, label: l.label || undefined }));
   const currency = v.currency ?? q.currency ?? "USD";
-  const rounding = v.rounding ?? q.rounding ?? "UP";
+  // Mọi báo giá làm tròn như sheet (bỏ lựa chọn 12/2026)
+  const rounding = "SHEET" as const;
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
   const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập

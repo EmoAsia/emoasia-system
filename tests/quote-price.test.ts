@@ -80,17 +80,16 @@ describe("báo giá từ danh mục báo khách bằng VND", () => {
     { sort: 1, category: "FLIGHT", name: "Flight", unit: "PAX", unitCost: 3_000_000, quantity: 4, times: 1 },
   ];
   const t = quoteTotals(base, lines);
-  it("bảng giá hiện VND, land + vé = giá / khách, tổng đoàn = giá / khách × số khách", () => {
+  it("bảng giá hiện VND, land + vé = giá / khách, tổng đoàn = tổng giá bán", () => {
     const rows = programPriceRows({ ...base, pricePerPaxUsd: t.pricePerPaxUsd }, lines);
     const num = (v: string) => Number(v.replace(/[^\d]/g, ""));
     expect(rows.every((r) => r.value.includes("VND"))).toBe(true);
     expect(num(rows[0].value) + num(rows[1].value)).toBe(t.pricePerPax);
-    expect(rows.at(-1)).toMatchObject({ total: true, value: `${t.pricePerPax.toLocaleString("en-US")} VND / person`, sub: `${(t.pricePerPax * 4).toLocaleString("en-US")} VND for 4 pax` });
+    expect(rows.at(-1)).toMatchObject({ total: true, value: `${t.pricePerPax.toLocaleString("en-US")} VND / person`, sub: `${t.totalPrice.toLocaleString("en-US")} VND for 4 pax` });
   });
-  it("tách nhóm đang báo theo VND (vé máy bay lên 10.000đ)", () => {
+  it("tách nhóm đang báo theo VND", () => {
     const m = mainSplit({ ...base, pricePerPaxUsd: t.pricePerPaxUsd }, lines);
     expect(m.currency).toBe("VND");
-    expect(m.flightPerPax % 10_000).toBe(0);
     expect(m.landPerPax + m.flightPerPax).toBe(t.pricePerPax);
   });
 });

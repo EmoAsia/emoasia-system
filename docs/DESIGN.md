@@ -504,7 +504,7 @@ Ghi chú D21 (tour mẫu — 12/2026):
 - **Cách tính số lượng từng dòng** (báo giá và tour): *Tự tính* (theo nhóm / đơn vị, `quote-auto.ts`), *Cố định* (sửa tay), hoặc **1 đơn vị / N khách** (`per_pax`, migration 0116: số lượng = ceil(khách / N), vd. thuyền Tràng An 3 khách / thuyền) — đổi số khách thì tự tính lại.
 - **Giá từ** trên trang tour: giá / khách cho đoàn 2 / 4 / 6 / 10 khách (phòng đôi, % LN land tối thiểu theo cỡ đoàn, ngày đến xem thử), tính trực tiếp từ danh mục, không lưu; danh sách `/tours` hiện "USD (10 khách) – (2 khách)" theo ngày đến = hôm nay + 30, dấu * khi còn dịch vụ chưa có giá.
 - **Miền**: chọn nhiều (nút bật / tắt) + gợi ý "Theo dịch vụ" (các miền mà dịch vụ danh mục đi qua); "Lưu thành tour mẫu" lấy tất cả các miền của dịch vụ; `/tours` lọc theo miền (`?mien=NORTH,CENTRAL`, tour có ít nhất 1 miền đã chọn).
-- **Phụ thu phòng đơn** = Σ giá phòng ÷ 2 × số đêm của các dòng khách sạn (phòng/đêm), cộng % LN land, làm tròn lên 10.000đ (`singleSupplementSell`). Báo giá soạn từ tour điền sẵn; ô phụ thu trong báo giá có gợi ý "Theo khách sạn" + nút Dùng.
+- **Phụ thu phòng đơn** = Σ giá phòng ÷ 2 × số đêm của các dòng khách sạn (phòng/đêm), cộng % LN land, làm tròn đến đồng như sheet (`singleSupplementSell`). Báo giá soạn từ tour điền sẵn; ô phụ thu trong báo giá có gợi ý "Theo khách sạn" + nút Dùng.
 
 Ghi chú điểm đến (thành phố) — đợt 1 (12/2026):
 - Theo cách các TMS khác làm (Tourplan, Tourwriter…): danh mục **thành phố dùng chung** `app.city` (mã, tên EN hiện cho khách, tên VI, miền, cách viết khác / địa danh) — migration 0118 nạp sẵn ~22 nơi; sửa ở Danh mục & giá › Thành phố (Quản lý / Admin).
@@ -521,7 +521,7 @@ Ghi chú D2c (bảng tick — 12/2026):
 - Kiểm tra: tổng số đêm khách sạn phải = số ngày − 1; dòng có giá vốn khác giá danh mục hiện tại hiện "Danh mục: …" bấm để dùng. Các cảnh báo hiện ở khung Giá báo khách và nhắc lại khi bấm Gửi khách (không chặn).
 - % lợi nhuận giữ cách tính trên giá bán (D15) — người dùng chốt 12/2026; sheet cộng lời trên vốn nên cùng con số % app báo cao hơn sheet ~3%.
 - **Khớp Bảng tính giá trên sheet** (đối chiếu các file báo giá thật, 12/2026 — chi phí / tổng bán khớp khi nhập % LN tương đương):
-  - Làm tròn theo từng báo giá (`quote.rounding`; mặc định báo giá mới theo `Settings.quoteRounding`): **UP** = giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách (như trước); **SHEET** = giá / khách = tổng ÷ số khách, USD = ROUND(VND / tỉ giá), tổng USD = ROUND(tổng VND / tỉ giá) (`QuoteTotals.totalUsd`, dòng "for n pax" trên chương trình). Phụ thu phòng đơn theo cùng cách làm tròn.
+  - **12/2026: bỏ lựa chọn làm tròn — mọi báo giá làm tròn như sheet (SHEET)**; `quote.rounding` / `Settings.quoteRounding` còn trong DB, không dùng. Trước đó: làm tròn theo từng báo giá (`quote.rounding`; mặc định báo giá mới theo `Settings.quoteRounding`): **UP** = giá / khách lên 10.000đ, USD lên 1 USD, tổng = giá / khách × số khách (như trước); **SHEET** = giá / khách = tổng ÷ số khách, USD = ROUND(VND / tỉ giá), tổng USD = ROUND(tổng VND / tỉ giá) (`QuoteTotals.totalUsd`, dòng "for n pax" trên chương trình). Phụ thu phòng đơn theo cùng cách làm tròn.
   - % cọc trên land tour riêng từng báo giá (`quote.deposit_percent`, sheet 20% / 30%; trống = Thông số kinh doanh): hiện trên chương trình, điền sẵn vào invoice khi chốt booking / tạo invoice (`invoiceDefaults`) — invoice cũng lấy tỉ giá USD của báo giá khách chốt.
   - Phụ thu phòng đơn gợi ý gồm du thuyền như sheet: theo phòng/đêm = giá ÷ 2 × đêm; du thuyền tính theo khách = thêm 1 suất × số lần.
   - Vé xe / tàu tính theo khách (TRANSPORT đơn vị khách / vé): số lượng tự tính = số khách (trước là 1).
@@ -588,7 +588,7 @@ Ghi chú D3:
 - Bảng `content_block`, `quote_block`; cột mới trên `quote`, `quote_day`, `app_user.whatsapp`; thông báo loại `QUOTE_VIEWED` (migration 0009).
 
 Ghi chú D2:
-- Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn lên 10.000đ; USD = giá/khách / tỉ giá, làm tròn lên 1 USD.
+- Giá bán nhóm = giá vốn / (1 − % lợi nhuận) — % tính trên giá bán, cùng định nghĩa margin với booking. Giá/khách = tổng bán / số khách, làm tròn đến đồng; USD = ROUND(giá/khách / tỉ giá); tổng USD = ROUND(tổng VND / tỉ giá) — như Bảng tính giá trên sheet (12/2026; trước đó lên 10.000đ / 1 USD).
 - **Đã chốt (D15): dùng % trên giá bán (cách A) ở mọi nơi** — khớp cột % của Manage Bookings và cảnh báo 17/15/12%. Ô nhập ghi rõ "(trên giá bán)" và hiện số quy đổi "≈ cộng lời k% trên vốn" (k = m / (1 − m)) để so với bảng tính giá cũ: muốn bằng "vốn × 1,15" thì nhập ≈ 13,04%.
 - Mặc định % lợi nhuận land theo số khách (17 / 15 / 12), vé MB 8%, tour nước ngoài 10%, tỉ giá lấy từ Thông số kinh doanh; cảnh báo khi land thấp hơn mức tối thiểu hoặc có dòng chưa có giá.
 - Lưu cả báo giá một lần (Ctrl+S), chặn lưu đè khi người khác vừa lưu. Gửi khách: khoá bản đó, ghi ngày gửi báo giá vào request và chuyển request sang "Đã gửi báo giá".
