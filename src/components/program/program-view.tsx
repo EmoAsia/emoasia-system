@@ -4,7 +4,7 @@ import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
-import { fmtMoney, manualRate, type PriceRow } from "@/lib/domain/quote-price";
+import { catalogCurrency, fmtMoney, manualRate, type PriceRow } from "@/lib/domain/quote-price";
 import { cn } from "@/lib/utils";
 import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
 import { ConfirmBox, PrintButton, TierTable, type TierRow } from "./program-client";
@@ -103,15 +103,17 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
 
   // ---- Giá ----
   const priceRows = programPriceTable(q, lines);
+  const catalogVnd = catalogCurrency(q) === "VND";
   const showPrice = q.showPrice !== false && priceRows.length > 0;
   const tierCount = cleanTiers(q.paxTiers ?? [], Math.max(1, pax)).filter((t) => t.price > 0).length + 1;
   const daysLeft = validUntil ? diffDays(validUntil, today) : undefined;
   const price: PriceData = {
     ...splitPrice(priceRows, tierCount, Math.max(1, pax)),
     single: q.singleSupplement
-      ? `+ ${manual && (q.currency ?? "USD") !== "USD" && manualRate(q) > 0 ? fmtMoney(q.singleSupplement / manualRate(q), q.currency ?? "USD") : usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))}`
+      ? `+ ${manual && (q.currency ?? "USD") !== "USD" && manualRate(q) > 0 ? fmtMoney(q.singleSupplement / manualRate(q), q.currency ?? "USD") : !manual && catalogVnd ? fmtMoney(q.singleSupplement, "VND") : usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))}`
       : undefined,
-    equivalent: !manual && q.pricePerPax ? `≈ ${vnd(q.pricePerPax)} / person` : undefined,
+    // Báo khách bằng USD: kèm số VND tương đương; báo VND thì không cần
+    equivalent: !manual && !catalogVnd && q.pricePerPax ? `≈ ${vnd(q.pricePerPax)} / person` : undefined,
     notes: [
       hasFlight
         ? `Deposit ${depositPct}% of land tour + 100% of airfare to confirm · balance on arrival`

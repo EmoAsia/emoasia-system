@@ -1,6 +1,6 @@
 import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 import { quoteTotals, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
-import { PRICE_LINE_CATEGORY_EN, fmtMoney, manualRate, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
+import { PRICE_LINE_CATEGORY_EN, catalogCurrency, catalogVndPerPax, fmtMoney, manualRate, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
 /**
  * Giá theo cỡ nhóm (đợt 2): ngoài nhóm đang báo (adults + children), báo giá có thể kèm giá land tour / khách
@@ -122,6 +122,10 @@ export function mainSplit(q: AnyQuote, catalogLines: QuoteLine[]): MainSplit {
     return { pax, currency: t.currency, landPerPax: (t.total - t.byCategory.FLIGHT) / pax, flightPerPax };
   }
   const t = quoteTotals(q, catalogLines);
+  if (catalogCurrency(q) === "VND") {
+    const flightV = t.price.FLIGHT > 0 ? catalogVndPerPax(t.price.FLIGHT, pax, q.rounding) : 0;
+    return { pax, currency: "VND", landPerPax: Math.max(0, t.pricePerPax - flightV), flightPerPax: flightV };
+  }
   const flightPerPax = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, pax, q.usdRate, q.rounding) : 0;
   return { pax, currency: "USD", landPerPax: Math.max(0, q.pricePerPaxUsd - flightPerPax), flightPerPax };
 }
@@ -174,7 +178,9 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   if (!tiers.length || !base.length) return base;
   const m = mainSplit(q, catalogLines);
   const cur = m.currency;
-  const all = [...tiers.map((t) => ({ pax: t.pax, price: t.price, main: false })), { pax: m.pax, price: m.landPerPax, main: true }].sort((a, b) => a.pax - b.pax);
+  // Cỡ nhóm của báo giá từ danh mục lưu USD → báo khách VND thì quy theo tỷ giá báo giá (lên 10.000đ)
+  const tierPrice = (p: number) => (q.pricingMode !== "MANUAL" && cur === "VND" ? catalogVndPerPax(p * (q.usdRate || 0), 1, q.rounding) : p);
+  const all = [...tiers.map((t) => ({ pax: t.pax, price: tierPrice(t.price), main: false })), { pax: m.pax, price: m.landPerPax, main: true }].sort((a, b) => a.pax - b.pax);
   const rows: PriceRow[] = all.map((t) => ({
     label: `Land tour – group of ${t.pax}`,
     value: `${fmtMoney(t.price, cur)} / person`,

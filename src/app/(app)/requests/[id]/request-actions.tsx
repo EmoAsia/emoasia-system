@@ -183,6 +183,8 @@ export interface QuoteForBooking {
   landTourIntl: number;
   airfare: number;
   usdRate?: number;
+  /** Tiền tệ đã báo khách — mặc định tiền tệ booking */
+  currency?: BookingCurrency;
   /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
   tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
 }
@@ -221,8 +223,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const owner = ownerProp ?? (picked ? { tag: picked.tag, salesCode: picked.salesCode } : undefined);
   const [useQuote, setUseQuote] = useState(!!fromQuote);
   const q = useQuote ? fromQuote : undefined;
-  // Tiền tệ giá bán: mặc định USD; giá báo giá (VND) quy theo tỷ giá đang nhập
-  const [currency, setCurrency] = useState<BookingCurrency>("USD");
+  // Tiền tệ giá bán: theo tiền tệ đã báo khách (không có báo giá: USD); giá báo giá (VND) quy theo tỷ giá đang nhập
+  const [currency, setCurrency] = useState<BookingCurrency>(fromQuote?.currency ?? "USD");
   const [fx, setFx] = useState(String(fromQuote?.usdRate || usdRate));
   const conv = (vnd: number, cur = currency, rate = fx) => (cur === "USD" ? Math.round(vnd / (Number(rate) || 1)) : vnd);
   const [vn, setVn] = useState(q ? String(conv(q.landTourVN)) : "");
