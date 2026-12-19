@@ -114,14 +114,6 @@ export function supplierAlerts(x: AlertInput): SupplierAlert[] {
   return out;
 }
 
-/** Gom cảnh báo theo NCC, NCC có cảnh báo gấp (ngày sớm) lên trước */
-export function groupAlerts(alerts: SupplierAlert[]): { supplierId?: string; alerts: SupplierAlert[] }[] {
-  const m = new Map<string, SupplierAlert[]>();
-  for (const a of alerts) m.set(a.supplierId ?? "", [...(m.get(a.supplierId ?? "") ?? []), a]);
-  const first = (xs: SupplierAlert[]) => xs.map((a) => a.date ?? "9999").sort()[0];
-  return [...m.entries()].map(([k, xs]) => ({ supplierId: k || undefined, alerts: xs })).sort((a, b) => first(a.alerts).localeCompare(first(b.alerts)) || b.alerts.length - a.alerts.length);
-}
-
 export interface AgingRow extends AgingBuckets { key: string; name: string; supplierId?: string; total: number; overdue: number }
 
 /** Tuổi nợ theo NCC (trang Trả NCC) — nhiều quá hạn lên trước */
