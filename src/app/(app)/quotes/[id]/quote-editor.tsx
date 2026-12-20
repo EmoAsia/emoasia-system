@@ -200,7 +200,11 @@ export function QuoteEditor({
 
   const pricesBy = useMemo(() => {
     const m = new Map<string, ProductPrice[]>();
-    for (const p of prices) m.set(p.productId, [...(m.get(p.productId) ?? []), p]);
+    for (const p of prices) {
+      const xs = m.get(p.productId);
+      if (xs) xs.push(p);
+      else m.set(p.productId, [p]);
+    }
     return m;
   }, [prices]);
   const pax = Math.max(1, h.adults + h.children);
@@ -237,7 +241,7 @@ export function QuoteEditor({
         catalogTier(h, lines, t.pax, {
           repick: (l, n) => {
             const date = l.dayNo ? dayDate(h.startDate, l.dayNo) : h.startDate;
-            const p = products.find((x) => x.id === l.productId);
+            const p = l.productId ? productsById.get(l.productId) : undefined;
             return p && date ? kmCost(priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost, p.km, l.km) : undefined;
           },
           minMargin: (n) => minMarginFor(n, margins),
@@ -248,7 +252,7 @@ export function QuoteEditor({
       );
     }
     return m;
-  }, [manual, tiers, h, lines, products, pricesBy, margins, groupOf]);
+  }, [manual, tiers, h, lines, productsById, pricesBy, margins, groupOf]);
   const main = useMemo(
     // Màn soạn (nội bộ) luôn tách giá danh mục theo USD; "Báo khách bằng" chỉ đổi đơn vị trên chương trình gửi khách
     () => mainSplit({ ...h, currency: manual ? h.currency : "USD", pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),
