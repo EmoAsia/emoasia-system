@@ -1,6 +1,6 @@
 import "server-only";
 import { citiesData } from "../data/cities";
-import { db } from "../data/repo";
+import { dbWithCatalog } from "../data/repo";
 import { insertMany, insertRow, updateRow } from "../data/rows";
 import { sql } from "../data/sql";
 import { supplierExtras } from "../data/suppliers";
@@ -9,7 +9,7 @@ import type { Existing, TabSummary, TemplatePlan, TemplateTab } from "./catalog-
 /** Ghi kế hoạch import theo mẫu (D22 GĐ3) trong 1 transaction + lưu lần nhập + audit_log kèm batch_id */
 
 export async function loadExisting(): Promise<Existing> {
-  const [d, ex, cities] = await Promise.all([db(), supplierExtras(), citiesData()]);
+  const [d, ex, cities] = await Promise.all([dbWithCatalog(), supplierExtras(), citiesData()]);
   return { suppliers: d.suppliers, contacts: ex.contacts, contracts: ex.contracts, products: d.products, links: d.supplierProducts, prices: d.productPrices, cities };
 }
 

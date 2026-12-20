@@ -8,7 +8,7 @@ import { ToneBadge } from "@/components/status-badge";
 import { StatCard } from "@/components/stat-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { DB } from "@/lib/data/repo";
+import type { CoreDB as DB } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";

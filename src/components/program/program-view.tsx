@@ -1,5 +1,5 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
-import type { DB } from "@/lib/data/repo";
+import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";

@@ -312,7 +312,7 @@ export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; supplie
     {
       accessorKey: "warn",
       header: "",
-      meta: { label: "Cảnh báo" },
+      meta: { label: "Cần rà" },
       cell: ({ getValue }) => (getValue() ? <span title={getValue() as string} className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300"><AlertTriangle className="size-3.5" />{getValue() as string}</span> : null),
     },
     { accessorKey: "active", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: () => null, enableHiding: true },

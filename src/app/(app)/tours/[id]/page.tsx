@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { db } from "@/lib/data/repo";
+import { dbWithCatalog } from "@/lib/data/repo";
 import { tourBlocksData, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { priceFor } from "@/lib/domain/catalog";
@@ -22,7 +22,7 @@ const PREVIEW_PAX = 2;
 export default async function TourPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   if (!quotesEnabled(d.settings) || !canViewTours(user)) notFound();
   const t = await tourDetail(id);
   if (!t) notFound();

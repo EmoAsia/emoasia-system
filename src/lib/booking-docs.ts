@@ -1,5 +1,5 @@
 import "server-only";
-import type { DB } from "./data/repo";
+import type { CoreDB as DB } from "./data/repo";
 import { boardForDay } from "./domain/board";
 import { addDays, diffDays } from "./domain/dates";
 import { sortFlights } from "./domain/flights";
