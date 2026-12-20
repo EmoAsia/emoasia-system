@@ -9,12 +9,12 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
 ## Cách làm việc (bắt buộc)
 
 - **Hỏi trước khi làm** những gì ngoài yêu cầu (đổi UI, đổi luồng, thêm tính năng). Đề xuất ngắn kèm lựa chọn, chờ người dùng chọn.
-- **Không dùng nhánh `develop` / `staging` nữa** (người dùng quyết 12/2026). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
+- **Nhánh**: `main` = production; **`develop`** = nhánh gộp để thử chung nhiều tính năng (preview của `develop`, có những thay đổi chưa lên `main`). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
   1. Làm trên branch, push lên — Vercel tự tạo **preview riêng của branch** (có SSO, dùng chung database production) để thử.
-  2. Làm xong: tạo PR branch → `main`, báo người dùng kèm link preview. **Chỉ merge khi người dùng bảo** (merge `main` = lên production).
-  3. Được bảo: migration (nếu có) chạy lên Supabase trước, rồi merge PR (squash) — Vercel tự deploy production; chờ status Vercel = success.
+  2. Làm xong: tạo PR branch → `main`, báo người dùng kèm link preview. Khi người dùng bảo: merge `main` vào `develop` rồi merge branch vào `develop` (giải xung đột, chạy typecheck + test trên `develop` trước khi push). Không merge `develop` vào `main`.
+  3. **Chỉ merge PR vào `main` khi người dùng bảo** (merge `main` = lên production): migration (nếu có) chạy lên Supabase trước, rồi merge PR (squash) — Vercel tự deploy production; chờ status Vercel = success.
   - Tính năng lớn cần merge sớm mà chưa muốn người dùng thấy: để sau feature flag (Quản trị › Tính năng).
-  - Branch thử song song nhiều tính năng: tạo từ `main`, dùng xong bỏ — không merge branch thử vào `main`.
+  - Branch thử song song nhiều tính năng khác: tạo từ `main`, dùng xong bỏ — không merge branch thử vào `main`.
 - PR / merge qua `gh api` (REST): `repos/EmoAsia/emoasia-system/pulls`, `PUT …/pulls/<n>/merge`. Merge đôi khi trả 405 "Base branch was modified" → đợi vài giây rồi thử lại.
 - Không force-push.
 - Commit / PR kết thúc bằng dòng attribution theo hướng dẫn của phiên.
