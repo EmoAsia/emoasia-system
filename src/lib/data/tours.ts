@@ -53,3 +53,10 @@ export async function tourBlocksData() {
     .filter((t) => t.active)
     .map((tour) => ({ tour, days: d.days.filter((x) => x.tourProductId === tour.id), lines: d.lines.filter((x) => x.tourProductId === tour.id), blocks: d.blocks.filter((x) => x.tourProductId === tour.id) }));
 }
+
+/** Số tour mẫu đang dùng (màn soạn chỉ cần biết có hay không — nội dung tải sau bằng `loadDayTours`) */
+export async function activeTourCount(): Promise<number> {
+  const s = await sql();
+  const [r] = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.tour_product WHERE active");
+  return Number(r?.n ?? 0);
+}

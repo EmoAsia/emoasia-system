@@ -6,6 +6,7 @@ import { customerKindOf } from "@/lib/domain/customer";
 import { canSeeBooking, canSeeRequest, canViewRequests } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { CustomersTable, type CustomerRow } from "./customers-table";
+import { packRows } from "@/lib/pack-rows";
 
 export const metadata = { title: "Khách hàng" };
 
@@ -17,7 +18,12 @@ export default async function CustomersPage() {
   const rows: CustomerRow[] = [];
   // Chỉ mục: khách → request, id → booking (tránh lặp lồng nhau khi dữ liệu lớn)
   const tripsOf = new Map<string, typeof d.requests>();
-  for (const r of d.requests) if (r.customerId) tripsOf.set(r.customerId, [...(tripsOf.get(r.customerId) ?? []), r]);
+  for (const r of d.requests) {
+    if (!r.customerId) continue;
+    const xs = tripsOf.get(r.customerId);
+    if (xs) xs.push(r);
+    else tripsOf.set(r.customerId, [r]);
+  }
   const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   for (const c of d.customers) {
     const trips = (tripsOf.get(c.id) ?? []).filter((r) => canSeeRequest(user, r));
@@ -33,7 +39,8 @@ export default async function CustomersPage() {
       nationality: c.nationality ?? "",
       trips: trips.length,
       booked: bookings.length,
-      kind: customerKindOf(c.id, d.requests, bookingById),
+      // Chỉ xét request của chính khách này (trước đây quét cả bảng request cho mỗi khách)
+      kind: customerKindOf(c.id, tripsOf.get(c.id) ?? [], bookingById),
       revenue,
       lastAt: last.receivedAt,
       firstAt: trips.reduce((m, r) => (r.receivedAt < m ? r.receivedAt : m), last.receivedAt),
@@ -47,7 +54,7 @@ export default async function CustomersPage() {
         title="Khách hàng"
       />
       <PageBody>
-        <CustomersTable rows={rows} today={today} />
+        <CustomersTable packed={packRows(rows)} today={today} />
       </PageBody>
     </>
   );
