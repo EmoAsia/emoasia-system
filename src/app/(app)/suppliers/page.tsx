@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { citiesData } from "@/lib/data/cities";
 import { db } from "@/lib/data/repo";
+import { sql } from "@/lib/data/sql";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { serviceAmount } from "@/lib/domain/finance";
 import { todayISO } from "@/lib/domain/dates";
@@ -28,12 +29,15 @@ const dmy = (d: string) => d.split("-").reverse().join("/");
 export default async function SuppliersPage() {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
-  const [d, ex, cities] = await Promise.all([db(), supplierExtras(), citiesData()]);
+  const [d, ex, cities, counts] = await Promise.all([
+    db(), supplierExtras(), citiesData(),
+    // Số dịch vụ đang dùng của từng NCC — đếm ở DB, không nạp cả danh mục
+    sql().then((s) => s.query<{ supplier_id: string; n: number }>("SELECT supplier_id, count(*)::int AS n FROM app.product WHERE active AND supplier_id IS NOT NULL GROUP BY 1")),
+  ]);
   const today = todayISO();
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const supById = new Map(d.suppliers.map((s) => [s.id, s]));
-  const productCount = new Map<string, number>();
-  for (const p of d.products) if (p.supplierId && p.active) productCount.set(p.supplierId, (productCount.get(p.supplierId) ?? 0) + 1);
+  const productCount = new Map(counts.map((r) => [r.supplier_id, Number(r.n)]));
   const owed = new Map(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id)).filter((g) => g.supplierId).map((g) => [g.supplierId!, g]));
 
   const rows: SupplierRow[] = d.suppliers.map((s) => {

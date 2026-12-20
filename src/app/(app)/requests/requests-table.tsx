@@ -4,6 +4,7 @@ import { FollowUpDialog } from "@/components/follow-up-form";
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -202,7 +203,7 @@ function FollowUpCell({ r }: { r: RequestRow }) {
 }
 
 export function RequestsTable({
-  rows,
+  packed,
   today,
   meId,
   salesOptions,
@@ -210,7 +211,8 @@ export function RequestsTable({
   showSales,
   showQuotes = true,
 }: {
-  rows: RequestRow[];
+  /** Dòng gửi dạng cột (`packRows`) — vài nghìn request */
+  packed: PackedRows<RequestRow>;
   today: string;
   meId: string;
   salesOptions: { value: string; label: string }[];
@@ -218,6 +220,7 @@ export function RequestsTable({
   showSales: boolean;
   showQuotes?: boolean;
 }) {
+  const rows = useMemo(() => unpackRows(packed), [packed]);
   const [tab, pickTab] = useListTab<TabKey>("requests:seg", TABS.map((t) => t.id), "open");
   const [group, setGroup] = useState<GroupKey>("due");
   useEffect(() => {

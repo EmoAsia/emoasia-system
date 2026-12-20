@@ -3,6 +3,7 @@
 import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QuickOptionDialog } from "./quick-option-dialog";
@@ -112,15 +113,16 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: catalogProducts, prices: catalogPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx,
+  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx,
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
   quote: Quote;
   initialDays: QuoteDay[];
   initialLines: QuoteLine[];
-  products: Product[];
-  prices: ProductPrice[];
+  /** Danh mục gửi dạng cột (`packRows`) — vài nghìn dịch vụ / dòng giá */
+  products: PackedRows<Product>;
+  prices: PackedRows<ProductPrice>;
   editable: boolean;
   canRevise: boolean;
   initialBlocks: QuoteBlock[];
@@ -164,6 +166,8 @@ export function QuoteEditor({
   // Lựa chọn vừa tạo nhanh: dùng ngay, không chờ tải lại danh mục
   const [extraProducts, setExtraProducts] = useState<Product[]>([]);
   const [extraPrices, setExtraPrices] = useState<ProductPrice[]>([]);
+  const catalogProducts = unpackRows(packedProducts);
+  const catalogPrices = unpackRows(packedPrices);
   const products = useMemo(() => {
     const ids = new Set(catalogProducts.map((p) => p.id));
     return [...catalogProducts, ...extraProducts.filter((p) => !ids.has(p.id))];
@@ -200,7 +204,11 @@ export function QuoteEditor({
 
   const pricesBy = useMemo(() => {
     const m = new Map<string, ProductPrice[]>();
-    for (const p of prices) m.set(p.productId, [...(m.get(p.productId) ?? []), p]);
+    for (const p of prices) {
+      const xs = m.get(p.productId);
+      if (xs) xs.push(p);
+      else m.set(p.productId, [p]);
+    }
     return m;
   }, [prices]);
   const pax = Math.max(1, h.adults + h.children);
@@ -237,7 +245,7 @@ export function QuoteEditor({
         catalogTier(h, lines, t.pax, {
           repick: (l, n) => {
             const date = l.dayNo ? dayDate(h.startDate, l.dayNo) : h.startDate;
-            const p = products.find((x) => x.id === l.productId);
+            const p = l.productId ? productsById.get(l.productId) : undefined;
             return p && date ? kmCost(priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost, p.km, l.km) : undefined;
           },
           minMargin: (n) => minMarginFor(n, margins),
@@ -248,7 +256,7 @@ export function QuoteEditor({
       );
     }
     return m;
-  }, [manual, tiers, h, lines, products, pricesBy, margins, groupOf]);
+  }, [manual, tiers, h, lines, productsById, pricesBy, margins, groupOf]);
   const main = useMemo(
     // Màn soạn (nội bộ) luôn tách giá danh mục theo USD; "Báo khách bằng" chỉ đổi đơn vị trên chương trình gửi khách
     () => mainSplit({ ...h, currency: manual ? h.currency : "USD", pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),

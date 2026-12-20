@@ -1,6 +1,7 @@
 "use client";
 
 import { RegionSelect } from "@/components/region-select";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import {
@@ -274,8 +275,9 @@ export function PrintButton() {
 
 
 export interface CatalogOptions {
-  products: Product[];
-  prices: ProductPrice[];
+  /** Danh mục gửi dạng cột (`packRows`) */
+  products: PackedRows<Product>;
+  prices: PackedRows<ProductPrice>;
   /** NCC ↔ dịch vụ chung (D22 GĐ2) — chọn sẵn NCC ưu tiên + giá của NCC */
   supplierProducts: SupplierProduct[];
   usdRate: number;
@@ -302,10 +304,10 @@ function fillContact(catalog: CatalogOptions, supplierId: string, f: HTMLFormEle
 function applySupplierPrice(catalog: CatalogOptions, supplierId: string, f: HTMLFormElement | null) {
   if (!f) return;
   const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
-  const p = catalog.products.find((x) => x.id === el("productId")?.value);
+  const p = unpackRows(catalog.products).find((x) => x.id === el("productId")?.value);
   if (!p || p.supplierId) return;
   const date = el("date")?.value || catalog.defaultDate;
-  const sp = supplierPriceFor(catalog.prices.filter((x) => x.productId === p.id), p, supplierId, date, catalog.pax);
+  const sp = supplierPriceFor(unpackRows(catalog.prices).filter((x) => x.productId === p.id), p, supplierId, date, catalog.pax);
   const i = el("unitPrice");
   if (sp && i) {
     i.value = String(priceVnd(sp, catalog.usdRate));
@@ -315,7 +317,7 @@ function applySupplierPrice(catalog: CatalogOptions, supplierId: string, f: HTML
 
 /** Chọn dịch vụ từ danh mục → điền sẵn nội dung, NCC và giá vốn theo ngày + số khách */
 function CatalogPicker({ category, catalog }: { category: ServiceCategory; catalog: CatalogOptions }) {
-  const options = catalog.products.filter((p) => p.active && PRODUCT_TO_SERVICE[p.category] === category);
+  const options = unpackRows(catalog.products).filter((p) => p.active && PRODUCT_TO_SERVICE[p.category] === category);
   const [hint, setHint] = useState("");
   if (options.length === 0) return null;
   return (
@@ -329,7 +331,7 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
           if (!f || !p) return;
           const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
           const date = el("date")?.value || catalog.defaultDate;
-          const ps = catalog.prices.filter((x) => x.productId === p.id);
+          const ps = unpackRows(catalog.prices).filter((x) => x.productId === p.id);
           const sid = defaultSupplierFor(p, catalog.supplierProducts);
           const sup = catalog.suppliers.find((x) => x.id === sid);
           // Giá NCC (dịch vụ chung có giá riêng của NCC) → ưu tiên; không có → giá chuẩn

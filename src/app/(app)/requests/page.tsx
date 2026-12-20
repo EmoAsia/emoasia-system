@@ -17,6 +17,7 @@ import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { RequestsTable, type RequestRow } from "./requests-table";
+import { packRows } from "@/lib/pack-rows";
 
 export const metadata = { title: "Requests" };
 
@@ -38,10 +39,11 @@ export default async function RequestsPage() {
   const quotesOf = new Map<string, typeof d.quotes>();
   for (const q of d.quotes) if (q.requestId) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
 
+  const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
   const rows: RequestRow[] = d.requests
     .filter((r) => canSeeRequest(user, r))
     .map((r) => {
-      const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+      const b = r.bookingId ? bookingById.get(r.bookingId) : undefined;
       const qs = quotesOn && canViewQuotes(user, r, b) ? quotesOf.get(r.id) ?? [] : [];
       const qb = qs.length ? quoteBadge(qs) : null;
       // Bản đã gửi mới nhất (giá / khách mở link) + bản nháp mới hơn (nếu có)
@@ -117,7 +119,7 @@ export default async function RequestsPage() {
         }
       />
       <PageBody>
-        <RequestsTable rows={rows} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
+        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
       </PageBody>
     </>
   );

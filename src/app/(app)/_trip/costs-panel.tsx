@@ -5,7 +5,7 @@ import { StatCard } from "@/components/stat-card";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { DB } from "@/lib/data/repo";
+import type { CoreDB as DB } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { fmtDate } from "@/lib/domain/dates";

@@ -1,5 +1,5 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
-import type { DB } from "@/lib/data/repo";
+import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
@@ -138,7 +138,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent(`${q.title ?? "My trip"} - RV${q.revision}`)}` : undefined;
 
-  const navLink = "rounded-md px-2.5 py-1.5 text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-primary";
+  const navLink = "rounded-md px-2.5 py-1.5 text-inverse-muted hover:bg-inverse-accent hover:text-gold";
   const btnOutline = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted";
 
   return (
@@ -149,10 +149,10 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             Bản xem trước nội bộ — khách mở bằng link riêng; lượt xem của bạn không được tính.
           </div>
         )}
-        <div className="bg-sidebar text-white">
+        <div className="bg-inverse text-inverse-foreground">
           <div className="mx-auto flex h-13 max-w-[1180px] items-center gap-5 px-4 text-sm sm:h-14 sm:px-7">
             <a href="#top" className="flex items-center gap-2 font-semibold">
-              <span className="grid size-6 place-items-center rounded-md bg-gold text-xs text-sidebar">E</span>
+              <span className="grid size-6 place-items-center rounded-md bg-gold text-xs text-inverse">E</span>
               EmoAsia Travel
             </a>
             <nav className="hidden gap-1 md:flex" aria-label="Sections">
@@ -161,17 +161,17 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
               {beforeGo.length > 0 && <a href="#before" className={navLink}>Before you go</a>}
             </nav>
             <span className="flex-1" />
-            <PrintButton label="PDF" className="hidden h-8 items-center gap-1.5 rounded-lg border border-sidebar-border px-3 text-sm font-medium hover:bg-sidebar-accent sm:inline-flex" />
+            <PrintButton label="PDF" className="hidden h-8 items-center gap-1.5 rounded-lg border border-inverse-border px-3 text-sm font-medium hover:bg-inverse-accent sm:inline-flex" />
             {canConfirm && (
-              <a href="#confirm" className="inline-flex h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-sidebar hover:opacity-90">
+              <a href="#confirm" className="inline-flex h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-inverse hover:opacity-90">
                 Confirm this trip
               </a>
             )}
-            {q.customerConfirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-sidebar-accent px-3 text-sm font-medium text-sidebar-primary">✓ Confirmed</span>}
+            {q.customerConfirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ Confirmed</span>}
           </div>
         </div>
         {newer && (
-          <div className="bg-gold px-4 py-2 text-center text-sm text-sidebar">
+          <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             This version (RV{q.revision}) has been updated.{" "}
             {newer.shareToken ? <a className="font-semibold underline" href={`/p/${newer.shareToken}`}>See the latest version (RV{newer.revision}) →</a> : "Please ask your travel consultant for the latest version."}
           </div>
@@ -359,7 +359,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
               />
             </div>
             <div className="mt-3.5 flex items-center gap-2.5 border-t pt-3.5">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gold text-xs font-semibold text-sidebar">{initials}</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gold text-xs font-semibold text-inverse">{initials}</span>
               <div className="min-w-0">
                 <div className="truncate text-[13.5px] font-semibold">{sales?.name ?? "EmoAsia Travel"}</div>
                 <div className="text-xs text-muted-foreground">Your travel consultant</div>

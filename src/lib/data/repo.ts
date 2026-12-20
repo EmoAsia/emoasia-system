@@ -17,17 +17,22 @@ import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
 import { bookingInvoiceCalcs } from "../invoice-view";
+import { groupProducts, type ProductGroup } from "../domain/quote-auto";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
 import { sql } from "./sql";
 
 export type { DB };
+/** Danh mục (dịch vụ, giá, NCC cung cấp) — lớn, chỉ nạp ở màn cần (`catalogData` / `dbWithCatalog`) */
+export type CatalogData = Pick<DB, "products" | "productPrices" | "supplierProducts">;
+/** Dữ liệu vận hành nạp ở mọi màn (không gồm danh mục) */
+export type CoreDB = Omit<DB, keyof CatalogData>;
 
 /**
- * Đọc toàn bộ dữ liệu vận hành (quy mô vài nghìn dòng) — cache theo từng request.
- * Khi dữ liệu lớn (sau import), thay bằng truy vấn có lọc theo từng màn hình.
+ * Đọc dữ liệu vận hành (quy mô vài nghìn dòng) — cache theo từng request.
+ * Không gồm danh mục (hàng chục nghìn dòng giá): màn cần thì gọi `catalogData()` / `dbWithCatalog()`.
  */
-export const db = cache(async (): Promise<DB> => {
+export const db = cache(async (): Promise<CoreDB> => {
   const s = await sql();
   const g = globalThis as unknown as { __emoSeeded?: Promise<unknown> };
   if (process.env.DEMO_SEED === "1") {
@@ -36,15 +41,8 @@ export const db = cache(async (): Promise<DB> => {
   }
   const all = async <T,>(table: Table, order = "") => (await s.query(`SELECT * FROM app.${table} ${order}`)).map((r) => fromRow<T>(r));
   // Không bao giờ nạp password_hash vào bộ nhớ chung (tránh lọt sang client component)
-  const loadUsers = async () =>
-    (
-      await s.query(
-        `SELECT id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, whatsapp, login_methods, teams,
-                active, must_change_password, (password_hash IS NOT NULL) AS has_password, to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_login_at
-         FROM app.app_user ORDER BY created_at`,
-      )
-    ).map((r) => fromRow<User>(r));
-  const [users, requests, followUps, documents, bookings, finTxns, travellers, flights, services, finAccounts, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, customerInvoices, supplierProducts, finCategories] =
+  const loadUsers = async () => (await s.query(`SELECT ${USER_COLS} FROM app.app_user ORDER BY created_at`)).map((r) => fromRow<User>(r));
+  const [users, requests, followUps, documents, bookings, finTxns, travellers, flights, services, finAccounts, opsLogs, kpiTiers, settingRows, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments, customerInvoices, finCategories] =
     await Promise.all([
       loadUsers(),
       all<Lead>("request", "ORDER BY received_at DESC, created_at DESC"),
@@ -66,8 +64,6 @@ export const db = cache(async (): Promise<DB> => {
       all<MessageTemplate>("message_template", "ORDER BY sort, name"),
       s.query(`SELECT id, request_id, booking_id, user_id, template_id, channel, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.message_log ORDER BY created_at`).then((r) => r.map((x) => fromRow<MessageLog>(x))),
       all<Supplier>("supplier", "ORDER BY name"),
-      all<Product>("product", "ORDER BY category, region, name"),
-      all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
       s.query(`SELECT *, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at, to_char(first_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS first_viewed_at, to_char(last_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_viewed_at, to_char(customer_confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS customer_confirmed_at FROM app.quote ORDER BY request_id, revision`).then((r) => r.map((x) => fromRow<Quote>(x))),
       all<QuoteDay>("quote_day", "ORDER BY quote_id, day_no"),
       all<QuoteLine>("quote_line", "ORDER BY quote_id, day_no NULLS LAST, sort"),
@@ -78,7 +74,6 @@ export const db = cache(async (): Promise<DB> => {
       all<Assignment>("resource_assignment", "ORDER BY date_from"),
       s.query(`SELECT *, ${["sent_at", "first_viewed_at", "last_viewed_at", "created_at", "updated_at"].map((c) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`).join(", ")}
                FROM app.customer_invoice ORDER BY app.customer_invoice.created_at`).then((r) => r.map((x) => fromRow<CustomerInvoice>(x))),
-      all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
       all<FinCategory>("fin_category", "ORDER BY sort, name"),
     ]);
   const today = todayISO();
@@ -89,12 +84,97 @@ export const db = cache(async (): Promise<DB> => {
   const group = <T extends { bookingId: ID }>(xs: T[]) => xs.reduce((m, x) => m.set(x.bookingId, [...(m.get(x.bookingId) ?? []), x]), new Map<ID, T[]>());
   const invBy = group(customerInvoices);
   const payBy = group(payments);
-  const paymentDues: PaymentDue[] = bookings.flatMap((b) => (invBy.has(b.id) ? bookingInvoiceCalcs(b, invBy.get(b.id)!, payBy.get(b.id) ?? [], today).flatMap((x) => x.dues) : []));
-  return {
-    users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, paymentDues, messageTemplates, messageLogs, suppliers, products, productPrices, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
-    customerInvoices, supplierProducts, finTxns, finAccounts, finCategories,
+  // Tính khi màn nào đọc tới (không tốn ở màn không dùng)
+  let dues: PaymentDue[] | undefined;
+  const out = {
+    users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
+    customerInvoices, finTxns, finAccounts, finCategories,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
+    get paymentDues(): PaymentDue[] {
+      dues ??= bookings.flatMap((b) => (invBy.has(b.id) ? bookingInvoiceCalcs(b, invBy.get(b.id)!, payBy.get(b.id) ?? [], today).flatMap((x) => x.dues) : []));
+      return dues;
+    },
   };
+  return out;
+});
+
+// Không bao giờ nạp password_hash (tránh lọt sang client component)
+const USER_COLS = `id, email, name, role, sales_code, code_tag, rate_solo, rate_pair_main, rate_pair_sub, kpi_target, whatsapp, login_methods, teams,
+  active, must_change_password, (password_hash IS NOT NULL) AS has_password, to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS last_login_at`;
+
+/** Một người dùng — đọc thẳng 1 dòng (kiểm tra đăng nhập không phải nạp cả `db()`), cache theo request */
+const userById = cache(async (id: ID): Promise<User | undefined> => {
+  const s = await sql();
+  if (process.env.DEMO_SEED === "1") await db(); // dữ liệu mẫu nạp xong trước
+  const [r] = await s.query(`SELECT ${USER_COLS} FROM app.app_user WHERE id = $1`, [id]);
+  return r ? fromRow<User>(r) : undefined;
+});
+
+async function loadCatalog(): Promise<CatalogData> {
+  const s = await sql();
+  const all = async <T,>(table: Table, order: string) => (await s.query(`SELECT * FROM app.${table} ${order}`)).map((r) => fromRow<T>(r));
+  const [products, productPrices, supplierProducts] = await Promise.all([
+    all<Product>("product", "ORDER BY category, region, name"),
+    all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
+    all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
+  ]);
+  const data = { products, productPrices, supplierProducts };
+  // Bản dùng chung giữa các request: local / test đóng băng để lộ ngay chỗ lỡ sửa trực tiếp
+  if (process.env.NODE_ENV !== "production") for (const xs of Object.values(data)) { for (const x of xs) Object.freeze(x); Object.freeze(xs); }
+  return data;
+}
+
+/**
+ * Danh mục: dịch vụ, giá (chuẩn + riêng NCC), NCC cung cấp dịch vụ.
+ * Giữ trong bộ nhớ server, chỉ đọc lại khi `app.catalog_version` đổi (trigger tăng số mỗi lần ghi danh mục — db/0151)
+ * → mỗi request chỉ tốn 1 truy vấn nhỏ. Dữ liệu trả về dùng chung: **không sửa trực tiếp** mảng / đối tượng.
+ */
+export const catalogData = cache(async (): Promise<CatalogData> => {
+  if (process.env.DEMO_SEED === "1") await db(); // dữ liệu mẫu nạp xong trước
+  const s = await sql();
+  const g = globalThis as unknown as { __emoCatalog?: { v: string; data: Promise<CatalogData> } };
+  // Chưa có bảng (migration chưa chạy) → không cache, đọc mỗi lần như cũ
+  const v = await s.query<{ v: number | string }>("SELECT v FROM app.catalog_version WHERE id = 1").then((r) => String(r[0]?.v ?? ""), () => "");
+  const hit = g.__emoCatalog;
+  if (v && hit?.v === v) return hit.data;
+  const data = loadCatalog();
+  g.__emoCatalog = { v, data };
+  data.catch(() => { if (g.__emoCatalog?.data === data) g.__emoCatalog = undefined; });
+  return data;
+});
+
+const pricesByCache = new WeakMap<ProductPrice[], Map<string, ProductPrice[]>>();
+/** Giá theo dịch vụ — tính 1 lần cho mỗi bản danh mục (dùng chung giữa các request) */
+export function pricesByProduct(prices: ProductPrice[]): Map<string, ProductPrice[]> {
+  let m = pricesByCache.get(prices);
+  if (!m) {
+    m = new Map();
+    for (const x of prices) {
+      const xs = m.get(x.productId);
+      if (xs) xs.push(x);
+      else m.set(x.productId, [x]);
+    }
+    pricesByCache.set(prices, m);
+  }
+  return m;
+}
+
+const groupsCache = new WeakMap<Product[], Map<string, ProductGroup>>();
+/** Lựa chọn → nhóm dịch vụ (đổi loại xe theo cỡ nhóm…) — tính 1 lần cho mỗi bản danh mục */
+export function productGroupIndex(products: Product[]): Map<string, ProductGroup> {
+  let m = groupsCache.get(products);
+  if (!m) {
+    m = new Map(groupProducts(products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+    groupsCache.set(products, m);
+  }
+  return m;
+}
+
+/** Dữ liệu vận hành + danh mục — cho màn cần cả hai (báo giá, điều tour, NCC…) */
+export const dbWithCatalog = cache(async (): Promise<DB> => {
+  const [core, cat] = await Promise.all([db(), catalogData()]);
+  // Giữ getter tính trễ (paymentDues) thay vì spread
+  return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), ...Object.getOwnPropertyDescriptors(cat) }) as DB;
 });
 
 const DEFAULT_SETTINGS: Settings = {
@@ -109,7 +189,7 @@ export async function usersMap(): Promise<Map<ID, User>> {
 const isUuid = (s?: string) => !!s && /^[0-9a-f-]{36}$/i.test(s);
 
 export async function getUser(id?: ID): Promise<User | undefined> {
-  return isUuid(id) ? (await db()).users.find((u) => u.id === id) : undefined;
+  return isUuid(id) ? userById(id!) : undefined;
 }
 
 export async function getRequest(id: ID): Promise<Lead | undefined> {
@@ -126,7 +206,7 @@ export interface BookingView {
   commission: BookingCommission;
 }
 
-export function computeView(d: DB, b: Booking, today = todayISO()): BookingView {
+export function computeView(d: CoreDB, b: Booking, today = todayISO()): BookingView {
   const services = d.services.filter((s) => s.bookingId === b.id);
   const payments = d.payments.filter((p) => p.bookingId === b.id);
   const finance = bookingFinance(b, services, payments, d.supplierPayments, d.settings, today, bookingExtras(d.finTxns, b.id));

@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
+import { dbWithCatalog } from "@/lib/data/repo";
+import { addDays, todayISO } from "@/lib/domain/dates";
+import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { packRows } from "@/lib/pack-rows";
 import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
@@ -28,14 +30,14 @@ import { formItemFromService, planFormFromQuote } from "@/lib/domain/booking-for
 
 /** /requests/<id>/quotes/<rv>: lịch sử chào giá trong hồ sơ request; đã chốt thì chỉ xem (sửa chương trình ở booking) */
 export async function requestQuoteRoute(id: string, rv: string) {
-  const r = (await db()).requests.find((x) => x.id === id);
+  const r = (await dbWithCatalog()).requests.find((x) => x.id === id);
   if (!r) notFound();
   return <QuoteView owner={{ requestId: r.id }} rv={rv} />;
 }
 
 /** /bookings/<id>/quotes/<rv>: chương trình của booking (chép từ request lúc chốt hoặc soạn trong booking) */
 export async function bookingQuoteRoute(id: string, rv: string) {
-  const b = (await db()).bookings.find((x) => x.id === id);
+  const b = (await dbWithCatalog()).bookings.find((x) => x.id === id);
   if (!b) notFound();
   return <QuoteView owner={{ bookingId: b.id }} rv={rv} />;
 }
@@ -43,7 +45,7 @@ export async function bookingQuoteRoute(id: string, rv: string) {
 /** Trang soạn 1 bản, nằm trong chuyến đi (thanh chuyến đi bản gọn + dải chọn RV) */
 async function QuoteView({ owner, rv }: { owner: { requestId: string } | { bookingId: string }; rv: string }) {
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   if (!quotesEnabled(d.settings)) notFound();
   const own: QuoteOwnerRef = owner;
   const { r, b } = quoteTrip(d, own);
@@ -129,6 +131,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
+  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
+  const editorPrices = slimPrices(d.productPrices, addDays(q.startDate && q.startDate < today ? q.startDate : today, -31), new Set(editorProducts.map((p) => p.id)));
+
   const inner = (
     <>
         <QuoteEditor
@@ -138,8 +145,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
           initialBlocks={d.quoteBlocks.filter((x) => x.quoteId === q.id)}
           library={d.contentBlocks}
-          products={d.products.filter((p) => p.active || d.quoteLines.some((l) => l.quoteId === q.id && l.productId === p.id))}
-          prices={d.productPrices}
+          products={packRows(editorProducts)}
+          prices={packRows(editorPrices)}
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}
