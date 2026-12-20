@@ -1,13 +1,12 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { dbWithCatalog } from "@/lib/data/repo";
+import { dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
 import { citiesData } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { REGIONS, REGION_LABEL } from "@/lib/domain/catalog";
-import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
+import { priceFor } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { defaultMargins } from "@/lib/domain/quote";
-import { groupProducts } from "@/lib/domain/quote-auto";
 import { durationLabel, isDayTour, normRegions, regionsLabel, tourDayCount, tourPriceGrid, type TourProduct } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
 import { canManageTours, canViewTours } from "@/lib/rbac";
@@ -34,9 +33,8 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
 
   // Giá: tính trực tiếp từ danh mục (không lưu), ngày đến = hôm nay + 30, đoàn 2 và 10 khách
   const start = addDays(todayISO(), 30);
-  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
-  const pricesBy = new Map<string, ProductPrice[]>();
-  for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
+  const groupIndex = productGroupIndex(d.products);
+  const pricesBy = pricesByProduct(d.productPrices);
   const priceOf = (x: TourProduct) => {
     const lines = t.lines.filter((l) => l.tourProductId === x.id);
     if (lines.length === 0) return undefined;

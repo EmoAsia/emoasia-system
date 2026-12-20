@@ -19,6 +19,7 @@ import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, type ProductRow } from "./catalog-client";
 import { citiesData } from "@/lib/data/cities";
+import { packRows } from "@/lib/pack-rows";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Danh mục & giá" };
@@ -91,7 +92,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
           </TabsList>
           <TabsContent value="products">
-            <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
+            <ProductsTable packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
           </TabsContent>
           {canViewTransport(user) && (
             <TabsContent value="transport">
