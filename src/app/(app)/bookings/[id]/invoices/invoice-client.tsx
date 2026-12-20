@@ -181,7 +181,7 @@ export function InvoiceEditor({
               <div className="grid gap-1.5"><Label htmlFor="inv-date">Ngày xuất</Label><Input id="inv-date" type="date" value={d.issuedDate} disabled={!editable} onChange={(e) => set({ issuedDate: e.target.value })} /></div>
               <div className="grid gap-1.5">
                 <Label htmlFor="inv-cur">Tiền tệ</Label>
-                <select id="inv-cur" className="h-9 rounded-md border bg-transparent px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => set({ currency: e.target.value as Draft["currency"] })}>
+                <select id="inv-cur" className="h-9 rounded-md border bg-card px-2 text-sm" value={d.currency} disabled={!editable} onChange={(e) => set({ currency: e.target.value as Draft["currency"] })}>
                   {INVOICE_CURRENCIES.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </div>
