@@ -15,6 +15,8 @@ Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Ind
 
 ## Đã chốt sau (12/2026)
 
+- **Sidebar cùng tông nền + có icon** (12/2026): giữ màu Indochine; sidebar không còn khối navy tối mà cùng nền xám xanh với nội dung, icon luôn hiện, mục đang chọn kiểu mặc định của shadcn, khối người dùng có avatar + mũi tên. Token `--inverse*` (navy) cho nền tối của SelectionBar và đầu trang `/p`. Đã thử Than chì cho cả app — người dùng không chọn. Các phương án màu so sánh giữ ở canvas mockup.
+
 - Theme **Indochine**, font **Be Vietnam Pro** cho cả app và trang khách.
 - Giao trong 1 PR lớn.
 
