@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
-import { HOLIDAY_KINDS, HOLIDAY_KIND_LABEL, ROUTE_KINDS, ROUTE_KIND_LABEL, type RouteKind, type TollSegment, type TransportHoliday, type TransportRoute, type TransportTariff } from "@/lib/domain/transport";
+import { HOLIDAY_KINDS, HOLIDAY_KIND_LABEL, ROUTE_KINDS, ROUTE_KIND_LABEL, type RouteKind, type TollSegment, type TransportHoliday, type TransportRoute, type TransportTariff, tariffHref } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -180,6 +180,7 @@ export function RouteDialog({ r, cities, segments, tolls = {} }: { r?: Transport
 
 export interface TariffRow {
   id: string;
+  supplierId: string;
   supplier: string;
   name: string;
   region: string;
@@ -201,7 +202,7 @@ export function TariffsTable({ rows }: { rows: TariffRow[] }) {
       enableHiding: false,
       cell: ({ row: { original: r } }) => (
         <div className="min-w-48">
-          <Link href={`/transport/tariffs/${r.id}`} className="font-medium hover:underline">{r.supplier}</Link>
+          <Link href={tariffHref(r.supplierId, r.id)} className="font-medium hover:underline">{r.supplier}</Link>
           <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             {r.name}
             {r.preferred && <Pill tone="green">Ưu tiên</Pill>}
@@ -223,7 +224,7 @@ export function TariffsTable({ rows }: { rows: TariffRow[] }) {
       storageKey="transport-tariffs"
       columns={columns}
       data={rows}
-      rowHref={(r) => `/transport/tariffs/${r.id}`}
+      rowHref={(r) => tariffHref(r.supplierId, r.id)}
       searchText={(r) => `${r.supplier} ${r.name}`}
       searchPlaceholder="Tìm nhà xe, biểu giá…"
       initialHidden={{ status: false }}
@@ -250,7 +251,7 @@ function TriSelect({ name, label, value }: { name: string; label: string; value?
   );
 }
 
-export function TariffDialog({ t, suppliers, trigger }: { t?: TransportTariff; suppliers: (Opt & { transport?: boolean })[]; trigger?: React.ReactNode }) {
+export function TariffDialog({ t, suppliers, trigger, supplierId }: { t?: TransportTariff; suppliers: (Opt & { transport?: boolean })[]; trigger?: React.ReactNode; supplierId?: string }) {
   const year = new Date().getFullYear();
   return (
     <ActionDialog
@@ -264,7 +265,7 @@ export function TariffDialog({ t, suppliers, trigger }: { t?: TransportTariff; s
       {(e) => (
         <>
           <Field label="Nhà xe *" htmlFor="supplierId" error={e.supplierId} className="sm:col-span-2">
-            <NativeSelect id="supplierId" name="supplierId" defaultValue={t?.supplierId ?? ""}>
+            <NativeSelect id="supplierId" name="supplierId" defaultValue={t?.supplierId ?? supplierId ?? ""}>
               <option value="">— Chọn nhà cung cấp —</option>
               <optgroup label="Nhà xe">{suppliers.filter((s) => s.transport).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>
               <optgroup label="NCC khác">{suppliers.filter((s) => !s.transport).map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</optgroup>
@@ -390,7 +391,7 @@ export function HolidayDialog({ h }: { h?: TransportHoliday }) {
 
 export interface CompareData {
   routes: { id: string; name: string; code: string; region: string; km: number | null }[];
-  tariffs: { id: string; supplier: string; region: string; preferred: boolean }[];
+  tariffs: { id: string; supplierId: string; supplier: string; region: string; preferred: boolean }[];
   vehicles: Opt[];
   /** `${routeId}|${vehicleId}|${tariffId}` → giá */
   prices: Record<string, { price: number; km?: number; how: string }>;
@@ -434,7 +435,7 @@ export function CompareView({ data }: { data: CompareData }) {
                 <th className="sticky left-0 bg-muted/50 px-3 py-2 text-left font-medium">Tuyến</th>
                 {tariffs.map((t) => (
                   <th key={t.id} className="px-3 py-2 text-right font-medium">
-                    <Link href={`/transport/tariffs/${t.id}`} className="hover:underline">{t.supplier}</Link>
+                    <Link href={tariffHref(t.supplierId, t.id)} className="hover:underline">{t.supplier}</Link>
                     {t.preferred && <div className="font-normal text-emerald-700 dark:text-emerald-300">ưu tiên</div>}
                   </th>
                 ))}

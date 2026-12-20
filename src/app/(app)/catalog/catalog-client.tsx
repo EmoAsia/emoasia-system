@@ -277,6 +277,8 @@ export interface ProductRow {
   prices: number;
   warn: string;
   active: string;
+  /** Dịch vụ xe tự tính từ biểu giá nhà xe */
+  auto?: boolean;
 }
 
 export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; suppliers: string[] }) {
@@ -291,6 +293,7 @@ export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; supplie
           <Link href={`/catalog/${row.original.id}`} className="font-medium hover:underline">{row.original.name}</Link>
           {row.original.vehicle && <span className="ml-1 text-xs text-muted-foreground">· {row.original.vehicle}</span>}
           {row.original.active === "no" && <ToneBadge t="gray" className="ml-2">Ngưng</ToneBadge>}
+          {row.original.auto && <ToneBadge t="blue" className="ml-2">Tự tính từ biểu giá xe</ToneBadge>}
         </div>
       ),
     },

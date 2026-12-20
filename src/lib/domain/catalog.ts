@@ -104,6 +104,11 @@ export interface Product {
   cityIds?: string[];
   /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
   needsReview?: boolean;
+  /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */
+  transportRouteId?: string;
+  vehicleTypeId?: string;
+  /** Dịch vụ "Phụ phí xe" tự sinh: NIGHT · OVERTIME · OVERNIGHT */
+  transportFee?: string;
   active: boolean;
 }
 
@@ -126,6 +131,8 @@ export interface ProductPrice {
   /** Mặc định ALL; ADULT tính như ALL khi tra giá */
   paxType?: PaxType;
   vatIncluded?: boolean;
+  /** Giá sinh từ biểu giá xe (xoá / sinh lại mỗi lần tính) */
+  tariffId?: string;
 }
 
 export const PAX_TYPES = ["ALL", "ADULT", "CHILD", "INFANT"] as const;
