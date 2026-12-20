@@ -3,7 +3,7 @@ import { InfoTip } from "@/components/info-tip";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { VoidTxnButton } from "@/app/(app)/finance/_lib/finance-client";
-import type { DB } from "@/lib/data/repo";
+import type { CoreDB as DB } from "@/lib/data/repo";
 import type { FundOption } from "@/components/fund-select";
 import { fmtDate } from "@/lib/domain/dates";
 import { guideAdvances } from "@/lib/domain/finance/txn";

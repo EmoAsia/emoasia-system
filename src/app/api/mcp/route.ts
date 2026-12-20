@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { bearerToken, verifyApiToken } from "@/lib/auth/api-token";
-import { audit, db } from "@/lib/data/repo";
+import { audit, db, dbWithCatalog } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import type { Role, Settings } from "@/lib/domain/types";
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
 
   const baseUrl = new URL(req.url).origin;
   const ctx = async (): Promise<ToolCtx> => {
-    const d = await db();
+    const d = await dbWithCatalog();
     const user = d.users.find((u) => u.id === auth.userId);
     if (!user?.active) throw new ToolError("Tài khoản đã ngưng hoạt động");
     if (user.role !== owner.role) throw new ToolError("Vai trò của bạn vừa thay đổi — thử lại");

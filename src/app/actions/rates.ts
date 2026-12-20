@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { audit, db } from "@/lib/data/repo";
+import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
@@ -27,7 +27,7 @@ async function guard() {
 export async function linkSupplierProduct(input: { supplierId: string; productId: string; preferred?: boolean; supplierRef?: string }): Promise<{ ok?: boolean; error?: string }> {
   const { user, error } = await guard();
   if (error) return { error };
-  const d = await db();
+  const d = await dbWithCatalog();
   const sup = d.suppliers.find((x) => x.id === input.supplierId);
   const prod = d.products.find((x) => x.id === input.productId);
   if (!sup || !prod) return { error: "Không tìm thấy NCC / dịch vụ" };
@@ -48,7 +48,7 @@ export async function linkSupplierProduct(input: { supplierId: string; productId
 export async function setPreferredSupplier(linkId: string, preferred: boolean): Promise<{ ok?: boolean; error?: string }> {
   const { user, error } = await guard();
   if (error) return { error };
-  const link = (await db()).supplierProducts.find((x) => x.id === linkId);
+  const link = (await dbWithCatalog()).supplierProducts.find((x) => x.id === linkId);
   if (!link) return { error: "Không tìm thấy" };
   await (await sql()).tx(async (q) => {
     if (preferred) await q("UPDATE app.supplier_product SET preferred = false WHERE product_id = $1 AND preferred", [link.productId]);
@@ -63,7 +63,7 @@ export async function setPreferredSupplier(linkId: string, preferred: boolean): 
 export async function unlinkSupplierProduct(linkId: string): Promise<{ ok?: boolean; error?: string }> {
   const { user, error } = await guard();
   if (error) return { error };
-  const link = (await db()).supplierProducts.find((x) => x.id === linkId);
+  const link = (await dbWithCatalog()).supplierProducts.find((x) => x.id === linkId);
   if (!link) return { error: "Không tìm thấy" };
   await updateRow((await sql()).query, "supplier_product", linkId, { active: false, preferred: false });
   await audit(user.id, "supplier", link.supplierId, "product_unlink", { productId: link.productId });
@@ -79,7 +79,7 @@ export async function setSupplierCost(input: { supplierId: string; productId: st
   const { user, error } = await guard();
   if (error) return { error };
   if (!Number.isFinite(input.cost) || input.cost < 0 || input.cost > 1e12) return { error: "Giá không hợp lệ" };
-  const d = await db();
+  const d = await dbWithCatalog();
   const prod = d.products.find((x) => x.id === input.productId);
   if (!prod || !d.suppliers.some((x) => x.id === input.supplierId)) return { error: "Không tìm thấy NCC / dịch vụ" };
   const own = prod.supplierId === input.supplierId;

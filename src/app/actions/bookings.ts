@@ -9,7 +9,7 @@ import { z } from "zod";
 import { sendFormVersion } from "@/lib/data/booking-form";
 import { IMPORT_COST_DESCRIPTION, isImportCostLine, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
-import { audit, computeView, db, getBooking } from "@/lib/data/repo";
+import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
 import { sql } from "@/lib/data/sql";
@@ -274,7 +274,7 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (err) return { error: err };
   const parsed = ServiceSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
-  const cat = await db();
+  const cat = await dbWithCatalog();
   if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
   // NCC (D22): chọn từ danh sách → tên lưu theo hồ sơ; cần NCC khi gửi yêu cầu / giữ chỗ / xác nhận
   const oldSv = serviceId ? cat.services.find((x) => x.id === serviceId) : undefined;
