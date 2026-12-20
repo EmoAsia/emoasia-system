@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { dbWithCatalog } from "@/lib/data/repo";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { packRows } from "@/lib/pack-rows";
 import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
@@ -144,8 +145,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
           initialBlocks={d.quoteBlocks.filter((x) => x.quoteId === q.id)}
           library={d.contentBlocks}
-          products={editorProducts}
-          prices={editorPrices}
+          products={packRows(editorProducts)}
+          prices={packRows(editorPrices)}
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}

@@ -17,6 +17,7 @@ import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
 import { bookingInvoiceCalcs } from "../invoice-view";
+import { groupProducts, type ProductGroup } from "../domain/quote-auto";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
 import { sql } from "./sql";
@@ -109,9 +110,7 @@ const userById = cache(async (id: ID): Promise<User | undefined> => {
   return r ? fromRow<User>(r) : undefined;
 });
 
-/** Danh mục: dịch vụ, giá (chuẩn + riêng NCC), NCC cung cấp dịch vụ — cache theo request */
-export const catalogData = cache(async (): Promise<CatalogData> => {
-  if (process.env.DEMO_SEED === "1") await db(); // dữ liệu mẫu nạp xong trước
+async function loadCatalog(): Promise<CatalogData> {
   const s = await sql();
   const all = async <T,>(table: Table, order: string) => (await s.query(`SELECT * FROM app.${table} ${order}`)).map((r) => fromRow<T>(r));
   const [products, productPrices, supplierProducts] = await Promise.all([
@@ -119,8 +118,57 @@ export const catalogData = cache(async (): Promise<CatalogData> => {
     all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
     all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
   ]);
-  return { products, productPrices, supplierProducts };
+  const data = { products, productPrices, supplierProducts };
+  // Bản dùng chung giữa các request: local / test đóng băng để lộ ngay chỗ lỡ sửa trực tiếp
+  if (process.env.NODE_ENV !== "production") for (const xs of Object.values(data)) { for (const x of xs) Object.freeze(x); Object.freeze(xs); }
+  return data;
+}
+
+/**
+ * Danh mục: dịch vụ, giá (chuẩn + riêng NCC), NCC cung cấp dịch vụ.
+ * Giữ trong bộ nhớ server, chỉ đọc lại khi `app.catalog_version` đổi (trigger tăng số mỗi lần ghi danh mục — db/0151)
+ * → mỗi request chỉ tốn 1 truy vấn nhỏ. Dữ liệu trả về dùng chung: **không sửa trực tiếp** mảng / đối tượng.
+ */
+export const catalogData = cache(async (): Promise<CatalogData> => {
+  if (process.env.DEMO_SEED === "1") await db(); // dữ liệu mẫu nạp xong trước
+  const s = await sql();
+  const g = globalThis as unknown as { __emoCatalog?: { v: string; data: Promise<CatalogData> } };
+  // Chưa có bảng (migration chưa chạy) → không cache, đọc mỗi lần như cũ
+  const v = await s.query<{ v: number | string }>("SELECT v FROM app.catalog_version WHERE id = 1").then((r) => String(r[0]?.v ?? ""), () => "");
+  const hit = g.__emoCatalog;
+  if (v && hit?.v === v) return hit.data;
+  const data = loadCatalog();
+  g.__emoCatalog = { v, data };
+  data.catch(() => { if (g.__emoCatalog?.data === data) g.__emoCatalog = undefined; });
+  return data;
 });
+
+const pricesByCache = new WeakMap<ProductPrice[], Map<string, ProductPrice[]>>();
+/** Giá theo dịch vụ — tính 1 lần cho mỗi bản danh mục (dùng chung giữa các request) */
+export function pricesByProduct(prices: ProductPrice[]): Map<string, ProductPrice[]> {
+  let m = pricesByCache.get(prices);
+  if (!m) {
+    m = new Map();
+    for (const x of prices) {
+      const xs = m.get(x.productId);
+      if (xs) xs.push(x);
+      else m.set(x.productId, [x]);
+    }
+    pricesByCache.set(prices, m);
+  }
+  return m;
+}
+
+const groupsCache = new WeakMap<Product[], Map<string, ProductGroup>>();
+/** Lựa chọn → nhóm dịch vụ (đổi loại xe theo cỡ nhóm…) — tính 1 lần cho mỗi bản danh mục */
+export function productGroupIndex(products: Product[]): Map<string, ProductGroup> {
+  let m = groupsCache.get(products);
+  if (!m) {
+    m = new Map(groupProducts(products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+    groupsCache.set(products, m);
+  }
+  return m;
+}
 
 /** Dữ liệu vận hành + danh mục — cho màn cần cả hai (báo giá, điều tour, NCC…) */
 export const dbWithCatalog = cache(async (): Promise<DB> => {
