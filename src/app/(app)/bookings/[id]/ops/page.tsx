@@ -21,6 +21,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, dbWithCatalog, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
@@ -85,9 +86,12 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
+  // Danh mục gửi xuống hộp thoại dịch vụ: bỏ cột thừa, giá (cả giá NCC) còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  const usedIds = new Set(d.services.filter((v) => v.bookingId === b.id && v.productId).map((v) => v.productId!));
+  const opsProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
   const catalog = {
-    products: d.products,
-    prices: d.productPrices,
+    products: opsProducts,
+    prices: slimPrices(d.productPrices, addDays(b.startDate && b.startDate < today ? b.startDate : today, -31), new Set(opsProducts.map((p) => p.id)), { withSupplier: true }),
     supplierProducts: d.supplierProducts,
     usdRate: d.settings.usdRate,
     // NCC chọn được + NCC đang gắn ở booking này (kể cả đã ngưng, để còn hiện)

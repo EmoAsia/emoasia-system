@@ -5,6 +5,7 @@ import { tourBlocksData, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { priceFor } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
+import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
 import { defaultMargins, type Quote } from "@/lib/domain/quote";
 import { groupProducts } from "@/lib/domain/quote-auto";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
@@ -29,10 +30,15 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   const start = addDays(todayISO(), 30);
   const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
   const nDays = tourDayCount(t.tour.durationDays);
+  const usedIds = new Set(t.lines.map((l) => l.productId).filter((x): x is string => !!x));
+  const byProduct = new Map<string, typeof d.productPrices>();
+  for (const x of d.productPrices) (byProduct.get(x.productId) ?? byProduct.set(x.productId, []).get(x.productId)!).push(x);
+  const pricesOf = (pid: string) => byProduct.get(pid) ?? [];
+  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
   const lines = linesFromTour(t.lines, nDays, {
     pax: PREVIEW_PAX, rooms: 1,
-    priceOf: (pid, unit, dayNo) => priceFor(d.productPrices.filter((x) => x.productId === pid), unit, dayNo ? addDays(start, dayNo - 1) : start, PREVIEW_PAX)?.cost,
+    priceOf: (pid, unit, dayNo) => priceFor(pricesOf(pid), unit, dayNo ? addDays(start, dayNo - 1) : start, PREVIEW_PAX)?.cost,
     groupOf: (pid) => groupIndex.get(pid),
     vehicleRules: d.settings.vehicleRules,
   });
@@ -68,8 +74,8 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           initialLines={lines}
           initialBlocks={t.blocks.map((b) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort }))}
           library={d.contentBlocks}
-          products={d.products.filter((p) => p.active || t.lines.some((l) => l.productId === p.id))}
-          prices={d.productPrices}
+          products={editorProducts}
+          prices={slimPrices(d.productPrices, addDays(todayISO(), -31), new Set(editorProducts.map((p) => p.id)))}
           editable={editable}
           canRevise={false}
           margins={d.settings}

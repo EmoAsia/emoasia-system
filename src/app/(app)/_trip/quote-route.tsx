@@ -2,7 +2,8 @@ import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
+import { addDays, todayISO } from "@/lib/domain/dates";
+import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
 import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
@@ -129,6 +130,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
+  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
+  const editorPrices = slimPrices(d.productPrices, addDays(q.startDate && q.startDate < today ? q.startDate : today, -31), new Set(editorProducts.map((p) => p.id)));
+
   const inner = (
     <>
         <QuoteEditor
@@ -138,8 +144,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
           initialBlocks={d.quoteBlocks.filter((x) => x.quoteId === q.id)}
           library={d.contentBlocks}
-          products={d.products.filter((p) => p.active || d.quoteLines.some((l) => l.quoteId === q.id && l.productId === p.id))}
-          prices={d.productPrices}
+          products={editorProducts}
+          prices={editorPrices}
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}
