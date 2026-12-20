@@ -2,13 +2,14 @@
 
 import { RegionSelect } from "@/components/region-select";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
+import { loadOpsCatalog } from "@/app/actions/ops-catalog";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import {
   PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, defaultSupplierFor, priceFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type SupplierProduct,
 } from "@/lib/domain/catalog";
 
-import { useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Pencil, Plus, Printer, RotateCcw, Trash2, Wallet } from "lucide-react";
 import {
@@ -70,13 +71,7 @@ export function ServiceDialog({
         <>
           <input type="hidden" name="category" value={category} />
           <input type="hidden" name="productId" defaultValue={s?.productId ?? ""} />
-          {catalog && <CatalogPicker category={category} catalog={catalog} />}
-          <Field label="Nội dung *" htmlFor="description" error={e.description} className="sm:col-span-2">
-            <Input id="description" name="description" defaultValue={s?.description} placeholder={category === "HOTEL" ? "Babylon Grand" : "Đón bay + city tour 1/2 ngày"} />
-          </Field>
-          <Field label="Nhà cung cấp" htmlFor="supplierName" error={e.supplierName}>
-            <SupplierPicker options={catalog?.suppliers ?? []} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={catalog?.canCreateSupplier} error={e.supplierName} onPick={catalog ? (sid, f) => { fillContact(catalog, sid, f); applySupplierPrice(catalog, sid, f); } : undefined} />
-          </Field>
+          <CatalogFields bookingId={bookingId} category={category} s={s} base={catalog} error={e} />
           <Field label="Vùng" htmlFor="region">
             <RegionSelect regions={regions} defaultValue={s?.region} />
           </Field>
@@ -274,18 +269,66 @@ export function PrintButton() {
 }
 
 
+/** Phần nhẹ gửi kèm trang; danh mục (dịch vụ, giá, NCC) tải khi mở hộp thoại — `loadOpsCatalog` */
 export interface CatalogOptions {
-  /** Danh mục gửi dạng cột (`packRows`) */
-  products: PackedRows<Product>;
-  prices: PackedRows<ProductPrice>;
-  /** NCC ↔ dịch vụ chung (D22 GĐ2) — chọn sẵn NCC ưu tiên + giá của NCC */
-  supplierProducts: SupplierProduct[];
   usdRate: number;
-  suppliers: SupplierOption[];
   /** Được Tạo NCC nhanh (nháp) */
   canCreateSupplier?: boolean;
   pax: number;
   defaultDate: string;
+}
+
+export interface OpsCatalogData {
+  /** Gửi dạng cột (`packRows`) */
+  products: PackedRows<Product>;
+  prices: PackedRows<ProductPrice>;
+  /** NCC ↔ dịch vụ chung (D22 GĐ2) — chọn sẵn NCC ưu tiên + giá của NCC */
+  supplierProducts: Pick<SupplierProduct, "productId" | "supplierId" | "preferred" | "active">[];
+  suppliers: SupplierOption[];
+}
+
+type FullCatalog = CatalogOptions & OpsCatalogData;
+
+/** Danh mục đã tải (theo booking + loại dịch vụ) — mở lại hộp thoại không tải lại */
+const opsCatalogCache = new Map<string, Promise<OpsCatalogData | null>>();
+function useOpsCatalog(bookingId: string, category: ServiceCategory, enabled: boolean): OpsCatalogData | null | undefined {
+  const key = `${bookingId}|${category}`;
+  const [data, setData] = useState<OpsCatalogData | null | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled) return;
+    let p = opsCatalogCache.get(key);
+    if (!p) {
+      p = loadOpsCatalog(bookingId, category).then((r) => ("error" in r ? (toast.error(r.error), null) : r), () => null);
+      opsCatalogCache.set(key, p);
+      p.then((r) => { if (!r) opsCatalogCache.delete(key); });
+    }
+    let stale = false;
+    p.then((r) => { if (!stale) setData(r); });
+    return () => { stale = true; };
+  }, [key, bookingId, category, enabled]);
+  return data;
+}
+
+/** Chọn từ danh mục + Nội dung + Nhà cung cấp (danh mục tải khi mở hộp thoại) */
+function CatalogFields({ bookingId, category, s, base, error }: { bookingId: string; category: ServiceCategory; s?: OpsService; base?: CatalogOptions; error: Record<string, string | undefined> }) {
+  const loaded = useOpsCatalog(bookingId, category, !!base);
+  const catalog: FullCatalog | undefined = base && loaded ? { ...base, ...loaded } : undefined;
+  const emptySuppliers = useMemo<SupplierOption[]>(() => [], []);
+  return (
+    <>
+      {base && (catalog ? <CatalogPicker category={category} catalog={catalog} /> : loaded === undefined && (
+        <Field label="Chọn từ danh mục" htmlFor="catalog-pick" className="sm:col-span-2">
+          <NativeSelect id="catalog-pick" disabled defaultValue=""><option value="">Đang tải danh mục…</option></NativeSelect>
+        </Field>
+      ))}
+      <Field label="Nội dung *" htmlFor="description" error={error.description} className="sm:col-span-2">
+        <Input id="description" name="description" defaultValue={s?.description} placeholder={category === "HOTEL" ? "Babylon Grand" : "Đón bay + city tour 1/2 ngày"} />
+      </Field>
+      <Field label="Nhà cung cấp" htmlFor="supplierName" error={error.supplierName}>
+        <SupplierPicker options={catalog?.suppliers ?? emptySuppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={base?.canCreateSupplier} error={error.supplierName} onPick={catalog ? (sid, f) => { fillContact(catalog, sid, f); applySupplierPrice(catalog, sid, f); } : undefined} />
+      </Field>
+    </>
+  );
 }
 
 const priceHint = (price: ProductPrice, supplierName: string | undefined, date: string, p: Product, usdRate: number) =>
@@ -294,14 +337,14 @@ const priceHint = (price: ProductPrice, supplierName: string | undefined, date: 
   }/${UNIT_LABEL[p.unit]}`;
 
 /** Chọn NCC → ô Liên hệ trống thì điền người liên hệ · SĐT của NCC */
-function fillContact(catalog: CatalogOptions, supplierId: string, f: HTMLFormElement | null) {
+function fillContact(catalog: FullCatalog, supplierId: string, f: HTMLFormElement | null) {
   const i = f?.elements.namedItem("contactInfo") as HTMLInputElement | null;
   const c = catalog.suppliers.find((x) => x.id === supplierId)?.contact;
   if (i && c && !i.value.trim()) i.value = c;
 }
 
 /** Đổi NCC khi đã chọn dịch vụ danh mục → lấy giá của NCC đó (nếu có) */
-function applySupplierPrice(catalog: CatalogOptions, supplierId: string, f: HTMLFormElement | null) {
+function applySupplierPrice(catalog: FullCatalog, supplierId: string, f: HTMLFormElement | null) {
   if (!f) return;
   const el = (n: string) => f.elements.namedItem(n) as HTMLInputElement | null;
   const p = unpackRows(catalog.products).find((x) => x.id === el("productId")?.value);
@@ -316,7 +359,7 @@ function applySupplierPrice(catalog: CatalogOptions, supplierId: string, f: HTML
 }
 
 /** Chọn dịch vụ từ danh mục → điền sẵn nội dung, NCC và giá vốn theo ngày + số khách */
-function CatalogPicker({ category, catalog }: { category: ServiceCategory; catalog: CatalogOptions }) {
+function CatalogPicker({ category, catalog }: { category: ServiceCategory; catalog: FullCatalog }) {
   const options = unpackRows(catalog.products).filter((p) => p.active && PRODUCT_TO_SERVICE[p.category] === category);
   const [hint, setHint] = useState("");
   if (options.length === 0) return null;

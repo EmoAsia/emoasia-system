@@ -49,7 +49,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     else byProduct.set(p.productId, [p]);
   }
 
-  const rows: ProductRow[] = d.products.map((p) => {
+  const rows: ProductRow[] = tab !== "products" ? [] : d.products.map((p) => {
     const ps = byProduct.get(p.id) ?? [];
     const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
     const cur = priceFor(general.length ? general : ps, p.unit, today);
@@ -85,21 +85,23 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             </AlertDescription>
           </Alert>
         )}
-        <UrlTabs value={tab} first={TABS[0]}>
+        <UrlTabs value={tab} first={TABS[0]} navigate>
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
             {canViewTransport(user) && <TabsTrigger value="transport">Xe</TabsTrigger>}
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
           </TabsList>
+          {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
           <TabsContent value="products">
-            <ProductsTable packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
+            {tab === "products" && <ProductsTable packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />}
           </TabsContent>
           {canViewTransport(user) && (
             <TabsContent value="transport">
-              <TransportPanel user={user} sub={sp.sub} />
+              {tab === "transport" && <TransportPanel user={user} sub={sp.sub} />}
             </TabsContent>
           )}
           <TabsContent value="cities" className="space-y-3">
+            {tab === "cities" && <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
                 {untagged > 0 ? <>Còn <b>{untagged}</b> sản phẩm chưa gắn thành phố</> : "Mọi sản phẩm đã gắn thành phố"}
@@ -133,6 +135,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                 </Table>
               </CardContent>
             </Card>
+            </>}
           </TabsContent>
         </UrlTabs>
       </PageBody>
