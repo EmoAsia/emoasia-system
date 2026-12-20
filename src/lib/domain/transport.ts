@@ -181,4 +181,7 @@ export const foldRoute = (s: string) =>
 /** Mã tuyến gợi ý từ tên: "Hà Nội - Ninh Bình" → "HA-NOI-NINH-BINH" (tối đa 40 ký tự) */
 export const suggestRouteCode = (name: string) => foldRoute(name).toUpperCase().replace(/ /g, "-").slice(0, 40).replace(/-+$/, "");
 
+/** Link tới biểu giá xe (tab Biểu giá xe của hồ sơ nhà xe) */
+export const tariffHref = (supplierId: string, tariffId?: string) => `/suppliers/${supplierId}?tab=transport${tariffId ? `&tariff=${tariffId}` : ""}`;
+
 export const ROUTE_CODE_RE = /^[A-Z0-9][A-Z0-9-]{1,39}$/;
