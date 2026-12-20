@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { bookingView, dbWithCatalog, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { packRows } from "@/lib/pack-rows";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
@@ -90,8 +91,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const usedIds = new Set(d.services.filter((v) => v.bookingId === b.id && v.productId).map((v) => v.productId!));
   const opsProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
   const catalog = {
-    products: opsProducts,
-    prices: slimPrices(d.productPrices, addDays(b.startDate && b.startDate < today ? b.startDate : today, -31), new Set(opsProducts.map((p) => p.id)), { withSupplier: true }),
+    products: packRows(opsProducts),
+    prices: packRows(slimPrices(d.productPrices, addDays(b.startDate && b.startDate < today ? b.startDate : today, -31), new Set(opsProducts.map((p) => p.id)), { withSupplier: true })),
     supplierProducts: d.supplierProducts,
     usdRate: d.settings.usdRate,
     // NCC chọn được + NCC đang gắn ở booking này (kể cả đã ngưng, để còn hiện)

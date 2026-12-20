@@ -1,13 +1,13 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { dbWithCatalog } from "@/lib/data/repo";
+import { dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
 import { tourBlocksData, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { priceFor } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { packRows } from "@/lib/pack-rows";
 import { defaultMargins, type Quote } from "@/lib/domain/quote";
-import { groupProducts } from "@/lib/domain/quote-auto";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
 import { quotesEnabled } from "@/lib/features";
 import { canEditQuotes, canManageTours, canQuickCreateOption, canViewTours } from "@/lib/rbac";
@@ -28,11 +28,10 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   const t = await tourDetail(id);
   if (!t) notFound();
   const start = addDays(todayISO(), 30);
-  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+  const groupIndex = productGroupIndex(d.products);
   const nDays = tourDayCount(t.tour.durationDays);
   const usedIds = new Set(t.lines.map((l) => l.productId).filter((x): x is string => !!x));
-  const byProduct = new Map<string, typeof d.productPrices>();
-  for (const x of d.productPrices) (byProduct.get(x.productId) ?? byProduct.set(x.productId, []).get(x.productId)!).push(x);
+  const byProduct = pricesByProduct(d.productPrices);
   const pricesOf = (pid: string) => byProduct.get(pid) ?? [];
   const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
@@ -74,8 +73,8 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
           initialLines={lines}
           initialBlocks={t.blocks.map((b) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: b.sort }))}
           library={d.contentBlocks}
-          products={editorProducts}
-          prices={slimPrices(d.productPrices, addDays(todayISO(), -31), new Set(editorProducts.map((p) => p.id)))}
+          products={packRows(editorProducts)}
+          prices={packRows(slimPrices(d.productPrices, addDays(todayISO(), -31), new Set(editorProducts.map((p) => p.id))))}
           editable={editable}
           canRevise={false}
           margins={d.settings}

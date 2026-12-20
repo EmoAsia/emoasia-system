@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
@@ -283,7 +284,8 @@ export interface ProductRow {
   auto?: boolean;
 }
 
-export function ProductsTable({ rows, suppliers }: { rows: ProductRow[]; suppliers: string[] }) {
+export function ProductsTable({ packed, suppliers }: { packed: PackedRows<ProductRow>; suppliers: string[] }) {
+  const rows = unpackRows(packed);
   const columns: ColumnDef<ProductRow, unknown>[] = [
     {
       accessorKey: "name",
