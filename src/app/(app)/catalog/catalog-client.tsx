@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { lookupPrices, type PriceLookupRow } from "@/app/actions/price-lookup";
 import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
@@ -18,11 +19,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
   DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
-  priceFor, type Product, type ProductPrice, type Region, type Supplier,
+  priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 // ---------------- Sản phẩm ----------------
 
@@ -34,7 +36,7 @@ export interface CityOpt {
   active: boolean;
 }
 
-export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { p?: Product; suppliers: Supplier[]; cities?: CityOpt[]; optionCount?: number }) {
+export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { p?: Product; suppliers: Pick<Supplier, "id" | "name" | "active">[]; cities?: CityOpt[]; optionCount?: number }) {
   return (
     <ActionDialog
       trigger={p ? <Button variant="outline" size="sm"><Pencil /> Sửa</Button> : <Button size="sm"><Plus /> Thêm sản phẩm</Button>}
@@ -353,23 +355,27 @@ export function PriceLookupDialog(props: Parameters<typeof PriceLookup>[0]) {
   );
 }
 
-export function PriceLookup({ products, prices, suppliers, today }: { products: Product[]; prices: ProductPrice[]; suppliers: Supplier[]; today: string }) {
+export function PriceLookup({ today }: { today: string }) {
   const [date, setDate] = useState(today);
   const [pax, setPax] = useState("2");
   const [cat, setCat] = useState("");
   const [region, setRegion] = useState("");
   const [q, setQ] = useState("");
-  const sup = new Map(suppliers.map((s) => [s.id, s.name]));
-  const byProduct = useMemo(() => {
-    const m = new Map<string, ProductPrice[]>();
-    for (const p of prices) m.set(p.productId, [...(m.get(p.productId) ?? []), p]);
-    return m;
-  }, [prices]);
-  const n = Number(pax) || undefined;
-  const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").toLowerCase();
-  const list = products
-    .filter((p) => p.active && (!cat || p.category === cat) && (!region || p.region === region) && (!q || fold(`${p.name} ${p.vehicle ?? ""}`).includes(fold(q))))
-    .map((p) => ({ p, price: priceFor(byProduct.get(p.id) ?? [], p.unit, date, n) }));
+  const [res, setRes] = useState<{ rows: PriceLookupRow[]; total: number } | null>(null);
+  const [loading, start] = useTransition();
+  // Tra ở server (danh mục hàng chục nghìn dòng giá không gửi xuống trình duyệt); gõ xong 300ms mới tra
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+    let stale = false;
+    const t = setTimeout(() => start(async () => {
+      const r = await lookupPrices({ date, pax: Number(pax) || undefined, category: (cat || undefined) as ProductCategory | undefined, region: (region || undefined) as Region | undefined, q: q || undefined });
+      if (stale) return;
+      if ("error" in r) toast.error(r.error);
+      else setRes(r);
+    }), 300);
+    return () => { stale = true; clearTimeout(t); };
+  }, [date, pax, cat, region, q]);
+  const list = res?.rows ?? [];
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
@@ -389,16 +395,16 @@ export function PriceLookup({ products, prices, suppliers, today }: { products: 
         </Field>
         <Field label="Tìm" htmlFor="lk-q"><Input id="lk-q" value={q} onChange={(e) => setQ(e.target.value)} className="h-8 w-56" placeholder="Tên sản phẩm…" /></Field>
       </div>
-      <div className="overflow-hidden rounded-lg border">
+      <div className={cn("overflow-hidden rounded-lg border transition-opacity", loading && "opacity-60")} aria-busy={loading}>
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-muted-foreground">
             <tr><th className="px-3 py-2 font-medium">Sản phẩm</th><th className="px-3 py-2 font-medium">NCC</th><th className="px-3 py-2 font-medium">Dòng giá áp dụng</th><th className="px-3 py-2 text-right font-medium">Giá vốn</th></tr>
           </thead>
           <tbody className="divide-y">
-            {list.map(({ p, price }) => (
+            {list.map(({ price, ...p }) => (
               <tr key={p.id}>
                 <td className="px-3 py-2"><Link href={`/catalog/${p.id}`} className="font-medium hover:underline">{p.name}</Link>{p.vehicle && <span className="text-xs text-muted-foreground"> · {p.vehicle}</span>}</td>
-                <td className="px-3 py-2 text-muted-foreground">{p.supplierId ? sup.get(p.supplierId) : "—"}</td>
+                <td className="px-3 py-2 text-muted-foreground">{p.supplier ?? "—"}</td>
                 <td className="px-3 py-2 text-xs">
                   {price ? (
                     <>
@@ -413,10 +419,12 @@ export function PriceLookup({ products, prices, suppliers, today }: { products: 
                 <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{money(price.cost)} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
               </tr>
             ))}
-            {list.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Không có sản phẩm phù hợp</td></tr>}
+            {res && list.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Không có sản phẩm phù hợp</td></tr>}
+            {!res && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Đang tra…</td></tr>}
           </tbody>
         </table>
       </div>
+      {res && res.total > list.length && <p className="text-xs text-muted-foreground">Hiện {list.length} / {res.total} sản phẩm — gõ tên hoặc chọn nhóm / vùng để thu hẹp.</p>}
     </div>
   );
 }

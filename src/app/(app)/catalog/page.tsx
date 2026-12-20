@@ -40,6 +40,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const picked = pickTab(rawTab, TABS);
   const tab = picked === "transport" && !canViewTransport(user) ? "products" : picked;
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
+  const supplierOpts = d.suppliers.map(({ id, name, active }) => ({ id, name, active }));
   const byProduct = new Map<string, ProductPrice[]>();
   for (const p of standardPrices(d.productPrices)) {
     const xs = byProduct.get(p.productId);
@@ -68,7 +69,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}</>}
         title="Danh mục & giá"
-        actions={<><PriceLookupDialog products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></>}</>}
+        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={supplierOpts} cities={cities} /></>}</>}
       />
       <PageBody>
         {canReviewOptions(user) && review.length > 0 && (

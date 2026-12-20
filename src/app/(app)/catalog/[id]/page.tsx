@@ -79,7 +79,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       <PageHeader
         title={base}
         crumbs={[{ href: "/catalog", label: "Danh mục & giá" }]}
-        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers} cities={cities} optionCount={options.length} /> : undefined}
+        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} optionCount={options.length} /> : undefined}
       />
       <PageBody>
         <div className="flex flex-wrap items-center gap-2 text-sm">
