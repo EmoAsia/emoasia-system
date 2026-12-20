@@ -1,0 +1,49 @@
+"use client";
+
+import { Field, NativeSelect } from "@/components/form-field";
+import { MoneyInput } from "@/components/money-input";
+import type { BookingCurrency } from "@/lib/domain/types";
+
+/**
+ * Tiền tệ của giá bán booking + tỷ giá (db/0150). Giá land tour / tour nước ngoài / vé máy bay nhập theo tiền tệ này;
+ * tỷ giá (VND / 1 USD) điền sẵn theo Thông số kinh doanh, sửa được, lưu cố định theo booking.
+ */
+export function BookingCurrencyFields({ idPrefix = "", currency, onCurrency, fxRate, onFxRate, errors = {}, readOnly, hint }: {
+  idPrefix?: string;
+  currency: BookingCurrency;
+  onCurrency: (c: BookingCurrency) => void;
+  fxRate: string;
+  onFxRate: (v: string) => void;
+  errors?: Record<string, string | undefined>;
+  readOnly?: boolean;
+  hint?: string;
+}) {
+  return (
+    <>
+      <Field label="Tiền tệ giá bán" htmlFor={`${idPrefix}currency`} error={errors.currency} hint={hint}
+        info="USD: giá bán nhập bằng USD, app quy VND theo tỷ giá của booking để tính lợi nhuận, hoa hồng, báo cáo. VND: bán cho khách Việt.">
+        {readOnly ? (
+          <>
+            <input type="hidden" name="currency" value={currency} />
+            <NativeSelect id={`${idPrefix}currency`} value={currency} disabled onChange={() => undefined}>
+              <option value="USD">USD</option>
+              <option value="VND">VND</option>
+            </NativeSelect>
+          </>
+        ) : (
+          <NativeSelect id={`${idPrefix}currency`} name="currency" value={currency} onChange={(e) => onCurrency(e.target.value as BookingCurrency)}>
+            <option value="USD">USD</option>
+            <option value="VND">VND</option>
+          </NativeSelect>
+        )}
+      </Field>
+      {currency === "USD" ? (
+        <Field label="Tỷ giá (VND / 1 USD)" htmlFor={`${idPrefix}fxRate`} error={errors.fxRate}>
+          <MoneyInput id={`${idPrefix}fxRate`} name="fxRate" value={fxRate} onChange={onFxRate} readOnly={readOnly} />
+        </Field>
+      ) : (
+        <div className="max-sm:hidden" />
+      )}
+    </>
+  );
+}

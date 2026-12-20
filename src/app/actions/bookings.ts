@@ -14,6 +14,7 @@ import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
+import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import {
   BOOKING_STATUSES, PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type CloseSnapshot, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
@@ -72,6 +73,8 @@ const BookingSchema = z
     landTourVN: money,
     landTourIntl: money,
     airfare: money,
+    currency: z.enum(BOOKING_CURRENCIES).optional(),
+    fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
     supportSalesId: opt,
     note: opt,
   })
@@ -83,10 +86,16 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const parsed = BookingSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
+  // Tiền tệ giá bán: không gửi lên → giữ như cũ; VND → tỷ giá 1
+  v.currency = v.currency ?? b.currency ?? "VND";
+  v.fxRate = v.currency === "USD" ? v.fxRate ?? (b.currency === "USD" ? b.fxRate : undefined) : 1;
+  if (v.currency === "USD" && !v.fxRate) return { fieldErrors: { fxRate: "Nhập tỷ giá" } };
   // Đã gửi điều hành: sales vẫn sửa được khách / ngày / số khách (điều hành được báo), còn giá bán + ngày chốt thì khoá
   if (!canEditBookingPrice(user, b)) {
     const locked = [
       ...(["landTourVN", "landTourIntl", "airfare"] as const).filter((k) => Number(v[k]) !== Number(b[k] ?? 0)),
+      ...(v.currency !== (b.currency ?? "VND") ? (["currency"] as const) : []),
+      ...(Number(v.fxRate) !== Number(b.fxRate ?? 1) ? (["fxRate"] as const) : []),
       ...(v.closedAt !== b.closedAt ? (["closedAt"] as const) : []),
     ];
     if (locked.length) return { fieldErrors: Object.fromEntries(locked.map((k) => [k, "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa"])) };

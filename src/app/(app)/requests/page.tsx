@@ -62,6 +62,7 @@ export default async function RequestsPage() {
       days: r.days ?? null,
       route: r.customerNotes ?? "",
       source: r.source ?? "",
+      adId: r.adId ?? "",
       status: r.status,
       nextFollowUpAt: r.nextFollowUpAt ?? "",
       followUps: fuCount.get(r.id) ?? 0,
@@ -116,7 +117,7 @@ export default async function RequestsPage() {
         }
       />
       <PageBody>
-        <RequestsTable rows={rows} today={today} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
+        <RequestsTable rows={rows} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
       </PageBody>
     </>
   );

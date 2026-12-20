@@ -2,7 +2,7 @@ import { receivables } from "../domain/cashflow";
 import { findBookingByRef } from "../domain/code";
 import { addDays } from "../domain/dates";
 import { FLIGHT_DIRECTION_LABEL } from "../domain/flights";
-import { bookingFinance, type BookingFinance } from "../domain/finance";
+import { bookingFinance, sellingPriceRaw, type BookingFinance } from "../domain/finance";
 import { bookingExtras } from "../domain/finance/txn";
 import {
   BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL, SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL,
@@ -205,6 +205,9 @@ const bookingSummary = (c: ToolCtx, b: Booking) => {
     sales: nameOf(c.d, b.salesId) ?? null,
     ops: nameOf(c.d, b.opsOwnerId) ?? null,
     ...(f ? { priceVnd: round(f.price), paidVnd: round(f.paid), receivableVnd: round(f.receivable) } : {}),
+    // Tiền tệ giá bán của booking (db/0150): USD → kèm giá gốc + tỷ giá
+    currency: b.currency ?? "VND",
+    ...(b.currency === "USD" && f ? { priceUsd: sellingPriceRaw(b), fxRate: b.fxRate ?? null } : {}),
     url: link(c, bookingUrl(b)),
   };
 };

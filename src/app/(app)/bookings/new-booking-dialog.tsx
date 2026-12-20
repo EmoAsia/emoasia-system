@@ -10,7 +10,9 @@ import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { money } from "@/lib/format";
+import { money, moneyCur } from "@/lib/format";
+import { BookingCurrencyFields } from "@/components/booking-currency-fields";
+import type { BookingCurrency } from "@/lib/domain/types";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { diffDays } from "@/lib/domain/dates";
@@ -19,7 +21,7 @@ type SalesOpt = { id: string; name: string } & CodeSales;
 
 /** Tạo booking không qua request (khách quen, B2B, giới thiệu…) — app tự tạo request kèm nguồn rồi chốt */
 export function NewBookingDialog({
-  sources, sales, me, meTag, canAssign, today, customer, trigger,
+  sources, sales, me, meTag, canAssign, today, customer, trigger, usdRate,
 }: {
   sources: string[];
   sales: SalesOpt[];
@@ -31,6 +33,8 @@ export function NewBookingDialog({
   /** Mở từ hồ sơ khách → chọn sẵn khách này */
   customer?: CustomerOption;
   trigger?: ReactNode;
+  /** Tỷ giá điền sẵn (Thông số kinh doanh) */
+  usdRate: number;
 }) {
   return (
     <ActionDialog
@@ -42,12 +46,12 @@ export function NewBookingDialog({
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
-      {(e) => <NewBookingFields e={e} sources={sources} sales={sales} me={me} meTag={meTag} canAssign={canAssign} today={today} customer={customer} />}
+      {(e) => <NewBookingFields e={e} sources={sources} sales={sales} me={me} meTag={meTag} canAssign={canAssign} today={today} customer={customer} usdRate={usdRate} />}
     </ActionDialog>
   );
 }
 
-function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, customer }: { e: Record<string, string | undefined>; sources: string[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption }) {
+function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, customer, usdRate }: { e: Record<string, string | undefined>; sources: string[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption; usdRate: number }) {
   const [pick, setPick] = useState<CustomerPick>(customer ? { kind: "existing", customer } : { kind: "none" });
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
@@ -78,6 +82,9 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
   const [intl, setIntl] = useState("");
   const [air, setAir] = useState("");
   const total = (Number(vn) || 0) + (Number(intl) || 0) + (Number(air) || 0);
+  // Mặc định USD (khách nước ngoài); bán cho khách Việt chọn VND
+  const [currency, setCurrency] = useState<BookingCurrency>("USD");
+  const [fx, setFx] = useState(String(usdRate));
   const num = (f: (v: string) => void) => (ev: React.ChangeEvent<HTMLInputElement>) => f(ev.target.value.replace(/\D/g, ""));
   return (
         <>
@@ -114,10 +121,14 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
             <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
           </div>
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
-          <Field label="Land tour VN (VND)" htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
-          <Field label="Land tour nước ngoài (VND)" htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
-          <Field label="Vé máy bay — giá bán (VND)" htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>
-          <div className="self-end rounded-lg bg-muted px-4 py-3 text-sm">Tổng giá bán: <b className="tabular-nums">{money(total)}đ</b></div>
+          <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} errors={e} />
+          <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>
+          <div className="self-end rounded-lg bg-muted px-4 py-3 text-sm">
+            Tổng giá bán: <b className="tabular-nums">{moneyCur(total, currency)}</b>
+            {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round(total * Number(fx)))}đ</span>}
+          </div>
         </>
   );
 }

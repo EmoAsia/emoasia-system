@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
 
 export interface Facet {
@@ -67,6 +68,13 @@ export interface SummaryCtl {
   toggleQuick: (key: string) => void;
   period?: PeriodKey;
   setPeriod: (key: PeriodKey | undefined, field?: string) => void;
+}
+/** Nhóm dòng: dòng tiêu đề nhóm chèn giữa bảng; nhóm xếp theo rank rồi tới key */
+export interface RowGroup {
+  key: string;
+  label: React.ReactNode;
+  rank?: number;
+  tone?: "red" | "amber" | "violet";
 }
 interface SavedView {
   name: string;
@@ -140,6 +148,11 @@ export function DataTable<T>({
   summary,
   period,
   quickFilters = [],
+  summaryTop = false,
+  groupBy,
+  stickyScrollbar = false,
+  pagerTop = false,
+  pagerStart,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -161,6 +174,16 @@ export function DataTable<T>({
   /** Bộ lọc thời gian: hôm nay / 7 ngày / tháng này… trên cột ngày */
   period?: { today: string; fields: PeriodField<T>[] };
   quickFilters?: QuickFilter<T>[];
+  /** Khối tổng hợp đặt trên thanh lọc (mặc định: dưới) */
+  summaryTop?: boolean;
+  /** Nhóm dòng (null = không có tiêu đề nhóm, xếp cuối) */
+  groupBy?: (row: T) => RowGroup | null;
+  /** Bảng rộng + dài: tiêu đề cột dính dưới header trang, thanh trượt ngang dính đáy màn hình (PinnedHScroll) */
+  stickyScrollbar?: boolean;
+  /** Hiện dòng đếm + phân trang cả trên bảng */
+  pagerTop?: boolean;
+  /** Bên trái hàng phân trang trên bảng (vd. Nhóm theo) */
+  pagerStart?: React.ReactNode;
 }) {
   const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
@@ -173,6 +196,8 @@ export function DataTable<T>({
   const [quick, setQuick] = useState<string | undefined>();
   const [views, setViews] = useState<SavedView[]>([]);
   const loaded = useRef(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
 
   // Khôi phục trạng thái lần trước (sau khi mount để không lệch hydrate)
   useEffect(() => {
@@ -277,8 +302,53 @@ export function DataTable<T>({
   };
   const custom = per.key?.startsWith("custom:") ? per.key.split(":") : undefined;
 
+  // Nhóm dòng: xếp lại theo nhóm (giữ thứ tự sắp xếp trong nhóm) rồi mới chia trang
+  const grouped = useMemo(() => {
+    if (!groupBy) return null;
+    const all = table.getPrePaginationRowModel().rows.map((r, i) => ({ r, i, g: groupBy(r.original) }));
+    const rank = (g: RowGroup | null) => (g ? (g.rank ?? 0) : Number.POSITIVE_INFINITY);
+    all.sort((a, b) => rank(a.g) - rank(b.g) || (a.g && b.g ? a.g.key.localeCompare(b.g.key, "vi") : 0) || a.i - b.i);
+    const counts = new Map<string, number>();
+    for (const x of all) if (x.g) counts.set(x.g.key, (counts.get(x.g.key) ?? 0) + 1);
+    return { all, counts };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- tính lại theo mô hình dòng của bảng
+  }, [groupBy, table.getPrePaginationRowModel()]);
+  const { pageIndex, pageSize: size } = table.getState().pagination;
+  const pageRows = grouped
+    ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
+    : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
+  const colCount = table.getVisibleLeafColumns().length;
+
+  // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng, bên phải pagerStart)
+  const count = (
+    <span>
+      {filteredRows.length} dòng
+      {filteredRows.length !== data.length && ` / ${data.length}`}
+    </span>
+  );
+  const pages = table.getPageCount() > 1 && (
+    <div className="flex items-center gap-2">
+      <span>
+        Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
+      </span>
+      <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
+        Trước
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+        Sau
+      </Button>
+    </div>
+  );
+  const pager = (
+    <div className="flex items-center justify-between text-sm text-muted-foreground">
+      {count}
+      {pages}
+    </div>
+  );
+
   return (
     <div className="space-y-3">
+      {summaryTop && summary?.(baseRows, ctl)}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -431,10 +501,19 @@ export function DataTable<T>({
         </div>
       </div>
 
-      {summary?.(baseRows, ctl)}
+      {!summaryTop && summary?.(baseRows, ctl)}
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
+      {pagerTop && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <div className="flex items-center">{pagerStart}</div>
+          <div className="ml-auto flex items-center gap-3">
+            {count}
+            {pages}
+          </div>
+        </div>
+      )}
+      <div ref={wrapRef} className={cn("rounded-lg border", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+        <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
@@ -444,7 +523,16 @@ export function DataTable<T>({
                   return (
                     <TableHead
                       key={h.id}
-                      className={cn("whitespace-nowrap", hi === 0 && STICKY_HEAD, meta?.align === "right" && "text-right", meta?.headerClassName)}
+                      className={cn(
+                        "whitespace-nowrap",
+                        hi === 0 && STICKY_HEAD,
+                        // Thứ tự: PIN.first (relative) trước PIN.head (sticky) để tiêu đề cột đầu vẫn dính
+                        stickyScrollbar && hi === 0 && PIN.first,
+                        stickyScrollbar && PIN.head,
+                        stickyScrollbar && hi === 0 && "z-30",
+                        meta?.align === "right" && "text-right",
+                        meta?.headerClassName,
+                      )}
                     >
                       {h.isPlaceholder ? null : h.column.getCanSort() ? (
                         <button
@@ -473,34 +561,54 @@ export function DataTable<T>({
                 </TableCell>
               </TableRow>
             )}
-            {table.getRowModel().rows.map((row) => (
-              <TableRow
-                key={row.id}
-                className={cn("group/row", rowHref && "cursor-pointer")}
-                onClick={(e) => {
-                  if (!rowHref) return;
-                  // Click trong dialog / menu (portal) vẫn nổi bọt qua React tới dòng — bỏ qua nếu không nằm trong dòng
-                  if (!e.currentTarget.contains(e.target as Node)) return;
-                  if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
-                  router.push(rowHref(row.original));
-                }}
-              >
-                {row.getVisibleCells().map((cell, ci) => {
-                  const meta = cell.column.columnDef.meta;
-                  return (
-                    <TableCell key={cell.id} className={cn(ci === 0 && STICKY_CELL, meta?.align === "right" && "text-right tabular-nums", meta?.className)}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
-            ))}
+            {pageRows.map(({ r: row, g }, idx) => {
+              const prev = idx > 0 ? pageRows[idx - 1].g : null;
+              const head = g && g.key !== prev?.key ? (
+                <TableRow key={`g:${g.key}`} className="hover:bg-transparent">
+                  <TableCell
+                    colSpan={colCount}
+                    className={cn(
+                      "p-0 text-xs font-semibold tracking-wide uppercase",
+                      g.tone === "red" ? "bg-rose-50 text-rose-700" : g.tone === "amber" ? "bg-amber-50 text-amber-700" : g.tone === "violet" ? "bg-violet-50 text-violet-700" : "bg-muted/60 text-muted-foreground",
+                    )}
+                  >
+                    <div className={cn("sticky left-0 w-fit px-3 py-1.5", stickyScrollbar && PIN.first)}>
+                      {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : null;
+              return (
+                <Fragment key={row.id}>
+                  {head}
+                  <TableRow
+                    className={cn("group/row", rowHref && "cursor-pointer")}
+                    onClick={(e) => {
+                      if (!rowHref) return;
+                      // Click trong dialog / menu (portal) vẫn nổi bọt qua React tới dòng — bỏ qua nếu không nằm trong dòng
+                      if (!e.currentTarget.contains(e.target as Node)) return;
+                      if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
+                      router.push(rowHref(row.original));
+                    }}
+                  >
+                    {row.getVisibleCells().map((cell, ci) => {
+                      const meta = cell.column.columnDef.meta;
+                      return (
+                        <TableCell key={cell.id} className={cn(ci === 0 && STICKY_CELL, ci === 0 && stickyScrollbar && PIN.first, meta?.align === "right" && "text-right tabular-nums", meta?.className)}>
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                </Fragment>
+              );
+            })}
           </TableBody>
           {showTotals && filteredRows.length > 0 && (
             <TableFooter>
               <TableRow>
                 {table.getVisibleLeafColumns().map((c, i) => (
-                  <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
+                  <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, i === 0 && stickyScrollbar && PIN.first, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
                     {c.columnDef.meta?.total ? c.columnDef.meta.total(filteredRows) : i === 0 ? `Tổng (${filteredRows.length})` : null}
                   </TableCell>
                 ))}
@@ -508,27 +616,10 @@ export function DataTable<T>({
             </TableFooter>
           )}
         </Table>
+        {stickyScrollbar && <PinnedHScroll wrap={wrapRef} table={tableRef} />}
       </div>
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>
-          {filteredRows.length} dòng
-          {filteredRows.length !== data.length && ` / ${data.length}`}
-        </span>
-        {table.getPageCount() > 1 && (
-          <div className="flex items-center gap-2">
-            <span>
-              Trang {table.getState().pagination.pageIndex + 1}/{table.getPageCount()}
-            </span>
-            <Button variant="outline" size="sm" onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}>
-              Trước
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
-              Sau
-            </Button>
-          </div>
-        )}
-      </div>
+      {pager}
     </div>
   );
 }

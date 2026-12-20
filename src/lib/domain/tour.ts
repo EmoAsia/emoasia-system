@@ -276,16 +276,16 @@ export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" 
   }, 0);
 }
 
-/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn lên 10.000đ (SHEET: làm tròn đến đồng) */
-export function singleSupplementSell(cost: number, marginLand: number, rounding?: QuoteRounding): number {
+/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn đến đồng như sheet */
+export function singleSupplementSell(cost: number, marginLand: number, _rounding?: QuoteRounding): number {
   if (!(cost > 0)) return 0;
   const sell = marginLand < 100 ? cost / (1 - marginLand / 100) : cost;
-  return rounding === "SHEET" ? Math.round(sell) : Math.ceil(sell / 10_000 - 1e-9) * 10_000;
+  return Math.round(sell);
 }
 
 export interface PriceGridRow {
   pax: number;
-  /** Giá / khách (VND, làm tròn lên 10.000đ) */
+  /** Giá / khách (VND, làm tròn như sheet) */
   pricePerPax: number;
   pricePerPaxUsd: number;
   marginLand: number;

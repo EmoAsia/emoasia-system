@@ -1,4 +1,5 @@
 import { PriceDriftBanner } from "./price-drift";
+import { priceHint } from "@/lib/domain/finance";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
@@ -52,7 +53,7 @@ export function PaymentsPanel({
     .flatMap(({ inv, calc }) => calc.installments.filter((x) => x.amount > 0 && x.state !== "PAID").map((x) => ({ ...x, invoiceNo: inv.invoiceNo })))
     .sort((a, c) => a.dueDate.localeCompare(c.dueDate))[0];
   const payDialog = (extra: Partial<Parameters<typeof AddPaymentDialog>[0]> = {}) => (
-    <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={d.settings.usdRate} today={today} invoices={invOptions} funds={fundOptionsOf(d)} {...extra} />
+    <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={b.currency === "USD" && b.fxRate ? b.fxRate : d.settings.usdRate} today={today} invoices={invOptions} funds={fundOptionsOf(d)} {...extra} />
   );
 
   if (part === "invoices") return (
@@ -129,7 +130,7 @@ export function PaymentsPanel({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Giá bán" value={money(finance.price)} />
+        <StatCard label="Giá bán" value={money(finance.price)} hint={priceHint(b)} />
         <StatCard label="Đã thu" value={money(finance.paid)} />
         <StatCard label="Còn phải thu" value={money(finance.receivable)} tone={finance.receivable > 0 ? "warn" : "good"} />
         <StatCard label="Đợt sắp tới" value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue ? `${nextDue.label} · ${nextDue.invoiceNo}` : undefined} tone={nextDue && nextDue.dueDate < today ? "warn" : undefined} />

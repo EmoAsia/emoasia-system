@@ -10,6 +10,7 @@ import { fmtInv, toVnd } from "@/lib/domain/invoice";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, DocumentKind, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
+import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes } from "@/lib/rbac";
@@ -74,7 +75,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div className="grid min-w-0 grid-cols-2 gap-x-7 gap-y-3 sm:flex sm:flex-wrap">
-              <Num label="Giá bán" value={money(f.price)} hint={b.airfare > 0 ? `Land ${money(b.landTourVN + b.landTourIntl)} · Vé MB ${money(b.airfare)}` : undefined} />
+              <Num label="Giá bán" value={money(f.price)} hint={priceHint(b)} />
               <Num label="Đã thu" value={money(f.paid)} cls={f.paid > 0 ? "text-emerald-600" : undefined} />
               <Num label="Còn phải thu" value={money(f.receivable)} cls={overdueVnd > 0 ? "text-rose-600" : f.receivable > 0 ? "text-amber-600" : "text-emerald-600"} />
               {showProfit && f.cost <= 0 && b.opsStatus !== "COMPLETED" ? (
@@ -94,7 +95,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               <AddPaymentDialog
                 id={b.id}
                 methods={d.settings.paymentMethods}
-                usdRate={d.settings.usdRate}
+                usdRate={b.currency === "USD" && b.fxRate ? b.fxRate : d.settings.usdRate}
                 today={today}
                 invoices={invOptions}
                 funds={fundOptionsOf(d)}

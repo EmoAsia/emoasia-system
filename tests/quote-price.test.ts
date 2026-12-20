@@ -71,3 +71,25 @@ describe("bảng giá trên chương trình", () => {
     expect(programPriceRows({ ...base, pricePerPaxUsd: t.pricePerPaxUsd }, lines)).toHaveLength(1);
   });
 });
+
+import { mainSplit } from "../src/lib/domain/quote-tiers";
+describe("báo giá từ danh mục báo khách bằng VND", () => {
+  const base = { adults: 4, children: 0, rooms: 2, usdRate: 25_000, marginLand: 17, marginFlight: 8, marginOverseas: 10, pricePerPaxUsd: 0, currency: "VND" as const };
+  const lines: QuoteLine[] = [
+    { sort: 0, category: "HOTEL", name: "Hotel", unit: "ROOM_NIGHT", unitCost: 1_000_000, quantity: 2, times: 3 },
+    { sort: 1, category: "FLIGHT", name: "Flight", unit: "PAX", unitCost: 3_000_000, quantity: 4, times: 1 },
+  ];
+  const t = quoteTotals(base, lines);
+  it("bảng giá hiện VND, land + vé = giá / khách, tổng đoàn = tổng giá bán", () => {
+    const rows = programPriceRows({ ...base, pricePerPaxUsd: t.pricePerPaxUsd }, lines);
+    const num = (v: string) => Number(v.replace(/[^\d]/g, ""));
+    expect(rows.every((r) => r.value.includes("VND"))).toBe(true);
+    expect(num(rows[0].value) + num(rows[1].value)).toBe(t.pricePerPax);
+    expect(rows.at(-1)).toMatchObject({ total: true, value: `${t.pricePerPax.toLocaleString("en-US")} VND / person`, sub: `${t.totalPrice.toLocaleString("en-US")} VND for 4 pax` });
+  });
+  it("tách nhóm đang báo theo VND", () => {
+    const m = mainSplit({ ...base, pricePerPaxUsd: t.pricePerPaxUsd }, lines);
+    expect(m.currency).toBe("VND");
+    expect(m.landPerPax + m.flightPerPax).toBe(t.pricePerPax);
+  });
+});

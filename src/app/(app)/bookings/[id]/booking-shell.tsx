@@ -60,6 +60,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     total: f.price,
     paid: f.paid,
     nextDue: nextDue ? { amount: nextDue.remaining, dueDate: nextDue.dueDate } : undefined,
+    currency: b.currency,
+    fxRate: b.fxRate,
   });
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
   // Gửi điều hành: nút ở đầu trang khi chưa gửi
@@ -97,7 +99,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
               <ActivitySheetButton count={noteCount}>
                 <TripActivity user={user} r={r} b={b} sticky={false} />
               </ActivitySheetButton>
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} />}
+              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} usdRate={d.settings.usdRate} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
               {canMessage && templates.length > 0 && (
                 <SendMessageDialog

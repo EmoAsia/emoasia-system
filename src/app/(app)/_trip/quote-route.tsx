@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
@@ -108,8 +109,9 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       isMain,
       mainRevision: main?.revision,
       opsSent: b!.opsStatus !== "NOT_SENT",
-      soldVnd: b!.landTourVN + b!.landTourIntl + b!.airfare,
-      soldUsd: q.usdRate ? Math.round((b!.landTourVN + b!.landTourIntl + b!.airfare) / pax / q.usdRate) : 0,
+      soldVnd: sellingPrice(b!),
+      // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
+      soldUsd: b!.currency === "USD" ? Math.round(sellingPriceRaw(b!) / pax) : q.usdRate ? Math.round(sellingPrice(b!) / pax / q.usdRate) : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,
       changes: await opsChangesForQuote(d, q, b!, await citiesData()),
       opsHref: bookingUrl(b!, "ops"),
@@ -124,7 +126,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       } : undefined,
     };
   }
-  const newPrice = inBooking ? quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id)) : undefined;
+  // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
+  const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
   const inner = (
     <>
@@ -173,6 +176,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 revision={q.revision}
                 current={{ landTourVN: b!.landTourVN, landTourIntl: b!.landTourIntl, airfare: b!.airfare }}
                 next={newPrice ? { landTourVN: newPrice.landTourVN, landTourIntl: newPrice.landTourIntl, airfare: newPrice.airfare } : undefined}
+                currency={b!.currency}
                 canPrice={canEditBookingPrice(user, b!)}
                 form={formPreview}
                 locks={q.status === "DRAFT"}
@@ -187,6 +191,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
               <>
                 <ChooseQuoteButton id={q.id} revision={q.revision} on={false} />
                 <ConvertDialog
+                  usdRate={d.settings.usdRate}
                   r={r!}
                   label="Convert thành booking"
                   sales={salesList}
@@ -206,6 +211,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 revision={q.revision}
                 current={{ landTourVN: b!.landTourVN, landTourIntl: b!.landTourIntl, airfare: b!.airfare }}
                 next={newPrice ? { landTourVN: newPrice.landTourVN, landTourIntl: newPrice.landTourIntl, airfare: newPrice.airfare } : undefined}
+                currency={b!.currency}
                 canPrice={canEditBookingPrice(user, b!)}
                 form={formPreview}
                 locks={q.status === "DRAFT"}

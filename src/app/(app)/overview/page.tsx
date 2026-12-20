@@ -540,7 +540,7 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Tour đang chạy" value={running.length} href={mineOnly ? "/operations/board?mine=1" : "/operations/board"} />
+        <StatCard label="Tour đang chạy" value={running.length} href={mineOnly ? "/operations?quick=mine" : "/operations"} />
         <StatCard
           label="Booking đang điều"
           value={inProgress.length}
