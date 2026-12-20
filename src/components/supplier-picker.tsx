@@ -45,6 +45,10 @@ export function SupplierPicker({
   onPick?: (supplierId: string, form: HTMLFormElement | null) => void;
 }) {
   const [list, setList] = useState(options);
+  // Danh sách tải sau (phiếu điều tour tải danh mục khi mở hộp thoại) → nhận danh sách mới, giữ NCC vừa tạo nhanh
+  useEffect(() => {
+    setList((cur) => (cur === options ? cur : [...options, ...cur.filter((x) => !options.some((o) => o.id === x.id))]));
+  }, [options]);
   const [q, setQ] = useState(defaultName ?? "");
   const [sel, setSel] = useState<string | undefined>(defaultId);
   const [open, setOpen] = useState(false);

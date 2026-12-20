@@ -12,7 +12,7 @@ import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
-import { tourBlocksData } from "@/lib/data/tours";
+import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
@@ -154,7 +154,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           customerName={customerName}
           messaging={messaging}
           validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}
-          dayTours={editable ? await tourBlocksData() : undefined}
+          dayTourCount={editable ? await activeTourCount() : 0}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}

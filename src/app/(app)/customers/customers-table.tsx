@@ -1,6 +1,7 @@
 "use client";
 
 import { nationalityOptions } from "@/lib/domain/countries";
+import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import { DataTable, type QuickFilter, type SummaryCtl } from "@/components/data-table";
@@ -51,7 +52,8 @@ function Summary({ rows, all, today, ctl }: { rows: CustomerRow[]; all: Customer
   );
 }
 
-export function CustomersTable({ rows, today }: { rows: CustomerRow[]; today: string }) {
+export function CustomersTable({ packed, today }: { packed: PackedRows<CustomerRow>; today: string }) {
+  const rows = unpackRows(packed);
   const columns: ColumnDef<CustomerRow, unknown>[] = [
     {
       accessorKey: "name",

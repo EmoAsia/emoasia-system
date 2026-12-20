@@ -4,6 +4,7 @@ import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
+import { loadDayTours } from "@/app/actions/day-tours";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { QuickOptionDialog } from "./quick-option-dialog";
@@ -113,7 +114,7 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, dayTours, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx,
+  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx, dayTourCount, dayToursExclude,
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
@@ -147,8 +148,10 @@ export function QuoteEditor({
     /** "Dùng cho request…" */
     requestOptions?: { id: string; label: string }[];
   };
-  /** Tour ½ ngày / 1 ngày để chèn vào 1 ngày */
-  dayTours?: DayTourData[];
+  /** Số tour mẫu chèn được (nội dung tải sau khi trang hiện — `loadDayTours`); 0 / trống = không có nút */
+  dayTourCount?: number;
+  /** Tour đang sửa (tour mẫu) — không tự chèn chính nó */
+  dayToursExclude?: string;
   /** Hiện nút "Lưu thành tour mẫu" */
   canSaveAsTour?: boolean;
   /** Thành phố (điểm đến) cho ô Điểm đến của từng ngày + lọc dịch vụ */
@@ -164,6 +167,16 @@ export function QuoteEditor({
 }) {
   const router = useRouter();
   // Lựa chọn vừa tạo nhanh: dùng ngay, không chờ tải lại danh mục
+  // Tour mẫu cho Chèn từ tour / Thay bằng tour mẫu: tải nền sau khi trang hiện (không gửi kèm trang)
+  const [dayTours, setDayTours] = useState<DayTourData[] | null>(null);
+  const hasDayTours = editable && (dayTourCount ?? 0) > 0;
+  useEffect(() => {
+    if (!hasDayTours || dayTours) return;
+    let stale = false;
+    loadDayTours(dayToursExclude).then((x) => { if (!stale) setDayTours(x); }, () => { if (!stale) setDayTours([]); });
+    return () => { stale = true; };
+  }, [hasDayTours, dayTours, dayToursExclude]);
+  const tourList = dayTours ?? [];
   const [extraProducts, setExtraProducts] = useState<Product[]>([]);
   const [extraPrices, setExtraPrices] = useState<ProductPrice[]>([]);
   const catalogProducts = unpackRows(packedProducts);
@@ -942,7 +955,7 @@ export function QuoteEditor({
     const sug = suggestDescription(dayNo, lines, (id) => products.find((p) => p.id === id)?.descriptionEn);
     return [
       ...(sug ? [{ label: "Gợi ý từ dịch vụ trong ngày", text: sug, group: "Từ danh mục" }] : []),
-      ...(dayTours ?? []).flatMap((t) => t.days.filter((x) => x.descriptionEn?.trim()).map((x) => ({ label: [t.tour.name, x.title].filter(Boolean).join(" · "), text: x.descriptionEn!, group: "Tour ½ / 1 ngày" }))),
+      ...tourList.flatMap((t) => t.days.filter((x) => x.descriptionEn?.trim()).map((x) => ({ label: [t.tour.name, x.title].filter(Boolean).join(" · "), text: x.descriptionEn!, group: "Tour ½ / 1 ngày" }))),
     ];
   };
   const dayContent = (d: QuoteDay, rows?: number) => (
@@ -1214,7 +1227,7 @@ export function QuoteEditor({
             <DropdownMenuContent align="end" className="w-auto whitespace-nowrap">
               <DropdownMenuItem asChild><a href={`/program-preview/${quote.id}`} target="_blank" rel="noreferrer"><Eye /> Preview</a></DropdownMenuItem>
               {canRevise && quote.status !== "DRAFT" && <DropdownMenuItem onSelect={() => setMsgOpen(true)}><MessageCircle /> Tin nhắn kèm link</DropdownMenuItem>}
-                {editable && dayTours && dayTours.length > 0 && (
+                {hasDayTours && (
                   <DropdownMenuItem onSelect={() => setReplaceOpen(true)}><MapPinned /> Thay tour mẫu</DropdownMenuItem>
                 )}
                 {editable && !manual && (
@@ -1258,8 +1271,8 @@ export function QuoteEditor({
       )}
 
       {!tourMode && notice}
-      {!tourMode && editable && dayTours && dayTours.length > 0 && (
-        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={dayTours} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
+      {!tourMode && hasDayTours && (
+        <ReplaceTourDialog open={replaceOpen} onOpenChange={setReplaceOpen} tours={tourList} current={{ days: days.length, lines: lines.length, link: h.itinerarySource === "LINK", request: !!quote.requestId && !quote.bookingId }} onReplace={replaceWithTour} />
       )}
       {bookingCtx && pushOps && (
         <PushOpsDialog
@@ -1600,8 +1613,8 @@ export function QuoteEditor({
                       </summary>
                       <div className="grid gap-2 px-6 pt-1 pb-4">
                         {dayFields(d)}
-                        {editable && dayTours && dayTours.length > 0 && (
-                          <div><TourDaysDialog dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} /></div>
+                        {hasDayTours && (
+                          <div><TourDaysDialog dayNo={d.dayNo} tours={tourList} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} /></div>
                         )}
                       </div>
                     </details>
@@ -1671,7 +1684,7 @@ export function QuoteEditor({
               dayActions={editable ? (d) => {
                 return (
                   <>
-                    {dayTours && dayTours.length > 0 && <TourDaysDialog compact dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
+                    {hasDayTours && <TourDaysDialog compact dayNo={d.dayNo} tours={tourList} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Thao tác ngày ${d.dayNo}`}><MoreHorizontal /></Button>
@@ -1723,7 +1736,7 @@ export function QuoteEditor({
                     {editable && showIt && (
                       <>
                         {/* Tab Itinerary / giá tay: không có bảng dịch vụ (nơi có nút Chèn từ tour) → đặt ở đầu ngày */}
-                        {!(showPr && !manual) && dayTours && dayTours.length > 0 && <TourDaysDialog compact dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
+                        {!(showPr && !manual) && hasDayTours && <TourDaysDialog compact dayNo={d.dayNo} tours={tourList} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => addDayAfter(d.dayNo)} title="Chèn 1 ngày sau ngày này">
                           <Plus /> <span className="max-sm:sr-only">Chèn ngày</span>
                         </Button>
@@ -1746,7 +1759,7 @@ export function QuoteEditor({
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
                         <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} {...dayPickCities(d)} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
-                        {dayTours && dayTours.length > 0 && <TourDaysDialog dayNo={d.dayNo} tours={dayTours} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
+                        {hasDayTours && <TourDaysDialog dayNo={d.dayNo} tours={tourList} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => addManual(d.dayNo)}><Plus /> Dòng</Button>
                       </div>
                     )}
@@ -2887,7 +2900,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
                   </button>
                 </li>
               ))}
-              {list.length === 0 && <li className="px-3 py-2 text-muted-foreground">Không có tour khớp</li>}
+              {list.length === 0 && <li className="px-3 py-2 text-muted-foreground">{tours.length === 0 ? "Đang tải tour mẫu…" : "Không có tour khớp"}</li>}
             </ul>
           </div>
         ) : (
@@ -2952,7 +2965,7 @@ function TourDaysDialog({ dayNo, tours, onInsert, compact }: { dayNo: number; to
                   </button>
                 </li>
               ))}
-              {list.length === 0 && <li className="px-3 py-2 text-muted-foreground">Không có tour khớp</li>}
+              {list.length === 0 && <li className="px-3 py-2 text-muted-foreground">{tours.length === 0 ? "Đang tải tour mẫu…" : "Không có tour khớp"}</li>}
             </ul>
           </div>
         ) : (
