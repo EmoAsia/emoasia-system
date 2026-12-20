@@ -19,7 +19,7 @@ import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
+import { bookingView, dbWithCatalog, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
@@ -76,7 +76,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
-  const d = await db();
+  const d = await dbWithCatalog();
   const payGuard = await supplierExtras();
   const cities = await citiesData();
   const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));

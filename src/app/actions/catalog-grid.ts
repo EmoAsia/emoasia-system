@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { audit, db } from "@/lib/data/repo";
+import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { DAY_TYPES, PAX_TYPES, SEASONS, suggestProductCode, suggestServiceCode, type Product, type ProductPrice } from "@/lib/domain/catalog";
@@ -41,7 +41,7 @@ export async function setGridPrices(entries: { productId: string; slot: PriceSlo
   const user = await requireUser();
   const parsed = z.array(EntrySchema).min(1).max(2000).safeParse(entries);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
-  const d = await db();
+  const d = await dbWithCatalog();
   const byId = new Map(d.products.map((p) => [p.id, p]));
   for (const e of parsed.data) {
     const p = byId.get(e.productId);
@@ -121,7 +121,7 @@ export async function addServiceOption(fromId: string, rawLabel: string, copyPri
   const user = await requireUser();
   const label = LabelSchema.safeParse(rawLabel);
   if (!label.success) return { error: label.error.issues[0].message };
-  const d = await db();
+  const d = await dbWithCatalog();
   const from = d.products.find((x) => x.id === fromId);
   if (!from) return { error: "Không tìm thấy dịch vụ" };
   if (!canEditServiceOptions(user, from)) return { error: "Chỉ Quản lý / Admin (hoặc Ops Manager với dịch vụ của NCC) được thêm lựa chọn" };
@@ -162,7 +162,7 @@ export async function quickCreateOption(
   const c = z.number().min(0).max(1e12).nullable().safeParse(cost);
   if (!c.success) return { error: "Giá không hợp lệ" };
   const day = date && ISO.safeParse(date).success ? date : new Date().toISOString().slice(0, 10);
-  const d = await db();
+  const d = await dbWithCatalog();
   const from = d.products.find((x) => x.id === fromId);
   if (!from) return { error: "Không tìm thấy dịch vụ" };
   let out: { product: Product; existing: boolean } | undefined;
@@ -190,7 +190,7 @@ export async function quickCreateOption(
 export async function markOptionReviewed(id: string): Promise<{ ok?: true; error?: string }> {
   const user = await requireUser();
   if (!canReviewOptions(user)) return { error: "Chỉ Ops Manager / Quản lý được rà danh mục" };
-  const d = await db();
+  const d = await dbWithCatalog();
   if (!d.products.some((x) => x.id === id)) return { error: "Không tìm thấy" };
   await updateRow((await sql()).query, "product", id, { needsReview: false });
   await audit(user.id, "product", id, "review", {});

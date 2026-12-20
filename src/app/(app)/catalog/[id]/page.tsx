@@ -11,7 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { tariffHref } from "@/lib/domain/transport";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { auditFor, db } from "@/lib/data/repo";
+import { auditFor, dbWithCatalog } from "@/lib/data/repo";
 import {
   DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type ProductPrice, type Season,
 } from "@/lib/domain/catalog";
@@ -36,7 +36,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const sp = await searchParams;
   const user = await requireUser();
   if (!canViewCatalog(user)) notFound();
-  const d = await db();
+  const d = await dbWithCatalog();
   const p = d.products.find((x) => x.id === id);
   if (!p) notFound();
   const today = todayISO();

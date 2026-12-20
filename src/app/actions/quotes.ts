@@ -6,7 +6,7 @@ import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, db } from "@/lib/data/repo";
+import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
@@ -39,7 +39,7 @@ const touch = () => revalidatePath("/", "layout");
 
 async function loadQuote(id: string) {
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   const q = d.quotes.find((x) => x.id === id);
   const { r, b } = q ? quoteTrip(d, q) : {};
   return { user, d, q, r, b };
@@ -79,7 +79,7 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
 export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   const own: QuoteOwnerRef = owner;
   const { r, b } = quoteTrip(d, own);
   const err = ownerError(user, own, r, b);
@@ -551,7 +551,7 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
 export async function useTourForRequest(tourId: string, requestId: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   const r = d.requests.find((x) => x.id === requestId);
   if (!r) return { error: "Không tìm thấy request" };
   if (!canEditQuotes(user, r) || r.bookingId) return { error: "Bạn không sửa được báo giá của request này" };
@@ -567,7 +567,7 @@ export async function useTourForRequest(tourId: string, requestId: string) {
 export async function resolvePriceDrift(bookingId: string, price: boolean): Promise<{ error?: string; ok?: boolean }> {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   const b = d.bookings.find((x) => x.id === bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
   if (!canEditBookingQuotes(user, b) && !can(user, "booking.edit_any")) return { error: "Bạn không có quyền" };

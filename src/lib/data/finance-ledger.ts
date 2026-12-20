@@ -2,7 +2,7 @@ import "server-only";
 import { TXN_KIND_LABEL } from "../domain/labels";
 import { ledgerRows, type LedgerRow } from "../domain/finance/txn";
 import { TXN_KINDS, type TxnKind } from "../domain/finance/types";
-import type { DB } from "./repo";
+import type { CoreDB as DB } from "./repo";
 
 export interface LedgerFilter {
   /** YYYY-MM, "all" = mọi tháng */

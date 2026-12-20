@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { audit, db } from "@/lib/data/repo";
+import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
@@ -59,7 +59,7 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };
   const p = ProductSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
-  const d = await db();
+  const d = await dbWithCatalog();
   if (p.data.supplierId && !d.suppliers.some((s) => s.id === p.data.supplierId)) return { fieldErrors: { supplierId: "Nhà cung cấp không hợp lệ" } };
   // Thành phố (nhiều): ô tick name="cityIds"
   const cityIdsAll = new Set((await citiesData()).map((c) => c.id));
@@ -138,7 +138,7 @@ function priceEditError(user: User, product: Product | undefined, supplierId: st
 export async function savePrice(productId: string, id: string | undefined, _: ActionState, form: FormData): Promise<ActionState> {
   const supplierId = String(form.get("supplierId") ?? "").trim();
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   const product = d.products.find((x) => x.id === productId);
   const old = id ? d.productPrices.find((x) => x.id === id && x.productId === productId) : undefined;
   if (id && !old) return { error: "Không tìm thấy dòng giá" };
@@ -166,7 +166,7 @@ export async function savePrice(productId: string, id: string | undefined, _: Ac
 
 export async function deletePrice(productId: string, id: string) {
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   const old = d.productPrices.find((x) => x.id === id && x.productId === productId);
   if (!old) return { error: "Không tìm thấy dòng giá" };
   const err = priceEditError(user, d.products.find((x) => x.id === productId), old.supplierId);
@@ -185,7 +185,7 @@ export async function copyPricesToNextYear(from: number, percent: number, produc
   const user = await requireUser();
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
   if (!Number.isInteger(from) || from < 2000 || from > 2100 || !Number.isFinite(percent) || percent < -50 || percent > 100) return { error: "Thông số không hợp lệ" };
-  const d = await db();
+  const d = await dbWithCatalog();
   const shift = (iso: string) => {
     const y = Number(iso.slice(0, 4)) + 1;
     const md = iso.slice(5) === "02-29" ? "02-28" : iso.slice(5);
@@ -227,7 +227,7 @@ export async function saveContentBlock(id: string | undefined, _: ActionState, f
   const v = { ...p.data, isDefault: p.data.isDefault === "on", active: p.data.active === "on" };
   const q = (await sql()).query;
   if (id) {
-    if (!(await db()).contentBlocks.some((b) => b.id === id)) return { error: "Không tìm thấy" };
+    if (!(await dbWithCatalog()).contentBlocks.some((b) => b.id === id)) return { error: "Không tìm thấy" };
     await updateRow(q, "content_block", id, v);
     await audit(user.id, "content_block", id, "update", { title: v.title });
   } else {
@@ -279,7 +279,7 @@ export async function saveCity(id: string | undefined, _: ActionState, form: For
 export async function autoTagProductCities(apply: boolean): Promise<{ error?: string; untagged?: number; matched?: number; samples?: string[]; applied?: number }> {
   const user = await requireUser();
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };
-  const [d, cities] = await Promise.all([db(), citiesData()]);
+  const [d, cities] = await Promise.all([dbWithCatalog(), citiesData()]);
   const name = new Map(cities.map((c) => [c.id, c.nameEn]));
   const untagged = d.products.filter((p) => !p.cityIds?.length);
   const plan = untagged.map((p) => ({ p, ids: suggestProductCities(p, cities) })).filter((x) => x.ids.length);
