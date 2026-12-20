@@ -7,7 +7,7 @@ import {
   RotateCcw, Settings, Users, Wallet,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Banknote, Bot, BookText, ChartColumnBig, Handshake, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload } from "lucide-react";
+import { Banknote, Bot, BookText, ChartColumnBig, ChevronsUpDown, Handshake, LayoutTemplate, Map as MapIcon, CalendarOff, FileText, IdCard, Landmark, LineChart, Plug, Receipt, Scale, ShieldCheck, SlidersHorizontal, ToggleRight, Upload, UserRound } from "lucide-react";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
@@ -64,6 +64,8 @@ const ICONS = {
   upload: Upload,
   sliders: SlidersHorizontal,
   supplier: Handshake,
+  template: LayoutTemplate,
+  user: UserRound,
 } satisfies Record<string, LucideIcon>;
 
 export function AppSidebar({
@@ -92,8 +94,11 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <Link href="/">
-                <span className="flex aspect-square size-7 items-center justify-center rounded-md bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">E</span>
-                <span className="truncate font-semibold">EmoAsia</span>
+                <span className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">E</span>
+                <span className="grid flex-1 text-left text-sm leading-tight">
+                  <span className="truncate font-semibold">EmoAsia</span>
+                  <span className="truncate text-xs text-sidebar-foreground/70">Travel</span>
+                </span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -112,9 +117,9 @@ export function AppSidebar({
                   const Icon = ICONS[it.icon];
                   return (
                     <SidebarMenuItem key={it.href}>
-                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon} className="data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-gold data-[active=true]:shadow-[inset_3px_0_0_var(--gold)]">
+                      <SidebarMenuButton asChild isActive={isActive(it.href)} tooltip={it.label} disabled={it.soon}>
                         <Link href={it.soon ? "#" : it.href} aria-disabled={it.soon} className={it.soon ? "opacity-50" : ""}>
-                          <Icon className="hidden group-data-[collapsible=icon]:block" />
+                          <Icon />
                           <span>{it.label}</span>
                         </Link>
                       </SidebarMenuButton>
@@ -133,17 +138,18 @@ export function AppSidebar({
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg">
+                <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
                   <Avatar className="size-8 rounded-lg">
                     <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
                   </Avatar>
                   <span className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
-                    <span className="truncate text-xs text-sidebar-foreground/60">{user.roleLabel}</span>
+                    <span className="truncate text-xs text-sidebar-foreground/70">{user.roleLabel}</span>
                   </span>
+                  <ChevronsUpDown className="ml-auto size-4" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="start" className="w-60">
+              <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg">
                 <DropdownMenuLabel className="font-normal">
                   <div className="text-sm font-medium">{user.name}</div>
                   <div className="text-xs text-muted-foreground">{user.email}</div>

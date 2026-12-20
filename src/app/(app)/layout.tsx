@@ -37,7 +37,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   // D26: Thu chi — tiền về chờ xác nhận / đề nghị thanh toán (Kế toán, Quản lý, Quản trị)
   if (can(user, "finance.manage")) acc.items.push({ href: "/cash", label: "Thu chi", icon: "wallet", badge: (await db()).finTxns.filter((t) => t.needsConfirm && !t.voidedAt).length + (await payRequestsData()).requests.filter((r) => r.status === "PENDING" || r.status === "ORDERED").length });
   if (can(user, "ops.edit")) acc.items.push({ href: "/operations/payables", label: "Trả nhà cung cấp", icon: "receipt" });
-  if (can(user, "finance.view_all")) acc.items.push({ href: "/finance", label: "Tài chính", icon: "chart" });
+  if (can(user, "finance.view_all")) acc.items.push({ href: "/finance", label: "Tài chính", icon: "bank" });
 
   // Danh mục
   const catalog: NavGroup = { label: "Danh mục", items: [] };
@@ -47,10 +47,10 @@ async function navFor(user: User): Promise<NavGroup[]> {
   if (can(user, "ops.view") && user.role !== "SALES") catalog.items.push({ href: "/operations/resources", label: "Guide & tài xế", icon: "idcard" });
 
   const mgmt: NavGroup = { label: "Quản lý", items: [] };
-  if (user.role !== "USER") mgmt.items.push({ href: "/overview", label: "Tổng quan", icon: "dashboard" });
+  if (user.role !== "USER") mgmt.items.push({ href: "/overview", label: "Tổng quan", icon: "chart" });
   if (can(user, "commission.view_all") || user.role === "SALES")
     mgmt.items.push({ href: "/reports/commission", label: "Hoa hồng & KPI", icon: "percent" });
-  if (canManageTemplates(user) || canManageContentBlocks(user)) mgmt.items.push({ href: "/templates", label: "Mẫu nội dung", icon: "message" });
+  if (canManageTemplates(user) || canManageContentBlocks(user)) mgmt.items.push({ href: "/templates", label: "Mẫu nội dung", icon: "template" });
   if (canManageBusinessSettings(user)) mgmt.items.push({ href: "/settings", label: "Thông số kinh doanh", icon: "sliders" });
 
   // Quản trị hệ thống (chỉ Quản trị)
@@ -63,7 +63,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   }
 
   // Nhân sự (module HR độc lập)
-  const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "idcard" }] };
+  const hr: NavGroup = { label: "Nhân sự", items: [{ href: "/hr", label: "Của tôi", icon: "user" }] };
   if (isLeaveApprover(user)) {
     const { employees, leaves } = await hrData();
     const waiting = leaves.filter((l) => {

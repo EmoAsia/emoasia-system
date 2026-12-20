@@ -15,6 +15,8 @@ Trạng thái: **đã làm và lên production** (12/2026, PR #329 — theme Ind
 
 ## Đã chốt sau (12/2026)
 
+- **Đổi theme sang Than chì** (thay Indochine): đen trắng trung tính, menu sáng; sidebar theo mẫu shadcn — icon luôn hiện, mục đang chọn kiểu mặc định của shadcn, khối người dùng có avatar + mũi tên. Token mới `--inverse*` cho nền tối (SelectionBar, đầu trang `/p`). Phương án so sánh (Indochine / Ngọc bích / Biển / Gốm / Rêu / Than chì) chụp từ app thật, giữ ở canvas mockup.
+
 - Theme **Indochine**, font **Be Vietnam Pro** cho cả app và trang khách.
 - Giao trong 1 PR lớn.
 

@@ -194,11 +194,11 @@ export function SelectionBar({ count, summary, children, onClear, className }: {
 }) {
   if (count <= 0) return null;
   return (
-    <div role="region" aria-label="Đã chọn" className={cn("sticky bottom-4 z-20 mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-sidebar py-2.5 pr-3 pl-4 text-sm text-sidebar-accent-foreground shadow-[0_12px_30px_-10px_rgb(0_0_0/0.45)]", className)}>
+    <div role="region" aria-label="Đã chọn" className={cn("sticky bottom-4 z-20 mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-inverse py-2.5 pr-3 pl-4 text-sm text-inverse-foreground shadow-[0_12px_30px_-10px_rgb(0_0_0/0.45)]", className)}>
       <span className="font-medium">Đã chọn {count}</span>
-      {summary && <span className="text-sidebar-foreground/80">{summary}</span>}
+      {summary && <span className="text-inverse-muted">{summary}</span>}
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        {onClear && <button type="button" onClick={onClear} className="rounded-md px-2 py-1 text-sidebar-foreground/80 hover:text-white">Bỏ chọn</button>}
+        {onClear && <button type="button" onClick={onClear} className="rounded-md px-2 py-1 text-inverse-muted hover:text-white">Bỏ chọn</button>}
         {children}
       </div>
     </div>
