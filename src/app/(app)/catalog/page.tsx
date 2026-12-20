@@ -19,6 +19,7 @@ import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ProductsTable, type ProductRow } from "./catalog-client";
 import { citiesData } from "@/lib/data/cities";
+import { packRows } from "@/lib/pack-rows";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Danh mục & giá" };
@@ -40,6 +41,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const picked = pickTab(rawTab, TABS);
   const tab = picked === "transport" && !canViewTransport(user) ? "products" : picked;
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
+  const supplierOpts = d.suppliers.map(({ id, name, active }) => ({ id, name, active }));
   const byProduct = new Map<string, ProductPrice[]>();
   for (const p of standardPrices(d.productPrices)) {
     const xs = byProduct.get(p.productId);
@@ -47,7 +49,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     else byProduct.set(p.productId, [p]);
   }
 
-  const rows: ProductRow[] = d.products.map((p) => {
+  const rows: ProductRow[] = tab !== "products" ? [] : d.products.map((p) => {
     const ps = byProduct.get(p.id) ?? [];
     const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
     const cur = priceFor(general.length ? general : ps, p.unit, today);
@@ -68,7 +70,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa sản phẩm và giá." : "Chỉ Quản lý hoặc Admin được sửa sản phẩm và giá."}</>}
         title="Danh mục & giá"
-        actions={<><PriceLookupDialog products={d.products} prices={d.productPrices} suppliers={d.suppliers} today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={d.suppliers} cities={cities} /></>}</>}
+        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={supplierOpts} cities={cities} /></>}</>}
       />
       <PageBody>
         {canReviewOptions(user) && review.length > 0 && (
@@ -83,21 +85,23 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             </AlertDescription>
           </Alert>
         )}
-        <UrlTabs value={tab} first={TABS[0]}>
+        <UrlTabs value={tab} first={TABS[0]} navigate>
           <TabsList>
             <TabsTrigger value="products">Sản phẩm ({d.products.length})</TabsTrigger>
             {canViewTransport(user) && <TabsTrigger value="transport">Xe</TabsTrigger>}
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
           </TabsList>
+          {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
           <TabsContent value="products">
-            <ProductsTable rows={rows} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
+            {tab === "products" && <ProductsTable packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />}
           </TabsContent>
           {canViewTransport(user) && (
             <TabsContent value="transport">
-              <TransportPanel user={user} sub={sp.sub} />
+              {tab === "transport" && <TransportPanel user={user} sub={sp.sub} />}
             </TabsContent>
           )}
           <TabsContent value="cities" className="space-y-3">
+            {tab === "cities" && <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
                 {untagged > 0 ? <>Còn <b>{untagged}</b> sản phẩm chưa gắn thành phố</> : "Mọi sản phẩm đã gắn thành phố"}
@@ -131,6 +135,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
                 </Table>
               </CardContent>
             </Card>
+            </>}
           </TabsContent>
         </UrlTabs>
       </PageBody>

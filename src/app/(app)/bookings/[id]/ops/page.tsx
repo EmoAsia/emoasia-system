@@ -3,7 +3,7 @@ import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, isImportCostLine, selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, isImportCostLine } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -19,7 +19,7 @@ import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { bookingView, dbWithCatalog, getBooking, usersMap } from "@/lib/data/repo";
+import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
@@ -76,24 +76,17 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
   const today = todayISO();
-  const d = await dbWithCatalog();
+  const d = await db();
   const payGuard = await supplierExtras();
   const cities = await citiesData();
-  const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
   // Ô Vùng của dịch vụ = thành phố trong danh mục điểm đến
   const REGIONS = cities.filter((c) => c.active).map((c) => c.nameVi);
   const users = await usersMap();
   const req = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: req?.id, bookingId: b.id });
+  // Hộp thoại dịch vụ tải danh mục (dịch vụ, giá, NCC) khi mở — `loadOpsCatalog`; trang chỉ gửi phần nhẹ
   const catalog = {
-    products: d.products,
-    prices: d.productPrices,
-    supplierProducts: d.supplierProducts,
     usdRate: d.settings.usdRate,
-    // NCC chọn được + NCC đang gắn ở booking này (kể cả đã ngưng, để còn hiện)
-    suppliers: d.suppliers
-      .filter((x) => selectableSupplier(x) || d.services.some((v) => v.bookingId === b.id && v.supplierId === x.id))
-      .map((x) => ({ id: x.id, name: x.name, code: x.code, types: supplierTypes(x), status: supplierStatus(x), city: x.cityId ? cityName.get(x.cityId) : undefined, contact: [x.contactName, x.phone].filter(Boolean).join(" · ") || undefined })),
     canCreateSupplier: canEditSuppliers(user),
     pax: b.adults + b.children,
     defaultDate: b.startDate,

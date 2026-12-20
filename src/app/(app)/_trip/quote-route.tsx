@@ -2,7 +2,9 @@ import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
+import { addDays, todayISO } from "@/lib/domain/dates";
+import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { packRows } from "@/lib/pack-rows";
 import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
@@ -10,7 +12,7 @@ import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
-import { tourBlocksData } from "@/lib/data/tours";
+import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
@@ -129,6 +131,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
+  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
+  const editorPrices = slimPrices(d.productPrices, addDays(q.startDate && q.startDate < today ? q.startDate : today, -31), new Set(editorProducts.map((p) => p.id)));
+
   const inner = (
     <>
         <QuoteEditor
@@ -138,8 +145,8 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           initialLines={d.quoteLines.filter((x) => x.quoteId === q.id)}
           initialBlocks={d.quoteBlocks.filter((x) => x.quoteId === q.id)}
           library={d.contentBlocks}
-          products={d.products.filter((p) => p.active || d.quoteLines.some((l) => l.quoteId === q.id && l.productId === p.id))}
-          prices={d.productPrices}
+          products={packRows(editorProducts)}
+          prices={packRows(editorPrices)}
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}
@@ -147,7 +154,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           customerName={customerName}
           messaging={messaging}
           validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}
-          dayTours={editable ? await tourBlocksData() : undefined}
+          dayTourCount={editable ? await activeTourCount() : 0}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}
