@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { db } from "@/lib/data/repo";
+import { dbWithCatalog } from "@/lib/data/repo";
 import { citiesData } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { REGIONS, REGION_LABEL } from "@/lib/domain/catalog";
@@ -23,7 +23,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
   const mien = normRegions((sp.mien ?? "").split(","))[0] ?? "";
   const loai = sp.loai === "multi" || sp.loai === "day" ? sp.loai : "";
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   if (!quotesEnabled(d.settings) || !canViewTours(user)) notFound();
   const [t, cities] = await Promise.all([toursData(), citiesData()]);
   const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, db } from "@/lib/data/repo";
+import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
@@ -83,7 +83,7 @@ async function guard() {
 export async function createTour() {
   const g = await guard();
   if ("error" in g) return g;
-  const d = await db();
+  const d = await dbWithCatalog();
   const s = await sql();
   const id = await s.tx(async (q) => {
     const nid = await insertRow(q, "tour_product", { name: "Tour mới", durationDays: 1, active: true, createdById: g.user.id });
@@ -112,7 +112,7 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
   if (code && (await toursData()).tours.some((x) => x.id !== id && x.code?.toLowerCase() === code.toLowerCase())) return { error: `Mã "${code}" đã dùng cho tour khác` };
   const dayNos = new Set(v.days.map((x) => x.dayNo));
   if (dayNos.size !== v.days.length) return { error: "Trùng số ngày" };
-  const d = await db();
+  const d = await dbWithCatalog();
   const productIds = new Set(d.products.map((x) => x.id));
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
@@ -171,7 +171,7 @@ export async function duplicateTour(id: string) {
 export async function saveQuoteAsTour(quoteId: string, name: string) {
   const g = await guard();
   if ("error" in g) return g;
-  const d = await db();
+  const d = await dbWithCatalog();
   const qt = d.quotes.find((x) => x.id === quoteId);
   if (!qt) return { error: "Không tìm thấy báo giá" };
   const { r, b } = quoteTrip(d, qt);

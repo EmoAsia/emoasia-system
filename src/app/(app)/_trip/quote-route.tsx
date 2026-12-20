@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/data/repo";
+import { dbWithCatalog } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
@@ -28,14 +28,14 @@ import { formItemFromService, planFormFromQuote } from "@/lib/domain/booking-for
 
 /** /requests/<id>/quotes/<rv>: lịch sử chào giá trong hồ sơ request; đã chốt thì chỉ xem (sửa chương trình ở booking) */
 export async function requestQuoteRoute(id: string, rv: string) {
-  const r = (await db()).requests.find((x) => x.id === id);
+  const r = (await dbWithCatalog()).requests.find((x) => x.id === id);
   if (!r) notFound();
   return <QuoteView owner={{ requestId: r.id }} rv={rv} />;
 }
 
 /** /bookings/<id>/quotes/<rv>: chương trình của booking (chép từ request lúc chốt hoặc soạn trong booking) */
 export async function bookingQuoteRoute(id: string, rv: string) {
-  const b = (await db()).bookings.find((x) => x.id === id);
+  const b = (await dbWithCatalog()).bookings.find((x) => x.id === id);
   if (!b) notFound();
   return <QuoteView owner={{ bookingId: b.id }} rv={rv} />;
 }
@@ -43,7 +43,7 @@ export async function bookingQuoteRoute(id: string, rv: string) {
 /** Trang soạn 1 bản, nằm trong chuyến đi (thanh chuyến đi bản gọn + dải chọn RV) */
 async function QuoteView({ owner, rv }: { owner: { requestId: string } | { bookingId: string }; rv: string }) {
   const user = await requireUser();
-  const d = await db();
+  const d = await dbWithCatalog();
   if (!quotesEnabled(d.settings)) notFound();
   const own: QuoteOwnerRef = owner;
   const { r, b } = quoteTrip(d, own);

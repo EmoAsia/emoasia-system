@@ -6,7 +6,7 @@ import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { citiesData } from "@/lib/data/cities";
-import { db } from "@/lib/data/repo";
+import { dbWithCatalog } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { serviceAmount } from "@/lib/domain/finance";
 import { todayISO } from "@/lib/domain/dates";
@@ -28,7 +28,7 @@ const dmy = (d: string) => d.split("-").reverse().join("/");
 export default async function SuppliersPage() {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
-  const [d, ex, cities] = await Promise.all([db(), supplierExtras(), citiesData()]);
+  const [d, ex, cities] = await Promise.all([dbWithCatalog(), supplierExtras(), citiesData()]);
   const today = todayISO();
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const supById = new Map(d.suppliers.map((s) => [s.id, s]));

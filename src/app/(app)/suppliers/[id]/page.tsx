@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { citiesData } from "@/lib/data/cities";
-import { auditFor, db } from "@/lib/data/repo";
+import { auditFor, dbWithCatalog } from "@/lib/data/repo";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { transportData } from "@/lib/data/transport";
 import { SupplierTariffsPanel } from "../../catalog/transport/tariff-panel";
@@ -46,7 +46,7 @@ const CONTRACT_LABEL = { FUTURE: "Chưa hiệu lực", ACTIVE: "Đang hiệu l�
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const d = await db();
+  const d = await dbWithCatalog();
   const s = d.suppliers.find((x) => x.id === id);
   return { title: s ? s.name : "Nhà cung cấp" };
 }
@@ -55,7 +55,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
   const { id } = await params;
-  const [d, ex, cities] = await Promise.all([db(), supplierExtras(), citiesData()]);
+  const [d, ex, cities] = await Promise.all([dbWithCatalog(), supplierExtras(), citiesData()]);
   const s = d.suppliers.find((x) => x.id === id);
   if (!s) notFound();
   const sp = await searchParams;
