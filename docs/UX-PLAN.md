@@ -15,6 +15,18 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 5. Xong việc → đưa sẵn việc tiếp; việc đảo ngược được → làm ngay + Hoàn tác.
 6. Quyền vẫn kiểm tra ở server như hiện nay; UI chỉ hiện thao tác người dùng làm được.
 
+## Quy ước bảng (cột thao tác)
+
+- **Cột cuối = nút ⋯** mở menu thao tác của dòng (cùng menu khi bấm chuột phải lên dòng). Đã có kiểu này ở phiếu điều tour (`ops/row-menu.tsx`) và Dịch vụ của booking; đưa thành prop `rowActions` của `DataTable` cho mọi danh sách.
+- Nút ⋯ **luôn hiện** (mờ, đậm lên khi rê chuột) — không ẩn tới khi hover vì điện thoại / máy tính bảng không có hover.
+- Bảng cuộn ngang: cột ⋯ **dính bên phải**; cột đầu (mã / tên) dính bên trái.
+- Bấm dòng = xem nhanh (1.4); bấm ⋯ không mở xem nhanh.
+- Dòng có **1 việc chính hay làm** (vd. Thu chi: *Xác nhận*; Trả NCC: *Đề nghị TT*) → nút chữ hiện sẵn ngay trước ⋯; các việc còn lại trong ⋯.
+- Người dùng không có thao tác nào trên bảng → **không có cột ⋯** (không để menu rỗng); trong menu chỉ hiện việc người đó làm được.
+- Không dùng ⋯ cho bảng nhập liệu (bảng tick báo giá, danh sách khách, rooming): ở đó giữ nút ✕ xoá dòng / sửa tại ô.
+- Cột đầu là ô tick khi bảng có thao tác hàng loạt (2.10).
+- Menu ⋯ sắp xếp: việc hay làm trước → việc đổi trạng thái / gán người → *Mở trang đầy đủ* → việc nguy hiểm (huỷ, xoá) cuối, chữ đỏ, có bước xác nhận.
+
 ## Cách triển khai
 
 - Tất cả sau **feature flag `uxShell`** (Quản trị › Tính năng, mặc định tắt) — bật dần để thử, tắt là về giao diện cũ.
