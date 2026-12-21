@@ -124,11 +124,13 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 0.3 Toast Hoàn tác | ⏳ | |
 | 0.4 Ô chọn đối tượng | ✅ một phần | Dùng lại bước chọn booking của Thu chi + chọn chuyến đi theo chỉ mục Ctrl K |
 | 1.0 Tách Ghi chú / Nhật ký | ✅ | Không cần cờ |
-| 1.1 Menu B4 | ✅ | Thiếu: phím `[`, phím `g`+chữ, Ghim (đã bỏ theo quyết định), thanh tab dưới trên điện thoại (đang dùng nút ☰ mở ngăn) |
-| 1.2 Ngăn thông báo | ✅ | Thiếu: nút làm luôn theo loại (Đánh dấu đã đặt, Duyệt nghỉ phép) — hiện có Mở / Trả lời / Đã đọc |
-| 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Ghi chú nội bộ, Xin nghỉ phép (link). Thiếu: menu ⋯ cuối dòng, Đề nghị TT NCC, Gửi tin, Ghi follow-up trong popup |
+| 1.1 Menu B4 | ✅ | Phím `[` mở / đóng menu dọc, `g` + d/r/b/o/c/t/l/p tới trang. Thiếu: thanh tab dưới trên điện thoại (đang dùng nút ☰ mở ngăn) |
+| 1.2 Ngăn thông báo | ✅ | Mở / Trả lời / Đã đọc + nút việc tiếp theo theo loại tin (Ghi follow-up, Chốt booking, Xem Booking form, Chat khách, Invoice). Chưa làm luôn trong ngăn (Đánh dấu đã đặt cần biết dòng dịch vụ — tin chưa lưu) |
+| 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Follow-up đến hạn, Ghi chú nội bộ, Xin nghỉ phép (link); menu ⋯ cuối dòng `DataTable` (Xem nhanh · Mở trang · Mở tab mới). Thiếu: Đề nghị TT NCC, Gửi tin |
 | 1.4 Xem nhanh dòng | ✅ | Booking + request trong `DataTable` |
 | 1.5 Panel phải trang booking | ✅ một phần | Tổng quan (chỉ xem) + Ghi chú · Nhật ký; chưa sửa tại chỗ / đổi trạng thái trong panel; chưa làm ở trang request |
-| 1.6 Chat trong panel | ⏳ | |
-| 1.7 Xử lý liên tục | ✅ một phần | Thu chi › Tiền về chờ xác nhận; chưa làm follow-up đến hạn |
-| GĐ2, GĐ3 | ⏳ | |
+| 1.6 Chat trong panel | ✅ | Tab Chat ở panel phải booking (có request + quyền xem chat) |
+| 1.7 Xử lý liên tục | ✅ | Thu chi › Tiền về chờ xác nhận; Follow-up đến hạn (nút Tạo / Ctrl K) |
+| 2.5 Màn thành công sau chốt | ✅ | Đầu Tổng quan booking mới: Invoice & đợt thu · Danh sách khách · Booking form |
+| 2.6 Nhớ bộ lọc + vị trí | ✅ | Bộ lọc đã nhớ từ trước (`storageKey`); thêm: Back về danh sách trả lại trang + vị trí cuộn |
+| GĐ2 còn lại, GĐ3 | ⏳ | 2.1 thẻ di chuột, 2.2 lịch, 2.3 kéo thả pipeline, 2.4 invoice trong ngăn, 2.7–2.10; GĐ3 cần quyết định thêm |
