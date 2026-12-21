@@ -53,7 +53,7 @@ export function ResourceDialog({ r }: { r?: Resource }) {
 type AState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; warning?: string };
 
 /** Phân công guide / tài xế: danh sách ghi rõ ai đang bận trong khoảng ngày đã chọn */
-export function AssignDialog({ bookingId, start, end, resources, assignments, codes }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string> }) {
+export function AssignDialog({ bookingId, start, end, resources, assignments, codes, onAssigned }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string>; onAssigned?: () => void }) {
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState(0);
   return (
@@ -64,7 +64,7 @@ export function AssignDialog({ bookingId, start, end, resources, assignments, co
           <DialogTitle>Phân công guide / tài xế</DialogTitle>
           <DialogDescription>Người đang bận trùng ngày được ghi chú “bận”. Vẫn lưu được nếu cố ý (vd. 2 đoàn ghép) — app sẽ cảnh báo.</DialogDescription>
         </DialogHeader>
-        <AssignForm key={key} bookingId={bookingId} start={start} end={end} resources={resources} assignments={assignments} codes={codes} onDone={() => setOpen(false)} />
+        <AssignForm key={key} bookingId={bookingId} start={start} end={end} resources={resources} assignments={assignments} codes={codes} onDone={() => { setOpen(false); onAssigned?.(); }} />
       </DialogContent>
     </Dialog>
   );
