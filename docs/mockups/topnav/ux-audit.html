@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rà soát UX — giữ người dùng tại chỗ</title>
+<meta name="claude:search" content="Rà soát trải nghiệm webapp nội bộ công ty du lịch: bảng các chỗ bắt người dùng rời trang và cách thay thế, kèm mockup ngăn thông báo, xem nhanh dòng, thẻ di chuột, popover lịch, kéo thả kanban, chat nổi, invoice trong ngăn, chế độ xử lý liên tục và bước tiếp sau khi xong việc.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
+/* Token theo globals.css hiện tại (theme Indochine, nền xám xanh) */
+:root{--bg:oklch(.972 .006 262);--fg:oklch(.23 .03 262);--card:#fff;--mut:oklch(.52 .025 262);--line:oklch(.9 .01 262);--soft:oklch(.95 .008 262);
+--pri:oklch(.33 .085 262);--gold:oklch(.78 .12 80);--acc:oklch(.925 .02 262);--inv:oklch(.25 .06 262);
+--red:oklch(.55 .2 25);--redbg:oklch(.96 .03 25);--amb:oklch(.62 .15 60);--ambbg:oklch(.965 .04 80);--grn:oklch(.55 .13 155);--grnbg:oklch(.96 .035 155);--blu:oklch(.55 .14 250);--blubg:oklch(.955 .03 250);
+--top:52px;--sub:42px;--panel:300px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.45 'Be Vietnam Pro',system-ui;color:var(--fg);background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none;cursor:pointer}
+button{font:inherit;color:inherit;cursor:pointer}
+
+/* Thanh điều khiển mockup (không thuộc app) */
+.mk{display:flex;gap:6px;align-items:center;padding:8px 16px;background:oklch(.3 .02 300);color:#fff;font-size:12.5px;flex-wrap:wrap}
+.mk b{margin-right:6px;opacity:.75;font-weight:500}
+.mk button{border:1px solid #fff3;background:transparent;border-radius:6px;padding:3px 10px;color:#fff}
+.mk button.on{background:#fff;color:oklch(.3 .02 300)}
+.mk .sp{flex:1}
+
+/* ── Header 2 tầng ── */
+.top{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line)}
+.t1{height:var(--top);display:flex;align-items:center;gap:4px;padding:0 16px}
+.logo{display:flex;gap:8px;align-items:center;font-weight:700;margin-right:14px;white-space:nowrap}
+.logo i{width:26px;height:26px;border-radius:7px;background:var(--pri);color:var(--gold);display:grid;place-items:center;font-style:normal;font-size:13px}
+.mod{position:relative;height:var(--top);display:flex;align-items:center;padding:0 11px;font-weight:500;color:var(--mut);white-space:nowrap;gap:6px}
+.mod:hover{color:var(--fg)}
+.mod.on{color:var(--fg)}
+.mod.on:after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--pri);border-radius:2px 2px 0 0}
+.mod em{font-style:normal;font-size:11px;background:var(--red);color:#fff;border-radius:9px;padding:0 6px;line-height:17px}
+.sp{flex:1}
+.search{display:flex;align-items:center;gap:10px;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 10px;color:var(--mut);background:var(--bg);min-width:220px;font-size:13px}
+.search kbd{margin-left:auto;font:11px ui-monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;background:#fff}
+.ib{width:34px;height:34px;border-radius:8px;border:0;background:transparent;display:grid;place-items:center;position:relative;color:var(--mut)}
+.ib:hover{background:var(--soft);color:var(--fg)}
+.ib .dot{position:absolute;top:5px;right:5px;min-width:15px;height:15px;border-radius:8px;background:var(--red);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 3px}
+.me{width:30px;height:30px;border-radius:50%;background:var(--gold);color:var(--inv);font-size:12px;font-weight:700;display:grid;place-items:center;margin-left:6px}
+.t2{height:var(--sub);display:flex;align-items:center;gap:2px;padding:0 16px;border-top:1px solid var(--line);background:var(--bg);overflow-x:auto}
+.t2 a{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;color:var(--mut);font-size:13.5px;font-weight:500;white-space:nowrap}
+.t2 a:hover{background:var(--soft);color:var(--fg)}
+.t2 a.on{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--line),0 1px 2px #0000000d}
+.t2 a small{font-size:11px;background:var(--acc);border-radius:8px;padding:0 6px;color:var(--pri)}
+.t2 a small.hot{background:var(--red);color:#fff}
+.t2 .sep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.t2 .pt{margin-left:auto;font-size:12.5px;color:var(--mut);display:flex;gap:6px;align-items:center;white-space:nowrap}
+
+/* Menu thả của nhóm */
+.drop{position:absolute;top:calc(var(--top) - 4px);left:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -12px #0003;padding:8px;width:520px;display:none;grid-template-columns:1fr 1fr;gap:2px 10px;z-index:30;font-weight:400;color:var(--fg)}
+.mod:hover .drop{display:grid}
+.drop a{display:flex;flex-direction:column;padding:8px 10px;border-radius:8px}
+.drop a:hover{background:var(--soft)}
+.drop a b{font-weight:500;font-size:13.5px}
+.drop a span{font-size:12px;color:var(--mut)}
+
+/* ── Thân trang: panel + nội dung ── */
+.body{display:grid;grid-template-columns:var(--panel) 1fr;min-height:calc(100vh - var(--top) - var(--sub) - 38px)}
+.body.closed{grid-template-columns:44px 1fr}
+.panel{border-right:1px solid var(--line);background:var(--card);position:sticky;top:calc(var(--top) + var(--sub));height:calc(100vh - var(--top) - var(--sub));display:flex;flex-direction:column;min-width:0}
+.ph{display:flex;align-items:center;gap:4px;padding:8px 8px 0 10px}
+.ptabs{display:flex;gap:2px;flex:1;overflow:hidden}
+.ptabs a{font-size:12.5px;font-weight:500;color:var(--mut);padding:6px 8px;border-radius:6px;white-space:nowrap;display:flex;gap:5px;align-items:center}
+.ptabs a.on{background:var(--acc);color:var(--pri)}
+.ptabs a small{font-size:10.5px;background:var(--red);color:#fff;border-radius:7px;padding:0 5px}
+.pb{flex:1;overflow:auto;padding:10px}
+.closed .ptabs,.closed .pb{display:none}
+.closed .ph{flex-direction:column;padding:8px 4px}
+.rail{display:none;flex-direction:column;gap:4px;align-items:center;padding-top:6px}
+.closed .rail{display:flex}
+.rail .ib{width:32px;height:32px}
+
+.pg{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin:12px 4px 6px;display:flex;justify-content:space-between}
+.pg:first-child{margin-top:2px}
+.view{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:13px}
+.view:hover{background:var(--soft)}
+.view.on{background:var(--acc);color:var(--pri);font-weight:500}
+.view span{flex:1}.view b{font-weight:500;color:var(--mut);font-size:12px}.view.on b{color:var(--pri)}
+.view b.r{color:var(--red)}
+.task{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;font-size:13px;background:#fff}
+.task:hover{border-color:oklch(.8 .03 262)}
+.task .h{display:flex;gap:6px;align-items:center;font-weight:500}
+.task .s{color:var(--mut);font-size:12px;margin-top:2px}
+.task .a{display:flex;gap:6px;margin-top:7px}
+.mini{height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:#fff;font-size:12px;font-weight:500}
+.mini.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.ml{display:block;padding:9px 10px;border-radius:9px;margin-bottom:2px;font-size:13px;border:1px solid transparent}
+.ml:hover{background:var(--soft)}
+.ml.on{background:var(--acc);border-color:oklch(.85 .03 262)}
+.ml .r1{display:flex;gap:6px;align-items:center}.ml .r1 b{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml .r2{display:flex;gap:8px;color:var(--mut);font-size:12px;margin-top:2px}
+.pfil{display:flex;gap:6px;align-items:center;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 9px;color:var(--mut);font-size:12.5px;margin-bottom:8px}
+
+/* Nội dung */
+.main{padding:20px 28px 60px;min-width:0}
+h1{font-size:22px;font-weight:600;letter-spacing:-.015em}
+.row{display:flex;align-items:center;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#fff;font:500 13px inherit;white-space:nowrap}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.pill{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:11px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.pill:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.red{color:var(--red);background:var(--redbg)}.pill.amb{color:var(--amb);background:var(--ambbg)}.pill.grn{color:var(--grn);background:var(--grnbg)}.pill.blu{color:var(--blu);background:var(--blubg)}.pill.gry{color:var(--mut);background:var(--soft)}
+.metrics{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;margin:16px 0}
+.metric{padding:11px 16px;border-left:1px solid var(--line)}.metric:first-child{border:0}
+.metric label{font-size:12px;color:var(--mut);display:block}.metric .v{font-size:19px;font-weight:600}.metric .v small{font-size:12px;color:var(--mut);font-weight:500;margin-left:3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{height:29px;padding:0 11px;border-radius:15px;border:1px solid var(--line);background:#fff;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}.chip.on b{color:var(--gold)}
+.list{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--mut);text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);background:oklch(.985 .004 262);white-space:nowrap}
+td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tr:first-child td{border-top:0}
+tr.sel td{background:oklch(.97 .015 262)}
+.grp td{background:var(--soft);font-size:11.5px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:6px 12px}
+.r{text-align:right}.code{font-size:12px;color:var(--mut)}.mut{color:var(--mut)}.red-t{color:var(--red)}
+.av{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:600;background:oklch(.9 .03 262);color:var(--pri)}
+.crumb{font-size:12.5px;color:var(--mut);margin-bottom:6px}.crumb b{color:var(--fg);font-weight:500}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:14px 0 18px;overflow-x:auto}
+.tabs a{padding:8px 12px;color:var(--mut);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs a.on{color:var(--fg);border-color:var(--pri)}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.box h3{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:7px 10px;font-size:13px}.kv dt{color:var(--mut)}
+.meter{height:6px;border-radius:3px;background:var(--soft);display:flex;overflow:hidden;margin:8px 0 4px}.meter i{display:block}
+.tl{font-size:13px}.tl div{display:flex;gap:10px;padding:6px 0;border-top:1px dashed var(--line)}.tl div:first-child{border:0}.tl time{color:var(--mut);width:70px;flex:none}
+
+/* Màn thêm: báo giá, chat, thu chi */
+.cat{display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;font-size:13px;border:1px solid transparent}
+.cat:hover{background:var(--soft);border-color:var(--line)}
+.cat span{flex:1;min-width:0}.cat span i{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
+.cat b{font-weight:500;font-size:12.5px}
+.add{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;font-weight:600;color:var(--pri);flex:none}
+.seg{display:flex;background:var(--soft);border-radius:8px;padding:2px;margin-bottom:8px}
+.seg a{flex:1;text-align:center;white-space:nowrap;padding:4px 3px;border-radius:6px;font-size:12px;color:var(--mut);font-weight:500}.seg a.on{background:#fff;color:var(--fg);box-shadow:0 1px 2px #0001}
+.daybar{display:flex;gap:4px;overflow-x:auto;margin:12px 0}
+.daybar a{border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12px;background:#fff;white-space:nowrap}.daybar a b{display:block;font-size:12.5px}
+.daybar a.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.tot{position:sticky;bottom:12px;margin-top:14px;background:var(--inv);color:#fff;border-radius:12px;padding:10px 14px 10px 18px;display:flex;align-items:center;gap:22px;box-shadow:0 12px 30px -10px #0006;flex-wrap:wrap}
+.tot label{font-size:11.5px;opacity:.7;display:block}.tot b{font-size:16px}.tot .g{color:var(--gold)}
+.tot .btn{border:0;color:var(--fg)}
+.cb{width:16px;height:16px;border:1.5px solid oklch(.75 .02 262);border-radius:4px;display:inline-grid;place-items:center;font-size:11px;color:#fff;vertical-align:middle}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.chat{display:grid;grid-template-columns:1fr 300px;gap:16px}
+.thread{background:#fff;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:calc(100vh - 250px);min-height:420px}
+.thread .hd{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:oklch(.985 .004 262)}
+.msg{max-width:72%;padding:8px 11px;border-radius:12px;font-size:13.5px;background:#fff;border:1px solid var(--line)}
+.msg.out{align-self:flex-end;background:var(--pri);color:#fff;border-color:var(--pri)}
+.msg time{display:block;font-size:11px;opacity:.6;margin-top:2px}
+.compose{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px}
+.compose div{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--mut);font-size:13px}
+.fld{margin-bottom:9px;font-size:12.5px}.fld label{display:block;color:var(--mut);margin-bottom:3px}
+.fld div{border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:13px;background:#fff}
+.q{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;font-size:13px;background:#fff;display:block}
+.q.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.q .r1{display:flex;gap:6px;align-items:center}.q .r1 b{flex:1;font-weight:600}
+.q .r2{color:var(--mut);font-size:12px;margin-top:2px}
+@media (max-width:760px){.chat{grid-template-columns:1fr}}
+/* Chú thích */
+.ann{position:absolute;z-index:40;background:oklch(.62 .2 350);color:#fff;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 4px 10px -4px #0005;pointer-events:none}
+.ann:before{content:attr(data-n);display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#fff;color:oklch(.62 .2 350);font-size:10px;margin-right:6px}
+.noann .ann{display:none}
+.notes{max-width:1100px;margin:30px auto 60px;padding:0 24px;font-size:13.5px}
+.notes h2{font-size:17px;margin-bottom:8px}
+.notes ol{padding-left:20px;display:grid;gap:5px}
+.notes table{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.notes td,.notes th{white-space:normal;vertical-align:top}
+
+.scr{display:none}.scr.on{display:block}
+
+/* Mobile 390px: nav ngang → thanh dưới, panel thành ngăn kéo */
+@media (max-width:760px){
+  .t1 .mod,.search,.t1 .hide-m{display:none}
+  .t2 .pt{display:none}
+  .body,.body.closed{grid-template-columns:1fr}
+  .panel{display:none}
+  .main{padding:14px 14px 90px}
+  .grid2{grid-template-columns:1fr}
+  .metrics{grid-auto-flow:row;grid-template-columns:1fr 1fr}.metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}
+  .hide-m{display:none}
+  .tabbar{display:flex!important}
+  .main>.row{flex-wrap:wrap}.main>.row h1{flex-basis:100%}
+  .ann{display:none}
+}
+.tabbar{display:none;position:fixed;bottom:0;left:0;right:0;height:62px;background:#fff;border-top:1px solid var(--line);z-index:30;justify-content:space-around;align-items:center;font-size:10.5px;color:var(--mut)}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}.tabbar a.on{color:var(--pri);font-weight:600}
+.tabbar svg{width:21px;height:21px}
+.tabbar em{position:absolute;top:-4px;right:2px;font-style:normal;background:var(--red);color:#fff;border-radius:8px;font-size:9.5px;padding:0 4px}
+svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.stage{position:relative;min-height:calc(100vh - 94px)}
+.main.full{max-width:none}
+.dots{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--mut);font-weight:700}
+.dots.on{background:var(--acc);color:var(--pri)}
+.plus{background:var(--pri)!important;color:#fff!important}
+.veil{position:absolute;inset:0;background:oklch(.2 .03 262/.28);display:none;z-index:25}
+.ov{display:none;position:absolute;inset:0;z-index:26}
+.ov.on{display:block}
+body.dim .veil{display:block}
+.qmenu{position:absolute;right:96px;top:-6px;width:360px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 50px -14px #0005;padding:8px}
+.qh{font-weight:600;padding:4px 8px 6px;font-size:13.5px}
+.qg{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;padding:8px 8px 4px}
+.qi{display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;font-size:13px}
+.qi:hover,.qi.on{background:var(--acc)}
+.qi i{width:26px;height:26px;border-radius:7px;background:var(--soft);display:grid;place-items:center;font-style:normal;font-weight:600;color:var(--pri);flex:none;font-size:12px}
+.qi.on i{background:var(--pri);color:var(--gold)}
+.qi span{flex:1;min-width:0}.qi b{font-weight:500;display:block}.qi small{display:block;color:var(--mut);font-size:11.5px}
+kbd{font:11px ui-monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;color:var(--mut);background:#fff}
+.modal{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:560px;background:#fff;border-radius:14px;box-shadow:0 30px 70px -20px #0006;padding:14px 16px;border:1px solid var(--line)}
+.cmdk{padding:8px}
+.cin{display:flex;align-items:center;gap:10px;padding:10px 10px 12px;border-bottom:1px solid var(--line);font-size:15px;margin-bottom:4px}
+.cin.sm{border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13.5px;margin:10px 0 8px}
+.caret{width:1.5px;height:18px;background:var(--pri);margin-left:-8px}
+.cft{display:flex;gap:16px;border-top:1px solid var(--line);margin-top:6px;padding:8px 8px 2px;font-size:12px;color:var(--mut)}
+.mh{display:flex;align-items:center;gap:10px}.mh b{font-size:16px}.x{margin-left:auto;border:0;background:none;color:var(--mut);font-size:15px}
+.steps2{display:flex;gap:4px;font-size:12px}.steps2 span{padding:2px 8px;border-radius:10px;background:var(--soft);color:var(--mut)}.steps2 .on{background:var(--pri);color:#fff}.steps2 .dn{background:var(--grnbg);color:var(--grn)}
+.plist{display:grid;gap:4px;max-height:330px;overflow:auto}
+.pi{display:flex;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;font-size:13px}
+.pi.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri);background:oklch(.985 .008 262)}
+.pi>span:not(.cb):not(.amt){flex:1;min-width:0}.pi b{font-weight:500;display:block}.pi small{display:block;color:var(--mut);font-size:11.5px}
+.amt{text-align:right;font-weight:600;white-space:nowrap}.amt small{font-weight:500}
+.amb-t{color:var(--amb)!important}.amt .red-t{color:var(--red)}
+.mf{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);margin:12px -16px -14px;padding:10px 16px;background:oklch(.985 .004 262);border-radius:0 0 14px 14px;font-size:13px}
+.ctx{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:9px;padding:8px 10px;margin:10px 0}
+.ctx span{flex:1}.ctx b{display:block;font-weight:600;font-size:13.5px}.ctx small{color:var(--mut);font-size:12px}
+.fgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.s2{grid-column:span 2}
+.chips2{display:flex;gap:6px;flex-wrap:wrap;border:0!important;padding:0!important;background:none!important}
+.chips2 span{border:1px solid var(--line);border-radius:14px;padding:3px 10px;font-size:12.5px;background:#fff}
+.chips2 span.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.drop2{border-style:dashed!important;color:var(--mut);text-align:center;padding:12px!important}
+.warn{font-size:12.5px;background:var(--ambbg);color:oklch(.45 .1 60);border-radius:8px;padding:7px 10px}
+.ck{display:flex;gap:6px;align-items:center;color:var(--mut)}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;background:var(--inv);color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;display:flex;gap:10px;align-items:center;box-shadow:0 14px 30px -10px #0006;white-space:nowrap}
+.toast .mini-l{color:var(--gold)}
+.rowmenu{position:absolute;width:240px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 50px -14px #0005;padding:6px}
+.rowmenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.notif{position:absolute;right:60px;top:-6px;width:340px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 24px 50px -14px #0005;padding:8px}
+.ni{display:flex;gap:10px;padding:9px 8px;border-top:1px solid var(--line);font-size:13px}.ni b{font-weight:500;display:block}.ni small{color:var(--mut);font-size:12px}
+.dotr{width:8px;height:8px;border-radius:50%;background:var(--red);margin-top:6px;flex:none}.dotr.g{background:var(--grn)}
+.trio{position:absolute;inset:20px 24px auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start;padding-top:20px}
+.modal.sm2{position:static;transform:none;width:auto}
+.notes p{font-size:13.5px}
+@media (max-width:760px){body{overflow-x:clip}.toast{display:none}.modal{width:calc(100% - 20px);top:10px}.qmenu,.notif{right:8px;width:calc(100% - 16px)}.trio{grid-template-columns:1fr;position:static;padding:10px}.rowmenu{display:none}.fgrid{grid-template-columns:1fr}.s2{grid-column:auto}.toast{white-space:normal;width:calc(100% - 20px)}}
+
+.scr .stage{position:relative;min-height:calc(100vh - 94px)}
+.scr .veil{display:block}
+.doc{max-width:1160px;margin:0 auto;padding:28px 28px 60px}
+.doc h1{font-size:28px}.doc h2{font-size:18px;margin:26px 0 10px}
+.lead{color:var(--mut);margin-top:6px;max-width:760px}
+.prin{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.prin div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.prin b{display:block;margin-bottom:2px}.prin span{font-size:13px;color:var(--mut)}
+.aud{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px}
+.aud td,.aud th{white-space:normal;vertical-align:top}
+.aud td:first-child{font-weight:600;width:150px}.aud td:nth-child(4){text-align:center;color:var(--pri);font-weight:600}
+code{font-size:12px;background:var(--soft);padding:0 4px;border-radius:4px}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:420px;background:#fff;border-left:1px solid var(--line);box-shadow:-20px 0 50px -20px #0004;z-index:27;padding:12px 16px;overflow:auto}
+.drawer.wide{width:460px}
+.dh{display:flex;align-items:center;gap:10px;margin-bottom:10px}.dh b{font-size:15px}
+.seg2{display:flex;gap:2px;background:var(--soft);border-radius:8px;padding:2px}.seg2 a{font-size:12px;padding:3px 8px;border-radius:6px;color:var(--mut);font-weight:500}.seg2 a.on{background:#fff;color:var(--fg)}
+.dgrp{font-size:11.5px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}
+.nitem{display:flex;gap:10px;padding:10px 4px;border-top:1px solid var(--line);font-size:13px}
+.nitem>div{flex:1}.nitem b{font-weight:500;display:block}.nitem small{color:var(--mut);font-size:12px;display:block}
+.nitem time{font-size:11.5px;color:var(--mut);white-space:nowrap}.nitem.old{opacity:.6}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.reply{display:flex;gap:6px;margin-top:7px}.reply span{flex:1;border:1px solid var(--line);border-radius:7px;padding:3px 8px;color:var(--mut);font-size:12px}
+.ph1{display:flex;align-items:center;gap:8px}.ph1 h2{font-size:19px}
+.nextup{background:var(--ambbg);border-radius:10px;padding:10px 12px;display:grid;gap:8px;font-size:13px;margin-bottom:10px}
+.prop{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:7px;font-size:13px;min-height:32px}.prop:hover{background:var(--soft)}
+.prop label{width:96px;color:var(--mut)}.prop .v{display:flex;gap:6px;align-items:center}
+.pg2{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px}
+.tl2 div{display:flex;gap:10px;font-size:13px;padding:4px 0}.tl2 time{color:var(--mut);width:46px}
+.lk{border-bottom:1px dashed var(--mut);cursor:pointer}.lk.on{background:var(--acc);border-radius:4px;padding:1px 4px;border-bottom-color:var(--pri)}
+.hcards{position:relative;height:420px}
+.hcard,.pop{position:absolute;width:330px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 20px 45px -15px #0004;padding:12px 14px;font-size:13px;z-index:5}
+.hh{display:flex;align-items:center;gap:8px;justify-content:space-between;margin-bottom:8px}
+.kv2{display:grid;grid-template-columns:96px 1fr;gap:5px 8px}.kv2 span{color:var(--mut)}.kv2 b{font-weight:500}
+.duo{display:grid;grid-template-columns:1.1fr 1fr;gap:24px}
+.h3{font-size:15px;margin-bottom:10px}
+.cal{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
+.ch,.cr{display:grid;grid-template-columns:repeat(7,1fr)}.ch span{font-size:12px;color:var(--mut);padding:8px;border-bottom:1px solid var(--line)}
+.cr{padding:5px 0;border-top:1px solid var(--soft)}
+.ev{font-size:12px;padding:4px 8px;border-radius:6px;margin:0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.b{background:var(--blubg);color:var(--blu)}.ev.g{background:var(--grnbg);color:var(--grn)}.ev.r{background:var(--redbg);color:var(--red)}
+.duo>div{position:relative}
+.kb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kc{background:var(--soft);border-radius:12px;padding:8px;min-height:300px}.kc h4{font-size:12.5px;display:flex;justify-content:space-between;margin-bottom:8px}.kc h4 span{color:var(--mut)}
+.kc.kdrop{outline:2px dashed var(--pri);outline-offset:-2px;background:var(--acc)}
+.card{background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 10px;font-size:13px;font-weight:500;margin-bottom:6px}.card small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.card.ghost{opacity:.35;border-style:dashed}.card.drag{transform:rotate(-2deg);box-shadow:0 12px 24px -8px #0005}
+.lostq{background:#fff;border-radius:9px;padding:8px;font-size:12.5px;display:grid;gap:6px;justify-items:start}
+.chips2{display:flex;gap:5px;flex-wrap:wrap}.chips2 span{border:1px solid var(--line);border-radius:14px;padding:2px 9px;font-size:12px;background:#fff}.chips2 span.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.dock{position:absolute;right:24px;bottom:16px;width:360px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 50px -16px #0005;z-index:8;overflow:hidden}
+.dkh{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--inv);color:#fff}.dkh .x{color:#fff}.dkh .mut{color:oklch(.8 .02 262)}
+.msgs2{padding:10px;display:grid;gap:6px;background:oklch(.985 .004 262)}
+.m{max-width:80%;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px}.m.out{justify-self:end;background:var(--pri);color:#fff;border-color:var(--pri)}.m time{display:block;font-size:10.5px;opacity:.6}
+.dkf{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line)}.dkf span{flex:1;border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:var(--mut);font-size:12px}
+.dockpill{position:absolute;right:400px;bottom:20px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:7px 14px;font-size:12.5px;font-weight:500;box-shadow:0 10px 20px -10px #0004}
+.sheet{position:absolute;top:0;right:0;bottom:0;width:min(900px,70%);background:#fff;border-left:1px solid var(--line);box-shadow:-20px 0 50px -20px #0004;padding:14px 18px;z-index:27}
+.sg{display:grid;grid-template-columns:1fr 1.1fr;gap:20px}
+.fld{margin-bottom:10px;font-size:12.5px}.fld label{display:block;color:var(--mut);margin-bottom:3px}.fld div{border:1px solid var(--line);border-radius:7px;padding:7px 10px;font-size:13px}
+.paper{border:1px solid var(--line);border-radius:6px;padding:26px;box-shadow:0 8px 20px -12px #0003;min-height:360px;display:grid;align-content:start;gap:8px;font-size:13px}
+.paper hr{border:0;border-top:1px solid var(--line)}
+.prog{height:4px;background:var(--soft);border-radius:2px;margin:12px 0 18px}.prog i{display:block;height:100%;background:var(--pri);border-radius:2px}
+.inb{display:grid;grid-template-columns:1fr 300px;gap:18px}
+.card2{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 24px;display:grid;gap:8px;font-size:14px}
+.big2{font-size:34px;font-weight:600}
+.match{background:var(--grnbg);border-radius:8px;padding:8px 10px;font-size:13px}
+.keys{display:flex;gap:8px;margin-top:8px}.keys kbd{margin-left:4px}
+.side2{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.q2{padding:8px 4px;border-top:1px solid var(--line);font-size:13px}.q2 b{display:block}.q2 small{color:var(--mut)}
+.grn-t{color:var(--grn)}
+.foot{margin:18px 28px;font-size:13px;color:var(--mut)}
+.modal2{position:absolute;left:50%;top:40px;transform:translateX(-50%);width:520px;background:#fff;border-radius:16px;padding:22px 24px;z-index:27;box-shadow:0 30px 70px -20px #0006}
+.modal2 h2{font-size:20px;margin-top:8px}
+.ok{width:40px;height:40px;border-radius:50%;background:var(--grnbg);color:var(--grn);display:grid;place-items:center;font-size:20px;font-weight:700}
+.nexts{display:grid;gap:6px;margin-top:14px}
+.nx{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13px}.nx b{display:block;font-weight:500}.nx small{color:var(--mut);font-size:12px}
+.toast2{position:absolute;left:50%;transform:translateX(-50%);top:520px;background:var(--inv);color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;z-index:28;display:flex;gap:12px}.toast2 .mini-l{color:var(--gold)}
+.x{border:0;background:none;color:var(--mut);font-size:15px}
+@media (max-width:760px){body{overflow-x:clip}.prin{grid-template-columns:1fr}.drawer,.drawer.wide,.sheet{width:100%}.duo,.inb,.sg{grid-template-columns:1fr}.hcards{height:auto}.hcard,.pop{position:static;width:auto;margin-top:10px}.dock{left:10px;right:10px;width:auto}.dockpill{display:none}.modal2{width:calc(100% - 20px)}.aud{display:block;overflow-x:auto}}
+.nextup .mini{white-space:nowrap}.nextup .row{gap:10px;align-items:center}.nextup .row>span:first-child{flex:1}
+</style>
+</head>
+<body>
+<div class="mk">
+  <b>Rà soát UX</b>
+  <button data-scr="sum" class="on">Tổng hợp</button>
+  <button data-scr="noti">1. Ngăn thông báo</button>
+  <button data-scr="peek">2. Xem nhanh dòng</button>
+  <button data-scr="hover">3. Thẻ di chuột</button>
+  <button data-scr="cal">4. Lịch &amp; kanban</button>
+  <button data-scr="dock">5. Chat nổi</button>
+  <button data-scr="sheet">6. Invoice trong ngăn</button>
+  <button data-scr="inbox">7. Chế độ xử lý liên tục</button>
+  <button data-scr="done">8. Xong việc → bước tiếp</button>
+  <span class="sp"></span>
+  <button id="tgAnn" class="on">Chú thích</button>
+</div>
+<header class="top">
+  <div class="t1">
+    <div class="logo"><i>E</i>EmoAsia</div>
+    <a class="mod">Dashboard</a>
+    <a class="mod on" data-g="sales">Bán hàng &amp; Điều hành <em>3</em>
+      <div class="drop">
+        <a><b>Pipeline</b><span>Request theo giai đoạn</span></a>
+        <a><b>Pancake Leads</b><span>3 hội thoại mới</span></a>
+        <a><b>Khách hàng</b><span>Hồ sơ khách</span></a>
+        <a><b>Requests</b><span>Lead &amp; báo giá</span></a>
+        <a><b>Bookings</b><span>Tour đã chốt</span></a>
+        <a><b>Phiếu điều tour</b><span>Đặt dịch vụ</span></a>
+        <a><b>Lịch tour</b><span>Theo ngày đi</span></a>
+      </div>
+    </a>
+    <a class="mod" data-g="acc">Kế toán <em>5</em></a>
+    <a class="mod">Danh mục</a>
+    <a class="mod">Quản lý</a>
+    <a class="mod">Nhân sự</a>
+    <a class="mod">Quản trị</a>
+    <span class="sp"></span>
+    <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm booking, khách, NCC…<kbd>⌘K</kbd></div>
+    <button class="ib hide-m" title="Tạo nhanh"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="ib" title="Thông báo"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot">4</span></button>
+    <div class="me">AD</div>
+  </div>
+  <nav class="t2" id="t2">
+    <span data-g="sales" style="display:contents"><a>Pipeline</a><a data-k="leads">Pancake Leads <small class="hot">3</small></a><a>Khách hàng</a><a data-k="req">Requests <small>42</small></a>
+    <a class="on" data-k="bk">Bookings <small>118</small></a>
+    <span class="sep"></span>
+    <a data-k="op">Phiếu điều tour</a><a>Lịch tour</a></span>
+    <span data-g="acc" style="display:none"><a data-k="cash">Thu chi <small class="hot">5</small></a><a>Trả nhà cung cấp</a><a>Tài chính</a></span>
+    <span class="pt">Ghim: <a class="chip" style="height:24px;font-size:12px">EA26-0142</a><a class="chip" style="height:24px;font-size:12px">EA26-0157</a></span>
+  </nav>
+</header>
+
+<!-- Tổng hợp -->
+<section class="scr on" id="scr-sum"><div class="doc">
+  <h1>Giữ người dùng tại chỗ</h1>
+  <p class="lead">Rà soát toàn bộ app (60+ trang): những chỗ bắt người dùng rời trang đang làm rồi quay lại, và cách thay thế. Mỗi cách mới có mockup ở các tab phía trên.</p>
+  <div class="prin">
+    <div><b>1. Không rời trang cho việc nhỏ</b><span>Việc dưới 6 ô nhập làm trong popup / ngăn bên.</span></div>
+    <div><b>2. Xem trước khi mở</b><span>Di chuột / bấm để xem tóm tắt; mở trang đầy đủ chỉ khi cần.</span></div>
+    <div><b>3. Sửa tại chỗ</b><span>Bấm vào giá trị để sửa, thay hộp thoại "Sửa" dài.</span></div>
+    <div><b>4. Một form, nhiều lối vào</b><span>Cùng một component mở từ trang, dòng, thông báo, ⌘K.</span></div>
+    <div><b>5. Xong việc → việc tiếp</b><span>Sau khi lưu, đưa sẵn việc kế tiếp thay vì quay về danh sách.</span></div>
+    <div><b>6. Hoàn tác thay vì hỏi lại</b><span>Việc đảo ngược được: làm ngay, toast có Hoàn tác.</span></div>
+  </div>
+  <h2>Các điểm phải đổi trang hiện nay</h2>
+  <table class="aud">
+    <tr><th>Khu vực</th><th>Hiện tại</th><th>Đề xuất</th><th>Mẫu</th><th>Ưu tiên</th></tr>
+    <tr><td>Thông báo</td><td>Chuông → trang <code>/notifications</code>, xong phải Back</td><td>Ngăn trượt từ phải, nhóm theo booking, nút làm luôn; bấm mục → xem nhanh booking ngay trong ngăn</td><td>1</td><td><span class="pill red">Cao</span></td></tr>
+    <tr><td>Mọi danh sách</td><td>Bấm dòng → trang chi tiết; quay lại phải lọc / cuộn lại</td><td>Bấm dòng mở ngăn xem nhanh (thuộc tính sửa được, việc cần làm); ↑ ↓ đổi dòng; Enter mới mở trang đầy đủ</td><td>2</td><td><span class="pill red">Cao</span></td></tr>
+    <tr><td>Mã booking, tên khách, tên NCC</td><td>Là link sang <code>/bookings</code>, <code>/customers</code>, <code>/suppliers</code></td><td>Thẻ di chuột: tóm tắt + thao tác nhanh (gọi, copy, ghi tiền…); bấm vẫn mở trang</td><td>3</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Lịch tour</td><td>Bấm sự kiện → trang booking</td><td>Popover: guide, xe, khách sạn đêm đó, tình trạng đặt; đổi guide ngay trong popover</td><td>4</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Pipeline</td><td>Bấm thẻ → trang request; đổi giai đoạn trong trang</td><td>Kéo thả thẻ đổi giai đoạn (Lost / Chốt mở bước xác nhận); bấm thẻ → xem nhanh</td><td>4</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Chat khách</td><td>Mục Chat riêng của request / booking; đang ở Pricing muốn trả lời phải đổi mục</td><td>Khung chat nổi góc dưới, mở ở mọi mục của request / booking; báo khi khách nhắn</td><td>5</td><td><span class="pill red">Cao</span></td></tr>
+    <tr><td>Invoice</td><td>Tạo invoice → chuyển sang trang soạn → Back về Invoice</td><td>Soạn trong ngăn lớn bên phải, xem trước bản khách bên cạnh; lưu xong đóng ngăn</td><td>6</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Kế toán: xác nhận tiền về</td><td>Mở từng khoản, bấm xác nhận, quay lại danh sách</td><td>Chế độ xử lý liên tục (phím Y / N / →); dán sao kê ngân hàng để tự khớp khoản</td><td>7</td><td><span class="pill red">Cao</span></td></tr>
+    <tr><td>Follow-up</td><td>Trang <code>/follow-ups</code> + mục Follow-up của request; kết quả "Chốt" chuyển sang trang request</td><td>Popup follow-up toàn cục; chế độ xử lý liên tục cho danh sách đến hạn; "Chốt" mở bước chốt ngay trong popup</td><td>7</td><td><span class="pill red">Cao</span></td></tr>
+    <tr><td>Chốt request</td><td>Chốt xong tự chuyển sang trang booking</td><td>Màn "Đã tạo EA26-0172" với bước tiếp: tạo invoice cọc, gửi tin xác nhận, gửi điều hành — làm được ngay, không bắt buộc đổi trang</td><td>8</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Tạo request / tour mẫu / dịch vụ</td><td>Tạo xong tự chuyển sang trang mới</td><td>Toast "Đã tạo · Mở" + lựa chọn "Tạo &amp; ở lại" (khi tạo từ Leads, Dashboard)</td><td>8</td><td><span class="pill gry">Thấp</span></td></tr>
+    <tr><td>Mục của booking</td><td>10 mục là 10 trang; tiền / ngày đi / người phụ trách chỉ ở Tổng quan</td><td>Panel thuộc tính luôn hiện (mockup ý tưởng A); đổi mục giữ vị trí cuộn</td><td>—</td><td><span class="pill red">Cao</span></td></tr>
+    <tr><td>Báo giá thiếu giá</td><td>Thiếu dịch vụ / giá → sang Dịch vụ &amp; giá để thêm</td><td>Đã có tạo nhanh lựa chọn; thêm: sửa giá NCC trong popup ngay ở ô giá</td><td>—</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>So sánh báo giá</td><td>Mở RV1, RV2 từng trang</td><td>Chọn 2 bản → so sánh song song (giá, ngày, dịch vụ khác nhau tô màu)</td><td>—</td><td><span class="pill gry">Thấp</span></td></tr>
+    <tr><td>Trả NCC / đề nghị TT</td><td>Gửi đề nghị xong phải vào Thu chi xem đã chi chưa</td><td>Trạng thái đề nghị hiện ngay trên dòng dịch vụ ở phiếu điều tour + báo khi đã chi</td><td>—</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>NCC xác nhận qua link</td><td>Phải mở phiếu điều tour mới biết NCC đã trả lời</td><td>Thông báo có nút "Đánh dấu đã đặt"; dòng dịch vụ tự đổi trạng thái</td><td>1</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Nghỉ phép</td><td>Xin ở Nhân sự; quản lý duyệt ở trang Nghỉ phép</td><td>Xin bằng popup toàn cục; duyệt / từ chối ngay trong thông báo</td><td>1</td><td><span class="pill gry">Thấp</span></td></tr>
+    <tr><td>Bộ lọc danh sách</td><td>Đi trang khác rồi quay lại có thể mất lọc, mất vị trí cuộn</td><td>Nhớ bộ lọc + vị trí cuộn theo người dùng; lưu bộ lọc thành chip</td><td>—</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Hộp thoại "Sửa" dài</td><td>Sửa booking / request mở form cả chục ô để đổi 1 giá trị</td><td>Sửa tại chỗ từng trường (panel thuộc tính); form dài chỉ khi tạo mới</td><td>—</td><td><span class="pill amb">Vừa</span></td></tr>
+    <tr><td>Xác nhận xoá / huỷ</td><td><code>confirm()</code> của trình duyệt</td><td>Việc đảo ngược được (xoá follow-up, bỏ qua lead…) làm ngay + Hoàn tác; việc không đảo được giữ bước xác nhận có hậu quả</td><td>8</td><td><span class="pill gry">Thấp</span></td></tr>
+    <tr><td>Làm 2 booking cùng lúc</td><td>Chuyển qua lại giữa 2 trang</td><td>Ghim booking lên thanh trên (đã có trong mockup nav) + mở xem nhanh song song</td><td>—</td><td><span class="pill gry">Thấp</span></td></tr>
+    <tr><td>Form đang nhập dở</td><td>Rời trang là mất (trừ báo giá có tự lưu)</td><td>Tự lưu nháp mọi popup / form; mở lại thấy "Tiếp tục nhập dở"</td><td>—</td><td><span class="pill amb">Vừa</span></td></tr>
+  </table>
+</div></section>
+
+<!-- 1. Ngăn thông báo -->
+<section class="scr" id="scr-noti"><div class="stage">
+  <main class="main full">
+    <div class="row"><h1>Bookings</h1><span class="sp"></span><button class="btn">Xuất</button><button class="btn pri">+ Booking</button></div>
+    <div class="metrics"><div class="metric"><label>Sắp đi 30 ngày</label><div class="v">14<small>đoàn</small></div></div><div class="metric"><label>Đang đi</label><div class="v">5</div></div><div class="metric"><label>Chưa cọc</label><div class="v red-t">3</div></div><div class="metric"><label>Còn phải thu</label><div class="v">412<small>tr₫</small></div></div></div>
+    <div class="chips"><span class="chip on">Sắp đi <b>14</b></span><span class="chip">Tháng này</span><span class="chip">Bộ lọc ▾</span><span class="chip">Tất cả sales ▾</span></div>
+    <div class="list"><table>
+      <tr><th>Booking</th><th>Khách</th><th>Ngày đi</th><th>Pax</th><th>Sales</th><th>Điều hành</th><th>Thanh toán</th><th class="r">Giá bán</th><th></th></tr>
+      <tr><td><b>EA26-0142</b><div class="code">VN-NORTH 10D</div></td><td>Ms. Emma Carter</td><td>23/12 → 01/01</td><td>2</td><td><span class="av">NA</span></td><td><span class="pill grn">Đã đặt đủ</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 4,860</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0151</b><div class="code">CENTRAL 7D</div></td><td>Mr. &amp; Mrs. Novak</td><td>24/12 → 30/12</td><td>2</td><td><span class="av">TH</span></td><td><span class="pill amb">Còn 3 dịch vụ</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 3,120</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0157</b><div class="code">FULL VN 14D</div></td><td>Mr. Lucas Moreau</td><td>26/12 → 08/01</td><td>4</td><td><span class="av">NA</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill red">Chưa cọc</span></td><td class="r">US$ 11,400</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0160</b><div class="code">SOUTH 5D</div></td><td>Family Tanaka</td><td>04/01 → 08/01</td><td>5</td><td><span class="av">ML</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill amb">Cọc 50%</span></td><td class="r">186.000.000₫</td><td class="r"><span class="dots">⋯</span></td></tr><tr class=sel><td><b>EA26-0163</b><div class="code">NORTH 6D</div></td><td>Ms. Olivia Brandt</td><td>10/01 → 15/01</td><td>1</td><td><span class="av">TH</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 1,980</td><td class="r"><span class="dots on">⋯</span></td></tr><tr><td><b>EA26-0166</b><div class="code">MIX 12D</div></td><td>Group Schneider</td><td>18/01 → 29/01</td><td>12</td><td><span class="av">NA</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 26,400</td><td class="r"><span class="dots">⋯</span></td></tr>
+    </table></div>
+  </main>
+  <div class="veil"></div>
+  <aside class="drawer">
+    <div class="dh"><b>Thông báo</b><span class="seg2"><a class="on">Cần làm 4</a><a>Tất cả</a><a>@ Tôi</a></span><span class="sp"></span><a class="mini-l">Đọc hết</a><button class="x">✕</button></div>
+    <div class="dgrp">EA26-0142 · Ms. Emma Carter <span class="mut">· 3</span></div>
+    <div class="nitem"><span class="dotr"></span><div><b>Đợt 2 đến hạn sau 2 ngày</b><small>US$ 3,402 · invoice INV1</small><div class="acts"><button class="mini pri">Ghi tiền về</button><button class="mini">Gửi tin nhắc</button><button class="mini">Nhắc lại mai</button></div></div><time>2 giờ</time></div>
+    <div class="nitem"><span class="dotr"></span><div><b>Thu Hà nhắc bạn</b><small>"Khách có cần ghế trẻ em không? NCC hỏi."</small><div class="reply"><span>Trả lời ngay tại đây…</span><button class="mini pri">Gửi</button></div></div><time>10 phút</time></div>
+    <div class="nitem"><span class="dotr"></span><div><b>Paradise xác nhận du thuyền</b><small>Qua link NCC · cabin Deluxe 25–26/12</small><div class="acts"><button class="mini pri">Đánh dấu đã đặt</button><button class="mini">Xem dịch vụ</button></div></div><time>1 giờ</time></div>
+    <div class="dgrp">Nghỉ phép</div>
+    <div class="nitem"><span class="dotr"></span><div><b>Mai Linh xin nghỉ 2 ngày</b><small>26–27/12 · còn 6 ngày phép</small><div class="acts"><button class="mini pri">Duyệt</button><button class="mini">Từ chối…</button></div></div><time>3 giờ</time></div>
+    <div class="dgrp">Đã xử lý</div>
+    <div class="nitem old"><span class="dotr g"></span><div><b>Kế toán xác nhận US$ 1,458</b><small>EA26-0142 · 15/12</small></div><time>15/12</time></div>
+  </aside>
+  <span class="ann" data-n="1" style="right:470px;top:60px">Ngăn trượt ra, trang phía sau giữ nguyên</span>
+  <span class="ann" data-n="2" style="right:470px;top:170px">Nhóm theo booking · nút làm luôn · trả lời tại chỗ</span>
+  <span class="ann" data-n="3" style="right:470px;top:330px">"Nhắc lại mai" thay vì để thông báo trôi mất</span>
+</div></section>
+
+<!-- 2. Xem nhanh dòng -->
+<section class="scr" id="scr-peek"><div class="stage">
+  <main class="main full">
+    <div class="row"><h1>Bookings</h1><span class="sp"></span><button class="btn">Xuất</button><button class="btn pri">+ Booking</button></div>
+    <div class="metrics"><div class="metric"><label>Sắp đi 30 ngày</label><div class="v">14<small>đoàn</small></div></div><div class="metric"><label>Đang đi</label><div class="v">5</div></div><div class="metric"><label>Chưa cọc</label><div class="v red-t">3</div></div><div class="metric"><label>Còn phải thu</label><div class="v">412<small>tr₫</small></div></div></div>
+    <div class="chips"><span class="chip on">Sắp đi <b>14</b></span><span class="chip">Tháng này</span><span class="chip">Bộ lọc ▾</span><span class="chip">Tất cả sales ▾</span></div>
+    <div class="list"><table>
+      <tr><th>Booking</th><th>Khách</th><th>Ngày đi</th><th>Pax</th><th>Sales</th><th>Điều hành</th><th>Thanh toán</th><th class="r">Giá bán</th><th></th></tr>
+      <tr><td><b>EA26-0142</b><div class="code">VN-NORTH 10D</div></td><td>Ms. Emma Carter</td><td>23/12 → 01/01</td><td>2</td><td><span class="av">NA</span></td><td><span class="pill grn">Đã đặt đủ</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 4,860</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0151</b><div class="code">CENTRAL 7D</div></td><td>Mr. &amp; Mrs. Novak</td><td>24/12 → 30/12</td><td>2</td><td><span class="av">TH</span></td><td><span class="pill amb">Còn 3 dịch vụ</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 3,120</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0157</b><div class="code">FULL VN 14D</div></td><td>Mr. Lucas Moreau</td><td>26/12 → 08/01</td><td>4</td><td><span class="av">NA</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill red">Chưa cọc</span></td><td class="r">US$ 11,400</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0160</b><div class="code">SOUTH 5D</div></td><td>Family Tanaka</td><td>04/01 → 08/01</td><td>5</td><td><span class="av">ML</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill amb">Cọc 50%</span></td><td class="r">186.000.000₫</td><td class="r"><span class="dots">⋯</span></td></tr><tr class=sel><td><b>EA26-0163</b><div class="code">NORTH 6D</div></td><td>Ms. Olivia Brandt</td><td>10/01 → 15/01</td><td>1</td><td><span class="av">TH</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 1,980</td><td class="r"><span class="dots on">⋯</span></td></tr><tr><td><b>EA26-0166</b><div class="code">MIX 12D</div></td><td>Group Schneider</td><td>18/01 → 29/01</td><td>12</td><td><span class="av">NA</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 26,400</td><td class="r"><span class="dots">⋯</span></td></tr>
+    </table></div>
+  </main>
+  <aside class="drawer wide">
+    <div class="dh"><span class="mut">↑ ↓ đổi booking</span><span class="sp"></span><a class="mini-l">Mở trang đầy đủ ↵</a><button class="x">✕</button></div>
+    <div class="ph1"><h2>Mr. Lucas Moreau</h2><span class="pill red">Chưa cọc</span></div>
+    <div class="mut" style="font-size:12.5px;margin-bottom:10px">EA26-0157 · FULL VN 14D · 26/12 → 08/01 · 4 khách</div>
+    <div class="nextup"><b>Cần làm</b><div class="row" style="justify-content:space-between"><span>Cọc 30% · US$ 3,420 · <span class="red-t">quá hạn 3 ngày</span></span><span class="row" style="gap:6px"><button class="mini pri">Ghi tiền về</button><button class="mini">Gửi tin nhắc</button></span></div><div class="row" style="justify-content:space-between"><span>Chưa gửi điều hành · khởi hành sau 5 ngày</span><button class="mini">Gửi điều hành</button></div></div>
+    <div class="prop"><label>Trạng thái</label><span class="v"><span class="pill grn">Đã xác nhận</span>▾</span></div>
+    <div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div>
+    <div class="prop"><label>Điều hành</label><span class="v mut">Chưa gán ▾</span></div>
+    <div class="prop"><label>Giá bán</label><span class="v">US$ 11,400</span></div>
+    <div class="prop"><label>Chuyến bay</label><span class="v">Chưa có · <a class="mini-l">+ Thêm</a></span></div>
+    <div class="pg2">Hoạt động gần đây</div>
+    <div class="tl2"><div><time>19/12</time>Khách xác nhận RV3</div><div><time>18/12</time>Invoice INV1 gửi khách</div></div>
+  </aside>
+  <span class="ann" data-n="4" style="right:500px;top:180px">Bấm dòng → ngăn xem nhanh · bảng vẫn thấy, bộ lọc giữ nguyên</span>
+  <span class="ann" data-n="5" style="right:500px;top:300px">"Cần làm" lấy từ dữ liệu: hạn cọc, chưa gửi điều hành…</span>
+</div></section>
+
+<!-- 3. Thẻ di chuột -->
+<section class="scr" id="scr-hover"><div class="stage">
+  <main class="main full">
+    <div class="crumb">Phiếu điều tour › <b>EA26-0142 · Ms. Emma Carter</b></div>
+    <div class="list"><table>
+      <tr><th>Ngày</th><th>Dịch vụ</th><th>NCC</th><th>Tình trạng</th><th class="r">Thành tiền</th></tr>
+      <tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td><span class="lk on">Nhà xe A</span></td><td><span class="pill red">Cần đổi</span></td><td class="r">1.200.000</td></tr>
+      <tr><td>D1–D2</td><td>KS Hà Nội 4★</td><td><span class="lk">KS Phố Cổ</span></td><td><span class="pill grn">Đã đặt</span></td><td class="r">4.600.000</td></tr>
+      <tr><td>D3–D4</td><td>Du thuyền 5★</td><td><span class="lk">Paradise</span></td><td><span class="pill amb">Chờ xác nhận</span></td><td class="r">7.800.000</td></tr>
+    </table></div>
+    <div class="hcards">
+      <div class="hcard" style="left:330px;top:100px">
+        <div class="hh"><b>Nhà xe A</b><span class="pill grn">Đã duyệt</span></div>
+        <div class="kv2"><span>Liên hệ</span><b>Anh Tuấn · điều phối</b><span>Điện thoại</span><b>09xx xxx xxx <a class="mini-l">Copy</a></b><span>Còn nợ</span><b>9.800.000₫ · 3 booking</b><span>TK ngân hàng</span><b>Đã xác minh</b></div>
+        <div class="acts"><button class="mini pri">Đề nghị TT</button><button class="mini">Gửi link xác nhận</button><button class="mini">Mở hồ sơ</button></div>
+      </div>
+      <div class="hcard" style="left:760px;top:-10px">
+        <div class="hh"><b>EA26-0157 · Mr. Lucas Moreau</b><span class="pill red">Chưa cọc</span></div>
+        <div class="kv2"><span>Đi</span><b>26/12 → 08/01 · 4 khách</b><span>Sales / Ops</span><b>Ngọc Anh · chưa gán</b><span>Còn phải thu</span><b>US$ 11,400</b></div>
+        <div class="acts"><button class="mini pri">Ghi tiền về</button><button class="mini">Ghi chú</button><button class="mini">Mở</button></div>
+        <div class="mut" style="font-size:11.5px;margin-top:6px">Hiện khi di chuột lên mã booking ở bất cứ đâu (thông báo, ghi chú, Thu chi…)</div>
+      </div>
+      <div class="hcard" style="left:760px;top:240px">
+        <div class="hh"><b>Ms. Emma Carter</b><span class="mut" style="font-size:12px">Anh · khách quay lại</span></div>
+        <div class="kv2"><span>Chuyến</span><b>2 booking · 1 request mở</b><span>Lần trước</span><b>03/2025 · Nam 7N</b><span>Ghi chú</span><b>Thích phòng tầng cao</b></div>
+        <div class="acts"><button class="mini">Gửi tin</button><button class="mini">Request mới</button><button class="mini">Mở hồ sơ</button></div>
+      </div>
+    </div>
+  </main>
+  <span class="ann" data-n="6" style="left:360px;top:495px">Di chuột lên tên NCC → liên hệ, công nợ, thao tác</span>
+</div></section>
+
+<!-- 4. Lịch & kanban -->
+<section class="scr" id="scr-cal"><div class="stage">
+  <main class="main full">
+    <div class="duo">
+      <div>
+        <h3 class="h3">Lịch tour — popover</h3>
+        <div class="cal">
+          <div class="ch"><span>T2 22</span><span>T3 23</span><span>T4 24</span><span>T5 25</span><span>T6 26</span><span>T7 27</span><span>CN 28</span></div>
+          <div class="cr"><span class="ev b" style="grid-column:2/9">EA26-0142 · Emma Carter · 2 pax</span></div>
+          <div class="cr"><span class="ev g" style="grid-column:3/8">EA26-0151 · Novak · 2 pax</span></div>
+          <div class="cr"><span class="ev r" style="grid-column:5/9">EA26-0157 · Moreau · 4 pax</span></div>
+        </div>
+        <div class="pop" style="left:150px;top:150px">
+          <div class="hh"><b>25/12 · EA26-0142 · Hạ Long</b></div>
+          <div class="kv2"><span>Lưu trú</span><b>Du thuyền 5★ <span class="pill amb">Chờ xác nhận</span></b><span>Xe</span><b>Nhà xe A · 7 chỗ <span class="pill grn">Đã đặt</span></b><span>Guide</span><b class="red-t">Chưa gán ▾</b></div>
+          <div class="acts"><button class="mini pri">Gán guide</button><button class="mini">Phiếu điều tour</button></div>
+        </div>
+      </div>
+      <div>
+        <h3 class="h3">Pipeline — kéo thả</h3>
+        <div class="kb">
+          <div class="kc"><h4>Đang báo giá <span>5</span></h4><div class="card">Ms. Clara Jensen<small>02/2027 · 3 pax</small></div><div class="card ghost">Mr. Daniel Okafor</div></div>
+          <div class="kc"><h4>Đã gửi <span>4</span></h4><div class="card">Family Rossi<small>US$ 7,200</small></div></div>
+          <div class="kc kdrop"><h4>Lost <span>12</span></h4><div class="card drag">Mr. Daniel Okafor<small>US$ 5,400</small></div>
+            <div class="lostq"><b>Lý do mất khách</b><div class="chips2"><span class="on">Giá cao</span><span>Chọn bên khác</span><span>Hoãn chuyến</span><span>Không phản hồi</span></div><button class="mini pri">Lưu</button> <button class="mini">Hoàn tác</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <span class="ann" data-n="7" style="left:150px;top:410px">Bấm ngày của tour → chi tiết ngày đó + gán guide</span>
+  <span class="ann" data-n="8" style="right:40px;top:420px">Thả vào Lost / Chốt → hỏi đúng 1 câu cần thiết</span>
+</div></section>
+
+<!-- 5. Chat nổi -->
+<section class="scr" id="scr-dock"><div class="stage">
+  <main class="main full">
+    <div class="crumb">Requests › <b>Mr. Daniel Okafor</b> › Báo giá RV2</div>
+    <div class="row"><h1>RV2 · Bắc + Trung 10N</h1><span class="sp"></span><button class="btn pri">Gửi báo giá</button></div>
+    <div class="tabs"><a>Itinerary</a><a class="on">Pricing</a></div>
+    <div class="list"><table>
+      <tr><th>Dịch vụ</th><th>Lựa chọn</th><th>× Ngày</th><th class="r">Thành tiền</th></tr>
+      <tr><td>KS Hà Nội 4★</td><td>Deluxe đôi</td><td>D1–D2</td><td class="r">3.600.000</td></tr>
+      <tr><td>Du thuyền 5★ Hạ Long</td><td>Cabin Deluxe</td><td>D3</td><td class="r">3.900.000</td></tr>
+      <tr><td>KS Huế 4★</td><td>Superior</td><td>D5</td><td class="r">1.400.000</td></tr>
+      <tr><td>Guide tiếng Anh</td><td>Cả ngày</td><td>D2–D3, D5–D7</td><td class="r">5.000.000</td></tr>
+    </table></div>
+  </main>
+  <div class="dock">
+    <div class="dkh"><b>Daniel Okafor</b><span class="pill gry">WhatsApp</span><span class="sp"></span><span class="mut" style="font-size:11.5px">còn 20 giờ</span><button class="x">—</button></div>
+    <div class="msgs2"><div class="m">Can we skip Hue and add 1 more night in Hoi An?<time>09:40</time></div><div class="m out">Sure, I'm updating the quote now.<time>09:42</time></div></div>
+    <div class="dkf"><span>Trả lời… <b>/</b> chèn mẫu · <b>#</b> chèn link báo giá</span><button class="mini pri">Gửi</button></div>
+  </div>
+  <div class="dockpill">💬 2 tin mới · Clara Jensen</div>
+  <span class="ann" data-n="9" style="right:400px;top:330px">Chat nổi khi đang soạn báo giá — không đổi mục</span>
+</div></section>
+
+<!-- 6. Invoice trong ngăn -->
+<section class="scr" id="scr-sheet"><div class="stage">
+  <main class="main full" style="opacity:.55">
+    <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Invoice</div>
+    <div class="list"><table><tr><th>Invoice</th><th>Đợt</th><th class="r">Số tiền</th></tr><tr><td>EA26-0142-INV1</td><td>Cọc 30% · đã thu</td><td class="r">US$ 1,458</td></tr><tr><td>EA26-0142-INV1</td><td>Đợt 2 · hạn 23/12</td><td class="r">US$ 3,402</td></tr></table></div>
+  </main>
+  <aside class="sheet">
+    <div class="dh"><b>Invoice mới · EA26-0142-INV2</b><span class="sp"></span><button class="btn">Lưu nháp</button><button class="btn pri">Gửi khách</button><button class="x">✕</button></div>
+    <div class="sg">
+      <div>
+        <div class="fld"><label>Nội dung</label><div>Phụ thu thêm 1 khách (2 → 3)</div></div>
+        <div class="fld"><label>Số tiền</label><div>US$ 1,620</div></div>
+        <div class="fld"><label>Đợt thanh toán</label><div>100% · hạn 23/12</div></div>
+        <div class="fld"><label>Tiền tệ</label><div>USD</div></div>
+      </div>
+      <div class="paper"><b>INVOICE</b><span class="mut">EA26-0142-INV2</span><hr><div class="row" style="justify-content:space-between"><span>Extra traveller (1 pax)</span><b>US$ 1,620</b></div><hr><div class="row" style="justify-content:space-between"><span>Due 23/12/2026</span><b>US$ 1,620</b></div><div class="mut" style="font-size:11px;margin-top:20px">Xem trước bản khách nhận — cập nhật khi gõ</div></div>
+    </div>
+  </aside>
+  <span class="ann" data-n="10" style="left:40px;top:220px">Danh sách vẫn ở sau · đóng ngăn là xong</span>
+</div></section>
+
+<!-- 7. Inbox mode -->
+<section class="scr" id="scr-inbox"><div class="stage">
+  <main class="main full">
+    <div class="row"><h1>Xác nhận tiền về</h1><span class="pill amb">3 / 8</span><span class="sp"></span><button class="btn">Dán sao kê ngân hàng</button><button class="btn">Thoát</button></div>
+    <div class="prog"><i style="width:37%"></i></div>
+    <div class="inb">
+      <div class="card2">
+        <div class="mut" style="font-size:12px">Sales Ngọc Anh ghi · 20/12</div>
+        <div class="big2">US$ 3,402</div>
+        <div>EA26-0142 · Ms. Emma Carter · đợt 2 · VCB USD</div>
+        <div class="match"><span class="pill grn">Khớp sao kê</span> 20/12 · +3,402.00 USD · "EMMA CARTER EA260142"</div>
+        <div class="keys"><button class="btn pri">Xác nhận <kbd>Y</kbd></button><button class="btn">Chưa thấy tiền <kbd>N</kbd></button><button class="btn">Bỏ qua <kbd>→</kbd></button></div>
+      </div>
+      <div class="side2">
+        <div class="pg2">Tiếp theo</div>
+        <div class="q2"><b>55.800.000₫</b><small>EA26-0160 · cọc · <span class="grn-t">khớp sao kê</span></small></div>
+        <div class="q2"><b>US$ 980</b><small>EA26-0170 · cọc · <span class="red-t">chưa thấy</span></small></div>
+        <div class="q2"><b>US$ 2,184</b><small>EA26-0151 · đợt 2 · <span class="grn-t">khớp sao kê</span></small></div>
+        <button class="mini" style="margin-top:6px;width:100%">Xác nhận 2 khoản khớp sao kê</button>
+      </div>
+    </div>
+  </main>
+  <span class="ann" data-n="11" style="left:40px;top:70px">Xử lý liên tục: xong khoản này tự sang khoản kế</span>
+  <span class="ann" data-n="12" style="left:520px;top:350px">Dán sao kê → tự khớp theo số tiền + mã booking</span>
+  <div class="foot">Cùng chế độ dùng cho: follow-up đến hạn (Sales) · Pancake Leads mới (đã có Next) · duyệt đề nghị thanh toán · NCC chờ xác nhận (Ops)</div>
+</div></section>
+
+<!-- 8. Xong việc → bước tiếp -->
+<section class="scr" id="scr-done"><div class="stage">
+  <main class="main full">
+    <div class="row"><h1>Bookings</h1><span class="sp"></span><button class="btn">Xuất</button><button class="btn pri">+ Booking</button></div>
+    <div class="metrics"><div class="metric"><label>Sắp đi 30 ngày</label><div class="v">14<small>đoàn</small></div></div><div class="metric"><label>Đang đi</label><div class="v">5</div></div><div class="metric"><label>Chưa cọc</label><div class="v red-t">3</div></div><div class="metric"><label>Còn phải thu</label><div class="v">412<small>tr₫</small></div></div></div>
+    <div class="chips"><span class="chip on">Sắp đi <b>14</b></span><span class="chip">Tháng này</span><span class="chip">Bộ lọc ▾</span><span class="chip">Tất cả sales ▾</span></div>
+    <div class="list"><table>
+      <tr><th>Booking</th><th>Khách</th><th>Ngày đi</th><th>Pax</th><th>Sales</th><th>Điều hành</th><th>Thanh toán</th><th class="r">Giá bán</th><th></th></tr>
+      <tr><td><b>EA26-0142</b><div class="code">VN-NORTH 10D</div></td><td>Ms. Emma Carter</td><td>23/12 → 01/01</td><td>2</td><td><span class="av">NA</span></td><td><span class="pill grn">Đã đặt đủ</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 4,860</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0151</b><div class="code">CENTRAL 7D</div></td><td>Mr. &amp; Mrs. Novak</td><td>24/12 → 30/12</td><td>2</td><td><span class="av">TH</span></td><td><span class="pill amb">Còn 3 dịch vụ</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 3,120</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0157</b><div class="code">FULL VN 14D</div></td><td>Mr. Lucas Moreau</td><td>26/12 → 08/01</td><td>4</td><td><span class="av">NA</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill red">Chưa cọc</span></td><td class="r">US$ 11,400</td><td class="r"><span class="dots">⋯</span></td></tr><tr><td><b>EA26-0160</b><div class="code">SOUTH 5D</div></td><td>Family Tanaka</td><td>04/01 → 08/01</td><td>5</td><td><span class="av">ML</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill amb">Cọc 50%</span></td><td class="r">186.000.000₫</td><td class="r"><span class="dots">⋯</span></td></tr><tr class=sel><td><b>EA26-0163</b><div class="code">NORTH 6D</div></td><td>Ms. Olivia Brandt</td><td>10/01 → 15/01</td><td>1</td><td><span class="av">TH</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 1,980</td><td class="r"><span class="dots on">⋯</span></td></tr><tr><td><b>EA26-0166</b><div class="code">MIX 12D</div></td><td>Group Schneider</td><td>18/01 → 29/01</td><td>12</td><td><span class="av">NA</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 26,400</td><td class="r"><span class="dots">⋯</span></td></tr>
+    </table></div>
+  </main>
+  <div class="veil"></div>
+  <div class="modal2">
+    <div class="ok">✓</div>
+    <h2>Đã tạo booking EA26-0172</h2>
+    <div class="mut">Mr. Daniel Okafor · Bắc + Trung 10N · 03/2027 · US$ 5,380</div>
+    <div class="nexts">
+      <label class="nx"><span class="cb on">✓</span><span><b>Tạo invoice cọc 30%</b><small>US$ 1,614 · hạn 7 ngày</small></span></label>
+      <label class="nx"><span class="cb on">✓</span><span><b>Gửi tin xác nhận cho khách</b><small>Mẫu "Booking confirmed" + link invoice</small></span></label>
+      <label class="nx"><span class="cb"></span><span><b>Gửi điều hành</b><small>Nên gửi sau khi nhận cọc</small></span></label>
+    </div>
+    <div class="row" style="gap:8px;margin-top:14px"><button class="btn pri">Làm 2 việc đã chọn</button><button class="btn">Mở booking</button><button class="btn">Ở lại đây</button></div>
+  </div>
+  <div class="toast2"><b>Đã bỏ qua 3 lead</b> <a class="mini-l">Hoàn tác</a></div>
+  <span class="ann" data-n="13" style="left:50%;margin-left:270px;top:200px">Đưa sẵn việc thường làm ngay sau khi chốt</span>
+  <span class="ann" data-n="14" style="left:50%;margin-left:180px;bottom:80px">Việc đảo ngược được: làm ngay + Hoàn tác, không hỏi lại</span>
+</div></section>
+
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const K=["sum", "noti", "peek", "hover", "cal", "dock", "sheet", "inbox", "done"];
+function show(k){$$('.mk [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===k));$$('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+k));history.replaceState(null,'','#'+k);scrollTo(0,0)}
+$$('.mk [data-scr]').forEach(b=>b.onclick=()=>show(b.dataset.scr));
+$('#tgAnn').onclick=e=>{document.body.classList.toggle('noann');e.target.classList.toggle('on')};
+const h=location.hash.slice(1);show(K.includes(h)?h:'sum');
+</script>
+</body>
+</html>
