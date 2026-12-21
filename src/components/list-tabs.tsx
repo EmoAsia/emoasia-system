@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 /** Tab nhóm của trang danh sách (nhớ tab đã chọn trên trình duyệt này) */
@@ -29,6 +30,10 @@ export function useListTab<T extends string>(storageKey: string, ids: readonly T
   return [tab, pick] as const;
 }
 
+/**
+ * Tab nhóm của trang danh sách. Màn rộng (≥ 768px): nằm trên dòng tiêu đề trang (ô `data-header-tabs` của PageHeader);
+ * điện thoại: ngay trên bảng như cũ.
+ */
 export function ListTabs<T extends string>({
   tabs, value, onChange, counts, label,
 }: {
@@ -38,8 +43,28 @@ export function ListTabs<T extends string>({
   counts: Record<T, number>;
   label: string;
 }) {
-  return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto overflow-y-hidden border-b">
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    const mq = window.matchMedia("(min-width: 768px)");
+    const pick = () => setSlot(mq.matches ? document.querySelector<HTMLElement>("[data-header-tabs]") : null);
+    pick();
+    mq.addEventListener("change", pick);
+    return () => mq.removeEventListener("change", pick);
+  }, []);
+  const inHeader = !!slot;
+  const el = (
+    <div
+      role="tablist"
+      aria-label={label}
+      className={cn(
+        "flex gap-1 overflow-x-auto overflow-y-hidden",
+        inHeader ? "h-full items-stretch" : "border-b",
+        // Trước khi biết chỗ đặt: ẩn trên màn rộng để tab không nhảy từ thân trang lên đầu trang
+        !mounted && "md:hidden",
+      )}
+    >
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -48,7 +73,8 @@ export function ListTabs<T extends string>({
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
           className={cn(
-            "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
+            "-mb-px flex shrink-0 items-center gap-1.5 border-b-2 px-3 text-sm whitespace-nowrap transition-colors",
+            inHeader ? "mb-0" : "py-2",
             value === t.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
@@ -58,4 +84,5 @@ export function ListTabs<T extends string>({
       ))}
     </div>
   );
+  return slot ? createPortal(el, slot) : el;
 }

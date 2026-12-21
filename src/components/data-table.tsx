@@ -6,7 +6,7 @@ import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, ListFilter, MoreHorizontal, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronDown, ChevronsUpDown, Columns3, Flag, ListFilter, MoreHorizontal, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -66,6 +66,16 @@ export interface QuickFilter<T> {
   test: (row: T) => boolean;
 }
 /** Điều khiển cho khối tổng hợp: bấm ô số liệu để lọc */
+/** Một việc trong nút xổ "Cần xử lý" (docs/mockups/topnav/list-toolbar.html — phương án J) */
+export interface TodoItem {
+  /** = key của quickFilters (bấm là lọc bảng) */
+  key: string;
+  label: string;
+  count: number;
+  /** warn = cam, bad = đỏ khi count > 0; trống = trung tính (không tính vào số trên nút) */
+  tone?: "warn" | "bad";
+  hint?: string;
+}
 export interface SummaryCtl {
   quick?: string;
   toggleQuick: (key: string) => void;
@@ -160,7 +170,10 @@ export function DataTable<T>({
   pagerTop = false,
   pagerStart,
   bulk,
+  todo,
 }: {
+  /** Nút xổ "Cần xử lý" bên phải dòng lọc: danh sách việc + số, bấm để lọc (thay hàng chip) */
+  todo?: (rows: T[], ctl: SummaryCtl) => TodoItem[];
   /**
    * Giao diện mới (docs/UX-PLAN.md 2.10): cột ô tick + thanh "Đã chọn N" ở đáy với thao tác hàng loạt.
    * `bar` vẽ các nút (gọi action từng dòng — server kiểm quyền từng dòng); `canSelect` loại dòng không áp dụng được.
@@ -325,7 +338,7 @@ export function DataTable<T>({
 
   const filteredRows = table.getFilteredRowModel().rows.map((r) => r.original);
   // Dòng cho khối tổng hợp: như bảng nhưng chưa áp bộ lọc nhanh (để các ô số vẫn đếm đúng)
-  const baseRows = !summary
+  const baseRows = !summary && !todo
     ? []
     : !quickDef
       ? filteredRows
@@ -362,6 +375,66 @@ export function DataTable<T>({
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
   // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Xem nhanh · Mở trang · Mở tab mới) — quy ước bảng ở docs/UX-PLAN.md
   const rowMenu = shell === "b4" && !!rowHref;
+  const showMore = facets.length > 2 && !moreOpen;
+  const todoItems = todo?.(baseRows, ctl);
+  const savedViews = (trigger: React.ReactNode) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuLabel>Bộ lọc đã lưu</DropdownMenuLabel>
+          {views.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">Chưa có. Lọc bảng rồi bấm lưu bên dưới.</div>}
+          {views.map((v) => (
+            <DropdownMenuItem key={v.name} onSelect={() => applyView(v.state)} className="justify-between">
+              <span className="truncate">{v.name}</span>
+              <button
+                type="button"
+                aria-label={`Xoá bộ lọc ${v.name}`}
+                className="rounded p-0.5 text-muted-foreground hover:text-destructive"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  saveViews(views.filter((x) => x.name !== v.name));
+                }}
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
+              if (!name) return;
+              saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
+            }}
+          >
+            <BookmarkPlus /> Lưu bộ lọc
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+    </DropdownMenu>
+  );
+  const colMenu = (trigger: React.ReactNode) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel>Hiện / ẩn cột</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {table
+          .getAllLeafColumns()
+          .filter((c) => c.getCanHide())
+          .map((c) => (
+            <DropdownMenuCheckboxItem
+              key={c.id}
+              checked={c.getIsVisible()}
+              onCheckedChange={(v) => c.toggleVisibility(!!v)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              {c.columnDef.meta?.label ?? c.id}
+            </DropdownMenuCheckboxItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   const bulkOn = !!bulk && shell === "b4";
   const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
   const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
@@ -402,7 +475,7 @@ export function DataTable<T>({
     <div className="space-y-3">
       {summaryTop && summary?.(baseRows, ctl)}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-56 2xl:w-72">
           <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -444,7 +517,7 @@ export function DataTable<T>({
               value={custom ? "custom" : (per.key ?? "__all")}
               onValueChange={(v) => setPer((p) => ({ ...p, key: v === "__all" ? undefined : v === "custom" ? `custom:${period.today}:${period.today}` : (v as PeriodKey) }))}
             >
-              <SelectTrigger size="sm" className="min-w-36" aria-label="Thời gian"><SelectValue /></SelectTrigger>
+              <SelectTrigger size="sm" aria-label="Thời gian"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="__all">{period.fields.length > 1 ? "Mọi lúc" : `${perField.label}: mọi lúc`}</SelectItem>
                 {periodOptions(perField.dir ?? "past").map((o) => <SelectItem key={o.value} value={o.value}>{period.fields.length > 1 ? o.label : `${perField.label}: ${o.label.toLowerCase()}`}</SelectItem>)}
@@ -460,12 +533,27 @@ export function DataTable<T>({
             )}
           </>
         )}
-        {facets.length > 2 && !moreOpen && (
-          <Button variant="ghost" size="sm" onClick={() => setMoreOpen(true)}>
-            <ListFilter /> Lọc thêm
-          </Button>
+        {(showMore || storageKey || !rowMenu) && (
+          <div className="flex h-8 items-stretch overflow-hidden rounded-md border bg-card shadow-xs">
+            {showMore && (
+              <Button variant="ghost" size="sm" className="h-full rounded-none" onClick={() => setMoreOpen(true)}>
+                <ListFilter /> Lọc thêm
+              </Button>
+            )}
+            {storageKey && savedViews(
+              <Button variant="ghost" size="sm" className={cn("h-full rounded-none", showMore && "border-l")} title="Bộ lọc đã lưu">
+                <Bookmark /> <span className={cn(shell !== "b4" && "max-2xl:sr-only")}>Bộ lọc</span>{views.length > 0 && <span className="tabular-nums">{views.length}</span>}
+              </Button>,
+            )}
+            {/* Giao diện cũ: nút chọn cột chung cụm (giao diện mới: ở tiêu đề cột ⋯ cuối bảng) */}
+            {!rowMenu && colMenu(
+              <Button variant="ghost" size="sm" className={cn("h-full rounded-none", (showMore || storageKey) && "border-l")} aria-label="Hiện / ẩn cột" title="Hiện / ẩn cột">
+                <Columns3 />
+              </Button>,
+            )}
+          </div>
         )}
-        {quickDef && (
+        {quickDef && !todoItems && (
           <Button variant="secondary" size="sm" onClick={() => setQuick(undefined)} aria-label={`Bỏ lọc ${quickDef.label}`}>
             {quickDef.label} <X />
           </Button>
@@ -485,70 +573,7 @@ export function DataTable<T>({
           </Button>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {storageKey && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="sm">
-                  <Bookmark /> <span className="max-sm:sr-only">Bộ lọc{views.length > 0 && ` (${views.length})`}</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuLabel>Bộ lọc đã lưu</DropdownMenuLabel>
-                {views.length === 0 && <div className="px-2 py-1.5 text-xs text-muted-foreground">Chưa có. Lọc bảng rồi bấm lưu bên dưới.</div>}
-                {views.map((v) => (
-                  <DropdownMenuItem key={v.name} onSelect={() => applyView(v.state)} className="justify-between">
-                    <span className="truncate">{v.name}</span>
-                    <button
-                      type="button"
-                      aria-label={`Xoá bộ lọc ${v.name}`}
-                      className="rounded p-0.5 text-muted-foreground hover:text-destructive"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        e.preventDefault();
-                        saveViews(views.filter((x) => x.name !== v.name));
-                      }}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onSelect={() => {
-                    const name = window.prompt("Tên bộ lọc (vd: Quá hạn follow-up của tôi)")?.trim();
-                    if (!name) return;
-                    saveViews([...views.filter((x) => x.name !== name), { name, state: { sorting, filters, visibility, query, period: per, quick } }].slice(-10));
-                  }}
-                >
-                  <BookmarkPlus /> Lưu bộ lọc
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <Columns3 /> <span className="max-sm:sr-only">Cột</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuLabel>Hiện / ẩn cột</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {table
-                .getAllLeafColumns()
-                .filter((c) => c.getCanHide())
-                .map((c) => (
-                  <DropdownMenuCheckboxItem
-                    key={c.id}
-                    checked={c.getIsVisible()}
-                    onCheckedChange={(v) => c.toggleVisibility(!!v)}
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {c.columnDef.meta?.label ?? c.id}
-                  </DropdownMenuCheckboxItem>
-                ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {todoItems && <TodoMenu items={todoItems} active={quick} onPick={(k: string) => ctl.toggleQuick(k)} />}
           {toolbar}
         </div>
       </div>
@@ -614,7 +639,11 @@ export function DataTable<T>({
                     </TableHead>
                   );
                 })}
-                {rowMenu && <TableHead className={cn("w-10 bg-muted", stickyScrollbar ? cn(PIN.last, PIN.head, "z-30") : "sticky right-0 z-20")}><span className="sr-only">Thao tác</span></TableHead>}
+                {rowMenu && <TableHead className={cn("w-10 bg-muted", stickyScrollbar ? cn(PIN.last, PIN.head, "z-30") : "sticky right-0 z-20")}>{colMenu(
+                  <Button variant="ghost" size="icon" className="size-7" aria-label="Hiện / ẩn cột" title="Hiện / ẩn cột">
+                    <Columns3 className="size-4" />
+                  </Button>,
+                )}</TableHead>}
               </TableRow>
             ))}
           </TableHeader>
@@ -735,5 +764,54 @@ function RowMenu({ href, onPeek, pinned }: { href: string; onPeek?: () => void; 
         </DropdownMenuContent>
       </DropdownMenu>
     </TableCell>
+  );
+}
+
+/**
+ * Nút xổ "Cần xử lý" (phương án J): số trên nút = số việc cam / đỏ đang có; nút đỏ khi có việc đỏ.
+ * Đang lọc theo 1 việc → nút hiện tên việc + số, có ✕ để bỏ lọc.
+ */
+function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: string; onPick: (key: string) => void }) {
+  const cur = items.find((i) => i.key === active);
+  const open = items.filter((i) => i.tone && i.count > 0);
+  const bad = open.some((i) => i.tone === "bad");
+  const toneCls = (i: TodoItem) => (i.count > 0 && i.tone === "bad" ? "text-rose-600" : i.count > 0 && i.tone === "warn" ? "text-amber-600" : "text-muted-foreground");
+  return (
+    <div className="flex items-center">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(
+              cur && "rounded-r-none border-primary bg-primary/10 text-primary hover:bg-primary/15",
+              !cur && bad && "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300",
+              !cur && !bad && open.length > 0 && "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300",
+            )}
+          >
+            <Flag />
+            {cur ? <>{cur.label} · <b className="tabular-nums">{cur.count}</b></> : <>Cần xử lý{open.length > 0 && <b className="tabular-nums"> · {open.length}</b>}</>}
+            <ChevronDown className="size-3.5 opacity-70" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Cần xử lý — bấm để lọc bảng</DropdownMenuLabel>
+          {items.map((i) => (
+            <DropdownMenuItem key={i.key} onSelect={() => onPick(i.key)} className={cn("justify-between gap-3", i.key === active && "bg-accent font-medium")}>
+              <span className="min-w-0">
+                {i.label}
+                {i.hint && i.count > 0 && <span className="ml-1.5 text-xs text-muted-foreground">{i.hint}</span>}
+              </span>
+              <b className={cn("tabular-nums", toneCls(i))}>{i.count}</b>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {cur && (
+        <Button variant="outline" size="sm" className="rounded-l-none border-l-0 border-primary bg-primary/10 px-2 text-primary hover:bg-primary/15" aria-label={`Bỏ lọc ${cur.label}`} onClick={() => onPick(cur.key)}>
+          <X />
+        </Button>
+      )}
+    </div>
   );
 }

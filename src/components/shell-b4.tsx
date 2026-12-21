@@ -93,7 +93,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
   return (
-    <header className="sticky top-0 z-40 grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-background px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
+    <header className="sticky top-0 z-40 grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
       <div className="flex items-center gap-1">
         <MobileMenu sections={sections} gear={gear} active={active} />
         <Link href="/" className="flex items-center gap-2 rounded-md px-1 py-1 font-semibold">
@@ -169,24 +169,36 @@ function Badge({ n }: { n: number }) {
 
 /** Menu dọc: thu gọn 56px, rê chuột / focus giãn 240px đè lên nội dung — các dòng giữ nguyên vị trí */
 function Rail({ sections, active, open, onNavigate }: { sections: ShellSection[]; active?: string; open?: boolean; onNavigate?: () => void }) {
+  // Bấm 1 mục → thu menu ngay (dù chuột còn nằm trên menu, link còn giữ focus); rê ra rồi vào lại mới mở tiếp
+  const [closed, setClosed] = useState(false);
+  useEffect(() => { if (open) setClosed(false); }, [open]);
   return (
     <nav
       aria-label="Menu"
-      data-open={open || undefined}
-      onClick={(e) => (e.target as HTMLElement).closest("a") && onNavigate?.()}
+      data-open={(open && !closed) || undefined}
+      data-closed={closed || undefined}
+      onMouseLeave={() => setClosed(false)}
+      onClick={(e) => {
+        const a = (e.target as HTMLElement).closest("a");
+        if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        a.blur();
+        setClosed(true);
+        onNavigate?.();
+      }}
       className={cn(
-        "group/rail fixed top-12 bottom-0 left-0 z-[35] hidden w-14 flex-col overflow-x-hidden overflow-y-auto border-r bg-background px-2 py-2 md:flex print:hidden",
+        "group/rail fixed top-12 bottom-0 left-0 z-[35] hidden w-14 flex-col overflow-x-hidden overflow-y-auto border-r bg-card px-2 py-2 md:flex print:hidden",
         "transition-[width,box-shadow] delay-300 duration-150 ease-out motion-reduce:transition-none",
         "hover:w-60 hover:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] hover:delay-200 focus-within:w-60 focus-within:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] focus-within:delay-0",
         "data-[open]:w-60 data-[open]:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] data-[open]:delay-0",
+        "data-[closed]:w-14! data-[closed]:shadow-none! data-[closed]:delay-0!",
       )}
     >
       {sections.map((s, si) => (
         <div key={s.label || si} className="flex flex-col">
           {si > 0 && (
             <div className="relative mt-1 flex h-5 shrink-0 items-center">
-              <span className="ml-2 block w-6 border-t transition-opacity group-hover/rail:opacity-0 group-focus-within/rail:opacity-0 group-data-[open]/rail:opacity-0" />
-              <span className="absolute left-2.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100">{s.label}</span>
+              <span className="ml-2 block w-6 border-t transition-opacity group-hover/rail:opacity-0 group-focus-within/rail:opacity-0 group-data-[open]/rail:opacity-0 group-data-[closed]/rail:opacity-100!" />
+              <span className="absolute left-2.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100 group-data-[closed]/rail:opacity-0! group-data-[closed]/rail:delay-0!">{s.label}</span>
             </div>
           )}
           {s.items.map((it) => {
@@ -207,7 +219,7 @@ function Rail({ sections, active, open, onNavigate }: { sections: ShellSection[]
                   <Icon className="size-[18px]" />
                   {!!it.badge && <span className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-rose-600 px-1 text-center text-[9px] leading-3.5 font-semibold text-white tabular-nums">{it.badge > 99 ? "99+" : it.badge}</span>}
                 </span>
-                <span className="truncate opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100">{it.label}</span>
+                <span className="truncate opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100 group-data-[closed]/rail:opacity-0! group-data-[closed]/rail:delay-0!">{it.label}</span>
               </Link>
             );
           })}

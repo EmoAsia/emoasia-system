@@ -107,7 +107,7 @@ export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
                 onDragLeave={target ? () => setOver((o) => (o === st ? null : o)) : undefined}
                 onDrop={target ? (e) => { e.preventDefault(); setOver(null); if (drag) move(drag, st); setDrag(null); } : undefined}
                 className={cn(
-                  "flex max-h-[calc(100svh-11rem)] flex-col rounded-xl border bg-muted/40 transition",
+                  "flex max-h-[calc(100svh-11rem)] in-data-[shell=b4]:max-h-[calc(100svh-14rem)] flex-col rounded-xl border bg-muted/40 transition",
                   target && "border-dashed border-primary/50",
                   over === st && "bg-primary/10 ring-2 ring-primary/40",
                   dnd && drag && !target && findStage(drag) !== st && "opacity-60",
