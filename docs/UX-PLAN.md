@@ -136,4 +136,9 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 2.1 Thẻ di chuột | ✅ | `entity-hover.tsx`: một bộ nghe chung, mọi link booking / request / khách / NCC (trừ menu, hộp thoại, dòng bảng đã có xem nhanh); tóm tắt + link việc tiếp + sao chép SĐT NCC; chưa có nút làm luôn (ghi tiền, gửi tin) |
 | 2.4 Invoice trong ngăn | ✅ | `invoice-sheet.tsx`: bấm link invoice / Tạo invoice → ngăn lớn (trình soạn + xem trước); lưu / gửi / huỷ tải lại ngăn, xoá thì đóng; bản đã gửi (`?v=`) và Ctrl bấm vẫn mở trang đầy đủ. Lưu xong giữ ngăn mở (để Tạo link / Gửi tiếp) |
 | 2.7 Trạng thái đề nghị TT | ✅ | Trạng thái trên dòng dịch vụ đã có ở phiếu điều tour + Chi; thêm: Kế toán chi / từ chối thì báo cả người đề nghị (khi họ không phải điều hành phụ trách) |
-| GĐ2 còn lại, GĐ3 | ⏳ | 2.2 lịch, 2.3 kéo thả pipeline, 2.8–2.10; GĐ3 cần quyết định thêm |
+| 2.2 Lịch tour | ✅ | Bấm thanh tour → popup lưu trú / xe / guide & tài xế / số dịch vụ đã đặt + Phân công tại chỗ (`calendar/tour-popover.tsx`, `calendarTour`); Ctrl bấm mở phiếu điều tour |
+| 2.3 Pipeline kéo thả | ✅ | `pipeline/board.tsx`: kéo request chưa chốt Lead ↔ Báo giá (Hoàn tác), thả Chốt → hộp thoại chốt booking (`?chot=1`), ô "Không chốt" hỏi lý do (Hoàn tác); thẻ đã thành booking không kéo; điện thoại không kéo được |
+| 2.8 Sửa giá danh mục từ báo giá | ✅ | Nút ✎ ở ô Đơn giá bảng tick: *Chỉ báo giá này* hoặc *Lưu vào danh mục* — sửa đúng dòng giá chuẩn đang áp dụng ngày + số khách (`setCatalogCostFromQuote`, ghi `audit_log`); không có dòng giá áp dụng / dòng USD thì báo, không tự tạo |
+| 2.9 Tự lưu nháp | ✅ | `ActionDialog`: nháp theo tab (sessionStorage), khoá theo tiêu đề + trang + giá trị ban đầu; bỏ ô ẩn / file / mật khẩu / tài khoản; chưa áp cho form ngoài `ActionDialog` |
+| 2.10 Thao tác hàng loạt | ✅ | `DataTable` prop `bulk` (ô tick + thanh Đã chọn): Requests chia sales, Bookings giao điều hành; chạy action từng dòng (kiểm quyền từng dòng), xác nhận kèm hậu quả |
+| GĐ3 | ⏳ | Cần quyết định thêm |
