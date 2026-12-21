@@ -23,8 +23,11 @@ Thay nút Email kiểu `mailto:` (mở ứng dụng email trên máy) bằng g�
 
 ## Cài đặt trên Google (Quản trị Workspace làm 1 lần)
 
+> Trạng thái: **đã cài xong trên Production (12/2026)**, gửi thử thành công. Cờ `emailSend` do Quản trị bật khi sẵn sàng cho sales.
+
 1. Google Cloud Console: tạo project (hoặc dùng project có sẵn) → bật **Gmail API**.
 2. Tạo **service account** → tab Keys → Add key → JSON (tải file về, giữ kín).
+   Báo "Service account key creation is disabled" (tổ chức mới bị chặn mặc định): cấp cho mình vai trò **Organization Policy Administrator** ở cấp tổ chức (IAM) → chuyển sang **project** → Organization Policies → lọc `key creation` → mỗi dòng đang Enforced (`iam.disableServiceAccountKeyCreation`, `iam.managed.disableServiceAccountKeyCreation`): Manage policy → Override parent's policy → Enforcement Off → tạo khoá → **bật lại** (Inherit parent's policy). Khoá đã tạo vẫn dùng được.
 3. Ghi lại **Client ID** (số) của service account.
 4. Google Admin (admin.google.com) → Security → Access and data control → API controls → **Manage Domain Wide Delegation** → Add new:
    Client ID ở bước 3, OAuth scope đúng 1 dòng `https://www.googleapis.com/auth/gmail.send`.
@@ -39,6 +42,8 @@ Tạm dừng gửi thật mà không tắt cờ: đặt `EMAIL_MODE=log` ở Pro
 > Lưu ý bảo mật: khoá service account gửi được thay **mọi** địa chỉ trong tên miền (chỉ gửi, không đọc). Server luôn gửi bằng địa chỉ của người đang đăng nhập; không gửi khi đăng nhập thay. Lộ khoá → xoá key trong Google Cloud ngay.
 
 ## Để sau
+
+- AI và email: AI soạn nháp qua MCP (`draft_email`, người bấm gửi) hoặc gửi thẳng (`send_email` trong `run_action`, cần `confirm` + chỉ địa chỉ trong hồ sơ); nút "Soạn bằng AI" trong hộp soạn (Claude API). MCP hiện vẫn chặn thao tác gửi ra ngoài (`src/lib/mcp/action-specs.ts`).
 
 - Email tóm tắt mỗi sáng (cron, dùng `src/lib/today.ts`).
 - Email cho thông báo quan trọng chưa đọc; link đặt lại mật khẩu.
