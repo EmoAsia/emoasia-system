@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gọn đầu bảng danh sách</title>
-<meta name="claude:search" content="Mockup so sánh 5 cách bố trí gọn phần đầu bảng danh sách (tab, chip cần xử lý, ô tìm, bộ lọc, nhóm theo) của webapp điều hành tour. Mỗi phương án là một khung giao diện thu nhỏ kèm số dòng chiếm chỗ, ưu và nhược điểm.">
+<meta name="claude:search" content="Mockup so sánh 9 cách bố trí gọn phần đầu bảng danh sách (tab, chip cần xử lý, ô tìm, bộ lọc, nhóm theo) của webapp điều hành tour. Mỗi phương án là một khung giao diện thu nhỏ kèm số dòng chiếm chỗ, ưu và nhược điểm.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -73,12 +73,27 @@ section.idea{margin:0 0 40px}
 .panel h4{margin:0;font-size:13px}.panel .lbl{display:block;margin-bottom:3px}
 .note{font-size:12px;color:var(--mut);margin-top:6px}
 @media(max-width:800px){.drawer{grid-template-columns:minmax(0,1fr)}}
+.views{display:flex;align-items:center;gap:2px;overflow-x:auto;flex-wrap:nowrap}.views>*{flex:none}
+.vsep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.tab.w b{color:var(--red);font-weight:600;margin-left:4px}.tab.w b.a{color:var(--amber)}
+.bdg{display:inline-block;margin-left:6px;font-size:11px;font-weight:600;padding:0 6px;border-radius:999px;background:light-dark(#fdecec,#3a1a1a);color:var(--red)}
+.bdg.a{background:light-dark(#fff3df,#3a2a12);color:var(--amber)}
+.qbar{flex:1;min-height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);display:flex;align-items:center;gap:6px;padding:2px 8px;flex-wrap:wrap}
+.tok{display:inline-flex;align-items:center;gap:4px;background:var(--soft);border-radius:6px;padding:1px 6px;font-size:12px;white-space:nowrap}
+.tok i{font-style:normal;color:var(--mut)}.tok u{text-decoration:none;color:var(--mut);margin-left:2px}
+.ph2{color:var(--mut);font-size:12px}
+.sugg{width:320px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px -10px rgb(0 0 0/.35);padding:6px;font-size:13px;margin:0 0 10px 0}
+.sugg .h{font-size:11px;color:var(--mut);padding:4px 8px}
+.sugg div.i{display:flex;justify-content:space-between;padding:5px 8px;border-radius:6px}.sugg div.i:hover{background:var(--soft)}
+.sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:6px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--card)}
+.sum b{font-weight:600}.sum a{color:var(--navy);font-weight:600;text-decoration:none}
+
 </style>
 </head>
 <body>
 <main>
 <h1>Gọn phần đầu bảng danh sách</h1>
-<p class="lead">Hiện tại trên bảng có 5 dòng trước khi thấy dữ liệu: tiêu đề · tab · Cần xử lý · tìm + lọc · Nhóm theo. Dưới đây là 5 cách gọn, dùng chung cho mọi trang danh sách (Phiếu điều tour, Bookings, Requests…). Dữ liệu là mẫu.</p>
+<p class="lead">Hiện tại trên bảng có 5 dòng trước khi thấy dữ liệu: tiêu đề · tab · Cần xử lý · tìm + lọc · Nhóm theo. Dưới đây là 9 cách gọn (A–I), dùng chung cho mọi trang danh sách (Phiếu điều tour, Bookings, Requests…). Dữ liệu là mẫu.</p>
 <nav class="toc" id="toc"></nav>
 <div id="ideas"></div>
 </main>
@@ -90,13 +105,13 @@ const chips=(compact)=>[['Chưa phân công','3','a'],['DV chưa xác nhận','7
 const facets=`<span class="sel">Trạng thái: tất cả</span><span class="sel">Phụ trách: tất cả</span><span class="sel">Ngày đến: mọi lúc</span>`;
 const search=`<span class="in w">⌕ Tìm số booking, code, khách…</span>`;
 const group=`<span class="lbl">Nhóm</span><div class="seg"><span class="on">Thời gian</span><span>Phụ trách</span><span>Không</span></div>`;
-const tools=`<span class="btn">☐ Bộ lọc</span><span class="btn">▥ Cột</span>`;
-const table=`<div class="tbl"><div class="tr h"><span>Khách</span><span>Ngày</span><span>Đoàn</span><span>Trạng thái ĐH</span><span>Chi phí NCC</span><span>Cut-off</span><span>Sales · ĐH</span></div>
+const tools=`<span class="btn">☐ Bộ lọc</span>`;
+const table=`<div class="tbl"><div class="tr h"><span>Khách</span><span>Ngày</span><span>Đoàn</span><span>Trạng thái ĐH</span><span>Chi phí NCC</span><span>Cut-off</span><span style="display:flex;justify-content:space-between">Sales · ĐH<span title="Hiện / ẩn cột">▥</span></span></div>
 <div class="tr g">ĐANG CHẠY · 1</div>
 <div class="tr"><span>Ms. Emily Davis<small>EA26-0003 · 191226-S3-EMILY</small></span><span>19 → 23/12<small>ngày 3/5</small></span><span>3</span><span><span class="pill">Đã xác nhận đủ</span></span><span>13,8 tr</span><span>12/12</span><span>ĐL · TT</span></div>
 <div class="tr g">7 NGÀY TỚI · 1</div>
 <div class="tr"><span>Mr. Carlos Garcia<small>EA26-0002 · 231226-S2-CARLOS</small></span><span>23 → 29/12<small>còn 2 ngày</small></span><span>2</span><span><span class="pill r">4 DV chưa xác nhận</span></span><span>25,8 tr</span><span>quá 5 ngày</span><span>NA · QV</span></div></div>`;
-const frame=(inner)=>`<div class="app"><div class="top"><span class="logo">E</span><b>EmoAsia</b><span class="srch">⌕ Tìm booking, request, khách…</span><span class="btn p">+ Tạo</span></div><div class="body">${inner}${table}</div></div>`;
+const frame=(inner,tb=table)=>`<div class="app"><div class="top"><span class="logo">E</span><b>EmoAsia</b><span class="srch">⌕ Tìm booking, request, khách…</span><span class="btn p">+ Tạo</span></div><div class="body">${inner}${tb}</div></div>`;
 const ph=(extra='')=>`<div class="ph"><span class="t">Phiếu điều tour</span>${extra}</div>`;
 
 const IDEAS=[
@@ -120,9 +135,29 @@ const IDEAS=[
  html:ph(tabs(1)+`<span class="sp"></span><span class="cnt">9 dòng</span>`)+`<div class="row">${search}${facets}<span class="sel">Nhóm: Thời gian</span><span class="sp"></span>${tools}</div><div class="row"><span class="lbl">Cần xử lý</span>${chips()}</div>`,
  extra:`<div class="note">Khi cuộn xuống: hàng Cần xử lý và hàng lọc thu lại, chỉ còn tiêu đề + tab dính trên cùng; cuộn lên một chút là hiện lại (như thanh địa chỉ trên điện thoại).</div>`,
  pro:['Lúc đọc dữ liệu gần như toàn màn hình cho bảng','Không ẩn tính năng nào'],con:['Đầu trang vẫn 3 hàng khi mới mở','Hiện / ẩn theo cuộn có người thấy rối']},
+{id:'f',name:'F · Một hàng “góc nhìn”: tab + việc cần xử lý',rows:'2 dòng',
+ html:ph(`<div class="views"><span class="tab on">Sắp chạy<i>9</i></span><span class="tab">Đã kết thúc<i>10</i></span><span class="tab">Tất cả<i>19</i></span><span class="vsep"></span><span class="tab w">Chưa phân công<b class="a">3</b></span><span class="tab w">DV chưa XN<b>7</b></span><span class="tab w">Quá cut-off<b>1</b></span><span class="tab w">Còn trả NCC<b class="a">9</b></span><span class="tab w">Của tôi<b class="a">1</b></span></div>`)+`<div class="row">${search}${facets}<span class="sp"></span><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div>`,
+ extra:`<div class="note">Việc cần xử lý trở thành các tab bên phải vạch ngăn: bấm là xem danh sách đó (như “view” của Linear / Jira). Màn hẹp thì hàng tab cuộn ngang.</div>`,
+ pro:['Gọn còn 2 dòng mà vẫn thấy số từng việc','Một chỗ duy nhất để chọn “đang xem gì”'],con:['Tab và lọc nhanh cùng hàng — cần vạch ngăn rõ','Chọn 1 việc thì bỏ tab Sắp chạy (không kết hợp được 2 cái)']},
+{id:'g',name:'G · Số việc hiện ngay trên tiêu đề cột',rows:'2 dòng',
+ html:ph(tabs(1))+`<div class="row">${search}${facets}<span class="sp"></span><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div>`,
+ table:`<div class="tbl"><div class="tr h"><span>Khách <span class="bdg a">thiếu DS 1</span></span><span>Ngày <span class="bdg a">7 ngày 1</span></span><span>Đoàn</span><span>Trạng thái ĐH <span class="bdg">chưa XN 7</span></span><span>Chi phí NCC <span class="bdg a">nợ 9</span></span><span>Cut-off <span class="bdg">quá 1</span></span><span style="display:flex;justify-content:space-between;gap:4px">Sales · ĐH <span class="bdg a">chưa gán 3</span><span title="Hiện / ẩn cột">▥</span></span></div>
+<div class="tr g">ĐANG CHẠY · 1</div>
+<div class="tr"><span>Ms. Emily Davis<small>EA26-0003 · 191226-S3-EMILY</small></span><span>19 → 23/12<small>ngày 3/5</small></span><span>3</span><span><span class="pill">Đã xác nhận đủ</span></span><span>13,8 tr</span><span>12/12</span><span>ĐL · TT</span></div>
+<div class="tr g">7 NGÀY TỚI · 1</div>
+<div class="tr"><span>Mr. Carlos Garcia<small>EA26-0002 · 231226-S2-CARLOS</small></span><span>23 → 29/12<small>còn 2 ngày</small></span><span>2</span><span><span class="pill r">4 DV chưa xác nhận</span></span><span>25,8 tr</span><span>quá 5 ngày</span><span>NA · QV</span></div></div>`,
+ extra:`<div class="note">Mỗi việc cần xử lý gắn vào cột liên quan: bấm số trên tiêu đề cột là lọc theo việc đó. Không cần hàng chip riêng.</div>`,
+ pro:['Không tốn dòng nào cho Cần xử lý','Số nằm đúng chỗ dữ liệu liên quan'],con:['Cột bị ẩn thì mất số của nó','Tiêu đề cột dài hơn, bảng hẹp khó đọc']},
+{id:'h',name:'H · Một ô tìm kiểu Jira / Linear, lọc là thẻ',rows:'2 dòng',
+ html:ph(tabs(1))+`<div class="row"><div class="qbar"><span class="tok"><i>Phụ trách</i> Bùi Thanh Tâm<u>✕</u></span><span class="tok"><i>Cần xử lý</i> DV chưa XN<u>✕</u></span><span class="ph2">Gõ để tìm hoặc lọc… (vd. “cut-off”, tên khách)</span></div><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div><div class="sugg"><div class="h">Gợi ý khi bấm vào ô</div>${[['Cần xử lý: Chưa phân công','3'],['Cần xử lý: DV chưa xác nhận','7'],['Cần xử lý: Quá cut-off','1'],['Trạng thái điều hành…',''],['Phụ trách…',''],['Ngày đến…','']].map(([l,n])=>`<div class="i"><span>${l}</span><b style="color:var(--red)">${n}</b></div>`).join('')}</div>`,
+ pro:['Gọn nhất mà vẫn mạnh: tìm + lọc + việc cần xử lý trong 1 ô','Thêm loại lọc mới không làm dài giao diện'],con:['Người mới phải biết bấm vào ô mới thấy các lọc','Mất cái nhìn nhanh “có bao nhiêu việc chờ”']},
+{id:'i',name:'I · Thanh lọc thu thành 1 câu tóm tắt',rows:'2 dòng (mở ra khi cần)',
+ html:ph(tabs(1))+`<div class="row"><div class="sum"><span>Đang xem <b>9 tour</b> · Phụ trách <b>Bùi Thanh Tâm</b> · nhóm theo <b>thời gian</b></span><span class="bdg">7 DV chưa XN</span><span class="bdg a">3 chưa phân công</span><a href="#i">Sửa lọc ▾</a></div><span class="sp"></span>${search}${tools}</div>`,
+ extra:`<div class="note">Bấm “Sửa lọc” thì hiện lại đủ hàng chip + ô lọc như hiện tại; đóng lại thành câu tóm tắt. Nhớ trạng thái mở / đóng theo người dùng.</div>`,
+ pro:['Đọc một câu là biết bảng đang lọc gì','Vẫn thấy 2–3 việc gấp nhất'],con:['Thêm 1 bấm khi muốn đổi lọc','Câu dài khi lọc nhiều thứ']},
 ];
 document.getElementById('toc').innerHTML=IDEAS.map(i=>`<a href="#${i.id}">${i.name.split(' · ')[0]} <b>${i.rows}</b></a>`).join('');
-document.getElementById('ideas').innerHTML=IDEAS.map(i=>`<section class="idea" id="${i.id}"><div class="ih"><h2>${i.name}</h2><span class="rows">${i.rows}</span>${i.rec?`<span class="rec">${i.rec}</span>`:''}</div>${frame(i.html)}${i.extra||''}<div class="pc"><div><h3>Được</h3><ul>${i.pro.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><h3>Mất</h3><ul>${i.con.map(x=>`<li>${x}</li>`).join('')}</ul></div></div></section>`).join('');
+document.getElementById('ideas').innerHTML=IDEAS.map(i=>`<section class="idea" id="${i.id}"><div class="ih"><h2>${i.name}</h2><span class="rows">${i.rows}</span>${i.rec?`<span class="rec">${i.rec}</span>`:''}</div>${frame(i.html,i.table)}${i.extra||''}<div class="pc"><div><h3>Được</h3><ul>${i.pro.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><h3>Mất</h3><ul>${i.con.map(x=>`<li>${x}</li>`).join('')}</ul></div></div></section>`).join('');
 }
 </script>
 </body>
