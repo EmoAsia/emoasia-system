@@ -184,7 +184,7 @@ export function SupplierPicker({
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor={`${id}-type`}>Loại</label>
-              <select id={`${id}-type`} className="h-8 rounded-md border bg-background px-2" value={create.type} onChange={(e) => setCreate({ type: e.target.value as SupplierType })}>
+              <select id={`${id}-type`} className="h-8 rounded-md border bg-card px-2" value={create.type} onChange={(e) => setCreate({ type: e.target.value as SupplierType })}>
                 {SUPPLIER_TYPES.map((t) => <option key={t} value={t}>{SUPPLIER_TYPE_LABEL[t]}</option>)}
               </select>
               <Button type="button" size="sm" disabled={pending} onClick={() => doCreate(create.type)}>Tạo NCC nháp</Button>

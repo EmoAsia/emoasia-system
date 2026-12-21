@@ -175,7 +175,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
           <Avatar name={u?.name} mine={e.mine} />
           <div className={cn("max-w-[85%] space-y-0.5", e.mine && "text-right")}>
             <div className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{u?.name}</span> {u && ROLE_LABEL[u.role]} · {when}</div>
-            <div className={cn("inline-block rounded-2xl px-3 py-2 text-left text-sm whitespace-pre-wrap break-words", e.mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-background")}><NoteBody body={typeof e.body === "string" ? e.body : ""} people={people} meId={user.id} /></div>
+            <div className={cn("inline-block rounded-2xl px-3 py-2 text-left text-sm whitespace-pre-wrap break-words", e.mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-card")}><NoteBody body={typeof e.body === "string" ? e.body : ""} people={people} meId={user.id} /></div>
           </div>
         </li>
       );

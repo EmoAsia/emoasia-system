@@ -28,7 +28,7 @@ export function CreatedBanner({ title, links }: { title: string; links: NextLink
       <span className="text-muted-foreground">Tiếp theo:</span>
       <div className="flex flex-wrap gap-2">
         {links.map((l) => (
-          <Button key={l.href} asChild size="sm" variant="outline" className="h-7 bg-background">
+          <Button key={l.href} asChild size="sm" variant="outline" className="h-7 bg-card">
             <Link href={l.href} onClick={() => setOpen(false)}>{l.label}</Link>
           </Button>
         ))}

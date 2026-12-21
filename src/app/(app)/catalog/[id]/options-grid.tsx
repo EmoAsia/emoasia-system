@@ -128,7 +128,7 @@ export function OptionsGrid({
           <tbody>
             {options.map((o, i) => (
               <tr key={o.id} className={cn("border-b", o.id === currentId && "bg-primary/5", !o.active && "text-muted-foreground")}>
-                <th scope="row" className={cn("sticky left-0 z-10 py-1.5 pr-3 pl-6 text-left font-normal", o.id === currentId ? "bg-[color-mix(in_oklab,var(--primary)_5%,var(--background))]" : "bg-background")}>
+                <th scope="row" className={cn("sticky left-0 z-10 py-1.5 pr-3 pl-6 text-left font-normal", o.id === currentId ? "bg-[color-mix(in_oklab,var(--primary)_5%,var(--card))]" : "bg-card")}>
                   <div className="flex items-center gap-2">
                     {o.id === currentId ? <span className="font-medium">{o.label}</span> : <Link href={`/catalog/${o.id}?year=${year}`} className="hover:underline">{o.label}</Link>}
                     {!o.active && <ToneBadge t="gray">Ngưng</ToneBadge>}

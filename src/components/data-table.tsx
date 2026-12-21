@@ -128,9 +128,9 @@ function readUrlFilters(): ViewState | null {
 }
 
 /** Cột đầu (code / tên) đứng yên khi cuộn ngang bảng */
-const STICKY_HEAD = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
-const STICKY_CELL = "sticky left-0 z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
-const STICKY_FOOT = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]";
+const STICKY_HEAD = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_70%,var(--card))]";
+const STICKY_CELL = "sticky left-0 z-10 bg-card group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]";
+const STICKY_FOOT = "sticky left-0 z-10 bg-[color-mix(in_oklab,var(--muted)_70%,var(--card))]";
 
 const equalsFilter: FilterFn<unknown> = (row, columnId, value) => {
   if (value === undefined || value === "__all") return true;
@@ -564,9 +564,9 @@ export function DataTable<T>({
           </div>
         </div>
       )}
-      <div ref={wrapRef} className={cn("rounded-lg border", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+      <div ref={wrapRef} className={cn("rounded-lg border bg-card", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
-          <TableHeader className="bg-muted/50">
+          <TableHeader className="bg-muted/70">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
                 {bulkOn && (
@@ -665,7 +665,7 @@ export function DataTable<T>({
                     }}
                   >
                     {bulkOn && (
-                      <TableCell className={cn(BULK_CELL, "z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]")}>
+                      <TableCell className={cn(BULK_CELL, "z-10 bg-card group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]")}>
                         {selectable(row.original) && (
                           <input
                             type="checkbox"
@@ -723,7 +723,7 @@ export function DataTable<T>({
 function RowMenu({ href, onPeek, pinned }: { href: string; onPeek?: () => void; pinned?: boolean }) {
   const router = useRouter();
   return (
-    <TableCell className={cn("z-10 w-10 bg-background px-1 text-right shadow-[-6px_0_8px_-8px_rgb(0_0_0/0.25)] group-hover/row:bg-muted", pinned ? PIN.last : "sticky right-0")}>
+    <TableCell className={cn("z-10 w-10 bg-card px-1 text-right shadow-[-6px_0_8px_-8px_rgb(0_0_0/0.25)] group-hover/row:bg-muted", pinned ? PIN.last : "sticky right-0")}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="size-7 text-muted-foreground opacity-60 group-hover/row:opacity-100" aria-label="Thao tác dòng"><MoreHorizontal /></Button>

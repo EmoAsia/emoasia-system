@@ -103,5 +103,5 @@ export const PIN = {
   /** Cột cuối (⋯) đứng yên ở mép phải khung */
   last: "relative [transform:translateX(calc(var(--sx,0px)-var(--sxmax,0px)))]",
   /** Tiêu đề cột dính dưới header trang (nền đặc + kẻ dưới vì viền hàng không đi theo) */
-  head: "sticky top-[var(--sticky-top,0px)] z-20 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] shadow-[inset_0_-1px_0_var(--border)]",
+  head: "sticky top-[var(--sticky-top,0px)] z-20 bg-[color-mix(in_oklab,var(--muted)_70%,var(--card))] shadow-[inset_0_-1px_0_var(--border)]",
 };

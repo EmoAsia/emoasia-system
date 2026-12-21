@@ -28,7 +28,7 @@ export function ActivityTabs({ noteCount, logCount, head, notes, log }: {
         <div role="tablist" aria-label="Hoạt động" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
           {([["notes", "Ghi chú", noteCount], ["log", "Nhật ký", logCount]] as const).map(([k, label, n]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={cn("rounded-md px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors", tab === k ? "bg-background font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+              className={cn("rounded-md px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors", tab === k ? "bg-card font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
               {label} <span className="tabular-nums text-muted-foreground">{n}</span>
             </button>
           ))}
@@ -65,7 +65,7 @@ export function ActivityFilter({ counts, total, head, top, children }: {
               onClick={() => setF(x.key)}
               className={cn(
                 "shrink-0 rounded-md px-2 py-0.5 text-xs whitespace-nowrap transition-colors",
-                f === x.key ? "bg-background font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
+                f === x.key ? "bg-card font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {x.label}

@@ -68,7 +68,7 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
           <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(total)}đ</span>
           <span className="flex-1" />
           {needAccount && (
-            <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-8 rounded-md border bg-background px-2 text-sm">
+            <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-8 rounded-md border bg-card px-2 text-sm">
               <option value="">Quỹ nhận…</option>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
@@ -217,7 +217,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
             <label className="grid gap-1 text-sm">Ngày chi<Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
             {accounts.length > 0 && (
               <label className="grid gap-1 text-sm">Quỹ chi
-                <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+                <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-md border bg-card px-2 text-sm">
                   <option value="">Chưa chọn</option>
                   {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
@@ -370,7 +370,7 @@ function IncomingRunner({ rows, accounts, onClose }: { rows: IncomingRow[]; acco
             {r.note && <div className="text-sm text-muted-foreground">{r.note}</div>}
             {r.flag && <div className="text-sm text-rose-700">Đã báo chưa thấy tiền: {r.flag}</div>}
             {!r.hasAccount && accounts.length > 0 && (
-              <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+              <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 w-full rounded-md border bg-card px-2 text-sm">
                 <option value="">Quỹ nhận…</option>
                 {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>

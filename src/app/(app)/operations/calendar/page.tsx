@@ -52,7 +52,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.IN_PROGRESS)} /> Đang điều</span>
           <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.NOT_SENT)} /> Chưa gửi điều hành</span>
         </div>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="overflow-x-auto rounded-lg border bg-card">
           <div className="grid min-w-[1100px] text-xs" style={{ gridTemplateColumns: `260px repeat(${nDays}, minmax(26px, 1fr))` }}>
             <div className="sticky left-0 z-10 border-b bg-muted/60 px-3 py-2 font-medium">Tour</div>
             {days.map((dd) => {
@@ -69,7 +69,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               const e = Math.min(nDays, diffDays(first, b.endDate) + 1);
               return (
                 <div key={b.id} className="contents">
-                  <div className="sticky left-0 z-10 flex items-center justify-between gap-2 border-b bg-background px-3 py-1.5">
+                  <div className="sticky left-0 z-10 flex items-center justify-between gap-2 border-b bg-card px-3 py-1.5">
                     <div className="min-w-0">
                       <Link href={`/bookings/${b.id}/ops`} className="block truncate font-mono font-medium hover:underline">{b.code}</Link>
                       <div className="truncate text-muted-foreground">{b.customerName} · {users.get(b.salesId)?.name}</div>

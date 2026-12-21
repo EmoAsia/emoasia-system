@@ -151,7 +151,7 @@ export function LeadsInbox({
   return (
     <div className="grid h-[calc(100svh-3.5rem)] min-h-0 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_360px]">
       {/* ---------- Cột 1: danh sách hội thoại ---------- */}
-      <aside aria-label="Danh sách hội thoại" className={cn("min-h-0 flex-col border-r", selected ? "hidden md:flex" : "flex")}>
+      <aside aria-label="Danh sách hội thoại" className={cn("min-h-0 flex-col border-r bg-card", selected ? "hidden md:flex" : "flex")}>
         <div className="space-y-2 border-b p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -164,7 +164,7 @@ export function LeadsInbox({
                 href={filterHrefs.status[s]}
                 scroll={false}
                 aria-current={status === s ? "page" : undefined}
-                className={cn("rounded-md px-1 py-1 text-center whitespace-nowrap", status === s ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+                className={cn("rounded-md px-1 py-1 text-center whitespace-nowrap", status === s ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
               >
                 {STATUS_LABEL[s]} <span className="tabular-nums">{counts[s]}</span>
               </Link>
@@ -207,7 +207,7 @@ export function LeadsInbox({
                 <span className={cn("relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold", i.tone)}>
                   {i.initials}
                   {i.type === "COMMENT" && (
-                    <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-background p-0.5" title="Comment">
+                    <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-card p-0.5" title="Comment">
                       <MessageCircle className="size-3 text-amber-600" />
                     </span>
                   )}
@@ -297,7 +297,7 @@ export function LeadsInbox({
       </section>
 
       {/* ---------- Cột 3: xử lý (màn rộng) / ngăn trượt (màn nhỏ) ---------- */}
-      <aside aria-label="Xử lý hội thoại" className="hidden min-h-0 flex-col border-l xl:flex">
+      <aside aria-label="Xử lý hội thoại" className="hidden min-h-0 flex-col border-l bg-card xl:flex">
         {panel ?? (
           <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
             <span><Inbox className="mx-auto mb-2 size-8 text-muted-foreground/60" />Thông tin khách và nút tạo request hiện ở đây.</span>
@@ -535,7 +535,7 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
             </details>
           </div>
 
-          <div className="space-y-2 border-t bg-background p-3">
+          <div className="space-y-2 border-t bg-card p-3">
             <Button type="submit" className="w-full" disabled={pending}>
               {pending ? "Đang xử lý…" : selfOnly ? "Tạo request" : "Tạo request & giao sales"}
             </Button>

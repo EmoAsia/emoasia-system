@@ -116,7 +116,7 @@ export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
                 <header className="flex items-center gap-2 border-b px-3 py-2.5">
                   <span className={cn("size-2 rounded-full", COL_ACCENT[st])} />
                   <h2 className="text-sm font-semibold">{TRIP_STAGE_LABEL[st]}</h2>
-                  <span className="rounded-full bg-background px-1.5 text-xs text-muted-foreground">{list.length}</span>
+                  <span className="rounded-full bg-card px-1.5 text-xs text-muted-foreground">{list.length}</span>
                   {total > 0 && <span className="ml-auto text-xs text-muted-foreground">{moneyShort(total)}</span>}
                 </header>
                 <ol className="flex-1 space-y-2 overflow-y-auto p-2">
@@ -153,7 +153,7 @@ export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
           onDragLeave={() => setOver((o) => (o === "LOST" ? null : o))}
           onDrop={(e) => { e.preventDefault(); setOver(null); setLost(drag); setDrag(null); }}
           className={cn(
-            "fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border-2 border-dashed border-rose-300 bg-background px-6 py-4 text-sm font-medium text-rose-700 shadow-lg",
+            "fixed bottom-6 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-xl border-2 border-dashed border-rose-300 bg-card px-6 py-4 text-sm font-medium text-rose-700 shadow-lg",
             over === "LOST" && "border-rose-500 bg-rose-50",
           )}
         >
@@ -207,7 +207,7 @@ function LostDialog({ card, pending, onClose, onSubmit }: { card: CardData | nul
 
 function Card({ c, showSales }: { c: CardData; showSales: boolean }) {
   return (
-    <Link href={c.href} draggable={false} className="block rounded-lg border bg-background p-3 text-sm shadow-xs transition hover:border-primary/40 hover:shadow-sm">
+    <Link href={c.href} draggable={false} className="block rounded-lg border bg-card p-3 text-sm shadow-xs transition hover:border-primary/40 hover:shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <span className="font-medium leading-tight">{c.name}</span>
         {c.value ? <span className="shrink-0 text-xs font-medium">{moneyShort(c.value)}</span> : null}

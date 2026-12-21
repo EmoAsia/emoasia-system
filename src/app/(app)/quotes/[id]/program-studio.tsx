@@ -323,7 +323,7 @@ export function ProgramStudio({
   const modeSwitch = renderDayCompact && (
     <div role="group" aria-label="Cách xem chương trình" className="inline-flex rounded-lg bg-muted p-0.5 text-sm">
       {([[false, "Từng ngày"], [true, "Tất cả"]] as const).map(([v, l]) => (
-        <button key={l} type="button" aria-pressed={all === v} onClick={() => setAllMode(v)} className={cn("rounded-md px-3 py-1", all === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
+        <button key={l} type="button" aria-pressed={all === v} onClick={() => setAllMode(v)} className={cn("rounded-md px-3 py-1", all === v ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
       ))}
     </div>
   );
@@ -371,7 +371,7 @@ export function ProgramStudio({
           {title && <span className="font-semibold">{title}</span>}
           {baseLabel && <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{baseLabel}</span>}
           <div role="tablist" aria-label="Chương trình & Tính giá" className="flex rounded-lg bg-muted p-0.5 text-sm">
-            <button type="button" role="tab" aria-selected className="rounded-md bg-background px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>
+            <button type="button" role="tab" aria-selected className="rounded-md bg-card px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>
             {onPricing && <button type="button" role="tab" aria-selected={false} onClick={onPricing} className="rounded-md px-3 py-1 text-muted-foreground hover:text-foreground">Tính giá {pricingTab && <span className="text-xs">· {pricingTab}</span>}</button>}
           </div>
           <InfoTip>Alt + ↑ / ↓ để chuyển ngày. Bữa ăn đồng bộ với Tính giá.</InfoTip>
