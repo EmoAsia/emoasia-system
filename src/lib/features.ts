@@ -25,3 +25,9 @@ export const financeEnabled = (s: Pick<Settings, "features"> | undefined) => s?.
  * Màn khác vẫn mở được bằng địa chỉ. Mặc định TẮT.
  */
 export const releaseMenuEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.releaseMenu === true;
+
+/**
+ * emailSend: gửi email từ app qua Gmail Workspace (docs/EMAIL.md) — tin khách, báo giá, invoice, yêu cầu NCC.
+ * Mặc định TẮT — tắt thì nút Email mở ứng dụng email của người dùng (mailto) như trước.
+ */
+export const emailSendEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.emailSend === true;

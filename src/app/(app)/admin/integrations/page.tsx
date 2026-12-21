@@ -3,6 +3,9 @@ import { InfoTip } from "@/components/info-tip";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { encryptionAvailable } from "@/lib/crypto";
+import { canSendFrom, emailConfig } from "@/lib/email/config";
+import { emailSendEnabled } from "@/lib/features";
+import { sql } from "@/lib/data/sql";
 import { listChannels } from "@/lib/integrations/store";
 import { listPancakeStaff } from "@/lib/integrations/staff";
 import { db } from "@/lib/data/repo";
@@ -10,6 +13,7 @@ import { isAdmin } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { ChannelDialog, IntegrationsPanel } from "./integrations";
 import { PancakeStaffPanel, SyncStaffButton } from "./pancake-staff";
+import { EmailTestButton } from "./email-test";
 
 export const metadata = { title: "Tích hợp" };
 
@@ -20,6 +24,12 @@ export default async function AdminIntegrationsPage() {
   const [channels, { staff, unknownIds }, d] = await Promise.all([listChannels(), listPancakeStaff(), db()]);
   const users = d.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const canStoreToken = encryptionAvailable();
+  const mail = emailConfig();
+  const mailOn = emailSendEnabled(d.settings);
+  const mailStats = await (await sql()).query<{ status: string; n: number }>(
+    `SELECT status, count(*)::int AS n FROM app.email_log WHERE created_at > now() - interval '7 days' GROUP BY status`,
+  );
+  const stat = (k: string) => mailStats.find((x) => x.status === k)?.n ?? 0;
   return (
     <>
       <PageHeader title="Tích hợp" crumbs={[{ href: "/admin/users", label: "Quản trị" }]} />
@@ -30,6 +40,32 @@ export default async function AdminIntegrationsPage() {
             <CardAction><ChannelDialog canStoreToken={canStoreToken} /></CardAction>
           </CardHeader>
           <CardContent><IntegrationsPanel channels={channels} canStoreToken={canStoreToken} /></CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Email (Gmail Workspace)
+              <InfoTip>
+                Gửi bằng service account có domain-wide delegation, chỉ quyền gmail.send: thư đi từ địa chỉ Gmail công ty của người gửi, nằm trong Sent của họ, khách trả lời về Gmail của họ — app không đọc hộp thư.
+                Gửi thật chỉ ở Production khi có GOOGLE_SERVICE_ACCOUNT_JSON và GMAIL_DOMAINS (biến môi trường Vercel); preview / local chỉ ghi lại. Bật / tắt ở Quản trị › Tính năng.
+              </InfoTip>
+            </CardTitle>
+            <CardAction><EmailTestButton disabled={!canSendFrom(user.email, mail)} /></CardAction>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-[auto_1fr]">
+              <dt className="text-muted-foreground">Tính năng</dt>
+              <dd>{mailOn ? "Bật" : "Tắt — nút Email mở ứng dụng email trên máy"}</dd>
+              <dt className="text-muted-foreground">Chế độ</dt>
+              <dd>{mail.mode === "live" ? "Gửi thật" : <>Chỉ ghi log, không gửi{mail.reason && <span className="text-muted-foreground"> · {mail.reason}</span>}</>}</dd>
+              <dt className="text-muted-foreground">Khoá service account</dt>
+              <dd>{mail.hasKey ? "Có" : "Chưa có"}</dd>
+              <dt className="text-muted-foreground">Tên miền</dt>
+              <dd>{mail.domains.length ? mail.domains.join(", ") : "Chưa đặt"}</dd>
+              <dt className="text-muted-foreground">7 ngày qua</dt>
+              <dd>{stat("SENT")} đã gửi · {stat("LOGGED")} chỉ ghi log · <span className={stat("FAILED") ? "text-destructive" : undefined}>{stat("FAILED")} lỗi</span></dd>
+            </dl>
+          </CardContent>
         </Card>
         <Card>
           <CardHeader>

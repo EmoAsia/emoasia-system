@@ -11,10 +11,12 @@ import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
+import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { UnreadProvider } from "@/components/notification-bell";
+import { EmailProvider } from "@/components/email-context";
+import { canSendFrom, emailConfig } from "@/lib/email/config";
 
 /** Số chờ xử lý ở Thu chi: tiền về chờ xác nhận + đề nghị thanh toán chờ lập lệnh / chờ chi */
 async function cashBadge(): Promise<number> {
@@ -108,6 +110,8 @@ async function navFor(user: User): Promise<NavGroup[]> {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const [imp, groups, d, unread] = await Promise.all([impersonation(), navFor(user), db(), unreadCount(user.id)]);
+  const emailCfg = emailConfig();
+  const emailCaps = { on: emailSendEnabled(d.settings) && !imp && canSendFrom(user.email, emailCfg), mode: emailCfg.mode, from: user.email };
   return (
     <SidebarProvider>
       <AppSidebar
@@ -116,7 +120,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <SidebarInset className="min-w-0">
         {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
-        <UnreadProvider count={unread}>{children}</UnreadProvider>
+        <UnreadProvider count={unread}><EmailProvider caps={emailCaps}>{children}</EmailProvider></UnreadProvider>
       </SidebarInset>
     </SidebarProvider>
   );

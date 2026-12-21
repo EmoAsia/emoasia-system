@@ -47,6 +47,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureEmailSend" className="mt-1" defaultChecked={s.features?.emailSend === true} />
+            <span>
+              <b>Gửi email từ app (Gmail Workspace)</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: tin khách, báo giá, invoice và yêu cầu đặt dịch vụ NCC gửi thẳng từ app bằng địa chỉ Gmail công ty của người gửi; khách trả lời về Gmail của họ. Preview / local chỉ ghi lại, không gửi. Cấu hình ở Quản trị › Tích hợp. Tắt: nút Email mở ứng dụng email trên máy như trước.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureMcp" className="mt-1" defaultChecked={s.features?.mcp === true} />
             <span>
               <b>Kết nối AI qua MCP (Claude / ChatGPT)</b> (feature flag)
