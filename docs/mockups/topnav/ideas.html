@@ -237,6 +237,13 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .body.wide .panel{height:auto;max-height:none;position:static}
 .body.wide .pb{overflow:visible}
 @media (max-width:760px){.body.three{grid-template-columns:1fr}.panel.right{display:none}}
+.pinned{background:var(--ambbg);border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:8px}.pin{font-size:11px;font-weight:600;color:oklch(.45 .1 60)}
+.fi.note.new>div{background:var(--blubg);box-shadow:inset 2px 0 0 var(--blu)}
+.fi.note.mine{flex-direction:row-reverse}.fi.note.mine>div{background:var(--acc)}
+.at{color:var(--pri);font-weight:600}
+.lday{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}
+.lg{display:flex;gap:8px;font-size:13px;padding:4px 0}.lg .dotc{margin:6px 2px 0}.lg span{flex:1}
+.lx{display:block;font-size:12px;color:var(--pri);margin-top:1px}
 </style>
 </head>
 <body>
@@ -245,7 +252,8 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <button data-scr="a" class="on">A. Thuộc tính + gán sales</button>
   <button data-scr="b">B. Đổi trạng thái</button>
   <button data-scr="c">C. Bước tiếp theo</button>
-  <button data-scr="d">D. Hoạt động &amp; ghi chú</button>
+  <button data-scr="d">D. Ghi chú</button>
+  <button data-scr="d2">D2. Nhật ký</button>
   <button data-scr="e">E. Request: giai đoạn</button>
   <button data-scr="f">F. 3 cột</button>
   <button data-scr="g">G. Chọn nhiều dòng</button>
@@ -292,7 +300,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <section class="scr on" id="scr-a">
 <div class="body wide" style="position:relative">
   <aside class="panel">
-    <div class="ph"><div class="ptabs"><a class="on">Tổng quan</a><a>Hoạt động</a><a>Chat</a></div></div>
+    <div class="ph"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú</a><a>Nhật ký</a><a>Chat</a></div></div>
     <div class="pb">
       <div class="who"><div class="big">Ms. Emma Carter</div><div class="mut">EA26-0142 · VN-NORTH 10D</div></div>
       <div class="pg">Trạng thái</div>
@@ -350,7 +358,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <section class="scr" id="scr-b">
 <div class="body wide" style="position:relative">
   <aside class="panel">
-    <div class="ph"><div class="ptabs"><a class="on">Tổng quan</a><a>Hoạt động</a><a>Chat</a></div></div>
+    <div class="ph"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú</a><a>Nhật ký</a><a>Chat</a></div></div>
     <div class="pb">
       <div class="who"><div class="big">Ms. Emma Carter</div><div class="mut">EA26-0142 · VN-NORTH 10D</div></div>
       <div class="pg">Đổi trạng thái booking</div>
@@ -400,7 +408,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <section class="scr" id="scr-c">
 <div class="body wide" style="position:relative">
   <aside class="panel">
-    <div class="ph"><div class="ptabs"><a>Tổng quan</a><a class="on">Tiến độ <small>2</small></a><a>Hoạt động</a></div></div>
+    <div class="ph"><div class="ptabs"><a>Tổng quan</a><a class="on">Tiến độ <small>2</small></a><a>Ghi chú</a><a>Nhật ký</a></div></div>
     <div class="pb">
       <div class="who"><div class="big">Ms. Emma Carter</div><div class="mut">Khởi hành sau 2 ngày</div></div>
       <div class="steps">
@@ -438,19 +446,18 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <div class="pc"><span class="pro">+ Người mới biết ngay phải làm gì tiếp</span><span class="pro">+ Thay checklist bàn giao đang nằm trong hộp thoại</span><span class="con">− Cần định nghĩa bước cho từng loại booking (import cũ, không request)</span></div></div>
 </section>
 
-<!-- D. Hoạt động -->
+<!-- D. Ghi chú -->
 <section class="scr" id="scr-d">
 <div class="body wide" style="position:relative">
   <aside class="panel">
-    <div class="ph"><div class="ptabs"><a>Tổng quan</a><a class="on">Hoạt động</a><a>Chat <small>1</small></a></div></div>
+    <div class="ph"><div class="ptabs"><a>Tổng quan</a><a class="on">Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div></div>
     <div class="pb" style="display:flex;flex-direction:column">
-      <div class="seg"><a class="on">Tất cả</a><a>Ghi chú</a><a>Thay đổi</a><a>Tiền</a></div>
+      <div class="pinned"><span class="pin">📌 Ghim</span><p>Khách ăn chay 1 người · phòng tầng cao · honeymoon (bánh + hoa đêm 1)</p><span class="mut" style="font-size:11.5px">Ngọc Anh · 05/12</span></div>
       <div class="feed">
-        <div class="fi note"><span class="av">TH</span><div><b>Thu Hà</b> <span class="mut">· 10 phút</span><p>@Ngọc Anh khách có cần ghế trẻ em trên xe không? NCC hỏi.</p><span class="mini-l">Trả lời</span></div></div>
-        <div class="fi"><span class="dotc"></span><div><span class="mut">Hôm nay 09:12</span><p>Du thuyền Hạ Long → <b>Đã đặt</b></p></div></div>
-        <div class="fi"><span class="dotc g"></span><div><span class="mut">15/12</span><p>Kế toán xác nhận tiền về <b>US$ 1,458</b></p></div></div>
-        <div class="fi note"><span class="av">NA</span><div><b>Ngọc Anh</b> <span class="mut">· 19/12</span><p>Khách đổi 2 → 3 người, đã gửi Booking form v2.</p></div></div>
-        <div class="fi"><span class="dotc"></span><div><span class="mut">19/12</span><p>Booking form <b>v2</b> gửi điều hành · 1 dòng Cần đổi</p></div></div>
+        <div class="fi note new"><span class="av">TH</span><div><b>Thu Hà</b> <span class="mut">· 10 phút · Ops</span><p><span class="at">@Ngọc Anh</span> khách có cần ghế trẻ em trên xe không? NCC hỏi.</p><span class="mini-l">Trả lời</span></div></div>
+        <div class="fi note mine"><span class="av">NA</span><div><b>Bạn</b> <span class="mut">· 19/12</span><p>Khách đổi 2 → 3 người, đã gửi Booking form v2. <span class="at">@Thu Hà</span> đổi xe giúp.</p></div></div>
+        <div class="fi note"><span class="av">TH</span><div><b>Thu Hà</b> <span class="mut">· 18/12 · nhật ký điều hành</span><p>Đã gọi Paradise giữ cabin, chờ xác nhận chính thức.</p></div></div>
+        <div class="fi note"><span class="av">NA</span><div><b>Ngọc Anh</b> <span class="mut">· 12/12 · follow-up</span><p>Khách hỏi thêm về visa, đã gửi hướng dẫn e-visa.</p></div></div>
       </div>
       <div class="composer"><div>Ghi chú nội bộ… gõ @ để gọi người</div><button class="mini pri">Gửi</button></div>
     </div>
@@ -473,10 +480,54 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
       <tr><td>D5–D6</td><td>Guide tiếng Anh Huế</td><td>2 ngày</td><td>—</td><td><span class="pill gry">Chưa đặt</span></td></tr>
     </table></div>
   </main>
-  <span class="ann" data-n="D" style="left:300px;top:150px">@mention gửi thông báo cho người được gọi</span>
+  <span class="ann" data-n="D" style="left:300px;top:110px">Chỉ chữ người viết: ghi chú, nhật ký điều hành, phản hồi follow-up</span>
 </div>
-<div class="idea"><b>D. Panel hoạt động &amp; ghi chú</b>: thay cột Hoạt động chỉ có ở Tổng quan + ngăn Hoạt động. Ghi chú nội bộ, thay đổi, tiền về gộp một dòng thời gian, lọc nhanh; sales ↔ điều hành trao đổi ngay cạnh nội dung đang sửa.
-<div class="pc"><span class="pro">+ Phối hợp sales ↔ điều hành không rời trang</span><span class="pro">+ Có thể kết hợp A làm tab thứ 2</span><span class="con">− @mention là tính năng mới (thông báo)</span></div></div>
+<div class="idea"><b>D. Tab Ghi chú</b> — tách khỏi nhật ký: chỉ những gì <i>người</i> viết (ghi chú nội bộ, nhật ký điều hành gõ tay, nội dung follow-up). Có ghi chú ghim ở đầu, @mention, ghi chú mới chưa đọc tô nền, badge số chưa đọc trên tab.
+<div class="pc"><span class="pro">+ Ghi chú không bị chìm giữa hàng chục dòng "sửa dịch vụ", "đổi trạng thái"</span><span class="pro">+ Ghim thông tin quan trọng (ăn chay, dị ứng…) luôn nằm trên</span><span class="con">− Ghim là tính năng mới (1 cột <code>pinned</code>)</span></div></div>
+</section>
+
+<!-- D2. Nhật ký -->
+<section class="scr" id="scr-d2">
+<div class="body wide" style="position:relative">
+  <aside class="panel">
+    <div class="ph"><div class="ptabs"><a>Tổng quan</a><a>Ghi chú <small>2</small></a><a class="on">Nhật ký</a><a>Chat</a></div></div>
+    <div class="pb">
+      <div class="seg"><a class="on">Tất cả 24</a><a>Tiền 4</a><a>Điều hành 12</a><a>Báo giá 5</a><a>Khác 3</a></div>
+      <div class="lday">Hôm nay</div>
+      <div class="lg"><i class="dotc"></i><span><b>Thu Hà</b> đặt 3 dịch vụ <span class="mut">· 09:12</span><span class="lx">▸ Du thuyền Hạ Long · Xe HN → Hạ Long · KS Huế</span></span></div>
+      <div class="lday">19/12</div>
+      <div class="lg"><i class="dotc"></i><span><b>Ngọc Anh</b> gửi Booking form v2 <span class="mut">· 16:40</span></span></div>
+      <div class="lg"><i class="dotc"></i><span><b>Ngọc Anh</b> sửa 5 dòng dịch vụ <span class="mut">· 16:20–16:38</span><span class="lx">▸ xem 5 thay đổi</span></span></div>
+      <div class="lg"><i class="dotc"></i><span>Số khách 2 → 3 <span class="mut">· 16:15</span></span></div>
+      <div class="lday">15/12</div>
+      <div class="lg"><i class="dotc g"></i><span><b>Kế toán</b> xác nhận tiền về US$ 1,458 <span class="mut">· 10:02</span></span></div>
+      <div class="lday">05/12</div>
+      <div class="lg"><i class="dotc"></i><span>Chốt từ request · RV3 · US$ 4,860</span></div>
+      <div class="mut" style="font-size:12px;margin-top:10px">Thay đổi liền nhau của cùng người gộp thành 1 dòng, bấm ▸ để xem chi tiết</div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
+    <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
+    <div class="list"><table>
+      <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
+      <tr class="grp"><td colspan="5">D1 · 23/12 · Hà Nội</td></tr>
+      <tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td>1</td><td>VN54 14:20 · biển đón tên khách</td><td><span class="pill red">Cần đổi</span></td></tr>
+      <tr><td>D1–D2</td><td>KS Hà Nội 4★ — Deluxe đôi</td><td>2 đêm</td><td>Phòng tầng cao, honeymoon</td><td><span class="pill grn">Đã đặt</span></td></tr>
+      <tr><td>D2</td><td>City tour + guide tiếng Anh</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td></tr>
+      <tr class="grp"><td colspan="5">D3 · 25/12 · Hạ Long</td></tr>
+      <tr><td>D3–D4</td><td>Du thuyền 5★ — cabin Deluxe</td><td>1</td><td>Ăn chay 1 khách</td><td><span class="pill amb">Chờ xác nhận</span></td></tr>
+      <tr><td>D3</td><td>Xe HN → Hạ Long cao tốc</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td></tr>
+      <tr class="grp"><td colspan="5">D5 · 27/12 · Huế</td></tr>
+      <tr><td>D5</td><td>Vé tàu SE19 HN → Huế</td><td>2</td><td>Giường nằm khoang 4</td><td><span class="pill gry">Chưa đặt</span></td></tr>
+      <tr><td>D5–D6</td><td>Guide tiếng Anh Huế</td><td>2 ngày</td><td>—</td><td><span class="pill gry">Chưa đặt</span></td></tr>
+    </table></div>
+  </main>
+  <span class="ann" data-n="D2" style="left:300px;top:170px">Gộp thay đổi liên tiếp · lọc theo loại</span>
+</div>
+<div class="idea"><b>D2. Tab Nhật ký</b> — mọi thứ hệ thống tự ghi (sửa dịch vụ, đổi trạng thái, tiền, báo giá, gửi tin cho khách, tài liệu). Gộp các thay đổi liên tiếp của cùng người trong ~30 phút thành 1 dòng mở rộng được; nhóm theo ngày; lọc theo loại.
+<div class="pc"><span class="pro">+ 24 dòng log còn ~6 dòng đọc được</span><span class="pro">+ Vẫn đủ để tra "ai sửa gì lúc nào"</span><span class="con">− Phải chọn đúng ngưỡng gộp (đề xuất 30 phút)</span></div></div>
 </section>
 
 <!-- E. Request -->
@@ -605,7 +656,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <div class="notes">
   <h2>Gợi ý kết hợp</h2>
   <ol>
-    <li>Trang chi tiết (booking, request, phiếu điều tour): panel mặc định là <b>A. Thuộc tính</b>, tab phụ <b>D. Hoạt động</b> và <b>Chat</b>; đổi trạng thái theo kiểu <b>B</b>.</li>
+    <li>Trang chi tiết (booking, request, phiếu điều tour): panel mặc định là <b>A. Thuộc tính</b>, tab phụ <b>D. Ghi chú</b> · <b>D2. Nhật ký</b> (tách riêng) · <b>Chat</b>; đổi trạng thái theo kiểu <b>B</b>.</li>
     <li><b>C. Tiến độ</b> làm khối đầu của A (thu gọn còn "Bước tiếp: Thu đợt 2 · 23/12") thay vì tab riêng.</li>
     <li>Trang danh sách: panel là bộ lọc đã lưu (mockup trước), tick dòng → <b>G</b>.</li>
     <li>Danh sách để chuyển booking (master-detail) đưa vào ô tìm nhanh ⌘K / phím ↑ ↓ thay vì chiếm panel — panel dành cho thuộc tính.</li>
@@ -617,7 +668,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 function show(k){$$('.mk [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===k));$$('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+k));history.replaceState(null,'','#'+k);scrollTo(0,0)}
 $$('.mk [data-scr]').forEach(b=>b.onclick=()=>show(b.dataset.scr));
 $('#tgAnn').onclick=e=>{document.body.classList.toggle('noann');e.target.classList.toggle('on')};
-const h=location.hash.slice(1);if(h.length===1&&'abcdefg'.includes(h))show(h);
+const h=location.hash.slice(1);if(['a','b','c','d','d2','e','f','g'].includes(h))show(h);
 </script>
 </body>
 </html>

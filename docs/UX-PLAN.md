@@ -2,7 +2,7 @@
 
 Trạng thái: **kế hoạch, chưa làm** (12/2026). Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
 — `index.html` (nav ngang + panel), `ideas.html` (7 ý tưởng panel), `quick-actions.html` (popup thao tác nhanh),
-`ux-audit.html` (rà soát: 22 điểm phải đổi trang + 8 mẫu thay thế).
+`ux-audit.html` (rà soát: 23 điểm phải đổi trang + 8 mẫu thay thế).
 
 Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang đứng**; thông tin cần để quyết định luôn ở trong tầm mắt.
 
@@ -35,11 +35,12 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 
 | # | Việc | Phạm vi / file chính | Cần trước | Cỡ |
 |---|---|---|---|---|
+| 1.0 | **Tách Ghi chú và Nhật ký** trong khung Hoạt động (người dùng báo: log quá nhiều, không thấy ghi chú). Tab **Ghi chú** (mặc định): chỉ chữ người viết — ghi chú nội bộ, nhật ký điều hành gõ tay, nội dung follow-up; ô soạn + @; ghi chú ghim ở đầu; badge chưa đọc. Tab **Nhật ký**: việc hệ thống tự ghi (audit, tiền, báo giá, tin đã gửi khách, tài liệu), nhóm theo ngày, gộp thay đổi liên tiếp của cùng người trong 30 phút, lọc theo loại. **Không cần cờ** — làm được ngay trên giao diện hiện tại. Ghim: **Migration** thêm cột `internal_note.pinned_at` (tuỳ chọn, làm sau) | `src/app/(app)/_trip/activity.tsx` (tách `evs` thành 2 danh sách), `ActivityFilter` | — | S–M |
 | 1.1 | **Nav ngang 2 tầng** thay sidebar (nhóm module → trang của nhóm, badge, ⌘K, +, chuông); mobile: thanh tab dưới + Menu | `src/app/(app)/layout.tsx` (`navFor` giữ nguyên dữ liệu), `src/components/top-nav.tsx` mới, `app-sidebar.tsx` giữ khi cờ tắt; giữ chế độ `releaseMenu` | 0.1 | L |
 | 1.2 | **Ngăn thông báo** thay link `/notifications`: nhóm theo booking / request, tab Cần làm · Tất cả · @Tôi, nút làm luôn theo loại (trả lời @, NCC đã xác nhận → Đã đặt, duyệt nghỉ phép), Đọc hết; trang `/notifications` giữ làm "Xem tất cả" | `notification-bell.tsx`, `src/lib/data/notifications.ts`, `notifications/page.tsx` | 0.2 | M |
 | 1.3 | **Thao tác nhanh toàn cục**: nút + trên header, nhóm "Thao tác" trong ⌘K (gõ "ghi tiền emma"), menu ⋯ cuối dòng của mọi `DataTable`. Popup: Ghi tiền khách về (dùng lại `AddPaymentDialog`), Ghi follow-up, Ghi chú nội bộ (@), Request mới, Đề nghị TT NCC, Gửi tin khách, Xin nghỉ phép | `command-palette.tsx`, `data-table.tsx` (prop `rowActions`), `booking-actions.tsx`, `follow-up-form.tsx`, `internal-notes-client.tsx`, `requests/new-request-dialog.tsx`, `operations/payables/payables-client.tsx`, `hr/hr-client.tsx` | 0.4, 1.1 | L |
 | 1.4 | **Xem nhanh dòng**: bấm dòng ở danh sách mở ngăn (Cần làm · thuộc tính sửa được · hoạt động gần đây), ↑ ↓ đổi dòng, Enter / "Mở trang đầy đủ" mới chuyển trang; bảng + bộ lọc giữ nguyên | `data-table.tsx` (prop `rowPeek` bên cạnh `rowHref`), `src/components/peek/booking-peek.tsx`, `request-peek.tsx`, action tải tóm tắt | 0.2 | L |
-| 1.5 | **Panel thuộc tính ở trang booking / request** (ý tưởng A): trạng thái, người phụ trách, ngày đi, khách, tiền, bước tiếp — sửa tại chỗ; đổi trạng thái có câu báo hậu quả trong panel (ý tưởng B); tab phụ Hoạt động · Chat; bỏ thanh chuyến đi khi cờ bật | `bookings/[id]/booking-shell.tsx`, `booking-actions.tsx` (tách `BookingStatusDialog`, sửa sales / ops), `requests/[id]/…`, `components/trip-bar.tsx` | 0.2, 1.1 | L |
+| 1.5 | **Panel thuộc tính ở trang booking / request** (ý tưởng A): trạng thái, người phụ trách, ngày đi, khách, tiền, bước tiếp — sửa tại chỗ; đổi trạng thái có câu báo hậu quả trong panel (ý tưởng B); tab phụ Ghi chú · Nhật ký · Chat (xem 1.0); bỏ thanh chuyến đi khi cờ bật | `bookings/[id]/booking-shell.tsx`, `booking-actions.tsx` (tách `BookingStatusDialog`, sửa sales / ops), `requests/[id]/…`, `components/trip-bar.tsx` | 0.2, 1.1 | L |
 | 1.6 | **Chat nổi** ở mọi mục của request / booking (thu nhỏ thành nút, báo tin mới) thay việc phải sang mục Chat | `chat-thread.tsx`, `booking-shell.tsx`, layout request | 1.5 | M |
 | 1.7 | **Chế độ xử lý liên tục**: Thu chi › Xác nhận tiền về (phím Y / N / →, tự sang khoản kế, tiến độ x / n); Follow-up đến hạn (ghi + hẹn → sang request kế) | `cash/cash-client.tsx`, `payment-confirm.ts`, `follow-ups/page.tsx` | 0.3 | M |
 
@@ -72,12 +73,13 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 ## Thứ tự PR đề xuất
 
 1. 0.1 → 0.2 → 0.3 → 0.4 (nền, gộp được 1–2 PR)
-2. 1.1 Nav ngang
-3. 1.2 Ngăn thông báo
-4. 1.3 Thao tác nhanh (Ghi tiền trước, các popup khác sau)
-5. 1.4 Xem nhanh dòng → 1.5 Panel booking / request → 1.6 Chat nổi
-6. 1.7 Xử lý liên tục
-7. GĐ2 theo nhu cầu; GĐ3 sau khi có quyết định
+2. 1.0 Tách Ghi chú / Nhật ký (làm được ngay, không cần cờ)
+3. 1.1 Nav ngang
+4. 1.2 Ngăn thông báo
+5. 1.3 Thao tác nhanh (Ghi tiền trước, các popup khác sau)
+6. 1.4 Xem nhanh dòng → 1.5 Panel booking / request → 1.6 Chat nổi
+7. 1.7 Xử lý liên tục
+8. GĐ2 theo nhu cầu; GĐ3 sau khi có quyết định
 
 Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lượng thô, chưa gồm review / thử).
 
