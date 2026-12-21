@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gọn đầu bảng danh sách</title>
+<meta name="claude:search" content="Mockup so sánh 10 cách bố trí gọn phần đầu bảng danh sách (tab, chip cần xử lý, ô tìm, bộ lọc, nhóm theo) của webapp điều hành tour. Mỗi phương án là một khung giao diện thu nhỏ kèm số dòng chiếm chỗ, ưu và nhược điểm.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f4f8,#12151c);--card:light-dark(#fff,#1b1f28);--ink:light-dark(#1d2433,#e8ebf2);--mut:light-dark(#5f6880,#9aa3b8);
+--line:light-dark(#dde2ec,#2c3242);--soft:light-dark(#eceff5,#242a36);--navy:light-dark(#1f3266,#9db4ff);--gold:#d9a33b;--red:#d63b3b;--amber:#c97a12;--violet:#7c3aed}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}
+.lead{color:var(--mut);max-width:70ch;margin:0 0 20px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+.toc a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font-size:14px}
+.toc a b{color:var(--navy)}
+section.idea{margin:0 0 40px}
+.ih{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;margin-bottom:10px}
+.ih h2{font-size:22px;margin:0}
+.rows{font-size:13px;font-weight:600;padding:2px 10px;border-radius:999px;background:var(--navy);color:var(--card)}
+.rec{font-size:13px;font-weight:600;color:var(--amber)}
+.pc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;margin:10px 0 0;font-size:14px}
+.pc ul{margin:0;padding-left:18px}.pc h3{font-size:13px;margin:0 0 2px;color:var(--mut);font-weight:600}
+@media(max-width:700px){.pc{grid-template-columns:minmax(0,1fr)}}
+/* app frame */
+.app{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);box-shadow:0 10px 30px -18px rgb(0 0 0/.35)}
+.top{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-bottom:1px solid var(--line);font-size:13px}
+.logo{width:22px;height:22px;border-radius:6px;background:var(--navy);color:var(--card);display:grid;place-items:center;font-weight:700;font-size:12px}
+.srch{flex:1;max-width:420px;margin:0 auto;height:26px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--mut);padding:0 10px;display:flex;align-items:center;font-size:12px}
+.body{padding:10px 14px 14px;overflow-x:auto}
+.ph{display:flex;align-items:center;gap:14px;min-height:38px;border-bottom:1px solid var(--line);margin:-10px -14px 10px;padding:0 14px;flex-wrap:wrap}
+.ph .t{font-weight:600;font-size:15px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-height:34px;margin-bottom:6px;font-size:13px}
+.row.nw{flex-wrap:nowrap;overflow-x:auto}.row.nw>*{flex:none}
+.tabs{display:flex;gap:2px}
+.tab{padding:6px 10px;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}
+.tab.on{color:var(--ink);font-weight:600;border-color:var(--navy)}
+.tab i{font-style:normal;font-size:11px;background:var(--soft);border-radius:999px;padding:0 6px;margin-left:4px}
+.lbl{color:var(--mut);font-size:12px;white-space:nowrap}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:3px 10px;white-space:nowrap}
+.chip b{color:var(--red);margin-left:4px}.chip b.a{color:var(--amber)}.chip s{text-decoration:none;color:var(--mut);font-size:11px;margin-left:4px}
+.chip.on{border-color:var(--navy);background:var(--navy);color:var(--card)}.chip.on b{color:var(--gold)}
+.in{height:28px;border:1px solid var(--line);border-radius:7px;background:var(--card);padding:0 10px;display:flex;align-items:center;gap:6px;color:var(--mut);white-space:nowrap}
+.in.w{width:230px}
+.sel{height:28px;border:1px solid var(--line);border-radius:7px;background:var(--card);padding:0 8px;display:flex;align-items:center;gap:6px;white-space:nowrap}
+.sel:after{content:"▾";color:var(--mut);font-size:10px}
+.sel.on{border-color:var(--navy);color:var(--navy);font-weight:600}
+.btn{height:28px;padding:0 8px;display:flex;align-items:center;gap:4px;color:var(--ink);white-space:nowrap}
+.btn.p{background:var(--navy);color:var(--card);border-radius:7px;padding:0 10px}
+.seg{display:flex;background:var(--soft);border-radius:8px;padding:2px}
+.seg span{padding:3px 9px;border-radius:6px;color:var(--mut);white-space:nowrap}.seg .on{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgb(0 0 0/.12)}
+.sp{flex:1}
+.cnt{color:var(--mut);white-space:nowrap}
+.tbl{border:1px solid var(--line);border-radius:9px;background:var(--card);overflow:hidden;font-size:13px;min-width:640px}
+.tr{display:grid;grid-template-columns:2.2fr 1.4fr .6fr 1.5fr 1.2fr .9fr .8fr;gap:10px;padding:8px 10px;border-top:1px solid var(--line);align-items:center}
+.tr.h{border-top:0;background:var(--soft);font-weight:600}
+.tr.g{display:block;background:light-dark(#f5f0ff,#251d38);color:var(--violet);font-size:11px;font-weight:700;padding:5px 10px}
+.tr small{display:block;color:var(--mut);font-family:ui-monospace,monospace;font-size:11px}
+.pill{font-size:11px;padding:1px 8px;border-radius:999px;background:light-dark(#e8f7ee,#16301f);color:light-dark(#1b7a3f,#7fd9a0);white-space:nowrap}
+.pill.r{background:light-dark(#fdecec,#3a1a1a);color:var(--red)}
+.pop{position:relative}
+.menu{width:270px;margin:0 0 10px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px -10px rgb(0 0 0/.35);padding:6px;font-size:13px}
+.menu div{display:flex;justify-content:space-between;padding:6px 8px;border-radius:6px}.menu div:hover{background:var(--soft)}
+.menu b{color:var(--red)}.menu b.a{color:var(--amber)}
+.drawer{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:12px}
+.panel{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:10px;font-size:13px;display:grid;gap:10px;align-content:start}
+.panel h4{margin:0;font-size:13px}.panel .lbl{display:block;margin-bottom:3px}
+.note{font-size:12px;color:var(--mut);margin-top:6px}
+.grp{display:flex;border:1px solid var(--line);border-radius:7px;background:var(--card);overflow:hidden}
+.grp span{height:26px;display:flex;align-items:center;gap:4px;padding:0 9px;white-space:nowrap}.grp span+span{border-left:1px solid var(--line)}
+.todo{height:28px;border-radius:7px;padding:0 10px;display:flex;align-items:center;gap:6px;white-space:nowrap;background:light-dark(#fdecec,#3a1a1a);color:var(--red);font-weight:600;border:1px solid light-dark(#f6c9c9,#5a2a2a)}
+.todo:after{content:"▾";font-size:10px}
+.dd{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 10px}.dd .menu{margin:0}
+.menu .t{font-size:11px;color:var(--mut);padding:4px 8px;display:block}
+.menu div.on{background:var(--soft);font-weight:600}
+.menu s{text-decoration:none;color:var(--mut);font-size:11px;margin-left:6px}
+@media(max-width:800px){.drawer{grid-template-columns:minmax(0,1fr)}}
+.views{display:flex;align-items:center;gap:2px;overflow-x:auto;flex-wrap:nowrap}.views>*{flex:none}
+.vsep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.tab.w b{color:var(--red);font-weight:600;margin-left:4px}.tab.w b.a{color:var(--amber)}
+.bdg{display:inline-block;margin-left:6px;font-size:11px;font-weight:600;padding:0 6px;border-radius:999px;background:light-dark(#fdecec,#3a1a1a);color:var(--red)}
+.bdg.a{background:light-dark(#fff3df,#3a2a12);color:var(--amber)}
+.qbar{flex:1;min-height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);display:flex;align-items:center;gap:6px;padding:2px 8px;flex-wrap:wrap}
+.tok{display:inline-flex;align-items:center;gap:4px;background:var(--soft);border-radius:6px;padding:1px 6px;font-size:12px;white-space:nowrap}
+.tok i{font-style:normal;color:var(--mut)}.tok u{text-decoration:none;color:var(--mut);margin-left:2px}
+.ph2{color:var(--mut);font-size:12px}
+.sugg{width:320px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 30px -10px rgb(0 0 0/.35);padding:6px;font-size:13px;margin:0 0 10px 0}
+.sugg .h{font-size:11px;color:var(--mut);padding:4px 8px}
+.sugg div.i{display:flex;justify-content:space-between;padding:5px 8px;border-radius:6px}.sugg div.i:hover{background:var(--soft)}
+.sum{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:6px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--card)}
+.sum b{font-weight:600}.sum a{color:var(--navy);font-weight:600;text-decoration:none}
+
+</style>
+</head>
+<body>
+<main>
+<h1>Gọn phần đầu bảng danh sách</h1>
+<p class="lead">Hiện tại trên bảng có 5 dòng trước khi thấy dữ liệu: tiêu đề · tab · Cần xử lý · tìm + lọc · Nhóm theo. J là phương án theo ý anh/chị (đặt đầu); A–I là các cách khác để so, dùng chung cho mọi trang danh sách (Phiếu điều tour, Bookings, Requests…). Dữ liệu là mẫu.</p>
+<nav class="toc" id="toc"></nav>
+<div id="ideas"></div>
+</main>
+<script>
+{
+const tabs=on=>`<div class="tabs"><span class="tab ${on?'on':''}">Sắp chạy &amp; đang chạy<i>9</i></span><span class="tab">Đã kết thúc<i>10</i></span><span class="tab">Tất cả<i>19</i></span></div>`;
+const chips=(compact)=>[['Chưa phân công','3','a'],['DV chưa xác nhận','7','','2 tour'],['Quá cut-off','1',''],['Thiếu DS đoàn','1','a'],['Khởi hành 7 ngày','1','a'],['Còn trả NCC','9','a','230 tr'],['Của tôi','1','a']]
+ .map(([l,n,c,s])=>`<span class="chip">${l}<b class="${c}">${n}</b>${s&&!compact?`<s>${s}</s>`:''}</span>`).join('');
+const facets=`<span class="sel">Trạng thái: tất cả</span><span class="sel">Phụ trách: tất cả</span><span class="sel">Ngày đến: mọi lúc</span>`;
+const search=`<span class="in w">⌕ Tìm số booking, code, khách…</span>`;
+const group=`<span class="lbl">Nhóm</span><div class="seg"><span class="on">Thời gian</span><span>Phụ trách</span><span>Không</span></div>`;
+const tools=`<span class="btn">☐ Bộ lọc</span>`;
+const table=`<div class="tbl"><div class="tr h"><span>Khách</span><span>Ngày</span><span>Đoàn</span><span>Trạng thái ĐH</span><span>Chi phí NCC</span><span>Cut-off</span><span style="display:flex;justify-content:space-between">Sales · ĐH<span title="Hiện / ẩn cột">▥</span></span></div>
+<div class="tr g">ĐANG CHẠY · 1</div>
+<div class="tr"><span>Ms. Emily Davis<small>EA26-0003 · 191226-S3-EMILY</small></span><span>19 → 23/12<small>ngày 3/5</small></span><span>3</span><span><span class="pill">Đã xác nhận đủ</span></span><span>13,8 tr</span><span>12/12</span><span>ĐL · TT</span></div>
+<div class="tr g">7 NGÀY TỚI · 1</div>
+<div class="tr"><span>Mr. Carlos Garcia<small>EA26-0002 · 231226-S2-CARLOS</small></span><span>23 → 29/12<small>còn 2 ngày</small></span><span>2</span><span><span class="pill r">4 DV chưa xác nhận</span></span><span>25,8 tr</span><span>quá 5 ngày</span><span>NA · QV</span></div></div>`;
+const frame=(inner,tb=table)=>`<div class="app"><div class="top"><span class="logo">E</span><b>EmoAsia</b><span class="srch">⌕ Tìm booking, request, khách…</span><span class="btn p">+ Tạo</span></div><div class="body">${inner}${tb}</div></div>`;
+const ph=(extra='')=>`<div class="ph"><span class="t">Phiếu điều tour</span>${extra}</div>`;
+
+const IDEAS=[
+{id:'j',name:'J · Theo ý anh/chị: tab lên đầu, Bộ lọc cạnh Lọc thêm, Cần xử lý xổ bên phải',rows:'3 dòng',rec:'Đang chọn',
+ html:ph(tabs(1))+`<div class="row">${search}${facets}<div class="grp"><span>≡ Lọc thêm</span><span>☐ Bộ lọc</span></div><span class="sp"></span><span class="todo">⚑ Cần xử lý · 6</span></div><div class="row"><span class="lbl">Nhóm theo</span><div class="seg"><span class="on">Thời gian</span><span>Phụ trách</span><span>Không</span></div><span class="sp"></span><span class="cnt">9 dòng · Trang 1/2</span><span class="sel" style="padding-right:8px">25 / trang</span><span class="btn" style="border:1px solid var(--line);border-radius:7px;background:var(--card)">‹ Trước</span><span class="btn" style="border:1px solid var(--line);border-radius:7px;background:var(--card)">Sau ›</span></div>`,
+ extra:`<div class="note" style="margin:10px 0 6px">Khi bấm “Cần xử lý” (trái) và “Bộ lọc” (phải):</div><div class="dd"><div class="menu"><span class="t">Cần xử lý — bấm để lọc bảng</span>${[['Chưa phân công','3','a'],['Dịch vụ chưa xác nhận','7','','2 tour'],['Quá cut-off','1',''],['Thiếu danh sách đoàn','1','a'],['Khởi hành 7 ngày tới','1','a'],['Còn trả NCC','9','a','230 tr'],['Của tôi','1','a']].map(([l,n,c,x],i)=>`<div class="${i==1?'on':''}"><span>${l}${x?`<s>${x}</s>`:''}</span><b class="${c}">${n}</b></div>`).join('')}</div><div class="menu"><span class="t">Bộ lọc đã lưu</span><div><span>Tour tháng 1 của tôi</span></div><div><span>Chưa cọc · khởi hành 30 ngày</span></div><div style="color:var(--navy)"><span>＋ Lưu bộ lọc hiện tại</span></div></div></div>
+<div class="note">Đang chọn 1 việc thì nút đổi thành “⚑ DV chưa xác nhận · 7 ✕” (bấm ✕ bỏ lọc). Số trên nút = số việc có ít nhất 1 dòng; đỏ khi có việc quá hạn, xám khi không còn việc.</div>`,
+ pro:['3 dòng, mỗi dòng 1 việc: xem gì · lọc gì · trình bày thế nào','Lọc thêm + Bộ lọc thành 1 cụm, dễ tìm','Cần xử lý vẫn có số tổng, bấm 1 lần thấy đủ','Phân trang ngay trên bảng, không phải kéo xuống đáy'],con:['Không thấy số từng việc khi chưa bấm (chỉ thấy tổng)']},
+
+{id:'hien-tai',name:'Hiện tại',rows:'5 dòng',
+ html:ph()+`<div class="row">${tabs(1)}</div><div class="row"><span class="lbl">Cần xử lý</span>${chips()}</div><div class="row">${search}${facets}<span class="sp"></span>${tools}</div><div class="row"><span class="lbl">Nhóm theo</span><div class="seg"><span class="on">Thời gian</span><span>Phụ trách</span><span>Không</span></div><span class="sp"></span><span class="cnt">9 dòng</span></div>`,
+ pro:['Quen thuộc, mọi thứ thấy ngay'],con:['Bảng bắt đầu rất thấp, nhất là màn laptop 13"']},
+{id:'a',name:'A · Tab lên tiêu đề, Nhóm vào dòng lọc',rows:'3 dòng',rec:'Đề xuất',
+ html:ph(tabs(1))+`<div class="row"><span class="lbl">Cần xử lý</span>${chips()}</div><div class="row">${search}${facets}<span class="sp"></span>${group}<span class="cnt">· 9 dòng</span>${tools}</div>`,
+ pro:['Bớt 2 dòng, không ẩn gì','Chip Cần xử lý vẫn thấy số ngay'],con:['Dòng lọc dài — màn hẹp sẽ xuống dòng']},
+{id:'b',name:'B · Cần xử lý thành nút xổ',rows:'2 dòng',
+ html:ph(tabs(1))+`<div class="row nw"><span class="sel on">Cần xử lý · 6 việc</span>${search}${facets}<span class="sp"></span><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div><div class="note" style="margin:0 0 4px">Bấm “Cần xử lý” mở danh sách:</div><div class="menu">${[['Chưa phân công','3','a'],['DV chưa xác nhận','7',''],['Quá cut-off','1',''],['Thiếu DS đoàn','1','a'],['Khởi hành 7 ngày','1','a'],['Còn trả NCC','9','a']].map(([l,n,c])=>`<div><span>${l}</span><b class="${c}">${n}</b></div>`).join('')}</div>`,
+ pro:['Gọn nhất, bảng lên cao nhất','Nút đỏ khi có việc quá hạn'],con:['Phải bấm mới thấy số từng việc','Mất cảm giác “việc đang chờ” khi mở trang']},
+{id:'c',name:'C · Chip thay tab (một hàng lọc nhanh)',rows:'2 dòng',
+ html:ph(`<div class="seg"><span class="on">Sắp chạy 9</span><span>Đã kết thúc 10</span><span>Tất cả 19</span></div>`)+`<div class="row nw"><span class="in">⌕ Tìm…</span><span class="lbl">Cần xử lý</span>${chips(true)}<span class="sp"></span><span class="sel">Lọc · Nhóm</span>${tools}</div>`,
+ pro:['Tab thành nút nhỏ cạnh tiêu đề','Chip vẫn hiện số, ngay cạnh ô tìm'],con:['Trạng thái / Phụ trách / Ngày / Nhóm gom vào 1 nút “Lọc · Nhóm”','Nhiều chip thì hàng phải cuộn ngang']},
+{id:'d',name:'D · Bộ lọc vào ngăn bên phải',rows:'3 dòng, ngắn',
+ html:ph(tabs(1))+`<div class="row"><span class="lbl">Cần xử lý</span>${chips()}</div><div class="row">${search}<span class="sel on">Bộ lọc · 1</span><span class="sp"></span><span class="cnt">9 dòng</span>${tools}</div>`,
+ extra:`<div class="drawer" style="margin-top:10px"><div class="note">Bấm “Bộ lọc” mở ngăn phải: các ô lọc, Nhóm theo, bộ lọc đã lưu. Bảng giữ toàn bộ chiều ngang khi đóng ngăn.</div><div class="panel"><h4>Bộ lọc</h4><div><span class="lbl">Trạng thái điều hành</span><span class="sel">Tất cả</span></div><div><span class="lbl">Phụ trách</span><span class="sel on">Bùi Thanh Tâm</span></div><div><span class="lbl">Ngày đến</span><span class="sel">Mọi lúc</span></div><div><span class="lbl">Nhóm theo</span><div class="seg"><span class="on">Thời gian</span><span>Phụ trách</span><span>Không</span></div></div><div><span class="lbl">Bộ lọc đã lưu</span><span class="chip">Tour tháng 1 của tôi</span></div></div></div>`,
+ pro:['Dòng lọc ngắn, đọc nhanh','Chỗ cho bộ lọc đã lưu, thêm ô lọc không làm dài hàng'],con:['Đổi lọc phải mở ngăn (thêm 1 bấm)']},
+{id:'e',name:'E · Tất cả trên 1 hàng, cuộn ẩn khi kéo xuống',rows:'2 dòng → 1 khi cuộn',
+ html:ph(tabs(1)+`<span class="sp"></span><span class="cnt">9 dòng</span>`)+`<div class="row">${search}${facets}<span class="sel">Nhóm: Thời gian</span><span class="sp"></span>${tools}</div><div class="row"><span class="lbl">Cần xử lý</span>${chips()}</div>`,
+ extra:`<div class="note">Khi cuộn xuống: hàng Cần xử lý và hàng lọc thu lại, chỉ còn tiêu đề + tab dính trên cùng; cuộn lên một chút là hiện lại (như thanh địa chỉ trên điện thoại).</div>`,
+ pro:['Lúc đọc dữ liệu gần như toàn màn hình cho bảng','Không ẩn tính năng nào'],con:['Đầu trang vẫn 3 hàng khi mới mở','Hiện / ẩn theo cuộn có người thấy rối']},
+{id:'f',name:'F · Một hàng “góc nhìn”: tab + việc cần xử lý',rows:'2 dòng',
+ html:ph(`<div class="views"><span class="tab on">Sắp chạy<i>9</i></span><span class="tab">Đã kết thúc<i>10</i></span><span class="tab">Tất cả<i>19</i></span><span class="vsep"></span><span class="tab w">Chưa phân công<b class="a">3</b></span><span class="tab w">DV chưa XN<b>7</b></span><span class="tab w">Quá cut-off<b>1</b></span><span class="tab w">Còn trả NCC<b class="a">9</b></span><span class="tab w">Của tôi<b class="a">1</b></span></div>`)+`<div class="row">${search}${facets}<span class="sp"></span><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div>`,
+ extra:`<div class="note">Việc cần xử lý trở thành các tab bên phải vạch ngăn: bấm là xem danh sách đó (như “view” của Linear / Jira). Màn hẹp thì hàng tab cuộn ngang.</div>`,
+ pro:['Gọn còn 2 dòng mà vẫn thấy số từng việc','Một chỗ duy nhất để chọn “đang xem gì”'],con:['Tab và lọc nhanh cùng hàng — cần vạch ngăn rõ','Chọn 1 việc thì bỏ tab Sắp chạy (không kết hợp được 2 cái)']},
+{id:'g',name:'G · Số việc hiện ngay trên tiêu đề cột',rows:'2 dòng',
+ html:ph(tabs(1))+`<div class="row">${search}${facets}<span class="sp"></span><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div>`,
+ table:`<div class="tbl"><div class="tr h"><span>Khách <span class="bdg a">thiếu DS 1</span></span><span>Ngày <span class="bdg a">7 ngày 1</span></span><span>Đoàn</span><span>Trạng thái ĐH <span class="bdg">chưa XN 7</span></span><span>Chi phí NCC <span class="bdg a">nợ 9</span></span><span>Cut-off <span class="bdg">quá 1</span></span><span style="display:flex;justify-content:space-between;gap:4px">Sales · ĐH <span class="bdg a">chưa gán 3</span><span title="Hiện / ẩn cột">▥</span></span></div>
+<div class="tr g">ĐANG CHẠY · 1</div>
+<div class="tr"><span>Ms. Emily Davis<small>EA26-0003 · 191226-S3-EMILY</small></span><span>19 → 23/12<small>ngày 3/5</small></span><span>3</span><span><span class="pill">Đã xác nhận đủ</span></span><span>13,8 tr</span><span>12/12</span><span>ĐL · TT</span></div>
+<div class="tr g">7 NGÀY TỚI · 1</div>
+<div class="tr"><span>Mr. Carlos Garcia<small>EA26-0002 · 231226-S2-CARLOS</small></span><span>23 → 29/12<small>còn 2 ngày</small></span><span>2</span><span><span class="pill r">4 DV chưa xác nhận</span></span><span>25,8 tr</span><span>quá 5 ngày</span><span>NA · QV</span></div></div>`,
+ extra:`<div class="note">Mỗi việc cần xử lý gắn vào cột liên quan: bấm số trên tiêu đề cột là lọc theo việc đó. Không cần hàng chip riêng.</div>`,
+ pro:['Không tốn dòng nào cho Cần xử lý','Số nằm đúng chỗ dữ liệu liên quan'],con:['Cột bị ẩn thì mất số của nó','Tiêu đề cột dài hơn, bảng hẹp khó đọc']},
+{id:'h',name:'H · Một ô tìm kiểu Jira / Linear, lọc là thẻ',rows:'2 dòng',
+ html:ph(tabs(1))+`<div class="row"><div class="qbar"><span class="tok"><i>Phụ trách</i> Bùi Thanh Tâm<u>✕</u></span><span class="tok"><i>Cần xử lý</i> DV chưa XN<u>✕</u></span><span class="ph2">Gõ để tìm hoặc lọc… (vd. “cut-off”, tên khách)</span></div><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span>${tools}</div><div class="sugg"><div class="h">Gợi ý khi bấm vào ô</div>${[['Cần xử lý: Chưa phân công','3'],['Cần xử lý: DV chưa xác nhận','7'],['Cần xử lý: Quá cut-off','1'],['Trạng thái điều hành…',''],['Phụ trách…',''],['Ngày đến…','']].map(([l,n])=>`<div class="i"><span>${l}</span><b style="color:var(--red)">${n}</b></div>`).join('')}</div>`,
+ pro:['Gọn nhất mà vẫn mạnh: tìm + lọc + việc cần xử lý trong 1 ô','Thêm loại lọc mới không làm dài giao diện'],con:['Người mới phải biết bấm vào ô mới thấy các lọc','Mất cái nhìn nhanh “có bao nhiêu việc chờ”']},
+{id:'i',name:'I · Thanh lọc thu thành 1 câu tóm tắt',rows:'2 dòng (mở ra khi cần)',
+ html:ph(tabs(1))+`<div class="row"><div class="sum"><span>Đang xem <b>9 tour</b> · Phụ trách <b>Bùi Thanh Tâm</b> · nhóm theo <b>thời gian</b></span><span class="bdg">7 DV chưa XN</span><span class="bdg a">3 chưa phân công</span><a href="#i">Sửa lọc ▾</a></div><span class="sp"></span>${search}${tools}</div>`,
+ extra:`<div class="note">Bấm “Sửa lọc” thì hiện lại đủ hàng chip + ô lọc như hiện tại; đóng lại thành câu tóm tắt. Nhớ trạng thái mở / đóng theo người dùng.</div>`,
+ pro:['Đọc một câu là biết bảng đang lọc gì','Vẫn thấy 2–3 việc gấp nhất'],con:['Thêm 1 bấm khi muốn đổi lọc','Câu dài khi lọc nhiều thứ']},
+];
+document.getElementById('toc').innerHTML=IDEAS.map(i=>`<a href="#${i.id}">${i.name.split(' · ')[0]} <b>${i.rows}</b></a>`).join('');
+document.getElementById('ideas').innerHTML=IDEAS.map(i=>`<section class="idea" id="${i.id}"><div class="ih"><h2>${i.name}</h2><span class="rows">${i.rows}</span>${i.rec?`<span class="rec">${i.rec}</span>`:''}</div>${frame(i.html,i.table)}${i.extra||''}<div class="pc"><div><h3>Được</h3><ul>${i.pro.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><h3>Mất</h3><ul>${i.con.map(x=>`<li>${x}</li>`).join('')}</ul></div></div></section>`).join('');
+}
+</script>
+</body>
+</html>

@@ -388,7 +388,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   });
   await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision, manual: quote?.pricingMode === "MANUAL" || undefined });
   touch(requestId);
-  redirect(`/bookings/${bookingId}`);
+  redirect(`/bookings/${bookingId}?created=1`);
 }
 
 /** Tra khách cũ theo SĐT/email (chỉ trả tên + số chuyến, không lộ thông tin khác) */

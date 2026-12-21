@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
+import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
 import { ListTabs, useListTab } from "@/components/list-tabs";
-import { chipCls, Meter, Pill, Seg, type PillTone } from "@/components/lean";
+import { Meter, Pill, Seg, type PillTone } from "@/components/lean";
 import { InfoTip } from "@/components/info-tip";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { TIME_GROUP_LABEL, TIME_GROUPS, timeGroup } from "@/lib/domain/booking-list";
@@ -60,39 +60,26 @@ function quickFilters(meId: string): QuickFilter<OpsRow>[] {
   ];
 }
 
-/** Hàng "Cần xử lý": chip có số, bấm để lọc */
-function TodoChips({ rows, ctl, meId, tab }: { rows: OpsRow[]; ctl: SummaryCtl; meId: string; tab: TabId }) {
+/** Việc "Cần xử lý" (nút xổ bên phải dòng lọc): số theo từng lọc nhanh */
+function todoItems({ rows, meId, tab }: { rows: OpsRow[]; meId: string; tab: TabId }): TodoItem[] {
   const q = Object.fromEntries(quickFilters(meId).map((f) => [f.key, rows.filter(f.test)]));
   const pending = q.pending.reduce((t, r) => t + r.pending, 0);
   const due = q.due.reduce((t, r) => t + r.supplierDue, 0);
+  const out: TodoItem[] = [];
   const chip = (key: string, label: string, tone: "warn" | "bad" | undefined, hint?: string, value?: number) => {
-    const n = value ?? q[key].length;
-    const on = ctl.quick === key;
-    return (
-      <button key={key} type="button" aria-pressed={on} onClick={() => ctl.toggleQuick(key)} className={chipCls(on)}>
-        {label}
-        <b className={cn(!on && n > 0 && tone === "warn" && "text-amber-600", !on && n > 0 && tone === "bad" && "text-rose-600")}>{n}</b>
-        {hint && n > 0 && <span className={cn("text-xs font-normal", on ? "opacity-75" : "text-muted-foreground")}>{hint}</span>}
-      </button>
-    );
+    out.push({ key, label, count: value ?? q[key].length, tone, hint });
   };
-  return (
-    <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-xs font-medium text-muted-foreground">Cần xử lý</span>
-      {tab !== "ENDED" && (
-        <>
-          {chip("noowner", "Chưa phân công", "warn")}
-          {chip("pending", "Dịch vụ chưa xác nhận", "bad", `${q.pending.length} tour`, pending)}
-          {chip("cutoff", "Quá cut-off", "bad")}
-          {chip("roster", "Thiếu danh sách đoàn", "warn")}
-          {chip("soon", "Khởi hành 7 ngày tới", undefined)}
-        </>
-      )}
-      {tab !== "active" && chip("unclosed", "Đã về, chưa hoàn tất", "warn")}
-      {chip("due", "Còn trả NCC", undefined, moneyShort(due))}
-      {chip("mine", "Của tôi", undefined)}
-    </div>
-  );
+  if (tab !== "ENDED") {
+    chip("noowner", "Chưa phân công", "warn");
+    chip("pending", "Dịch vụ chưa xác nhận", "bad", `${q.pending.length} tour`, pending);
+    chip("cutoff", "Quá cut-off", "bad");
+    chip("roster", "Thiếu danh sách đoàn", "warn");
+    chip("soon", "Khởi hành 7 ngày tới", undefined);
+  }
+  if (tab !== "active") chip("unclosed", "Đã về, chưa hoàn tất", "warn");
+  chip("due", "Còn trả NCC", undefined, moneyShort(due));
+  chip("mine", "Của tôi", undefined);
+  return out;
 }
 
 /** Trạng thái điều hành gộp thành 1 nhãn */
@@ -282,7 +269,7 @@ export function OpsTable({ rows, owners, today, meId }: { rows: OpsRow[]; owners
             <InfoTip>Thời gian: Đang chạy → 7 ngày tới → 30 ngày tới → Sau đó → Đã kết thúc. Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
           </span>
         }
-        summary={(r, ctl) => <TodoChips rows={r} ctl={ctl} meId={meId} tab={tab} />}
+        todo={(r) => todoItems({ rows: r, meId, tab })}
         quickFilters={quickFilters(meId)}
         period={{ today, fields: [{ key: "startDate", label: "Ngày đến", date: (r) => r.startDate, dir: "future" }] }}
         showTotals

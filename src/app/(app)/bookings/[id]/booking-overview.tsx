@@ -194,6 +194,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         </Section>
       </div>
 
+      {/* Giao diện mới: Ghi chú · Nhật ký nằm ở panel phải của khung booking */}
       <TripActivity user={user} r={r} b={b} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
     </div>
   );

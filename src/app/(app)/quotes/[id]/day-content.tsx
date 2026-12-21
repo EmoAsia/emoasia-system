@@ -72,7 +72,7 @@ export function DayContent({
   const btn = "rounded px-2 py-1 text-sm hover:bg-muted disabled:opacity-50";
 
   return (
-    <div className={cn("rounded-lg border bg-background", disabled && "opacity-80")}>
+    <div className={cn("rounded-lg border bg-card", disabled && "opacity-80")}>
       <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/30 px-2 py-1">
         <button type="button" className={cn(btn, "font-bold")} disabled={disabled} onClick={() => wrap("**")} aria-label="Đậm" title="Đậm">B</button>
         <button type="button" className={cn(btn, "italic")} disabled={disabled} onClick={() => wrap("*")} aria-label="Nghiêng" title="Nghiêng">I</button>

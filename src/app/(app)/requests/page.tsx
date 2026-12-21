@@ -119,7 +119,7 @@ export default async function RequestsPage() {
         }
       />
       <PageBody>
-        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} />
+        <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
       </PageBody>
     </>
   );

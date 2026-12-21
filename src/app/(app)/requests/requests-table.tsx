@@ -8,9 +8,10 @@ import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
+import { BulkAssign } from "@/components/bulk-assign";
 import { assignRequestSales } from "@/app/actions/requests";
-import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
-import { chipCls, Seg } from "@/components/lean";
+import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
+import { Seg } from "@/components/lean";
 import { ListTabs, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -151,37 +152,24 @@ function SalesCell({ r, options }: { r: RequestRow; options: { value: string; la
   );
 }
 
-/** Hàng "Cần xử lý": chip có số, bấm để lọc */
-function TodoChips({ rows, today, ctl, showSales, meId, closed }: { rows: RequestRow[]; today: string; ctl: SummaryCtl; showSales: boolean; meId: string; closed: boolean }) {
+/** Việc "Cần xử lý" (nút xổ bên phải dòng lọc): số theo từng lọc nhanh */
+function todoItems({ rows, today, showSales, meId, closed }: { rows: RequestRow[]; today: string; showSales: boolean; meId: string; closed: boolean }): TodoItem[] {
   const q = Object.fromEntries(quickFilters(today, meId).map((f) => [f.key, rows.filter(f.test)]));
   const ageU = diffDays(q.unassigned.reduce((m, r) => (r.receivedAt < m ? r.receivedAt : m), today), today);
   const unopened = q.quote_wait.filter((r) => r.quoteShared && r.quoteViews === 0).length;
+  const out: TodoItem[] = [];
   const chip = (key: string, label: string, tone: "warn" | "bad" | undefined, hint?: string) => {
-    const n = q[key].length;
-    const on = ctl.quick === key;
-    return (
-      <button key={key} type="button" aria-pressed={on} onClick={() => ctl.toggleQuick(key)} className={chipCls(on)}>
-        {label}
-        <b className={cn(!on && n > 0 && tone === "warn" && "text-amber-600", !on && n > 0 && tone === "bad" && "text-rose-600")}>{n}</b>
-        {hint && n > 0 && <span className={cn("text-xs font-normal", on ? "opacity-75" : "text-muted-foreground")}>{hint}</span>}
-      </button>
-    );
+    out.push({ key, label, count: q[key].length, tone, hint });
   };
-  return (
-    <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
-        {!closed && (
-          <>
-            <span className="mr-1 text-xs font-medium text-muted-foreground">Cần xử lý</span>
-            {showSales && chip("unassigned", "Chưa chia sales", "warn", ageU > 0 ? `cũ nhất ${ageU} ngày` : "nhận hôm nay")}
-            {chip("new", "Chưa liên hệ", "warn")}
-            {chip("fu_overdue", "Follow-up quá hạn", "bad")}
-            {chip("fu_today", "Follow-up hôm nay", undefined)}
-            {chip("quote_wait", "Báo giá chờ khách", undefined, unopened ? `${unopened} chưa mở link` : undefined)}
-          </>
-        )}
-        {chip("mine", "Của tôi", undefined)}
-    </div>
-  );
+  if (!closed) {
+    if (showSales) chip("unassigned", "Chưa chia sales", "warn", ageU > 0 ? `cũ nhất ${ageU} ngày` : "nhận hôm nay");
+    chip("new", "Chưa liên hệ", "warn");
+    chip("fu_overdue", "Follow-up quá hạn", "bad");
+    chip("fu_today", "Follow-up hôm nay", undefined);
+    chip("quote_wait", "Báo giá chờ khách", undefined, unopened ? `${unopened} chưa mở link` : undefined);
+  }
+  chip("mine", "Của tôi", undefined);
+  return out;
 }
 
 /** Số lần follow-up: số + chấm (tối đa 4), ngày gần nhất, cảnh báo khách không trả lời */
@@ -210,7 +198,10 @@ export function RequestsTable({
   sources,
   showSales,
   showQuotes = true,
+  assignSales,
 }: {
+  /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
+  assignSales?: { value: string; label: string }[];
   /** Dòng gửi dạng cột (`packRows`) — vài nghìn request */
   packed: PackedRows<RequestRow>;
   today: string;
@@ -407,6 +398,11 @@ export function RequestsTable({
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
+        bulk={assignSales ? {
+          rowId: (r) => r.id,
+          canSelect: (r) => r.status !== "WON" && r.status !== "LOST" && r.href.startsWith("/requests/"),
+          bar: (ids, clear) => <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Request chưa có code sẽ được sinh code theo sales mới." onDone={clear} />,
+        } : undefined}
         summaryTop
         stickyScrollbar
         pagerTop
@@ -427,7 +423,7 @@ export function RequestsTable({
             <InfoTip>Việc tiếp: Quá hạn → Hôm nay → Chưa hẹn → Sắp tới (chỉ request đang mở). Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
           </span>
         }
-        summary={(r, ctl) => <TodoChips rows={r} today={today} ctl={ctl} showSales={showSales} meId={meId} closed={tab === "won" || tab === "lost"} />}
+        todo={(r) => todoItems({ rows: r, today, showSales, meId, closed: tab === "won" || tab === "lost" })}
         period={{ today, fields: [{ key: "receivedAt", label: "Ngày nhận", date: (r) => r.receivedAt }] }}
         quickFilters={quickFilters(today, meId)}
         searchText={(r) => `${r.customerName} ${r.code} ${r.phone} ${r.email} ${r.route} ${r.bookingNo} ${r.bookingCode} ${r.adId}`}

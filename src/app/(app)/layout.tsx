@@ -1,8 +1,7 @@
-import { AppSidebar, type NavGroup } from "@/components/app-sidebar";
+import type { NavGroup, NavItem } from "@/components/nav-icons";
 // Module Nhân sự (độc lập)
 import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
 import { hrData } from "@/lib/hr/repo";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -12,6 +11,7 @@ import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
+import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { UnreadProvider } from "@/components/notification-bell";
@@ -107,21 +107,47 @@ async function navFor(user: User): Promise<NavGroup[]> {
   );
 }
 
+/**
+ * Menu B4: chia lại các trang của navFor theo việc — menu dọc (Dashboard · Bán hàng · Điều hành · Kế toán · Danh mục · Báo cáo),
+ * menu ⚙ (Thông số · Quản trị · Nhân sự), menu avatar (trang của riêng mình). Trang không có trong danh sách (quyền / menu gọn) tự ẩn.
+ */
+function shellNav(groups: NavGroup[]) {
+  const all = new Map(groups.flatMap((g) => g.items).map((i) => [i.href, i]));
+  const pick = (label: string, hrefs: string[], rename: Record<string, string> = {}): ShellSection => ({
+    label,
+    items: hrefs.map((h) => all.get(h)).filter((i): i is NavItem => !!i).map((i) => (rename[i.href] ? { ...i, label: rename[i.href] } : i)),
+  });
+  const sections = [
+    pick("", ["/"]),
+    pick("Bán hàng", ["/pipeline", "/leads", "/requests", "/customers"]),
+    pick("Điều hành", ["/bookings", "/operations", "/operations/calendar", "/operations/resources"]),
+    pick("Kế toán", ["/cash", "/operations/payables", "/finance"]),
+    pick("Danh mục", ["/tours", "/suppliers", "/catalog", "/templates"]),
+    pick("Báo cáo", ["/overview", "/reports/commission"]),
+  ].filter((s) => s.items.length > 0);
+  const gear = [
+    pick("Thông số", ["/settings"]),
+    pick("Quản trị", ["/admin/users", "/admin/features", "/admin/integrations", "/admin/import"]),
+    pick("Nhân sự", ["/hr/leaves", "/hr/employees", "/hr/payroll"]),
+  ].filter((s) => s.items.length > 0);
+  const personal = pick("", ["/hr"], { "/hr": "Hồ sơ & ngày phép của tôi" }).items;
+  return { sections, gear, personal };
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const [imp, groups, d, unread] = await Promise.all([impersonation(), navFor(user), db(), unreadCount(user.id)]);
   const emailCfg = emailConfig();
   const emailCaps = { on: emailSendEnabled(d.settings) && !imp && canSendFrom(user.email, emailCfg), mode: emailCfg.mode, from: user.email };
+  const userInfo = { name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1"), aiConnect: mcpEnabled(d.settings) };
+  const nav = shellNav(groups);
   return (
-    <SidebarProvider>
-      <AppSidebar
-        groups={groups}
-        user={{ name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1"), aiConnect: mcpEnabled(d.settings) }}
-      />
-      <SidebarInset className="min-w-0">
-        {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
-        <UnreadProvider count={unread}><EmailProvider caps={emailCaps}>{children}</EmailProvider></UnreadProvider>
-      </SidebarInset>
-    </SidebarProvider>
+    <UnreadProvider count={unread}>
+      <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
+        quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
+        <EmailProvider caps={emailCaps}>{children}</EmailProvider>
+      </ShellB4>
+      {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
+    </UnreadProvider>
   );
 }

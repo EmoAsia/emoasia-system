@@ -8,7 +8,8 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { RESOURCE_KINDS, conflictsFor, needsReconfirm, shiftDates } from "@/lib/domain/resources";
-import { canEditOps, canOperateBooking } from "@/lib/rbac";
+import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
+import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -131,4 +132,31 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
   await audit(user.id, "booking", bookingId, "shift", { from: b.startDate, to: p.data.newStart, delta, reconfirm });
   touch();
   return { ok: true };
+}
+
+/** Popup ở Lịch tour (docs/UX-PLAN.md 2.2): lưu trú, xe, guide / tài xế, tình trạng đặt + dữ liệu để phân công tại chỗ */
+export async function calendarTour(bookingId: string) {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canSeeBooking(user, b)) return null;
+  const d = await db();
+  const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").sort((a, c) => (a.date ?? "").localeCompare(c.date ?? ""));
+  const svc = (s: (typeof live)[number]) => ({ date: s.date, checkOut: s.checkOut, name: s.supplierName ?? s.description, desc: s.description, status: s.status, statusLabel: SERVICE_STATUS_LABEL[s.status] });
+  const people = new Map(d.resources.map((r) => [r.id, r]));
+  const canAssign = canOperateBooking(user, b) && b.opsStatus !== "COMPLETED";
+  return {
+    id: b.id, code: b.code, bookingNo: b.bookingNo, customer: b.customerName, start: b.startDate, end: b.endDate, pax: b.adults + b.children,
+    hotels: live.filter((s) => s.category === "HOTEL").map(svc),
+    transport: live.filter((s) => s.category === "TRANSPORT").map(svc),
+    booked: live.filter((s) => s.status === "BOOKED").length,
+    total: live.length,
+    crew: d.assignments.filter((a) => a.bookingId === b.id).sort((a, c) => a.dateFrom.localeCompare(c.dateFrom))
+      .map((a) => ({ id: a.id, name: people.get(a.resourceId)?.name ?? "?", kind: people.get(a.resourceId)?.kind ?? "GUIDE", from: a.dateFrom, to: a.dateTo, note: a.note })),
+    canAssign,
+    assign: canAssign ? {
+      resources: d.resources.filter((r) => r.active),
+      assignments: d.assignments,
+      codes: Object.fromEntries(d.bookings.map((x) => [x.id, x.code ?? x.bookingNo])),
+    } : undefined,
+  };
 }

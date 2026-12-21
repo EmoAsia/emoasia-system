@@ -1,7 +1,8 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { startTransition, useActionState, useEffect, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export function ActionDialog({
         </DialogHeader>
         <InnerForm
           key={key}
+          draftKey={`draft:${title}`}
           action={action}
           submitLabel={submitLabel}
           onDone={() => {
@@ -93,13 +95,91 @@ export function ActionDialog({
   );
 }
 
+/** Ô không lưu nháp: ẩn, file, mật khẩu, giấy tờ / tài khoản */
+const SKIP_TYPES = new Set(["hidden", "file", "password", "submit", "button"]);
+const SENSITIVE = /pass|cccd|idcard|account|bank|token|secret/i;
+type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+const draftable = (el: Element): el is Field =>
+  (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) &&
+  !!el.name && !SKIP_TYPES.has((el as HTMLInputElement).type) && !SENSITIVE.test(el.name) && el.getAttribute("aria-hidden") !== "true";
+
+function snapshot(form: HTMLFormElement): Record<string, string | boolean> {
+  const out: Record<string, string | boolean> = {};
+  for (const el of Array.from(form.elements)) {
+    if (!draftable(el)) continue;
+    if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+      if (el.type === "radio") { if (el.checked) out[`${el.name}`] = el.value; } else out[`${el.name}::${el.value}`] = el.checked;
+    } else out[el.name] = el.value;
+  }
+  return out;
+}
+
+/** Điền lại theo cách React nhận được (setter gốc + sự kiện input / change) — dùng được cho cả ô có state */
+function restore(form: HTMLFormElement, data: Record<string, string | boolean>) {
+  for (const el of Array.from(form.elements)) {
+    if (!draftable(el)) continue;
+    if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+      const want = el.type === "radio" ? data[el.name] === el.value : data[`${el.name}::${el.value}`];
+      if (typeof want === "boolean" && want !== el.checked) el.click();
+      continue;
+    }
+    const v = data[el.name];
+    if (typeof v !== "string" || v === el.value) continue;
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, v);
+    el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
+  }
+}
+
+/**
+ * Tự lưu nháp (giao diện mới, docs/UX-PLAN.md 2.9): gõ tới đâu lưu tới đó vào sessionStorage của tab (đóng tab là mất);
+ * mở lại hộp thoại thấy "Tiếp tục nhập dở". Lưu thành công thì xoá nháp.
+ */
+function useDraft(formRef: React.RefObject<HTMLFormElement | null>, key: string | undefined) {
+  const path = usePathname();
+  const base = key ? `${key}@${path}` : null;
+  const [saved, setSaved] = useState<{ at: number; data: Record<string, string | boolean> } | null>(null);
+  const initial = useRef<string>("");
+  const full = useRef<string | null>(null);
+  useEffect(() => {
+    if (!base || !formRef.current) return;
+    initial.current = JSON.stringify(snapshot(formRef.current));
+    // Cùng tiêu đề nhưng khác đối tượng (vd. "Sửa dịch vụ" ở từng dòng) → khác giá trị ban đầu → khác nháp
+    full.current = `${base}#${hash(initial.current)}`;
+    try {
+      const raw = sessionStorage.getItem(full.current);
+      if (raw) setSaved(JSON.parse(raw));
+    } catch { /* bỏ qua */ }
+  }, [base, formRef]);
+  const onInput = () => {
+    const k = full.current;
+    if (!k || !formRef.current) return;
+    const data = snapshot(formRef.current);
+    try {
+      if (JSON.stringify(data) === initial.current) sessionStorage.removeItem(k);
+      else sessionStorage.setItem(k, JSON.stringify({ at: Date.now(), data }));
+    } catch { /* bỏ qua */ }
+  };
+  const clear = () => { const k = full.current; if (k) try { sessionStorage.removeItem(k); } catch { /* bỏ qua */ } setSaved(null); };
+  const resume = () => { if (saved && formRef.current) restore(formRef.current, saved.data); setSaved(null); };
+  return { saved, onInput: base ? onInput : undefined, clear, resume };
+}
+
+function hash(s: string): string {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 function InnerForm({
   action,
   submitLabel,
   onDone,
   className,
   children,
+  draftKey,
 }: {
+  draftKey?: string;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel: string;
   onDone: () => void;
@@ -107,12 +187,21 @@ function InnerForm({
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const formRef = useRef<HTMLFormElement>(null);
+  const draft = useDraft(formRef, draftKey);
   useEffect(() => {
-    if (state.ok) onDone();
+    if (state.ok) { draft.clear(); onDone(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
-    <form onSubmit={keepValues(formAction)} className={cn("grid gap-4", className)}>
+    <form ref={formRef} onSubmit={keepValues(formAction)} onInput={draft.onInput} onChange={draft.onInput} className={cn("grid gap-4", className)}>
+      {draft.saved && (
+        <div role="status" className="col-span-full flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <span>Có bản nhập dở lúc {new Date(draft.saved.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
+          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 bg-card" onClick={draft.resume}>Tiếp tục</Button>
+          <Button type="button" size="sm" variant="ghost" className="h-7" onClick={draft.clear}>Bỏ</Button>
+        </div>
+      )}
       {children(state.fieldErrors ?? {})}
       {state.error && (
         <Alert variant="destructive" className="col-span-full">

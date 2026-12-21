@@ -47,6 +47,7 @@ import { hasChatChannels } from "@/lib/integrations/leads";
 import { adInfoMap, adLabel } from "@/lib/integrations/ads";
 import { ChatSection } from "./chat-section";
 import { TripActivity } from "./activity";
+import { ActivitySheetButton } from "@/components/booking-nav";
 import { PaymentsPanel } from "./payments-panel";
 import { CostsPanel } from "./costs-panel";
 
@@ -491,6 +492,10 @@ export async function TripView({ id, section, scope, content, title }: {
               </div>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
+              {/* Cột Hoạt động chỉ ở Tổng quan; tab khác mở ngăn (như booking) */}
+              <ActivitySheetButton overview={activeTab === "overview"} count={d.internalNotes.filter((n) => n.requestId === r.id && !n.bookingId).length}>
+                <TripActivity user={user} r={r} bk={bk} sticky={false} hideFollowUps={activeTab === "follow-up"} />
+              </ActivitySheetButton>
               {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
               {/* Tạo booking: chọn sẵn RV khách đã chốt; chưa có → tự nhập giá (cùng hộp thoại với "Convert thành booking" ở RV) */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
@@ -546,10 +551,10 @@ export async function TripView({ id, section, scope, content, title }: {
           })()}
         </div>
 
-        {content ? <div className="mt-4">{content}</div> : <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        {content ? <div className="mt-4">{content}</div> : activeTab === "overview" ? <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
           {tabs}
-          <TripActivity user={user} r={r} bk={bk} hideFollowUps={activeTab === "follow-up"} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
-        </div>}
+          <TripActivity user={user} r={r} bk={bk} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
+        </div> : <div className="mt-2">{tabs}</div>}
       </PageBody>
     </>
   );

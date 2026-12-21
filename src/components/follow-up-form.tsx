@@ -41,7 +41,7 @@ export function Chip({ on, onClick, children, tone }: { on?: boolean; onClick: (
             : tone === "bad"
               ? "border-rose-600 bg-rose-600 text-white"
               : "border-primary bg-primary text-primary-foreground"
-          : "bg-background hover:bg-muted",
+          : "bg-card hover:bg-muted",
       )}
     >
       {children}

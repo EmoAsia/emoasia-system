@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Ban, ChevronDown, Copy, ExternalLink, FilePlus2, Link2, Plus, RotateCcw, Save, Send, Trash2, TriangleAlert } from "lucide-react";
 import { createInvoice, deleteInvoice, markInvoiceSent, saveInvoice, shareInvoice, voidInvoice } from "@/app/actions/invoice";
 import { InvoiceDocument } from "@/components/invoice-document";
+import { openInvoiceSheet } from "@/components/invoice-sheet-event";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,8 @@ export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "s
     start(async () => {
       const r = await createInvoice(bookingId, cur);
       if (r.error || !r.id) return void toast.error(r.error ?? "Không tạo được invoice");
-      router.push(`/bookings/${bookingId}/invoices/${r.id}`);
+      router.refresh();
+      openInvoiceSheet(bookingId, r.id);
     });
   return (
     <DropdownMenu>
@@ -72,9 +74,13 @@ export interface InvoiceBookingInfo {
 }
 
 export function InvoiceEditor({
-  inv, booking, otherInvoicesVnd, payments, settings, today, firstName, sales, canEdit, backHref,
+  inv, booking, otherInvoicesVnd, payments, settings, today, firstName, sales, canEdit, backHref, onChanged, onDeleted,
 }: {
   inv: CustomerInvoice;
+  /** Mở trong ngăn (giao diện mới): tải lại dữ liệu ngăn sau khi lưu / gửi / huỷ */
+  onChanged?: () => void;
+  /** Mở trong ngăn: xoá xong thì đóng ngăn thay vì chuyển trang */
+  onDeleted?: () => void;
   /** Về mục Thanh toán (sau khi xoá) */
   backHref: string;
   booking: InvoiceBookingInfo;
@@ -89,6 +95,7 @@ export function InvoiceEditor({
   canEdit: boolean;
 }) {
   const router = useRouter();
+  const refresh = () => { router.refresh(); onChanged?.(); };
   const [d, setD] = useState<Draft>({
     title: inv.title ?? "", issuedDate: inv.issuedDate, currency: inv.currency, fxRate: inv.fxRate, billTo: inv.billTo,
     lines: inv.lines, depositLandPct: inv.depositLandPct, depositOtherPct: inv.depositOtherPct, adjustments: inv.adjustments,
@@ -139,7 +146,7 @@ export function InvoiceEditor({
       if (r.error) return void toast.error(r.error);
       setDirty(false);
       toast.success("Đã lưu invoice");
-      router.refresh();
+      refresh();
     });
 
   const template = useMemo(() => {
@@ -365,7 +372,7 @@ export function InvoiceEditor({
                   const r = await markInvoiceSent(inv.id, d.docMode);
                   if (r.error) return void toast.error(r.error);
                   toast.success(`Đã lưu bản gửi v${r.n}`);
-                  router.refresh();
+                  refresh();
                 })}
                 trigger={<Button variant="outline" disabled={dirty} title={dirty ? "Lưu trước khi gửi" : undefined}><Send /> Gửi {DOC_MODE_LABEL[d.docMode].toLowerCase()}</Button>}
               />
@@ -377,12 +384,12 @@ export function InvoiceEditor({
               </>
             )}
             {inv.status === "VOID" ? (
-              <Button variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await voidInvoice(inv.id, false); if (r.error) toast.error(r.error); else router.refresh(); })}><RotateCcw /> Khôi phục</Button>
+              <Button variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await voidInvoice(inv.id, false); if (r.error) toast.error(r.error); else refresh(); })}><RotateCcw /> Khôi phục</Button>
             ) : inv.versions.length ? (
               <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu.") && start(async () => {
                 const r = await voidInvoice(inv.id, true);
                 if (r.error) return void toast.error(r.error);
-                router.refresh();
+                refresh();
               })}>
                 <Ban /> Huỷ invoice
               </Button>
@@ -390,7 +397,7 @@ export function InvoiceEditor({
               <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Xoá invoice nháp này?") && start(async () => {
                 const r = await deleteInvoice(inv.id);
                 if (r.error) return void toast.error(r.error);
-                router.push(backHref);
+                if (onDeleted) { router.refresh(); onDeleted(); } else router.push(backHref);
               })}>
                 <Trash2 /> Xoá
               </Button>

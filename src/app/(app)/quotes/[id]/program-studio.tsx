@@ -142,7 +142,7 @@ export function ProgramStudio({
   const done = days.filter((d) => dayFlag(d) === "ok").length;
 
   const nav = (
-    <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-32 md:max-h-[calc(100vh-9rem)] md:overflow-auto")}>
+    <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-44 md:max-h-[calc(100vh-12rem)] md:overflow-auto")}>
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{n} ngày{changes?.length ? ` · ${changes.length} đổi` : ""}</span>
         {onAddDay && <Button variant="outline" size="sm" className="h-7" onClick={onAddDay}><Plus /> Ngày</Button>}
@@ -219,7 +219,7 @@ export function ProgramStudio({
     </button>
   );
   const railEl = day && !noServices && (
-    <aside aria-label="Dịch vụ của ngày" className="relative flex gap-2 xl:sticky xl:top-20 xl:flex-col xl:self-start">
+    <aside aria-label="Dịch vụ của ngày" className="relative flex gap-2 xl:sticky xl:top-32 xl:flex-col xl:self-start">
       {railBtn("dv", dl.length, "DV")}
       {railBtn("gap", dg.length, "gợi ý", dg.length > 0)}
       {rail && (
@@ -323,7 +323,7 @@ export function ProgramStudio({
   const modeSwitch = renderDayCompact && (
     <div role="group" aria-label="Cách xem chương trình" className="inline-flex rounded-lg bg-muted p-0.5 text-sm">
       {([[false, "Từng ngày"], [true, "Tất cả"]] as const).map(([v, l]) => (
-        <button key={l} type="button" aria-pressed={all === v} onClick={() => setAllMode(v)} className={cn("rounded-md px-3 py-1", all === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
+        <button key={l} type="button" aria-pressed={all === v} onClick={() => setAllMode(v)} className={cn("rounded-md px-3 py-1", all === v ? "bg-card font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
       ))}
     </div>
   );
@@ -371,7 +371,7 @@ export function ProgramStudio({
           {title && <span className="font-semibold">{title}</span>}
           {baseLabel && <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">{baseLabel}</span>}
           <div role="tablist" aria-label="Chương trình & Tính giá" className="flex rounded-lg bg-muted p-0.5 text-sm">
-            <button type="button" role="tab" aria-selected className="rounded-md bg-background px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>
+            <button type="button" role="tab" aria-selected className="rounded-md bg-card px-3 py-1 font-semibold shadow-sm">Chương trình <span className="text-xs font-normal text-muted-foreground">{done}/{n}</span></button>
             {onPricing && <button type="button" role="tab" aria-selected={false} onClick={onPricing} className="rounded-md px-3 py-1 text-muted-foreground hover:text-foreground">Tính giá {pricingTab && <span className="text-xs">· {pricingTab}</span>}</button>}
           </div>
           <InfoTip>Alt + ↑ / ↓ để chuyển ngày. Bữa ăn đồng bộ với Tính giá.</InfoTip>

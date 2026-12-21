@@ -33,6 +33,7 @@ import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
 export async function BookingShell({ user, b, children }: { user: User; b: Booking; children: React.ReactNode }) {
   const d = await db();
   const today = todayISO();
+  // Giao diện mới: panel phải (Tổng quan · Ghi chú · Nhật ký) ở mọi mục — docs/UX-PLAN.md 1.5
   const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: r?.id, bookingId: b.id });
   const users = new Map(d.users.map((u) => [u.id, u]));

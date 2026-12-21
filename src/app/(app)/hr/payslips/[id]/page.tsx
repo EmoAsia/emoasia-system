@@ -40,8 +40,6 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
 
   return (
     <>
-      {/* In: chỉ in phiếu, ẩn sidebar */}
-      <style>{"@media print{[data-slot=sidebar],[data-slot=sidebar-gap],[data-sidebar=sidebar]{display:none!important}}"}</style>
       <div className="print:hidden">
         <PageHeader
           title={`Phiếu lương ${fmtMonth(pr.month)} · ${p.fullName}`}

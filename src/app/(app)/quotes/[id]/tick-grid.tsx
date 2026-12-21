@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, Maximize2, Minimize2, Send, Settings2 } from "lucide-react";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { setCatalogCostFromQuote } from "@/app/actions/catalog-grid";
+import { AlertTriangle, Check, ChevronDown, Maximize2, Minimize2, Pencil, Send, Settings2 } from "lucide-react";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
@@ -85,7 +87,7 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
  * - Chip cài đặt (khách, % lãi, tỉ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
  */
 export function TickGrid({
-  days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey,
+  days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
   onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay, title, booking, footerExtra,
 }: {
@@ -99,6 +101,8 @@ export function TickGrid({
   ctx: AutoCtx;
   editable: boolean;
   priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined) => number | undefined;
+  /** Giao diện mới (UX-PLAN 2.8): sửa giá vốn danh mục từ ô Đơn giá — người có quyền sửa giá dịch vụ đó */
+  catalogCost?: CatalogCostCtx;
   makeKey: () => string;
   /** Sửa danh sách dòng (đánh dấu nháp đã đổi) */
   setLines: (fn: (ls: Line[]) => Line[]) => void;
@@ -481,7 +485,7 @@ export function TickGrid({
                 <button type="button" disabled={!editable} aria-pressed={on} aria-label={`${nightly ? "Đêm" : "Ngày"} ${d.dayNo}`} onClick={() => toggle(r, d.dayNo)}
                   className={cn("flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left hover:bg-muted/50 disabled:cursor-default",
                     on ? "bg-primary/[0.06]" : need?.includes(d.dayNo) && "bg-amber-50 dark:bg-amber-500/10")}>
-                  <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d.dayNo) ? "border-dashed border-amber-500 bg-background" : "bg-background")}>
+                  <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d.dayNo) ? "border-dashed border-amber-500 bg-card" : "bg-card")}>
                     {on && <Check className="size-3" />}
                   </span>
                   <b className="w-7 shrink-0 text-xs tabular-nums">D{d.dayNo}</b>
@@ -503,7 +507,7 @@ export function TickGrid({
     );
   };
   const chosen = (r: GridRow<Line>, label?: string, swapOptions?: { p: Product; label: string }[], need?: number[]) => (
-    <ChosenRow key={r.key} row={r} groupByProduct={groupByProduct} productsById={productsById} editable={editable} ctx={ctx} label={label} swapOptions={swapOptions} need={need} change={changeOf(r)}
+    <ChosenRow key={r.key} row={r} groupByProduct={groupByProduct} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} label={label} swapOptions={swapOptions} need={need} change={changeOf(r)}
       ops={opsTag?.(r.lines[0])} warn={warnOf(r)} autoTag={autoTagOf(r)} dates={r.whole ? "" : datesOf(r.days)}
       days={
         <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={!!warnOf(r)}
@@ -747,7 +751,7 @@ export function TickGrid({
                           if (!l.productId || !opts.length) return <span className="text-sm text-foreground">{l.name}</span>;
                           return (
                             <select aria-label={`Dịch vụ cụ thể ${l.name} ngày ${d}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) r.lines.forEach((x) => onSwap(x.key, o.p)); }}
-                              className="h-7 w-full rounded-md border bg-background px-1.5 text-xs font-medium disabled:opacity-70">
+                              className="h-7 w-full rounded-md border bg-card px-1.5 text-xs font-medium disabled:opacity-70">
                               {!opts.some((o) => o.p.id === l.productId) && <option value={l.productId}>{l.name}</option>}
                               {opts.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
                             </select>
@@ -863,7 +867,7 @@ export function TickGrid({
   const seg = (label: string, items: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => (
     <div role="group" aria-label={label} className="flex rounded-lg bg-muted p-0.5 text-sm">
       {items.map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={cn("rounded-md px-3 py-1", value === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}>{l}</button>
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={cn("rounded-md px-3 py-1", value === v ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>{l}</button>
       ))}
     </div>
   );
@@ -966,7 +970,7 @@ export function TickGrid({
     </div>
   );
   const panelEl = panel && (
-    <div className={cn("border-t bg-background px-3 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]", full ? "max-h-[45vh] overflow-auto" : "sticky bottom-14 z-20")}>
+    <div className={cn("border-t bg-card px-3 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]", full ? "max-h-[45vh] overflow-auto" : "sticky bottom-14 z-20")}>
       {panel === "tiers" ? tiers : (
         <ul className="space-y-1.5">
           {sum?.warnings.map((w) => <li key={w} className="flex gap-1.5 rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{w}</li>)}
@@ -1008,6 +1012,7 @@ function Tag({ s, cat }: { s: string; cat?: ProductCategory }) {
 }
 
 function ChosenRow({
+  catalogCost, priceOf,
   row, groupByProduct, productsById, editable, ctx, label, swapOptions, ops, onPatch, onSwap, onRemove, need, change, days, warn, autoTag, dates,
 }: {
   /** "18/02 → 20/02" */
@@ -1035,6 +1040,8 @@ function ChosenRow({
   need?: number[];
   onPatch: (p: Partial<QuoteLine>) => void;
   onSwap: (p: Product) => void;
+  catalogCost?: CatalogCostCtx;
+  priceOf?: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined) => number | undefined;
 }) {
   const l = row.lines[0];
   const g = l.productId ? groupByProduct.get(l.productId) : undefined;
@@ -1046,7 +1053,7 @@ function ChosenRow({
   const selLabel = opts.find((o) => o.p.id === l.productId)?.label ?? "";
   const caption = captionOf(p).split(" · ").filter((x) => x && !selLabel.includes(x)).join(" · ");
   const picker = l.productId && opts.length > 0 ? (
-    <select aria-label={`Dịch vụ cụ thể ${label ?? g?.name ?? l.name}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) onSwap(o.p); }} className="h-7 w-full rounded-md border bg-background px-1.5 text-xs font-medium disabled:opacity-70">
+    <select aria-label={`Dịch vụ cụ thể ${label ?? g?.name ?? l.name}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) onSwap(o.p); }} className="h-7 w-full rounded-md border bg-card px-1.5 text-xs font-medium disabled:opacity-70">
       {!opts.some((o) => o.p.id === l.productId) && <option value={l.productId}>{l.name}</option>}
       {opts.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
     </select>
@@ -1093,7 +1100,19 @@ function ChosenRow({
       </td>
       <td className="border-b py-2 pr-1 text-right align-top tabular-nums">
         {editable && same("unitCost") ? (
-          <MoneyCell value={l.unitCost} onChange={(v) => onPatch({ unitCost: v })} label={`Giá vốn ${l.name}`} />
+          <span className="inline-flex items-center gap-0.5">
+            <MoneyCell value={l.unitCost} onChange={(v) => onPatch({ unitCost: v })} label={`Giá vốn ${l.name}`} />
+            {catalogCost && p && catalogCost.canEdit(p) && (
+              <CatalogCostButton
+                product={p}
+                date={catalogCost.dateOf(l.dayNo)}
+                pax={catalogCost.pax}
+                catalog={priceOf?.(p, l.dayNo)}
+                value={l.unitCost}
+                onApply={(v) => onPatch({ unitCost: v })}
+              />
+            )}
+          </span>
         ) : same("unitCost") ? money(l.unitCost) : <span className="text-xs text-muted-foreground">theo ngày</span>}
       </td>
       <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums">{money(amount)}</td>
@@ -1142,7 +1161,7 @@ function DaysCombo({ value, label, editable, warn, open, onOpenChange, onCommit,
               else if (e.key === "ArrowDown") onOpenChange(true);
             }}
             onBlur={commit}
-            className={cn("h-7 w-full rounded-md border bg-background pr-6 pl-1.5 text-xs font-medium tabular-nums", warn && "border-amber-500", bad && "border-destructive ring-1 ring-destructive/30")}
+            className={cn("h-7 w-full rounded-md border bg-card pr-6 pl-1.5 text-xs font-medium tabular-nums", warn && "border-amber-500", bad && "border-destructive ring-1 ring-destructive/30")}
           />
           <ChevronDown aria-hidden className="pointer-events-none absolute top-1.5 right-1.5 size-4 text-muted-foreground" />
         </div>
@@ -1151,6 +1170,70 @@ function DaysCombo({ value, label, editable, warn, open, onOpenChange, onCommit,
         onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={(e) => { if (anchor.current?.contains(e.target as Node)) e.preventDefault(); }}>
         {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export interface CatalogCostCtx {
+  canEdit: (p: Product) => boolean;
+  /** Ngày áp giá của dòng (trống = ngày đến) */
+  dateOf: (dayNo: number | null | undefined) => string | undefined;
+  pax: number;
+}
+
+/** Nút ✎ cạnh ô Đơn giá: sửa giá chỉ cho báo giá này hoặc lưu luôn vào danh mục (dòng giá đang áp dụng ngày + số khách đó) */
+function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
+  product: Product;
+  date?: string;
+  pax: number;
+  /** Giá danh mục đang áp dụng (theo bộ nhớ của màn soạn) */
+  catalog?: number;
+  value: number;
+  onApply: (v: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [pending, start] = useTransition();
+  const v = Number(text.replace(/[^\d]/g, "")) || 0;
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setText(String(value || catalog || "")); }}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={`Sửa giá danh mục ${product.name}`} title="Sửa giá danh mục" className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+          <Pencil className="size-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 space-y-3 text-left text-sm">
+        <div>
+          <div className="font-medium leading-tight">{product.name}</div>
+          <div className="text-xs text-muted-foreground">
+            Giá danh mục{date ? ` ngày ${date.split("-").reverse().join("/")}` : ""} · {pax} khách: <b className="text-foreground tabular-nums">{catalog !== undefined ? money(catalog) : "chưa có"}</b>
+          </div>
+        </div>
+        <input
+          autoFocus
+          inputMode="numeric"
+          aria-label="Giá vốn mới"
+          value={text ? Number(text.replace(/[^\d]/g, "") || 0).toLocaleString("vi-VN") : ""}
+          onChange={(e) => setText(e.target.value)}
+          className="h-8 w-full rounded-md border bg-card px-2 text-right tabular-nums"
+        />
+        <div className="flex flex-col gap-1.5">
+          <Button size="sm" variant="outline" disabled={!v} onClick={() => { onApply(v); setOpen(false); }}>Chỉ báo giá này</Button>
+          <Button
+            size="sm"
+            disabled={!v || !date || pending}
+            onClick={() => start(async () => {
+              const r = await setCatalogCostFromQuote({ productId: product.id, date: date!, pax: Math.max(1, pax), cost: v });
+              if (r.error) return void toast.error(r.error);
+              onApply(v);
+              setOpen(false);
+              toast.success("Đã lưu giá vào danh mục — báo giá khác không đổi");
+            })}
+          >
+            {pending ? "Đang lưu…" : "Lưu vào danh mục"}
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );

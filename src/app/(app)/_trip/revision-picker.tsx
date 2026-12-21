@@ -29,7 +29,7 @@ export function RevisionPicker({ options, newSlot }: { options: RevisionOption[]
               key={o.revision}
               href={o.href}
               aria-current={o.current ? "page" : undefined}
-              className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-sm transition-colors", o.current ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
+              className={cn("inline-flex h-7 items-center gap-1 rounded-md px-2.5 text-sm transition-colors", o.current ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
             >
               <span className="font-mono font-semibold">RV{o.revision}</span>
               <span className="text-xs font-normal text-muted-foreground max-sm:hidden">· {o.label.toLowerCase()}{o.manual ? " · giá tay" : ""}</span>

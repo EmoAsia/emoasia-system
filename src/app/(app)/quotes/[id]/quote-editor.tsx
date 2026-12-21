@@ -114,7 +114,7 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx, dayTourCount, dayToursExclude,
+  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, canQuickOption, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, dayTourCount, dayToursExclude,
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
@@ -158,6 +158,8 @@ export function QuoteEditor({
   cities?: City[];
   /** Cho tạo nhanh lựa chọn mới (hạng phòng, loại xe…) ngay ở bảng tick — CATALOG.md §8b */
   canQuickOption?: boolean;
+  /** Giao diện mới: sửa giá vốn danh mục từ ô Đơn giá (all = mọi dịch vụ; supplier = dịch vụ thuộc 1 NCC) */
+  catalogEdit?: { all: boolean; supplier: boolean };
   /** Soạn tin gửi khách (mẫu tin, SĐT / email) — trống khi vai trò không liên hệ khách */
   messaging?: QuoteMessaging;
   /** Hạn báo giá mặc định (ngày gửi + số ngày ở Thông số kinh doanh) khi chưa đặt tay */
@@ -872,7 +874,7 @@ export function QuoteEditor({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 border-t pt-3">
         {manual ? (
           <SetFld label="Đơn vị giá">
-            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
               {QUOTE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </SetFld>
@@ -880,7 +882,7 @@ export function QuoteEditor({
           <>
             {!tourMode && (
               <SetFld label="Báo khách bằng">
-                <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+                <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
                   <option value="USD">USD</option>
                   <option value="VND">VND</option>
                 </select>
@@ -1166,7 +1168,7 @@ export function QuoteEditor({
     <div className="space-y-4">
       {/* Thanh công cụ */}
       {tourMode ? (
-        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-14 md:-mx-6 md:px-6">
+        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-[6.5rem] md:-mx-6 md:px-6">
           <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
@@ -1209,7 +1211,7 @@ export function QuoteEditor({
           </div>
         </div>
       ) : (
-      <div className="sticky top-14 z-20 -mx-4 flex flex-wrap items-end gap-x-3 gap-y-1 border-b bg-background/95 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
+      <div className="sticky top-[6.5rem] z-20 -mx-4 flex flex-wrap items-end gap-x-3 gap-y-1 border-b bg-background/95 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
         <div className="flex items-center gap-2 pb-2">
           {revisionPicker ? <>{revisionPicker}</> : <><span className="font-mono text-sm font-semibold">RV{quote.revision}</span>
           <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge></>}
@@ -1312,7 +1314,7 @@ export function QuoteEditor({
       <div className={cn("grid gap-4", showPr && !noAside && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && P === "all" && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
         {/* Tour mẫu: mục lục ngày (màn rộng) */}
         {tourMode && P === "all" && (
-          <nav aria-label="Mục lục ngày" className="hidden text-sm xl:sticky xl:top-36 xl:block xl:self-start">
+          <nav aria-label="Mục lục ngày" className="hidden text-sm xl:sticky xl:top-48 xl:block xl:self-start">
             <ul className="space-y-0.5">
               {days.map((d) => {
                 const city = d.cityId ? cityById.get(d.cityId)?.nameEn : undefined;
@@ -1536,6 +1538,11 @@ export function QuoteEditor({
               ctx={ctx}
               editable={editable}
               priceOf={priceOf}
+              catalogCost={catalogEdit && (catalogEdit.all || catalogEdit.supplier) ? {
+                canEdit: (p) => catalogEdit.all || (!!p.supplierId && catalogEdit.supplier),
+                dateOf: (dayNo) => (dayNo ? dayDate(h.startDate, dayNo) : h.startDate) || undefined,
+                pax,
+              } : undefined}
               makeKey={newKey}
               setLines={(fn) => edit<Line[]>(fn, setLines)}
               onAdd={addProduct}
@@ -1795,7 +1802,7 @@ export function QuoteEditor({
         </div>
 
         {/* Tổng kết */}
-        {showPr && !noAside && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
+        {showPr && !noAside && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-42 xl:self-start", tourMode && "xl:top-50")}>
           {manual ? (
             <ManualSummary t={mTotals} usdRate={h.usdRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (
@@ -2173,7 +2180,7 @@ function TiersCompare({
         <InfoTip>Gửi kèm chương trình: cùng dịch vụ, số lượng / phòng / xe và giá vốn tính lại theo từng cỡ nhóm; % lãi land theo mức tối thiểu của cỡ nhóm. Sửa tay giá từng cỡ được.</InfoTip>
         <span className="flex-1" />
         {editable && cols.length < MAX_TIERS && (
-          <select aria-label="Thêm cỡ nhóm" value="" onChange={(e) => { const n = Number(e.target.value); if (n) onAdd(n); }} className="h-8 rounded-md border bg-background px-2 text-sm">
+          <select aria-label="Thêm cỡ nhóm" value="" onChange={(e) => { const n = Number(e.target.value); if (n) onAdd(n); }} className="h-8 rounded-md border bg-card px-2 text-sm">
             <option value="">+ Cỡ nhóm</option>
             {suggest.map((n) => <option key={n} value={n}>{n} khách</option>)}
           </select>
@@ -2742,7 +2749,7 @@ function ViewSwitch({ view, onChange }: { view: "days" | "tick"; onChange: (v: "
             type="button"
             aria-pressed={view === v}
             onClick={() => onChange(v)}
-            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors", view === v ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
+            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors", view === v ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
           >
             {label}
           </button>
@@ -3274,7 +3281,7 @@ function Seg({ label, value, options, onChange, disabled, hideLabel }: { label: 
       <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
         {options.map(([v, l]) => (
           <button key={v} type="button" disabled={disabled} aria-pressed={value === v} onClick={() => onChange(v)}
-            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors disabled:cursor-not-allowed", value === v ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors disabled:cursor-not-allowed", value === v ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
             {l}
           </button>
         ))}

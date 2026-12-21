@@ -7,7 +7,7 @@ import { payRequestsData } from "@/lib/data/payment-requests";
 import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
-import { notifyFinance, notifyOps } from "@/lib/data/trip-notify";
+import { notifyFinance, notifyOps, opsRecipients, sendNotice } from "@/lib/data/trip-notify";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { PAY_REQ_KIND_LABEL, payRequestError, requestedByService, type PaymentRequest } from "@/lib/domain/payment-request";
@@ -87,10 +87,18 @@ async function financeLoad(ids: string[], from: PaymentRequest["status"][]) {
 }
 
 /** Báo điều hành của các booking trong đề nghị */
-async function tellOps(q: Query, d: Awaited<ReturnType<typeof db>>, reqLines: { bookingId: string }[], actor: { id: string }, text: string) {
+async function tellOps(q: Query, d: Awaited<ReturnType<typeof db>>, reqLines: { bookingId: string }[], actor: { id: string }, text: string, requesterId?: string) {
+  let told = !requesterId;
   for (const id of new Set(reqLines.map((l) => l.bookingId))) {
     const b = d.bookings.find((x) => x.id === id);
-    if (b) await notifyOps(q, b, actor, text);
+    if (!b) continue;
+    await notifyOps(q, b, actor, text);
+    // Báo cả người đề nghị (UX-PLAN 2.7) khi họ không phải điều hành phụ trách — một lần cho cả đề nghị
+    if (!told && requesterId) {
+      told = true;
+      const ops = b.opsStatus === "NOT_SENT" ? [] : await opsRecipients(q, b);
+      if (!ops.includes(requesterId)) await sendNotice(q, b, actor.id, [requesterId], text, "BOOKING_CHANGED");
+    }
   }
 }
 
@@ -126,7 +134,7 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>)
         }
       }
       await q("UPDATE app.payment_request SET status = 'PAID', paid_by_id = $2, paid_at = now(), paid_date = $3, paid_account_id = $4, ordered_at = COALESCE(ordered_at, now()), ordered_by_id = COALESCE(ordered_by_id, $2) WHERE id = $1", [req.id, user.id, p.data.date, accountId ?? null]);
-      await tellOps(q, d, ls, user, `Kế toán đã chi ${req.supplierName ?? ""} ${money(req.amount)}`);
+      await tellOps(q, d, ls, user, `Kế toán đã chi ${req.supplierName ?? ""} ${money(req.amount)}`, req.requestedById);
     }
   });
   await audit(user.id, "payment_request", picked[0].id, "paid", { ids: picked.map((x) => x.id), date: p.data.date, accountId });
@@ -143,7 +151,7 @@ export async function rejectRequests(ids: string[], reason: string): Promise<{ e
   const s = await sql();
   await s.tx(async (q) => {
     await q("UPDATE app.payment_request SET status = 'REJECTED', reject_reason = $2, rejected_by_id = $3, rejected_at = now() WHERE id = ANY($1::uuid[])", [picked.map((x) => x.id), why, user.id]);
-    for (const req of picked) await tellOps(q, d, lines.filter((l) => l.requestId === req.id), user, `Kế toán từ chối đề nghị thanh toán ${req.supplierName ?? ""} ${money(req.amount)}: ${why}`);
+    for (const req of picked) await tellOps(q, d, lines.filter((l) => l.requestId === req.id), user, `Kế toán từ chối đề nghị thanh toán ${req.supplierName ?? ""} ${money(req.amount)}: ${why}`, req.requestedById);
   });
   await audit(user.id, "payment_request", picked[0].id, "rejected", { ids: picked.map((x) => x.id), reason: why });
   revalidatePath("/", "layout");

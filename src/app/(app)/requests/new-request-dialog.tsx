@@ -40,6 +40,8 @@ export function NewRequestDialog({
   tours,
   customer,
   trigger,
+  open,
+  onOpenChange,
 }: {
   canAssign: boolean;
   sales: SalesOpt[];
@@ -53,6 +55,9 @@ export function NewRequestDialog({
   /** Mở từ hồ sơ khách → chọn sẵn khách này */
   customer?: CustomerOption;
   trigger?: ReactNode;
+  /** Điều khiển từ ngoài (thao tác nhanh ở thanh trên) — khi có thì không hiện nút */
+  open?: boolean;
+  onOpenChange?: (o: boolean) => void;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createRequest, {});
   const [pick, setPick] = useState<CustomerPick>(customer ? { kind: "existing", customer } : { kind: "none" });
@@ -107,14 +112,16 @@ export function NewRequestDialog({
   const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 });
 
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        {trigger ?? (
-          <Button size="sm">
-            <Plus /> Request mới
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open === undefined && (
+        <DialogTrigger asChild>
+          {trigger ?? (
+            <Button size="sm">
+              <Plus /> Request mới
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Request mới</DialogTitle>
