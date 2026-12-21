@@ -362,6 +362,28 @@ export function DataTable<T>({
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
   // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Xem nhanh · Mở trang · Mở tab mới) — quy ước bảng ở docs/UX-PLAN.md
   const rowMenu = shell === "b4" && !!rowHref;
+  const colMenu = (trigger: React.ReactNode) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel>Hiện / ẩn cột</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        {table
+          .getAllLeafColumns()
+          .filter((c) => c.getCanHide())
+          .map((c) => (
+            <DropdownMenuCheckboxItem
+              key={c.id}
+              checked={c.getIsVisible()}
+              onCheckedChange={(v) => c.toggleVisibility(!!v)}
+              onSelect={(e) => e.preventDefault()}
+            >
+              {c.columnDef.meta?.label ?? c.id}
+            </DropdownMenuCheckboxItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   const bulkOn = !!bulk && shell === "b4";
   const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
   const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
@@ -525,30 +547,12 @@ export function DataTable<T>({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <Columns3 /> <span className="max-sm:sr-only">Cột</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuLabel>Hiện / ẩn cột</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {table
-                .getAllLeafColumns()
-                .filter((c) => c.getCanHide())
-                .map((c) => (
-                  <DropdownMenuCheckboxItem
-                    key={c.id}
-                    checked={c.getIsVisible()}
-                    onCheckedChange={(v) => c.toggleVisibility(!!v)}
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {c.columnDef.meta?.label ?? c.id}
-                  </DropdownMenuCheckboxItem>
-                ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* Giao diện mới: nút chọn cột nằm ở tiêu đề cột ⋯ cuối bảng */}
+          {!rowMenu && colMenu(
+            <Button variant="ghost" size="sm">
+              <Columns3 /> <span className="max-sm:sr-only">Cột</span>
+            </Button>,
+          )}
           {toolbar}
         </div>
       </div>
@@ -614,7 +618,11 @@ export function DataTable<T>({
                     </TableHead>
                   );
                 })}
-                {rowMenu && <TableHead className={cn("w-10 bg-muted", stickyScrollbar ? cn(PIN.last, PIN.head, "z-30") : "sticky right-0 z-20")}><span className="sr-only">Thao tác</span></TableHead>}
+                {rowMenu && <TableHead className={cn("w-10 bg-muted", stickyScrollbar ? cn(PIN.last, PIN.head, "z-30") : "sticky right-0 z-20")}>{colMenu(
+                  <Button variant="ghost" size="icon" className="size-7" aria-label="Hiện / ẩn cột" title="Hiện / ẩn cột">
+                    <Columns3 className="size-4" />
+                  </Button>,
+                )}</TableHead>}
               </TableRow>
             ))}
           </TableHeader>
