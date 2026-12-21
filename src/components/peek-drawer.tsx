@@ -41,7 +41,7 @@ export function PeekDrawer({ hrefs, index, onIndex, onClose }: { hrefs: string[]
   const d = data && data.href === href ? data.d : undefined;
   return (
     <Sheet open={index !== null} onOpenChange={(o) => !o && onClose()} modal={false}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 shadow-2xl sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 shadow-2xl data-[side=right]:w-full data-[side=right]:sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
         <SheetHeader className="flex-row items-center gap-1 border-b px-3 py-2">
           <Button variant="ghost" size="icon" className="size-8" disabled={!index} onClick={() => index && onIndex(index - 1)} aria-label="Dòng trên"><ArrowUp /></Button>
           <Button variant="ghost" size="icon" className="size-8" disabled={index === null || index >= hrefs.length - 1} onClick={() => index !== null && onIndex(index + 1)} aria-label="Dòng dưới"><ArrowDown /></Button>

@@ -61,7 +61,7 @@ export function NotificationDrawer({ count, className }: { count: number; classN
         <Bell className="size-[18px]" />
         {count > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-rose-600 px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums">{count > 99 ? "99+" : count}</span>}
       </button>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="flex-row items-center gap-3 border-b px-4 py-3">
           <SheetTitle className="text-base whitespace-nowrap">Thông báo</SheetTitle>
           <div role="tablist" aria-label="Lọc thông báo" className="flex gap-0.5 rounded-lg bg-muted p-0.5">

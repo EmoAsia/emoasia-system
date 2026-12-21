@@ -133,4 +133,7 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 1.7 Xử lý liên tục | ✅ | Thu chi › Tiền về chờ xác nhận; Follow-up đến hạn (nút Tạo / Ctrl K) |
 | 2.5 Màn thành công sau chốt | ✅ | Đầu Tổng quan booking mới: Invoice & đợt thu · Danh sách khách · Booking form |
 | 2.6 Nhớ bộ lọc + vị trí | ✅ | Bộ lọc đã nhớ từ trước (`storageKey`); thêm: Back về danh sách trả lại trang + vị trí cuộn |
-| GĐ2 còn lại, GĐ3 | ⏳ | 2.1 thẻ di chuột, 2.2 lịch, 2.3 kéo thả pipeline, 2.4 invoice trong ngăn, 2.7–2.10; GĐ3 cần quyết định thêm |
+| 2.1 Thẻ di chuột | ✅ | `entity-hover.tsx`: một bộ nghe chung, mọi link booking / request / khách / NCC (trừ menu, hộp thoại, dòng bảng đã có xem nhanh); tóm tắt + link việc tiếp + sao chép SĐT NCC; chưa có nút làm luôn (ghi tiền, gửi tin) |
+| 2.4 Invoice trong ngăn | ✅ | `invoice-sheet.tsx`: bấm link invoice / Tạo invoice → ngăn lớn (trình soạn + xem trước); lưu / gửi / huỷ tải lại ngăn, xoá thì đóng; bản đã gửi (`?v=`) và Ctrl bấm vẫn mở trang đầy đủ. Lưu xong giữ ngăn mở (để Tạo link / Gửi tiếp) |
+| 2.7 Trạng thái đề nghị TT | ✅ | Trạng thái trên dòng dịch vụ đã có ở phiếu điều tour + Chi; thêm: Kế toán chi / từ chối thì báo cả người đề nghị (khi họ không phải điều hành phụ trách) |
+| GĐ2 còn lại, GĐ3 | ⏳ | 2.2 lịch, 2.3 kéo thả pipeline, 2.8–2.10; GĐ3 cần quyết định thêm |
