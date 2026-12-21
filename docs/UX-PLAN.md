@@ -1,7 +1,7 @@
-# Kế hoạch UX — nav ngang, panel, thao tác tại chỗ
+# Kế hoạch UX — rail icon, panel, thao tác tại chỗ
 
 Trạng thái: **kế hoạch, chưa làm** (12/2026). Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
-— `index.html` (nav ngang + panel), `ideas.html` (7 ý tưởng panel), `quick-actions.html` (popup thao tác nhanh),
+— `menu-options.html` (các cách bố trí menu — đã chọn B2: rail icon dọc), `index.html` (nav ngang + panel, bản đầu), `ideas.html` (7 ý tưởng panel), `quick-actions.html` (popup thao tác nhanh),
 `ux-audit.html` (rà soát: 23 điểm phải đổi trang + 8 mẫu thay thế).
 
 Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang đứng**; thông tin cần để quyết định luôn ở trong tầm mắt.
@@ -61,7 +61,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 | # | Việc | Phạm vi / file chính | Cần trước | Cỡ |
 |---|---|---|---|---|
 | 1.0 | **Tách Ghi chú và Nhật ký** trong khung Hoạt động (người dùng báo: log quá nhiều, không thấy ghi chú). Tab **Ghi chú** (mặc định): chỉ chữ người viết — ghi chú nội bộ, nhật ký điều hành gõ tay, nội dung follow-up; ô soạn + @; badge chưa đọc. Thông tin quan trọng **giữ ở header như hiện nay** (dòng dưới tên khách: số booking · code · ngày · khách · ghi chú ngắn). Tab **Nhật ký**: việc hệ thống tự ghi (audit, tiền, báo giá, tin đã gửi khách, tài liệu), nhóm theo ngày, gộp thay đổi liên tiếp của cùng người trong 30 phút, lọc theo loại. **Không cần cờ** — làm được ngay trên giao diện hiện tại. | `src/app/(app)/_trip/activity.tsx` (tách `evs` thành 2 danh sách), `ActivityFilter` | — | S–M |
-| 1.1 | **Nav ngang 2 tầng** thay sidebar (nhóm module → trang của nhóm, badge, ⌘K, +, chuông); mobile: thanh tab dưới + Menu | `src/app/(app)/layout.tsx` (`navFor` giữ nguyên dữ liệu), `src/components/top-nav.tsx` mới, `app-sidebar.tsx` giữ khi cờ tắt; giữ chế độ `releaseMenu` | 0.1 | L |
+| 1.1 | **Menu: rail icon dọc 72px + thanh ngang mỏng** (đã chọn 12/2026, mockup `menu-options.html` B2). Rail: icon + chữ nhỏ cho mỗi nhóm (Trang chủ · Bán hàng · Điều hành · Kế toán · Danh mục · Quản lý · Nhân sự · Quản trị) + số đếm. **Rê chuột** (dừng ~200ms) → rail giãn 240px **đè lên** nội dung, hiện tất cả nhóm + trang người đó được xem; rời chuột ~300ms mới thu; bấm icon / phím `[` cũng mở; nút **Giữ mở** → sidebar 240px cố định, đẩy nội dung, nhớ theo người dùng. Thanh ngang mỏng 44px: vị trí đang đứng (breadcrumb) · tìm ⌘K · tạo nhanh + · chuông · cài đặt · avatar. Không có hàng menu ngang. Mobile: thanh tab dưới + Menu. Giữ chế độ `releaseMenu` (lọc trang) | `src/app/(app)/layout.tsx` (`navFor` giữ nguyên dữ liệu), `src/components/app-rail.tsx` + `top-mini-bar.tsx` mới (dựa `ui/sidebar` collapsible="icon" của shadcn), `app-sidebar.tsx` giữ khi cờ tắt | 0.1 | M–L |
 | 1.2 | **Ngăn thông báo** thay link `/notifications`: nhóm theo booking / request, tab Cần làm · Tất cả · @Tôi, nút làm luôn theo loại (trả lời @, NCC đã xác nhận → Đã đặt, duyệt nghỉ phép), Đọc hết; trang `/notifications` giữ làm "Xem tất cả" | `notification-bell.tsx`, `src/lib/data/notifications.ts`, `notifications/page.tsx` | 0.2 | M |
 | 1.3 | **Thao tác nhanh toàn cục**: nút + trên header, nhóm "Thao tác" trong ⌘K (gõ "ghi tiền emma"), menu ⋯ cuối dòng của mọi `DataTable`. Popup: Ghi tiền khách về (dùng lại `AddPaymentDialog`), Ghi follow-up, Ghi chú nội bộ (@), Request mới, Đề nghị TT NCC, Gửi tin khách, Xin nghỉ phép | `command-palette.tsx`, `data-table.tsx` (prop `rowActions`), `booking-actions.tsx`, `follow-up-form.tsx`, `internal-notes-client.tsx`, `requests/new-request-dialog.tsx`, `operations/payables/payables-client.tsx`, `hr/hr-client.tsx` | 0.4, 1.1 | L |
 | 1.4 | **Xem nhanh dòng**: bấm dòng ở danh sách mở ngăn (Cần làm · thuộc tính sửa được · hoạt động gần đây), ↑ ↓ đổi dòng, Enter / "Mở trang đầy đủ" mới chuyển trang; bảng + bộ lọc giữ nguyên | `data-table.tsx` (prop `rowPeek` bên cạnh `rowHref`), `src/components/peek/booking-peek.tsx`, `request-peek.tsx`, action tải tóm tắt | 0.2 | L |
@@ -99,7 +99,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 
 1. 0.1 → 0.2 → 0.3 → 0.4 (nền, gộp được 1–2 PR)
 2. 1.0 Tách Ghi chú / Nhật ký (làm được ngay, không cần cờ)
-3. 1.1 Nav ngang
+3. 1.1 Menu rail icon + thanh ngang mỏng
 4. 1.2 Ngăn thông báo
 5. 1.3 Thao tác nhanh (Ghi tiền trước, các popup khác sau)
 6. 1.4 Xem nhanh dòng → 1.5 Panel booking / request → 1.6 Chat nổi
