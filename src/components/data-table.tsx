@@ -620,6 +620,7 @@ export function DataTable<T>({
                 <Fragment key={row.id}>
                   {head}
                   <TableRow
+                    data-peek-href={rowMenu && peekable(rowHref!(row.original)) ? rowHref!(row.original) : undefined}
                     className={cn("group/row", rowHref && "cursor-pointer")}
                     onClick={(e) => {
                       if (!rowHref) return;

@@ -7,6 +7,7 @@ import { Bot, CircleHelp, KeyRound, LogOut, Menu, RotateCcw, Settings } from "lu
 import { ICONS, type NavItem } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { NotificationBell } from "@/components/notification-bell";
+import { EntityHover } from "@/components/entity-hover";
 import { CreateMenu, QuickActionsProvider, useQuickActions, type QuickPerms } from "@/components/quick-actions";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
         <Rail sections={sections} active={active} open={railOpen} onNavigate={() => setRailOpen(false)} />
         <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14">{children}</div>
       </div>
+      <EntityHover />
     </QuickActionsProvider>
   );
 }

@@ -7,7 +7,11 @@ import { tourOptions } from "@/lib/data/tours";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditRequest, canRecordPayment, canSeeTrip, isSalesTeam } from "@/lib/rbac";
+import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
+import { canSeeCustomer } from "@/lib/data/customers";
+import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
+import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
+import { tripStage, TRIP_STAGE_LABEL } from "@/lib/domain/trip";
 import { followUpState, noReplyStreak } from "@/lib/domain/follow-up";
 import { leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
@@ -48,13 +52,17 @@ export async function quickRequestContext() {
 
 export interface PeekData {
   href: string;
-  kind: "booking" | "request";
+  kind: "booking" | "request" | "supplier" | "customer";
   title: string;
   sub: string;
   status: string;
   facts: { label: string; value: string; tone?: "red" | "amber" | "green" }[];
   todo: string[];
   notes: { who: string; at: string; body: string }[];
+  /** Thẻ di chuột: giá trị sao chép nhanh (SĐT NCC…) */
+  copy?: { label: string; value: string }[];
+  /** Thẻ di chuột: link việc tiếp theo */
+  links?: { label: string; href: string }[];
 }
 
 /** Ngăn xem nhanh (docs/UX-PLAN.md 1.4): tóm tắt booking / request của 1 dòng, không chuyển trang */
@@ -118,6 +126,65 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
     ],
     todo,
     notes: notesOf((n) => n.requestId === r.id && !n.bookingId),
+  };
+}
+
+/**
+ * Thẻ di chuột (docs/UX-PLAN.md 2.1): tóm tắt booking / request (như xem nhanh), nhà cung cấp, khách hàng.
+ * Kiểm quyền như trang tương ứng; không trả SĐT / email khách.
+ */
+export async function peekEntity(href: string): Promise<PeekData | null> {
+  const m = href.match(/^\/(bookings|requests|suppliers|customers)\/([0-9a-f-]{36})(?:[/?#]|$)/);
+  if (!m) return null;
+  if (m[1] === "bookings" || m[1] === "requests") {
+    const p = await peekTrip(`/${m[1]}/${m[2]}`);
+    if (!p) return null;
+    const id = m[2];
+    p.links = m[1] === "bookings"
+      ? [{ label: "Tài chính", href: `/bookings/${id}/payments` }, { label: "Phiếu điều tour", href: `/bookings/${id}/ops` }, { label: "Chat", href: `/bookings/${id}/chat` }]
+      : [{ label: "Báo giá", href: `/requests/${id}/quotes` }, { label: "Follow-up", href: `/requests/${id}/follow-up` }];
+    return p;
+  }
+  const user = await requireUser();
+  const d = await db();
+  const today = todayISO();
+  if (m[1] === "suppliers") {
+    if (!canViewSuppliers(user)) return null;
+    const s = d.suppliers.find((x) => x.id === m[2]);
+    if (!s) return null;
+    const mine = d.services.filter((x) => x.supplierId === s.id && x.status !== "CANCELLED");
+    const upcoming = mine.filter((x) => (x.date ?? "") >= today).length;
+    const facts: PeekData["facts"] = [
+      { label: "Loại", value: supplierTypes(s).map((t) => SUPPLIER_TYPE_LABEL[t]).join(", ") || "—" },
+      { label: "Lượt đặt sắp tới", value: String(upcoming) },
+    ];
+    // Công nợ: như trang Trả NCC (điều hành / kế toán), chỉ booking người dùng thấy
+    if (canEditOps(user) || can(user, "finance.view_all")) {
+      const visible = d.bookings.filter((b) => canSeeBooking(user, b));
+      const due = supplierLines(mine, d.supplierPayments, visible).filter(isOutstanding).reduce((t, l) => t + l.due, 0);
+      facts.push({ label: "Còn nợ NCC", value: `${money(due)}đ`, tone: due > 0 ? "amber" : undefined });
+    }
+    return {
+      href: `/suppliers/${s.id}`, kind: "supplier", title: s.name, sub: [s.code, s.phone].filter(Boolean).join(" · "), status: s.active === false ? "Ngưng" : "",
+      facts, todo: [], notes: [],
+      copy: s.phone ? [{ label: "SĐT", value: s.phone }] : undefined,
+      links: [{ label: "Công nợ", href: `/suppliers/${s.id}?tab=payables` }, { label: "Booking", href: `/suppliers/${s.id}?tab=bookings` }],
+    };
+  }
+  const c = d.customers.find((x) => x.id === m[2]);
+  if (!c || !canSeeCustomer(user, c.id, d.requests)) return null;
+  const reqs = d.requests.filter((r) => r.customerId === c.id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+  const last = reqs[0];
+  const lastB = last?.bookingId ? d.bookings.find((b) => b.id === last.bookingId) : undefined;
+  return {
+    href: `/customers/${c.id}`, kind: "customer", title: c.name, sub: c.nationality ?? "", status: "",
+    facts: [
+      { label: "Request", value: String(reqs.length) },
+      { label: "Booking", value: String(reqs.filter((r) => r.bookingId).length) },
+      ...(last ? [{ label: "Gần nhất", value: `${fmtDate(last.receivedAt)} · ${TRIP_STAGE_LABEL[tripStage(last, lastB, today)]}` }] : []),
+    ],
+    todo: [], notes: [],
+    links: last ? [{ label: "Chuyến gần nhất", href: lastB ? `/bookings/${lastB.id}` : `/requests/${last.id}` }] : undefined,
   };
 }
 
