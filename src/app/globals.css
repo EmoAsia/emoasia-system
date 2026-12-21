@@ -56,7 +56,7 @@
 
 :root {
     /* Theme Indochine (UI-REDESIGN): nền xám xanh, chữ mực navy, nhấn navy + vàng.
-       Sidebar cùng tông nền nội dung (12/2026), có icon. --inverse*: nền navy tối cho thanh chọn nhiều dòng
+       Sidebar nền trắng (12/2026, thử), có icon. --inverse*: nền navy tối cho thanh chọn nhiều dòng
        (SelectionBar) và đầu trang khách /p — không dùng màu sidebar. */
     --background: oklch(0.96 0.008 262);
     --foreground: oklch(0.23 0.03 262);
@@ -83,11 +83,11 @@
     --chart-4: oklch(0.55 0.2 25);
     --chart-5: oklch(0.55 0.14 250);
     --radius: 0.55rem;
-    --sidebar: oklch(0.96 0.008 262);
+    --sidebar: oklch(1 0 0);
     --sidebar-foreground: oklch(0.36 0.03 262);
     --sidebar-primary: oklch(0.33 0.085 262);
     --sidebar-primary-foreground: oklch(0.98 0.01 85);
-    --sidebar-accent: oklch(0.91 0.022 262);
+    --sidebar-accent: oklch(0.94 0.018 262);
     --sidebar-accent-foreground: oklch(0.25 0.06 262);
     --sidebar-border: oklch(0.885 0.012 262);
     --sidebar-ring: oklch(0.72 0.12 80);

@@ -93,7 +93,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
   return (
-    <header className="sticky top-0 z-40 grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-background px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
+    <header className="sticky top-0 z-40 grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
       <div className="flex items-center gap-1">
         <MobileMenu sections={sections} gear={gear} active={active} />
         <Link href="/" className="flex items-center gap-2 rounded-md px-1 py-1 font-semibold">
@@ -186,7 +186,7 @@ function Rail({ sections, active, open, onNavigate }: { sections: ShellSection[]
         onNavigate?.();
       }}
       className={cn(
-        "group/rail fixed top-12 bottom-0 left-0 z-[35] hidden w-14 flex-col overflow-x-hidden overflow-y-auto border-r bg-background px-2 py-2 md:flex print:hidden",
+        "group/rail fixed top-12 bottom-0 left-0 z-[35] hidden w-14 flex-col overflow-x-hidden overflow-y-auto border-r bg-card px-2 py-2 md:flex print:hidden",
         "transition-[width,box-shadow] delay-300 duration-150 ease-out motion-reduce:transition-none",
         "hover:w-60 hover:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] hover:delay-200 focus-within:w-60 focus-within:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] focus-within:delay-0",
         "data-[open]:w-60 data-[open]:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] data-[open]:delay-0",
