@@ -145,7 +145,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <ShellProvider kind="b4">
         <SidebarProvider className="block">
           <UnreadProvider count={unread}>
-            <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}>
+            <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
+              quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
               {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
               {children}
             </ShellB4>

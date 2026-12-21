@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bot, CircleHelp, KeyRound, LogOut, Menu, Plus, RotateCcw, Settings } from "lucide-react";
+import { Bot, CircleHelp, KeyRound, LogOut, Menu, RotateCcw, Settings } from "lucide-react";
 import { ICONS, type NavItem } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { NotificationBell } from "@/components/notification-bell";
+import { CreateMenu, QuickActionsProvider, useQuickActions, type QuickPerms } from "@/components/quick-actions";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,32 +40,35 @@ function useActive(hrefs: string[]) {
  * Khung giao diện mới (menu B4, docs/UX-PLAN.md 1.1): thanh ngang 48px (logo · tìm kiếm giữa + Tạo · chuông · cài đặt · avatar)
  * + menu dọc 56px — mỗi trang một icon, nhóm là vạch ngăn; rê chuột chỉ giãn ngang và hiện chữ, không dòng nào đổi chỗ.
  */
-export function ShellB4({ sections, gear, personal, user, create, children }: {
+export function ShellB4({ sections, gear, personal, user, quick, children }: {
   sections: ShellSection[];
   /** Cài đặt / Quản trị / Nhân sự (menu ⚙) */
   gear: ShellSection[];
   /** Trang của riêng mình (menu avatar) */
   personal: NavItem[];
   user: ShellUser;
-  /** Nút Tạo (thao tác nhanh) */
-  create?: React.ReactNode;
+  /** Quyền thao tác nhanh (nút Tạo, Ctrl K) */
+  quick: QuickPerms;
   children: React.ReactNode;
 }) {
   const all = [...sections, ...gear].flatMap((s) => s.items);
   const active = useActive([...all.map((i) => i.href), ...personal.map((i) => i.href)]);
   const nav = all.map((i) => ({ href: i.href, label: i.label }));
   return (
-    <div className="min-h-svh w-full" data-shell="b4">
-      <TopBar sections={sections} gear={gear} personal={personal} user={user} nav={nav} active={active} create={create} />
-      <Rail sections={sections} active={active} />
-      <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14">{children}</div>
-    </div>
+    <QuickActionsProvider perms={quick}>
+      <div className="min-h-svh w-full" data-shell="b4">
+        <TopBar sections={sections} gear={gear} personal={personal} user={user} nav={nav} active={active} />
+        <Rail sections={sections} active={active} />
+        <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14">{children}</div>
+      </div>
+    </QuickActionsProvider>
   );
 }
 
-function TopBar({ sections, gear, personal, user, nav, active, create }: {
-  sections: ShellSection[]; gear: ShellSection[]; personal: NavItem[]; user: ShellUser; nav: { href: string; label: string }[]; active?: string; create?: React.ReactNode;
+function TopBar({ sections, gear, personal, user, nav, active }: {
+  sections: ShellSection[]; gear: ShellSection[]; personal: NavItem[]; user: ShellUser; nav: { href: string; label: string }[]; active?: string;
 }) {
+  const { actions } = useQuickActions();
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
   return (
@@ -77,12 +81,8 @@ function TopBar({ sections, gear, personal, user, nav, active, create }: {
         </Link>
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        <div className="min-w-0 flex-1"><CommandPalette nav={nav} variant="bar" /></div>
-        {create ?? (
-          <Button size="sm" className="hidden h-9 sm:inline-flex" asChild>
-            <Link href="/requests"><Plus /> Tạo</Link>
-          </Button>
-        )}
+        <div className="min-w-0 flex-1"><CommandPalette nav={nav} variant="bar" actions={actions} /></div>
+        <CreateMenu />
       </div>
       <div className="flex items-center justify-end gap-0.5">
         <NotificationBell inTopBar />

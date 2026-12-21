@@ -246,8 +246,14 @@ function CopyNo({ value }: { value: string }) {
 export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[]; /** Tỷ giá của booking tính bằng USD (db/0150) */ fxRate?: number }
 
 /** Thu chi: ghi tiền khách về — chọn booking (số booking / tên khách / code) rồi điền như ở booking › Thu */
-export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }: { bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[] }) {
-  const [pickOpen, setPickOpen] = useState(false);
+export function RecordIncomeButton({ bookings, methods, usdRate, today, funds, open, onOpenChange }: {
+  bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[];
+  /** Điều khiển từ ngoài (thao tác nhanh ở thanh trên) — khi có thì không hiện nút */
+  open?: boolean; onOpenChange?: (o: boolean) => void;
+}) {
+  const [pickOpenOwn, setPickOpenOwn] = useState(false);
+  const pickOpen = open ?? pickOpenOwn;
+  const setPickOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setPickOpenOwn(o));
   const [q, setQ] = useState("");
   const [b, setB] = useState<PickBooking | null>(null);
   const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -255,7 +261,7 @@ export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }:
   const list = (nq ? bookings.filter((x) => norm(`${x.no} ${x.code ?? ""} ${x.customer}`).includes(nq)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
   return (
     <>
-      <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>
+      {open === undefined && <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>}
       <Dialog open={pickOpen} onOpenChange={setPickOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
