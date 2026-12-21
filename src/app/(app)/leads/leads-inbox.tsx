@@ -69,8 +69,6 @@ export interface LeadDetail {
   adName?: string;
   /** Tag trên Pancake */
   tags: ChatTag[];
-  /** Số ngày suy từ tag dạng 7D6N (điền sẵn ô Số ngày) */
-  tagDays?: number;
   /** Tag dạng 7D6N (điền sẵn ô Ref package) */
   tagRef?: string;
   receivedAt: string;
@@ -350,7 +348,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
   const [email, setEmail] = useState(d.email);
   const [name, setName] = useState(d.customerName);
   const [travelStart, setTravelStart] = useState("");
-  const [days, setDays] = useState(d.tagDays ? String(d.tagDays) : "");
+  const [days, setDays] = useState("");
   const [pax, setPax] = useState("");
   const [salesId, setSalesId] = useState(selfOnly ? (sales[0]?.id ?? "") : (d.suggestedSalesId ?? ""));
   const [pick, setPick] = useState<CustomerPick>({ kind: "none" });

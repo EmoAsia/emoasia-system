@@ -122,11 +122,10 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         adId: lead.adId ?? "",
         adName: lead.adName,
         tags: lead.tags,
-        // Tag dạng 7D6N → điền sẵn Số ngày (nhiều tag khác nhau thì không đoán)
-        ...(() => {
+        // Tag dạng 7D6N → điền sẵn ô Ref package (nhiều tag khác nhau thì không đoán)
+        tagRef: (() => {
           const hits = lead.tags.filter((t) => daysFromTag(t.text));
-          const ds = [...new Set(hits.map((t) => daysFromTag(t.text)))];
-          return ds.length === 1 ? { tagDays: ds[0], tagRef: hits[0].text.toUpperCase().replace(/\s+/g, "") } : {};
+          return new Set(hits.map((t) => daysFromTag(t.text))).size === 1 ? hits[0].text.toUpperCase().replace(/\s+/g, "") : undefined;
         })(),
         receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
         customerNotes: customerTexts.join("\n").slice(0, 1500),
