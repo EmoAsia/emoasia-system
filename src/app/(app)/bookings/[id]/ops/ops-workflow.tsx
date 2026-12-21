@@ -3,12 +3,16 @@
 import { useState, useTransition } from "react";
 import { Check, Copy, Mail, MessageCircle, Send } from "lucide-react";
 import { toast } from "sonner";
+import { sendSupplierEmail } from "@/app/actions/email";
 import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
+import { useEmailCaps } from "@/components/email-context";
 import { NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { mailtoLink, whatsappLink } from "@/lib/domain/message";
 
@@ -57,8 +61,24 @@ export function FinalConfirmationToggle({ bookingId, sent, disabled }: { booking
 export function SupplierRequestButton({ bookingId, supplierKey, supplierName, count, resend }: { bookingId: string; supplierKey: string; supplierName: string; count: number; resend?: boolean }) {
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
-  const [data, setData] = useState<{ message: string; link: string; phone?: string; email?: string } | null>(null);
+  const [data, setData] = useState<{ message: string; link: string; phone?: string; email?: string; requestId?: string } | null>(null);
   const [text, setText] = useState("");
+  // Gửi email từ app (docs/EMAIL.md)
+  const mail = useEmailCaps();
+  const [to, setTo] = useState("");
+  const [cc, setCc] = useState("");
+  const [subject, setSubject] = useState("");
+  const [sending, setSending] = useState(false);
+  const sendMail = async () => {
+    if (!data?.requestId) return;
+    setSending(true);
+    const r = await sendSupplierEmail({ bookingId, supplierRequestId: data.requestId, to, cc, subject, body: text });
+    setSending(false);
+    if (r.error) return toast.error(r.error);
+    toast.success(r.status === "LOGGED" ? "Chế độ thử: đã ghi lại, không gửi email" : "Đã gửi email cho nhà cung cấp");
+    setOpen(false);
+    setData(null);
+  };
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard?.writeText(text).catch(() => undefined);
@@ -94,8 +114,11 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
                     toast.error(r.error ?? "Không tạo được yêu cầu");
                     return;
                   }
-                  setData({ message: r.message, link: r.link, phone: r.phone, email: r.email });
+                  setData({ message: r.message, link: r.link, phone: r.phone, email: r.email, requestId: r.requestId });
                   setText(r.message);
+                  setTo(r.email ?? "");
+                  setCc("");
+                  setSubject(`EmoAsia Travel - Yêu cầu đặt dịch vụ - ${supplierName}`);
                 })
               }
             >
@@ -104,6 +127,22 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
           </DialogFooter>
         ) : (
           <>
+            {mail.on && data.requestId && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="sup-to">Gửi tới (email)</Label>
+                  <Input id="sup-to" type="text" inputMode="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="email@ncc.com" />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="sup-cc">CC</Label>
+                  <Input id="sup-cc" type="text" inputMode="email" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Cách nhau dấu phẩy" />
+                </div>
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <Label htmlFor="sup-subject">Tiêu đề</Label>
+                  <Input id="sup-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                </div>
+              </div>
+            )}
             <Textarea aria-label="Tin nhắn gửi nhà cung cấp" value={text} onChange={(e) => setText(e.target.value)} rows={12} className="text-sm" />
             <p className="text-xs text-muted-foreground">Link xác nhận: <span className="font-mono">{data.link}</span></p>
             <DialogFooter className="gap-2 sm:justify-between">
@@ -121,7 +160,13 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
                     Zalo
                   </Button>
                 )}
-                {data.email && <Button variant="outline" onClick={() => (window.location.href = mailtoLink(data.email, `EmoAsia Travel - Yêu cầu đặt dịch vụ - ${supplierName}`, text))}><Mail /> Email</Button>}
+                {mail.on && data.requestId ? (
+                  <Button variant="outline" disabled={sending || !to.trim()} onClick={sendMail} title={mail.mode === "log" ? "Chế độ thử: chỉ ghi lại, không gửi" : `Gửi từ ${mail.from}`}>
+                    <Mail /> {sending ? "Đang gửi…" : mail.mode === "log" ? "Gửi email (thử)" : "Gửi email"}
+                  </Button>
+                ) : (
+                  data.email && <Button variant="outline" onClick={() => (window.location.href = mailtoLink(data.email, `EmoAsia Travel - Yêu cầu đặt dịch vụ - ${supplierName}`, text))}><Mail /> Email</Button>
+                )}
                 {data.phone && (
                   <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.open(whatsappLink(data.phone, text), "_blank", "noopener")}>
                     <MessageCircle /> WhatsApp

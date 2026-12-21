@@ -5,6 +5,7 @@ import { z } from "zod";
 import { audit, db, getBooking, getRequest } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { recordMessage } from "@/lib/data/message-log";
 import { canManageTemplates, canSeeTrip } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { ActionState } from "@/components/action-dialog";
@@ -25,13 +26,7 @@ export async function logMessage(input: { requestId?: string; bookingId?: string
   const tpl = input.templateId ? (await db()).messageTemplates.find((t) => t.id === input.templateId) : undefined;
 
   const s = await sql();
-  await s.tx(async (q) => {
-    await insertRow(q, "message_log", { requestId: r?.id, bookingId: b?.id, userId: user.id, templateId: tpl?.id, channel: input.channel, body });
-    if (r && r.status === "NEW" && !b) {
-      await updateRow(q, "request", r.id, { status: "CONTACTED" });
-      await insertRow(q, "audit_log", { userId: user.id, entity: "request", entityId: r.id, action: "status", detail: { from: "NEW", to: "CONTACTED", auto: true } });
-    }
-  });
+  await s.tx((q) => recordMessage(q, user, r, b, { templateId: tpl?.id, channel: input.channel, body }));
   revalidatePath("/", "layout");
   return { ok: true };
 }

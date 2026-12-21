@@ -11,13 +11,15 @@ import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { mcpEnabled, quotesEnabled, releaseMenuEnabled, uxShellEnabled } from "@/lib/features";
+import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled, uxShellEnabled } from "@/lib/features";
 import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { ShellProvider } from "@/components/shell-context";
 import type { NavItem } from "@/components/app-sidebar";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { UnreadProvider } from "@/components/notification-bell";
+import { EmailProvider } from "@/components/email-context";
+import { canSendFrom, emailConfig } from "@/lib/email/config";
 
 /** Số chờ xử lý ở Thu chi: tiền về chờ xác nhận + đề nghị thanh toán chờ lập lệnh / chờ chi */
 async function cashBadge(): Promise<number> {
@@ -138,6 +140,8 @@ function shellNav(groups: NavGroup[]) {
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const [imp, groups, d, unread] = await Promise.all([impersonation(), navFor(user), db(), unreadCount(user.id)]);
+  const emailCfg = emailConfig();
+  const emailCaps = { on: emailSendEnabled(d.settings) && !imp && canSendFrom(user.email, emailCfg), mode: emailCfg.mode, from: user.email };
   const userInfo = { name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1"), aiConnect: mcpEnabled(d.settings) };
   if (uxShellEnabled(d.settings)) {
     const nav = shellNav(groups);
@@ -148,7 +152,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}
               quick={{ pay: can(user, "finance.manage") || can(user, "booking.edit_any") || user.role === "SALES", request: can(user, "request.create"), note: canViewRequests(user) || can(user, "booking.view") }}>
               {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
-              {children}
+              <EmailProvider caps={emailCaps}>{children}</EmailProvider>
             </ShellB4>
           </UnreadProvider>
         </SidebarProvider>
@@ -163,7 +167,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       />
       <SidebarInset className="min-w-0">
         {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
-        <UnreadProvider count={unread}>{children}</UnreadProvider>
+        <UnreadProvider count={unread}><EmailProvider caps={emailCaps}>{children}</EmailProvider></UnreadProvider>
       </SidebarInset>
     </SidebarProvider>
   );

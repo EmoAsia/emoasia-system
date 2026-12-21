@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 import { Copy, Link2, Mail, MessageCircle, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
+import { sendTripEmail } from "@/app/actions/email";
 import { logMessage } from "@/app/actions/messages";
+import { useEmailCaps } from "@/components/email-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
@@ -54,6 +56,10 @@ export function MessageComposer({
   const [subject, setSubject] = useState(first?.subject ? renderTemplate(first.subject, vars) : "");
   const [body, setBody] = useState(first ? fill(first) : "");
   const [busy, setBusy] = useState(false);
+  // Gửi email từ app (docs/EMAIL.md): có ô người nhận; không thì nút Email mở ứng dụng email (mailto)
+  const mail = useEmailCaps();
+  const [to, setTo] = useState(email ?? "");
+  const [cc, setCc] = useState("");
 
   const choose = (t: MessageTemplate | undefined) => {
     setTplId(t?.id ?? "");
@@ -62,6 +68,17 @@ export function MessageComposer({
   };
   const missing = [...body.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]);
   const needLink = !!link && !body.includes(link);
+
+  const sendEmail = async () => {
+    if (!body.trim()) return toast.error("Tin trống");
+    if (!subject.trim()) return toast.error("Nhập tiêu đề");
+    setBusy(true);
+    const r = await sendTripEmail({ ...target, templateId: tplId || undefined, to, cc, subject, body });
+    setBusy(false);
+    if (r.error) return toast.error(r.error);
+    toast.success(r.status === "LOGGED" ? "Chế độ thử: đã ghi lại, không gửi email" : "Đã gửi email");
+    onSent?.();
+  };
 
   const send = async (channel: "WHATSAPP" | "EMAIL" | "COPY") => {
     if (!body.trim()) return toast.error("Tin trống");
@@ -101,6 +118,18 @@ export function MessageComposer({
           Tin trống
         </button>
       </div>
+      {mail.on && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="msg-to">Gửi tới (email)</Label>
+            <Input id="msg-to" type="text" inputMode="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="email@khach.com" />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="msg-cc">CC</Label>
+            <Input id="msg-cc" type="text" inputMode="email" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Cách nhau dấu phẩy" />
+          </div>
+        </div>
+      )}
       <div className="grid gap-1.5">
         <Label htmlFor="msg-subject">Tiêu đề (email)</Label>
         <Input id="msg-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
@@ -125,9 +154,15 @@ export function MessageComposer({
           <Copy /> Sao chép
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled={busy || !email} onClick={() => send("EMAIL")} title={email ? `Gửi tới ${email}` : "Khách chưa có email"}>
-            <Mail /> Email
-          </Button>
+          {mail.on ? (
+            <Button variant="outline" disabled={busy || !to.trim()} onClick={sendEmail} title={mail.mode === "log" ? "Chế độ thử: chỉ ghi lại, không gửi" : `Gửi từ ${mail.from}`}>
+              <Mail /> {busy ? "Đang gửi…" : mail.mode === "log" ? "Gửi email (thử)" : "Gửi email"}
+            </Button>
+          ) : (
+            <Button variant="outline" disabled={busy || !email} onClick={() => send("EMAIL")} title={email ? `Gửi tới ${email}` : "Khách chưa có email"}>
+              <Mail /> Email
+            </Button>
+          )}
           <Button disabled={busy || !phone} onClick={() => send("WHATSAPP")} className="bg-emerald-600 text-white hover:bg-emerald-700" title={phone ? `WhatsApp ${phone}` : "Khách chưa có SĐT"}>
             <MessageCircle /> WhatsApp
           </Button>
@@ -171,7 +206,7 @@ export function SendMessageDialog({
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Tin nhắn mẫu</DialogTitle>
-          <DialogDescription>Chọn mẫu, sửa nếu cần rồi mở WhatsApp hoặc email. Tin sẽ được ghi vào Hoạt động.</DialogDescription>
+          <DialogDescription>Chọn mẫu, sửa nếu cần rồi gửi email, mở WhatsApp hoặc sao chép. Tin sẽ được ghi vào Hoạt động.</DialogDescription>
         </DialogHeader>
         {open && (
           <MessageComposer
