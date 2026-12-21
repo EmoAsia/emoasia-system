@@ -10,7 +10,7 @@ import { markTripRead } from "@/lib/data/notifications";
 import { computeView, db } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, todayISO } from "@/lib/domain/dates";
-import { messageVars, renderTemplate } from "@/lib/domain/message";
+import { messageVars } from "@/lib/domain/message";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
@@ -22,12 +22,6 @@ import { TripActivity } from "../../_trip/activity";
 import { BookingStatusPill, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 import type { PillTone } from "@/components/lean";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
-import { uxShellEnabled } from "@/lib/features";
-import { money } from "@/lib/format";
-import { fmtDate } from "@/lib/domain/dates";
-import { SidePanelTabs } from "@/components/side-panel";
-import { ChatSection } from "../../_trip/chat-section";
-import { canViewChat } from "@/lib/rbac";
 
 /**
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
@@ -40,7 +34,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const d = await db();
   const today = todayISO();
   // Giao diện mới: panel phải (Tổng quan · Ghi chú · Nhật ký) ở mọi mục — docs/UX-PLAN.md 1.5
-  const ux = uxShellEnabled(d.settings);
   const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: r?.id, bookingId: b.id });
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -104,11 +97,9 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           active={undefined}
           actions={
             <>
-              {!ux && (
-                <ActivitySheetButton count={noteCount}>
-                  <TripActivity user={user} r={r} b={b} sticky={false} />
-                </ActivitySheetButton>
-              )}
+              <ActivitySheetButton count={noteCount}>
+                <TripActivity user={user} r={r} b={b} sticky={false} />
+              </ActivitySheetButton>
               {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} usdRate={d.settings.usdRate} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
               {canMessage && templates.length > 0 && (
@@ -133,35 +124,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           }
         />
 
-        {ux ? (
-          <div className="grid items-start gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="min-w-0 space-y-4">{children}</div>
-            <aside className="min-w-0 xl:sticky xl:top-[7.5rem] xl:max-h-[calc(100svh-8.5rem)] xl:overflow-y-auto print:hidden">
-              <SidePanelTabs
-                tabs={[
-                  {
-                    key: "overview", label: "Tổng quan",
-                    content: (
-                      <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2 text-sm">
-                        <dt className="text-muted-foreground">Booking</dt><dd>{BOOKING_STATUS_LABEL[b.status]}</dd>
-                        <dt className="text-muted-foreground">Điều hành</dt><dd>{OPS_STATUS_LABEL[b.opsStatus]}</dd>
-                        <dt className="text-muted-foreground">Sales</dt><dd>{users.get(b.salesId)?.name ?? "—"}</dd>
-                        <dt className="text-muted-foreground">Phụ trách ĐH</dt><dd className={cn(!b.opsOwnerId && "text-amber-600")}>{b.opsOwnerId ? users.get(b.opsOwnerId)?.name : "Chưa gán"}</dd>
-                        <dt className="text-muted-foreground">Giá bán</dt><dd className="tabular-nums">{money(f.price)}đ</dd>
-                        <dt className="text-muted-foreground">Đã thu</dt><dd className="text-emerald-600 tabular-nums">{money(f.paid)}đ</dd>
-                        <dt className="text-muted-foreground">Còn phải thu</dt><dd className={cn("tabular-nums", f.receivable > 0 && "text-rose-600")}>{money(Math.max(0, f.receivable))}đ</dd>
-                        {nextDue && <><dt className="text-muted-foreground">Đợt tiếp</dt><dd className="tabular-nums">{money(nextDue.remaining)}đ · {fmtDate(nextDue.dueDate)}</dd></>}
-                      </dl>
-                    ),
-                  },
-                  { key: "activity", label: "Ghi chú · Nhật ký", badge: noteCount, content: <TripActivity user={user} r={r} b={b} sticky={false} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px]" /> },
-                  // Chat ngay trong panel: trả lời khách khi đang ở mục khác (Pricing, Phiếu điều tour…) — docs/UX-PLAN.md 1.6
-                  ...(r && canViewChat(user, r, b) ? [{ key: "chat", label: "Chat", content: <ChatSection user={user} r={r} b={b} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} /> }] : []),
-                ]}
-              />
-            </aside>
-          </div>
-        ) : children}
+        {children}
       </PageBody>
     </>
   );
