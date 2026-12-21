@@ -28,7 +28,7 @@ const TONE = { red: "text-rose-600", amber: "text-amber-700", green: "text-emera
 /**
  * Thẻ di chuột (docs/UX-PLAN.md 2.1): rê chuột lên link booking / request / khách / NCC ở bất kỳ đâu → thẻ tóm tắt
  * + việc tiếp theo; bấm link vẫn mở trang như cũ. Một bộ nghe chung cho cả trang, không phải bọc từng link.
- * Bỏ qua: máy không có chuột, link trong menu, link tới chính trang đang mở, vùng `data-hover-off` (bảng đã có xem nhanh).
+ * Bỏ qua: máy không có chuột, link trong menu, link tới chính trang đang mở, vùng `data-hover-off`, link của chính đối tượng dòng bảng (lướt bảng không bật thẻ liên tục).
  */
 export function EntityHover() {
   const path = usePathname();
@@ -49,7 +49,7 @@ export function EntityHover() {
       if (!a || !m || a.closest("nav,[data-hover-off],[role=dialog],[role=menu]")) return;
       const key = `/${m[1]}/${m[2]}`;
       if (window.location.pathname === key) return;
-      // Dòng bảng đã có xem nhanh khi bấm — không hiện thẻ cho chính đối tượng của dòng
+      // Dòng bảng: không hiện thẻ cho chính đối tượng của dòng (bấm dòng là mở trang)
       if ((a.closest("tr[data-peek-href]") as HTMLElement | null)?.dataset.peekHref?.startsWith(key)) return;
       clearTimeout(closeT.current);
       if (cur.current === key) return;
