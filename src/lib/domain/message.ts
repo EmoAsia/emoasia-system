@@ -21,6 +21,10 @@ export interface MessageLog {
   templateId?: string;
   channel: "WHATSAPP" | "EMAIL" | "COPY";
   body: string;
+  /** Email gửi từ app (docs/EMAIL.md): SENT đã gửi · LOGGED chế độ thử, không gửi. Trống = mở ứng dụng email */
+  emailStatus?: "SENT" | "LOGGED";
+  /** Người nhận (To, CC) — chỉ email gửi từ app */
+  emailTo?: string;
   createdAt: string;
 }
 
