@@ -555,17 +555,17 @@ body:not(.lp) .dd{left:-60px;right:6px}
 <div class="pg">Trạng thái</div><div class="prop"><label>Booking</label><span class="v"><span class="pill grn">Đã xác nhận</span></span></div><div class="prop"><label>Thanh toán</label><span class="v"><span class="pill amb">Cọc 30%</span></span></div>
 <div class="pg">Phụ trách</div><div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div><div class="prop"><label>Điều hành</label><span class="v"><span class="av">TH</span>Thu Hà ▾</span></div>
 <div class="pg">Tiền</div><div class="prop"><label>Đã thu</label><span class="v">1,458 / 4,860</span></div><div class="prop"><label>Đợt tiếp</label><span class="v">3,402 · 23/12</span></div></aside></div></div></div><div class="idea"><b>Rê chuột chỉ giãn ngang</b> 56px → 240px, đè lên nội dung: icon đứng yên đúng chỗ, chữ hiện ra bên phải, vạch ngăn thành tên nhóm (cùng chiều cao) — <b>không dòng nào nhảy lên / xuống</b>, mắt không phải tìm lại. Không có ô lọc, không có Ghim / Gần đây trong rail (hồ sơ gần đây tìm ở ⌘K). Dòng đang ở vẫn là dòng đang ở. Hiệu ứng chỉ là chữ hiện dần (opacity), không trượt. <b>Không có chế độ giữ mở</b> — menu luôn là rail 56px, rời chuột là thu.</div></section>
-<div class="notes"><h2>So sánh</h2><p style="margin-bottom:8px"><b>Đã chọn B2</b>: rail icon dọc 72px · thanh ngang mỏng cho tìm kiếm / tạo nhanh / chuông / cài đặt / avatar · rê chuột → rail mở rộng đè lên nội dung, hiện tất cả nhóm + trang · nút Giữ mở.</p><table>
+<div class="notes"><h2>So sánh</h2><p style="margin-bottom:8px"><b>Đã chốt B4</b>: thanh ngang 48px (logo trái · tìm kiếm rộng ở giữa + Tạo · chuông · ⚙ · avatar) + rail dọc 56px, mỗi trang một icon, nhóm là vạch ngăn; rê chuột chỉ giãn ngang hiện chữ, không dòng nào đổi chỗ; không Ghim, không giữ mở.</p><table>
 <tr><th>Cách</th><th>Hàng điều hướng (màn booking)</th><th>Đổi trang thường dùng</th><th>Ghi chú</th></tr>
 <tr><td>Hiện tại: 2 tầng + tab</td><td>3</td><td>1 bấm</td><td>Nhiều lớp tab, tầng 2 thừa khi trong hồ sơ</td></tr>
 <tr><td>A. Một tầng + menu thả lớn</td><td>2</td><td>2 bấm / ⌘K</td><td>Gọn nhất, chậm khi đổi trang</td></tr>
 <tr><td>B. Thanh icon dọc 72px</td><td>1</td><td>1–2 bấm</td><td>Không thêm hàng ngang; lấy lại 170px so với sidebar hiện tại</td></tr>
 <tr><td>C. Một tầng theo vai trò</td><td>2</td><td>1 bấm (trang hay dùng)</td><td>Mỗi vai trò thấy menu khác nhau</td></tr>
 <tr><td>D. Tầng 2 theo ngữ cảnh (C + D)</td><td>2 (danh sách: 1)</td><td>1 bấm</td><td>Tên khách, trạng thái và các mục của hồ sơ gộp 1 hàng</td></tr>
-<tr><td><b>B2. Rail icon + thanh ngang mỏng, rê chuột mở rộng</b></td><td>1</td><td>1 rê + 1 bấm</td><td><b>Đã chọn</b> (12/2026) — xem 3 màn B2</td></tr>
+<tr><td><b>B2. Rail icon + thanh ngang mỏng, rê chuột mở rộng</b></td><td>1</td><td>1 rê + 1 bấm</td><td>Phương án trước</td></tr>
 <tr><td><b>B3. Rail tối ưu</b></td><td>1</td><td>1 bấm (trang gần nhất của nhóm) / 1 rê + 1 bấm</td><td>6 nhóm, Ghim + Gần đây, avatar &amp; ⚙ — nhưng mở ra đổi cấu trúc</td></tr>
-<tr><td><b>B4. Cùng danh sách khi mở / đóng</b></td><td>1</td><td>1 bấm (mỗi trang có icon riêng)</td><td><b>Đề xuất</b> — rê chuột chỉ hiện chữ, không dòng nào đổi chỗ; giữ ⚙ / avatar của B3</td></tr>
-</table><h2 style="margin-top:22px">Quy tắc rail (B3 — đề xuất cuối)</h2><ol>
+<tr><td><b>B4. Cùng danh sách khi mở / đóng</b></td><td>1</td><td>1 bấm (mỗi trang có icon riêng)</td><td><b>ĐÃ CHỐT (12/2026)</b> — rê chuột chỉ hiện chữ, không dòng nào đổi chỗ; không Ghim, không giữ mở; ⚙ / avatar của B3</td></tr>
+</table><h2 style="margin-top:22px">Quy tắc rail (B3 — một phần đã thay bằng B4: không Ghim / Gần đây, không giữ mở, mỗi trang một icon)</h2><ol>
 <li><b>Nhóm theo việc, ít nhóm</b>: Trang chủ · Bán hàng · Điều hành · Kế toán · Danh mục · Báo cáo (≤ 7 icon). Nhân sự / Quản trị / Thông số kinh doanh chuyển ra ⚙ và avatar — ít dùng hằng ngày. Guide &amp; tài xế về Điều hành, Mẫu nội dung về Danh mục. Người không có quyền không thấy nhóm đó; Kế toán thấy nhóm Kế toán lên đầu.</li>
 <li><b>Icon luôn có chữ</b> bên dưới (không icon trơn) — đọc ngay, không phải đoán.</li>
 <li><b>Bấm icon = vào trang dùng gần nhất của nhóm</b> (nhớ theo người dùng); <b>rê chuột = mở rộng</b> để chọn trang khác. Đỡ một lần chọn cho việc hay làm nhất.</li>
