@@ -6,8 +6,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
 import { BulkAssign } from "@/components/bulk-assign";
 import { setOpsOwner } from "@/app/actions/ops";
-import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
-import { chipCls, Meter, Pill, Seg, type PillTone } from "@/components/lean";
+import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/components/data-table";
+import { Meter, Pill, Seg, type PillTone } from "@/components/lean";
 import { ListTabs, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
 import { TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
@@ -135,36 +135,23 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
   ];
 }
 
-/** Hàng "Cần xử lý": chip có số, bấm để lọc */
-function TodoChips({ rows, today, ctl, showFinance, meId, cancelled }: { rows: BookingRow[]; today: string; ctl: SummaryCtl; showFinance: boolean; meId: string; cancelled: boolean }) {
+/** Việc "Cần xử lý" (nút xổ bên phải dòng lọc): số theo từng lọc nhanh */
+function todoItems({ rows, today, showFinance, meId, cancelled }: { rows: BookingRow[]; today: string; showFinance: boolean; meId: string; cancelled: boolean }): TodoItem[] {
   const q = Object.fromEntries(quickFilters(today, meId).map((f) => [f.key, rows.filter(f.test)]));
   const nextDeposit = q.deposit.map((r) => r.startDate).filter((d) => d >= today).sort()[0];
   const cutoffPending = total(q.cutoff, "servicesPending");
+  const out: TodoItem[] = [];
   const chip = (key: string, label: string, tone: "warn" | "bad" | undefined, hint?: string) => {
-    const n = q[key].length;
-    const on = ctl.quick === key;
-    return (
-      <button key={key} type="button" aria-pressed={on} onClick={() => ctl.toggleQuick(key)} className={chipCls(on)}>
-        {label}
-        <b className={cn(!on && n > 0 && tone === "warn" && "text-amber-600", !on && n > 0 && tone === "bad" && "text-rose-600")}>{n}</b>
-        {hint && n > 0 && <span className={cn("text-xs font-normal", on ? "opacity-75" : "text-muted-foreground")}>{hint}</span>}
-      </button>
-    );
+    out.push({ key, label, count: q[key].length, tone, hint });
   };
-  return (
-    <div role="group" aria-label="Cần xử lý" className="flex flex-wrap items-center gap-1.5">
-      {!cancelled && (
-        <>
-          <span className="mr-1 text-xs font-medium text-muted-foreground">Cần xử lý</span>
-          {chip("deposit", "Chưa cọc", "warn", nextDeposit ? `gần nhất đi ${fmtDate(nextDeposit).slice(0, 5)}` : undefined)}
-          {showFinance && chip("overdue", "Quá hạn thu", "bad", moneyShort(total(q.overdue, "overdue")))}
-          {chip("cutoff", "Quá cut-off", "bad", cutoffPending ? `${cutoffPending} DV chưa xác nhận` : undefined)}
-          {chip("noops", "Chưa giao điều hành", "warn")}
-        </>
-      )}
-      {chip("mine", "Của tôi", undefined)}
-    </div>
-  );
+  if (!cancelled) {
+    chip("deposit", "Chưa cọc", "warn", nextDeposit ? `gần nhất đi ${fmtDate(nextDeposit).slice(0, 5)}` : undefined);
+    if (showFinance) chip("overdue", "Quá hạn thu", "bad", moneyShort(total(q.overdue, "overdue")));
+    chip("cutoff", "Quá cut-off", "bad", cutoffPending ? `${cutoffPending} DV chưa xác nhận` : undefined);
+    chip("noops", "Chưa giao điều hành", "warn");
+  }
+  chip("mine", "Của tôi", undefined);
+  return out;
 }
 
 /** Giai đoạn: gộp trạng thái booking + điều hành + ngày đi thành 1 nhãn */
@@ -537,7 +524,7 @@ export function BookingsTable({
             <InfoTip>Thời gian: Đang đi → 7 ngày tới → 30 ngày tới → Sau đó → Đã kết thúc → Huỷ. Trong nhóm vẫn theo cột đang sắp xếp.</InfoTip>
           </span>
         }
-        summary={(r, ctl) => <TodoChips rows={r} today={today} ctl={ctl} showFinance={showFinance} meId={meId} cancelled={tab === "cancelled"} />}
+        todo={(r) => todoItems({ rows: r, today, showFinance, meId, cancelled: tab === "cancelled" })}
         period={{
           today,
           fields: [
