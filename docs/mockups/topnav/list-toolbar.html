@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gọn đầu bảng danh sách</title>
-<meta name="claude:search" content="Mockup so sánh 9 cách bố trí gọn phần đầu bảng danh sách (tab, chip cần xử lý, ô tìm, bộ lọc, nhóm theo) của webapp điều hành tour. Mỗi phương án là một khung giao diện thu nhỏ kèm số dòng chiếm chỗ, ưu và nhược điểm.">
+<meta name="claude:search" content="Mockup so sánh 10 cách bố trí gọn phần đầu bảng danh sách (tab, chip cần xử lý, ô tìm, bộ lọc, nhóm theo) của webapp điều hành tour. Mỗi phương án là một khung giao diện thu nhỏ kèm số dòng chiếm chỗ, ưu và nhược điểm.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -72,6 +72,14 @@ section.idea{margin:0 0 40px}
 .panel{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:10px;font-size:13px;display:grid;gap:10px;align-content:start}
 .panel h4{margin:0;font-size:13px}.panel .lbl{display:block;margin-bottom:3px}
 .note{font-size:12px;color:var(--mut);margin-top:6px}
+.grp{display:flex;border:1px solid var(--line);border-radius:7px;background:var(--card);overflow:hidden}
+.grp span{height:26px;display:flex;align-items:center;gap:4px;padding:0 9px;white-space:nowrap}.grp span+span{border-left:1px solid var(--line)}
+.todo{height:28px;border-radius:7px;padding:0 10px;display:flex;align-items:center;gap:6px;white-space:nowrap;background:light-dark(#fdecec,#3a1a1a);color:var(--red);font-weight:600;border:1px solid light-dark(#f6c9c9,#5a2a2a)}
+.todo:after{content:"▾";font-size:10px}
+.dd{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 10px}.dd .menu{margin:0}
+.menu .t{font-size:11px;color:var(--mut);padding:4px 8px;display:block}
+.menu div.on{background:var(--soft);font-weight:600}
+.menu s{text-decoration:none;color:var(--mut);font-size:11px;margin-left:6px}
 @media(max-width:800px){.drawer{grid-template-columns:minmax(0,1fr)}}
 .views{display:flex;align-items:center;gap:2px;overflow-x:auto;flex-wrap:nowrap}.views>*{flex:none}
 .vsep{width:1px;height:18px;background:var(--line);margin:0 6px}
@@ -93,7 +101,7 @@ section.idea{margin:0 0 40px}
 <body>
 <main>
 <h1>Gọn phần đầu bảng danh sách</h1>
-<p class="lead">Hiện tại trên bảng có 5 dòng trước khi thấy dữ liệu: tiêu đề · tab · Cần xử lý · tìm + lọc · Nhóm theo. Dưới đây là 9 cách gọn (A–I), dùng chung cho mọi trang danh sách (Phiếu điều tour, Bookings, Requests…). Dữ liệu là mẫu.</p>
+<p class="lead">Hiện tại trên bảng có 5 dòng trước khi thấy dữ liệu: tiêu đề · tab · Cần xử lý · tìm + lọc · Nhóm theo. J là phương án theo ý anh/chị (đặt đầu); A–I là các cách khác để so, dùng chung cho mọi trang danh sách (Phiếu điều tour, Bookings, Requests…). Dữ liệu là mẫu.</p>
 <nav class="toc" id="toc"></nav>
 <div id="ideas"></div>
 </main>
@@ -115,6 +123,12 @@ const frame=(inner,tb=table)=>`<div class="app"><div class="top"><span class="lo
 const ph=(extra='')=>`<div class="ph"><span class="t">Phiếu điều tour</span>${extra}</div>`;
 
 const IDEAS=[
+{id:'j',name:'J · Theo ý anh/chị: tab lên đầu, Bộ lọc cạnh Lọc thêm, Cần xử lý xổ bên phải',rows:'2 dòng',rec:'Đang chọn',
+ html:ph(tabs(1))+`<div class="row">${search}${facets}<div class="grp"><span>≡ Lọc thêm</span><span>☐ Bộ lọc</span></div><span class="sp"></span><span class="sel">Nhóm: Thời gian</span><span class="cnt">9 dòng</span><span class="todo">⚑ Cần xử lý · 6</span></div>`,
+ extra:`<div class="note" style="margin:10px 0 6px">Khi bấm “Cần xử lý” (trái) và “Bộ lọc” (phải):</div><div class="dd"><div class="menu"><span class="t">Cần xử lý — bấm để lọc bảng</span>${[['Chưa phân công','3','a'],['Dịch vụ chưa xác nhận','7','','2 tour'],['Quá cut-off','1',''],['Thiếu danh sách đoàn','1','a'],['Khởi hành 7 ngày tới','1','a'],['Còn trả NCC','9','a','230 tr'],['Của tôi','1','a']].map(([l,n,c,x],i)=>`<div class="${i==1?'on':''}"><span>${l}${x?`<s>${x}</s>`:''}</span><b class="${c}">${n}</b></div>`).join('')}</div><div class="menu"><span class="t">Bộ lọc đã lưu</span><div><span>Tour tháng 1 của tôi</span></div><div><span>Chưa cọc · khởi hành 30 ngày</span></div><div style="color:var(--navy)"><span>＋ Lưu bộ lọc hiện tại</span></div></div></div>
+<div class="note">Đang chọn 1 việc thì nút đổi thành “⚑ DV chưa xác nhận · 7 ✕” (bấm ✕ bỏ lọc). Số trên nút = số việc có ít nhất 1 dòng; đỏ khi có việc quá hạn, xám khi không còn việc.</div>`,
+ pro:['2 dòng, bảng lên cao','Lọc thêm + Bộ lọc thành 1 cụm, dễ tìm','Cần xử lý vẫn có số tổng, bấm 1 lần thấy đủ'],con:['Không thấy số từng việc khi chưa bấm (chỉ thấy tổng)','Dòng lọc dài — màn hẹp: Nhóm theo + số dòng xuống dòng']},
+
 {id:'hien-tai',name:'Hiện tại',rows:'5 dòng',
  html:ph()+`<div class="row">${tabs(1)}</div><div class="row"><span class="lbl">Cần xử lý</span>${chips()}</div><div class="row">${search}${facets}<span class="sp"></span>${tools}</div><div class="row"><span class="lbl">Nhóm theo</span><div class="seg"><span class="on">Thời gian</span><span>Phụ trách</span><span>Không</span></div><span class="sp"></span><span class="cnt">9 dòng</span></div>`,
  pro:['Quen thuộc, mọi thứ thấy ngay'],con:['Bảng bắt đầu rất thấp, nhất là màn laptop 13"']},
