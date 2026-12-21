@@ -9,6 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
+import { toursData } from "@/lib/data/tours";
 import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { isChatAssignedTo } from "@/lib/integrations/leads";
 import type { User } from "@/lib/domain/types";
@@ -33,6 +34,9 @@ const optDate = z
 const LeadSchema = z.object({
   customerName: z.string().trim().min(2, "Nhập tên khách"),
   salesId: z.string().trim().min(1, "Chọn sales phụ trách"),
+  code: opt,
+  refPackage: opt,
+  tourProductId: opt.refine((v) => v === undefined || /^[0-9a-f-]{36}$/i.test(v), "Tour không hợp lệ"),
   email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
   phone: opt,
   nationality: nationalityField,
@@ -72,11 +76,12 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { note, ...v } = parsed.data;
+  const { note, code: manualCode, ...v } = parsed.data;
+  if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   // Sales tự nhận lead của mình: request giao cho chính mình
   const sales = scope === "MINE" ? user : await getUser(v.salesId);
   if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
-  const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
+  const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
   const d = await db();
   const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
   if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };

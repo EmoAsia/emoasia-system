@@ -4,6 +4,9 @@ import { InfoTip } from "@/components/info-tip";
 import { NationalitySelect } from "@/components/nationality-select";
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
 import { TravelDatesFields } from "@/components/travel-dates-fields";
+import { TourCodeField, useTourCode } from "@/components/tour-code-field";
+import { TourPackageField, type TourOption } from "../requests/tour-package-field";
+import { lookupCustomer } from "@/app/actions/requests";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -68,6 +71,8 @@ export interface LeadDetail {
   tags: ChatTag[];
   /** Số ngày suy từ tag dạng 7D6N (điền sẵn ô Số ngày) */
   tagDays?: number;
+  /** Tag dạng 7D6N (điền sẵn ô Ref package) */
+  tagRef?: string;
   receivedAt: string;
   customerNotes: string;
   match?: {
@@ -102,6 +107,9 @@ export interface LeadDetail {
 interface SalesOpt {
   id: string;
   name: string;
+  /** Tag / mã sales trong code tour */
+  tag?: string;
+  salesCode?: string;
   load: number;
 }
 
@@ -109,7 +117,7 @@ const STATUS_LABEL: Record<StatusFilter, string> = { NEW: "Mới", DONE: "Đã x
 const TYPE_LABEL: Record<string, string> = { ALL: "Tất cả", INBOX: "Inbox", COMMENT: "Comment" };
 
 export function LeadsInbox({
-  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, pulse,
+  items, detail, selectedId, hasChannel, status, type, counts, filterHrefs, closeHref, sales, sources, selfOnly = false, pulse, tours,
 }: {
   items: InboxItem[];
   detail?: LeadDetail;
@@ -126,6 +134,8 @@ export function LeadsInbox({
   sources: string[];
   /** Sales tự nhận lead của mình: request giao cho chính mình, không có ô chọn sales */
   selfOnly?: boolean;
+  /** Tour mẫu (khi bật báo giá) → ô Ref package chọn tour */
+  tours?: TourOption[];
 }) {
   const router = useRouter();
   const [q, setQ] = useState("");
@@ -152,7 +162,7 @@ export function LeadsInbox({
   }, [detail, items, router]);
 
   const selected = !!selectedId;
-  const panel = detail && <LeadPanel key={detail.id} d={detail} sales={sales} sources={sources} selfOnly={selfOnly} />;
+  const panel = detail && <LeadPanel key={detail.id} d={detail} sales={sales} sources={sources} selfOnly={selfOnly} tours={tours} />;
   const actionLabel = detail?.status === "NEW" || detail?.status === "IGNORED" ? "Tạo request" : "Thông tin";
 
   return (
@@ -329,7 +339,7 @@ export function LeadsInbox({
 
 /* ================= Panel xử lý ================= */
 
-function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: SalesOpt[]; sources: string[]; selfOnly: boolean }) {
+function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sales: SalesOpt[]; sources: string[]; selfOnly: boolean; tours?: TourOption[] }) {
   const router = useRouter();
   const uid = useId();
   const id = (s: string) => `${uid}-${s}`;
@@ -341,11 +351,18 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
   const [name, setName] = useState(d.customerName);
   const [travelStart, setTravelStart] = useState("");
   const [days, setDays] = useState(d.tagDays ? String(d.tagDays) : "");
+  const [pax, setPax] = useState("");
+  const [salesId, setSalesId] = useState(selfOnly ? (sales[0]?.id ?? "") : (d.suggestedSalesId ?? ""));
   const [pick, setPick] = useState<CustomerPick>({ kind: "none" });
   const [nat, setNat] = useState({ key: 0, value: "" });
+  const [returning, setReturning] = useState<{ name: string; trips: number } | null>(null);
+  /** Rời ô SĐT / email: tra khách cũ (khi chưa chọn khách) */
+  const check = async () => setReturning(pick.kind === "none" && (phone.trim() || email.trim()) ? await lookupCustomer(phone, email) : null);
+  const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: Number(pax) || 0 });
   /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
   const pickCustomer = (v: CustomerPick) => {
     setPick(v);
+    setReturning(null);
     if (v.kind === "existing") {
       const c = v.customer;
       setName(c.name);
@@ -504,27 +521,43 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
               <Input id={id("name")} name="customerName" value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             {selfOnly ? (
-              <input type="hidden" name="salesId" value={sales[0]?.id ?? ""} />
+              <input type="hidden" name="salesId" value={salesId} />
             ) : (
               <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
-                <NativeSelect id={id("sales")} name="salesId" defaultValue={d.suggestedSalesId ?? ""}>
+                <NativeSelect id={id("sales")} name="salesId" value={salesId} onChange={(e) => setSalesId(e.target.value)}>
                   <option value="">— Chọn sales —</option>
                   {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}
                 </NativeSelect>
               </Field>
             )}
             <Field label="Phone / WhatsApp" htmlFor={id("phone")}>
-              <Input id={id("phone")} name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Input id={id("phone")} name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={check} />
               <Suggest values={d.phones} current={phone} onPick={setPhone} />
             </Field>
             <Field label="Email" htmlFor={id("email")} error={errors.email}>
-              <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={check} />
               <Suggest values={d.emails} current={email} onPick={setEmail} />
             </Field>
+            {returning && pick.kind === "none" && (
+              <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
+                Khách cũ: <b>{returning.name}</b> — đã có {returning.trips} chuyến. Request mới sẽ được gắn vào hồ sơ khách này.
+              </div>
+            )}
+            <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
+              <NationalitySelect key={nat.key} id={id("nat")} defaultValue={nat.value} />
+            </Field>
             <Field label="Số khách" htmlFor={id("pax")} error={errors.pax}>
-              <Input id={id("pax")} name="pax" inputMode="numeric" />
+              <Input id={id("pax")} name="pax" inputMode="numeric" value={pax} onChange={(e) => setPax(e.target.value)} />
             </Field>
             <TravelDatesFields className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
+            {tours ? (
+              <TourPackageField tours={tours} idPrefix={`${uid}-`} days={Number(days) || undefined} defaultRef={d.tagRef} error={errors.tourProductId} />
+            ) : (
+              <Field label="Ref package" htmlFor={id("ref")}>
+                <Input id={id("ref")} name="refPackage" placeholder="5D4N" defaultValue={d.tagRef} />
+              </Field>
+            )}
+            <TourCodeField code={code} id={id("code")} error={errors.code} className="" />
             <Field label="Notes của khách" htmlFor={id("cnotes")} info="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
               <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
             </Field>
@@ -535,9 +568,6 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
               </summary>
               <div className="mt-3 space-y-3">
                 {!d.adId && sourceFields}
-                <Field label="Quốc tịch" htmlFor={id("nat")} error={errors.nationality}>
-                  <NationalitySelect key={nat.key} id={id("nat")} defaultValue={nat.value} />
-                </Field>
                 <Field label="Ngày nhận" htmlFor={id("received")} error={errors.receivedAt}>
                   <Input id={id("received")} name="receivedAt" type="date" defaultValue={d.receivedAt} />
                 </Field>

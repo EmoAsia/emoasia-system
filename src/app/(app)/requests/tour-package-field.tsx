@@ -19,7 +19,7 @@ export interface TourOption {
  * Tour cùng số ngày với request lên đầu.
  */
 export function TourPackageField({
-  tours, defaultTourId, defaultRef, days, error,
+  tours, defaultTourId, defaultRef, days, error, idPrefix = "",
 }: {
   tours: TourOption[];
   defaultTourId?: string;
@@ -27,6 +27,8 @@ export function TourPackageField({
   /** Số ngày của request (để gợi ý tour cùng số ngày) */
   days?: number;
   error?: string;
+  /** Tiền tố id (khi 1 trang có nhiều form) */
+  idPrefix?: string;
 }) {
   const [tourId, setTourId] = useState(defaultTourId ?? "");
   const [ref, setRef] = useState(defaultRef ?? "");
@@ -37,10 +39,10 @@ export function TourPackageField({
   const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.active ? "" : " — ngưng dùng"}`;
   return (
     <div className="grid gap-1.5 sm:col-span-2">
-      <div className="flex items-center"><label htmlFor="tourProductId" className="text-sm font-medium">Ref package — tour / chương trình mẫu</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>
+      <div className="flex items-center"><label htmlFor={`${idPrefix}tourProductId`} className="text-sm font-medium">Ref package — tour / chương trình mẫu</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <select
-          id="tourProductId"
+          id={`${idPrefix}tourProductId`}
           name="tourProductId"
           value={tourId}
           onChange={(e) => {
@@ -63,7 +65,7 @@ export function TourPackageField({
             </optgroup>
           )}
         </select>
-        <Input id="refPackage" name="refPackage" aria-label="Ref package" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="5D4N" />
+        <Input id={`${idPrefix}refPackage`} name="refPackage" aria-label="Ref package" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="5D4N" />
       </div>
       {error && <span className="text-xs text-destructive">{error}</span>}
     </div>

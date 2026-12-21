@@ -106,7 +106,8 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - Webhook chỉ gửi **mã tag** (số) ở `data.conversation.tags` (cả sự kiện `conversation` lẫn `messaging`) → lưu `chat_conversation.tag_ids` (sự kiện mới nhất; migration điền lại từ `chat_event`).
 - Tên / màu tag: `GET /public_api/v1/pages/{page_id}/tags` → `app.pancake_tag` (theo trang; tag không còn trên trang → `removed`).
   Tải khi mở `/leads`: trang chưa tải / quá 6 giờ / có mã tag chưa biết tên (cách lần trước ≥ 10 phút).
-- `/leads`: tag hiện ở danh sách + đầu panel, tìm được theo tên tag; tag dạng `7D6N` (`daysFromTag`) điền sẵn ô Số ngày khi tạo request.
+- `/leads`: tag hiện ở danh sách + đầu panel, tìm được theo tên tag; tag dạng `7D6N` (`daysFromTag`) điền sẵn ô Số ngày + Ref package khi tạo request.
+- Form tạo request ở `/leads` có các ô như form Request mới: Ref package / tour mẫu, Code tour (gợi ý, sửa tay được), Quốc tịch (hiện sẵn), báo khách cũ khi rời ô SĐT / email.
 
 ## Tiếp theo (chưa làm)
 
