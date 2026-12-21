@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup — Các cách bố trí menu</title>
+<meta name="claude:search" content="Mockup so sánh các cách bố trí menu cho webapp nội bộ công ty du lịch: hai tầng ngang, một tầng với menu thả lớn, thanh icon dọc hẹp, một tầng theo vai trò, và hàng thứ hai theo ngữ cảnh hồ sơ. Mỗi cách hiển thị trên màn chi tiết booking và đếm số hàng điều hướng.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
+/* Token theo globals.css hiện tại (theme Indochine, nền xám xanh) */
+:root{--bg:oklch(.972 .006 262);--fg:oklch(.23 .03 262);--card:#fff;--mut:oklch(.52 .025 262);--line:oklch(.9 .01 262);--soft:oklch(.95 .008 262);
+--pri:oklch(.33 .085 262);--gold:oklch(.78 .12 80);--acc:oklch(.925 .02 262);--inv:oklch(.25 .06 262);
+--red:oklch(.55 .2 25);--redbg:oklch(.96 .03 25);--amb:oklch(.62 .15 60);--ambbg:oklch(.965 .04 80);--grn:oklch(.55 .13 155);--grnbg:oklch(.96 .035 155);--blu:oklch(.55 .14 250);--blubg:oklch(.955 .03 250);
+--top:52px;--sub:42px;--panel:300px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:14px/1.45 'Be Vietnam Pro',system-ui;color:var(--fg);background:var(--bg);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none;cursor:pointer}
+button{font:inherit;color:inherit;cursor:pointer}
+
+/* Thanh điều khiển mockup (không thuộc app) */
+.mk{display:flex;gap:6px;align-items:center;padding:8px 16px;background:oklch(.3 .02 300);color:#fff;font-size:12.5px;flex-wrap:wrap}
+.mk b{margin-right:6px;opacity:.75;font-weight:500}
+.mk button{border:1px solid #fff3;background:transparent;border-radius:6px;padding:3px 10px;color:#fff}
+.mk button.on{background:#fff;color:oklch(.3 .02 300)}
+.mk .sp{flex:1}
+
+/* ── Header 2 tầng ── */
+.top{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line)}
+.t1{height:var(--top);display:flex;align-items:center;gap:4px;padding:0 16px}
+.logo{display:flex;gap:8px;align-items:center;font-weight:700;margin-right:14px;white-space:nowrap}
+.logo i{width:26px;height:26px;border-radius:7px;background:var(--pri);color:var(--gold);display:grid;place-items:center;font-style:normal;font-size:13px}
+.mod{position:relative;height:var(--top);display:flex;align-items:center;padding:0 11px;font-weight:500;color:var(--mut);white-space:nowrap;gap:6px}
+.mod:hover{color:var(--fg)}
+.mod.on{color:var(--fg)}
+.mod.on:after{content:'';position:absolute;left:10px;right:10px;bottom:0;height:2px;background:var(--pri);border-radius:2px 2px 0 0}
+.mod em{font-style:normal;font-size:11px;background:var(--red);color:#fff;border-radius:9px;padding:0 6px;line-height:17px}
+.sp{flex:1}
+.search{display:flex;align-items:center;gap:10px;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 10px;color:var(--mut);background:var(--bg);min-width:220px;font-size:13px}
+.search kbd{margin-left:auto;font:11px ui-monospace;border:1px solid var(--line);border-radius:4px;padding:0 4px;background:#fff}
+.ib{width:34px;height:34px;border-radius:8px;border:0;background:transparent;display:grid;place-items:center;position:relative;color:var(--mut)}
+.ib:hover{background:var(--soft);color:var(--fg)}
+.ib .dot{position:absolute;top:5px;right:5px;min-width:15px;height:15px;border-radius:8px;background:var(--red);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 3px}
+.me{width:30px;height:30px;border-radius:50%;background:var(--gold);color:var(--inv);font-size:12px;font-weight:700;display:grid;place-items:center;margin-left:6px}
+.t2{height:var(--sub);display:flex;align-items:center;gap:2px;padding:0 16px;border-top:1px solid var(--line);background:var(--bg);overflow-x:auto}
+.t2 a{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;border-radius:7px;color:var(--mut);font-size:13.5px;font-weight:500;white-space:nowrap}
+.t2 a:hover{background:var(--soft);color:var(--fg)}
+.t2 a.on{background:var(--card);color:var(--fg);box-shadow:0 0 0 1px var(--line),0 1px 2px #0000000d}
+.t2 a small{font-size:11px;background:var(--acc);border-radius:8px;padding:0 6px;color:var(--pri)}
+.t2 a small.hot{background:var(--red);color:#fff}
+.t2 .sep{width:1px;height:18px;background:var(--line);margin:0 6px}
+.t2 .pt{margin-left:auto;font-size:12.5px;color:var(--mut);display:flex;gap:6px;align-items:center;white-space:nowrap}
+
+/* Menu thả của nhóm */
+.drop{position:absolute;top:calc(var(--top) - 4px);left:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -12px #0003;padding:8px;width:520px;display:none;grid-template-columns:1fr 1fr;gap:2px 10px;z-index:30;font-weight:400;color:var(--fg)}
+.mod:hover .drop{display:grid}
+.drop a{display:flex;flex-direction:column;padding:8px 10px;border-radius:8px}
+.drop a:hover{background:var(--soft)}
+.drop a b{font-weight:500;font-size:13.5px}
+.drop a span{font-size:12px;color:var(--mut)}
+
+/* ── Thân trang: panel + nội dung ── */
+.body{display:grid;grid-template-columns:var(--panel) 1fr;min-height:calc(100vh - var(--top) - var(--sub) - 38px)}
+.body.closed{grid-template-columns:44px 1fr}
+.panel{border-right:1px solid var(--line);background:var(--card);position:sticky;top:calc(var(--top) + var(--sub));height:calc(100vh - var(--top) - var(--sub));display:flex;flex-direction:column;min-width:0}
+.ph{display:flex;align-items:center;gap:4px;padding:8px 8px 0 10px}
+.ptabs{display:flex;gap:2px;flex:1;overflow:hidden}
+.ptabs a{font-size:12.5px;font-weight:500;color:var(--mut);padding:6px 8px;border-radius:6px;white-space:nowrap;display:flex;gap:5px;align-items:center}
+.ptabs a.on{background:var(--acc);color:var(--pri)}
+.ptabs a small{font-size:10.5px;background:var(--red);color:#fff;border-radius:7px;padding:0 5px}
+.pb{flex:1;overflow:auto;padding:10px}
+.closed .ptabs,.closed .pb{display:none}
+.closed .ph{flex-direction:column;padding:8px 4px}
+.rail{display:none;flex-direction:column;gap:4px;align-items:center;padding-top:6px}
+.closed .rail{display:flex}
+.rail .ib{width:32px;height:32px}
+
+.pg{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin:12px 4px 6px;display:flex;justify-content:space-between}
+.pg:first-child{margin-top:2px}
+.view{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;font-size:13px}
+.view:hover{background:var(--soft)}
+.view.on{background:var(--acc);color:var(--pri);font-weight:500}
+.view span{flex:1}.view b{font-weight:500;color:var(--mut);font-size:12px}.view.on b{color:var(--pri)}
+.view b.r{color:var(--red)}
+.task{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;font-size:13px;background:#fff}
+.task:hover{border-color:oklch(.8 .03 262)}
+.task .h{display:flex;gap:6px;align-items:center;font-weight:500}
+.task .s{color:var(--mut);font-size:12px;margin-top:2px}
+.task .a{display:flex;gap:6px;margin-top:7px}
+.mini{height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--line);background:#fff;font-size:12px;font-weight:500}
+.mini.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
+.ml{display:block;padding:9px 10px;border-radius:9px;margin-bottom:2px;font-size:13px;border:1px solid transparent}
+.ml:hover{background:var(--soft)}
+.ml.on{background:var(--acc);border-color:oklch(.85 .03 262)}
+.ml .r1{display:flex;gap:6px;align-items:center}.ml .r1 b{font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ml .r2{display:flex;gap:8px;color:var(--mut);font-size:12px;margin-top:2px}
+.pfil{display:flex;gap:6px;align-items:center;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 9px;color:var(--mut);font-size:12.5px;margin-bottom:8px}
+
+/* Nội dung */
+.main{padding:20px 28px 60px;min-width:0}
+h1{font-size:22px;font-weight:600;letter-spacing:-.015em}
+.row{display:flex;align-items:center;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#fff;font:500 13px inherit;white-space:nowrap}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.pill{display:inline-flex;align-items:center;gap:5px;height:21px;padding:0 8px;border-radius:11px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.pill:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.pill.red{color:var(--red);background:var(--redbg)}.pill.amb{color:var(--amb);background:var(--ambbg)}.pill.grn{color:var(--grn);background:var(--grnbg)}.pill.blu{color:var(--blu);background:var(--blubg)}.pill.gry{color:var(--mut);background:var(--soft)}
+.metrics{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden;margin:16px 0}
+.metric{padding:11px 16px;border-left:1px solid var(--line)}.metric:first-child{border:0}
+.metric label{font-size:12px;color:var(--mut);display:block}.metric .v{font-size:19px;font-weight:600}.metric .v small{font-size:12px;color:var(--mut);font-weight:500;margin-left:3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chip{height:29px;padding:0 11px;border-radius:15px;border:1px solid var(--line);background:#fff;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500}
+.chip.on{background:var(--pri);border-color:var(--pri);color:#fff}.chip.on b{color:var(--gold)}
+.list{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;font-weight:500;color:var(--mut);text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);background:oklch(.985 .004 262);white-space:nowrap}
+td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tr:first-child td{border-top:0}
+tr.sel td{background:oklch(.97 .015 262)}
+.grp td{background:var(--soft);font-size:11.5px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;padding:6px 12px}
+.r{text-align:right}.code{font-size:12px;color:var(--mut)}.mut{color:var(--mut)}.red-t{color:var(--red)}
+.av{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:10px;font-weight:600;background:oklch(.9 .03 262);color:var(--pri)}
+.crumb{font-size:12.5px;color:var(--mut);margin-bottom:6px}.crumb b{color:var(--fg);font-weight:500}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:14px 0 18px;overflow-x:auto}
+.tabs a{padding:8px 12px;color:var(--mut);font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs a.on{color:var(--fg);border-color:var(--pri)}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
+.box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.box h3{font-size:14px;font-weight:600;margin-bottom:10px;display:flex;gap:8px;align-items:center}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:7px 10px;font-size:13px}.kv dt{color:var(--mut)}
+.meter{height:6px;border-radius:3px;background:var(--soft);display:flex;overflow:hidden;margin:8px 0 4px}.meter i{display:block}
+.tl{font-size:13px}.tl div{display:flex;gap:10px;padding:6px 0;border-top:1px dashed var(--line)}.tl div:first-child{border:0}.tl time{color:var(--mut);width:70px;flex:none}
+
+/* Màn thêm: báo giá, chat, thu chi */
+.cat{display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;font-size:13px;border:1px solid transparent}
+.cat:hover{background:var(--soft);border-color:var(--line)}
+.cat span{flex:1;min-width:0}.cat span i{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
+.cat b{font-weight:500;font-size:12.5px}
+.add{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;font-weight:600;color:var(--pri);flex:none}
+.seg{display:flex;background:var(--soft);border-radius:8px;padding:2px;margin-bottom:8px}
+.seg a{flex:1;text-align:center;white-space:nowrap;padding:4px 3px;border-radius:6px;font-size:12px;color:var(--mut);font-weight:500}.seg a.on{background:#fff;color:var(--fg);box-shadow:0 1px 2px #0001}
+.daybar{display:flex;gap:4px;overflow-x:auto;margin:12px 0}
+.daybar a{border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12px;background:#fff;white-space:nowrap}.daybar a b{display:block;font-size:12.5px}
+.daybar a.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.tot{position:sticky;bottom:12px;margin-top:14px;background:var(--inv);color:#fff;border-radius:12px;padding:10px 14px 10px 18px;display:flex;align-items:center;gap:22px;box-shadow:0 12px 30px -10px #0006;flex-wrap:wrap}
+.tot label{font-size:11.5px;opacity:.7;display:block}.tot b{font-size:16px}.tot .g{color:var(--gold)}
+.tot .btn{border:0;color:var(--fg)}
+.cb{width:16px;height:16px;border:1.5px solid oklch(.75 .02 262);border-radius:4px;display:inline-grid;place-items:center;font-size:11px;color:#fff;vertical-align:middle}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.chat{display:grid;grid-template-columns:1fr 300px;gap:16px}
+.thread{background:#fff;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:calc(100vh - 250px);min-height:420px}
+.thread .hd{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:oklch(.985 .004 262)}
+.msg{max-width:72%;padding:8px 11px;border-radius:12px;font-size:13.5px;background:#fff;border:1px solid var(--line)}
+.msg.out{align-self:flex-end;background:var(--pri);color:#fff;border-color:var(--pri)}
+.msg time{display:block;font-size:11px;opacity:.6;margin-top:2px}
+.compose{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px}
+.compose div{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--mut);font-size:13px}
+.fld{margin-bottom:9px;font-size:12.5px}.fld label{display:block;color:var(--mut);margin-bottom:3px}
+.fld div{border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:13px;background:#fff}
+.q{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;font-size:13px;background:#fff;display:block}
+.q.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.q .r1{display:flex;gap:6px;align-items:center}.q .r1 b{flex:1;font-weight:600}
+.q .r2{color:var(--mut);font-size:12px;margin-top:2px}
+@media (max-width:760px){.chat{grid-template-columns:1fr}}
+.body.rside{grid-template-columns:minmax(0,1fr) var(--panel)}
+.body.rside.closed{grid-template-columns:minmax(0,1fr) 44px}
+.body.rside>.panel{order:2;border-right:0;border-left:1px solid var(--line)}
+.body.nopanel{grid-template-columns:minmax(0,1fr)}.body.nopanel>.panel{display:none}
+.prop2{display:flex;gap:8px;align-items:center;padding:6px;border-radius:7px;font-size:13px}.prop2:hover{background:var(--soft)}.prop2 label{width:92px;color:var(--mut)}
+.dots{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--mut);font-weight:700}
+/* Chú thích */
+.ann{position:absolute;z-index:40;background:oklch(.62 .2 350);color:#fff;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 4px 10px -4px #0005;pointer-events:none}
+.ann:before{content:attr(data-n);display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#fff;color:oklch(.62 .2 350);font-size:10px;margin-right:6px}
+.noann .ann{display:none}
+.notes{max-width:1100px;margin:30px auto 60px;padding:0 24px;font-size:13.5px}
+.notes h2{font-size:17px;margin-bottom:8px}
+.notes ol{padding-left:20px;display:grid;gap:5px}
+.notes table{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.notes td,.notes th{white-space:normal;vertical-align:top}
+
+.scr{display:none}.scr.on{display:block}
+
+/* Mobile 390px: nav ngang → thanh dưới, panel thành ngăn kéo */
+@media (max-width:760px){
+  .t1 .mod,.search,.t1 .hide-m{display:none}
+  .t2 .pt{display:none}
+  .body,.body.closed{grid-template-columns:1fr}
+  .panel{display:none}
+  .main{padding:14px 14px 90px}
+  .grid2{grid-template-columns:1fr}
+  .metrics{grid-auto-flow:row;grid-template-columns:1fr 1fr}.metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}
+  .hide-m{display:none}
+  .tabbar{display:flex!important}
+  .main>.row{flex-wrap:wrap}.main>.row h1{flex-basis:100%}
+  .ann{display:none}
+}
+.tabbar{display:none;position:fixed;bottom:0;left:0;right:0;height:62px;background:#fff;border-top:1px solid var(--line);z-index:30;justify-content:space-around;align-items:center;font-size:10.5px;color:var(--mut)}
+.tabbar a{display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}.tabbar a.on{color:var(--pri);font-weight:600}
+.tabbar svg{width:21px;height:21px}
+.tabbar em{position:absolute;top:-4px;right:2px;font-style:normal;background:var(--red);color:#fff;border-radius:8px;font-size:9.5px;padding:0 4px}
+svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.body.wide{grid-template-columns:320px 1fr}
+.body.three{grid-template-columns:220px 1fr 260px}
+.panel.right{border-right:0;border-left:1px solid var(--line)}
+.who{padding:2px 4px 6px}.who .big{font-size:17px;font-weight:600}.who .mut{font-size:12.5px}
+.prop{position:relative;display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:7px;font-size:13px;min-height:32px}
+.prop:hover{background:var(--soft)}
+.prop label{width:96px;color:var(--mut);flex:none}
+.prop .v{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.prop.open{background:var(--acc)}
+.dd{position:absolute;left:96px;top:34px;right:-40px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 40px -12px #0004;padding:6px;z-index:10}
+.dds{border:1px solid var(--line);border-radius:7px;padding:5px 8px;color:var(--mut);font-size:12.5px;margin-bottom:4px}
+.ddi{display:flex;gap:8px;align-items:center;padding:6px;border-radius:6px}.ddi:hover,.ddi.on{background:var(--soft)}.ddi small{margin-left:auto;color:var(--mut);font-size:11.5px}
+.ddn{font-size:11.5px;color:var(--amb);background:var(--ambbg);border-radius:6px;padding:6px 8px;margin-top:4px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;padding:0 6px}.tags span{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--soft)}
+.stlist a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;border:1px solid transparent}
+.stlist a small{color:var(--mut);font-size:11.5px}
+.stlist a.cur{background:var(--soft)}.stlist a.sel{border-color:var(--red);background:var(--redbg)}
+.confirm{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px;background:#fff;font-size:13px}
+.confirm ul{margin:6px 0 8px 16px;color:var(--fg);display:grid;gap:3px;font-size:12.5px}
+.mini.red{background:var(--red);color:#fff;border-color:var(--red)}
+.steps{display:grid;gap:0;margin-top:6px}
+.st{display:flex;gap:10px;padding:8px 4px;position:relative}
+.st:not(:last-child):before{content:'';position:absolute;left:15px;top:32px;bottom:-4px;width:2px;background:var(--line)}
+.st i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:600;background:var(--soft);color:var(--mut);flex:none;z-index:1}
+.st.done i{background:var(--grn);color:#fff}.st.now i{background:var(--pri);color:var(--gold)}
+.st b{display:block;font-weight:500;font-size:13.5px}.st span{display:block;font-size:12px;color:var(--mut)}
+.st.now{background:var(--acc);border-radius:10px}.st .mini{margin-top:6px}
+.feed{flex:1;display:grid;gap:12px;align-content:start;margin-top:6px}
+.fi{display:flex;gap:9px;font-size:13px}.fi p{margin-top:1px}
+.fi.note>div{background:var(--soft);border-radius:10px;padding:7px 10px;flex:1}
+.dotc{width:8px;height:8px;border-radius:50%;background:var(--blu);margin:6px 8px 0 8px;flex:none}.dotc.g{background:var(--grn)}
+.mini-l{font-size:12px;color:var(--pri);font-weight:500}
+.composer{display:flex;gap:6px;border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+.composer div{flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 9px;color:var(--mut);font-size:12.5px}
+.pipe{display:flex;gap:2px}
+.pipe a{flex:1;text-align:center;font-size:11px;font-weight:500;padding:6px 2px;background:var(--soft);color:var(--mut)}
+.pipe a:first-child{border-radius:6px 0 0 6px}.pipe a:last-child{border-radius:0 6px 6px 0}
+.pipe a.d{background:oklch(.85 .05 262);color:var(--pri)}.pipe a.c{background:var(--pri);color:#fff}
+.nextbox{border:1px solid var(--line);border-radius:10px;padding:9px 10px;display:grid;gap:4px;font-size:13px;justify-items:start}
+.idea{max-width:1100px;margin:18px auto 0;padding:14px 18px;background:#fff;border:1px solid var(--line);border-radius:12px;font-size:13.5px}
+.pc{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:8px;font-size:13px}.pro{color:var(--grn)}.con{color:var(--red)}
+.body.wide .panel{height:auto;max-height:none;position:static}
+.body.wide .pb{overflow:visible}
+@media (max-width:760px){.body.three{grid-template-columns:1fr}.panel.right{display:none}}
+.pinned{background:var(--ambbg);border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:8px}.pin{font-size:11px;font-weight:600;color:oklch(.45 .1 60)}
+.fi.note.new>div{background:var(--blubg);box-shadow:inset 2px 0 0 var(--blu)}
+.fi.note.mine{flex-direction:row-reverse}.fi.note.mine>div{background:var(--acc)}
+.at{color:var(--pri);font-weight:600}
+.lday{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}
+.lg{display:flex;gap:8px;font-size:13px;padding:4px 0}.lg .dotc{margin:6px 2px 0}.lg span{flex:1}
+.lx{display:block;font-size:12px;color:var(--pri);margin-top:1px}
+.keyinfo{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ki{font-size:12.5px;padding:3px 10px;border-radius:7px;background:var(--ambbg);color:oklch(.42 .1 60);font-weight:500}
+.ki.warn{background:var(--redbg);color:var(--red)}.ki.vip{background:var(--blubg);color:var(--blu)}
+.ki.kadd{white-space:nowrap;background:transparent;border:1px dashed var(--line);color:var(--mut)}
+.pinmark{font-size:11.5px;color:oklch(.45 .1 60)}
+.hdr{gap:10px}.subl{font-size:13.5px;color:var(--mut);margin-top:4px}.subl .mono{font-family:ui-monospace,monospace;font-size:12px}.imp{color:var(--fg);font-weight:600}
+body:not(.lp) .body.wide{grid-template-columns:minmax(0,1fr) 320px}body:not(.lp) .body.wide>.panel{order:2;border-right:0;border-left:1px solid var(--line)}
+body:not(.lp) .dd{left:-60px;right:6px}
+
+.vt{display:flex;align-items:center;gap:14px;padding:8px 16px;background:oklch(.3 .02 300/.06);font-weight:600;font-size:13.5px}
+.count{font-weight:400;color:var(--mut)}.count b{color:var(--red);font-size:15px}
+.tools{display:flex;align-items:center;gap:4px}
+.pg2col{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:calc(100vh - 160px)}.pg2col.nopan{grid-template-columns:1fr}
+.rpanel{border-left:1px solid var(--line);background:#fff;padding:10px}
+.dots{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--mut);font-weight:700}
+.where{margin-left:14px;font-size:13.5px;color:var(--mut);white-space:nowrap}.where b{color:var(--fg);font-weight:500}
+.mod.open .mega{display:grid}
+.mega{display:none;position:absolute;top:calc(var(--top) - 4px);left:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -12px #0003;padding:14px;grid-template-columns:repeat(5,150px);gap:4px 16px;z-index:30;color:var(--fg);font-weight:400}
+.mega h6{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin-bottom:4px}
+.mega a{display:flex;gap:6px;align-items:center;padding:5px 6px;border-radius:6px;font-size:13.5px}.mega a.on{background:var(--acc);color:var(--pri);font-weight:500}
+.mega small{font-size:10.5px;background:var(--red);color:#fff;border-radius:7px;padding:0 5px}
+.railwrap{display:grid;grid-template-columns:72px minmax(0,1fr);position:relative;min-height:calc(100vh - 100px)}
+.rail2{background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:stretch;padding:8px 6px;gap:2px;position:sticky;top:0;height:calc(100vh - 60px)}
+.logo2{width:32px;height:32px;border-radius:8px;background:var(--pri);color:var(--gold);display:grid;place-items:center;font-weight:700;margin:0 auto 10px}
+.ri{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;border-radius:9px;font-size:10.5px;color:var(--mut);position:relative}
+.ri.on{background:var(--acc);color:var(--pri);font-weight:600}.ri em{position:absolute;top:2px;right:10px;font-style:normal;background:var(--red);color:#fff;border-radius:8px;font-size:9.5px;padding:0 4px}
+.rail2 .sp{flex:1}
+.fly{position:absolute;left:76px;top:60px;width:200px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -12px #0003;padding:8px;z-index:30}
+.fly h6{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:2px 6px 4px}
+.fly a{display:flex;gap:6px;align-items:center;padding:6px;border-radius:6px;font-size:13.5px}.fly a.on{background:var(--acc);color:var(--pri);font-weight:500}
+.fly small{font-size:10.5px;background:var(--red);color:#fff;border-radius:7px;padding:0 5px}
+.railmain{min-width:0}
+.ctx2{display:flex;align-items:center;gap:4px;padding:0 16px;height:46px;border-top:1px solid var(--line);background:var(--bg);overflow-x:auto;white-space:nowrap}
+.ctx2 a{padding:6px 9px;border-radius:7px;font-size:13.5px;color:var(--mut);font-weight:500}.ctx2 a.on{background:#fff;color:var(--fg);box-shadow:0 0 0 1px var(--line)}
+.ctx2 .back{color:var(--pri)}.ctx2 b{font-size:15px;margin:0 4px}
+.vsep{width:1px;height:20px;background:var(--line);margin:0 8px}
+.idea{margin:16px auto 30px}
+@media (max-width:760px){.pg2col{grid-template-columns:1fr}.rpanel{display:none}.railwrap{grid-template-columns:1fr}.rail2,.fly{display:none}.mega{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="mk"><b>Bố trí menu</b><button data-scr="v0" class=on>Hiện tại: 2 tầng + tab trong trang</button><button data-scr="v1">A. Một tầng + menu thả lớn</button><button data-scr="v2">B. Thanh icon dọc hẹp (72px)</button><button data-scr="v3">C. Một tầng theo vai trò</button><button data-scr="v4">D. Tầng 2 theo ngữ cảnh</button></div>
+<section class="scr on" id="scr-v0"><div class="vt">Hiện tại: 2 tầng + tab trong trang<div class="count"><b>3</b> hàng điều hướng trên màn booking · nhóm → trang → mục booking</div></div><header class="top"><div class="t1"><div class="logo"><i>E</i>EmoAsia</div><a class="mod">Dashboard</a><a class="mod on">Bán hàng &amp; Điều hành <em>3</em></a><a class="mod">Kế toán <em>5</em></a><a class="mod">Danh mục</a><a class="mod">Quản lý</a><a class="mod">Nhân sự</a><a class="mod">Quản trị</a><span class="sp"></span><div class="tools"><div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm booking, khách, NCC…<kbd>⌘K</kbd></div><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot">4</span></button><div class="me">AD</div></div></div><nav class="t2"><a>Pipeline</a><a>Pancake Leads <small class="hot">3</small></a><a>Khách hàng</a><a>Requests <small>42</small></a><a class="on">Bookings <small>118</small></a><span class="sep"></span><a>Phiếu điều tour</a><a>Lịch tour</a></nav></header><div class="pg2col"><main class="main"><div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div><div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+<div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div><div class="tabs"><a class="">Tổng quan</a><a class="">Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a class="">Danh sách khách</a><a class="">Rooming</a><a class="">Phiếu điều tour</a><a class="">Invoice</a><a class="">Thu</a><a class="">Chi</a></div><div class="list"><table>
+<tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th><th></th></tr>
+<tr class="grp"><td colspan="6">D1 · 23/12 · Hà Nội</td></tr>
+<tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td>1</td><td>VN54 14:20 · biển đón tên khách</td><td><span class="pill red">Cần đổi</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D1–D2</td><td>KS Hà Nội 4★ — Deluxe đôi</td><td>2 đêm</td><td>Phòng tầng cao, honeymoon</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D3 · 25/12 · Hạ Long</td></tr>
+<tr><td>D3–D4</td><td>Du thuyền 5★ — cabin Deluxe</td><td>1</td><td>Ăn chay 1 khách</td><td><span class="pill amb">Chờ xác nhận</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D3</td><td>Xe HN → Hạ Long cao tốc</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D5 · 27/12 · Huế</td></tr>
+<tr><td>D5</td><td>Vé tàu SE19 HN → Huế</td><td>2</td><td>Giường nằm khoang 4</td><td><span class="pill gry">Chưa đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+</table></div></main><aside class="rpanel"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div>
+<div class="pg">Trạng thái</div><div class="prop"><label>Booking</label><span class="v"><span class="pill grn">Đã xác nhận</span></span></div><div class="prop"><label>Thanh toán</label><span class="v"><span class="pill amb">Cọc 30%</span></span></div>
+<div class="pg">Phụ trách</div><div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div><div class="prop"><label>Điều hành</label><span class="v"><span class="av">TH</span>Thu Hà ▾</span></div>
+<div class="pg">Tiền</div><div class="prop"><label>Đã thu</label><span class="v">1,458 / 4,860</span></div><div class="prop"><label>Đợt tiếp</label><span class="v">3,402 · 23/12</span></div></aside></div><div class="idea">Đang đề xuất ở mockup trước. 3 hàng chữ ngang chồng nhau trước khi tới nội dung; tầng 2 (trang của nhóm) ít dùng khi đang ở trong 1 booking.</div></section>
+<section class="scr" id="scr-v1"><div class="vt">A. Một tầng + menu thả lớn<div class="count"><b>2</b> hàng điều hướng trên màn booking · thanh trên → mục booking</div></div><header class="top"><div class="t1"><div class="logo"><i>E</i>EmoAsia</div><a class="mod">Dashboard</a><div class="mod on open">Menu ▾ <em>8</em><div class="mega"><div><h6>Bán hàng</h6><a>Pipeline</a><a>Pancake Leads <small class="hot">3</small></a><a>Khách hàng</a><a>Requests</a></div><div><h6>Điều hành</h6><a class="on">Bookings</a><a>Phiếu điều tour</a><a>Lịch tour</a></div><div><h6>Kế toán</h6><a>Thu chi <small class="hot">5</small></a><a>Trả NCC</a><a>Tài chính</a></div><div><h6>Danh mục</h6><a>Tour mẫu</a><a>Nhà cung cấp</a><a>Dịch vụ &amp; giá</a><a>Guide &amp; tài xế</a></div><div><h6>Quản lý</h6><a>Tổng quan</a><a>Hoa hồng &amp; KPI</a><a>Mẫu nội dung</a></div></div></div><span class="where">Bookings › <b>Ms. Emma Carter</b></span><span class="sp"></span><div class="tools"><div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm booking, khách, NCC…<kbd>⌘K</kbd></div><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot">4</span></button><div class="me">AD</div></div></div></header><div class="pg2col"><main class="main"><div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+<div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div><div class="tabs"><a class="">Tổng quan</a><a class="">Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a class="">Danh sách khách</a><a class="">Rooming</a><a class="">Phiếu điều tour</a><a class="">Invoice</a><a class="">Thu</a><a class="">Chi</a></div><div class="list"><table>
+<tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th><th></th></tr>
+<tr class="grp"><td colspan="6">D1 · 23/12 · Hà Nội</td></tr>
+<tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td>1</td><td>VN54 14:20 · biển đón tên khách</td><td><span class="pill red">Cần đổi</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D1–D2</td><td>KS Hà Nội 4★ — Deluxe đôi</td><td>2 đêm</td><td>Phòng tầng cao, honeymoon</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D3 · 25/12 · Hạ Long</td></tr>
+<tr><td>D3–D4</td><td>Du thuyền 5★ — cabin Deluxe</td><td>1</td><td>Ăn chay 1 khách</td><td><span class="pill amb">Chờ xác nhận</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D3</td><td>Xe HN → Hạ Long cao tốc</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D5 · 27/12 · Huế</td></tr>
+<tr><td>D5</td><td>Vé tàu SE19 HN → Huế</td><td>2</td><td>Giường nằm khoang 4</td><td><span class="pill gry">Chưa đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+</table></div></main><aside class="rpanel"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div>
+<div class="pg">Trạng thái</div><div class="prop"><label>Booking</label><span class="v"><span class="pill grn">Đã xác nhận</span></span></div><div class="prop"><label>Thanh toán</label><span class="v"><span class="pill amb">Cọc 30%</span></span></div>
+<div class="pg">Phụ trách</div><div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div><div class="prop"><label>Điều hành</label><span class="v"><span class="av">TH</span>Thu Hà ▾</span></div>
+<div class="pg">Tiền</div><div class="prop"><label>Đã thu</label><span class="v">1,458 / 4,860</span></div><div class="prop"><label>Đợt tiếp</label><span class="v">3,402 · 23/12</span></div></aside></div><div class="idea">Một nút Menu mở bảng tất cả trang theo nhóm. Thanh trên chỉ còn vị trí đang đứng. Gọn nhất, nhưng mỗi lần đổi trang phải mở menu (hoặc ⌘K).</div></section>
+<section class="scr" id="scr-v2"><div class="vt">B. Thanh icon dọc hẹp (72px)<div class="count"><b>1</b> hàng điều hướng trên màn booking · chỉ hàng mục booking</div></div><div class="railwrap"><aside class="rail2"><div class="logo2">E</div><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10"/></svg><span>Trang chủ</span></a><a class="ri on"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16v12H4zM9 7V5h6v2"/></svg><span>Bán hàng</span><em>3</em></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h4"/></svg><span>Điều hành</span></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18M7 15h3"/></svg><span>Kế toán</span><em>5</em></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Danh mục</span></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Quản lý</span></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg><span>Nhân sự</span></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg><span>Quản trị</span></a><span class="sp"></span><a class="ri"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Tìm</span></a><a class="ri"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Báo</span><em>4</em></a><div class="me" style="margin:6px auto">AD</div></aside><div class="fly"><h6>Bán hàng</h6><a>Pipeline</a><a>Pancake Leads <small class="hot">3</small></a><a>Khách hàng</a><a>Requests</a><a class="on">Bookings</a></div><div class="railmain"><div class="pg2col"><main class="main"><div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div><div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+<div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div><div class="tabs"><a class="">Tổng quan</a><a class="">Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a class="">Danh sách khách</a><a class="">Rooming</a><a class="">Phiếu điều tour</a><a class="">Invoice</a><a class="">Thu</a><a class="">Chi</a></div><div class="list"><table>
+<tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th><th></th></tr>
+<tr class="grp"><td colspan="6">D1 · 23/12 · Hà Nội</td></tr>
+<tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td>1</td><td>VN54 14:20 · biển đón tên khách</td><td><span class="pill red">Cần đổi</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D1–D2</td><td>KS Hà Nội 4★ — Deluxe đôi</td><td>2 đêm</td><td>Phòng tầng cao, honeymoon</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D3 · 25/12 · Hạ Long</td></tr>
+<tr><td>D3–D4</td><td>Du thuyền 5★ — cabin Deluxe</td><td>1</td><td>Ăn chay 1 khách</td><td><span class="pill amb">Chờ xác nhận</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D3</td><td>Xe HN → Hạ Long cao tốc</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D5 · 27/12 · Huế</td></tr>
+<tr><td>D5</td><td>Vé tàu SE19 HN → Huế</td><td>2</td><td>Giường nằm khoang 4</td><td><span class="pill gry">Chưa đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+</table></div></main><aside class="rpanel"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div>
+<div class="pg">Trạng thái</div><div class="prop"><label>Booking</label><span class="v"><span class="pill grn">Đã xác nhận</span></span></div><div class="prop"><label>Thanh toán</label><span class="v"><span class="pill amb">Cọc 30%</span></span></div>
+<div class="pg">Phụ trách</div><div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div><div class="prop"><label>Điều hành</label><span class="v"><span class="av">TH</span>Thu Hà ▾</span></div>
+<div class="pg">Tiền</div><div class="prop"><label>Đã thu</label><span class="v">1,458 / 4,860</span></div><div class="prop"><label>Đợt tiếp</label><span class="v">3,402 · 23/12</span></div></aside></div></div></div><div class="idea">Như Slack / Linear / VS Code: cột icon hẹp có chữ nhỏ, rê chuột ra danh sách trang. Chỉ tốn 72px (sidebar hiện 240px), không thêm hàng ngang nào. Mobile: thành thanh tab dưới.</div></section>
+<section class="scr" id="scr-v3"><div class="vt">C. Một tầng theo vai trò<div class="count"><b>2</b> hàng điều hướng trên màn booking · thanh trên → mục booking</div></div><header class="top"><div class="t1"><div class="logo"><i>E</i>EmoAsia</div><a class="mod">Dashboard</a><a class="mod">Leads <em>3</em></a><a class="mod">Requests</a><a class="mod on">Bookings</a><a class="mod">Lịch tour</a><a class="mod">Khách hàng</a><a class="mod">Thêm ▾</a><span class="sp"></span><div class="tools"><div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm booking, khách, NCC…<kbd>⌘K</kbd></div><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot">4</span></button><div class="me">AD</div></div></div></header><div class="pg2col"><main class="main"><div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div><div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+<div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div><div class="tabs"><a class="">Tổng quan</a><a class="">Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a class="">Danh sách khách</a><a class="">Rooming</a><a class="">Phiếu điều tour</a><a class="">Invoice</a><a class="">Thu</a><a class="">Chi</a></div><div class="list"><table>
+<tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th><th></th></tr>
+<tr class="grp"><td colspan="6">D1 · 23/12 · Hà Nội</td></tr>
+<tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td>1</td><td>VN54 14:20 · biển đón tên khách</td><td><span class="pill red">Cần đổi</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D1–D2</td><td>KS Hà Nội 4★ — Deluxe đôi</td><td>2 đêm</td><td>Phòng tầng cao, honeymoon</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D3 · 25/12 · Hạ Long</td></tr>
+<tr><td>D3–D4</td><td>Du thuyền 5★ — cabin Deluxe</td><td>1</td><td>Ăn chay 1 khách</td><td><span class="pill amb">Chờ xác nhận</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D3</td><td>Xe HN → Hạ Long cao tốc</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D5 · 27/12 · Huế</td></tr>
+<tr><td>D5</td><td>Vé tàu SE19 HN → Huế</td><td>2</td><td>Giường nằm khoang 4</td><td><span class="pill gry">Chưa đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+</table></div></main><aside class="rpanel"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div>
+<div class="pg">Trạng thái</div><div class="prop"><label>Booking</label><span class="v"><span class="pill grn">Đã xác nhận</span></span></div><div class="prop"><label>Thanh toán</label><span class="v"><span class="pill amb">Cọc 30%</span></span></div>
+<div class="pg">Phụ trách</div><div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div><div class="prop"><label>Điều hành</label><span class="v"><span class="av">TH</span>Thu Hà ▾</span></div>
+<div class="pg">Tiền</div><div class="prop"><label>Đã thu</label><span class="v">1,458 / 4,860</span></div><div class="prop"><label>Đợt tiếp</label><span class="v">3,402 · 23/12</span></div></aside></div><div class="idea">Thanh trên hiện thẳng 5–6 trang người đó dùng nhiều nhất (Sales: Leads · Requests · Bookings · Lịch tour · Khách hàng; Kế toán: Thu chi · Trả NCC · Tài chính · Bookings…), phần còn lại trong "Thêm ▾" / ⌘K. Người dùng tự ghim trang. Giống menu gọn `releaseMenu` đang có.</div></section>
+<section class="scr" id="scr-v4"><div class="vt">D. Tầng 2 theo ngữ cảnh<div class="count"><b>2</b> hàng điều hướng trên màn booking · thanh trên → hồ sơ đang mở</div></div><header class="top"><div class="t1"><div class="logo"><i>E</i>EmoAsia</div><a class="mod">Dashboard</a><a class="mod">Leads <em>3</em></a><a class="mod">Requests</a><a class="mod on">Bookings</a><a class="mod">Lịch tour</a><a class="mod">Khách hàng</a><a class="mod">Thêm ▾</a><span class="sp"></span><div class="tools"><div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm booking, khách, NCC…<kbd>⌘K</kbd></div><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button class="ib"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span class="dot">4</span></button><div class="me">AD</div></div></div><div class="ctx2"><a class="back">← Bookings</a><b>Ms. Emma Carter</b><span class="mut">EA26-0142</span><span class="pill amb">Đang điều · 15/18</span><span class="vsep"></span><a class="">Tổng quan</a><a class="">Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a class="">Danh sách khách</a><a class="">Rooming</a><a class="">Phiếu điều tour</a><a class="">Invoice</a><a class="">Thu</a><a class="">Chi</a></div></header><div class="pg2col"><main class="main"><div class="row hdr"><div class="subl" style="margin:0">23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div><div style="height:14px"></div><div class="list"><table>
+<tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th><th></th></tr>
+<tr class="grp"><td colspan="6">D1 · 23/12 · Hà Nội</td></tr>
+<tr><td>D1</td><td>Đón sân bay — xe 7 chỗ</td><td>1</td><td>VN54 14:20 · biển đón tên khách</td><td><span class="pill red">Cần đổi</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D1–D2</td><td>KS Hà Nội 4★ — Deluxe đôi</td><td>2 đêm</td><td>Phòng tầng cao, honeymoon</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D3 · 25/12 · Hạ Long</td></tr>
+<tr><td>D3–D4</td><td>Du thuyền 5★ — cabin Deluxe</td><td>1</td><td>Ăn chay 1 khách</td><td><span class="pill amb">Chờ xác nhận</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr><td>D3</td><td>Xe HN → Hạ Long cao tốc</td><td>1</td><td>—</td><td><span class="pill grn">Đã đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+<tr class="grp"><td colspan="6">D5 · 27/12 · Huế</td></tr>
+<tr><td>D5</td><td>Vé tàu SE19 HN → Huế</td><td>2</td><td>Giường nằm khoang 4</td><td><span class="pill gry">Chưa đặt</span></td><td class="r"><span class="dots">⋯</span></td></tr>
+</table></div></main><aside class="rpanel"><div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div>
+<div class="pg">Trạng thái</div><div class="prop"><label>Booking</label><span class="v"><span class="pill grn">Đã xác nhận</span></span></div><div class="prop"><label>Thanh toán</label><span class="v"><span class="pill amb">Cọc 30%</span></span></div>
+<div class="pg">Phụ trách</div><div class="prop"><label>Sales</label><span class="v"><span class="av">NA</span>Ngọc Anh ▾</span></div><div class="prop"><label>Điều hành</label><span class="v"><span class="av">TH</span>Thu Hà ▾</span></div>
+<div class="pg">Tiền</div><div class="prop"><label>Đã thu</label><span class="v">1,458 / 4,860</span></div><div class="prop"><label>Đợt tiếp</label><span class="v">3,402 · 23/12</span></div></aside></div><div class="idea">C + hàng 2 chỉ xuất hiện khi đang trong 1 hồ sơ (booking / request / tour mẫu / NCC): tên + trạng thái + các mục của hồ sơ gộp vào một hàng, dính khi cuộn. Ở trang danh sách chỉ có 1 hàng. <b>Đề xuất.</b></div></section>
+<div class="notes"><h2>So sánh</h2><table>
+<tr><th>Cách</th><th>Hàng điều hướng (màn booking)</th><th>Đổi trang thường dùng</th><th>Ghi chú</th></tr>
+<tr><td>Hiện tại: 2 tầng + tab</td><td>3</td><td>1 bấm</td><td>Nhiều lớp tab, tầng 2 thừa khi trong hồ sơ</td></tr>
+<tr><td>A. Một tầng + menu thả lớn</td><td>2</td><td>2 bấm / ⌘K</td><td>Gọn nhất, chậm khi đổi trang</td></tr>
+<tr><td>B. Thanh icon dọc 72px</td><td>1</td><td>1–2 bấm</td><td>Không thêm hàng ngang; lấy lại 170px so với sidebar hiện tại</td></tr>
+<tr><td>C. Một tầng theo vai trò</td><td>2</td><td>1 bấm (trang hay dùng)</td><td>Mỗi vai trò thấy menu khác nhau</td></tr>
+<tr><td><b>D. Tầng 2 theo ngữ cảnh (C + D)</b></td><td>2 (danh sách: 1)</td><td>1 bấm</td><td><b>Đề xuất</b> — tên khách, trạng thái và các mục của hồ sơ gộp 1 hàng</td></tr>
+</table></div><script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+function show(k){$$('.mk [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===k));$$('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+k));history.replaceState(null,'','#'+k);scrollTo(0,0)}
+$$('.mk [data-scr]').forEach(b=>b.onclick=()=>show(b.dataset.scr));
+const h=location.hash.slice(1);if($('#scr-'+h))show(h);
+</script>
+</body>
+</html>
