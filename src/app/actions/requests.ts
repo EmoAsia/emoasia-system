@@ -15,6 +15,7 @@ import { audit, db, dbWithCatalog, getBooking, getRequest, getUser } from "@/lib
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
+import { notifyRequestAssigned } from "@/lib/data/trip-notify";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/customer";
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
@@ -98,6 +99,7 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
     match = cus.matched;
     const rid = await writeNewRequest(q, input, { customerId: cus.id, salesId: sales?.id, code, today: todayISO() });
+    await notifyRequestAssigned(q, user, sales?.id, { id: rid, customerName: v.customerName, code }, " mới");
     if (chatId) {
       const rows = await q(
         `UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
@@ -151,9 +153,14 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   if (!form.has("adId")) delete (patch as Record<string, unknown>).adId;
   // Quốc tịch là thông tin của khách hàng → ghi vào hồ sơ khách
   delete (patch as Record<string, unknown>).nationality;
+  // Tên / SĐT / email sửa ở request → cập nhật hồ sơ khách như form tạo request (ô để trống không xoá hồ sơ)
+  const cus = r.customerId ? (await db()).customers.find((c) => c.id === r.customerId) : undefined;
+  const cusPatch = cus ? customerPatch(cus, { name: v.customerName, phone: v.phone, email: v.email }, "overwrite") : {};
   await (await sql()).tx(async (q) => {
     await updateRow(q, "request", id, patch);
-    if (form.has("nationality") && r.customerId) await updateRow(q, "customer", r.customerId, { nationality: v.nationality ?? null });
+    if (r.customerId && (Object.keys(cusPatch).length || form.has("nationality")))
+      await updateRow(q, "customer", r.customerId, { ...cusPatch, ...(form.has("nationality") ? { nationality: v.nationality ?? null } : {}) });
+    if (salesId !== r.salesId) await notifyRequestAssigned(q, user, salesId, { id, customerName: v.customerName, code });
   });
   await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);
@@ -170,7 +177,10 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
   const code = r.code ?? (sales ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : undefined);
-  await updateRow((await sql()).query, "request", id, { salesId: salesId ?? null, ...(code && !r.code ? { code } : {}) });
+  await (await sql()).tx(async (q) => {
+    await updateRow(q, "request", id, { salesId: salesId ?? null, ...(code && !r.code ? { code } : {}) });
+    await notifyRequestAssigned(q, user, salesId, { id, customerName: r.customerName, code });
+  });
   await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code && !r.code ? { code: [null, code] } : {}) });
   touch(id);
   return { ok: true };

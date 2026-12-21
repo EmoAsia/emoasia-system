@@ -157,7 +157,7 @@ export function NewRequestDialog({
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} placeholder="Ms. Alice Walker" />
           </Field>
           {canAssign && (
-            <Field label="Chia cho sales" htmlFor="salesId" error={e.salesId}>
+            <Field label="Sales phụ trách" htmlFor="salesId" error={e.salesId}>
               <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((x) => (
