@@ -244,6 +244,11 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .lday{font-size:11px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 4px}
 .lg{display:flex;gap:8px;font-size:13px;padding:4px 0}.lg .dotc{margin:6px 2px 0}.lg span{flex:1}
 .lx{display:block;font-size:12px;color:var(--pri);margin-top:1px}
+.keyinfo{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ki{font-size:12.5px;padding:3px 10px;border-radius:7px;background:var(--ambbg);color:oklch(.42 .1 60);font-weight:500}
+.ki.warn{background:var(--redbg);color:var(--red)}.ki.vip{background:var(--blubg);color:var(--blu)}
+.ki.kadd{white-space:nowrap;background:transparent;border:1px dashed var(--line);color:var(--mut)}
+.pinmark{font-size:11.5px;color:oklch(.45 .1 60)}
 </style>
 </head>
 <body>
@@ -326,13 +331,12 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
       <div class="prop"><label>Đã thu</label><span class="v">US$ 1,458</span></div>
       <div class="prop"><label>Đợt tiếp</label><span class="v">US$ 3,402 · 23/12</span></div>
       <div class="meter"><i style="width:30%;background:var(--grn)"></i></div>
-      <div class="pg">Nhãn</div>
-      <div class="tags"><span>Honeymoon</span><span>Ăn chay</span><span class="mut">+ Nhãn</span></div>
     </div>
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="keyinfo"><span class="ki warn">⚠ Ăn chay 1 khách</span><span class="ki">Honeymoon · bánh + hoa đêm 1</span><span class="ki">Phòng tầng cao</span><span class="ki vip">Khách quay lại</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
       <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
@@ -383,6 +387,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="keyinfo"><span class="ki warn">⚠ Ăn chay 1 khách</span><span class="ki">Honeymoon · bánh + hoa đêm 1</span><span class="ki">Phòng tầng cao</span><span class="ki vip">Khách quay lại</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
       <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
@@ -425,6 +430,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="keyinfo"><span class="ki warn">⚠ Ăn chay 1 khách</span><span class="ki">Honeymoon · bánh + hoa đêm 1</span><span class="ki">Phòng tầng cao</span><span class="ki vip">Khách quay lại</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
       <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
@@ -452,11 +458,12 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <aside class="panel">
     <div class="ph"><div class="ptabs"><a>Tổng quan</a><a class="on">Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div></div>
     <div class="pb" style="display:flex;flex-direction:column">
-      <div class="pinned"><span class="pin">📌 Ghim</span><p>Khách ăn chay 1 người · phòng tầng cao · honeymoon (bánh + hoa đêm 1)</p><span class="mut" style="font-size:11.5px">Ngọc Anh · 05/12</span></div>
+      
       <div class="feed">
-        <div class="fi note new"><span class="av">TH</span><div><b>Thu Hà</b> <span class="mut">· 10 phút · Ops</span><p><span class="at">@Ngọc Anh</span> khách có cần ghế trẻ em trên xe không? NCC hỏi.</p><span class="mini-l">Trả lời</span></div></div>
+        <div class="fi note new"><span class="av">TH</span><div><b>Thu Hà</b> <span class="mut">· 10 phút · Ops</span><p><span class="at">@Ngọc Anh</span> khách có cần ghế trẻ em trên xe không? NCC hỏi.</p><span class="mini-l">Trả lời</span> · <span class="mini-l">📌 Ghim lên header</span></div></div>
         <div class="fi note mine"><span class="av">NA</span><div><b>Bạn</b> <span class="mut">· 19/12</span><p>Khách đổi 2 → 3 người, đã gửi Booking form v2. <span class="at">@Thu Hà</span> đổi xe giúp.</p></div></div>
         <div class="fi note"><span class="av">TH</span><div><b>Thu Hà</b> <span class="mut">· 18/12 · nhật ký điều hành</span><p>Đã gọi Paradise giữ cabin, chờ xác nhận chính thức.</p></div></div>
+        <div class="fi note"><span class="av">NA</span><div><b>Ngọc Anh</b> <span class="mut">· 05/12</span> <span class="pinmark">📌 đang ghim ở header</span><p>Khách ăn chay 1 người · honeymoon, đặt bánh + hoa đêm 1.</p></div></div>
         <div class="fi note"><span class="av">NA</span><div><b>Ngọc Anh</b> <span class="mut">· 12/12 · follow-up</span><p>Khách hỏi thêm về visa, đã gửi hướng dẫn e-visa.</p></div></div>
       </div>
       <div class="composer"><div>Ghi chú nội bộ… gõ @ để gọi người</div><button class="mini pri">Gửi</button></div>
@@ -465,6 +472,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="keyinfo"><span class="ki warn">⚠ Ăn chay 1 khách</span><span class="ki">Honeymoon · bánh + hoa đêm 1</span><span class="ki">Phòng tầng cao</span><span class="ki vip">Khách quay lại</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
       <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
@@ -480,10 +488,10 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
       <tr><td>D5–D6</td><td>Guide tiếng Anh Huế</td><td>2 ngày</td><td>—</td><td><span class="pill gry">Chưa đặt</span></td></tr>
     </table></div>
   </main>
-  <span class="ann" data-n="D" style="left:300px;top:110px">Chỉ chữ người viết: ghi chú, nhật ký điều hành, phản hồi follow-up</span>
+  <span class="ann" data-n="D" style="left:330px;top:620px">Chỉ chữ người viết: ghi chú, nhật ký điều hành, phản hồi follow-up</span>
 </div>
-<div class="idea"><b>D. Tab Ghi chú</b> — tách khỏi nhật ký: chỉ những gì <i>người</i> viết (ghi chú nội bộ, nhật ký điều hành gõ tay, nội dung follow-up). Có ghi chú ghim ở đầu, @mention, ghi chú mới chưa đọc tô nền, badge số chưa đọc trên tab.
-<div class="pc"><span class="pro">+ Ghi chú không bị chìm giữa hàng chục dòng "sửa dịch vụ", "đổi trạng thái"</span><span class="pro">+ Ghim thông tin quan trọng (ăn chay, dị ứng…) luôn nằm trên</span><span class="con">− Ghim là tính năng mới (1 cột <code>pinned</code>)</span></div></div>
+<div class="idea"><b>D. Tab Ghi chú</b> — tách khỏi nhật ký: chỉ những gì <i>người</i> viết (ghi chú nội bộ, nhật ký điều hành gõ tay, nội dung follow-up). Ghi chú ghim hiện ở header (dưới tên khách), @mention, ghi chú mới chưa đọc tô nền, badge số chưa đọc trên tab.
+<div class="pc"><span class="pro">+ Ghi chú không bị chìm giữa hàng chục dòng "sửa dịch vụ", "đổi trạng thái"</span><span class="pro">+ Ghi chú quan trọng (ăn chay, dị ứng…) bấm <b>Ghim</b> → hiện ở header booking / request, dòng dưới tên khách, ở mọi mục</span><span class="con">− Ghim là tính năng mới (1 cột <code>pinned_at</code>)</span></div></div>
 </section>
 
 <!-- D2. Nhật ký -->
@@ -509,6 +517,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="keyinfo"><span class="ki warn">⚠ Ăn chay 1 khách</span><span class="ki">Honeymoon · bánh + hoa đêm 1</span><span class="ki">Phòng tầng cao</span><span class="ki vip">Khách quay lại</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
       <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
@@ -554,6 +563,8 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   </aside>
   <main class="main">
     <div class="crumb">Requests › <b>Mr. Daniel Okafor</b> › Báo giá</div>
+    <h1>Mr. Daniel Okafor</h1>
+    <div class="keyinfo"><span class="ki warn">⚠ Dị ứng hải sản</span><span class="ki">Không leo núi</span><span class="ki vip">Agent giới thiệu</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs" style="margin-top:4px"><a>Hồ sơ</a><a class="on">Báo giá</a><a>Follow-up</a><a>Chat</a><a>Tài liệu</a></div>
     <div class="list"><table>
       <tr><th>Bản</th><th>Chương trình</th><th>Trạng thái</th><th class="r">Giá / khách</th><th>Cập nhật</th></tr>
@@ -583,6 +594,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="sp"></span><button class="btn">Gửi tin</button><button class="btn pri">Gửi cập nhật điều hành</button></div>
+    <div class="keyinfo"><span class="ki warn">⚠ Ăn chay 1 khách</span><span class="ki">Honeymoon · bánh + hoa đêm 1</span><span class="ki">Phòng tầng cao</span><span class="ki vip">Khách quay lại</span><a class="ki kadd">+ Ghim</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
       <tr><th>Ngày</th><th>Dịch vụ</th><th>SL</th><th>Ghi chú cho điều hành</th><th>Điều hành</th></tr>
@@ -656,6 +668,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 <div class="notes">
   <h2>Gợi ý kết hợp</h2>
   <ol>
+    <li><b>Thông tin quan trọng</b> (ghi chú ghim: ăn chay, dị ứng, honeymoon, VIP…) luôn ở <b>header</b>, dòng dưới tên khách, ở mọi mục — không nằm trong panel.</li>
     <li>Trang chi tiết (booking, request, phiếu điều tour): panel mặc định là <b>A. Thuộc tính</b>, tab phụ <b>D. Ghi chú</b> · <b>D2. Nhật ký</b> (tách riêng) · <b>Chat</b>; đổi trạng thái theo kiểu <b>B</b>.</li>
     <li><b>C. Tiến độ</b> làm khối đầu của A (thu gọn còn "Bước tiếp: Thu đợt 2 · 23/12") thay vì tab riêng.</li>
     <li>Trang danh sách: panel là bộ lọc đã lưu (mockup trước), tick dòng → <b>G</b>.</li>
