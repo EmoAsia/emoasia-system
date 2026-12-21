@@ -12,7 +12,7 @@ import { money, moneyCur } from "@/lib/format";
 import { canSeeTrip } from "@/lib/rbac";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
-import { ActivityFilter, type ActivityKind } from "./trip-client";
+import { ActivityFilter, ActivityTabs, type ActivityKind } from "./trip-client";
 
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -56,14 +56,15 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
     .filter((u) => u.id !== user.id && canSeeTrip(u, r, b ?? bk))
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
 
-  type Ev = { at: string; kind: ActivityKind; who?: string; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean };
+  // human: chữ người viết (ghi chú, nhật ký điều hành, nội dung follow-up) → tab Ghi chú; còn lại → tab Nhật ký
+  type Ev = { at: string; kind: ActivityKind; who?: string; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean; human?: boolean; more?: Ev[] };
   const evs: Ev[] = [];
   const day = (s: string) => `${s}T00:00:00.000Z`;
   if (!b && r) {
     evs.push({ at: day(r.receivedAt), kind: "system", title: <>Nhận request{r.source && <> từ <b>{r.source}</b></>}</> });
     if (!hideFollowUps) {
       if (r.quoteSentAt) evs.push({ at: day(r.quoteSentAt), kind: "followup", title: "Gửi báo giá cho khách" });
-      fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback }));
+      fus.forEach((f, i) => evs.push({ at: day(f.date), kind: "followup", who: f.byId, title: <>Follow-up lần {i + 1}{f.noReply && " · không trả lời"}</>, body: f.feedback, human: !!f.feedback }));
     }
     if (bk && closedMark) evs.push({ at: closedMark, kind: "system", title: <>Chốt thành booking <Link href={bookingUrl(bk)} className="font-medium text-primary hover:underline">{bk.bookingNo}</Link> — nhật ký tiếp theo ở booking</> });
   }
@@ -71,7 +72,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   payments.forEach((p) =>
     evs.push({ at: day(p.date), kind: "payment", title: <>{PAYMENT_KIND_LABEL[p.kind]}: <b>{money(p.amount)}đ</b>{p.currency === "USD" && <> ({p.originalAmount} USD)</>}{p.method && <> · {p.method}</>}</> }),
   );
-  if (b) d.opsLogs.filter((l) => l.bookingId === b.id).forEach((l) => evs.push({ at: day(l.date), kind: "ops", who: l.byId, title: l.content }));
+  if (b) d.opsLogs.filter((l) => l.bookingId === b.id).forEach((l) => evs.push({ at: day(l.date), kind: "ops", who: l.byId, title: "Nhật ký điều hành", body: l.content, human: true }));
   const CH = { WHATSAPP: "WhatsApp", EMAIL: "email", COPY: "tin (sao chép)" } as const;
   d.messageLogs
     .filter((m) => (b ? m.bookingId === b.id : !!r && m.requestId === r.id && !m.bookingId))
@@ -88,37 +89,82 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
         ),
       });
     });
-  notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true }));
+  notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true, human: true }));
   audit.forEach((a) => {
     const t = auditText(a, booking?.currency);
     if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
   });
   evs.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
-  const counts = evs.reduce<Record<string, number>>((m, e) => ((m[e.kind] = (m[e.kind] ?? 0) + 1), m), {});
+  const notesEv = evs.filter((e) => e.human);
+  const logEv = groupLog(evs.filter((e) => !e.human));
+  const counts = logEv.reduce<Record<string, number>>((m, e) => ((m[e.kind] = (m[e.kind] ?? 0) + 1), m), {});
+  const target = b ? { bookingId: b.id } : { requestId: r!.id };
+  let lastDay = "";
 
   return (
     <Card id="activity" className={cn("gap-3", sticky && "xl:sticky xl:top-18", className)}>
       <CardContent className="space-y-3">
-        <ActivityFilter
-          counts={counts}
-          total={evs.length}
+        <ActivityTabs
+          noteCount={notesEv.length}
+          logCount={logEv.length}
           head={
             <div className="flex items-center gap-2">
-              <h2 className="flex items-center gap-1.5 font-semibold">Hoạt động<InfoTip><Lock className="size-3" /> Ghi chú nội bộ không sửa, không xoá được</InfoTip></h2>
+              <h2 className="flex items-center gap-1.5 font-semibold">Hoạt động<InfoTip><Lock className="size-3" /> Ghi chú: chữ người viết (ghi chú nội bộ, nhật ký điều hành, nội dung follow-up) — không sửa, không xoá được. Nhật ký: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip></h2>
               {b && r && <Link href={leadUrl(r)} className="text-xs text-primary hover:underline">Trước khi chốt <ArrowRight className="inline size-3" /></Link>}
             </div>
           }
-          top={<NoteComposer target={b ? { bookingId: b.id } : { requestId: r!.id }} mentionables={mentionables} />}
-        >
-          <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
-            {evs.map((e, i) => (
-              <Event key={i} e={e} users={users} />
-            ))}
-          </ol>
-        </ActivityFilter>
+          notes={
+            <div className="space-y-3">
+              <NoteComposer target={target} mentionables={mentionables} />
+              {notesEv.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">Chưa có ghi chú</p> : (
+                <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+                  {notesEv.map((e, i) => <Event key={i} e={e} users={users} />)}
+                </ol>
+              )}
+            </div>
+          }
+          log={
+            <ActivityFilter counts={counts} total={logEv.length}>
+              <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+                {logEv.map((e, i) => {
+                  const dk = e.at.slice(0, 10);
+                  const head = dk !== lastDay ? fmtDate(dk) : null;
+                  lastDay = dk;
+                  return (
+                    <li key={i} data-kind={e.kind} className="space-y-1">
+                      {head && <div className="pt-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{head}</div>}
+                      <LogRow e={e} users={users} />
+                    </li>
+                  );
+                })}
+              </ol>
+            </ActivityFilter>
+          }
+        />
       </CardContent>
     </Card>
   );
+
+  function LogRow({ e, users }: { e: Ev; users: Map<string, User> }) {
+    const u = e.who ? users.get(e.who) : undefined;
+    const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : timeFmt.format(new Date(e.at));
+    return (
+      <div className="flex gap-2 text-sm">
+        <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", { followup: "bg-amber-500", payment: "bg-emerald-500", ops: "bg-sky-500", system: "bg-muted-foreground/50", note: "bg-primary" }[e.kind])} />
+        <div className="min-w-0">
+          <div>{e.title}</div>
+          {e.body && <div className="text-muted-foreground">{e.body}</div>}
+          {e.more && e.more.length > 0 && (
+            <details className="text-xs">
+              <summary className="cursor-pointer text-primary">+ {e.more.length} thay đổi khác</summary>
+              <ul className="mt-1 space-y-0.5 text-muted-foreground">{e.more.map((m, k) => <li key={k}>{m.title}</li>)}</ul>
+            </details>
+          )}
+          <div className="text-xs text-muted-foreground">{when}{u && <> · {u.name}</>}</div>
+        </div>
+      </div>
+    );
+  }
 
   function Event({ e, users }: { e: Ev; users: Map<string, User> }) {
     const u = e.who ? users.get(e.who) : undefined;
@@ -145,6 +191,24 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
       </li>
     );
   }
+}
+
+/** Gộp các dòng nhật ký liền nhau của cùng người, cùng loại, cách nhau ≤ 30 phút (danh sách đã xếp mới → cũ) */
+function groupLog<T extends { at: string; kind: string; who?: string; more?: T[] }>(list: T[]): T[] {
+  const out: T[] = [];
+  const dateOnly = (x: string) => x.endsWith("T00:00:00.000Z");
+  for (const e of list) {
+    const g = out[out.length - 1];
+    if (g && g.who && g.who === e.who && g.kind === e.kind && !dateOnly(e.at) && !dateOnly(g.at)) {
+      const first = g.more?.length ? g.more[g.more.length - 1].at : g.at;
+      if (new Date(first).getTime() - new Date(e.at).getTime() <= 30 * 60 * 1000) {
+        g.more = [...(g.more ?? []), e];
+        continue;
+      }
+    }
+    out.push({ ...e });
+  }
+  return out;
 }
 
 function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD"): React.ReactNode | null {

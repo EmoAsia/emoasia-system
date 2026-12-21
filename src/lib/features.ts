@@ -25,3 +25,9 @@ export const financeEnabled = (s: Pick<Settings, "features"> | undefined) => s?.
  * Màn khác vẫn mở được bằng địa chỉ. Mặc định TẮT.
  */
 export const releaseMenuEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.releaseMenu === true;
+
+/**
+ * uxShell: giao diện mới (docs/UX-PLAN.md) — menu B4 (thanh ngang + rail dọc), ngăn thông báo, thao tác nhanh, panel phải…
+ * Cờ chung cho mọi người, Quản trị bật để thử. Mặc định TẮT (giữ sidebar cũ).
+ */
+export const uxShellEnabled = (s: Pick<Settings, "features"> | undefined) => s?.features?.uxShell === true;
