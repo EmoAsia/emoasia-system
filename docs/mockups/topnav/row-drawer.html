@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ngăn làm việc khi bấm dòng</title>
+<meta name="claude:search" content="Mockup 3 cách bố trí ngăn làm việc mở ra khi bấm một dòng trong bảng booking của webapp điều hành tour: ngăn rộng có tab, chia đôi danh sách và chi tiết, và ngăn có thanh thao tác nhanh. Mỗi phương án là khung giao diện thu nhỏ kèm ưu nhược điểm.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f4f8,#12151c);--card:light-dark(#fff,#1b1f28);--ink:light-dark(#1d2433,#e8ebf2);--mut:light-dark(#5f6880,#9aa3b8);
+--line:light-dark(#dde2ec,#2c3242);--soft:light-dark(#eceff5,#242a36);--navy:light-dark(#1f3266,#9db4ff);--red:#d63b3b;--amber:#c97a12;--green:light-dark(#1b7a3f,#7fd9a0);--violet:#7c3aed}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:34px;line-height:1.1;margin:0 0 8px}
+.lead{color:var(--mut);max-width:75ch;margin:0 0 18px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+.toc a{padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);text-decoration:none;font-size:14px}
+section.idea{margin:0 0 44px}
+.ih{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;margin-bottom:10px}.ih h2{font-size:22px;margin:0}
+.rec{font-size:13px;font-weight:600;color:var(--amber)}
+.pc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;margin:10px 0 0;font-size:14px}
+.pc ul{margin:0;padding-left:18px}.pc h3{font-size:13px;margin:0 0 2px;color:var(--mut);font-weight:600}
+@media(max-width:700px){.pc{grid-template-columns:minmax(0,1fr)}}
+.note{font-size:13px;color:var(--mut);margin-top:8px;max-width:90ch}
+/* app frame */
+.app{position:relative;height:560px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);box-shadow:0 10px 30px -18px rgb(0 0 0/.35);font-size:12.5px}
+.top{display:flex;align-items:center;gap:10px;height:36px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--card)}
+.logo{width:20px;height:20px;border-radius:6px;background:var(--navy);color:var(--card);display:grid;place-items:center;font-weight:700;font-size:11px}
+.srch{flex:1;max-width:380px;margin:0 auto;height:24px;border:1px solid var(--line);border-radius:7px;color:var(--mut);padding:0 10px;display:flex;align-items:center;font-size:11px}
+.rail{position:absolute;top:36px;bottom:0;left:0;width:40px;border-right:1px solid var(--line);background:var(--card)}
+.page{position:absolute;top:36px;left:40px;right:0;bottom:0;padding:10px 14px}
+.ph{display:flex;align-items:center;gap:12px;margin-bottom:8px}.ph b{font-size:14px}
+.tab{padding:4px 8px;color:var(--mut);border-bottom:2px solid transparent;white-space:nowrap}.tab.on{color:var(--ink);font-weight:600;border-color:var(--navy)}
+.tbl{border:1px solid var(--line);border-radius:8px;background:var(--card);overflow:hidden}
+.tr{display:grid;grid-template-columns:2fr 1.2fr 1fr 1.3fr 1fr;gap:8px;padding:7px 10px;border-top:1px solid var(--line);align-items:center}
+.tr.h{border-top:0;background:var(--soft);font-weight:600}.tr.pick{background:light-dark(#eef2ff,#232a45);box-shadow:inset 3px 0 0 var(--navy)}
+.tr small{display:block;color:var(--mut);font-family:ui-monospace,monospace;font-size:10px}
+.pill{font-size:10.5px;padding:1px 7px;border-radius:999px;background:light-dark(#e8f7ee,#16301f);color:var(--green);white-space:nowrap}
+.pill.r{background:light-dark(#fdecec,#3a1a1a);color:var(--red)}.pill.a{background:light-dark(#fff3df,#3a2a12);color:var(--amber)}
+.dim{position:absolute;inset:36px 0 0 40px;background:rgb(15 20 35/.25)}
+.drawer{position:absolute;top:36px;right:0;bottom:0;background:var(--card);border-left:1px solid var(--line);box-shadow:-18px 0 40px -20px rgb(0 0 0/.45);display:flex;flex-direction:column}
+.dh{padding:10px 14px 0;border-bottom:1px solid var(--line)}
+.dh .t{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.dh .t b{font-size:15px}
+.dh .sub{color:var(--mut);font-size:11px;margin:2px 0 6px}
+.dtabs{display:flex;gap:2px;overflow-x:auto}.dtabs>*{flex:none}
+.db{flex:1;overflow:hidden;padding:12px 14px;display:grid;gap:10px;align-content:start}
+.btn{height:24px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);display:inline-flex;align-items:center;gap:4px;white-space:nowrap;font-size:11.5px}
+.btn.p{background:var(--navy);color:var(--card);border-color:var(--navy)}
+.ic{width:24px;height:24px;border:1px solid var(--line);border-radius:6px;display:inline-grid;place-items:center;color:var(--mut)}
+.sp{flex:1}
+.box{border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.box h4{margin:0 0 6px;font-size:12px;display:flex;justify-content:space-between;align-items:center}
+.kv{display:grid;grid-template-columns:6.5em 1fr;gap:3px 10px;font-size:11.5px}.kv dt{color:var(--mut)}.kv dd{margin:0}
+.ed{border-bottom:1px dashed var(--line);cursor:text}
+.sel{height:20px;border:1px solid var(--line);border-radius:5px;padding:0 6px;display:inline-flex;align-items:center;gap:4px}.sel:after{content:"▾";color:var(--mut);font-size:9px}
+.money{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.money div{border:1px solid var(--line);border-radius:8px;padding:6px 8px}.money span{display:block;color:var(--mut);font-size:10.5px}.money b{font-size:14px}
+.bar{height:5px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;width:30%;background:var(--green)}
+.svc{display:grid;grid-template-columns:3em 1fr 6em 5.5em;gap:8px;padding:5px 0;border-top:1px solid var(--line);align-items:center;font-size:11.5px}.svc:first-child{border-top:0}
+.note2{display:flex;gap:6px}.note2 .in{flex:1;height:26px;border:1px solid var(--line);border-radius:6px;color:var(--mut);padding:0 8px;display:flex;align-items:center;font-size:11px}
+.log{font-size:11px;color:var(--mut)}.log b{color:var(--ink);font-weight:500}
+.act{display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line);background:var(--soft)}
+.mini{position:absolute;top:36px;left:40px;bottom:0;width:250px;border-right:1px solid var(--line);background:var(--card);overflow:hidden}
+.mini .it{padding:7px 10px;border-bottom:1px solid var(--line)}.mini .it small{display:block;color:var(--mut);font-size:10.5px}
+.mini .it.pick{background:light-dark(#eef2ff,#232a45);box-shadow:inset 3px 0 0 var(--navy)}
+.kbd{font-family:ui-monospace,monospace;font-size:10px;border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Ngăn làm việc khi bấm dòng</h1>
+<p class="lead">Mục tiêu: bấm một dòng trong bảng (Bookings, Requests, Phiếu điều tour…) là làm được hầu hết mọi việc ngay trong ngăn — không chỉ xem vài thông tin. Ba cách bố trí dưới đây dùng ví dụ một booking; dữ liệu là mẫu.</p>
+<nav class="toc" id="toc"></nav>
+<div id="ideas"></div>
+</main>
+<script>
+{
+const top=`<div class="top"><span class="logo">E</span><b>EmoAsia</b><span class="srch">⌕ Tìm booking, request, khách…</span><span class="btn p">+ Tạo</span></div><div class="rail"></div>`;
+const rows=[['Ms. Emily Davis','EA26-0003','19 → 23/12','Vũ Đức Long',['Đang đi','']],['Mr. Carlos Garcia','EA26-0002','23 → 29/12','Phạm Ngọc Anh',['4 DV chưa XN','r']],['Ms. Emma Carter','EA26-0001','31/12 → 03/01','Admin EmoAsia',['Chưa cọc','a']],['Ms. Sophie Dubois','EA27-0007','02 → 05/01','Phạm Ngọc Anh',['Đang điều','']],['Sunrise Travel Co.','EA27-0005','08 → 11/01','Trần Thu Hà',['Đang điều','']],['Mr. Minh Tran','EA27-0003','15 → 18/01','Trần Thu Hà',['Chưa gửi ĐH','a']]];
+const table=(sel=1)=>`<div class="page"><div class="ph"><b>Bookings</b><span class="tab on">Sắp đi 9</span><span class="tab">Đã kết thúc</span><span class="tab">Tất cả</span></div><div class="tbl"><div class="tr h"><span>Khách</span><span>Ngày</span><span>Sales</span><span>Giai đoạn</span><span>Còn thu</span></div>${rows.map((r,i)=>`<div class="tr ${i==sel?'pick':''}"><span>${r[0]}<small>${r[1]}</small></span><span>${r[2]}</span><span>${r[3]}</span><span><span class="pill ${r[4][1]}">${r[4][0]}</span></span><span>${['12,5 tr','24,8 tr','23,8 tr','10,6 tr','52,7 tr','24,0 tr'][i]}</span></div>`).join('')}</div></div>`;
+const head=(tabs,on)=>`<div class="dh"><div class="t"><b>Mr. Carlos Garcia</b><span class="pill a">Đang điều</span><span class="sp"></span><span class="kbd">↑</span><span class="kbd">↓</span><span class="ic" title="Mở trang đầy đủ">⤢</span><span class="ic">✕</span></div><div class="sub">EA26-0002 · 231226-S2-CARLOS · 23 → 29/12 · 2 khách · Sales <span class="sel">Phạm Ngọc Anh</span> · ĐH <span class="sel">Ngô Quang Vinh</span></div><div class="dtabs">${tabs.map(t=>`<span class="tab ${t==on?'on':''}">${t}</span>`).join('')}</div></div>`;
+const T=['Tổng quan','Itinerary & Pricing','Booking form','Phiếu điều tour','Tài chính','Chat','Hoạt động'];
+const overview=`<div class="money"><div><span>Giá bán</span><b>25,8 tr</b></div><div><span>Đã thu</span><b style="color:var(--green)">1,0 tr</b></div><div><span>Còn phải thu</span><b style="color:var(--red)">24,8 tr</b></div></div><div class="bar"><i style="width:4%"></i></div>
+<div class="box"><h4>Khách &amp; chuyến bay <span class="btn">✎ Sửa</span></h4><dl class="kv"><dt>Phone</dt><dd class="ed">+44 7700 900123</dd><dt>Quốc tịch</dt><dd class="ed">United Kingdom</dd><dt>Bay đến</dt><dd class="ed">VN 54 · 23/12 14:30</dd><dt>Ghi chú</dt><dd class="ed">Ăn chay 1 khách</dd></dl></div>
+<div class="box"><h4>Dịch vụ · 2/6 đã xác nhận <span class="btn">Mở phiếu điều tour</span></h4>${[['23/12','Đón sân bay Đà Nẵng','Vận tải Sông Hàn',['Đã XN','']],['23/12','Hội An Riverside · 3 đêm','Hội An Riverside',['Chờ XN','a']],['24/12','Guide tiếng Anh','Guide tự do',['Chưa đặt','r']]].map(s=>`<div class="svc"><span>${s[0]}</span><span>${s[1]}<small style="display:block;color:var(--mut);font-size:10px">${s[2]}</small></span><span><span class="pill ${s[3][1]}">${s[3][0]}</span></span><span class="btn">Đổi ▾</span></div>`).join('')}</div>
+<div class="box"><h4>Ghi chú nội bộ</h4><div class="note2"><span class="in">Nhắn cho đồng nghiệp… gõ @ để nhắc tên</span><span class="btn p">Gửi</span></div><div class="log" style="margin-top:6px"><b>Ngô Quang Vinh</b> · 2 giờ trước — Khách sạn báo chờ phòng, mai xác nhận</div></div>`;
+const actions=`<div class="act"><span class="btn p">＋ Ghi tiền về</span><span class="btn">✉ Gửi tin khách</span><span class="btn">⇪ Gửi điều hành</span><span class="btn">₫ Đề nghị TT NCC</span><span class="btn">🗎 Invoice</span><span class="btn">Trạng thái ▾</span><span class="sp"></span><span class="btn">⋯</span></div>`;
+
+const IDEAS=[
+{id:'a',name:'A · Ngăn rộng có tab — trang booking thu nhỏ trong ngăn',rec:'Đề xuất',
+ html:top+table()+`<div class="dim"></div><div class="drawer" style="width:68%">${head(T,'Tổng quan')}<div class="db">${overview}</div>${actions}</div>`,
+ note:'Ngăn chiếm ~2/3 màn hình, có đủ các mục như trang booking (Tổng quan · Itinerary & Pricing · Booking form · Phiếu điều tour · Tài chính · Chat · Hoạt động). Mỗi tab dùng lại đúng màn của trang (không viết lại), nên sửa / gửi / ghi tiền… đều làm được. Thanh dưới là việc hay làm nhất. ↑ ↓ chuyển dòng giữ nguyên tab đang mở; ⤢ mở trang đầy đủ; Ctrl bấm dòng vẫn mở tab mới.',
+ pro:['Làm được mọi việc như trang đầy đủ','Vẫn thấy mép bảng bên trái, đóng là về đúng chỗ','Chuyển booking bằng ↑ ↓ mà không mất tab'],con:['Màn ≤ 1280px: ngăn gần như che hết bảng','Màn Pricing (bảng tick) rộng — trong ngăn sẽ chật, cần cuộn ngang']},
+{id:'b',name:'B · Chia đôi: danh sách hẹp bên trái, chi tiết đầy đủ bên phải',
+ html:top+`<div class="mini">${rows.map((r,i)=>`<div class="it ${i==1?'pick':''}"><b>${r[0]}</b><small>${r[1]} · ${r[2]}</small><span class="pill ${r[4][1]}">${r[4][0]}</span></div>`).join('')}</div><div class="drawer" style="left:290px;box-shadow:none">${head(T,'Phiếu điều tour')}<div class="db"><div class="box"><h4>Dịch vụ · 6 dòng · 25,8 tr <span class="btn">＋ Thêm dịch vụ ▾</span></h4>${[['23/12','Đón sân bay Đà Nẵng · 7 chỗ','Vận tải Sông Hàn','400.000',['Đã XN','']],['23/12','Hội An Riverside – Superior × 3 đêm','Hội An Riverside','10.000.000',['Chờ XN','a']],['24/12','Guide tiếng Anh cả ngày','Guide tự do','750.000',['Chưa đặt','r']],['25/12','Vé tham quan phố cổ','Vé thắng cảnh','360.000',['Đã XN','']],['26/12','Đà Nẵng – Huế qua đèo · 7 chỗ','Vận tải Sông Hàn','1.900.000',['Chưa đặt','r']]].map(s=>`<div class="svc" style="grid-template-columns:3em 1fr 6em 5.5em 6em"><span>${s[0]}</span><span>${s[1]}<small style="display:block;color:var(--mut);font-size:10px">${s[2]}</small></span><span style="text-align:right">${s[3]}</span><span><span class="pill ${s[4][1]}">${s[4][0]}</span></span><span class="btn">Gửi NCC</span></div>`).join('')}</div></div>${actions}</div>`,
+ note:'Bấm dòng thì bảng thu thành cột danh sách 250px (giống hộp thư Gmail / Linear), phần còn lại là trang chi tiết đầy đủ. Bấm dòng khác ở cột trái là đổi ngay. Esc hoặc ✕ trở về bảng đầy đủ.',
+ pro:['Chỗ cho chi tiết rộng nhất — kể cả Pricing','Cảm giác “đang làm lần lượt từng booking”'],con:['Mất các cột của bảng khi đang xem chi tiết','Khác hẳn trang danh sách hiện tại — cần quen']},
+{id:'c',name:'C · Ngăn vừa, mọi ô sửa tại chỗ + thanh thao tác, tab ngắn',
+ html:top+table()+`<div class="drawer" style="width:46%">${head(['Tổng quan','Dịch vụ','Tiền','Chat','Hoạt động'],'Tổng quan')}<div class="db">${overview}</div>${actions}</div>`,
+ note:'Ngăn ~46% màn, bảng bên trái vẫn dùng được (không làm mờ). Chỉ gồm việc hằng ngày: sửa thông tin khách / chuyến bay, đổi trạng thái dịch vụ, ghi tiền, gửi tin, ghi chú, chat. Việc nặng (soạn báo giá, Booking form, invoice) bấm sẽ mở trang đầy đủ hoặc ngăn lớn riêng (như invoice hiện nay).',
+ pro:['Vừa thấy bảng vừa làm việc','Nhẹ, mở nhanh'],con:['Không làm được việc nặng ngay trong ngăn','Phải chọn kỹ việc nào có trong ngăn']},
+];
+document.getElementById('toc').innerHTML=IDEAS.map(i=>`<a href="#${i.id}">${i.name.split(' · ')[0]} · ${i.name.split(' · ')[1].split(' —')[0].split(':')[0]}</a>`).join('');
+document.getElementById('ideas').innerHTML=IDEAS.map(i=>`<section class="idea" id="${i.id}"><div class="ih"><h2>${i.name}</h2>${i.rec?`<span class="rec">${i.rec}</span>`:''}</div><div class="app">${i.html}</div><p class="note">${i.note}</p><div class="pc"><div><h3>Được</h3><ul>${i.pro.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><h3>Mất</h3><ul>${i.con.map(x=>`<li>${x}</li>`).join('')}</ul></div></div></section>`).join('');
+}
+</script>
+</body>
+</html>
