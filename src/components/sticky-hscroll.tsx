@@ -25,12 +25,13 @@ export function PinnedHScroll({ wrap, table, className }: {
     const b = bar.current;
     if (!el || !t || !b) return;
     const setX = () => el.style.setProperty("--sx", `${b.scrollLeft}px`);
-    const head = document.querySelector<HTMLElement>("header.sticky");
+    // Đáy thấp nhất của các header dính (giao diện mới: thanh ngang 48px + đầu trang dính ngay dưới)
+    const headBottom = () => Math.max(0, ...[...document.querySelectorAll<HTMLElement>("header.sticky")].map((h) => h.offsetHeight + (parseFloat(getComputedStyle(h).top) || 0)));
     const measure = () => {
       setW({ content: t.offsetWidth, view: el.clientWidth });
       // Độ trượt tối đa — cột cuối ghim phải (PIN.last) dịch về mép phải khung
       el.style.setProperty("--sxmax", `${Math.max(0, t.offsetWidth - el.clientWidth)}px`);
-      el.style.setProperty("--sticky-top", `${head?.offsetHeight ?? 0}px`);
+      el.style.setProperty("--sticky-top", `${headBottom()}px`);
       // Bảng hẹp lại (đổi tab / lọc) → kéo vị trí về trong giới hạn
       requestAnimationFrame(setX);
     };
@@ -38,7 +39,7 @@ export function PinnedHScroll({ wrap, table, className }: {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     ro.observe(t);
-    if (head) ro.observe(head);
+    for (const h of document.querySelectorAll<HTMLElement>("header.sticky")) ro.observe(h);
 
     const onWheel = (e: WheelEvent) => {
       const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
