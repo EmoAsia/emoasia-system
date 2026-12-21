@@ -7,7 +7,9 @@ import { tourOptions } from "@/lib/data/tours";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canRecordPayment, canSeeTrip, isSalesTeam } from "@/lib/rbac";
+import { can, canEditRequest, canRecordPayment, canSeeTrip, isSalesTeam } from "@/lib/rbac";
+import { followUpState, noReplyStreak } from "@/lib/domain/follow-up";
+import { leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import type { PickBooking } from "@/app/(app)/cash/cash-client";
 
@@ -117,4 +119,35 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
     todo,
     notes: notesOf((n) => n.requestId === r.id && !n.bookingId),
   };
+}
+
+export interface FollowUpQueueItem {
+  id: string;
+  leadHref: string;
+  customer: string;
+  sub: string;
+  due: string;
+  overdue: boolean;
+  streak: number;
+  lastFeedback?: string;
+}
+
+/** Hàng đợi follow-up đến hạn (quá hạn + hôm nay) của người dùng — xử lý lần lượt (docs/UX-PLAN.md 1.7) */
+export async function followUpQueue(): Promise<{ today: string; items: FollowUpQueueItem[] }> {
+  const user = await requireUser();
+  const d = await db();
+  const today = todayISO();
+  const items = d.requests
+    .filter((r) => ["OVERDUE", "TODAY"].includes(followUpState(r, today)) && canEditRequest(user, r) && (r.salesId === user.id || can(user, "request.assign")))
+    .sort((a, b) => (a.nextFollowUpAt ?? "").localeCompare(b.nextFollowUpAt ?? ""))
+    .map((r) => {
+      const fus = d.followUps.filter((f) => f.requestId === r.id).sort((a, b) => a.date.localeCompare(b.date));
+      return {
+        id: r.id, leadHref: leadUrl(r), customer: r.customerName,
+        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${r.pax} khách` : "", REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
+        due: r.nextFollowUpAt ?? today, overdue: (r.nextFollowUpAt ?? today) < today, streak: noReplyStreak(fus),
+        lastFeedback: fus[fus.length - 1]?.feedback,
+      };
+    });
+  return { today, items };
 }

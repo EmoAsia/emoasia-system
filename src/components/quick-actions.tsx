@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useActionState, useContext, useEffect, useMemo, useState } from "react";
-import { Banknote, CalendarOff, FilePlus2, MessageSquarePlus, Plus } from "lucide-react";
+import { Banknote, CalendarOff, FilePlus2, ListChecks, MessageSquarePlus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { quickPayContext, quickRequestContext } from "@/app/actions/quick";
+import { followUpQueue, quickPayContext, quickRequestContext, type FollowUpQueueItem } from "@/app/actions/quick";
+import { FollowUpForm } from "@/components/follow-up-form";
 import { searchIndex, type SearchItem } from "@/app/actions/search";
 import { addInternalNote } from "@/app/actions/notes";
 import { RecordIncomeButton } from "@/app/(app)/cash/cash-client";
@@ -42,11 +43,13 @@ export function QuickActionsProvider({ perms, children }: { perms: QuickPerms; c
   const [req, setReq] = useState<ReqCtx | null>(null);
   const [reqOpen, setReqOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [fuOpen, setFuOpen] = useState(false);
 
   const actions = useMemo(() => {
     const a: PaletteAction[] = [];
     if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPayOpen(true); if (!pay) quickPayContext().then(setPay); } });
     if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReqOpen(true); if (!req) quickRequestContext().then((x) => x && setReq(x)); } });
+    if (perms.request) a.push({ id: "followup", label: "Follow-up đến hạn", hint: "Ghi lần lượt từng request quá hạn / hôm nay", keywords: "follow up lien he nhac khach", run: () => setFuOpen(true) });
     if (perms.note) a.push({ id: "note", label: "Ghi chú nội bộ", hint: "Chọn request / booking → ghi chú, gọi @người", keywords: "ghi chu note nhac", run: () => setNoteOpen(true) });
     a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr") });
     return a;
@@ -72,6 +75,7 @@ export function QuickActionsProvider({ perms, children }: { perms: QuickPerms; c
       {req && <NewRequestDialog {...req} open={reqOpen} onOpenChange={setReqOpen} />}
       {reqOpen && !req && <Loading onClose={() => setReqOpen(false)} />}
       <QuickNote open={noteOpen} onOpenChange={setNoteOpen} />
+      {fuOpen && <FollowUpRunner onClose={() => setFuOpen(false)} />}
     </QuickCtx.Provider>
   );
 }
@@ -84,7 +88,7 @@ function Loading({ onClose }: { onClose: () => void }) {
   );
 }
 
-const ICON = { pay: Banknote, request: FilePlus2, note: MessageSquarePlus, leave: CalendarOff } as const;
+const ICON = { pay: Banknote, request: FilePlus2, followup: ListChecks, note: MessageSquarePlus, leave: CalendarOff } as const;
 
 /** Nút Tạo trên thanh ngang */
 export function CreateMenu() {
@@ -169,5 +173,51 @@ function NoteForm({ target, label, href, onChange, onDone }: { target: { request
         <Button type="submit" disabled={pending}>Gửi</Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Follow-up đến hạn, xử lý lần lượt (docs/UX-PLAN.md 1.7): mỗi request một màn — tóm tắt + form Ghi follow-up như trang request;
+ * ghi xong tự sang request kế; Bỏ qua để sau.
+ */
+function FollowUpRunner({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const [q, setQ] = useState<{ today: string; items: FollowUpQueueItem[] } | null>(null);
+  const [i, setI] = useState(0);
+  const [done, setDone] = useState(0);
+  useEffect(() => { followUpQueue().then(setQ); }, []);
+  const it = q?.items[i];
+  const close = () => { onClose(); router.refresh(); };
+  return (
+    <Dialog open onOpenChange={(o) => !o && close()}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader><DialogTitle>Follow-up đến hạn{q && q.items.length > 0 && ` · ${Math.min(i + 1, q.items.length)} / ${q.items.length}`}</DialogTitle></DialogHeader>
+        {!q && <p className="py-6 text-center text-sm text-muted-foreground">Đang tải…</p>}
+        {q && q.items.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Không có follow-up đến hạn.</p>}
+        {q && q.items.length > 0 && (
+          <div className="h-1 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${(Math.min(i, q.items.length) / q.items.length) * 100}%` }} /></div>
+        )}
+        {it && (
+          <div className="space-y-3">
+            <div className="flex items-start gap-3 rounded-lg bg-muted px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-600" : "text-amber-600")}>{it.overdue ? "quá hạn" : "hôm nay"}</span>
+                <div className="text-xs text-muted-foreground">{it.sub}</div>
+                {it.lastFeedback && <div className="mt-1 text-xs">Lần trước: {it.lastFeedback}</div>}
+              </div>
+              <Link href={it.leadHref} onClick={close} className="shrink-0 text-xs text-primary hover:underline">Mở hồ sơ</Link>
+            </div>
+            <FollowUpForm key={it.id} requestId={it.id} today={q!.today} streak={it.streak} leadHref={it.leadHref} onDone={() => { setDone((x) => x + 1); setI((x) => x + 1); }} />
+            <div className="flex justify-end"><Button variant="ghost" size="sm" onClick={() => setI((x) => x + 1)}>Bỏ qua →</Button></div>
+          </div>
+        )}
+        {q && q.items.length > 0 && !it && (
+          <div className="space-y-3 py-4 text-center">
+            <p className="text-lg font-semibold">Đã ghi {done} / {q.items.length} request</p>
+            <Button onClick={close}>Đóng</Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
