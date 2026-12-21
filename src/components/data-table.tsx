@@ -82,6 +82,9 @@ interface SavedView {
   name: string;
   state: ViewState;
 }
+/** Lần bấm Back / Forward gần nhất — chỉ khôi phục trang + vị trí cuộn khi quay lại bằng Back (UX-PLAN 2.6) */
+let lastPopAt = 0;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPopAt = Date.now(); });
 /** localStorage có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua */
 function readLS<T>(key: string): T | null {
   try {
@@ -284,6 +287,33 @@ export function DataTable<T>({
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize } },
   });
+
+  // Giao diện mới: nhớ trang + vị trí cuộn trong phiên, Back về danh sách thì trả lại đúng chỗ
+  const posKey = storageKey && shell === "b4" ? `dt:${storageKey}:pos` : null;
+  const curPage = table.getState().pagination.pageIndex;
+  useEffect(() => {
+    if (!posKey) return;
+    const saved = (() => { try { return JSON.parse(sessionStorage.getItem(posKey) ?? "null") as { page: number; y: number } | null; } catch { return null; } })();
+    if (!saved || Date.now() - lastPopAt > 3000) return;
+    // sau khi bộ lọc đã khôi phục (effect trên) — bảng reset trang khi lọc đổi, nên đặt trang ở lượt sau
+    const t = setTimeout(() => {
+      table.setPageIndex(saved.page);
+      requestAnimationFrame(() => window.scrollTo({ top: saved.y }));
+    }, 50);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posKey]);
+  useEffect(() => {
+    if (!posKey) return;
+    let raf = 0;
+    const save = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { try { sessionStorage.setItem(posKey, JSON.stringify({ page: table.getState().pagination.pageIndex, y: window.scrollY })); } catch { /* bỏ qua */ } });
+    };
+    save();
+    window.addEventListener("scroll", save, { passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", save); };
+  }, [posKey, curPage, table]);
 
   const filteredRows = table.getFilteredRowModel().rows.map((r) => r.original);
   // Dòng cho khối tổng hợp: như bảng nhưng chưa áp bộ lọc nhanh (để các ô số vẫn đếm đúng)
