@@ -3,7 +3,6 @@
 import { InfoTip } from "@/components/info-tip";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { useShell } from "@/components/shell-context";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -137,9 +136,8 @@ function restore(form: HTMLFormElement, data: Record<string, string | boolean>) 
  * mở lại hộp thoại thấy "Tiếp tục nhập dở". Lưu thành công thì xoá nháp.
  */
 function useDraft(formRef: React.RefObject<HTMLFormElement | null>, key: string | undefined) {
-  const shell = useShell();
   const path = usePathname();
-  const base = shell === "b4" && key ? `${key}@${path}` : null;
+  const base = key ? `${key}@${path}` : null;
   const [saved, setSaved] = useState<{ at: number; data: Record<string, string | boolean> } | null>(null);
   const initial = useRef<string>("");
   const full = useRef<string | null>(null);

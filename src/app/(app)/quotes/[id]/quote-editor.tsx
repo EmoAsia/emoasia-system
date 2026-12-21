@@ -1168,7 +1168,7 @@ export function QuoteEditor({
     <div className="space-y-4">
       {/* Thanh công cụ */}
       {tourMode ? (
-        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-14 md:in-data-[shell=b4]:top-[6.5rem] md:-mx-6 md:px-6">
+        <div className="z-10 -mx-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-background/95 px-4 py-3 backdrop-blur md:sticky md:top-[6.5rem] md:-mx-6 md:px-6">
           <div className="min-w-0 flex-1 max-sm:basis-full">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <h1 className={cn("min-w-0 truncate text-xl font-semibold tracking-tight", !h.title && "text-muted-foreground italic")}>{h.title || "Chưa có tên tour"}</h1>
@@ -1211,7 +1211,7 @@ export function QuoteEditor({
           </div>
         </div>
       ) : (
-      <div className="sticky top-14 in-data-[shell=b4]:top-[6.5rem] z-20 -mx-4 flex flex-wrap items-end gap-x-3 gap-y-1 border-b bg-background/95 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
+      <div className="sticky top-[6.5rem] z-20 -mx-4 flex flex-wrap items-end gap-x-3 gap-y-1 border-b bg-background/95 px-4 pt-2 backdrop-blur md:-mx-6 md:px-6">
         <div className="flex items-center gap-2 pb-2">
           {revisionPicker ? <>{revisionPicker}</> : <><span className="font-mono text-sm font-semibold">RV{quote.revision}</span>
           <ToneBadge t={quote.status === "DRAFT" ? "amber" : quote.status === "SENT" ? "blue" : quote.status === "ACCEPTED" ? "green" : "gray"}>{(quote.bookingId ? BOOKING_QUOTE_STATUS_LABEL : QUOTE_STATUS_LABEL)[quote.status]}</ToneBadge></>}
@@ -1314,7 +1314,7 @@ export function QuoteEditor({
       <div className={cn("grid gap-4", showPr && !noAside && "xl:grid-cols-[minmax(0,1fr)_20rem]", !tourMode && "gap-x-10", tourMode && P === "all" && "gap-x-6 xl:grid-cols-[11rem_minmax(0,1fr)_18rem] 2xl:grid-cols-[12rem_minmax(0,1fr)_20rem]")}>
         {/* Tour mẫu: mục lục ngày (màn rộng) */}
         {tourMode && P === "all" && (
-          <nav aria-label="Mục lục ngày" className="hidden text-sm xl:sticky xl:top-36 xl:block xl:self-start">
+          <nav aria-label="Mục lục ngày" className="hidden text-sm xl:sticky xl:top-48 xl:block xl:self-start">
             <ul className="space-y-0.5">
               {days.map((d) => {
                 const city = d.cityId ? cityById.get(d.cityId)?.nameEn : undefined;
@@ -1802,7 +1802,7 @@ export function QuoteEditor({
         </div>
 
         {/* Tổng kết */}
-        {showPr && !noAside && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-30 xl:self-start", tourMode && "xl:top-38")}>
+        {showPr && !noAside && <aside id="quote-price" className={cn("scroll-mt-28 space-y-4 xl:sticky xl:top-42 xl:self-start", tourMode && "xl:top-50")}>
           {manual ? (
             <ManualSummary t={mTotals} usdRate={h.usdRate} days={days.length} singleSupplement={h.singleSupplement} />
           ) : (

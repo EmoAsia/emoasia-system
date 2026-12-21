@@ -149,7 +149,7 @@ export function LeadsInbox({
   const actionLabel = detail?.status === "NEW" || detail?.status === "IGNORED" ? "Tạo request" : "Thông tin";
 
   return (
-    <div className="grid h-[calc(100svh-3.5rem)] min-h-0 in-data-[shell=b4]:h-[calc(100svh-6.5rem)] grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_360px]">
+    <div className="grid h-[calc(100svh-6.5rem)] min-h-0 grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_360px]">
       {/* ---------- Cột 1: danh sách hội thoại ---------- */}
       <aside aria-label="Danh sách hội thoại" className={cn("min-h-0 flex-col border-r bg-card", selected ? "hidden md:flex" : "flex")}>
         <div className="space-y-2 border-b p-3">

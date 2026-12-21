@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useShell } from "@/components/shell-context";
 import { toast } from "sonner";
 import { Banknote, Copy, Search } from "lucide-react";
 import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
@@ -42,7 +41,6 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
   const [account, setAccount] = useState("");
   const [flagOpen, setFlagOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const shell = useShell();
   const [run, setRun] = useState(false);
   const picked = rows.filter((r) => s.sel.has(r.id));
   const total = picked.reduce((t, r) => t + r.amount, 0);
@@ -60,11 +58,11 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <p className="flex-1 text-sm text-muted-foreground">{rows.length} khoản · {money(rows.reduce((t, r) => t + r.amount, 0))}đ</p>
-        {shell === "b4" && <Button size="sm" variant="outline" onClick={() => setRun(true)}>Xử lý lần lượt</Button>}
+        <Button size="sm" variant="outline" onClick={() => setRun(true)}>Xử lý lần lượt</Button>
       </div>
       {run && <IncomingRunner rows={rows} accounts={accounts} onClose={() => setRun(false)} />}
       {s.sel.size > 0 && (
-        <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
+        <div className="sticky top-28 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
           <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(total)}đ</span>
           <span className="flex-1" />
           {needAccount && (
@@ -156,7 +154,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ{rows.some((r) => r.overdue) && <span className="text-rose-700"> · {rows.filter((r) => r.overdue).length} quá hạn</span>}</p>
       {pick && s.sel.size > 0 && (
-        <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
+        <div className="sticky top-28 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
           <span className="text-sm"><b>{s.sel.size}</b> đề nghị · {money(total)}đ</span>
           {unverified > 0 && <span className="text-xs text-amber-700">{unverified} TK chưa xác minh</span>}
           <span className="flex-1" />

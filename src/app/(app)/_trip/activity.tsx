@@ -108,7 +108,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   let lastDay = "";
 
   return (
-    <Card id="activity" className={cn("gap-3", sticky && "xl:sticky xl:top-18", className)}>
+    <Card id="activity" className={cn("gap-3", sticky && "xl:sticky xl:top-30", className)}>
       <CardContent className="space-y-3">
         <ActivityTabs
           noteCount={notesEv.length}

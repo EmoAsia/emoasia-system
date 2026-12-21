@@ -9,7 +9,7 @@ import { messageVars } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
-import { quotesEnabled, uxShellEnabled } from "@/lib/features";
+import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
@@ -158,7 +158,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
           canQuickOption={canQuickCreateOption(user)}
-          catalogEdit={uxShellEnabled(d.settings) && editable ? { all: canManageCatalog(user), supplier: canEditSupplierRates(user) } : undefined}
+          catalogEdit={editable ? { all: canManageCatalog(user), supplier: canEditSupplierRates(user) } : undefined}
           bookingCtx={bookingCtx}
           opsServices={inBooking
             ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, description: x.description, date: x.date, status: x.status, pendingAction: x.pendingAction }))

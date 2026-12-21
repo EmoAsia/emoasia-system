@@ -6,8 +6,6 @@ import { requireUser } from "@/lib/session";
 import { BookingOverview } from "./booking-overview";
 import { Suspense } from "react";
 import { CreatedBanner } from "@/components/created-banner";
-import { db } from "@/lib/data/repo";
-import { uxShellEnabled } from "@/lib/features";
 import { bookingUrl } from "@/lib/trip-nav";
 
 export const dynamic = "force-dynamic";
@@ -18,11 +16,9 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
-  const ux = uxShellEnabled((await db()).settings);
   return (
     <>
-      {ux && (
-        <Suspense>
+      <Suspense>
           <CreatedBanner
             title={`Đã tạo booking ${b.bookingNo ?? ""}`.trim()}
             links={[
@@ -31,8 +27,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
               { label: "Booking form → Gửi điều hành", href: bookingUrl(b, "services") },
             ]}
           />
-        </Suspense>
-      )}
+      </Suspense>
       <BookingOverview user={user} b={b} today={todayISO()} />
     </>
   );

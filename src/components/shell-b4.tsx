@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bot, CircleHelp, KeyRound, LogOut, Menu, RotateCcw, Settings } from "lucide-react";
-import { ICONS, type NavItem } from "@/components/app-sidebar";
+import { ICONS, type NavItem } from "@/components/nav-icons";
 import { CommandPalette } from "@/components/command-palette";
 import { NotificationBell } from "@/components/notification-bell";
 import { EntityHover } from "@/components/entity-hover";
@@ -75,10 +75,10 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
   }, [all, router]);
   return (
     <QuickActionsProvider perms={quick}>
-      <div className="min-h-svh w-full" data-shell="b4">
+      <div className="min-h-svh w-full">
         <TopBar sections={sections} gear={gear} personal={personal} user={user} nav={nav} active={active} />
         <Rail sections={sections} active={active} open={railOpen} onNavigate={() => setRailOpen(false)} />
-        <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14">{children}</div>
+        <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14 print:pl-0">{children}</div>
       </div>
       <EntityHover />
       <InvoiceSheetHost />
@@ -93,7 +93,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
   return (
-    <header className="sticky top-0 z-40 grid h-12 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
+    <header className="sticky top-0 z-40 grid h-12 print:hidden grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
       <div className="flex items-center gap-1">
         <MobileMenu sections={sections} gear={gear} active={active} />
         <Link href="/" className="flex items-center gap-2 rounded-md px-1 py-1 font-semibold">
@@ -102,11 +102,11 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
         </Link>
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        <div className="min-w-0 flex-1"><CommandPalette nav={nav} variant="bar" actions={actions} /></div>
+        <div className="min-w-0 flex-1"><CommandPalette nav={nav} actions={actions} /></div>
         <CreateMenu />
       </div>
       <div className="flex items-center justify-end gap-0.5">
-        <NotificationBell inTopBar />
+        <NotificationBell />
         {gearItems.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
