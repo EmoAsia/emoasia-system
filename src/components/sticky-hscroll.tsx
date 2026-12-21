@@ -28,6 +28,8 @@ export function PinnedHScroll({ wrap, table, className }: {
     const head = document.querySelector<HTMLElement>("header.sticky");
     const measure = () => {
       setW({ content: t.offsetWidth, view: el.clientWidth });
+      // Độ trượt tối đa — cột cuối ghim phải (PIN.last) dịch về mép phải khung
+      el.style.setProperty("--sxmax", `${Math.max(0, t.offsetWidth - el.clientWidth)}px`);
       el.style.setProperty("--sticky-top", `${head?.offsetHeight ?? 0}px`);
       // Bảng hẹp lại (đổi tab / lọc) → kéo vị trí về trong giới hạn
       requestAnimationFrame(setX);
@@ -98,6 +100,8 @@ export const PIN = {
   table: "[transform:translateX(calc(var(--sx,0px)*-1))]",
   /** Cột đầu (và nhãn nhóm) đứng yên */
   first: "relative [transform:translateX(var(--sx,0px))]",
+  /** Cột cuối (⋯) đứng yên ở mép phải khung */
+  last: "relative [transform:translateX(calc(var(--sx,0px)-var(--sxmax,0px)))]",
   /** Tiêu đề cột dính dưới header trang (nền đặc + kẻ dưới vì viền hàng không đi theo) */
   head: "sticky top-[var(--sticky-top,0px)] z-20 bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] shadow-[inset_0_-1px_0_var(--border)]",
 };

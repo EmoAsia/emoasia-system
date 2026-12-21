@@ -6,7 +6,7 @@ import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, ListFilter, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, ListFilter, MoreHorizontal, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -322,7 +322,9 @@ export function DataTable<T>({
   const pageRows = grouped
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
-  const colCount = table.getVisibleLeafColumns().length;
+  // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Xem nhanh · Mở trang · Mở tab mới) — quy ước bảng ở docs/UX-PLAN.md
+  const rowMenu = shell === "b4" && !!rowHref;
+  const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0);
 
   // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng, bên phải pagerStart)
   const count = (
@@ -555,13 +557,14 @@ export function DataTable<T>({
                     </TableHead>
                   );
                 })}
+                {rowMenu && <TableHead className={cn("w-10 bg-muted", stickyScrollbar ? cn(PIN.last, PIN.head, "z-30") : "sticky right-0 z-20")}><span className="sr-only">Thao tác</span></TableHead>}
               </TableRow>
             ))}
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">
                   {empty}
                 </TableCell>
               </TableRow>
@@ -611,6 +614,7 @@ export function DataTable<T>({
                         </TableCell>
                       );
                     })}
+                    {rowMenu && <RowMenu pinned={!!stickyScrollbar} href={rowHref!(row.original)} onPeek={peekable(rowHref!(row.original)) ? () => { const hrefs = table.getRowModel().rows.map((x) => rowHref!(x.original)); const h = rowHref!(row.original); setPeek({ hrefs, index: Math.max(0, hrefs.indexOf(h)) }); } : undefined} />}
                   </TableRow>
                 </Fragment>
               );
@@ -624,6 +628,7 @@ export function DataTable<T>({
                     {c.columnDef.meta?.total ? c.columnDef.meta.total(filteredRows) : i === 0 ? `Tổng (${filteredRows.length})` : null}
                   </TableCell>
                 ))}
+                {rowMenu && <TableCell className={cn("bg-muted", stickyScrollbar ? PIN.last : "sticky right-0")} />}
               </TableRow>
             </TableFooter>
           )}
@@ -634,5 +639,24 @@ export function DataTable<T>({
       {pager}
       {peek && <PeekDrawer hrefs={peek.hrefs} index={peek.index} onIndex={(i) => setPeek((p) => (p ? { ...p, index: i } : p))} onClose={() => setPeek(null)} />}
     </div>
+  );
+}
+
+/** Menu ⋯ cuối dòng (giao diện mới): luôn hiện (mờ), đậm khi rê chuột dòng */
+function RowMenu({ href, onPeek, pinned }: { href: string; onPeek?: () => void; pinned?: boolean }) {
+  const router = useRouter();
+  return (
+    <TableCell className={cn("z-10 w-10 bg-background px-1 text-right shadow-[-6px_0_8px_-8px_rgb(0_0_0/0.25)] group-hover/row:bg-muted", pinned ? PIN.last : "sticky right-0")}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-7 text-muted-foreground opacity-60 group-hover/row:opacity-100" aria-label="Thao tác dòng"><MoreHorizontal /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          {onPeek && <DropdownMenuItem onSelect={onPeek}>Xem nhanh</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => router.push(href)}>Mở trang</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => window.open(href, "_blank")}>Mở tab mới</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TableCell>
   );
 }

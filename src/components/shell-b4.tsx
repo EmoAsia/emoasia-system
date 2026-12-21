@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Bot, CircleHelp, KeyRound, LogOut, Menu, RotateCcw, Settings } from "lucide-react";
 import { ICONS, type NavItem } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
@@ -54,11 +55,27 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
   const all = [...sections, ...gear].flatMap((s) => s.items);
   const active = useActive([...all.map((i) => i.href), ...personal.map((i) => i.href)]);
   const nav = all.map((i) => ({ href: i.href, label: i.label }));
+  const router = useRouter();
+  const [railOpen, setRailOpen] = useState(false);
+  // Phím: [ mở / đóng menu dọc; g rồi chữ cái nhảy trang (g d Dashboard, g r Requests, g b Bookings, g o Phiếu điều tour, g c Lịch tour, g t Thu chi)
+  useEffect(() => {
+    const G: Record<string, string> = { d: "/", r: "/requests", b: "/bookings", o: "/operations", c: "/operations/calendar", t: "/cash", l: "/leads", p: "/pipeline" };
+    let gAt = 0;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input,textarea,select,[contenteditable=true],[role=dialog],[role=menu]")) return;
+      if (e.key === "[") { e.preventDefault(); setRailOpen((x) => !x); return; }
+      if (e.key === "Escape") setRailOpen(false);
+      if (e.key === "g") { gAt = Date.now(); return; }
+      if (gAt && Date.now() - gAt < 1200 && G[e.key] && all.some((i) => i.href === G[e.key])) { e.preventDefault(); gAt = 0; router.push(G[e.key]); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [all, router]);
   return (
     <QuickActionsProvider perms={quick}>
       <div className="min-h-svh w-full" data-shell="b4">
         <TopBar sections={sections} gear={gear} personal={personal} user={user} nav={nav} active={active} />
-        <Rail sections={sections} active={active} />
+        <Rail sections={sections} active={active} open={railOpen} onNavigate={() => setRailOpen(false)} />
         <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14">{children}</div>
       </div>
     </QuickActionsProvider>
@@ -147,22 +164,25 @@ function Badge({ n }: { n: number }) {
 }
 
 /** Menu dọc: thu gọn 56px, rê chuột / focus giãn 240px đè lên nội dung — các dòng giữ nguyên vị trí */
-function Rail({ sections, active }: { sections: ShellSection[]; active?: string }) {
+function Rail({ sections, active, open, onNavigate }: { sections: ShellSection[]; active?: string; open?: boolean; onNavigate?: () => void }) {
   return (
     <nav
       aria-label="Menu"
+      data-open={open || undefined}
+      onClick={(e) => (e.target as HTMLElement).closest("a") && onNavigate?.()}
       className={cn(
         "group/rail fixed top-12 bottom-0 left-0 z-[35] hidden w-14 flex-col overflow-x-hidden overflow-y-auto border-r bg-background px-2 py-2 md:flex print:hidden",
         "transition-[width,box-shadow] delay-300 duration-150 ease-out motion-reduce:transition-none",
         "hover:w-60 hover:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] hover:delay-200 focus-within:w-60 focus-within:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] focus-within:delay-0",
+        "data-[open]:w-60 data-[open]:shadow-[16px_0_40px_-18px_rgb(0_0_0/0.3)] data-[open]:delay-0",
       )}
     >
       {sections.map((s, si) => (
         <div key={s.label || si} className="flex flex-col">
           {si > 0 && (
             <div className="relative mt-1 flex h-5 shrink-0 items-center">
-              <span className="ml-2 block w-6 border-t transition-opacity group-hover/rail:opacity-0 group-focus-within/rail:opacity-0" />
-              <span className="absolute left-2.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100">{s.label}</span>
+              <span className="ml-2 block w-6 border-t transition-opacity group-hover/rail:opacity-0 group-focus-within/rail:opacity-0 group-data-[open]/rail:opacity-0" />
+              <span className="absolute left-2.5 text-[10.5px] font-semibold tracking-wide whitespace-nowrap text-muted-foreground uppercase opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100">{s.label}</span>
             </div>
           )}
           {s.items.map((it) => {
@@ -183,7 +203,7 @@ function Rail({ sections, active }: { sections: ShellSection[]; active?: string 
                   <Icon className="size-[18px]" />
                   {!!it.badge && <span className="absolute -top-0.5 -right-0.5 min-w-3.5 rounded-full bg-rose-600 px-1 text-center text-[9px] leading-3.5 font-semibold text-white tabular-nums">{it.badge > 99 ? "99+" : it.badge}</span>}
                 </span>
-                <span className="truncate opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100">{it.label}</span>
+                <span className="truncate opacity-0 transition-opacity group-hover/rail:opacity-100 group-hover/rail:delay-200 group-focus-within/rail:opacity-100 group-data-[open]/rail:opacity-100">{it.label}</span>
               </Link>
             );
           })}
