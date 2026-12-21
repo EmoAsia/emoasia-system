@@ -27,8 +27,14 @@ export function BookingSectionTitle() {
  * Nút "Hoạt động" ở đầu trang: mở ngăn bên với ghi chú nội bộ + nhật ký.
  * Tổng quan đã có cột Hoạt động → nút chỉ cuộn tới cột đó.
  */
-export function ActivitySheetButton({ count, children }: { count?: number; children: React.ReactNode }) {
-  const overview = bookingActiveKey(useSelectedLayoutSegments()) === "overview";
+export function ActivitySheetButton({ count, children, overview: overviewProp }: {
+  count?: number;
+  children: React.ReactNode;
+  /** Trang không theo đường dẫn booking (request): tự báo đang ở Tổng quan hay không */
+  overview?: boolean;
+}) {
+  const segOverview = bookingActiveKey(useSelectedLayoutSegments()) === "overview";
+  const overview = overviewProp ?? segOverview;
   const label = <><MessageSquare /> Hoạt động{count ? <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-[11px] text-primary tabular-nums">{count}</span> : null}</>;
   // Tổng quan: cột Hoạt động có sẵn trong trang → nút cuộn tới đó (đầu trang giống hệt các mục khác)
   if (overview) return <Button asChild variant="outline" size="sm"><a href="#activity">{label}</a></Button>;
