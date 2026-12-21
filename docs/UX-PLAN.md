@@ -1,6 +1,6 @@
 # Kế hoạch UX — rail icon, panel, thao tác tại chỗ
 
-Trạng thái: **kế hoạch, chưa làm** (12/2026). Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
+Trạng thái: **đang làm** (12/2026) — xem mục *Tiến độ* cuối file. Mọi thứ sau cờ `uxShell` (Quản trị › Tính năng), trừ 1.0. Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
 — `menu-options.html` (các cách bố trí menu — đã chốt B4: rail dọc, mỗi trang một icon, rê chuột chỉ hiện chữ), `index.html` (nav ngang + panel, bản đầu), `ideas.html` (7 ý tưởng panel), `quick-actions.html` (popup thao tác nhanh),
 `ux-audit.html` (rà soát: 23 điểm phải đổi trang + 8 mẫu thay thế).
 
@@ -114,3 +114,21 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 - Bước chọn booking rồi ghi tiền ở Thu chi (`cash-client.tsx` + `AddPaymentDialog`).
 - "Tiếp theo" ở Pancake Leads (`leads-inbox.tsx` `goNext`) — mẫu cho chế độ xử lý liên tục.
 - `ui/sheet`, `ui/popover`, `ui/command`, `ui/sonner` (shadcn).
+
+## Tiến độ (12/2026)
+
+| Việc | Trạng thái | Ghi chú |
+|---|---|---|
+| 0.1 Cờ `uxShell` | ✅ | Quản trị › Tính năng |
+| 0.2 Ngăn / panel dùng chung | ✅ một phần | `side-panel.tsx` (tab panel phải), ngăn dùng `ui/sheet`; chưa ghi trạng thái lên URL |
+| 0.3 Toast Hoàn tác | ⏳ | |
+| 0.4 Ô chọn đối tượng | ✅ một phần | Dùng lại bước chọn booking của Thu chi + chọn chuyến đi theo chỉ mục Ctrl K |
+| 1.0 Tách Ghi chú / Nhật ký | ✅ | Không cần cờ |
+| 1.1 Menu B4 | ✅ | Thiếu: phím `[`, phím `g`+chữ, Ghim (đã bỏ theo quyết định), thanh tab dưới trên điện thoại (đang dùng nút ☰ mở ngăn) |
+| 1.2 Ngăn thông báo | ✅ | Thiếu: nút làm luôn theo loại (Đánh dấu đã đặt, Duyệt nghỉ phép) — hiện có Mở / Trả lời / Đã đọc |
+| 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Ghi chú nội bộ, Xin nghỉ phép (link). Thiếu: menu ⋯ cuối dòng, Đề nghị TT NCC, Gửi tin, Ghi follow-up trong popup |
+| 1.4 Xem nhanh dòng | ✅ | Booking + request trong `DataTable` |
+| 1.5 Panel phải trang booking | ✅ một phần | Tổng quan (chỉ xem) + Ghi chú · Nhật ký; chưa sửa tại chỗ / đổi trạng thái trong panel; chưa làm ở trang request |
+| 1.6 Chat trong panel | ⏳ | |
+| 1.7 Xử lý liên tục | ✅ một phần | Thu chi › Tiền về chờ xác nhận; chưa làm follow-up đến hạn |
+| GĐ2, GĐ3 | ⏳ | |
