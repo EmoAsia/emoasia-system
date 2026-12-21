@@ -17,6 +17,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { cn } from "@/lib/utils";
 import { useShell } from "@/components/shell-context";
 import { PeekDrawer, peekable } from "@/components/peek-drawer";
+import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
 
@@ -158,7 +159,13 @@ export function DataTable<T>({
   stickyScrollbar = false,
   pagerTop = false,
   pagerStart,
+  bulk,
 }: {
+  /**
+   * Giao diện mới (docs/UX-PLAN.md 2.10): cột ô tick + thanh "Đã chọn N" ở đáy với thao tác hàng loạt.
+   * `bar` vẽ các nút (gọi action từng dòng — server kiểm quyền từng dòng); `canSelect` loại dòng không áp dụng được.
+   */
+  bulk?: { rowId: (row: T) => string; canSelect?: (row: T) => boolean; bar: (ids: string[], clear: () => void) => React.ReactNode };
   columns: ColumnDef<T, unknown>[];
   data: T[];
   searchPlaceholder?: string;
@@ -194,6 +201,7 @@ export function DataTable<T>({
   // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
   const shell = useShell();
   const [peek, setPeek] = useState<{ hrefs: string[]; index: number } | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   /** D25: chỉ 2 ô lọc đầu + ô đang lọc; còn lại sau nút "Lọc thêm" */
@@ -354,7 +362,14 @@ export function DataTable<T>({
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
   // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Xem nhanh · Mở trang · Mở tab mới) — quy ước bảng ở docs/UX-PLAN.md
   const rowMenu = shell === "b4" && !!rowHref;
-  const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0);
+  const bulkOn = !!bulk && shell === "b4";
+  const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
+  const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
+  const pageIds = bulkOn ? table.getRowModel().rows.map((r) => r.original).filter(selectable).map((r) => bulk!.rowId(r)) : [];
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => sel.has(id));
+  const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const selIds = bulkOn ? data.filter((r) => sel.has(bulk!.rowId(r)) && selectable(r)).map((r) => bulk!.rowId(r)) : [];
+  const BULK_CELL = cn("w-9 px-2", stickyScrollbar && PIN.first);
 
   // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng, bên phải pagerStart)
   const count = (
@@ -554,6 +569,18 @@ export function DataTable<T>({
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
+                {bulkOn && (
+                  <TableHead className={cn(BULK_CELL, "bg-muted", stickyScrollbar && cn(PIN.head, "z-30"))}>
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn cả trang"
+                      className="size-4 accent-primary align-middle"
+                      checked={allOnPage}
+                      disabled={!pageIds.length}
+                      onChange={() => setSel((x) => { const n = new Set(x); for (const id of pageIds) { if (allOnPage) n.delete(id); else n.add(id); } return n; })}
+                    />
+                  </TableHead>
+                )}
                 {hg.headers.map((h, hi) => {
                   const meta = h.column.columnDef.meta;
                   const sorted = h.column.getIsSorted();
@@ -637,6 +664,19 @@ export function DataTable<T>({
                       router.push(href);
                     }}
                   >
+                    {bulkOn && (
+                      <TableCell className={cn(BULK_CELL, "z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]")}>
+                        {selectable(row.original) && (
+                          <input
+                            type="checkbox"
+                            aria-label="Chọn dòng"
+                            className="size-4 accent-primary align-middle"
+                            checked={sel.has(bulk!.rowId(row.original))}
+                            onChange={() => toggle(bulk!.rowId(row.original))}
+                          />
+                        )}
+                      </TableCell>
+                    )}
                     {row.getVisibleCells().map((cell, ci) => {
                       const meta = cell.column.columnDef.meta;
                       return (
@@ -654,6 +694,7 @@ export function DataTable<T>({
           {showTotals && filteredRows.length > 0 && (
             <TableFooter>
               <TableRow>
+                {bulkOn && <TableCell className={BULK_CELL} />}
                 {table.getVisibleLeafColumns().map((c, i) => (
                   <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, i === 0 && stickyScrollbar && PIN.first, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
                     {c.columnDef.meta?.total ? c.columnDef.meta.total(filteredRows) : i === 0 ? `Tổng (${filteredRows.length})` : null}
@@ -666,6 +707,11 @@ export function DataTable<T>({
         </Table>
         {stickyScrollbar && <PinnedHScroll wrap={wrapRef} table={tableRef} />}
       </div>
+      {bulkOn && (
+        <SelectionBar count={selIds.length} onClear={() => setSel(new Set())} className="mx-auto w-fit max-w-full">
+          {bulk!.bar(selIds, () => setSel(new Set()))}
+        </SelectionBar>
+      )}
 
       {pager}
       {peek && <PeekDrawer hrefs={peek.hrefs} index={peek.index} onIndex={(i) => setPeek((p) => (p ? { ...p, index: i } : p))} onClose={() => setPeek(null)} />}

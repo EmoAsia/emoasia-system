@@ -4,7 +4,7 @@ import { bookingUrl } from "@/lib/trip-nav";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
-import { can, canSeeBooking, canSeeProfit, isSalesTeam } from "@/lib/rbac";
+import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { payPart } from "@/lib/domain/booking-list";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
@@ -120,6 +120,7 @@ export default async function BookingsPage() {
           today={today}
           showSales={can(user, "booking.view_all")}
           showFinance={user.role !== "OPERATOR"}
+          assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
         />
       </PageBody>
     </>
