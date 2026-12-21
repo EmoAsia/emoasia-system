@@ -536,7 +536,8 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
               <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={check} />
               <Suggest values={d.emails} current={email} onPick={setEmail} />
             </Field>
-            {returning && pick.kind === "none" && (
+            {/* SĐT / email như hội thoại thì khung "Trùng SĐT / email" ở trên đã báo */}
+            {returning && pick.kind === "none" && !(d.match && phone.trim() === d.phone.trim() && email.trim() === d.email.trim()) && (
               <div className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900 dark:bg-violet-950/30 dark:text-violet-200">
                 Khách cũ: <b>{returning.name}</b> — đã có {returning.trips} chuyến. Request mới sẽ được gắn vào hồ sơ khách này.
               </div>
