@@ -10,7 +10,7 @@ import { markTripRead } from "@/lib/data/notifications";
 import { computeView, db } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
 import { diffDays, todayISO } from "@/lib/domain/dates";
-import { messageVars } from "@/lib/domain/message";
+import { messageVars, renderTemplate } from "@/lib/domain/message";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
@@ -26,6 +26,8 @@ import { uxShellEnabled } from "@/lib/features";
 import { money } from "@/lib/format";
 import { fmtDate } from "@/lib/domain/dates";
 import { SidePanelTabs } from "@/components/side-panel";
+import { ChatSection } from "../../_trip/chat-section";
+import { canViewChat } from "@/lib/rbac";
 
 /**
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
@@ -153,6 +155,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                     ),
                   },
                   { key: "activity", label: "Ghi chú · Nhật ký", badge: noteCount, content: <TripActivity user={user} r={r} b={b} sticky={false} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px]" /> },
+                  // Chat ngay trong panel: trả lời khách khi đang ở mục khác (Pricing, Phiếu điều tour…) — docs/UX-PLAN.md 1.6
+                  ...(r && canViewChat(user, r, b) ? [{ key: "chat", label: "Chat", content: <ChatSection user={user} r={r} b={b} templates={templates.map((t) => ({ id: t.id, name: t.name, body: renderTemplate(t.body, msgVars) }))} /> }] : []),
                 ]}
               />
             </aside>
