@@ -8,7 +8,6 @@ import { Ban, ChevronDown, Copy, ExternalLink, FilePlus2, Link2, Plus, RotateCcw
 import { createInvoice, deleteInvoice, markInvoiceSent, saveInvoice, shareInvoice, voidInvoice } from "@/app/actions/invoice";
 import { InvoiceDocument } from "@/components/invoice-document";
 import { openInvoiceSheet } from "@/components/invoice-sheet-event";
-import { useShell } from "@/components/shell-context";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -33,14 +32,13 @@ const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
 /** Tạo invoice mới (USD mặc định, hoặc VND) rồi mở trình soạn */
 export function NewInvoiceButton({ bookingId, label = "Tạo invoice", size = "sm", variant = "outline" }: { bookingId: string; label?: string; size?: "sm" | "default"; variant?: "outline" | "default" }) {
   const router = useRouter();
-  const shell = useShell();
   const [pending, start] = useTransition();
   const go = (cur: "USD" | "VND") =>
     start(async () => {
       const r = await createInvoice(bookingId, cur);
       if (r.error || !r.id) return void toast.error(r.error ?? "Không tạo được invoice");
-      if (shell === "b4") { router.refresh(); openInvoiceSheet(bookingId, r.id); }
-      else router.push(`/bookings/${bookingId}/invoices/${r.id}`);
+      router.refresh();
+      openInvoiceSheet(bookingId, r.id);
     });
   return (
     <DropdownMenu>

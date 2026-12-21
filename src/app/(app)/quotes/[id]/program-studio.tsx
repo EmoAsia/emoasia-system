@@ -142,7 +142,7 @@ export function ProgramStudio({
   const done = days.filter((d) => dayFlag(d) === "ok").length;
 
   const nav = (
-    <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-32 md:max-h-[calc(100vh-9rem)] md:in-data-[shell=b4]:top-44 md:in-data-[shell=b4]:max-h-[calc(100vh-12rem)] md:overflow-auto")}>
+    <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-44 md:max-h-[calc(100vh-12rem)] md:overflow-auto")}>
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{n} ngày{changes?.length ? ` · ${changes.length} đổi` : ""}</span>
         {onAddDay && <Button variant="outline" size="sm" className="h-7" onClick={onAddDay}><Plus /> Ngày</Button>}
@@ -219,7 +219,7 @@ export function ProgramStudio({
     </button>
   );
   const railEl = day && !noServices && (
-    <aside aria-label="Dịch vụ của ngày" className="relative flex gap-2 xl:sticky xl:top-20 xl:flex-col xl:self-start">
+    <aside aria-label="Dịch vụ của ngày" className="relative flex gap-2 xl:sticky xl:top-32 xl:flex-col xl:self-start">
       {railBtn("dv", dl.length, "DV")}
       {railBtn("gap", dg.length, "gợi ý", dg.length > 0)}
       {rail && (

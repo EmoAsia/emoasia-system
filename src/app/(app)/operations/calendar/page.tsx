@@ -4,8 +4,7 @@ import { MonthPicker } from "@/components/month-picker";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { OpsStatusBadge } from "@/components/status-badge";
 import { CutOff } from "../../bookings/bookings-table";
-import { allBookingViews, db, usersMap } from "@/lib/data/repo";
-import { uxShellEnabled } from "@/lib/features";
+import { allBookingViews, usersMap } from "@/lib/data/repo";
 import { TourBar } from "./tour-popover";
 import { diffDays, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking } from "@/lib/rbac";
@@ -32,7 +31,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const first = `${month}-01`;
   const last = `${month}-${String(nDays).padStart(2, "0")}`;
   const users = await usersMap();
-  const ux = uxShellEnabled((await db()).settings);
   const views = (await allBookingViews(today))
     .filter((v) => canSeeBooking(user, v.booking) && v.booking.status !== "CANCELLED")
     .filter((v) => v.booking.startDate <= last && v.booking.endDate >= first)
@@ -98,7 +96,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         title: [`${b.code} · ${b.adults + b.children} khách`, b.cutOffDate && `Cut-off: ${b.cutOffDate.split("-").reverse().join("/")}`, b.otherNotes && `Lưu ý khác: ${b.otherNotes}`].filter(Boolean).join("\n"),
                       };
                       const label = <>{b.adults + b.children} khách · {b.note ?? ""}</>;
-                      return ux ? <TourBar bookingId={b.id} {...bar}>{label}</TourBar> : <Link {...bar}>{label}</Link>;
+                      return <TourBar bookingId={b.id} {...bar}>{label}</TourBar>;
                     })()}
                   </div>
                 </div>

@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { useShell } from "@/components/shell-context";
 import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
@@ -211,7 +210,6 @@ export function DataTable<T>({
 }) {
   const router = useRouter();
   // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
-  const shell = useShell();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
@@ -308,7 +306,7 @@ export function DataTable<T>({
   });
 
   // Giao diện mới: nhớ trang + vị trí cuộn trong phiên, Back về danh sách thì trả lại đúng chỗ
-  const posKey = storageKey && shell === "b4" ? `dt:${storageKey}:pos` : null;
+  const posKey = storageKey ? `dt:${storageKey}:pos` : null;
   const curPage = table.getState().pagination.pageIndex;
   useEffect(() => {
     if (!posKey) return;
@@ -372,7 +370,7 @@ export function DataTable<T>({
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
   // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Mở trang · Mở tab mới); bấm dòng = mở trang chi tiết — quy ước bảng ở docs/UX-PLAN.md
-  const rowMenu = shell === "b4" && !!rowHref;
+  const rowMenu = !!rowHref;
   const showMore = facets.length > 2 && !moreOpen;
   const todoItems = todo?.(baseRows, ctl);
   const savedViews = (trigger: React.ReactNode) => (
@@ -433,7 +431,7 @@ export function DataTable<T>({
       </DropdownMenuContent>
     </DropdownMenu>
   );
-  const bulkOn = !!bulk && shell === "b4";
+  const bulkOn = !!bulk;
   const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
   const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
   const pageIds = bulkOn ? table.getRowModel().rows.map((r) => r.original).filter(selectable).map((r) => bulk!.rowId(r)) : [];
@@ -540,7 +538,7 @@ export function DataTable<T>({
             )}
             {storageKey && savedViews(
               <Button variant="ghost" size="sm" className={cn("h-full rounded-none", showMore && "border-l")} title="Bộ lọc đã lưu">
-                <Bookmark /> <span className={cn(shell !== "b4" && "max-2xl:sr-only")}>Bộ lọc</span>{views.length > 0 && <span className="tabular-nums">{views.length}</span>}
+                <Bookmark /> <span>Bộ lọc</span>{views.length > 0 && <span className="tabular-nums">{views.length}</span>}
               </Button>,
             )}
             {/* Giao diện cũ: nút chọn cột chung cụm (giao diện mới: ở tiêu đề cột ⋯ cuối bảng) */}

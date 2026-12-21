@@ -14,7 +14,6 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import { SidebarMenuButton } from "@/components/ui/sidebar";
 
 export interface PaletteNav {
   href: string;
@@ -55,7 +54,7 @@ export interface PaletteAction {
   run: () => void;
 }
 
-export function CommandPalette({ nav, variant = "sidebar", actions = [] }: { nav: PaletteNav[]; variant?: "sidebar" | "bar"; actions?: PaletteAction[] }) {
+export function CommandPalette({ nav, actions = [] }: { nav: PaletteNav[]; actions?: PaletteAction[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -113,29 +112,15 @@ export function CommandPalette({ nav, variant = "sidebar", actions = [] }: { nav
 
   return (
     <>
-      {variant === "bar" ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border bg-muted/60 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted"
-        >
-          <Search className="size-4 shrink-0" />
-          <span className="truncate">Tìm booking, request, khách, mã EA26-…</span>
-          <kbd className="ml-auto hidden rounded border bg-card px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
-        </button>
-      ) : (
-        <SidebarMenuButton
-          tooltip="Tìm nhanh (Ctrl+K)"
-          onClick={() => setOpen(true)}
-          className="text-muted-foreground"
-        >
-          <Search />
-          <span>Tìm nhanh…</span>
-          <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">
-            Ctrl K
-          </kbd>
-        </SidebarMenuButton>
-      )}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border bg-muted/60 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted"
+      >
+        <Search className="size-4 shrink-0" />
+        <span className="truncate">Tìm booking, request, khách, mã EA26-…</span>
+        <kbd className="ml-auto hidden rounded border bg-card px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
+      </button>
       <CommandDialog
         open={open}
         onOpenChange={setOpen}

@@ -1,6 +1,6 @@
 # Kế hoạch UX — rail icon, panel, thao tác tại chỗ
 
-Trạng thái: **đang làm** (12/2026) — xem mục *Tiến độ* cuối file. Mọi thứ sau cờ `uxShell` (Quản trị › Tính năng), trừ 1.0. Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
+Trạng thái: **đang làm** (12/2026) — xem mục *Tiến độ* cuối file. Cờ `uxShell` đã gỡ (12/2026): giao diện mới là giao diện duy nhất, sidebar cũ đã xoá. Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
 — `menu-options.html` (các cách bố trí menu — đã chốt B4: rail dọc, mỗi trang một icon, rê chuột chỉ hiện chữ), `index.html` (nav ngang + panel, bản đầu), `ideas.html` (7 ý tưởng panel), `quick-actions.html` (popup thao tác nhanh),
 `ux-audit.html` (rà soát: 23 điểm phải đổi trang + 8 mẫu thay thế).
 
@@ -93,7 +93,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 | 3.3 | So sánh 2 bản báo giá song song | — |
 | 3.4 | Hoàn tác thay `confirm()` cho việc đảo ngược được (xoá follow-up, bỏ qua lead, bỏ gán…) | Danh sách việc được hoàn tác |
 | 3.5 | Ghim booking lên thanh trên; phím tắt danh sách (J / K / E) | — |
-| 3.6 | Bỏ hẳn sidebar + giao diện cũ khi `uxShell` ổn định | Thời điểm bật cho tất cả |
+| 3.6 | Bỏ hẳn sidebar + giao diện cũ khi `uxShell` ổn định | ✅ Đã làm 12/2026 (người dùng quyết) |
 
 ## Thứ tự PR đề xuất
 
@@ -142,4 +142,5 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 2.9 Tự lưu nháp | ✅ | `ActionDialog`: nháp theo tab (sessionStorage), khoá theo tiêu đề + trang + giá trị ban đầu; bỏ ô ẩn / file / mật khẩu / tài khoản; chưa áp cho form ngoài `ActionDialog` |
 | 2.10 Thao tác hàng loạt | ✅ | `DataTable` prop `bulk` (ô tick + thanh Đã chọn): Requests chia sales, Bookings giao điều hành; chạy action từng dòng (kiểm quyền từng dòng), xác nhận kèm hậu quả |
 | Gọn đầu bảng (phương án J) | ✅ | Mockup `docs/mockups/topnav/list-toolbar.html`. Cả 2 giao diện: tab lên dòng tiêu đề (`ListTabs` → ô `data-header-tabs` của `PageHeader`, điện thoại giữ trong trang); dòng lọc: tìm · ô lọc · cụm [Lọc thêm \| Bộ lọc] · nút xổ *Cần xử lý* bên phải (`DataTable` prop `todo`, thay hàng chip); dòng 3: Nhóm theo + số dòng / phân trang. Giao diện mới: chọn cột ở tiêu đề cột ⋯; giao diện cũ: icon cột trong cụm lọc |
-| GĐ3 | ⏳ | Cần quyết định thêm |
+| 3.6 Bỏ giao diện cũ | ✅ | Gỡ cờ `uxShell`, `app-sidebar.tsx`, `ui/sidebar.tsx`, `shell-context.tsx`, `use-mobile.ts`; mọi nhánh `shell === "b4"` thành mặc định; ô bật / tắt cờ ở Quản trị › Tính năng đã bỏ |
+| GĐ3 còn lại | ⏳ | Cần quyết định thêm |

@@ -1,5 +1,4 @@
 import { quotesEnabled } from "@/lib/features";
-import Link from "next/link";
 import { requestUrl } from "@/lib/trip-nav";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
@@ -7,13 +6,12 @@ import { allBookingViews, db } from "@/lib/data/repo";
 import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { scheduleStatus } from "@/lib/domain/schedule";
-import { TRIP_STAGE_LABEL, TRIP_STAGES, tripStage, type TripStage } from "@/lib/domain/trip";
+import { TRIP_STAGES, tripStage, type TripStage } from "@/lib/domain/trip";
 import { can, canEditRequest, canSeeTrip, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
 import type { Lead } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 import { SalesFilter } from "./sales-filter";
 import { PipelineBoard, type CardData } from "./board";
-import { uxShellEnabled } from "@/lib/features";
 
 export const metadata = { title: "Pipeline" };
 export const dynamic = "force-dynamic";
@@ -89,7 +87,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader info={<>Mỗi thẻ là một chuyến đi, tự chuyển cột theo trạng thái (báo giá, chốt, gửi điều hành, ngày đi). Cột Hoàn tất hiện tour kết thúc trong 30 ngày. {lost > 0 && <>{lost} chuyến không chốt / đã huỷ được ẩn.</>}</>} title="Pipeline" actions={showSales ? <SalesFilter options={salesOpts} value={s} /> : undefined} />
       <PageBody>
-        <PipelineBoard stages={TRIP_STAGES} cols={Object.fromEntries(cols)} limit={COL_LIMIT} showSales={showSales} dnd={uxShellEnabled(d.settings)} />
+        <PipelineBoard stages={TRIP_STAGES} cols={Object.fromEntries(cols)} limit={COL_LIMIT} showSales={showSales} dnd />
       </PageBody>
     </>
   );
