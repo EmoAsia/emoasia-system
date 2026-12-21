@@ -874,7 +874,7 @@ export function QuoteEditor({
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3 border-t pt-3">
         {manual ? (
           <SetFld label="Đơn vị giá">
-            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+            <select aria-label="Đơn vị giá" value={h.currency} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
               {QUOTE_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
           </SetFld>
@@ -882,7 +882,7 @@ export function QuoteEditor({
           <>
             {!tourMode && (
               <SetFld label="Báo khách bằng">
-                <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-background px-2 text-sm disabled:opacity-60">
+                <select aria-label="Tiền tệ báo khách" value={catalogCurrency(h)} disabled={!editable} onChange={(e) => setHeader({ currency: e.target.value as QuoteCurrency })} className="h-9 rounded-md border bg-card px-2 text-sm disabled:opacity-60">
                   <option value="USD">USD</option>
                   <option value="VND">VND</option>
                 </select>
@@ -2180,7 +2180,7 @@ function TiersCompare({
         <InfoTip>Gửi kèm chương trình: cùng dịch vụ, số lượng / phòng / xe và giá vốn tính lại theo từng cỡ nhóm; % lãi land theo mức tối thiểu của cỡ nhóm. Sửa tay giá từng cỡ được.</InfoTip>
         <span className="flex-1" />
         {editable && cols.length < MAX_TIERS && (
-          <select aria-label="Thêm cỡ nhóm" value="" onChange={(e) => { const n = Number(e.target.value); if (n) onAdd(n); }} className="h-8 rounded-md border bg-background px-2 text-sm">
+          <select aria-label="Thêm cỡ nhóm" value="" onChange={(e) => { const n = Number(e.target.value); if (n) onAdd(n); }} className="h-8 rounded-md border bg-card px-2 text-sm">
             <option value="">+ Cỡ nhóm</option>
             {suggest.map((n) => <option key={n} value={n}>{n} khách</option>)}
           </select>
@@ -2749,7 +2749,7 @@ function ViewSwitch({ view, onChange }: { view: "days" | "tick"; onChange: (v: "
             type="button"
             aria-pressed={view === v}
             onClick={() => onChange(v)}
-            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors", view === v ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
+            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors", view === v ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}
           >
             {label}
           </button>
@@ -3281,7 +3281,7 @@ function Seg({ label, value, options, onChange, disabled, hideLabel }: { label: 
       <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
         {options.map(([v, l]) => (
           <button key={v} type="button" disabled={disabled} aria-pressed={value === v} onClick={() => onChange(v)}
-            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors disabled:cursor-not-allowed", value === v ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("h-7 rounded-md px-2.5 text-sm transition-colors disabled:cursor-not-allowed", value === v ? "bg-card font-medium text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
             {l}
           </button>
         ))}

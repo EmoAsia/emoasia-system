@@ -219,7 +219,7 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
         <div className="flex flex-wrap items-end gap-3 px-4">
           <div className="grid gap-1">
             <Label htmlFor={`k-${g.key}`}>Loại</Label>
-            <select id={`k-${g.key}`} value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-8 rounded-md border bg-background px-2 text-sm">
+            <select id={`k-${g.key}`} value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-8 rounded-md border bg-card px-2 text-sm">
               <option value="FULL">Trả đủ</option><option value="DEPOSIT">Cọc</option>
             </select>
           </div>

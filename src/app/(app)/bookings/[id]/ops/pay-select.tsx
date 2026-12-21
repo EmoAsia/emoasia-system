@@ -115,7 +115,7 @@ function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPi
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1">
             <Label htmlFor="pr-kind">Loại</Label>
-            <select id="pr-kind" value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-9 rounded-md border bg-background px-2 text-sm">
+            <select id="pr-kind" value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-9 rounded-md border bg-card px-2 text-sm">
               <option value="FULL">Trả đủ</option>
               <option value="DEPOSIT">Cọc</option>
             </select>

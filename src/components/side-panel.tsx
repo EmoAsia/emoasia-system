@@ -21,7 +21,7 @@ export function SidePanelTabs({ tabs, initial }: { tabs: SidePanelTab[]; initial
       <div role="tablist" aria-label="Panel" className="mb-3 flex gap-0.5 rounded-lg bg-muted p-0.5">
         {tabs.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
-            className={cn("flex-1 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors", tab === t.key ? "bg-background font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("flex-1 rounded-md px-2 py-1 text-xs whitespace-nowrap transition-colors", tab === t.key ? "bg-card font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
             {t.label}{!!t.badge && <span className="ml-1 text-muted-foreground tabular-nums">{t.badge}</span>}
           </button>
         ))}

@@ -134,7 +134,7 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
         <DialogHeader><DialogTitle>Ghi chú nội bộ</DialogTitle></DialogHeader>
         {!pick ? (
           <div className="space-y-2">
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tên khách, số booking, code…" className="h-9 w-full rounded-md border bg-background px-3 text-sm" />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tên khách, số booking, code…" className="h-9 w-full rounded-md border bg-card px-3 text-sm" />
             <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border text-sm">
               {trips === null && <li className="px-3 py-6 text-center text-muted-foreground">Đang tải…</li>}
               {trips !== null && list.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">Không tìm thấy</li>}
@@ -166,7 +166,7 @@ function NoteForm({ target, label, href, onChange, onDone }: { target: { request
         <span className="min-w-0 flex-1 truncate">{label}</span>
         <button type="button" onClick={onChange} className="text-xs text-primary hover:underline">Đổi</button>
       </div>
-      <textarea name="body" rows={4} autoFocus placeholder="Nội dung… gõ @Tên để nhắc đồng nghiệp" className="w-full rounded-md border bg-background px-3 py-2 text-sm" />
+      <textarea name="body" rows={4} autoFocus placeholder="Nội dung… gõ @Tên để nhắc đồng nghiệp" className="w-full rounded-md border bg-card px-3 py-2 text-sm" />
       {state.error && <p className="text-sm text-destructive">{state.error}</p>}
       <div className="flex justify-end gap-2">
         <Link href={href} className={cn("inline-flex h-9 items-center px-3 text-sm text-muted-foreground hover:underline")}>Mở hồ sơ</Link>

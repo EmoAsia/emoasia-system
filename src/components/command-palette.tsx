@@ -121,7 +121,7 @@ export function CommandPalette({ nav, variant = "sidebar", actions = [] }: { nav
         >
           <Search className="size-4 shrink-0" />
           <span className="truncate">Tìm booking, request, khách, mã EA26-…</span>
-          <kbd className="ml-auto hidden rounded border bg-background px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
+          <kbd className="ml-auto hidden rounded border bg-card px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
         </button>
       ) : (
         <SidebarMenuButton

@@ -85,7 +85,7 @@ export function InternalNotes({
                     <div
                       className={cn(
                         "inline-block rounded-2xl px-3 py-2 text-left text-sm whitespace-pre-wrap break-words",
-                        mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-background",
+                        mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-card",
                       )}
                     >
                       <NoteBody body={n.body} people={people} meId={me.id} />

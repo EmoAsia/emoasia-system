@@ -200,7 +200,7 @@ function InnerForm({
       {draft.saved && (
         <div role="status" className="col-span-full flex flex-wrap items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <span>Có bản nhập dở lúc {new Date(draft.saved.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span>
-          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 bg-background" onClick={draft.resume}>Tiếp tục</Button>
+          <Button type="button" size="sm" variant="outline" className="ml-auto h-7 bg-card" onClick={draft.resume}>Tiếp tục</Button>
           <Button type="button" size="sm" variant="ghost" className="h-7" onClick={draft.clear}>Bỏ</Button>
         </div>
       )}

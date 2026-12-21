@@ -485,7 +485,7 @@ export function TickGrid({
                 <button type="button" disabled={!editable} aria-pressed={on} aria-label={`${nightly ? "Đêm" : "Ngày"} ${d.dayNo}`} onClick={() => toggle(r, d.dayNo)}
                   className={cn("flex w-full items-center gap-2.5 px-2.5 py-1.5 text-left hover:bg-muted/50 disabled:cursor-default",
                     on ? "bg-primary/[0.06]" : need?.includes(d.dayNo) && "bg-amber-50 dark:bg-amber-500/10")}>
-                  <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d.dayNo) ? "border-dashed border-amber-500 bg-background" : "bg-background")}>
+                  <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d.dayNo) ? "border-dashed border-amber-500 bg-card" : "bg-card")}>
                     {on && <Check className="size-3" />}
                   </span>
                   <b className="w-7 shrink-0 text-xs tabular-nums">D{d.dayNo}</b>
@@ -751,7 +751,7 @@ export function TickGrid({
                           if (!l.productId || !opts.length) return <span className="text-sm text-foreground">{l.name}</span>;
                           return (
                             <select aria-label={`Dịch vụ cụ thể ${l.name} ngày ${d}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) r.lines.forEach((x) => onSwap(x.key, o.p)); }}
-                              className="h-7 w-full rounded-md border bg-background px-1.5 text-xs font-medium disabled:opacity-70">
+                              className="h-7 w-full rounded-md border bg-card px-1.5 text-xs font-medium disabled:opacity-70">
                               {!opts.some((o) => o.p.id === l.productId) && <option value={l.productId}>{l.name}</option>}
                               {opts.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
                             </select>
@@ -867,7 +867,7 @@ export function TickGrid({
   const seg = (label: string, items: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => (
     <div role="group" aria-label={label} className="flex rounded-lg bg-muted p-0.5 text-sm">
       {items.map(([v, l]) => (
-        <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={cn("rounded-md px-3 py-1", value === v ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}>{l}</button>
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => set(v)} className={cn("rounded-md px-3 py-1", value === v ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>{l}</button>
       ))}
     </div>
   );
@@ -970,7 +970,7 @@ export function TickGrid({
     </div>
   );
   const panelEl = panel && (
-    <div className={cn("border-t bg-background px-3 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]", full ? "max-h-[45vh] overflow-auto" : "sticky bottom-14 z-20")}>
+    <div className={cn("border-t bg-card px-3 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]", full ? "max-h-[45vh] overflow-auto" : "sticky bottom-14 z-20")}>
       {panel === "tiers" ? tiers : (
         <ul className="space-y-1.5">
           {sum?.warnings.map((w) => <li key={w} className="flex gap-1.5 rounded-md bg-amber-50 p-2 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{w}</li>)}
@@ -1053,7 +1053,7 @@ function ChosenRow({
   const selLabel = opts.find((o) => o.p.id === l.productId)?.label ?? "";
   const caption = captionOf(p).split(" · ").filter((x) => x && !selLabel.includes(x)).join(" · ");
   const picker = l.productId && opts.length > 0 ? (
-    <select aria-label={`Dịch vụ cụ thể ${label ?? g?.name ?? l.name}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) onSwap(o.p); }} className="h-7 w-full rounded-md border bg-background px-1.5 text-xs font-medium disabled:opacity-70">
+    <select aria-label={`Dịch vụ cụ thể ${label ?? g?.name ?? l.name}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) onSwap(o.p); }} className="h-7 w-full rounded-md border bg-card px-1.5 text-xs font-medium disabled:opacity-70">
       {!opts.some((o) => o.p.id === l.productId) && <option value={l.productId}>{l.name}</option>}
       {opts.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
     </select>
@@ -1161,7 +1161,7 @@ function DaysCombo({ value, label, editable, warn, open, onOpenChange, onCommit,
               else if (e.key === "ArrowDown") onOpenChange(true);
             }}
             onBlur={commit}
-            className={cn("h-7 w-full rounded-md border bg-background pr-6 pl-1.5 text-xs font-medium tabular-nums", warn && "border-amber-500", bad && "border-destructive ring-1 ring-destructive/30")}
+            className={cn("h-7 w-full rounded-md border bg-card pr-6 pl-1.5 text-xs font-medium tabular-nums", warn && "border-amber-500", bad && "border-destructive ring-1 ring-destructive/30")}
           />
           <ChevronDown aria-hidden className="pointer-events-none absolute top-1.5 right-1.5 size-4 text-muted-foreground" />
         </div>
@@ -1216,7 +1216,7 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
           aria-label="Giá vốn mới"
           value={text ? Number(text.replace(/[^\d]/g, "") || 0).toLocaleString("vi-VN") : ""}
           onChange={(e) => setText(e.target.value)}
-          className="h-8 w-full rounded-md border bg-background px-2 text-right tabular-nums"
+          className="h-8 w-full rounded-md border bg-card px-2 text-right tabular-nums"
         />
         <div className="flex flex-col gap-1.5">
           <Button size="sm" variant="outline" disabled={!v} onClick={() => { onApply(v); setOpen(false); }}>Chỉ báo giá này</Button>

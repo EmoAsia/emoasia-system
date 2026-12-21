@@ -67,7 +67,7 @@ export function NotificationDrawer({ count, className }: { count: number; classN
           <div role="tablist" aria-label="Lọc thông báo" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
             {([["unread", `Chưa đọc ${unread}`], ["all", "Tất cả"], ["mention", "@ Tôi"]] as const).map(([k, l]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                className={cn("rounded-md px-2 py-0.5 text-xs whitespace-nowrap", tab === k ? "bg-background font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>{l}</button>
+                className={cn("rounded-md px-2 py-0.5 text-xs whitespace-nowrap", tab === k ? "bg-card font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>{l}</button>
             ))}
           </div>
           {unread > 0 && <Button variant="ghost" size="sm" className="mr-6 ml-auto h-7 px-2 text-xs" onClick={readAll}>Đọc hết</Button>}
@@ -123,7 +123,7 @@ function Reply({ target, onDone }: { target: { requestId?: string; bookingId?: s
   }, [state, onDone]);
   return (
     <form action={action} className="flex items-end gap-1.5 pt-1">
-      <textarea name="body" rows={2} autoFocus placeholder="Trả lời… (ghi chú nội bộ)" className="min-h-9 flex-1 resize-none rounded-md border bg-background px-2 py-1.5 text-sm" />
+      <textarea name="body" rows={2} autoFocus placeholder="Trả lời… (ghi chú nội bộ)" className="min-h-9 flex-1 resize-none rounded-md border bg-card px-2 py-1.5 text-sm" />
       <Button type="submit" size="icon" className="size-8" disabled={pending} aria-label="Gửi"><Send /></Button>
       {state && "error" in state && state.error && <span className="text-xs text-destructive">{state.error}</span>}
     </form>
