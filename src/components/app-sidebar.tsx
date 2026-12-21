@@ -31,7 +31,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-const ICONS = {
+export const ICONS = {
   dashboard: LayoutDashboard,
   inbox: Inbox,
   phone: PhoneCall,

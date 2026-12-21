@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createContext, useContext } from "react";
 import { Bell } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useShell } from "@/components/shell-context";
 
 /** Số thông báo chưa đọc — đặt ở layout app, chuông ở góc phải header đọc ra */
 const UnreadCtx = createContext<number | null>(null);
@@ -12,9 +13,12 @@ export function UnreadProvider({ count, children }: { count: number; children: R
   return <UnreadCtx.Provider value={count}>{children}</UnreadCtx.Provider>;
 }
 
-export function NotificationBell({ className }: { className?: string }) {
+export function NotificationBell({ className, inTopBar }: { className?: string; inTopBar?: boolean }) {
   const n = useContext(UnreadCtx);
+  const shell = useShell();
   if (n === null) return null;
+  // Khung mới: chuông nằm ở thanh ngang trên cùng, không lặp ở đầu trang
+  if (shell === "b4" && !inTopBar) return null;
   return (
     <Link href="/notifications" aria-label={n > 0 ? `Thông báo, ${n} chưa đọc` : "Thông báo"} title="Thông báo"
       className={cn("relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}>

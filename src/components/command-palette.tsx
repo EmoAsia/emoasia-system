@@ -46,7 +46,16 @@ function match(items: SearchItem[], q: string, limit: number): SearchItem[] {
   return out;
 }
 
-export function CommandPalette({ nav }: { nav: PaletteNav[] }) {
+/** Thao tác nhanh trong ⌘K (giao diện mới): gõ tên thao tác → chạy */
+export interface PaletteAction {
+  id: string;
+  label: string;
+  hint?: string;
+  keywords?: string;
+  run: () => void;
+}
+
+export function CommandPalette({ nav, variant = "sidebar", actions = [] }: { nav: PaletteNav[]; variant?: "sidebar" | "bar"; actions?: PaletteAction[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -93,6 +102,10 @@ export function CommandPalette({ nav }: { nav: PaletteNav[] }) {
     () => (index && q ? match(index.customers, q, 5) : []),
     [index, q],
   );
+  const acts = useMemo(
+    () => actions.filter((a) => !q || fold(`${a.label} ${a.keywords ?? ""}`).includes(fold(q.split(/\s+/)[0] ?? ""))),
+    [actions, q],
+  );
   const pages = useMemo(
     () => nav.filter((n) => !q || fold(n.label).includes(fold(q))),
     [nav, q],
@@ -100,17 +113,29 @@ export function CommandPalette({ nav }: { nav: PaletteNav[] }) {
 
   return (
     <>
-      <SidebarMenuButton
-        tooltip="Tìm nhanh (Ctrl+K)"
-        onClick={() => setOpen(true)}
-        className="text-muted-foreground"
-      >
-        <Search />
-        <span>Tìm nhanh…</span>
-        <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">
-          Ctrl K
-        </kbd>
-      </SidebarMenuButton>
+      {variant === "bar" ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border bg-muted/60 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted"
+        >
+          <Search className="size-4 shrink-0" />
+          <span className="truncate">Tìm booking, request, khách, mã EA26-…</span>
+          <kbd className="ml-auto hidden rounded border bg-background px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
+        </button>
+      ) : (
+        <SidebarMenuButton
+          tooltip="Tìm nhanh (Ctrl+K)"
+          onClick={() => setOpen(true)}
+          className="text-muted-foreground"
+        >
+          <Search />
+          <span>Tìm nhanh…</span>
+          <kbd className="ml-auto rounded border bg-muted px-1.5 font-mono text-[10px]">
+            Ctrl K
+          </kbd>
+        </SidebarMenuButton>
+      )}
       <CommandDialog
         open={open}
         onOpenChange={setOpen}
@@ -128,6 +153,18 @@ export function CommandPalette({ nav }: { nav: PaletteNav[] }) {
             <CommandEmpty>
               {index ? "Không tìm thấy" : "Đang tải…"}
             </CommandEmpty>
+            {acts.length > 0 && (
+              <CommandGroup heading="Thao tác">
+                {acts.map((a) => (
+                  <CommandItem key={a.id} value={`act-${a.id}`} onSelect={() => { setOpen(false); setQ(""); a.run(); }}>
+                    <div className="min-w-0">
+                      <div className="truncate">{a.label}</div>
+                      {a.hint && <div className="truncate text-xs text-muted-foreground">{a.hint}</div>}
+                    </div>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
             {trips.length > 0 && (
               <CommandGroup heading={q ? "Chuyến đi" : "Chuyến đi gần đây"}>
                 {trips.map((t) => (

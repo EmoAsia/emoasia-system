@@ -11,7 +11,10 @@ import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
-import { mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
+import { mcpEnabled, quotesEnabled, releaseMenuEnabled, uxShellEnabled } from "@/lib/features";
+import { ShellB4, type ShellSection } from "@/components/shell-b4";
+import { ShellProvider } from "@/components/shell-context";
+import type { NavItem } from "@/components/app-sidebar";
 import { impersonation, requireUser } from "@/lib/session";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
 import { UnreadProvider } from "@/components/notification-bell";
@@ -105,9 +108,52 @@ async function navFor(user: User): Promise<NavGroup[]> {
   );
 }
 
+/**
+ * Menu B4 (cờ uxShell): chia lại các trang của navFor theo việc — menu dọc (Dashboard · Bán hàng · Điều hành · Kế toán · Danh mục · Báo cáo),
+ * menu ⚙ (Thông số · Quản trị · Nhân sự), menu avatar (trang của riêng mình). Trang không có trong danh sách (quyền / menu gọn) tự ẩn.
+ */
+function shellNav(groups: NavGroup[]) {
+  const all = new Map(groups.flatMap((g) => g.items).map((i) => [i.href, i]));
+  const pick = (label: string, hrefs: string[], rename: Record<string, string> = {}): ShellSection => ({
+    label,
+    items: hrefs.map((h) => all.get(h)).filter((i): i is NavItem => !!i).map((i) => (rename[i.href] ? { ...i, label: rename[i.href] } : i)),
+  });
+  const sections = [
+    pick("", ["/"]),
+    pick("Bán hàng", ["/pipeline", "/leads", "/requests", "/customers"]),
+    pick("Điều hành", ["/bookings", "/operations", "/operations/calendar", "/operations/resources"]),
+    pick("Kế toán", ["/cash", "/operations/payables", "/finance"]),
+    pick("Danh mục", ["/tours", "/suppliers", "/catalog", "/templates"]),
+    pick("Báo cáo", ["/overview", "/reports/commission"]),
+  ].filter((s) => s.items.length > 0);
+  const gear = [
+    pick("Thông số", ["/settings"]),
+    pick("Quản trị", ["/admin/users", "/admin/features", "/admin/integrations", "/admin/import"]),
+    pick("Nhân sự", ["/hr/leaves", "/hr/employees", "/hr/payroll"]),
+  ].filter((s) => s.items.length > 0);
+  const personal = pick("", ["/hr"], { "/hr": "Hồ sơ & ngày phép của tôi" }).items;
+  return { sections, gear, personal };
+}
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const [imp, groups, d, unread] = await Promise.all([impersonation(), navFor(user), db(), unreadCount(user.id)]);
+  const userInfo = { name: user.name, email: user.email, roleLabel: ROLE_LABEL[user.role], impersonating: !!imp, canReset: !imp && user.role === "ADMIN" && (!process.env.DATABASE_URL || process.env.DEMO_SEED === "1"), aiConnect: mcpEnabled(d.settings) };
+  if (uxShellEnabled(d.settings)) {
+    const nav = shellNav(groups);
+    return (
+      <ShellProvider kind="b4">
+        <SidebarProvider className="block">
+          <UnreadProvider count={unread}>
+            <ShellB4 sections={nav.sections} gear={nav.gear} personal={nav.personal} user={userInfo}>
+              {imp && <ImpersonationBanner userName={user.name} adminName={imp.admin.name} expiresAt={imp.expiresAt} />}
+              {children}
+            </ShellB4>
+          </UnreadProvider>
+        </SidebarProvider>
+      </ShellProvider>
+    );
+  }
   return (
     <SidebarProvider>
       <AppSidebar
