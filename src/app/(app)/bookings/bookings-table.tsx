@@ -4,6 +4,8 @@ import { nationalityOptions } from "@/lib/domain/countries";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef, FilterFn } from "@tanstack/react-table";
+import { BulkAssign } from "@/components/bulk-assign";
+import { setOpsOwner } from "@/app/actions/ops";
 import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
 import { chipCls, Meter, Pill, Seg, type PillTone } from "@/components/lean";
 import { ListTabs, useListTab } from "@/components/list-tabs";
@@ -264,7 +266,10 @@ export function BookingsTable({
   today,
   showSales,
   showFinance,
+  assignOps,
 }: {
+  /** Giao điều hành hàng loạt (Ops Manager / Quản lý / Quản trị) — danh sách team Ops */
+  assignOps?: { value: string; label: string }[];
   rows: BookingRow[];
   meId: string;
   salesOptions: { value: string; label: string }[];
@@ -543,6 +548,11 @@ export function BookingsTable({
         quickFilters={quickFilters(today, meId)}
         showTotals
         rowHref={(r) => r.href}
+        bulk={assignOps ? {
+          rowId: (r) => r.id,
+          canSelect: (r) => r.status !== "CANCELLED",
+          bar: (ids, clear) => <BulkAssign ids={ids} label="Giao điều hành" options={assignOps} run={(id, who) => setOpsOwner(id, who)} consequence="Người được giao nhận thông báo cho từng booking." onDone={clear} />,
+        } : undefined}
         searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName} ${r.nationality} ${r.otherNotes}`}
         searchPlaceholder="Tìm số booking, code, tên khách…"
         initialSorting={[{ id: "startDate", desc: false }]}

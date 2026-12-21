@@ -8,6 +8,7 @@ import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import type { ColumnDef } from "@tanstack/react-table";
+import { BulkAssign } from "@/components/bulk-assign";
 import { assignRequestSales } from "@/app/actions/requests";
 import { DataTable, type QuickFilter, type RowGroup, type SummaryCtl } from "@/components/data-table";
 import { chipCls, Seg } from "@/components/lean";
@@ -210,7 +211,10 @@ export function RequestsTable({
   sources,
   showSales,
   showQuotes = true,
+  assignSales,
 }: {
+  /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
+  assignSales?: { value: string; label: string }[];
   /** Dòng gửi dạng cột (`packRows`) — vài nghìn request */
   packed: PackedRows<RequestRow>;
   today: string;
@@ -407,6 +411,11 @@ export function RequestsTable({
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
+        bulk={assignSales ? {
+          rowId: (r) => r.id,
+          canSelect: (r) => r.status !== "WON" && r.status !== "LOST" && r.href.startsWith("/requests/"),
+          bar: (ids, clear) => <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Request chưa có code sẽ được sinh code theo sales mới." onDone={clear} />,
+        } : undefined}
         summaryTop
         stickyScrollbar
         pagerTop

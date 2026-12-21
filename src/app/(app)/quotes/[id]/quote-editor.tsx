@@ -114,7 +114,7 @@ let openComposeFor: string | null = null;
 const enDateVar = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
 
 export function QuoteEditor({
-  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, canQuickOption, customerName, messaging, validUntilDefault, opsServices, bookingCtx, dayTourCount, dayToursExclude,
+  quote, initialDays, initialLines, initialBlocks, library, products: packedProducts, prices: packedPrices, editable, canRevise, margins, tripHref, acceptSlot, notice, revisionPicker, tourMode, canSaveAsTour, cities, canQuickOption, catalogEdit, customerName, messaging, validUntilDefault, opsServices, bookingCtx, dayTourCount, dayToursExclude,
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
@@ -158,6 +158,8 @@ export function QuoteEditor({
   cities?: City[];
   /** Cho tạo nhanh lựa chọn mới (hạng phòng, loại xe…) ngay ở bảng tick — CATALOG.md §8b */
   canQuickOption?: boolean;
+  /** Giao diện mới: sửa giá vốn danh mục từ ô Đơn giá (all = mọi dịch vụ; supplier = dịch vụ thuộc 1 NCC) */
+  catalogEdit?: { all: boolean; supplier: boolean };
   /** Soạn tin gửi khách (mẫu tin, SĐT / email) — trống khi vai trò không liên hệ khách */
   messaging?: QuoteMessaging;
   /** Hạn báo giá mặc định (ngày gửi + số ngày ở Thông số kinh doanh) khi chưa đặt tay */
@@ -1536,6 +1538,11 @@ export function QuoteEditor({
               ctx={ctx}
               editable={editable}
               priceOf={priceOf}
+              catalogCost={catalogEdit && (catalogEdit.all || catalogEdit.supplier) ? {
+                canEdit: (p) => catalogEdit.all || (!!p.supplierId && catalogEdit.supplier),
+                dateOf: (dayNo) => (dayNo ? dayDate(h.startDate, dayNo) : h.startDate) || undefined,
+                pax,
+              } : undefined}
               makeKey={newKey}
               setLines={(fn) => edit<Line[]>(fn, setLines)}
               onAdd={addProduct}

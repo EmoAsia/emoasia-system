@@ -17,6 +17,7 @@ import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, ca
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
+import { uxShellEnabled } from "@/lib/features";
 import { PriceDriftBanner } from "../../_trip/price-drift";
 import { AddDocumentForm, ChangeCustomerDialog } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog } from "./booking-actions";
@@ -31,6 +32,7 @@ const ddmm = (x?: string) => fmtDate(x).slice(0, 5);
  */
 export async function BookingOverview({ user, b, today }: { user: User; b: Booking; today: string }) {
   const d = await db();
+  const ux = uxShellEnabled(d.settings);
   const users = new Map(d.users.map((u) => [u.id, u]));
   const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   const { finance: f, commission: c } = computeView(d, b, today);
@@ -68,7 +70,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const tag = (s: string) => <span className="rounded bg-muted px-1.5 text-[11px] font-medium text-muted-foreground">{s}</span>;
 
   return (
-    <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className={cn("grid items-start gap-x-10 gap-y-6", !ux && "xl:grid-cols-[minmax(0,1fr)_380px]")}>
       <div className="min-w-0 space-y-7">
         <PriceDriftBanner b={b} />
         {/* Khối tiền */}
@@ -194,7 +196,8 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         </Section>
       </div>
 
-      <TripActivity user={user} r={r} b={b} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
+      {/* Giao diện mới: Ghi chú · Nhật ký nằm ở panel phải của khung booking */}
+      {!ux && <TripActivity user={user} r={r} b={b} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />}
     </div>
   );
 }

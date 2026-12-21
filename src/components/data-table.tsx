@@ -6,7 +6,7 @@ import {
   flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable,
   type ColumnDef, type ColumnFiltersState, type FilterFn, type SortingState, type VisibilityState,
 } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, ListFilter, Search, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, BookmarkPlus, ChevronsUpDown, Columns3, ListFilter, MoreHorizontal, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -15,6 +15,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useShell } from "@/components/shell-context";
+import { PeekDrawer, peekable } from "@/components/peek-drawer";
+import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
 
@@ -80,6 +83,9 @@ interface SavedView {
   name: string;
   state: ViewState;
 }
+/** Lần bấm Back / Forward gần nhất — chỉ khôi phục trang + vị trí cuộn khi quay lại bằng Back (UX-PLAN 2.6) */
+let lastPopAt = 0;
+if (typeof window !== "undefined") window.addEventListener("popstate", () => { lastPopAt = Date.now(); });
 /** localStorage có thể bị chặn (chế độ riêng tư…) — lỗi thì bỏ qua */
 function readLS<T>(key: string): T | null {
   try {
@@ -153,7 +159,13 @@ export function DataTable<T>({
   stickyScrollbar = false,
   pagerTop = false,
   pagerStart,
+  bulk,
 }: {
+  /**
+   * Giao diện mới (docs/UX-PLAN.md 2.10): cột ô tick + thanh "Đã chọn N" ở đáy với thao tác hàng loạt.
+   * `bar` vẽ các nút (gọi action từng dòng — server kiểm quyền từng dòng); `canSelect` loại dòng không áp dụng được.
+   */
+  bulk?: { rowId: (row: T) => string; canSelect?: (row: T) => boolean; bar: (ids: string[], clear: () => void) => React.ReactNode };
   columns: ColumnDef<T, unknown>[];
   data: T[];
   searchPlaceholder?: string;
@@ -186,6 +198,10 @@ export function DataTable<T>({
   pagerStart?: React.ReactNode;
 }) {
   const router = useRouter();
+  // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
+  const shell = useShell();
+  const [peek, setPeek] = useState<{ hrefs: string[]; index: number } | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   /** D25: chỉ 2 ô lọc đầu + ô đang lọc; còn lại sau nút "Lọc thêm" */
@@ -280,6 +296,33 @@ export function DataTable<T>({
     initialState: { pagination: { pageSize } },
   });
 
+  // Giao diện mới: nhớ trang + vị trí cuộn trong phiên, Back về danh sách thì trả lại đúng chỗ
+  const posKey = storageKey && shell === "b4" ? `dt:${storageKey}:pos` : null;
+  const curPage = table.getState().pagination.pageIndex;
+  useEffect(() => {
+    if (!posKey) return;
+    const saved = (() => { try { return JSON.parse(sessionStorage.getItem(posKey) ?? "null") as { page: number; y: number } | null; } catch { return null; } })();
+    if (!saved || Date.now() - lastPopAt > 3000) return;
+    // sau khi bộ lọc đã khôi phục (effect trên) — bảng reset trang khi lọc đổi, nên đặt trang ở lượt sau
+    const t = setTimeout(() => {
+      table.setPageIndex(saved.page);
+      requestAnimationFrame(() => window.scrollTo({ top: saved.y }));
+    }, 50);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [posKey]);
+  useEffect(() => {
+    if (!posKey) return;
+    let raf = 0;
+    const save = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { try { sessionStorage.setItem(posKey, JSON.stringify({ page: table.getState().pagination.pageIndex, y: window.scrollY })); } catch { /* bỏ qua */ } });
+    };
+    save();
+    window.addEventListener("scroll", save, { passive: true });
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("scroll", save); };
+  }, [posKey, curPage, table]);
+
   const filteredRows = table.getFilteredRowModel().rows.map((r) => r.original);
   // Dòng cho khối tổng hợp: như bảng nhưng chưa áp bộ lọc nhanh (để các ô số vẫn đếm đúng)
   const baseRows = !summary
@@ -317,7 +360,16 @@ export function DataTable<T>({
   const pageRows = grouped
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
-  const colCount = table.getVisibleLeafColumns().length;
+  // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Xem nhanh · Mở trang · Mở tab mới) — quy ước bảng ở docs/UX-PLAN.md
+  const rowMenu = shell === "b4" && !!rowHref;
+  const bulkOn = !!bulk && shell === "b4";
+  const colCount = table.getVisibleLeafColumns().length + (rowMenu ? 1 : 0) + (bulkOn ? 1 : 0);
+  const selectable = (r: T) => !!bulk && (bulk.canSelect?.(r) ?? true);
+  const pageIds = bulkOn ? table.getRowModel().rows.map((r) => r.original).filter(selectable).map((r) => bulk!.rowId(r)) : [];
+  const allOnPage = pageIds.length > 0 && pageIds.every((id) => sel.has(id));
+  const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const selIds = bulkOn ? data.filter((r) => sel.has(bulk!.rowId(r)) && selectable(r)).map((r) => bulk!.rowId(r)) : [];
+  const BULK_CELL = cn("w-9 px-2", stickyScrollbar && PIN.first);
 
   // Dòng đếm + phân trang (dưới bảng; pagerTop: cả trên bảng, bên phải pagerStart)
   const count = (
@@ -517,6 +569,18 @@ export function DataTable<T>({
           <TableHeader className="bg-muted/50">
             {table.getHeaderGroups().map((hg) => (
               <TableRow key={hg.id}>
+                {bulkOn && (
+                  <TableHead className={cn(BULK_CELL, "bg-muted", stickyScrollbar && cn(PIN.head, "z-30"))}>
+                    <input
+                      type="checkbox"
+                      aria-label="Chọn cả trang"
+                      className="size-4 accent-primary align-middle"
+                      checked={allOnPage}
+                      disabled={!pageIds.length}
+                      onChange={() => setSel((x) => { const n = new Set(x); for (const id of pageIds) { if (allOnPage) n.delete(id); else n.add(id); } return n; })}
+                    />
+                  </TableHead>
+                )}
                 {hg.headers.map((h, hi) => {
                   const meta = h.column.columnDef.meta;
                   const sorted = h.column.getIsSorted();
@@ -550,13 +614,14 @@ export function DataTable<T>({
                     </TableHead>
                   );
                 })}
+                {rowMenu && <TableHead className={cn("w-10 bg-muted", stickyScrollbar ? cn(PIN.last, PIN.head, "z-30") : "sticky right-0 z-20")}><span className="sr-only">Thao tác</span></TableHead>}
               </TableRow>
             ))}
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={table.getVisibleLeafColumns().length} className="h-24 text-center text-muted-foreground">
+                <TableCell colSpan={colCount} className="h-24 text-center text-muted-foreground">
                   {empty}
                 </TableCell>
               </TableRow>
@@ -582,15 +647,36 @@ export function DataTable<T>({
                 <Fragment key={row.id}>
                   {head}
                   <TableRow
+                    data-peek-href={rowMenu && peekable(rowHref!(row.original)) ? rowHref!(row.original) : undefined}
                     className={cn("group/row", rowHref && "cursor-pointer")}
                     onClick={(e) => {
                       if (!rowHref) return;
                       // Click trong dialog / menu (portal) vẫn nổi bọt qua React tới dòng — bỏ qua nếu không nằm trong dòng
                       if (!e.currentTarget.contains(e.target as Node)) return;
                       if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
-                      router.push(rowHref(row.original));
+                      const href = rowHref(row.original);
+                      if (shell === "b4" && peekable(href) && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                        const hrefs = table.getRowModel().rows.map((x) => rowHref(x.original));
+                        setPeek({ hrefs, index: Math.max(0, hrefs.indexOf(href)) });
+                        return;
+                      }
+                      if (e.metaKey || e.ctrlKey) { window.open(href, "_blank"); return; }
+                      router.push(href);
                     }}
                   >
+                    {bulkOn && (
+                      <TableCell className={cn(BULK_CELL, "z-10 bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))]")}>
+                        {selectable(row.original) && (
+                          <input
+                            type="checkbox"
+                            aria-label="Chọn dòng"
+                            className="size-4 accent-primary align-middle"
+                            checked={sel.has(bulk!.rowId(row.original))}
+                            onChange={() => toggle(bulk!.rowId(row.original))}
+                          />
+                        )}
+                      </TableCell>
+                    )}
                     {row.getVisibleCells().map((cell, ci) => {
                       const meta = cell.column.columnDef.meta;
                       return (
@@ -599,6 +685,7 @@ export function DataTable<T>({
                         </TableCell>
                       );
                     })}
+                    {rowMenu && <RowMenu pinned={!!stickyScrollbar} href={rowHref!(row.original)} onPeek={peekable(rowHref!(row.original)) ? () => { const hrefs = table.getRowModel().rows.map((x) => rowHref!(x.original)); const h = rowHref!(row.original); setPeek({ hrefs, index: Math.max(0, hrefs.indexOf(h)) }); } : undefined} />}
                   </TableRow>
                 </Fragment>
               );
@@ -607,19 +694,46 @@ export function DataTable<T>({
           {showTotals && filteredRows.length > 0 && (
             <TableFooter>
               <TableRow>
+                {bulkOn && <TableCell className={BULK_CELL} />}
                 {table.getVisibleLeafColumns().map((c, i) => (
                   <TableCell key={c.id} className={cn("font-semibold", i === 0 && STICKY_FOOT, i === 0 && stickyScrollbar && PIN.first, c.columnDef.meta?.align === "right" && "text-right tabular-nums")}>
                     {c.columnDef.meta?.total ? c.columnDef.meta.total(filteredRows) : i === 0 ? `Tổng (${filteredRows.length})` : null}
                   </TableCell>
                 ))}
+                {rowMenu && <TableCell className={cn("bg-muted", stickyScrollbar ? PIN.last : "sticky right-0")} />}
               </TableRow>
             </TableFooter>
           )}
         </Table>
         {stickyScrollbar && <PinnedHScroll wrap={wrapRef} table={tableRef} />}
       </div>
+      {bulkOn && (
+        <SelectionBar count={selIds.length} onClear={() => setSel(new Set())} className="mx-auto w-fit max-w-full">
+          {bulk!.bar(selIds, () => setSel(new Set()))}
+        </SelectionBar>
+      )}
 
       {pager}
+      {peek && <PeekDrawer hrefs={peek.hrefs} index={peek.index} onIndex={(i) => setPeek((p) => (p ? { ...p, index: i } : p))} onClose={() => setPeek(null)} />}
     </div>
+  );
+}
+
+/** Menu ⋯ cuối dòng (giao diện mới): luôn hiện (mờ), đậm khi rê chuột dòng */
+function RowMenu({ href, onPeek, pinned }: { href: string; onPeek?: () => void; pinned?: boolean }) {
+  const router = useRouter();
+  return (
+    <TableCell className={cn("z-10 w-10 bg-background px-1 text-right shadow-[-6px_0_8px_-8px_rgb(0_0_0/0.25)] group-hover/row:bg-muted", pinned ? PIN.last : "sticky right-0")}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-7 text-muted-foreground opacity-60 group-hover/row:opacity-100" aria-label="Thao tác dòng"><MoreHorizontal /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          {onPeek && <DropdownMenuItem onSelect={onPeek}>Xem nhanh</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => router.push(href)}>Mở trang</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => window.open(href, "_blank")}>Mở tab mới</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </TableCell>
   );
 }

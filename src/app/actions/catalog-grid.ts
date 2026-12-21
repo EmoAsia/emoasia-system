@@ -5,7 +5,7 @@ import { z } from "zod";
 import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
-import { DAY_TYPES, PAX_TYPES, SEASONS, suggestProductCode, suggestServiceCode, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { DAY_TYPES, PAX_TYPES, SEASONS, priceFor, suggestProductCode, suggestServiceCode, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { foldText as fold, optionName, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf, type PriceSlot } from "@/lib/domain/catalog-grid";
 import { canEditServiceOptions, canQuickCreateOption, canReviewOptions } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -196,4 +196,27 @@ export async function markOptionReviewed(id: string): Promise<{ ok?: true; error
   await audit(user.id, "product", id, "review", {});
   touch();
   return { ok: true };
+}
+
+/**
+ * Sửa giá vốn danh mục ngay từ ô Đơn giá của bảng tick báo giá (docs/UX-PLAN.md 2.8): sửa đúng dòng giá chuẩn
+ * đang áp dụng cho ngày + số khách của dòng báo giá (như lúc tính giá). Không có dòng giá áp dụng → báo, không tự tạo.
+ * Báo giá khác không đổi (giá đã chép vào từng báo giá).
+ */
+export async function setCatalogCostFromQuote(input: { productId: string; date: string; pax: number; cost: number }): Promise<{ ok?: true; error?: string; season?: string }> {
+  const user = await requireUser();
+  const p = z.object({ productId: z.string().uuid(), date: ISO, pax: z.number().int().min(1).max(100_000), cost: z.number().min(0).max(1e12) }).safeParse(input);
+  if (!p.success) return { error: "Dữ liệu không hợp lệ" };
+  const d = await dbWithCatalog();
+  const prod = d.products.find((x) => x.id === p.data.productId);
+  if (!prod) return { error: "Không tìm thấy dịch vụ" };
+  if (!canEditServiceOptions(user, prod)) return { error: prod.supplierId ? "Chỉ Ops Manager / Quản lý được sửa giá NCC" : "Chỉ Quản lý hoặc Admin được sửa giá chuẩn" };
+  const row = priceFor(d.productPrices.filter((x) => x.productId === prod.id), prod.unit, p.data.date, p.data.pax);
+  if (!row) return { error: `Chưa có dòng giá áp dụng ngày ${p.data.date.split("-").reverse().join("/")} — thêm ở Dịch vụ & giá` };
+  if (row.currency && row.currency !== "VND") return { error: "Dòng giá đang áp dụng ghi USD — sửa ở Dịch vụ & giá" };
+  if (row.cost === p.data.cost) return { ok: true, season: row.season };
+  await updateRow((await sql()).query, "product_price", row.id, { cost: p.data.cost });
+  await audit(user.id, "product", prod.id, "price.update", { from: row.cost, to: p.data.cost, season: row.season, validFrom: row.validFrom, validTo: row.validTo, via: "quote" });
+  touch();
+  return { ok: true, season: row.season };
 }

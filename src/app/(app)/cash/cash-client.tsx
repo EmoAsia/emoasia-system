@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useShell } from "@/components/shell-context";
 import { toast } from "sonner";
 import { Banknote, Copy, Search } from "lucide-react";
 import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
@@ -40,6 +42,8 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
   const [account, setAccount] = useState("");
   const [flagOpen, setFlagOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const shell = useShell();
+  const [run, setRun] = useState(false);
   const picked = rows.filter((r) => s.sel.has(r.id));
   const total = picked.reduce((t, r) => t + r.amount, 0);
   const needAccount = picked.some((r) => !r.hasAccount) && accounts.length > 0;
@@ -54,7 +58,11 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
   });
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">{rows.length} khoản · {money(rows.reduce((t, r) => t + r.amount, 0))}đ</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 text-sm text-muted-foreground">{rows.length} khoản · {money(rows.reduce((t, r) => t + r.amount, 0))}đ</p>
+        {shell === "b4" && <Button size="sm" variant="outline" onClick={() => setRun(true)}>Xử lý lần lượt</Button>}
+      </div>
+      {run && <IncomingRunner rows={rows} accounts={accounts} onClose={() => setRun(false)} />}
       {s.sel.size > 0 && (
         <div className="sticky top-16 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
           <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(total)}đ</span>
@@ -246,8 +254,14 @@ function CopyNo({ value }: { value: string }) {
 export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[]; /** Tỷ giá của booking tính bằng USD (db/0150) */ fxRate?: number }
 
 /** Thu chi: ghi tiền khách về — chọn booking (số booking / tên khách / code) rồi điền như ở booking › Thu */
-export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }: { bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[] }) {
-  const [pickOpen, setPickOpen] = useState(false);
+export function RecordIncomeButton({ bookings, methods, usdRate, today, funds, open, onOpenChange }: {
+  bookings: PickBooking[]; methods: string[]; usdRate: number; today: string; funds?: FundOption[];
+  /** Điều khiển từ ngoài (thao tác nhanh ở thanh trên) — khi có thì không hiện nút */
+  open?: boolean; onOpenChange?: (o: boolean) => void;
+}) {
+  const [pickOpenOwn, setPickOpenOwn] = useState(false);
+  const pickOpen = open ?? pickOpenOwn;
+  const setPickOpen = (o: boolean) => (onOpenChange ? onOpenChange(o) : setPickOpenOwn(o));
   const [q, setQ] = useState("");
   const [b, setB] = useState<PickBooking | null>(null);
   const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -255,7 +269,7 @@ export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }:
   const list = (nq ? bookings.filter((x) => norm(`${x.no} ${x.code ?? ""} ${x.customer}`).includes(nq)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
   return (
     <>
-      <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>
+      {open === undefined && <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>}
       <Dialog open={pickOpen} onOpenChange={setPickOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -304,5 +318,83 @@ export function RecordIncomeButton({ bookings, methods, usdRate, today, funds }:
         />
       )}
     </>
+  );
+}
+
+/**
+ * Chế độ xử lý liên tục (giao diện mới, docs/UX-PLAN.md 1.7): từng khoản một — Xác nhận (Y) · Chưa thấy tiền (N) · Bỏ qua (→);
+ * xong khoản này tự sang khoản kế, không phải quay lại danh sách.
+ */
+function IncomingRunner({ rows, accounts, onClose }: { rows: IncomingRow[]; accounts: { id: string; name: string }[]; onClose: () => void }) {
+  const router = useRouter();
+  const [i, setI] = useState(0);
+  const [done, setDone] = useState(0);
+  const [account, setAccount] = useState("");
+  const [flagging, setFlagging] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pending, start] = useTransition();
+  const r = rows[i];
+  const next = () => { setFlagging(false); setReason(""); setI((x) => x + 1); };
+  const finish = () => { onClose(); router.refresh(); };
+  const confirm = () => r && start(async () => {
+    const x = await confirmCustomerPayments([r.id], account || undefined);
+    if (x.error) toast.error(x.error); else { setDone((d) => d + 1); next(); }
+  });
+  const flag = () => r && reason.trim() && start(async () => {
+    const x = await flagCustomerPayments([r.id], reason);
+    if (x.error) toast.error(x.error); else { toast.success("Đã báo sales"); setDone((d) => d + 1); next(); }
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!r || flagging || pending || (e.target as HTMLElement).closest("input,textarea,select")) return;
+      if (e.key === "y" || e.key === "Y") { e.preventDefault(); confirm(); }
+      if (e.key === "n" || e.key === "N") { e.preventDefault(); setFlagging(true); }
+      if (e.key === "ArrowRight") { e.preventDefault(); next(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && finish()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Xác nhận tiền về · {Math.min(i + 1, rows.length)} / {rows.length}</DialogTitle>
+          <DialogDescription>Đối chiếu sao kê rồi xác nhận từng khoản.</DialogDescription>
+        </DialogHeader>
+        <div className="h-1 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${(Math.min(i, rows.length) / rows.length) * 100}%` }} /></div>
+        {r ? (
+          <div className="space-y-3">
+            <div className="text-xs text-muted-foreground">{r.by ? `${r.by} ghi` : "Ghi"} · {fmtDate(r.date)}{r.method ? ` · ${r.method}` : ""}</div>
+            <div className="text-3xl font-semibold tabular-nums">{money(r.amount)}đ{r.original && <span className="ml-2 text-base font-normal text-muted-foreground">{r.original}</span>}</div>
+            <div className="text-sm"><b>{r.customer}</b> <span className="font-mono text-xs text-muted-foreground">{r.bookingNo}</span> · {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}</div>
+            {r.note && <div className="text-sm text-muted-foreground">{r.note}</div>}
+            {r.flag && <div className="text-sm text-rose-700">Đã báo chưa thấy tiền: {r.flag}</div>}
+            {!r.hasAccount && accounts.length > 0 && (
+              <select aria-label="Quỹ nhận" value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                <option value="">Quỹ nhận…</option>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            )}
+            {flagging ? (
+              <div className="space-y-2">
+                <Textarea aria-label="Lý do" rows={2} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: sao kê chưa có khoản này, sai số tiền…" />
+                <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFlagging(false)}>Thôi</Button><Button disabled={pending || !reason.trim()} onClick={flag}>Báo sales</Button></div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={pending} onClick={confirm}>Xác nhận <kbd className="ml-1 rounded border border-current/30 px-1 text-[10px]">Y</kbd></Button>
+                <Button variant="outline" disabled={pending} onClick={() => setFlagging(true)}>Chưa thấy tiền <kbd className="ml-1 rounded border px-1 text-[10px]">N</kbd></Button>
+                <Button variant="ghost" disabled={pending} onClick={next}>Bỏ qua <kbd className="ml-1 rounded border px-1 text-[10px]">→</kbd></Button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3 py-4 text-center">
+            <p className="text-lg font-semibold">Xong {done} / {rows.length} khoản</p>
+            <Button onClick={finish}>Đóng</Button>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

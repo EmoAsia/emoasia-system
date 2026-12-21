@@ -3,8 +3,7 @@ import { Fragment } from "react";
 import {
   Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { Separator } from "@/components/ui/separator";
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { SidebarToggle } from "@/components/shell-context";
 import { InfoTip } from "@/components/info-tip";
 import { NotificationBell } from "@/components/notification-bell";
 
@@ -21,9 +20,8 @@ export function PageHeader({
   info?: React.ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:h-14 md:flex-nowrap md:py-0">
-      <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
+    <header className="sticky top-0 z-30 in-data-[shell=b4]:top-12 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:h-14 md:flex-nowrap md:py-0">
+      <SidebarToggle />
       <Breadcrumb className="min-w-0 flex-1">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((c) => (

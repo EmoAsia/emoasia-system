@@ -38,6 +38,15 @@ export function FeaturesForm({ s }: { s: Settings }) {
             </span>
           </label>
           <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
+            <input type="checkbox" name="featureUxShell" className="mt-1" defaultChecked={s.features?.uxShell === true} />
+            <span>
+              <b>Giao diện mới (menu thanh dọc, ngăn thông báo, thao tác nhanh)</b> (feature flag)
+              <span className="block text-xs text-muted-foreground">
+                Bật: thanh ngang trên cùng (tìm kiếm, Tạo, thông báo, cài đặt) + menu dọc thu gọn, rê chuột để xem tên trang; thông báo mở ngăn bên phải; thao tác nhanh từ mọi nơi. Tắt: giao diện sidebar như cũ. Dữ liệu không đổi.
+              </span>
+            </span>
+          </label>
+          <label className="col-span-full flex items-start gap-2 rounded-md border p-3 text-sm">
             <input type="checkbox" name="featureChatReply" className="mt-1" defaultChecked={s.features?.chatReply === true} />
             <span>
               <b>Gửi tin trả lời khách qua Pancake từ app</b> (feature flag)

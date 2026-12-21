@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 export type ActivityKind = "note" | "followup" | "payment" | "ops" | "system";
 const FILTERS: { key: ActivityKind | "all"; label: string }[] = [
   { key: "all", label: "Tất cả" },
-  { key: "note", label: "Ghi chú" },
   { key: "followup", label: "Liên hệ khách" },
   { key: "payment", label: "Tiền" },
   { key: "ops", label: "Điều hành" },
@@ -17,6 +16,30 @@ const KINDS: ActivityKind[] = ["note", "followup", "payment", "ops", "system"];
 
 /** Bộ lọc dòng thời gian: các mục con có data-kind. Màn hẹp (< xl): mặc định chỉ hiện 3 mục mới nhất */
 export const ACTIVITY_PREVIEW = 3;
+/** Khung Hoạt động: tách 2 tab — Ghi chú (chữ người viết, mặc định) và Nhật ký (hệ thống tự ghi) */
+export function ActivityTabs({ noteCount, logCount, head, notes, log }: {
+  noteCount: number; logCount: number; head?: React.ReactNode; notes: React.ReactNode; log: React.ReactNode;
+}) {
+  const [tab, setTab] = useState<"notes" | "log">("notes");
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        {head}
+        <div role="tablist" aria-label="Hoạt động" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+          {([["notes", "Ghi chú", noteCount], ["log", "Nhật ký", logCount]] as const).map(([k, label, n]) => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={cn("rounded-md px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors", tab === k ? "bg-background font-medium shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground")}>
+              {label} <span className="tabular-nums text-muted-foreground">{n}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div hidden={tab !== "notes"}>{notes}</div>
+      <div hidden={tab !== "log"}>{log}</div>
+    </div>
+  );
+}
+
 export function ActivityFilter({ counts, total, head, top, children }: {
   counts: Record<string, number>; total: number;
   /** Tiêu đề: cùng hàng với bộ lọc */
