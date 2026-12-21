@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mockup — Nav ngang + panel ngữ cảnh</title>
-<meta name="claude:search" content="Mockup giao diện webapp nội bộ công ty du lịch: thanh điều hướng ngang hai tầng thay cho sidebar dọc, cột trái thành panel theo ngữ cảnh. Có ba màn mẫu (danh sách booking, chi tiết booking dạng master-detail, phiếu điều tour) chuyển bằng nút trên cùng, nút thu panel và bật tắt chú thích.">
+<meta name="claude:search" content="Mockup giao diện webapp nội bộ công ty du lịch: thanh điều hướng ngang hai tầng thay cho sidebar dọc, cột trái thành panel theo ngữ cảnh. Có bảy màn mẫu (bookings, chi tiết booking, phiếu điều tour, requests, báo giá, chat lead, thu chi) chuyển bằng nút trên cùng, nút thu panel và bật tắt chú thích.">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap');
 /* Token theo globals.css hiện tại (theme Indochine, nền xám xanh) */
@@ -130,6 +130,38 @@ tr.sel td{background:oklch(.97 .015 262)}
 .meter{height:6px;border-radius:3px;background:var(--soft);display:flex;overflow:hidden;margin:8px 0 4px}.meter i{display:block}
 .tl{font-size:13px}.tl div{display:flex;gap:10px;padding:6px 0;border-top:1px dashed var(--line)}.tl div:first-child{border:0}.tl time{color:var(--mut);width:70px;flex:none}
 
+/* Màn thêm: báo giá, chat, thu chi */
+.cat{display:flex;gap:8px;align-items:center;padding:7px 8px;border-radius:8px;font-size:13px;border:1px solid transparent}
+.cat:hover{background:var(--soft);border-color:var(--line)}
+.cat span{flex:1;min-width:0}.cat span i{display:block;font-style:normal;font-size:11.5px;color:var(--mut)}
+.cat b{font-weight:500;font-size:12.5px}
+.add{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;font-weight:600;color:var(--pri);flex:none}
+.seg{display:flex;background:var(--soft);border-radius:8px;padding:2px;margin-bottom:8px}
+.seg a{flex:1;text-align:center;white-space:nowrap;padding:4px 3px;border-radius:6px;font-size:12px;color:var(--mut);font-weight:500}.seg a.on{background:#fff;color:var(--fg);box-shadow:0 1px 2px #0001}
+.daybar{display:flex;gap:4px;overflow-x:auto;margin:12px 0}
+.daybar a{border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12px;background:#fff;white-space:nowrap}.daybar a b{display:block;font-size:12.5px}
+.daybar a.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.tot{position:sticky;bottom:12px;margin-top:14px;background:var(--inv);color:#fff;border-radius:12px;padding:10px 14px 10px 18px;display:flex;align-items:center;gap:22px;box-shadow:0 12px 30px -10px #0006;flex-wrap:wrap}
+.tot label{font-size:11.5px;opacity:.7;display:block}.tot b{font-size:16px}.tot .g{color:var(--gold)}
+.tot .btn{border:0;color:var(--fg)}
+.cb{width:16px;height:16px;border:1.5px solid oklch(.75 .02 262);border-radius:4px;display:inline-grid;place-items:center;font-size:11px;color:#fff;vertical-align:middle}
+.cb.on{background:var(--pri);border-color:var(--pri)}
+.chat{display:grid;grid-template-columns:1fr 300px;gap:16px}
+.thread{background:#fff;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;height:calc(100vh - 250px);min-height:420px}
+.thread .hd{padding:10px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px;background:oklch(.985 .004 262)}
+.msg{max-width:72%;padding:8px 11px;border-radius:12px;font-size:13.5px;background:#fff;border:1px solid var(--line)}
+.msg.out{align-self:flex-end;background:var(--pri);color:#fff;border-color:var(--pri)}
+.msg time{display:block;font-size:11px;opacity:.6;margin-top:2px}
+.compose{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px}
+.compose div{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--mut);font-size:13px}
+.fld{margin-bottom:9px;font-size:12.5px}.fld label{display:block;color:var(--mut);margin-bottom:3px}
+.fld div{border:1px solid var(--line);border-radius:7px;padding:6px 9px;font-size:13px;background:#fff}
+.q{border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;font-size:13px;background:#fff;display:block}
+.q.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}
+.q .r1{display:flex;gap:6px;align-items:center}.q .r1 b{flex:1;font-weight:600}
+.q .r2{color:var(--mut);font-size:12px;margin-top:2px}
+@media (max-width:760px){.chat{grid-template-columns:1fr}}
 /* Chú thích */
 .ann{position:absolute;z-index:40;background:oklch(.62 .2 350);color:#fff;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 4px 10px -4px #0005;pointer-events:none}
 .ann:before{content:attr(data-n);display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#fff;color:oklch(.62 .2 350);font-size:10px;margin-right:6px}
@@ -153,6 +185,7 @@ tr.sel td{background:oklch(.97 .015 262)}
   .metrics{grid-auto-flow:row;grid-template-columns:1fr 1fr}.metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}
   .hide-m{display:none}
   .tabbar{display:flex!important}
+  .main>.row{flex-wrap:wrap}.main>.row h1{flex-basis:100%}
   .ann{display:none}
 }
 .tabbar{display:none;position:fixed;bottom:0;left:0;right:0;height:62px;background:#fff;border-top:1px solid var(--line);z-index:30;justify-content:space-around;align-items:center;font-size:10.5px;color:var(--mut)}
@@ -169,6 +202,10 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <button data-scr="list" class="on">1. Bookings — panel Bộ lọc &amp; việc</button>
   <button data-scr="detail">2. Booking — panel danh sách (master-detail)</button>
   <button data-scr="ops">3. Phiếu điều tour — panel thao tác</button>
+  <button data-scr="req">4. Requests — panel follow-up</button>
+  <button data-scr="quote">5. Báo giá — panel danh mục</button>
+  <button data-scr="leads">6. Pancake Leads — panel hội thoại</button>
+  <button data-scr="cash">7. Thu chi — panel hàng chờ</button>
   <span class="sp"></span>
   <button id="tgPanel">Thu / mở panel</button>
   <button id="tgAnn" class="on">Chú thích</button>
@@ -179,7 +216,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <div class="t1">
     <div class="logo"><i>E</i>EmoAsia</div>
     <a class="mod">Dashboard</a>
-    <a class="mod on">Bán hàng &amp; Điều hành <em>3</em>
+    <a class="mod on" data-g="sales">Bán hàng &amp; Điều hành <em>3</em>
       <div class="drop">
         <a><b>Pipeline</b><span>Request theo giai đoạn</span></a>
         <a><b>Pancake Leads</b><span>3 hội thoại mới</span></a>
@@ -190,7 +227,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
         <a><b>Lịch tour</b><span>Theo ngày đi</span></a>
       </div>
     </a>
-    <a class="mod">Kế toán <em>5</em></a>
+    <a class="mod" data-g="acc">Kế toán <em>5</em></a>
     <a class="mod">Danh mục</a>
     <a class="mod">Quản lý</a>
     <a class="mod">Nhân sự</a>
@@ -202,10 +239,11 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <div class="me">AD</div>
   </div>
   <nav class="t2" id="t2">
-    <a>Pipeline</a><a>Pancake Leads <small class="hot">3</small></a><a>Khách hàng</a><a>Requests <small>42</small></a>
+    <span data-g="sales" style="display:contents"><a>Pipeline</a><a data-k="leads">Pancake Leads <small class="hot">3</small></a><a>Khách hàng</a><a data-k="req">Requests <small>42</small></a>
     <a class="on" data-k="bk">Bookings <small>118</small></a>
     <span class="sep"></span>
-    <a data-k="op">Phiếu điều tour</a><a>Lịch tour</a>
+    <a data-k="op">Phiếu điều tour</a><a>Lịch tour</a></span>
+    <span data-g="acc" style="display:none"><a data-k="cash">Thu chi <small class="hot">5</small></a><a>Trả nhà cung cấp</a><a>Tài chính</a></span>
     <span class="pt">Ghim: <a class="chip" style="height:24px;font-size:12px">EA26-0142</a><a class="chip" style="height:24px;font-size:12px">EA26-0157</a></span>
   </nav>
 </header>
@@ -352,6 +390,174 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 </div>
 </section>
 
+<!-- ───────── 4. Requests: panel follow-up ───────── -->
+<section class="scr" id="scr-req">
+<div class="body" style="position:relative">
+  <aside class="panel">
+    <div class="ph">
+      <div class="ptabs"><a class="on">Follow-up <small>5</small></a><a>Bộ lọc</a><a>Gần đây</a></div>
+      <button class="ib tg" title="Thu panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="rail"><button class="ib" title="Follow-up"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></svg><span class="dot">5</span></button></div>
+    </div>
+    <div class="pb">
+      <div class="seg"><a class="on">Hôm nay 5</a><a>Quá hạn 2</a><a>7 ngày</a></div>
+      <div class="task" style="border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)"><div class="h"><span class="pill red">Quá hạn 1 ngày</span></div>
+        <div style="font-weight:600;margin-top:4px">Mr. Daniel Okafor</div><div class="s">Báo giá RV2 đã gửi 17/12 · chưa phản hồi</div>
+        <div class="fld" style="margin-top:8px"><label>Ghi follow-up</label><div style="min-height:52px">Đã nhắn WhatsApp hỏi lại ngày đi…</div></div>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><button class="mini pri">Lưu + hẹn 3 ngày</button><button class="mini">Gửi tin mẫu</button><button class="mini">Lost</button></div></div>
+      <div class="task"><div class="h"><span class="pill amb">Hôm nay</span>Gửi báo giá</div><div class="s">Ms. Hannah Wright · request mới 19/12</div></div>
+      <div class="task"><div class="h"><span class="pill amb">Hôm nay</span>Hỏi lại số khách</div><div class="s">Mr. Kenji Sato · 2 → 4 pax?</div></div>
+      <div class="task"><div class="h"><span class="pill amb">Hôm nay</span>Nhắc chốt</div><div class="s">Family Rossi · RV1 · US$ 7,200</div></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="row"><h1>Requests</h1><span class="sp"></span><button class="btn pri">+ Request</button></div>
+    <div class="metrics"><div class="metric"><label>Mới tuần này</label><div class="v">12</div></div><div class="metric"><label>Đang báo giá</label><div class="v">18</div></div><div class="metric"><label>Chờ khách</label><div class="v">9</div></div><div class="metric"><label>Chốt tháng này</label><div class="v">7<small>· 28%</small></div></div></div>
+    <div class="chips"><span class="chip on">Của tôi <b>24</b></span><span class="chip">Tất cả</span><span class="chip">Nguồn ▾</span><span class="chip">Nhóm theo: Hạn việc tiếp ▾</span></div>
+    <div class="list"><table>
+      <tr><th>Khách</th><th>Chuyến</th><th>Giai đoạn</th><th>Việc tiếp</th><th>Nguồn</th><th class="r">Giá trị</th></tr>
+      <tr class="grp"><td colspan="6">Quá hạn</td></tr>
+      <tr class="sel"><td><b>Mr. Daniel Okafor</b></td><td>03/2027 · 2 pax · Bắc + Trung</td><td><span class="pill blu">Đã gửi báo giá</span></td><td class="red-t">Follow-up · 20/12</td><td>Website</td><td class="r">US$ 5,400</td></tr>
+      <tr><td><b>Ms. Clara Jensen</b></td><td>02/2027 · 3 pax · Nam</td><td><span class="pill amb">Đang báo giá</span></td><td class="red-t">Gửi RV2 · 19/12</td><td>Pancake</td><td class="r">—</td></tr>
+      <tr class="grp"><td colspan="6">Hôm nay</td></tr>
+      <tr><td><b>Ms. Hannah Wright</b></td><td>04/2027 · 2 pax</td><td><span class="pill gry">Mới</span></td><td>Gửi báo giá</td><td>Email</td><td class="r">—</td></tr>
+      <tr><td><b>Mr. Kenji Sato</b></td><td>01/2027 · 2–4 pax</td><td><span class="pill amb">Đang báo giá</span></td><td>Hỏi số khách</td><td>Pancake</td><td class="r">US$ 3,600</td></tr>
+      <tr><td><b>Family Rossi</b></td><td>03/2027 · 5 pax</td><td><span class="pill blu">Đã gửi báo giá</span></td><td>Nhắc chốt</td><td>Agent</td><td class="r">US$ 7,200</td></tr>
+      <tr class="grp"><td colspan="6">7 ngày tới</td></tr>
+      <tr><td><b>Mr. Tomás Ruiz</b></td><td>05/2027 · 2 pax</td><td><span class="pill grn">Chờ cọc</span></td><td>Nhắc cọc · 24/12</td><td>Website</td><td class="r">US$ 4,100</td></tr>
+    </table></div>
+  </main>
+  <span class="ann" data-n="9" style="left:40px;top:230px">Ghi follow-up ngay trong panel</span>
+</div>
+</section>
+
+<!-- ───────── 5. Báo giá: panel danh mục ───────── -->
+<section class="scr" id="scr-quote">
+<div class="body" style="position:relative">
+  <aside class="panel">
+    <div class="ph">
+      <div class="ptabs"><a class="on">Danh mục</a><a>Tour mẫu</a><a>Kiểm tra <small>2</small></a></div>
+      <button class="ib tg" title="Thu panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="rail"><button class="ib" title="Danh mục"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></div>
+    </div>
+    <div class="pb">
+      <div class="pfil"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm dịch vụ ở Hạ Long…</div>
+      <div class="seg"><a>Tất cả</a><a class="on">KS</a><a>Ăn</a><a>Xe</a><a>Vé</a><a>Guide</a></div>
+      <div class="pg">Hạ Long · D3 (25/12)</div>
+      <div class="cat"><span>Du thuyền 5★ — cabin Deluxe<i>2N1Đ · NCC ưu tiên</i></span><b>3,9tr</b><button class="add">+</button></div>
+      <div class="cat"><span>Du thuyền 4★ — cabin Balcony<i>2N1Đ</i></span><b>2,8tr</b><button class="add">+</button></div>
+      <div class="cat"><span>KS 4★ Bãi Cháy — phòng đôi<i>Giá lễ 24–26/12</i></span><b>1,6tr</b><button class="add">+</button></div>
+      <div class="cat"><span>KS 5★ Tuần Châu — Superior<i>Có ăn sáng</i></span><b>2,4tr</b><button class="add">+</button></div>
+      <div class="pg">Gợi ý theo chương trình</div>
+      <div class="cat"><span>Kayak hang Luồn<i>Bao gồm trong du thuyền?</i></span><b>250k</b><button class="add">+</button></div>
+      <div class="cat"><span>Xe HN → Hạ Long cao tốc<i>Tự tính theo 2 pax → 7 chỗ</i></span><b>2,4tr</b><button class="add">+</button></div>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb">Requests › Mr. Daniel Okafor › <b>Báo giá RV2</b> <span class="pill gry" style="margin-left:6px">Nháp · đã lưu</span></div>
+    <div class="row"><h1>RV2 · Bắc + Trung 10N</h1><span class="sp"></span><button class="btn">Xem trang khách</button><button class="btn pri">Gửi báo giá</button></div>
+    <div class="tabs"><a>Itinerary</a><a class="on">Pricing</a></div>
+    <div class="daybar"><a><b>D1</b>Hà Nội</a><a><b>D2</b>Hà Nội</a><a class="on"><b>D3</b>Hạ Long</a><a><b>D4</b>Hạ Long</a><a><b>D5</b>Huế</a><a><b>D6</b>Hội An</a><a><b>D7</b>Hội An</a><a><b>D8</b>Đà Nẵng</a><a><b>D9</b>HCM</a><a><b>D10</b>HCM</a></div>
+    <div class="list"><table>
+      <tr><th></th><th>Dịch vụ</th><th>Lựa chọn</th><th>× Ngày</th><th>SL</th><th class="r">Đơn giá</th><th class="r">Thành tiền</th></tr>
+      <tr class="grp"><td colspan="7">Lưu trú</td></tr>
+      <tr><td><span class="cb on">✓</span></td><td>KS Hà Nội 4★</td><td>Deluxe đôi</td><td>D1–D2</td><td>1</td><td class="r">1.800.000</td><td class="r">3.600.000</td></tr>
+      <tr class="sel"><td><span class="cb on">✓</span></td><td><b>Du thuyền 5★ Hạ Long</b></td><td>Cabin Deluxe</td><td>D3</td><td>1</td><td class="r">3.900.000</td><td class="r">3.900.000</td></tr>
+      <tr><td><span class="cb on">✓</span></td><td>KS Huế 4★</td><td>Superior</td><td>D5</td><td>1</td><td class="r">1.400.000</td><td class="r">1.400.000</td></tr>
+      <tr class="grp"><td colspan="7">Xe &amp; guide</td></tr>
+      <tr><td><span class="cb on">✓</span></td><td>Xe 7 chỗ</td><td>Theo tuyến</td><td>D1, D3–D4</td><td>1</td><td class="r">—</td><td class="r">6.200.000</td></tr>
+      <tr><td><span class="cb on">✓</span></td><td>Guide tiếng Anh</td><td>Cả ngày</td><td>D2–D3, D5–D7</td><td>1</td><td class="r">1.000.000</td><td class="r">5.000.000</td></tr>
+      <tr><td><span class="cb"></span></td><td class="mut">Vé máy bay HAN → HUI</td><td class="mut">—</td><td class="mut">D5</td><td class="mut">2</td><td class="r mut">—</td><td class="r mut">—</td></tr>
+    </table></div>
+    <div class="tot"><div><label>Giá vốn</label><b>38,6tr₫</b></div><div><label>Giá bán / khách</label><b class="g">US$ 2,690</b></div><div><label>Margin</label><b>24%</b></div><div><label>Cảnh báo</label><b style="font-size:13px">D8 chưa có KS · thiếu vé bay</b></div><span class="sp"></span><button class="btn">2 pax ▾</button></div>
+  </main>
+  <span class="ann" data-n="10" style="left:60px;top:110px">Danh mục lọc theo ngày đang chọn, bấm + thêm vào bảng</span>
+  <span class="ann" data-n="11" style="left:700px;top:130px">Bảng tick rộng hết màn</span>
+</div>
+</section>
+
+<!-- ───────── 6. Pancake Leads: panel hội thoại ───────── -->
+<section class="scr" id="scr-leads">
+<div class="body" style="position:relative">
+  <aside class="panel">
+    <div class="ph">
+      <div class="ptabs"><a class="on">Mới <small>3</small></a><a>Của tôi</a><a>Đã gắn</a></div>
+      <button class="ib tg" title="Thu panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="rail"><button class="ib" title="Hội thoại"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><span class="dot">3</span></button></div>
+    </div>
+    <div class="pb">
+      <div class="pfil"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Tìm hội thoại…</div>
+      <a class="ml on"><div class="r1"><b>Sophie Laurent</b><span class="pill red">Mới</span></div><div class="r2"><span>Facebook · 10 phút</span></div><div class="r2">"Hi, we are 2 people looking for 12 days…"</div></a>
+      <a class="ml"><div class="r1"><b>Marco Bianchi</b><span class="pill red">Mới</span></div><div class="r2"><span>WhatsApp · 1 giờ</span></div><div class="r2">"Is Sapa trekking possible in January?"</div></a>
+      <a class="ml"><div class="r1"><b>Aiko Tanaka</b><span class="pill red">Mới</span></div><div class="r2"><span>Instagram · 3 giờ</span></div><div class="r2">"Price for family of 5?"</div></a>
+      <a class="ml"><div class="r1"><b>Peter Svensson</b><span class="pill blu">Đã gắn</span></div><div class="r2"><span>Facebook · hôm qua</span></div><div class="r2">"Thank you, we will confirm soon"</div></a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="chat">
+      <div class="thread">
+        <div class="hd"><b>Sophie Laurent</b><span class="pill gry">Facebook</span><span class="sp"></span><span class="mut" style="font-size:12px">Còn 23 giờ trong cửa sổ 24h</span></div>
+        <div class="msgs">
+          <div class="msg">Hi, we are 2 people looking for a 12 days trip in Vietnam in March.<time>09:12</time></div>
+          <div class="msg">We love food and nature, not too many museums 🙂<time>09:13</time></div>
+          <div class="msg out">Hello Sophie! Thank you for contacting EmoAsia. Could you share your arrival city and budget per person?<time>09:20</time></div>
+          <div class="msg">Arrive Hanoi, leave from Saigon. Around 2500 USD pp.<time>09:31</time></div>
+        </div>
+        <div class="compose"><div>Trả lời khách…</div><button class="btn">Mẫu tin</button><button class="btn pri">Gửi</button></div>
+      </div>
+      <div class="box"><h3>Tạo request từ chat</h3>
+        <div class="fld"><label>Khách</label><div>Sophie Laurent · Pháp</div></div>
+        <div class="fld"><label>Thời gian</label><div>03/2027 · 12 ngày</div></div>
+        <div class="fld"><label>Số khách</label><div>2</div></div>
+        <div class="fld"><label>Ngân sách</label><div>~ US$ 2,500 / khách</div></div>
+        <div class="fld"><label>Sales</label><div>LA ▾</div></div>
+        <div class="row" style="gap:6px;margin-top:4px"><button class="btn pri">Tạo request</button><button class="btn">Gắn request có sẵn</button></div>
+      </div>
+    </div>
+  </main>
+  <span class="ann" data-n="12" style="left:30px;top:440px">Danh sách hội thoại thay cột trong trang</span>
+</div>
+</section>
+
+<!-- ───────── 7. Thu chi: panel hàng chờ ───────── -->
+<section class="scr" id="scr-cash">
+<div class="body" style="position:relative">
+  <aside class="panel">
+    <div class="ph">
+      <div class="ptabs"><a class="on">Hàng chờ <small>5</small></a><a>Quỹ</a></div>
+      <button class="ib tg" title="Thu panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="rail"><button class="ib" title="Hàng chờ"><svg class="i" viewBox="0 0 24 24"><path d="M3 7h18v12H3zM3 11h18"/></svg><span class="dot">5</span></button></div>
+    </div>
+    <div class="pb">
+      <div class="pg">Tiền về chờ xác nhận · 2</div>
+      <a class="q on"><div class="r1"><b>US$ 3,402</b><span class="pill amb">Chờ</span></div><div class="r2">EA26-0142 · Ms. Emma Carter · đợt 2</div><div class="r2">Sales LA ghi · VCB USD · 20/12</div></a>
+      <a class="q"><div class="r1"><b>55.800.000₫</b><span class="pill amb">Chờ</span></div><div class="r2">EA26-0160 · Family Tanaka · cọc</div></a>
+      <div class="pg">Đề nghị thanh toán · 3</div>
+      <a class="q"><div class="r1"><b>Paradise</b><span class="pill blu">Chờ lập lệnh</span></div><div class="r2">7.800.000₫ · 1 booking · Ops MT</div></a>
+      <a class="q"><div class="r1"><b>Nhà xe A</b><span class="pill blu">Chờ lập lệnh</span></div><div class="r2">9.800.000₫ · 3 booking</div></a>
+      <a class="q"><div class="r1"><b>KS Phố Cổ</b><span class="pill gry">Chờ NH duyệt</span></div><div class="r2">4.600.000₫ · 1 booking</div></a>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="crumb">Thu chi › <b>Tiền về chờ xác nhận</b></div>
+    <div class="grid2">
+      <div class="box"><h3>US$ 3,402 · EA26-0142 <span class="pill amb">Chờ xác nhận</span></h3>
+        <dl class="kv"><dt>Khách</dt><dd>Ms. Emma Carter</dd><dt>Invoice</dt><dd>EA26-0142-INV1 · đợt 2 (70%)</dd><dt>Quỹ</dt><dd>VCB USD</dd><dt>Ngày khách chuyển</dt><dd>20/12/2026</dd><dt>Người ghi</dt><dd>Sales LA</dd><dt>Chứng từ</dt><dd>Ảnh chuyển khoản (1)</dd></dl>
+        <div class="row" style="margin-top:14px"><button class="btn pri">Xác nhận tiền về</button><button class="btn">Chưa thấy tiền</button></div>
+      </div>
+      <div class="box"><h3>Quỹ</h3><dl class="kv"><dt>VCB VND</dt><dd>1.284.500.000₫</dd><dt>VCB USD</dt><dd>US$ 18,240</dd><dt>Tiền mặt</dt><dd>42.000.000₫</dd></dl></div>
+    </div>
+    <div class="sec" style="margin-top:18px"><div class="list"><table>
+      <tr><th>Ngày</th><th>Nội dung</th><th>Booking</th><th>Quỹ</th><th class="r">Thu</th><th class="r">Chi</th></tr>
+      <tr><td>20/12</td><td>Trả NCC — Nhà xe A</td><td>EA26-0151</td><td>VCB VND</td><td class="r">—</td><td class="r">3.600.000</td></tr>
+      <tr><td>19/12</td><td>Tiền khách — đợt 2</td><td>EA26-0151</td><td>VCB USD</td><td class="r">US$ 2,184</td><td class="r">—</td></tr>
+      <tr><td>18/12</td><td>Tạm ứng guide</td><td>EA26-0142</td><td>Tiền mặt</td><td class="r">—</td><td class="r">5.000.000</td></tr>
+    </table></div></div>
+  </main>
+  <span class="ann" data-n="13" style="left:30px;top:470px">Hàng chờ Kế toán luôn ở bên trái</span>
+</div>
+</section>
+
 <nav class="tabbar">
   <a><svg class="i" viewBox="0 0 24 24"><path d="M3 12 12 4l9 8M5 10v10h14V10"/></svg>Dashboard</a>
   <a><svg class="i" viewBox="0 0 24 24"><path d="M4 13h4l2 3h4l2-3h4M5 5h14l1 8v6H4v-6z"/></svg>Requests</a>
@@ -388,14 +594,18 @@ function show(k){
   $$('.mk [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===k));
   $$('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+k));
   $$('#t2 a').forEach(a=>a.classList.remove('on'));
-  const t=$(`#t2 a[data-k="${k==='ops'?'op':'bk'}"]`); if(t) t.classList.add('on');
+  const nk={list:'bk',detail:'bk',ops:'op',req:'req',quote:'req',leads:'leads',cash:'cash'}[k];
+  const g=k==='cash'?'acc':'sales';
+  $$('.t1 .mod[data-g]').forEach(m=>m.classList.toggle('on',m.dataset.g===g));
+  $$('#t2 > span[data-g]').forEach(x=>x.style.display=x.dataset.g===g?'contents':'none');
+  const t=$(`#t2 a[data-k="${nk}"]`); if(t) t.classList.add('on');
   history.replaceState(null,'','#'+k);
 }
 $$('.mk [data-scr]').forEach(b=>b.onclick=()=>show(b.dataset.scr));
 const tg=()=>$$('.body').forEach(b=>b.classList.toggle('closed'));
 $('#tgPanel').onclick=tg; $$('.tg').forEach(b=>b.onclick=tg);
 $('#tgAnn').onclick=e=>{document.body.classList.toggle('noann');e.target.classList.toggle('on')};
-const h=location.hash.slice(1); if(['list','detail','ops'].includes(h)) show(h);
+const h=location.hash.slice(1); if(['list','detail','ops','req','quote','leads','cash'].includes(h)) show(h);
 if(new URLSearchParams(location.search).has('closed')) tg();
 </script>
 </body>
