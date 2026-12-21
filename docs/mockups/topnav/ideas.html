@@ -250,6 +250,8 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .ki.kadd{white-space:nowrap;background:transparent;border:1px dashed var(--line);color:var(--mut)}
 .pinmark{font-size:11.5px;color:oklch(.45 .1 60)}
 .hdr{gap:10px}.subl{font-size:13.5px;color:var(--mut);margin-top:4px}.subl .mono{font-family:ui-monospace,monospace;font-size:12px}.imp{color:var(--fg);font-weight:600}
+body.rp .body.wide{grid-template-columns:minmax(0,1fr) 320px}body.rp .body.wide>.panel{order:2;border-right:0;border-left:1px solid var(--line)}body.rp .body.wide .ann{display:none}
+body.rp .dd{left:-60px;right:6px}
 </style>
 </head>
 <body>
@@ -264,6 +266,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <button data-scr="f">F. 3 cột</button>
   <button data-scr="g">G. Chọn nhiều dòng</button>
   <span class="sp"></span>
+  <button id="tgSide">Panel: trái ⇄ phải</button>
   <button id="tgAnn" class="on">Chú thích</button>
 </div>
 <header class="top">
@@ -677,6 +680,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 function show(k){$$('.mk [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===k));$$('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+k));history.replaceState(null,'','#'+k);scrollTo(0,0)}
 $$('.mk [data-scr]').forEach(b=>b.onclick=()=>show(b.dataset.scr));
+$('#tgSide').onclick=e=>{document.body.classList.toggle('rp');e.target.classList.toggle('on')};if(location.search.includes('right'))document.body.classList.add('rp');
 $('#tgAnn').onclick=e=>{document.body.classList.toggle('noann');e.target.classList.toggle('on')};
 const h=location.hash.slice(1);if(['a','b','c','d','d2','e','f','g'].includes(h))show(h);
 </script>
