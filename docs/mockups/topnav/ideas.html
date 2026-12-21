@@ -162,6 +162,12 @@ tr.sel td{background:oklch(.97 .015 262)}
 .q .r1{display:flex;gap:6px;align-items:center}.q .r1 b{flex:1;font-weight:600}
 .q .r2{color:var(--mut);font-size:12px;margin-top:2px}
 @media (max-width:760px){.chat{grid-template-columns:1fr}}
+.body.rside{grid-template-columns:minmax(0,1fr) var(--panel)}
+.body.rside.closed{grid-template-columns:minmax(0,1fr) 44px}
+.body.rside>.panel{order:2;border-right:0;border-left:1px solid var(--line)}
+.body.nopanel{grid-template-columns:minmax(0,1fr)}.body.nopanel>.panel{display:none}
+.prop2{display:flex;gap:8px;align-items:center;padding:6px;border-radius:7px;font-size:13px}.prop2:hover{background:var(--soft)}.prop2 label{width:92px;color:var(--mut)}
+.dots{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--mut);font-weight:700}
 /* Chú thích */
 .ann{position:absolute;z-index:40;background:oklch(.62 .2 350);color:#fff;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 4px 10px -4px #0005;pointer-events:none}
 .ann:before{content:attr(data-n);display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#fff;color:oklch(.62 .2 350);font-size:10px;margin-right:6px}
@@ -250,8 +256,8 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 .ki.kadd{white-space:nowrap;background:transparent;border:1px dashed var(--line);color:var(--mut)}
 .pinmark{font-size:11.5px;color:oklch(.45 .1 60)}
 .hdr{gap:10px}.subl{font-size:13.5px;color:var(--mut);margin-top:4px}.subl .mono{font-family:ui-monospace,monospace;font-size:12px}.imp{color:var(--fg);font-weight:600}
-body.rp .body.wide{grid-template-columns:minmax(0,1fr) 320px}body.rp .body.wide>.panel{order:2;border-right:0;border-left:1px solid var(--line)}body.rp .body.wide .ann{display:none}
-body.rp .dd{left:-60px;right:6px}
+body:not(.lp) .body.wide{grid-template-columns:minmax(0,1fr) 320px}body:not(.lp) .body.wide>.panel{order:2;border-right:0;border-left:1px solid var(--line)}
+body:not(.lp) .dd{left:-60px;right:6px}
 </style>
 </head>
 <body>
@@ -266,7 +272,7 @@ body.rp .dd{left:-60px;right:6px}
   <button data-scr="f">F. 3 cột</button>
   <button data-scr="g">G. Chọn nhiều dòng</button>
   <span class="sp"></span>
-  <button id="tgSide">Panel: trái ⇄ phải</button>
+  <button id="tgSide">Xem panel bên trái (cũ)</button>
   <button id="tgAnn" class="on">Chú thích</button>
 </div>
 <header class="top">
@@ -336,7 +342,7 @@ body.rp .dd{left:-60px;right:6px}
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
-    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Ghi chú 2</button><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
     <div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
@@ -386,7 +392,7 @@ body.rp .dd{left:-60px;right:6px}
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
-    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Ghi chú 2</button><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
     <div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
@@ -429,7 +435,7 @@ body.rp .dd{left:-60px;right:6px}
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
-    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Ghi chú 2</button><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
     <div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
@@ -471,7 +477,7 @@ body.rp .dd{left:-60px;right:6px}
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
-    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Ghi chú 2</button><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
     <div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
@@ -516,7 +522,7 @@ body.rp .dd{left:-60px;right:6px}
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
-    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Ghi chú 2</button><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
     <div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
@@ -593,7 +599,7 @@ body.rp .dd{left:-60px;right:6px}
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Dịch vụ</div>
-    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Ghi chú 2</button><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
+    <div class="row hdr"><h1>Ms. Emma Carter</h1><span class="pill amb">Đang điều · 15/18 xác nhận</span><span class="mut" title="Đã gửi điều hành: code &amp; giá khoá">🔒</span><span class="sp"></span><button class="btn">Sửa</button><button class="btn pri">Tin nhắn mẫu</button></div>
     <div class="subl">EA26-0142 · <span class="mono">VN-NORTH 10D</span> · 23/12 → 01/01 · 2 khách · <b class="imp">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l">Request gốc</a></div>
     <div class="tabs"><a>Itinerary &amp; Pricing</a><a class="on">Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a></div>
     <div class="list"><table>
@@ -669,9 +675,9 @@ body.rp .dd{left:-60px;right:6px}
   <h2>Gợi ý kết hợp</h2>
   <ol>
     <li><b>Header giữ như hiện nay</b>: tên khách + trạng thái; dòng dưới: số booking · code · ngày · số khách · ghi chú ngắn quan trọng · link request gốc — ở mọi mục. Panel không lặp lại những thông tin này.</li>
-    <li>Trang chi tiết (booking, request, phiếu điều tour): panel mặc định là <b>A. Thuộc tính</b>, tab phụ <b>D. Ghi chú</b> · <b>D2. Nhật ký</b> (tách riêng) · <b>Chat</b>; đổi trạng thái theo kiểu <b>B</b>.</li>
+    <li>Trang chi tiết (booking, request, phiếu điều tour): panel <b>bên phải</b>, mặc định là <b>A. Thuộc tính</b>, tab phụ <b>D. Ghi chú</b> · <b>D2. Nhật ký</b> (tách riêng) · <b>Chat</b>; đổi trạng thái theo kiểu <b>B</b>.</li>
     <li><b>C. Tiến độ</b> làm khối đầu của A (thu gọn còn "Bước tiếp: Thu đợt 2 · 23/12") thay vì tab riêng.</li>
-    <li>Trang danh sách: panel là bộ lọc đã lưu (mockup trước), tick dòng → <b>G</b>.</li>
+    <li><b>Bảng danh sách</b>: không có panel, bảng dùng hết chiều ngang; bấm dòng → ngăn xem nhanh bên phải; tick nhiều dòng → panel thao tác hàng loạt <b>G</b> bên phải; cột cuối ⋯.</li>
     <li>Danh sách để chuyển booking (master-detail) đưa vào ô tìm nhanh ⌘K / phím ↑ ↓ thay vì chiếm panel — panel dành cho thuộc tính.</li>
   </ol>
 </div>
@@ -680,7 +686,8 @@ body.rp .dd{left:-60px;right:6px}
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 function show(k){$$('.mk [data-scr]').forEach(b=>b.classList.toggle('on',b.dataset.scr===k));$$('.scr').forEach(s=>s.classList.toggle('on',s.id==='scr-'+k));history.replaceState(null,'','#'+k);scrollTo(0,0)}
 $$('.mk [data-scr]').forEach(b=>b.onclick=()=>show(b.dataset.scr));
-$('#tgSide').onclick=e=>{document.body.classList.toggle('rp');e.target.classList.toggle('on')};if(location.search.includes('right'))document.body.classList.add('rp');
+const flip=()=>$$('.body.wide .ann').forEach(a=>{const l=a.style.left,r=a.style.right;a.style.left=r||'auto';a.style.right=l||'auto'});flip();
+$('#tgSide').onclick=e=>{document.body.classList.toggle('lp');e.target.classList.toggle('on');flip()};if(location.search.includes('left')){document.body.classList.add('lp');flip()}
 $('#tgAnn').onclick=e=>{document.body.classList.toggle('noann');e.target.classList.toggle('on')};
 const h=location.hash.slice(1);if(['a','b','c','d','d2','e','f','g'].includes(h))show(h);
 </script>

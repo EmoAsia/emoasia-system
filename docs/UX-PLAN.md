@@ -15,6 +15,19 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 5. Xong việc → đưa sẵn việc tiếp; việc đảo ngược được → làm ngay + Hoàn tác.
 6. Quyền vẫn kiểm tra ở server như hiện nay; UI chỉ hiện thao tác người dùng làm được.
 
+## Vị trí panel (đã chốt 12/2026)
+
+| Loại màn | Panel | Nội dung |
+|---|---|---|
+| Trang chi tiết: booking, request, phiếu điều tour | **Bên phải** | Tab Tổng quan (trạng thái, người phụ trách, tiền, bước tiếp — sửa tại chỗ) · Ghi chú · Nhật ký · Chat; phiếu điều tour: thao tác của dòng đang chọn |
+| Danh sách để chọn rồi xem | Bên trái | Báo giá: danh mục dịch vụ · Pancake Leads: hội thoại · Thu chi: hàng chờ |
+| Bảng danh sách (Bookings, Requests, Khách hàng…) | **Không có** | Bảng dùng hết chiều ngang; bấm dòng → ngăn xem nhanh trượt từ phải |
+| Ngăn tạm (thông báo, xem nhanh, soạn invoice) | Trượt từ phải | Đè lên nội dung, đóng là xong |
+
+- Header trang chi tiết giữ như hiện nay (tên khách + trạng thái; dòng phụ: số booking · code · ngày · khách · ghi chú ngắn · link request gốc); panel không lặp lại các thông tin này.
+- Panel phải thu gọn được thành thanh icon 44px, nhớ trạng thái theo người dùng + loại trang; màn Pricing (bảng tick) mặc định thu gọn.
+- Đổi sang booking / request khác: ⌘K hoặc ↑ ↓, giữ mục đang xem (không dùng panel làm danh sách).
+
 ## Quy ước bảng (cột thao tác)
 
 - **Cột cuối = nút ⋯** mở menu thao tác của dòng (cùng menu khi bấm chuột phải lên dòng). Đã có kiểu này ở phiếu điều tour (`ops/row-menu.tsx`) và Dịch vụ của booking; đưa thành prop `rowActions` của `DataTable` cho mọi danh sách.
@@ -39,7 +52,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 | # | Việc | Phạm vi / file chính | Cần trước | Cỡ |
 |---|---|---|---|---|
 | 0.1 | Cờ `uxShell` | `src/lib/features.ts`, `/admin/features` | — | S |
-| 0.2 | Ngăn bên dùng chung `SidePanel` (trái / phải, thu gọn, nhớ trạng thái) + trạng thái trên URL (`?peek=booking:<id>`) để Back / chia sẻ link được | `src/components/side-panel.tsx` (dựa `ui/sheet`) | 0.1 | M |
+| 0.2 | Ngăn bên dùng chung `SidePanel` (mặc định bên phải; bên trái cho danh sách để chọn; thu gọn, nhớ trạng thái) + trạng thái trên URL (`?peek=booking:<id>`) để Back / chia sẻ link được | `src/components/side-panel.tsx` (dựa `ui/sheet`) | 0.1 | M |
 | 0.3 | Toast có **Hoàn tác** (`undoable(action, undo)`) | `src/lib/undo.ts`, `ui/sonner` | — | S |
 | 0.4 | Ô chọn đối tượng `EntityPicker` (booking / request / NCC) có danh sách mặc định theo việc (đến hạn thu, follow-up đến hạn, NCC còn nợ) — tách từ bước chọn booking ở Thu chi | `src/components/entity-picker.tsx`, `src/app/(app)/cash/cash-client.tsx`, action `pickList` | — | M |
 
@@ -52,8 +65,8 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 | 1.2 | **Ngăn thông báo** thay link `/notifications`: nhóm theo booking / request, tab Cần làm · Tất cả · @Tôi, nút làm luôn theo loại (trả lời @, NCC đã xác nhận → Đã đặt, duyệt nghỉ phép), Đọc hết; trang `/notifications` giữ làm "Xem tất cả" | `notification-bell.tsx`, `src/lib/data/notifications.ts`, `notifications/page.tsx` | 0.2 | M |
 | 1.3 | **Thao tác nhanh toàn cục**: nút + trên header, nhóm "Thao tác" trong ⌘K (gõ "ghi tiền emma"), menu ⋯ cuối dòng của mọi `DataTable`. Popup: Ghi tiền khách về (dùng lại `AddPaymentDialog`), Ghi follow-up, Ghi chú nội bộ (@), Request mới, Đề nghị TT NCC, Gửi tin khách, Xin nghỉ phép | `command-palette.tsx`, `data-table.tsx` (prop `rowActions`), `booking-actions.tsx`, `follow-up-form.tsx`, `internal-notes-client.tsx`, `requests/new-request-dialog.tsx`, `operations/payables/payables-client.tsx`, `hr/hr-client.tsx` | 0.4, 1.1 | L |
 | 1.4 | **Xem nhanh dòng**: bấm dòng ở danh sách mở ngăn (Cần làm · thuộc tính sửa được · hoạt động gần đây), ↑ ↓ đổi dòng, Enter / "Mở trang đầy đủ" mới chuyển trang; bảng + bộ lọc giữ nguyên | `data-table.tsx` (prop `rowPeek` bên cạnh `rowHref`), `src/components/peek/booking-peek.tsx`, `request-peek.tsx`, action tải tóm tắt | 0.2 | L |
-| 1.5 | **Panel thuộc tính ở trang booking / request** (ý tưởng A): trạng thái, người phụ trách, ngày đi, khách, tiền, bước tiếp — sửa tại chỗ; đổi trạng thái có câu báo hậu quả trong panel (ý tưởng B); tab phụ Ghi chú · Nhật ký · Chat (xem 1.0); giữ header hiện tại (tên khách + trạng thái, dòng phụ số booking · code · ngày · khách · ghi chú ngắn); panel không lặp lại thông tin của header | `bookings/[id]/booking-shell.tsx`, `booking-actions.tsx` (tách `BookingStatusDialog`, sửa sales / ops), `requests/[id]/…`, `components/trip-bar.tsx` | 0.2, 1.1 | L |
-| 1.6 | **Chat nổi** ở mọi mục của request / booking (thu nhỏ thành nút, báo tin mới) thay việc phải sang mục Chat | `chat-thread.tsx`, `booking-shell.tsx`, layout request | 1.5 | M |
+| 1.5 | **Panel thuộc tính bên phải ở trang booking / request** (ý tưởng A): trạng thái, người phụ trách, ngày đi, khách, tiền, bước tiếp — sửa tại chỗ; đổi trạng thái có câu báo hậu quả trong panel (ý tưởng B); tab phụ Ghi chú · Nhật ký · Chat (xem 1.0); giữ header hiện tại (tên khách + trạng thái, dòng phụ số booking · code · ngày · khách · ghi chú ngắn); panel không lặp lại thông tin của header | `bookings/[id]/booking-shell.tsx`, `booking-actions.tsx` (tách `BookingStatusDialog`, sửa sales / ops), `requests/[id]/…`, `components/trip-bar.tsx` | 0.2, 1.1 | L |
+| 1.6 | **Chat là tab của panel phải** ở mọi mục của request / booking; panel thu gọn thì thành khung chat nổi góc dưới; báo tin mới — thay việc phải sang mục Chat | `chat-thread.tsx`, `booking-shell.tsx`, layout request | 1.5 | M |
 | 1.7 | **Chế độ xử lý liên tục**: Thu chi › Xác nhận tiền về (phím Y / N / →, tự sang khoản kế, tiến độ x / n); Follow-up đến hạn (ghi + hẹn → sang request kế) | `cash/cash-client.tsx`, `payment-confirm.ts`, `follow-ups/page.tsx` | 0.3 | M |
 
 ## GĐ2 — Ưu tiên vừa

@@ -162,6 +162,12 @@ tr.sel td{background:oklch(.97 .015 262)}
 .q .r1{display:flex;gap:6px;align-items:center}.q .r1 b{flex:1;font-weight:600}
 .q .r2{color:var(--mut);font-size:12px;margin-top:2px}
 @media (max-width:760px){.chat{grid-template-columns:1fr}}
+.body.rside{grid-template-columns:minmax(0,1fr) var(--panel)}
+.body.rside.closed{grid-template-columns:minmax(0,1fr) 44px}
+.body.rside>.panel{order:2;border-right:0;border-left:1px solid var(--line)}
+.body.nopanel{grid-template-columns:minmax(0,1fr)}.body.nopanel>.panel{display:none}
+.prop2{display:flex;gap:8px;align-items:center;padding:6px;border-radius:7px;font-size:13px}.prop2:hover{background:var(--soft)}.prop2 label{width:92px;color:var(--mut)}
+.dots{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--mut);font-weight:700}
 /* Chú thích */
 .ann{position:absolute;z-index:40;background:oklch(.62 .2 350);color:#fff;font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 4px 10px -4px #0005;pointer-events:none}
 .ann:before{content:attr(data-n);display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#fff;color:oklch(.62 .2 350);font-size:10px;margin-right:6px}
@@ -199,10 +205,10 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 
 <div class="mk">
   <b>Mockup · Nav ngang</b>
-  <button data-scr="list" class="on">1. Bookings — panel Bộ lọc &amp; việc</button>
-  <button data-scr="detail">2. Booking — panel danh sách (master-detail)</button>
-  <button data-scr="ops">3. Phiếu điều tour — panel thao tác</button>
-  <button data-scr="req">4. Requests — panel follow-up</button>
+  <button data-scr="list" class="on">1. Bookings — bảng không panel</button>
+  <button data-scr="detail">2. Booking — panel phải</button>
+  <button data-scr="ops">3. Phiếu điều tour — panel phải</button>
+  <button data-scr="req">4. Requests — bảng không panel</button>
   <button data-scr="quote">5. Báo giá — panel danh mục</button>
   <button data-scr="leads">6. Pancake Leads — panel hội thoại</button>
   <button data-scr="cash">7. Thu chi — panel hàng chờ</button>
@@ -250,7 +256,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 
 <!-- ───────── 1. Danh sách Bookings ───────── -->
 <section class="scr on" id="scr-list">
-<div class="body" style="position:relative">
+<div class="body nopanel" style="position:relative">
   <aside class="panel">
     <div class="ph">
       <div class="ptabs"><a class="on">Bộ lọc đã lưu</a><a>Việc của tôi <small>6</small></a><a>Gần đây</a></div>
@@ -287,49 +293,53 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     </div>
     <div class="chips"><span class="chip on">Sắp đi <b>14</b></span><span class="chip">Tháng này</span><span class="chip">Tất cả sales ▾</span><span class="chip">Nhóm theo: Thời gian đi ▾</span></div>
     <div class="list"><table>
-      <tr><th>Booking</th><th>Khách</th><th>Ngày đi</th><th>Pax</th><th>Sales</th><th>Điều hành</th><th>Thanh toán</th><th class="r">Giá bán</th></tr>
-      <tr class="grp"><td colspan="8">Tuần này</td></tr>
-      <tr class="sel"><td><b>EA26-0142</b><div class="code">VN-NORTH 10D</div></td><td>Ms. Emma Carter</td><td>23/12 → 01/01</td><td>2</td><td><span class="av">LA</span></td><td><span class="pill grn">Đã đặt đủ</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 4,860</td></tr>
-      <tr><td><b>EA26-0151</b><div class="code">CENTRAL 7D</div></td><td>Mr. &amp; Mrs. Novak</td><td>24/12 → 30/12</td><td>2</td><td><span class="av">MT</span></td><td><span class="pill amb">Còn 3 dịch vụ</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 3,120</td></tr>
-      <tr><td><b>EA26-0157</b><div class="code">FULL VN 14D</div></td><td>Mr. Lucas Moreau</td><td>26/12 → 08/01</td><td>4</td><td><span class="av">LA</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill red">Chưa cọc</span></td><td class="r">US$ 11,400</td></tr>
-      <tr class="grp"><td colspan="8">Tháng 1</td></tr>
-      <tr><td><b>EA26-0160</b><div class="code">SOUTH 5D</div></td><td>Family Tanaka</td><td>04/01 → 08/01</td><td>5</td><td><span class="av">HN</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill amb">Cọc 50%</span></td><td class="r">186.000.000₫</td></tr>
-      <tr><td><b>EA26-0163</b><div class="code">NORTH 6D</div></td><td>Ms. Olivia Brandt</td><td>10/01 → 15/01</td><td>1</td><td><span class="av">MT</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 1,980</td></tr>
-      <tr><td><b>EA26-0166</b><div class="code">MIX 12D</div></td><td>Group Schneider</td><td>18/01 → 29/01</td><td>12</td><td><span class="av">LA</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 26,400</td></tr>
+      <tr><th>Booking</th><th>Khách</th><th>Ngày đi</th><th>Pax</th><th>Sales</th><th>Điều hành</th><th>Thanh toán</th><th class="r">Giá bán</th><th></th></tr>
+      <tr class="grp"><td colspan="9">Tuần này</td></tr>
+      <tr class="sel"><td><b>EA26-0142</b><div class="code">VN-NORTH 10D</div></td><td>Ms. Emma Carter</td><td>23/12 → 01/01</td><td>2</td><td><span class="av">LA</span></td><td><span class="pill grn">Đã đặt đủ</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 4,860</td><td class="r"><span class="dots">⋯</span></td></tr>
+      <tr><td><b>EA26-0151</b><div class="code">CENTRAL 7D</div></td><td>Mr. &amp; Mrs. Novak</td><td>24/12 → 30/12</td><td>2</td><td><span class="av">MT</span></td><td><span class="pill amb">Còn 3 dịch vụ</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 3,120</td><td class="r"><span class="dots">⋯</span></td></tr>
+      <tr><td><b>EA26-0157</b><div class="code">FULL VN 14D</div></td><td>Mr. Lucas Moreau</td><td>26/12 → 08/01</td><td>4</td><td><span class="av">LA</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill red">Chưa cọc</span></td><td class="r">US$ 11,400</td><td class="r"><span class="dots">⋯</span></td></tr>
+      <tr class="grp"><td colspan="9">Tháng 1</td></tr>
+      <tr><td><b>EA26-0160</b><div class="code">SOUTH 5D</div></td><td>Family Tanaka</td><td>04/01 → 08/01</td><td>5</td><td><span class="av">HN</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill amb">Cọc 50%</span></td><td class="r">186.000.000₫</td><td class="r"><span class="dots">⋯</span></td></tr>
+      <tr><td><b>EA26-0163</b><div class="code">NORTH 6D</div></td><td>Ms. Olivia Brandt</td><td>10/01 → 15/01</td><td>1</td><td><span class="av">MT</span></td><td><span class="pill gry">Chưa gửi</span></td><td><span class="pill amb">Cọc 30%</span></td><td class="r">US$ 1,980</td><td class="r"><span class="dots">⋯</span></td></tr>
+      <tr><td><b>EA26-0166</b><div class="code">MIX 12D</div></td><td>Group Schneider</td><td>18/01 → 29/01</td><td>12</td><td><span class="av">LA</span></td><td><span class="pill blu">Đang đặt</span></td><td><span class="pill grn">Đủ</span></td><td class="r">US$ 26,400</td><td class="r"><span class="dots">⋯</span></td></tr>
     </table></div>
   </main>
   <span class="ann" data-n="1" style="left:880px;top:-84px">Nhóm module · menu thả</span>
   <span class="ann" data-n="2" style="left:820px;top:-34px">Trang của nhóm + badge</span>
-  <span class="ann" data-n="3" style="left:180px;top:120px">Panel trái: bộ lọc đã lưu + đếm</span>
-  <span class="ann" data-n="4" style="left:80px;top:368px">Việc gấp ngay tại chỗ</span>
+  <span class="ann" data-n="3" style="left:420px;top:150px">Bảng không có panel — dùng hết chiều ngang</span>
+  <span class="ann" data-n="4" style="left:420px;top:330px">Bấm dòng → ngăn xem nhanh bên phải · ⋯ cuối dòng</span>
 </div>
 </section>
 
 <!-- ───────── 2. Chi tiết booking: master-detail ───────── -->
 <section class="scr" id="scr-detail">
-<div class="body" style="position:relative">
+<div class="body rside" style="position:relative">
   <aside class="panel">
     <div class="ph">
-      <div class="ptabs"><a class="on">Sắp đi · 14</a><a>Của tôi</a><a>Ghim</a></div>
-      <button class="ib tg" title="Thu panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
-      <div class="rail"><button class="ib" title="Danh sách"><svg class="i" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></button></div>
+      <div class="ptabs"><a class="on">Tổng quan</a><a>Ghi chú <small>2</small></a><a>Nhật ký</a><a>Chat</a></div>
+      <button class="ib tg" title="Thu panel"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+      <div class="rail"><button class="ib" title="Tổng quan"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button></div>
     </div>
     <div class="pb">
-      <div class="pfil"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Lọc trong 14 booking…</div>
-      <a class="ml on"><div class="r1"><b>Ms. Emma Carter</b><span class="pill amb">Cọc 30%</span></div><div class="r2"><span>EA26-0142</span><span>23/12 · 2 pax</span></div></a>
-      <a class="ml"><div class="r1"><b>Mr. &amp; Mrs. Novak</b><span class="pill grn">Đủ</span></div><div class="r2"><span>EA26-0151</span><span>24/12 · 2 pax</span></div></a>
-      <a class="ml"><div class="r1"><b>Mr. Lucas Moreau</b><span class="pill red">Chưa cọc</span></div><div class="r2"><span>EA26-0157</span><span>26/12 · 4 pax</span></div></a>
-      <a class="ml"><div class="r1"><b>Family Tanaka</b><span class="pill amb">Cọc 50%</span></div><div class="r2"><span>EA26-0160</span><span>04/01 · 5 pax</span></div></a>
-      <a class="ml"><div class="r1"><b>Ms. Olivia Brandt</b><span class="pill amb">Cọc 30%</span></div><div class="r2"><span>EA26-0163</span><span>10/01 · 1 pax</span></div></a>
-      <a class="ml"><div class="r1"><b>Group Schneider</b><span class="pill grn">Đủ</span></div><div class="r2"><span>EA26-0166</span><span>18/01 · 12 pax</span></div></a>
-      <div class="mut" style="font-size:12px;padding:8px 4px">↑ ↓ để chuyển booking · giữ nguyên mục đang xem</div>
+      <div class="pg">Trạng thái</div>
+      <div class="prop2"><label>Booking</label><span class="pill grn">Đã xác nhận</span>▾</div>
+      <div class="prop2"><label>Điều hành</label><span class="pill blu">Đang đặt · 15/18</span>▾</div>
+      <div class="prop2"><label>Thanh toán</label><span class="pill amb">Cọc 30%</span></div>
+      <div class="pg">Người phụ trách</div>
+      <div class="prop2"><label>Sales</label><span class="av">NA</span> Ngọc Anh ▾</div>
+      <div class="prop2"><label>Điều hành</label><span class="av">TH</span> Thu Hà ▾</div>
+      <div class="pg">Tiền</div>
+      <div class="prop2"><label>Đã thu</label>US$ 1,458 / 4,860</div>
+      <div class="prop2"><label>Đợt tiếp</label>US$ 3,402 · 23/12</div>
+      <div class="pg">Bước tiếp</div>
+      <div class="task"><div class="h"><span class="pill amb">Còn 2 ngày</span>Thu đợt 2</div><div class="a"><button class="mini pri">Ghi tiền về</button><button class="mini">Gửi tin nhắc</button></div></div>
     </div>
   </aside>
   <main class="main">
     <div class="crumb">Bookings › <b>Ms. Emma Carter</b> › Tổng quan</div>
     <div class="row"><h1>Ms. Emma Carter</h1><span class="pill amb">Cọc 30%</span><span class="pill grn">Đã gửi điều hành</span><span class="sp"></span>
       <button class="btn">Gửi tin</button><button class="btn">Trạng thái ▾</button><button class="btn">Sửa</button></div>
-    <div class="mut" style="font-size:13px;margin-top:4px">EA26-0142 · VN-NORTH 10D · 23/12 → 01/01 · 2 khách · Sales LA · Ops MT</div>
+    <div class="mut" style="font-size:13px;margin-top:4px">EA26-0142 · VN-NORTH 10D · 23/12 → 01/01 · 2 khách · <b style="color:var(--fg)">Honeymoon, 1 khách ăn chay</b> · <a class="mini-l" style="color:var(--pri)">Request gốc</a></div>
     <div class="tabs"><a class="on">Tổng quan</a><a>Itinerary &amp; Pricing</a><a>Dịch vụ</a><a>Danh sách khách</a><a>Rooming</a><a>Phiếu điều tour</a><a>Invoice</a><a>Thu</a><a>Chi</a><a>Chat</a></div>
     <div class="grid2">
       <div class="box"><h3>Tiền</h3>
@@ -342,14 +352,14 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
     <div class="box" style="margin-top:16px"><h3>Hoạt động</h3><div class="tl">
       <div><time>Hôm nay</time>Ops xác nhận khách sạn Hạ Long</div><div><time>19/12</time>Sales gửi cập nhật Booking form v2</div><div><time>15/12</time>Kế toán xác nhận tiền cọc US$ 1,458</div></div></div>
   </main>
-  <span class="ann" data-n="5" style="left:16px;top:540px">Panel = danh sách booking, đổi khách không mất tab</span>
+  <span class="ann" data-n="5" style="right:20px;top:560px">Panel phải: trạng thái, người phụ trách, tiền · đổi booking bằng ⌘K / ↑ ↓</span>
   <span class="ann" data-n="6" style="left:640px;top:150px">Mục của booking vẫn là tab ngang trong trang</span>
 </div>
 </section>
 
 <!-- ───────── 3. Phiếu điều tour: panel thao tác ───────── -->
 <section class="scr" id="scr-ops">
-<div class="body" style="position:relative">
+<div class="body rside" style="position:relative">
   <aside class="panel">
     <div class="ph">
       <div class="ptabs"><a class="on">Đặt dịch vụ</a><a>NCC</a><a>Ghi chú</a></div>
@@ -385,14 +395,14 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
       <tr><td>D5–D6</td><td>Guide tiếng Anh</td><td>—</td><td>2 ngày</td><td><span class="pill gry">Chưa đặt</span></td><td class="r">2.000.000</td></tr>
     </table></div>
   </main>
-  <span class="ann" data-n="7" style="left:120px;top:40px">Panel = thao tác của dòng đang chọn</span>
+  <span class="ann" data-n="7" style="right:40px;top:4px">Panel = thao tác của dòng đang chọn</span>
   <span class="ann" data-n="8" style="left:640px;top:250px">Bảng rộng hơn, không cần mở hộp thoại</span>
 </div>
 </section>
 
 <!-- ───────── 4. Requests: panel follow-up ───────── -->
 <section class="scr" id="scr-req">
-<div class="body" style="position:relative">
+<div class="body nopanel" style="position:relative">
   <aside class="panel">
     <div class="ph">
       <div class="ptabs"><a class="on">Follow-up <small>5</small></a><a>Bộ lọc</a><a>Gần đây</a></div>
@@ -427,7 +437,7 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
       <tr><td><b>Mr. Tomás Ruiz</b></td><td>05/2027 · 2 pax</td><td><span class="pill grn">Chờ cọc</span></td><td>Nhắc cọc · 24/12</td><td>Website</td><td class="r">US$ 4,100</td></tr>
     </table></div>
   </main>
-  <span class="ann" data-n="9" style="left:40px;top:230px">Ghi follow-up ngay trong panel</span>
+  <span class="ann" data-n="9" style="left:420px;top:330px">Không panel · follow-up đến hạn làm ở chế độ xử lý liên tục / popup</span>
 </div>
 </section>
 
@@ -570,10 +580,10 @@ svg.i{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stro
   <h2>Ý tưởng bố cục</h2>
   <ol>
     <li><b>Header 2 tầng</b> thay sidebar: tầng 1 là các nhóm menu hiện có (Dashboard · Bán hàng &amp; Điều hành · Kế toán · Danh mục · Quản lý · Nhân sự · Quản trị) — rê chuột ra menu thả; tầng 2 là các trang của nhóm đang mở, có badge. Tìm nhanh ⌘K, tạo nhanh (+), chuông, avatar bên phải.</li>
-    <li><b>Panel trái theo ngữ cảnh</b> (300px, thu lại còn thanh icon 44px, nhớ trạng thái): mỗi màn tự chọn nội dung panel — không phải menu.</li>
-    <li>Màn danh sách: <b>bộ lọc đã lưu</b> (chặng, của tôi, tự lưu) kèm số đếm + <b>việc gấp</b> có nút làm luôn.</li>
-    <li>Màn chi tiết (booking / request): <b>master-detail</b> — danh sách bên trái, đổi khách mà vẫn ở mục đang xem (vd. đang ở Rooming thì sang Rooming của booking khác); phím ↑ ↓.</li>
-    <li>Màn thao tác (phiếu điều tour, Trả NCC, Thu chi): panel là <b>bảng thao tác của dòng đang chọn</b> thay cho hộp thoại.</li>
+    <li><b>Panel theo ngữ cảnh — đã chốt vị trí</b> (300px, thu lại còn thanh icon 44px, nhớ trạng thái): <b>trang chi tiết → panel phải</b> (Tổng quan · Ghi chú · Nhật ký · Chat); <b>danh sách để chọn → panel trái</b> (báo giá: danh mục; Pancake Leads: hội thoại; Thu chi: hàng chờ); <b>bảng danh sách → không panel</b>.</li>
+    <li>Màn danh sách (Bookings, Requests): bảng dùng hết chiều ngang; bộ lọc đã lưu gộp vào chip "Bộ lọc ▾"; bấm dòng mở ngăn xem nhanh bên phải; cột cuối ⋯.</li>
+    <li>Màn chi tiết (booking / request): panel phải là thuộc tính + bước tiếp; header giữ như hiện nay; đổi sang booking khác bằng ⌘K hoặc ↑ ↓ (giữ mục đang xem).</li>
+    <li>Phiếu điều tour: panel phải là thao tác của dòng đang chọn thay cho hộp thoại.</li>
     <li>Mobile (thu nhỏ trình duyệt &lt; 760px): nav ngang → thanh tab dưới (Dashboard · Requests · Bookings · Việc · Menu), panel thành ngăn kéo.</li>
   </ol>
   <table>
