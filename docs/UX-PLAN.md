@@ -19,7 +19,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 
 | Loại màn | Panel | Nội dung |
 |---|---|---|
-| Trang chi tiết: booking, request, phiếu điều tour | **Bên phải** | Tab Tổng quan (trạng thái, người phụ trách, tiền, bước tiếp — sửa tại chỗ) · Ghi chú · Nhật ký · Chat; phiếu điều tour: thao tác của dòng đang chọn |
+| Trang chi tiết: booking, request, phiếu điều tour | **Không có** (đã gỡ 12/2026) | Panel phải 340px ở booking đã bỏ — nội dung dùng hết chiều ngang; Ghi chú · Nhật ký ở cột Hoạt động của Tổng quan / ngăn Hoạt động, Chat ở mục Chat |
 | Danh sách để chọn rồi xem | Bên trái | Báo giá: danh mục dịch vụ · Pancake Leads: hội thoại · Thu chi: hàng chờ |
 | Bảng danh sách (Bookings, Requests, Khách hàng…) | **Không có** | Bảng dùng hết chiều ngang; bấm dòng → ngăn xem nhanh trượt từ phải |
 | Ngăn tạm (thông báo, xem nhanh, soạn invoice) | Trượt từ phải | Đè lên nội dung, đóng là xong |
@@ -120,7 +120,7 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | Việc | Trạng thái | Ghi chú |
 |---|---|---|
 | 0.1 Cờ `uxShell` | ✅ | Quản trị › Tính năng |
-| 0.2 Ngăn / panel dùng chung | ✅ một phần | `side-panel.tsx` (tab panel phải), ngăn dùng `ui/sheet`; chưa ghi trạng thái lên URL |
+| 0.2 Ngăn / panel dùng chung | ✅ một phần | Ngăn dùng `ui/sheet`; chưa ghi trạng thái lên URL (`side-panel.tsx` đã xoá cùng panel phải) |
 | 0.3 Toast Hoàn tác | ⏳ | |
 | 0.4 Ô chọn đối tượng | ✅ một phần | Dùng lại bước chọn booking của Thu chi + chọn chuyến đi theo chỉ mục Ctrl K |
 | 1.0 Tách Ghi chú / Nhật ký | ✅ | Không cần cờ |
@@ -128,8 +128,8 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 1.2 Ngăn thông báo | ✅ | Mở / Trả lời / Đã đọc + nút việc tiếp theo theo loại tin (Ghi follow-up, Chốt booking, Xem Booking form, Chat khách, Invoice). Chưa làm luôn trong ngăn (Đánh dấu đã đặt cần biết dòng dịch vụ — tin chưa lưu) |
 | 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Follow-up đến hạn, Ghi chú nội bộ, Xin nghỉ phép (link); menu ⋯ cuối dòng `DataTable` (Xem nhanh · Mở trang · Mở tab mới). Thiếu: Đề nghị TT NCC, Gửi tin |
 | 1.4 Xem nhanh dòng | ✅ | Booking + request trong `DataTable` |
-| 1.5 Panel phải trang booking | ✅ một phần | Tổng quan (chỉ xem) + Ghi chú · Nhật ký; chưa sửa tại chỗ / đổi trạng thái trong panel; chưa làm ở trang request |
-| 1.6 Chat trong panel | ✅ | Tab Chat ở panel phải booking (có request + quyền xem chat) |
+| 1.5 Panel phải trang booking | ❌ Đã gỡ | Người dùng quyết bỏ (12/2026): trang booking giống giao diện cũ — cột Hoạt động ở Tổng quan, nút Hoạt động ở các mục khác |
+| 1.6 Chat trong panel | ❌ Đã gỡ | Bỏ cùng panel phải; Chat dùng mục Chat của booking |
 | 1.7 Xử lý liên tục | ✅ | Thu chi › Tiền về chờ xác nhận; Follow-up đến hạn (nút Tạo / Ctrl K) |
 | 2.5 Màn thành công sau chốt | ✅ | Đầu Tổng quan booking mới: Invoice & đợt thu · Danh sách khách · Booking form |
 | 2.6 Nhớ bộ lọc + vị trí | ✅ | Bộ lọc đã nhớ từ trước (`storageKey`); thêm: Back về danh sách trả lại trang + vị trí cuộn |
