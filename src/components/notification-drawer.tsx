@@ -105,6 +105,7 @@ function Row({ it, onRead, onOpen }: { it: PanelItem; onRead: () => void; onOpen
         {it.body && <p className="line-clamp-3 whitespace-pre-wrap text-muted-foreground">{it.body.replace(/@\[([^\]]+)\]\([^)]*\)/g, "@$1")}</p>}
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           <Button asChild size="sm" variant="outline" className="h-7 px-2 text-xs"><Link href={it.href} onClick={onOpen}>Mở</Link></Button>
+          {it.extra?.map((x) => <Button key={x.href} asChild size="sm" variant="outline" className="h-7 px-2 text-xs"><Link href={x.href} onClick={onOpen}>{x.label}</Link></Button>)}
           {it.target && !replying && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setReplying(true)}>Trả lời</Button>}
           {it.unread && <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={onRead}><Check /> Đã đọc</Button>}
         </div>

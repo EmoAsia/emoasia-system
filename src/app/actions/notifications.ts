@@ -26,6 +26,8 @@ export interface PanelItem {
   groupKey: string;
   groupLabel: string;
   target?: { requestId?: string; bookingId?: string };
+  /** Việc tiếp theo theo loại tin (ngoài Mở) */
+  extra?: { label: string; href: string }[];
 }
 
 /** Dữ liệu ngăn thông báo (giao diện mới) — tải khi mở chuông */
@@ -49,8 +51,23 @@ export async function notificationPanel(): Promise<PanelItem[]> {
       id: n.id, kind: n.kind, unread: !n.readAt, mention: n.kind === "MENTION", head, body: n.body, at: n.createdAt,
       href: notificationHref(n), groupKey: b?.id ?? r?.id ?? "other", groupLabel: label,
       target: n.kind === "MENTION" ? (b ? { bookingId: b.id } : r ? { requestId: r.id } : undefined) : undefined,
+      extra: extraActions(n.kind, r?.id, b?.id, !!r?.bookingId),
     };
   });
+}
+
+/** Nút việc tiếp theo trong ngăn thông báo (UX-PLAN 1.2) — chỉ dẫn tới đúng chỗ làm, không tự đổi dữ liệu */
+function extraActions(kind: string, requestId?: string, bookingId?: string, converted?: boolean): PanelItem["extra"] {
+  if (!bookingId && requestId) {
+    if (kind === "QUOTE_VIEWED") return [{ label: "Ghi follow-up", href: `/requests/${requestId}/follow-up` }];
+    if (kind === "QUOTE_CONFIRMED" && !converted) return [{ label: "Chốt booking", href: `/requests/${requestId}` }];
+    return undefined;
+  }
+  if (!bookingId) return undefined;
+  if (kind === "BOOKING_CHANGED") return [{ label: "Xem Booking form", href: `/bookings/${bookingId}/services` }];
+  if (kind === "SUPPLIER_REPLY" && converted !== undefined && requestId) return [{ label: "Chat khách", href: `/bookings/${bookingId}/chat` }];
+  if (kind === "QUOTE_CONFIRMED") return [{ label: "Invoice & đợt thu", href: `/bookings/${bookingId}/payments` }];
+  return undefined;
 }
 
 export async function markNotificationRead(id: string) {
