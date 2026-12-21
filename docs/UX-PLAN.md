@@ -9,7 +9,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 ## Nguyên tắc
 
 1. Việc nhỏ (≤ 6 ô nhập) làm trong popup / ngăn bên, không chuyển trang.
-2. Xem trước rồi mới mở: ngăn xem nhanh, thẻ di chuột; trang đầy đủ chỉ khi cần.
+2. Xem trước rồi mới mở: thẻ di chuột; bấm dòng mở thẳng trang chi tiết (ngăn xem nhanh đã gỡ 12/2026).
 3. Sửa tại chỗ từng giá trị thay hộp thoại "Sửa" dài.
 4. Một form, nhiều lối vào: cùng một component mở từ trang, dòng (⋯), thông báo, nút +, ⌘K.
 5. Xong việc → đưa sẵn việc tiếp; việc đảo ngược được → làm ngay + Hoàn tác.
@@ -21,8 +21,8 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 |---|---|---|
 | Trang chi tiết: booking, request, phiếu điều tour | **Không có** (đã gỡ 12/2026) | Panel phải 340px ở booking đã bỏ — nội dung dùng hết chiều ngang; Ghi chú · Nhật ký ở cột Hoạt động của Tổng quan / ngăn Hoạt động, Chat ở mục Chat |
 | Danh sách để chọn rồi xem | Bên trái | Báo giá: danh mục dịch vụ · Pancake Leads: hội thoại · Thu chi: hàng chờ |
-| Bảng danh sách (Bookings, Requests, Khách hàng…) | **Không có** | Bảng dùng hết chiều ngang; bấm dòng → ngăn xem nhanh trượt từ phải |
-| Ngăn tạm (thông báo, xem nhanh, soạn invoice) | Trượt từ phải | Đè lên nội dung, đóng là xong |
+| Bảng danh sách (Bookings, Requests, Khách hàng…) | **Không có** | Bảng dùng hết chiều ngang; bấm dòng → mở trang chi tiết |
+| Ngăn tạm (thông báo, soạn invoice) | Trượt từ phải | Đè lên nội dung, đóng là xong |
 
 - Header trang chi tiết giữ như hiện nay (tên khách + trạng thái; dòng phụ: số booking · code · ngày · khách · ghi chú ngắn · link request gốc); panel không lặp lại các thông tin này.
 - Panel phải thu gọn được thành thanh icon 44px, nhớ trạng thái theo người dùng + loại trang; màn Pricing (bảng tick) mặc định thu gọn.
@@ -33,7 +33,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 - **Cột cuối = nút ⋯** mở menu thao tác của dòng (cùng menu khi bấm chuột phải lên dòng). Đã có kiểu này ở phiếu điều tour (`ops/row-menu.tsx`) và Dịch vụ của booking; đưa thành prop `rowActions` của `DataTable` cho mọi danh sách.
 - Nút ⋯ **luôn hiện** (mờ, đậm lên khi rê chuột) — không ẩn tới khi hover vì điện thoại / máy tính bảng không có hover.
 - Bảng cuộn ngang: cột ⋯ **dính bên phải**; cột đầu (mã / tên) dính bên trái.
-- Bấm dòng = xem nhanh (1.4); bấm ⋯ không mở xem nhanh.
+- Bấm dòng = mở trang chi tiết (Ctrl / Cmd bấm: tab mới); bấm ⋯ mở menu thao tác của dòng.
 - Dòng có **1 việc chính hay làm** (vd. Thu chi: *Xác nhận*; Trả NCC: *Đề nghị TT*) → nút chữ hiện sẵn ngay trước ⋯; các việc còn lại trong ⋯.
 - Người dùng không có thao tác nào trên bảng → **không có cột ⋯** (không để menu rỗng); trong menu chỉ hiện việc người đó làm được.
 - Không dùng ⋯ cho bảng nhập liệu (bảng tick báo giá, danh sách khách, rooming): ở đó giữ nút ✕ xoá dòng / sửa tại ô.
@@ -126,14 +126,14 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 1.0 Tách Ghi chú / Nhật ký | ✅ | Không cần cờ |
 | 1.1 Menu B4 | ✅ | Phím `[` mở / đóng menu dọc, `g` + d/r/b/o/c/t/l/p tới trang. Thiếu: thanh tab dưới trên điện thoại (đang dùng nút ☰ mở ngăn) |
 | 1.2 Ngăn thông báo | ✅ | Mở / Trả lời / Đã đọc + nút việc tiếp theo theo loại tin (Ghi follow-up, Chốt booking, Xem Booking form, Chat khách, Invoice). Chưa làm luôn trong ngăn (Đánh dấu đã đặt cần biết dòng dịch vụ — tin chưa lưu) |
-| 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Follow-up đến hạn, Ghi chú nội bộ, Xin nghỉ phép (link); menu ⋯ cuối dòng `DataTable` (Xem nhanh · Mở trang · Mở tab mới). Thiếu: Đề nghị TT NCC, Gửi tin |
-| 1.4 Xem nhanh dòng | ✅ | Booking + request trong `DataTable` |
+| 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Follow-up đến hạn, Ghi chú nội bộ, Xin nghỉ phép (link); menu ⋯ cuối dòng `DataTable` (Mở trang · Mở tab mới). Thiếu: Đề nghị TT NCC, Gửi tin |
+| 1.4 Xem nhanh dòng | ❌ Đã gỡ | Người dùng quyết (12/2026): ngăn chỉ để xem vài thông tin thì không cần — bấm dòng đi thẳng trang chi tiết; `peek-drawer.tsx` đã xoá |
 | 1.5 Panel phải trang booking | ❌ Đã gỡ | Người dùng quyết bỏ (12/2026): trang booking giống giao diện cũ — cột Hoạt động ở Tổng quan, nút Hoạt động ở các mục khác |
 | 1.6 Chat trong panel | ❌ Đã gỡ | Bỏ cùng panel phải; Chat dùng mục Chat của booking |
 | 1.7 Xử lý liên tục | ✅ | Thu chi › Tiền về chờ xác nhận; Follow-up đến hạn (nút Tạo / Ctrl K) |
 | 2.5 Màn thành công sau chốt | ✅ | Đầu Tổng quan booking mới: Invoice & đợt thu · Danh sách khách · Booking form |
 | 2.6 Nhớ bộ lọc + vị trí | ✅ | Bộ lọc đã nhớ từ trước (`storageKey`); thêm: Back về danh sách trả lại trang + vị trí cuộn |
-| 2.1 Thẻ di chuột | ✅ | `entity-hover.tsx`: một bộ nghe chung, mọi link booking / request / khách / NCC (trừ menu, hộp thoại, dòng bảng đã có xem nhanh); tóm tắt + link việc tiếp + sao chép SĐT NCC; chưa có nút làm luôn (ghi tiền, gửi tin) |
+| 2.1 Thẻ di chuột | ✅ | `entity-hover.tsx`: một bộ nghe chung, mọi link booking / request / khách / NCC (trừ menu, hộp thoại, link của chính đối tượng dòng bảng); tóm tắt + link việc tiếp + sao chép SĐT NCC; chưa có nút làm luôn (ghi tiền, gửi tin) |
 | 2.4 Invoice trong ngăn | ✅ | `invoice-sheet.tsx`: bấm link invoice / Tạo invoice → ngăn lớn (trình soạn + xem trước); lưu / gửi / huỷ tải lại ngăn, xoá thì đóng; bản đã gửi (`?v=`) và Ctrl bấm vẫn mở trang đầy đủ. Lưu xong giữ ngăn mở (để Tạo link / Gửi tiếp) |
 | 2.7 Trạng thái đề nghị TT | ✅ | Trạng thái trên dòng dịch vụ đã có ở phiếu điều tour + Chi; thêm: Kế toán chi / từ chối thì báo cả người đề nghị (khi họ không phải điều hành phụ trách) |
 | 2.2 Lịch tour | ✅ | Bấm thanh tour → popup lưu trú / xe / guide & tài xế / số dịch vụ đã đặt + Phân công tại chỗ (`calendar/tour-popover.tsx`, `calendarTour`); Ctrl bấm mở phiếu điều tour |

@@ -16,7 +16,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { useShell } from "@/components/shell-context";
-import { PeekDrawer, peekable } from "@/components/peek-drawer";
 import { SelectionBar } from "@/components/lean";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
@@ -213,7 +212,6 @@ export function DataTable<T>({
   const router = useRouter();
   // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
   const shell = useShell();
-  const [peek, setPeek] = useState<{ hrefs: string[]; index: number } | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
@@ -373,7 +371,7 @@ export function DataTable<T>({
   const pageRows = grouped
     ? grouped.all.slice(pageIndex * size, (pageIndex + 1) * size)
     : table.getRowModel().rows.map((r) => ({ r, i: 0, g: null as RowGroup | null }));
-  // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Xem nhanh · Mở trang · Mở tab mới) — quy ước bảng ở docs/UX-PLAN.md
+  // Giao diện mới: cột ⋯ cuối mỗi dòng có link (Mở trang · Mở tab mới); bấm dòng = mở trang chi tiết — quy ước bảng ở docs/UX-PLAN.md
   const rowMenu = shell === "b4" && !!rowHref;
   const showMore = facets.length > 2 && !moreOpen;
   const todoItems = todo?.(baseRows, ctl);
@@ -676,7 +674,7 @@ export function DataTable<T>({
                 <Fragment key={row.id}>
                   {head}
                   <TableRow
-                    data-peek-href={rowMenu && peekable(rowHref!(row.original)) ? rowHref!(row.original) : undefined}
+                    data-peek-href={rowMenu ? rowHref!(row.original) : undefined}
                     className={cn("group/row", rowHref && "cursor-pointer")}
                     onClick={(e) => {
                       if (!rowHref) return;
@@ -684,11 +682,6 @@ export function DataTable<T>({
                       if (!e.currentTarget.contains(e.target as Node)) return;
                       if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
                       const href = rowHref(row.original);
-                      if (shell === "b4" && peekable(href) && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
-                        const hrefs = table.getRowModel().rows.map((x) => rowHref(x.original));
-                        setPeek({ hrefs, index: Math.max(0, hrefs.indexOf(href)) });
-                        return;
-                      }
                       if (e.metaKey || e.ctrlKey) { window.open(href, "_blank"); return; }
                       router.push(href);
                     }}
@@ -714,7 +707,7 @@ export function DataTable<T>({
                         </TableCell>
                       );
                     })}
-                    {rowMenu && <RowMenu pinned={!!stickyScrollbar} href={rowHref!(row.original)} onPeek={peekable(rowHref!(row.original)) ? () => { const hrefs = table.getRowModel().rows.map((x) => rowHref!(x.original)); const h = rowHref!(row.original); setPeek({ hrefs, index: Math.max(0, hrefs.indexOf(h)) }); } : undefined} />}
+                    {rowMenu && <RowMenu pinned={!!stickyScrollbar} href={rowHref!(row.original)} />}
                   </TableRow>
                 </Fragment>
               );
@@ -743,13 +736,12 @@ export function DataTable<T>({
       )}
 
       {pager}
-      {peek && <PeekDrawer hrefs={peek.hrefs} index={peek.index} onIndex={(i) => setPeek((p) => (p ? { ...p, index: i } : p))} onClose={() => setPeek(null)} />}
     </div>
   );
 }
 
 /** Menu ⋯ cuối dòng (giao diện mới): luôn hiện (mờ), đậm khi rê chuột dòng */
-function RowMenu({ href, onPeek, pinned }: { href: string; onPeek?: () => void; pinned?: boolean }) {
+function RowMenu({ href, pinned }: { href: string; pinned?: boolean }) {
   const router = useRouter();
   return (
     <TableCell className={cn("z-10 w-10 bg-card px-1 text-right shadow-[-6px_0_8px_-8px_rgb(0_0_0/0.25)] group-hover/row:bg-muted", pinned ? PIN.last : "sticky right-0")}>
@@ -758,7 +750,6 @@ function RowMenu({ href, onPeek, pinned }: { href: string; onPeek?: () => void; 
           <Button variant="ghost" size="icon" className="size-7 text-muted-foreground opacity-60 group-hover/row:opacity-100" aria-label="Thao tác dòng"><MoreHorizontal /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          {onPeek && <DropdownMenuItem onSelect={onPeek}>Xem nhanh</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => router.push(href)}>Mở trang</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => window.open(href, "_blank")}>Mở tab mới</DropdownMenuItem>
         </DropdownMenuContent>
