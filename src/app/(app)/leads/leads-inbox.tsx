@@ -21,6 +21,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 import type { ChatLeadStatus } from "@/lib/integrations/leads";
+import type { ChatTag } from "@/lib/integrations/tags";
 import { cn } from "@/lib/utils";
 
 type StatusFilter = "NEW" | "DONE" | "IGNORED" | "ALL";
@@ -43,6 +44,8 @@ export interface InboxItem {
   assignee?: string;
   /** Khách bấm quảng cáo để nhắn */
   fromAd: boolean;
+  /** Tag trên Pancake */
+  tags: ChatTag[];
   search: string;
 }
 
@@ -61,6 +64,10 @@ export interface LeadDetail {
   /** Ads ID của quảng cáo gần nhất (rỗng nếu không đến từ quảng cáo) */
   adId: string;
   adName?: string;
+  /** Tag trên Pancake */
+  tags: ChatTag[];
+  /** Số ngày suy từ tag dạng 7D6N (điền sẵn ô Số ngày) */
+  tagDays?: number;
   receivedAt: string;
   customerNotes: string;
   match?: {
@@ -221,12 +228,13 @@ export function LeadsInbox({
                     <span className={cn("line-clamp-1 flex-1 text-xs", i.awaiting && i.status === "NEW" ? "text-foreground" : "text-muted-foreground")}>{i.snippet}</span>
                     {i.awaiting && i.status === "NEW" && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="Chờ trả lời" />}
                   </span>
-                  {(i.status !== "NEW" || i.hasContact || i.assignee || i.fromAd) && (
+                  {(i.status !== "NEW" || i.hasContact || i.assignee || i.fromAd || i.tags.length > 0) && (
                     <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
                       {i.status === "LEAD" && <ToneBadge t="green" className="h-4 px-1.5 text-[10px]">Request {i.requestCode}</ToneBadge>}
                       {i.status === "LINKED" && <ToneBadge t="violet" className="h-4 px-1.5 text-[10px]">Gắn {i.requestCode}</ToneBadge>}
                       {i.status === "IGNORED" && <ToneBadge t="gray" className="h-4 px-1.5 text-[10px]">Đã bỏ qua</ToneBadge>}
                       {i.fromAd && <ToneBadge t="blue" className="h-4 px-1.5 text-[10px]">Ads</ToneBadge>}
+                      {i.tags.map((t) => <TagChip key={t.id} t={t} />)}
                       {i.hasContact && <span className="inline-flex items-center gap-0.5"><Phone className="size-3" /> có liên hệ</span>}
                       {i.assignee && <span className="inline-flex min-w-0 items-center gap-0.5" title="Người được gán trên Pancake"><UserRound className="size-3 shrink-0" /> <span className="truncate">{i.assignee}</span></span>}
                     </span>
@@ -332,7 +340,7 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
   const [email, setEmail] = useState(d.email);
   const [name, setName] = useState(d.customerName);
   const [travelStart, setTravelStart] = useState("");
-  const [days, setDays] = useState("");
+  const [days, setDays] = useState(d.tagDays ? String(d.tagDays) : "");
   const [pick, setPick] = useState<CustomerPick>({ kind: "none" });
   const [nat, setNat] = useState({ key: 0, value: "" });
   /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
@@ -424,6 +432,11 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
           {d.channelName} · {d.type === "COMMENT" ? "Comment" : "Inbox"}
           {d.assignees.length > 0 && <> · Pancake gán: <span className="text-foreground">{d.assignees.join(", ")}</span></>}
         </p>
+        {d.tags.length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-1" aria-label="Tag trên Pancake">
+            {d.tags.map((t) => <TagChip key={t.id} t={t} />)}
+          </div>
+        )}
       </div>
 
       {!open ? (
@@ -579,6 +592,16 @@ function LeadPanel({ d, sales, sources, selfOnly }: { d: LeadDetail; sales: Sale
         </form>
       )}
     </div>
+  );
+}
+
+/** Tag Pancake: viền + chấm theo màu tag trên Pancake */
+function TagChip({ t }: { t: ChatTag }) {
+  return (
+    <span className="inline-flex h-4 max-w-40 items-center gap-1 rounded-full border bg-card px-1.5 text-[10px] font-medium text-foreground" style={t.color ? { borderColor: t.color } : undefined} title="Tag trên Pancake">
+      <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" style={t.color ? { backgroundColor: t.color } : undefined} />
+      <span className="truncate">{t.text}</span>
+    </span>
   );
 }
 

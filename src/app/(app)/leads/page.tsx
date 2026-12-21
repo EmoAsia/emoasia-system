@@ -10,8 +10,9 @@ import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
 import { defaultChatSource } from "@/lib/integrations/link";
 import { chatLeadPulse, countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
-import { adsSource, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
+import { adsSource, daysFromTag, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { refreshAdNames } from "@/lib/integrations/ads";
+import { refreshPancakeTags } from "@/lib/integrations/tags";
 import { processChatEvents } from "@/lib/integrations/process";
 import { canReplyChat, canSeeRequest, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { chatReplyEnabled } from "@/lib/features";
@@ -39,8 +40,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const mine = scope === "MINE" ? user.id : undefined;
   // Xử lý nốt sự kiện webhook chưa xử lý (sự kiện cũ / lỗi tạm thời)
   await processChatEvents({ limit: 500 }).catch(() => 0);
-  // Tra tên quảng cáo mới (Pancake API) — lỗi thì bỏ qua
-  await refreshAdNames().catch(() => 0);
+  // Tra tên quảng cáo mới + danh sách tag của trang (Pancake API) — lỗi thì bỏ qua
+  await Promise.all([refreshAdNames().catch(() => 0), refreshPancakeTags().catch(() => 0)]);
 
   const sp = await searchParams;
   const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;
@@ -77,7 +78,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       hasContact: !!(l.phone || l.email),
       assignee: l.assignees.map((a) => a.name).join(", ") || undefined,
       fromAd: !!l.adId,
-      search: `${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.assignees.map((a) => a.name).join(" ")} ${l.adId ?? ""} ${l.adName ?? ""} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
+      tags: l.tags,
+      search: `${l.tags.map((t) => t.text).join(" ")} ${l.customerName ?? ""} ${l.phone ?? ""} ${l.email ?? ""} ${l.requestCode ?? ""} ${l.assignees.map((a) => a.name).join(" ")} ${l.adId ?? ""} ${l.adName ?? ""} ${l.messages.map((m) => m.body ?? "").join(" ")}`.toLowerCase(),
     };
   });
 
@@ -118,6 +120,12 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         defaultSource: (lead.adId ? adsSource(d.settings.requestSources) : undefined) ?? defaultChatSource(d.settings.requestSources, lead.platform),
         adId: lead.adId ?? "",
         adName: lead.adName,
+        tags: lead.tags,
+        // Tag dạng 7D6N → điền sẵn Số ngày (nhiều tag khác nhau thì không đoán)
+        tagDays: (() => {
+          const ds = [...new Set(lead.tags.map((t) => daysFromTag(t.text)).filter((n): n is number => !!n))];
+          return ds.length === 1 ? ds[0] : undefined;
+        })(),
         receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
         customerNotes: customerTexts.join("\n").slice(0, 1500),
         match: people.length
