@@ -1,11 +1,13 @@
 "use server";
 
-import { allBookingViews, db } from "@/lib/data/repo";
+import { allBookingViews, computeView, db } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { tourOptions } from "@/lib/data/tours";
-import { todayISO } from "@/lib/domain/dates";
-import { can, canRecordPayment, isSalesTeam } from "@/lib/rbac";
+import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
+import { money } from "@/lib/format";
+import { can, canRecordPayment, canSeeTrip, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { PickBooking } from "@/app/(app)/cash/cash-client";
 
@@ -39,5 +41,80 @@ export async function quickRequestContext() {
     sources: d.settings.requestSources,
     today: todayISO(),
     tours: await tourOptions(),
+  };
+}
+
+export interface PeekData {
+  href: string;
+  kind: "booking" | "request";
+  title: string;
+  sub: string;
+  status: string;
+  facts: { label: string; value: string; tone?: "red" | "amber" | "green" }[];
+  todo: string[];
+  notes: { who: string; at: string; body: string }[];
+}
+
+/** Ngăn xem nhanh (docs/UX-PLAN.md 1.4): tóm tắt booking / request của 1 dòng, không chuyển trang */
+export async function peekTrip(href: string): Promise<PeekData | null> {
+  const user = await requireUser();
+  const m = href.match(/^\/(bookings|requests)\/([0-9a-f-]{36})/);
+  if (!m) return null;
+  const d = await db();
+  const users = new Map(d.users.map((u) => [u.id, u.name]));
+  const today = todayISO();
+  const notesOf = (f: (n: (typeof d.internalNotes)[number]) => boolean) =>
+    d.internalNotes.filter(f).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3)
+      .map((n) => ({ who: users.get(n.authorId) ?? "?", at: n.createdAt, body: n.body }));
+  if (m[1] === "bookings") {
+    const b = d.bookings.find((x) => x.id === m[2]);
+    if (!b) return null;
+    const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
+    if (!canSeeTrip(user, r, b)) return null;
+    const f = computeView(d, b, today).finance;
+    const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
+    const booked = live.filter((s) => s.status === "BOOKED").length;
+    const todo: string[] = [];
+    if (b.status !== "CANCELLED" && f.receivable > 0 && b.startDate <= addDays(today, 14)) todo.push(`Còn phải thu ${money(f.receivable)}đ — khởi hành ${fmtDate(b.startDate)}`);
+    if (b.opsStatus === "NOT_SENT" && b.status !== "CANCELLED") todo.push("Chưa gửi điều hành");
+    if (live.length > booked && b.opsStatus !== "NOT_SENT") todo.push(`${live.length - booked} dịch vụ chưa xác nhận`);
+    return {
+      href: `/bookings/${b.id}`, kind: "booking", title: b.customerName,
+      sub: [b.bookingNo, b.code, `${fmtDate(b.startDate)} → ${fmtDate(b.endDate)}`, b.adults + b.children ? `${b.adults + b.children} khách` : ""].filter(Boolean).join(" · "),
+      status: `${BOOKING_STATUS_LABEL[b.status]} · ${OPS_STATUS_LABEL[b.opsStatus]}`,
+      facts: [
+        { label: "Sales", value: users.get(b.salesId) ?? "—" },
+        { label: "Điều hành", value: b.opsOwnerId ? users.get(b.opsOwnerId) ?? "—" : "Chưa gán", tone: b.opsOwnerId ? undefined : "amber" },
+        { label: "Giá bán", value: `${money(f.price)}đ` },
+        { label: "Đã thu", value: `${money(f.paid)}đ`, tone: f.paid > 0 ? "green" : undefined },
+        { label: "Còn phải thu", value: `${money(Math.max(0, f.receivable))}đ`, tone: f.receivable > 0 ? "red" : undefined },
+        { label: "Dịch vụ", value: live.length ? `${booked}/${live.length} đã đặt` : "—" },
+        ...(b.note ? [{ label: "Ghi chú", value: b.note }] : []),
+      ],
+      todo,
+      notes: notesOf((n) => n.bookingId === b.id),
+    };
+  }
+  const r = d.requests.find((x) => x.id === m[2]);
+  if (!r) return null;
+  const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  if (!canSeeTrip(user, r, b)) return null;
+  const todo: string[] = [];
+  if (r.nextFollowUpAt && r.nextFollowUpAt <= today) todo.push(`Follow-up ${r.nextFollowUpAt < today ? "quá hạn" : "hôm nay"} (${fmtDate(r.nextFollowUpAt)})`);
+  if (r.status === "NEW") todo.push("Chưa liên hệ khách");
+  return {
+    href: `/requests/${r.id}`, kind: "request", title: r.customerName,
+    sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.days ? `${r.days} ngày` : "", r.pax ? `${r.pax} khách` : "", r.source].filter(Boolean).join(" · "),
+    status: REQUEST_STATUS_LABEL[r.status],
+    facts: [
+      { label: "Sales", value: r.salesId ? users.get(r.salesId) ?? "—" : "Chưa gán", tone: r.salesId ? undefined : "amber" },
+      { label: "Nhận", value: fmtDate(r.receivedAt) },
+      { label: "Việc tiếp", value: r.nextFollowUpAt ? fmtDate(r.nextFollowUpAt) : "—", tone: r.nextFollowUpAt && r.nextFollowUpAt < today ? "red" : undefined },
+      ...(r.refPackage ? [{ label: "Ref package", value: r.refPackage }] : []),
+      ...(b ? [{ label: "Booking", value: b.bookingNo }] : []),
+      ...(r.customerNotes ? [{ label: "Khách ghi", value: r.customerNotes.slice(0, 200) }] : []),
+    ],
+    todo,
+    notes: notesOf((n) => n.requestId === r.id && !n.bookingId),
   };
 }

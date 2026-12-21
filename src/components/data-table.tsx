@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { useShell } from "@/components/shell-context";
+import { PeekDrawer, peekable } from "@/components/peek-drawer";
 import { PIN, PinnedHScroll } from "@/components/sticky-hscroll";
 import { inPeriod, periodOptions, periodRange, type PeriodDir, type PeriodKey } from "@/lib/domain/period";
 
@@ -186,6 +188,9 @@ export function DataTable<T>({
   pagerStart?: React.ReactNode;
 }) {
   const router = useRouter();
+  // Giao diện mới: bấm dòng booking / request → ngăn xem nhanh (Ctrl / Cmd + bấm vẫn mở trang)
+  const shell = useShell();
+  const [peek, setPeek] = useState<{ hrefs: string[]; index: number } | null>(null);
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   /** D25: chỉ 2 ô lọc đầu + ô đang lọc; còn lại sau nút "Lọc thêm" */
@@ -588,7 +593,14 @@ export function DataTable<T>({
                       // Click trong dialog / menu (portal) vẫn nổi bọt qua React tới dòng — bỏ qua nếu không nằm trong dòng
                       if (!e.currentTarget.contains(e.target as Node)) return;
                       if ((e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
-                      router.push(rowHref(row.original));
+                      const href = rowHref(row.original);
+                      if (shell === "b4" && peekable(href) && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                        const hrefs = table.getRowModel().rows.map((x) => rowHref(x.original));
+                        setPeek({ hrefs, index: Math.max(0, hrefs.indexOf(href)) });
+                        return;
+                      }
+                      if (e.metaKey || e.ctrlKey) { window.open(href, "_blank"); return; }
+                      router.push(href);
                     }}
                   >
                     {row.getVisibleCells().map((cell, ci) => {
@@ -620,6 +632,7 @@ export function DataTable<T>({
       </div>
 
       {pager}
+      {peek && <PeekDrawer hrefs={peek.hrefs} index={peek.index} onIndex={(i) => setPeek((p) => (p ? { ...p, index: i } : p))} onClose={() => setPeek(null)} />}
     </div>
   );
 }
