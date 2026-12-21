@@ -521,7 +521,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             {selfOnly ? (
               <input type="hidden" name="salesId" value={salesId} />
             ) : (
-              <Field label="Giao cho sales *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
+              <Field label="Sales phụ trách *" htmlFor={id("sales")} error={errors.salesId} info="Số trong ngoặc: request đang mở của sales đó. Chọn sẵn người được gán trên Pancake (nếu đã ghép ở Quản trị › Tích hợp)">
                 <NativeSelect id={id("sales")} name="salesId" value={salesId} onChange={(e) => setSalesId(e.target.value)}>
                   <option value="">— Chọn sales —</option>
                   {sales.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.load})</option>)}

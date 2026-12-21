@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
+import { notifyRequestAssigned } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
@@ -111,15 +112,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
       "UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid",
       [conversationId, requestId, user.id],
     );
-    if (sales.id !== user.id) {
-      await insertRow(q, "notification", {
-        userId: sales.id,
-        actorId: user.id,
-        kind: "LEAD_ASSIGNED",
-        requestId,
-        text: `${user.name} giao bạn request mới từ Pancake: ${v.customerName}${code ? ` (${code})` : ""}`,
-      });
-    }
+    await notifyRequestAssigned(q, user, sales.id, { id: requestId, customerName: v.customerName, code }, " mới từ Pancake");
     return requestId;
   });
   if (!result) return { error: "Hội thoại này đã được xử lý — tải lại trang" };

@@ -64,7 +64,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     currency: b.currency,
     fxRate: b.fxRate,
   });
-  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
+  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   // Gửi điều hành: nút ở đầu trang khi chưa gửi
   const sendOk = step.kind === "send_to_ops" && editBk;
   // Đang đi: ngày thứ mấy của chuyến

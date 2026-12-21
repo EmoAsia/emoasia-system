@@ -103,7 +103,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
               {sources.map((s) => <option key={s} value={s}>{s}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Phone" htmlFor="nb-phone"><Input id="nb-phone" name="phone" value={phone} onChange={(ev) => setPhone(ev.target.value)} /></Field>
+          <Field label="Phone / WhatsApp" htmlFor="nb-phone"><Input id="nb-phone" name="phone" value={phone} onChange={(ev) => setPhone(ev.target.value)} /></Field>
           <Field label="Email" htmlFor="nb-email" error={e.email}><Input id="nb-email" name="email" type="email" value={email} onChange={(ev) => setEmail(ev.target.value)} /></Field>
           <Field label="Quốc tịch" htmlFor="nb-nat" error={e.nationality}><NationalitySelect key={nat.key} id="nb-nat" defaultValue={nat.value} /></Field>
           {canAssign ? (
@@ -125,7 +125,13 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
           <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>
-          <div className="self-end rounded-lg bg-muted px-4 py-3 text-sm">
+          <Field label="Sales hỗ trợ" htmlFor="nb-support" error={e.supportSalesId} info="Có sales hỗ trợ → hoa hồng 5% + 3%">
+            <NativeSelect id="nb-support" name="supportSalesId" defaultValue="">
+              <option value="">— Không —</option>
+              {sales.filter((s) => s.id !== (canAssign ? salesId : me)).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </NativeSelect>
+          </Field>
+          <div className="rounded-lg bg-muted px-4 py-3 text-sm sm:col-span-2">
             Tổng giá bán: <b className="tabular-nums">{moneyCur(total, currency)}</b>
             {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round(total * Number(fx)))}đ</span>}
           </div>
