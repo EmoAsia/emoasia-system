@@ -39,7 +39,7 @@ async function origin() {
  * Tạo yêu cầu đặt dịch vụ cho 1 nhà cung cấp (các dịch vụ còn mở của NCC đó trong booking).
  * Trả về tin nhắn soạn sẵn + link xác nhận cho NCC; dịch vụ chuyển "Đã gửi yêu cầu".
  */
-export async function createSupplierRequest(bookingId: string, supplierKey: string): Promise<{ error?: string; message?: string; link?: string; phone?: string; email?: string }> {
+export async function createSupplierRequest(bookingId: string, supplierKey: string): Promise<{ error?: string; message?: string; link?: string; phone?: string; email?: string; requestId?: string }> {
   const user = await requireUser();
   const b = await getBooking(bookingId);
   const err = guard(user, b);
@@ -58,15 +58,16 @@ export async function createSupplierRequest(bookingId: string, supplierKey: stri
   const travellers = d.travellers.filter((t) => t.bookingId === bookingId);
   const message = supplierRequestMessage({ booking: b!, services: group.services, travellers, operator: { name: user.name, phone: user.whatsapp }, link });
   const s = await sql();
-  await s.tx(async (q) => {
+  const requestId = await s.tx(async (q) => {
     const rid = await insertRow(q, "supplier_request", { bookingId, supplierId: sup.id, supplierName: group.supplierName, token, message, createdById: user.id });
     for (const sv of group.services) {
       await updateRow(q, "ops_service", sv.id, { status: "REQUESTED", requestedAt: new Date(), supplierRequestId: rid, supplierId: sup.id, supplierName: sup.name });
     }
     await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: `Gửi yêu cầu đặt ${group.services.length} dịch vụ cho ${group.supplierName}`, byId: user.id });
+    return rid;
   });
   touch();
-  return { message, link, phone: contact?.whatsapp || contact?.phone || sup.phone, email: contact?.email || sup.email };
+  return { message, link, phone: contact?.whatsapp || contact?.phone || sup.phone, email: contact?.email || sup.email, requestId };
 }
 
 /** Gán điều hành phụ trách booking */

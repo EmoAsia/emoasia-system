@@ -62,7 +62,7 @@ export const db = cache(async (): Promise<CoreDB> => {
       s.query(`SELECT id, request_id, booking_id, author_id, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.internal_note ORDER BY created_at`).then((r) => r.map((x) => fromRow<InternalNote>(x))),
       all<Customer>("customer", "ORDER BY name"),
       all<MessageTemplate>("message_template", "ORDER BY sort, name"),
-      s.query(`SELECT id, request_id, booking_id, user_id, template_id, channel, body, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.message_log ORDER BY created_at`).then((r) => r.map((x) => fromRow<MessageLog>(x))),
+      s.query(`SELECT id, request_id, booking_id, user_id, template_id, channel, body, email_status, email_to, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at FROM app.message_log ORDER BY created_at`).then((r) => r.map((x) => fromRow<MessageLog>(x))),
       all<Supplier>("supplier", "ORDER BY name"),
       s.query(`SELECT *, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at, to_char(sent_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS sent_at, to_char(first_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS first_viewed_at, to_char(last_viewed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_viewed_at, to_char(customer_confirmed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS customer_confirmed_at FROM app.quote ORDER BY request_id, revision`).then((r) => r.map((x) => fromRow<Quote>(x))),
       all<QuoteDay>("quote_day", "ORDER BY quote_id, day_no"),

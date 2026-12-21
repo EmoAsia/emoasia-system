@@ -80,7 +80,13 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
       const t = d.messageTemplates.find((x) => x.id === m.templateId);
       evs.push({
         at: m.createdAt, kind: "followup", who: m.userId,
-        title: <>Gửi {CH[m.channel]} cho khách{t && <>: <b>{t.name}</b></>}</>,
+        title: (
+          <>
+            Gửi {CH[m.channel]} cho khách{t && <>: <b>{t.name}</b></>}
+            {m.emailTo && <> · tới {m.emailTo}</>}
+            {m.emailStatus === "LOGGED" && <span className="text-muted-foreground"> (chế độ thử — không gửi)</span>}
+          </>
+        ),
         body: (
           <details className="text-xs">
             <summary className="cursor-pointer truncate">{m.body.split("\n").find((l) => l.trim()) ?? ""}</summary>
