@@ -1,0 +1,89 @@
+# Kế hoạch UX — nav ngang, panel, thao tác tại chỗ
+
+Trạng thái: **kế hoạch, chưa làm** (12/2026). Mockup: [`docs/mockups/topnav/`](mockups/topnav/)
+— `index.html` (nav ngang + panel), `ideas.html` (7 ý tưởng panel), `quick-actions.html` (popup thao tác nhanh),
+`ux-audit.html` (rà soát: 22 điểm phải đổi trang + 8 mẫu thay thế).
+
+Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang đứng**; thông tin cần để quyết định luôn ở trong tầm mắt.
+
+## Nguyên tắc
+
+1. Việc nhỏ (≤ 6 ô nhập) làm trong popup / ngăn bên, không chuyển trang.
+2. Xem trước rồi mới mở: ngăn xem nhanh, thẻ di chuột; trang đầy đủ chỉ khi cần.
+3. Sửa tại chỗ từng giá trị thay hộp thoại "Sửa" dài.
+4. Một form, nhiều lối vào: cùng một component mở từ trang, dòng (⋯), thông báo, nút +, ⌘K.
+5. Xong việc → đưa sẵn việc tiếp; việc đảo ngược được → làm ngay + Hoàn tác.
+6. Quyền vẫn kiểm tra ở server như hiện nay; UI chỉ hiện thao tác người dùng làm được.
+
+## Cách triển khai
+
+- Tất cả sau **feature flag `uxShell`** (Quản trị › Tính năng, mặc định tắt) — bật dần để thử, tắt là về giao diện cũ.
+- Mỗi việc dưới đây = 1 branch `feature/ux-…` từ `main` → PR riêng (nhỏ, dễ review). Thứ tự theo cột "Cần trước".
+- Không đổi luồng nghiệp vụ / dữ liệu trừ chỗ ghi **Migration**.
+- Mỗi PR: typecheck + test, Playwright 1440px / 390px, quét lỗi JS / tràn ngang / nút thiếu nhãn.
+
+## GĐ0 — Nền tảng (không đổi gì người dùng thấy khi cờ tắt)
+
+| # | Việc | Phạm vi / file chính | Cần trước | Cỡ |
+|---|---|---|---|---|
+| 0.1 | Cờ `uxShell` | `src/lib/features.ts`, `/admin/features` | — | S |
+| 0.2 | Ngăn bên dùng chung `SidePanel` (trái / phải, thu gọn, nhớ trạng thái) + trạng thái trên URL (`?peek=booking:<id>`) để Back / chia sẻ link được | `src/components/side-panel.tsx` (dựa `ui/sheet`) | 0.1 | M |
+| 0.3 | Toast có **Hoàn tác** (`undoable(action, undo)`) | `src/lib/undo.ts`, `ui/sonner` | — | S |
+| 0.4 | Ô chọn đối tượng `EntityPicker` (booking / request / NCC) có danh sách mặc định theo việc (đến hạn thu, follow-up đến hạn, NCC còn nợ) — tách từ bước chọn booking ở Thu chi | `src/components/entity-picker.tsx`, `src/app/(app)/cash/cash-client.tsx`, action `pickList` | — | M |
+
+## GĐ1 — Ưu tiên cao
+
+| # | Việc | Phạm vi / file chính | Cần trước | Cỡ |
+|---|---|---|---|---|
+| 1.1 | **Nav ngang 2 tầng** thay sidebar (nhóm module → trang của nhóm, badge, ⌘K, +, chuông); mobile: thanh tab dưới + Menu | `src/app/(app)/layout.tsx` (`navFor` giữ nguyên dữ liệu), `src/components/top-nav.tsx` mới, `app-sidebar.tsx` giữ khi cờ tắt; giữ chế độ `releaseMenu` | 0.1 | L |
+| 1.2 | **Ngăn thông báo** thay link `/notifications`: nhóm theo booking / request, tab Cần làm · Tất cả · @Tôi, nút làm luôn theo loại (trả lời @, NCC đã xác nhận → Đã đặt, duyệt nghỉ phép), Đọc hết; trang `/notifications` giữ làm "Xem tất cả" | `notification-bell.tsx`, `src/lib/data/notifications.ts`, `notifications/page.tsx` | 0.2 | M |
+| 1.3 | **Thao tác nhanh toàn cục**: nút + trên header, nhóm "Thao tác" trong ⌘K (gõ "ghi tiền emma"), menu ⋯ cuối dòng của mọi `DataTable`. Popup: Ghi tiền khách về (dùng lại `AddPaymentDialog`), Ghi follow-up, Ghi chú nội bộ (@), Request mới, Đề nghị TT NCC, Gửi tin khách, Xin nghỉ phép | `command-palette.tsx`, `data-table.tsx` (prop `rowActions`), `booking-actions.tsx`, `follow-up-form.tsx`, `internal-notes-client.tsx`, `requests/new-request-dialog.tsx`, `operations/payables/payables-client.tsx`, `hr/hr-client.tsx` | 0.4, 1.1 | L |
+| 1.4 | **Xem nhanh dòng**: bấm dòng ở danh sách mở ngăn (Cần làm · thuộc tính sửa được · hoạt động gần đây), ↑ ↓ đổi dòng, Enter / "Mở trang đầy đủ" mới chuyển trang; bảng + bộ lọc giữ nguyên | `data-table.tsx` (prop `rowPeek` bên cạnh `rowHref`), `src/components/peek/booking-peek.tsx`, `request-peek.tsx`, action tải tóm tắt | 0.2 | L |
+| 1.5 | **Panel thuộc tính ở trang booking / request** (ý tưởng A): trạng thái, người phụ trách, ngày đi, khách, tiền, bước tiếp — sửa tại chỗ; đổi trạng thái có câu báo hậu quả trong panel (ý tưởng B); tab phụ Hoạt động · Chat; bỏ thanh chuyến đi khi cờ bật | `bookings/[id]/booking-shell.tsx`, `booking-actions.tsx` (tách `BookingStatusDialog`, sửa sales / ops), `requests/[id]/…`, `components/trip-bar.tsx` | 0.2, 1.1 | L |
+| 1.6 | **Chat nổi** ở mọi mục của request / booking (thu nhỏ thành nút, báo tin mới) thay việc phải sang mục Chat | `chat-thread.tsx`, `booking-shell.tsx`, layout request | 1.5 | M |
+| 1.7 | **Chế độ xử lý liên tục**: Thu chi › Xác nhận tiền về (phím Y / N / →, tự sang khoản kế, tiến độ x / n); Follow-up đến hạn (ghi + hẹn → sang request kế) | `cash/cash-client.tsx`, `payment-confirm.ts`, `follow-ups/page.tsx` | 0.3 | M |
+
+## GĐ2 — Ưu tiên vừa
+
+| # | Việc | Phạm vi / file chính | Cần trước | Cỡ |
+|---|---|---|---|---|
+| 2.1 | **Thẻ di chuột** cho mã booking, tên khách, tên NCC (tóm tắt + thao tác: ghi tiền, gửi tin, đề nghị TT, copy SĐT); bấm vẫn mở trang | `src/components/entity-hover.tsx` (`ui/popover`), action tải tóm tắt (cache ngắn) | 1.3 | M |
+| 2.2 | **Lịch tour**: bấm ngày của tour → popover (lưu trú, xe, guide, tình trạng đặt) + gán guide tại chỗ | `operations/calendar/page.tsx`, `actions/resources.ts` | 2.1 | M |
+| 2.3 | **Pipeline kéo thả** đổi giai đoạn; thả vào Lost hỏi lý do, Chốt mở bước chốt; Hoàn tác | `pipeline/page.tsx` (thêm client component), `actions/requests.ts` (`setRequestStatus`) | 0.3 | M |
+| 2.4 | **Invoice soạn trong ngăn lớn** + xem trước bản khách cạnh bên; lưu xong đóng ngăn, không chuyển sang `/invoices/<id>` | `bookings/[id]/invoices/invoice-client.tsx`, `components/invoice-document.tsx` | 0.2 | M |
+| 2.5 | **Sau khi chốt**: thay `redirect` sang booking bằng màn "Đã tạo EA26-…" với việc tiếp (tạo invoice cọc, gửi tin xác nhận, gửi điều hành) + Mở booking / Ở lại; "Tạo & ở lại" cho request mới / tour mẫu / dịch vụ | `actions/requests.ts` (`convertToBooking`, `createRequest`), `actions/tours.ts`, `actions/catalog.ts`, `follow-up-form.tsx` (kết quả Chốt) | 0.3 | M |
+| 2.6 | **Nhớ bộ lọc + vị trí cuộn** khi quay lại danh sách; lưu bộ lọc thành chip "Bộ lọc ▾" | `data-table.tsx` (localStorage theo người dùng + trang) | — | S |
+| 2.7 | **Trạng thái đề nghị thanh toán** hiện trên dòng dịch vụ ở phiếu điều tour / Chi; báo người đề nghị khi Kế toán đã chi / từ chối | `bookings/[id]/ops/*`, `actions/payment-requests.ts`, `notifications.ts` (loại mới) | 1.2 | S |
+| 2.8 | **Sửa giá NCC trong popup** ngay ở ô giá của bảng tick báo giá (thêm vào tạo nhanh lựa chọn đã có) | `quotes/[id]/tick-grid.tsx`, `actions/rates.ts` | — | M |
+| 2.9 | **Tự lưu nháp** popup / form (mở lại thấy "Tiếp tục nhập dở") | `components/action-dialog.tsx` | — | S |
+| 2.10 | **Thao tác hàng loạt** trong panel khi tick nhiều dòng (gán sales / điều hành / nhãn, có câu báo hậu quả) thay `SelectionBar` khi cờ bật | `components/lean.tsx`, `data-table.tsx` | 0.2 | M |
+
+## GĐ3 — Thấp / cần quyết thêm
+
+| # | Việc | Cần người dùng quyết |
+|---|---|---|
+| 3.1 | **Dán sao kê ngân hàng → tự khớp** khoản tiền về (theo số tiền + mã booking trong nội dung) | Ngân hàng nào, định dạng file / nội dung copy |
+| 3.2 | **Thông báo "cần làm" theo hạn** (đợt thu đến hạn, cọc quá hạn, NCC chưa xác nhận trước ngày đi) + "Nhắc lại mai" | Ngưỡng ngày; **Migration**: cột `notification.snooze_until` + loại thông báo mới; cron tạo thông báo |
+| 3.3 | So sánh 2 bản báo giá song song | — |
+| 3.4 | Hoàn tác thay `confirm()` cho việc đảo ngược được (xoá follow-up, bỏ qua lead, bỏ gán…) | Danh sách việc được hoàn tác |
+| 3.5 | Ghim booking lên thanh trên; phím tắt danh sách (J / K / E) | — |
+| 3.6 | Bỏ hẳn sidebar + giao diện cũ khi `uxShell` ổn định | Thời điểm bật cho tất cả |
+
+## Thứ tự PR đề xuất
+
+1. 0.1 → 0.2 → 0.3 → 0.4 (nền, gộp được 1–2 PR)
+2. 1.1 Nav ngang
+3. 1.2 Ngăn thông báo
+4. 1.3 Thao tác nhanh (Ghi tiền trước, các popup khác sau)
+5. 1.4 Xem nhanh dòng → 1.5 Panel booking / request → 1.6 Chat nổi
+6. 1.7 Xử lý liên tục
+7. GĐ2 theo nhu cầu; GĐ3 sau khi có quyết định
+
+Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lượng thô, chưa gồm review / thử).
+
+## Đã có sẵn, dùng lại
+
+- @mention trong ghi chú nội bộ (`notification.kind = 'MENTION'`, `src/lib/data/trip-writes.ts`).
+- Bước chọn booking rồi ghi tiền ở Thu chi (`cash-client.tsx` + `AddPaymentDialog`).
+- "Tiếp theo" ở Pancake Leads (`leads-inbox.tsx` `goNext`) — mẫu cho chế độ xử lý liên tục.
+- `ui/sheet`, `ui/popover`, `ui/command`, `ui/sonner` (shadcn).
