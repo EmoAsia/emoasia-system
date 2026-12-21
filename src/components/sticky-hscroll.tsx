@@ -45,10 +45,10 @@ export function PinnedHScroll({ wrap, table, className }: {
       const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
       if (!dx) return;
       const max = b.scrollWidth - b.clientWidth;
-      const next = Math.min(max, Math.max(0, b.scrollLeft + dx));
-      if (next === b.scrollLeft) return;
+      if (max <= 0) return;
+      // Chặn cả khi đã tới mép: trackpad (macOS) lướt tràn ra ngoài sẽ thành cử chỉ Back / Forward của trình duyệt
       e.preventDefault();
-      b.scrollLeft = next;
+      b.scrollLeft = Math.min(max, Math.max(0, b.scrollLeft + dx));
     };
     let x0 = 0, y0 = 0, s0 = 0, lock: "x" | "y" | null = null;
     const onTouchStart = (e: TouchEvent) => {

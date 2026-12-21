@@ -132,6 +132,11 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* Vùng cuộn ngang: lướt trackpad tới mép không lan ra trang (macOS biến thành Back / Forward) */
+.overflow-x-auto, .overflow-auto, .overflow-x-scroll, .overflow-scroll {
+  overscroll-behavior-x: contain;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
