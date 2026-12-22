@@ -293,8 +293,21 @@ export function payBank<B extends Pick<SupplierBankAccount, "isDefault">>(banks:
 /** Tình trạng dịch vụ cần đã gắn hồ sơ NCC (D22): đã gửi yêu cầu / giữ chỗ / chờ / xác nhận */
 export const SUPPLIER_REQUIRED_STATUSES = ["REQUESTED", "ON_HOLD", "WAITLIST", "BOOKED"] as const;
 
-/** Dịch vụ này có cần NCC trong danh sách không — bỏ qua phí huỷ và dòng chi phí chuẩn import */
-export function needsSupplier(s: { category: string; status: string; description?: string | null }): boolean {
-  if (s.category === "CANCELLATION" || isImportCostLine(s)) return false;
+/** Guide trong ô chọn NCC mang id `guide:<id danh bạ>`; cùng tiền tố cho khoá gom công nợ */
+export const GUIDE_PREFIX = "guide:";
+export const guideIdOf = (key?: string | null) => (key?.startsWith(GUIDE_PREFIX) ? key.slice(GUIDE_PREFIX.length) : undefined);
+/** Nhóm dịch vụ chọn được guide làm người nhận tiền (công guide, vé / chi phí guide mua hộ) */
+export const GUIDE_PAYEE_CATEGORIES: readonly string[] = ["GUIDE", "TICKET", "OTHER"];
+
+type PayeeRef = { supplierId?: string | null; resourceId?: string | null };
+/** Người nhận tiền của dịch vụ: hồ sơ NCC hoặc guide trong danh bạ; chưa gắn → undefined */
+export const payeeKey = (s: PayeeRef): string | undefined => s.supplierId ?? (s.resourceId ? `${GUIDE_PREFIX}${s.resourceId}` : undefined);
+/** Chưa gắn NCC / guide nên chưa trả tiền được (phí huỷ, chi phí chuẩn import không cần) */
+export const missingPayee = (s: PayeeRef & { category: string; description?: string | null }) =>
+  !payeeKey(s) && s.category !== "CANCELLATION" && !isImportCostLine(s);
+
+/** Dịch vụ này có cần NCC trong danh sách không — bỏ qua phí huỷ, dòng chi phí chuẩn import và dịch vụ đã gắn guide */
+export function needsSupplier(s: { category: string; status: string; description?: string | null; resourceId?: string | null }): boolean {
+  if (s.category === "CANCELLATION" || s.resourceId || isImportCostLine(s)) return false;
   return (SUPPLIER_REQUIRED_STATUSES as readonly string[]).includes(s.status);
 }

@@ -1,3 +1,4 @@
+import { payeeKey } from "@/lib/domain/suppliers";
 import type { DB } from "../data/seed";
 import { DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "../domain/catalog";
 import { FLIGHT_BOOKED_BY, FLIGHT_DIRECTIONS } from "../domain/flights";
@@ -87,7 +88,7 @@ const FLIGHT_FIELDS = [
   f("travellerIds", "id khách đi chuyến này; trống = cả đoàn", { multi: true }), f("bookedBy", undefined, { values: FLIGHT_BOOKED_BY }), f("pnr"), f("note"),
 ];
 const SERVICE_FIELDS = [
-  req("category", undefined, { values: SERVICE_CATEGORIES }), req("description"), f("supplierName"), f("supplierId", "id NCC"), f("productId", "id dịch vụ danh mục"),
+  req("category", undefined, { values: SERVICE_CATEGORIES }), req("description"), f("supplierName"), f("supplierId", "id NCC, hoặc guide:<id guide> (list_items kind=resources) khi guide làm / mua hộ"), f("productId", "id dịch vụ danh mục"),
   f("region"), f("date", DATE), f("checkOut", DATE), f("detail"), req("status", "không dùng CANCELLED", { values: SERVICE_STATUSES }), f("bookingRef"), f("contactInfo"),
   f("unitPrice", "đơn giá vốn"), f("quantity"), f("vat", undefined, { values: VAT_OPTIONS }), f("note"), f("holdUntil", DATE), f("depositDue", DATE),
   f("replaceImportCost", "thay giá vốn import cũ", { flag: true }),
@@ -192,7 +193,12 @@ export const ACTION_SPECS = {
   save_service: {
     group: "Điều hành", desc: "Thêm (bỏ trống serviceId) hoặc sửa dịch vụ trong phiếu điều tour (không huỷ được qua AI).",
     args: [bookingId, opt("serviceId", "id dịch vụ để sửa")], fields: SERVICE_FIELDS, deny: NO_CANCEL("status"),
-    prefill: (d, a) => (a.serviceId ? pick(byId(d.services, a.serviceId), names(SERVICE_FIELDS).filter((x) => x !== "replaceImportCost")) : undefined),
+    prefill: (d, a) => {
+      if (!a.serviceId) return undefined;
+      const sv = byId(d.services, a.serviceId);
+      // Dòng gắn guide: gửi lại `guide:<id>` để sửa ô khác không làm mất guide
+      return pick(sv && { ...sv, supplierId: payeeKey(sv) }, names(SERVICE_FIELDS).filter((x) => x !== "replaceImportCost"));
+    },
   },
   update_ops_info: {
     group: "Điều hành", desc: "Thông tin điều hành: tình trạng BKK, cut-off, ghi chú VAT.", args: [bookingId],

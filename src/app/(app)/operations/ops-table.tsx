@@ -33,6 +33,8 @@ export interface OpsRow {
   phase: "UPCOMING" | "RUNNING" | "ENDED";
   ownerId: string;
   cutOffDate: string;
+  /** Hạn giữ chỗ / hạn cọc NCC còn phải lo, gần nhất trước */
+  deadlines: { kind: "HOLD" | "DEPOSIT"; date: string; label: string }[];
   today: string;
   ownerName: string;
 }
@@ -47,11 +49,15 @@ type TabId = (typeof TABS)[number]["id"];
 const inTab = (r: OpsRow, t: TabId) => t === "all" || (t === "active" ? r.phase !== "ENDED" : r.phase === t);
 
 const lateCutoff = (r: OpsRow) => r.phase !== "ENDED" && !!r.cutOffDate && r.cutOffDate < r.today && r.pending > 0;
+/** Hạn NCC đã tới / quá hoặc còn ≤ 3 ngày */
+const DUE_SOON_DAYS = 3;
+const dueSoon = (r: OpsRow) => r.deadlines.filter((x) => diffDays(r.today, x.date) <= DUE_SOON_DAYS);
 function quickFilters(meId: string): QuickFilter<OpsRow>[] {
   return [
     { key: "noowner", label: "Chưa phân công", test: (r) => r.ownerId === "none" && r.phase !== "ENDED" },
     { key: "pending", label: "Dịch vụ chưa xác nhận", test: (r) => r.pending > 0 },
     { key: "cutoff", label: "Quá cut-off", test: lateCutoff },
+    { key: "hold", label: "Hạn giữ chỗ / cọc NCC", test: (r) => dueSoon(r).length > 0 },
     { key: "roster", label: "Thiếu danh sách đoàn", test: (r) => r.travellers < r.pax && r.phase !== "ENDED" },
     { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase === "UPCOMING" && r.daysToStart <= 7 },
     { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => r.phase === "ENDED" && r.opsStatus !== "COMPLETED" },
@@ -73,6 +79,7 @@ function todoItems({ rows, meId, tab }: { rows: OpsRow[]; meId: string; tab: Tab
     chip("noowner", "Chưa phân công", "warn");
     chip("pending", "Dịch vụ chưa xác nhận", "bad", `${q.pending.length} tour`, pending);
     chip("cutoff", "Quá cut-off", "bad");
+    chip("hold", "Hạn giữ chỗ / cọc NCC", "bad", `${q.hold.length} tour`, q.hold.reduce((t, r) => t + dueSoon(r).length, 0));
     chip("roster", "Thiếu danh sách đoàn", "warn");
     chip("soon", "Khởi hành 7 ngày tới", undefined);
   }
@@ -117,6 +124,21 @@ function CutOffCell({ r }: { r: OpsRow }) {
     <span className={cn("whitespace-nowrap tabular-nums", left <= 7 && "font-medium text-amber-700")} title={fmtDate(r.cutOffDate)}>
       {ddmm(r.cutOffDate)}{left <= 7 && ` · ${left === 0 ? "hôm nay" : `còn ${left} ngày`}`}
     </span>
+  );
+}
+
+/** Hạn NCC gần nhất: loại hạn + ngày (đỏ: tới / quá hạn, cam: ≤ 3 ngày), dòng dưới là NCC + số hạn còn lại */
+function DeadlineCell({ r }: { r: OpsRow }) {
+  const x = r.deadlines[0];
+  if (!x) return <span className="text-muted-foreground">—</span>;
+  const left = diffDays(r.today, x.date);
+  return (
+    <div className="max-w-48 whitespace-nowrap" title={r.deadlines.map((y) => `${y.kind === "HOLD" ? "Giữ chỗ tới" : "Hạn cọc"} ${fmtDate(y.date)} · ${y.label}`).join("\n")}>
+      <span className={cn("tabular-nums", left <= 0 ? "font-medium text-rose-600" : left <= DUE_SOON_DAYS && "font-medium text-amber-700")}>
+        {x.kind === "HOLD" ? "Giữ chỗ" : "Cọc"} {ddmm(x.date)}{left < 0 ? ` · quá ${-left} ngày` : left === 0 ? " · hôm nay" : left <= DUE_SOON_DAYS ? ` · còn ${left} ngày` : ""}
+      </span>
+      <div className="truncate text-xs text-muted-foreground">{r.deadlines.length > 1 && `+${r.deadlines.length - 1} · `}{x.label}</div>
+    </div>
   );
 }
 
@@ -223,6 +245,14 @@ export function OpsTable({ rows, owners, today, meId }: { rows: OpsRow[]; owners
       meta: { label: "Cut-off" },
       sortingFn: (a, b) => (a.original.cutOffDate || "9999").localeCompare(b.original.cutOffDate || "9999"),
       cell: ({ row }) => <CutOffCell r={row.original} />,
+    },
+    {
+      id: "deadline",
+      accessorFn: (r) => r.deadlines[0]?.date ?? "",
+      header: "Hạn NCC",
+      meta: { label: "Hạn giữ chỗ / cọc NCC" },
+      sortingFn: (a, b) => (a.original.deadlines[0]?.date || "9999").localeCompare(b.original.deadlines[0]?.date || "9999"),
+      cell: ({ row }) => <DeadlineCell r={row.original} />,
     },
     {
       id: "people",

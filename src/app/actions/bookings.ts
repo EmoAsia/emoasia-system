@@ -7,14 +7,14 @@ import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { sendFormVersion } from "@/lib/data/booking-form";
-import { IMPORT_COST_DESCRIPTION, isImportCostLine, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
+import { GUIDE_PAYEE_CATEGORIES, IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
 import { describeBookingChanges } from "@/lib/domain/resources";
 import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
 import { sql } from "@/lib/data/sql";
 import { contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
-import { todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import {
@@ -292,13 +292,19 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   if (parsed.data.productId && !cat.products.some((x) => x.id === parsed.data.productId)) parsed.data.productId = null;
   // NCC (D22): chọn từ danh sách → tên lưu theo hồ sơ; cần NCC khi gửi yêu cầu / giữ chỗ / xác nhận
   const oldSv = serviceId ? cat.services.find((x) => x.id === serviceId) : undefined;
+  // Guide làm / mua hộ: ô NCC gửi `guide:<id danh bạ>` → nối danh bạ guide, không cần hồ sơ NCC
+  const guideId = guideIdOf(parsed.data.supplierId);
+  const guide = guideId ? cat.resources.find((x) => x.id === guideId && x.kind === "GUIDE") : undefined;
+  if (guideId && (!guide || (oldSv?.resourceId !== guide.id && (!guide.active || !GUIDE_PAYEE_CATEGORIES.includes(parsed.data.category))))) return { fieldErrors: { supplierName: "Guide này không chọn được cho loại dịch vụ này" } };
+  if (guide) Object.assign(parsed.data, { supplierId: null, supplierName: guide.name });
+  const resourceId = guide?.id ?? null;
   const sup = parsed.data.supplierId ? cat.suppliers.find((x) => x.id === parsed.data.supplierId) : undefined;
   if (parsed.data.supplierId && !sup) parsed.data.supplierId = null;
   if (sup) {
     if (!selectableSupplier(sup) && sup.id !== oldSv?.supplierId) return { fieldErrors: { supplierName: `${sup.name} đang ${supplierStatus(sup) === "BLOCKED" ? "bị chặn" : "ngưng dùng"} — chọn NCC khác` } };
     parsed.data.supplierName = sup.name;
   }
-  if (!parsed.data.supplierId && needsSupplier({ ...parsed.data, description: parsed.data.description })) {
+  if (!parsed.data.supplierId && needsSupplier({ ...parsed.data, resourceId })) {
     return { fieldErrors: { supplierName: "Chọn NCC trong danh sách (hoặc Tạo NCC nhanh) trước khi chuyển sang tình trạng này" } };
   }
   const query = await q();
@@ -308,11 +314,12 @@ export async function saveService(bookingId: string, serviceId: string | null, _
     const old = (await db()).services.find((x) => x.id === serviceId)!;
     await updateRow(query, "ops_service", serviceId, {
       ...nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note", "holdUntil", "depositDue"]),
+      resourceId,
       ...(parsed.data.status === "BOOKED" && old.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
       ...(parsed.data.status === "REQUESTED" && !old.requestedAt ? { requestedAt: new Date() } : {}),
     });
   } else {
-    await insertRow(query, "ops_service", { bookingId, ...parsed.data, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
+    await insertRow(query, "ops_service", { bookingId, ...parsed.data, resourceId, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
     // Dịch vụ chi tiết đầu tiên thay cho dòng tổng chi phí import (tránh tính chi phí 2 lần)
     if (form.get("replaceImportCost") === "on") {
       const removed = await query<{ id: string }>("DELETE FROM app.ops_service WHERE booking_id = $1 AND description = $2 RETURNING id", [bookingId, IMPORT_COST_DESCRIPTION]);
@@ -324,6 +331,75 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   await serviceStatusNotice(b!, user, serviceId ? cat.services.find((x) => x.id === serviceId)?.status : undefined, parsed.data.status, parsed.data.description, after);
   touch(bookingId);
   return { ok: true };
+}
+
+const PatchSchema = z.object({
+  status: z.enum(SERVICE_STATUSES),
+  quantity: z.number().min(0, "Số lượng không hợp lệ").max(100_000),
+  unitPrice: z.number().min(0, "Đơn giá không hợp lệ").max(1e12),
+  note: z.string().trim().max(2000).transform((v) => v || null),
+  holdUntil: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+  depositDue: z.union([z.literal("").transform(() => null), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+}).partial().strict();
+
+/**
+ * Sửa ngay trên bảng phiếu điều tour (1 dòng: SL, đơn giá, ghi chú, hạn, tình trạng) hoặc đổi tình trạng nhiều dòng.
+ * Dòng chưa gắn NCC / guide thì không chuyển sang tình trạng cần NCC được — bỏ qua dòng đó, trả về tên để báo.
+ */
+export async function patchServices(bookingId: string, ids: string[], input: z.input<typeof PatchSchema>): Promise<{ error?: string; count?: number; skipped?: string[] }> {
+  const { user, b } = await load(bookingId);
+  const err = opsGuard(user, b);
+  if (err) return { error: err };
+  const p = PatchSchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
+  const patch = p.data;
+  if (Object.keys(patch).length === 0) return { count: 0 };
+  // Nhiều dòng một lúc chỉ đổi tình trạng — số tiền / ghi chú là của từng dòng
+  if (ids.length > 1 && Object.keys(patch).some((k) => k !== "status")) return { error: "Chỉ đổi tình trạng được cho nhiều dòng" };
+  const all = (await db()).services.filter((x) => x.bookingId === bookingId);
+  const rows = all.filter((x) => ids.includes(x.id));
+  if (!rows.length) return { error: "Không tìm thấy dịch vụ" };
+  const blocked = rows.filter((x) => patch.status && patch.status !== x.status && !x.supplierId && needsSupplier({ ...x, status: patch.status }));
+  const ok = rows.filter((x) => !blocked.includes(x));
+  const s = await sql();
+  await s.tx(async (t) => {
+    for (const x of ok) {
+      await updateRow(t, "ops_service", x.id, {
+        ...patch,
+        ...(patch.status === "BOOKED" && x.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
+        ...(patch.status === "REQUESTED" && !x.requestedAt ? { requestedAt: new Date() } : {}),
+      });
+    }
+  });
+  for (const x of ok) await audit(user.id, "ops_service", bookingId, "update", { serviceId: x.id, description: x.description, amount: (patch.unitPrice ?? x.unitPrice) * (patch.quantity ?? x.quantity), ...patch });
+  if (patch.status) {
+    const status = patch.status;
+    const changed = ok.filter((x) => x.status !== status);
+    const after = all.map((x) => (ok.includes(x) ? { status } : x));
+    // Báo từng dịch vụ hết chỗ / chờ chỗ; "đã đặt xong toàn bộ" chỉ báo 1 lần
+    for (const x of status === "BOOKED" ? changed.slice(0, 1) : changed) await serviceStatusNotice(b!, user, x.status, status, x.description, after);
+  }
+  touch(bookingId);
+  return { count: ok.length, skipped: blocked.map((x) => x.description) };
+}
+
+/** Nhân 1 dòng dịch vụ: giữ NCC, giá, SL, ghi chú; tình trạng về Chưa đặt. `next` = sang ngày kế tiếp (khách sạn: từ ngày trả phòng, cùng số đêm) */
+export async function duplicateService(bookingId: string, serviceId: string, next: boolean): Promise<{ error?: string }> {
+  const { user, b } = await load(bookingId);
+  const err = opsGuard(user, b);
+  if (err) return { error: err };
+  const s = (await db()).services.find((x) => x.id === serviceId && x.bookingId === bookingId);
+  if (!s || isImportCostLine(s)) return { error: "Không nhân được dòng này" };
+  const nights = s.date && s.checkOut ? Math.max(1, diffDays(s.date, s.checkOut)) : 0;
+  const move = (d?: string) => (d && next ? addDays(d, nights || 1) : d);
+  await insertRow(await q(), "ops_service", {
+    bookingId, category: s.category, supplierId: s.supplierId, resourceId: s.resourceId, supplierName: s.supplierName, region: s.region, description: s.description,
+    detail: s.detail, contactInfo: s.contactInfo, unitPrice: s.unitPrice, quantity: s.quantity, vat: s.vat, note: s.note, productId: s.productId,
+    date: move(s.date), checkOut: move(s.checkOut), status: "PENDING",
+  });
+  await audit(user.id, "ops_service", bookingId, "create", { description: s.description, amount: s.unitPrice * s.quantity, copiedFrom: s.id });
+  touch(bookingId);
+  return {};
 }
 
 /**
@@ -371,7 +447,7 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   if (!b || !(canOperateBooking(user, b) || canManageFinance(user))) return { error: "Bạn không có quyền" };
   const sv = (await db()).services.find((s) => s.id === serviceId && s.bookingId === bookingId);
   if (!sv) return { error: "Không tìm thấy dịch vụ" };
-  if (!sv.supplierId && sv.category !== "CANCELLATION" && !isImportCostLine(sv)) return { error: "Gắn dịch vụ vào một NCC trong danh sách trước khi trả (sửa dịch vụ → chọn NCC)" };
+  if (missingPayee(sv)) return { error: "Gắn dịch vụ vào NCC / guide trong danh sách trước khi trả (sửa dịch vụ → chọn NCC)" };
   const parsed = z
     .object({ date, amount: z.preprocess(stripThousands, z.coerce.number().positive("Nhập số tiền")), note: opt, method: opt, accountId: fundId })
     .safeParse(Object.fromEntries(form));

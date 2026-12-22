@@ -1,5 +1,6 @@
 import { addDays, diffDays } from "./dates";
 import type { Flight } from "./flights";
+import { payeeKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
 /**
@@ -34,7 +35,7 @@ export function groupBySupplier(services: OpsService[]): { key: string; supplier
   for (const s of services) {
     if (s.status === "CANCELLED") continue;
     const name = s.supplierName?.trim() || "Chưa có nhà cung cấp";
-    const key = s.supplierId ?? `name:${name.toLowerCase()}`;
+    const key = payeeKey(s) ?? `name:${name.toLowerCase()}`;
     const g = map.get(key) ?? { key, supplierId: s.supplierId, supplierName: name, services: [] };
     g.services.push(s);
     map.set(key, g);
@@ -108,6 +109,29 @@ export function departureChecklist(input: {
 
 /** Mốc nhắc: còn ≤ N ngày khởi hành mà checklist chưa đủ */
 export const checklistDue = (startDate: ISODate, today: ISODate, days = 7) => diffDays(today, startDate) >= 0 && diffDays(today, startDate) <= days;
+
+/** Hạn với NCC còn phải lo: hết giữ chỗ, hạn cọc / thanh toán */
+export interface SupplierDeadline {
+  kind: "HOLD" | "DEPOSIT";
+  date: ISODate;
+  serviceId: string;
+  label: string;
+}
+
+/**
+ * Các hạn NCC của 1 booking, gần nhất trước. Hạn cọc hết tính khi đã trả đủ, hoặc phần còn lại đã nằm trong đề nghị
+ * gửi kế toán (`covered` = đã chi + đang đề nghị, theo dịch vụ).
+ */
+export function supplierDeadlines(services: OpsService[], covered: ReadonlyMap<string, number>): SupplierDeadline[] {
+  const out: SupplierDeadline[] = [];
+  for (const s of services) {
+    if (s.status === "CANCELLED" || s.status === "DECLINED") continue;
+    const label = s.supplierName?.trim() || s.description;
+    if (s.status === "ON_HOLD" && s.holdUntil) out.push({ kind: "HOLD", date: s.holdUntil, serviceId: s.id, label });
+    if (s.depositDue && s.unitPrice * s.quantity - (covered.get(s.id) ?? 0) > 0.5) out.push({ kind: "DEPOSIT", date: s.depositDue, serviceId: s.id, label });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
 
 /** Giữ chỗ sắp hết hạn trong N ngày (để nhắc) */
 export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.status === "ON_HOLD" && !!s.holdUntil && s.holdUntil <= addDays(today, days);

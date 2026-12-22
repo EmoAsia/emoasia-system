@@ -10,7 +10,7 @@
  */
 import type { Supplier } from "./catalog";
 import { serviceAmount } from "./finance";
-import { supplierDueDate, supplierKey } from "./suppliers";
+import { payeeKey, supplierDueDate, supplierKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, SupplierPayment } from "./types";
 
 export function countsAsSupplierCost(s: Pick<OpsService, "status" | "category">, b: Pick<Booking, "opsStatus"> | undefined): boolean {
@@ -46,7 +46,7 @@ export function supplierLines(services: OpsService[], payments: SupplierPayment[
     const b = byId.get(s.bookingId);
     if (!b || !countsAsSupplierCost(s, b)) continue;
     const name = s.supplierName?.trim() || "Chưa có nhà cung cấp";
-    const key = s.supplierId ?? `name:${supplierKey(name) || "unknown"}`;
+    const key = payeeKey(s) ?? `name:${supplierKey(name) || "unknown"}`;
     const pays = byService.get(s.id) ?? [];
     const amount = serviceAmount(s);
     const paid = pays.reduce((t, p) => t + p.amount, 0);

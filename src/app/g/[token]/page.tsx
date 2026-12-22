@@ -51,6 +51,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
                 {s.bookingRef && <span className="font-mono text-xs">#{s.bookingRef}</span>}
                 {s.contactInfo && <span className="text-xs text-muted-foreground">· {s.contactInfo}</span>}
                 <ServiceStatusBadge s={s.status} />
+                {s.note && <span className="w-full whitespace-pre-line">📝 {s.note}</span>}
               </li>
             ))}
             {entry?.services.length === 0 && <li className="text-muted-foreground">Không có dịch vụ đặt trước.</li>}
