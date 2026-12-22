@@ -161,6 +161,8 @@ export interface Booking {
   opsCompletedAt?: ISODate;
   opsCompletedById?: ID;
   bkkStatus?: string;
+  /** Việc còn lại của tour (điều hành ghi ở đầu phiếu điều tour) */
+  opsTodo?: string;
   cutOffDate?: ISODate;
   flightsInfo?: string;
   visaInfo?: string;
@@ -266,6 +268,8 @@ export interface OpsService {
   /** Guide trong danh bạ làm / mua hộ dịch vụ này (thay cho hồ sơ NCC) */
   resourceId?: ID;
   supplierName?: string;
+  /** Khách tự đặt: không cần NCC, không tính tiền, coi như đã xong */
+  selfBooked?: boolean;
   /** Ngày / check-in */
   date?: ISODate;
   checkOut?: ISODate;

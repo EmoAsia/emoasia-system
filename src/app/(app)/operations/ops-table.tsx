@@ -27,6 +27,8 @@ export interface OpsRow {
   travellers: number;
   opsStatus: OpsStatus;
   bkk: string;
+  /** Việc còn lại điều hành ghi ở đầu phiếu */
+  todo: string;
   pending: number;
   cost: number;
   supplierDue: number;
@@ -200,6 +202,7 @@ export function OpsTable({ rows, owners, today, meId }: { rows: OpsRow[]; owners
         <div className="max-w-72 min-w-48">
           <Link href={`/bookings/${row.original.id}/ops`} className="block truncate font-medium hover:underline">{row.original.customerName}</Link>
           <div className="truncate font-mono text-xs text-muted-foreground">{row.original.bookingNo} · {row.original.code}</div>
+          {row.original.todo && <div className="truncate text-xs text-amber-800" title={row.original.todo}>{row.original.todo}</div>}
         </div>
       ),
     },
@@ -304,7 +307,7 @@ export function OpsTable({ rows, owners, today, meId }: { rows: OpsRow[]; owners
         period={{ today, fields: [{ key: "startDate", label: "Ngày đến", date: (r) => r.startDate, dir: "future" }] }}
         showTotals
         rowHref={(r) => `/bookings/${r.id}/ops`}
-        searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName} ${r.ownerName}`}
+        searchText={(r) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.salesName} ${r.ownerName} ${r.todo}`}
         searchPlaceholder="Tìm số booking, code, tên khách…"
         initialSorting={[{ id: "startDate", desc: false }]}
         initialHidden={{ opsStatus: false, ownerId: false, supplierDue: false, bkk: false }}

@@ -74,7 +74,9 @@ export async function notifyAllBooked(q: Query, b: Booking, actor: Pick<User, "i
 /** Báo Kế toán (D26: tiền khách chờ xác nhận, đề nghị thanh toán) — người dùng vai trò Kế toán đang hoạt động */
 export async function notifyFinance(q: Query, b: Booking, actor: Pick<User, "id"> | undefined, text: string) {
   const to = (await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND role = 'ACCOUNTANT'`)).map((r) => r.id);
-  await sendNotice(q, b, actor?.id, to, text, "BOOKING_CHANGED");
+  // Chưa có ai vai trò Kế toán → Quản lý + Quản trị nhận thay, tránh đề nghị không ai biết
+  const fallback = to.length ? [] : (await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND role IN ('MANAGER', 'ADMIN')`)).map((r) => r.id);
+  await sendNotice(q, b, actor?.id, [...to, ...fallback], text, "BOOKING_CHANGED");
 }
 
 /** Báo sales phụ trách / sales hỗ trợ khi người khác chốt / tạo booking cho họ (người tự làm không nhận) */

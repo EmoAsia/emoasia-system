@@ -308,7 +308,7 @@ export const missingPayee = (s: PayeeRef & { category: string; description?: str
   !payeeKey(s) && s.category !== "CANCELLATION" && !isImportCostLine(s);
 
 /** Dịch vụ này có cần NCC trong danh sách không — bỏ qua phí huỷ, dòng chi phí chuẩn import và dịch vụ đã gắn guide */
-export function needsSupplier(s: { category: string; status: string; description?: string | null; resourceId?: string | null }): boolean {
-  if (s.category === "CANCELLATION" || s.resourceId || isImportCostLine(s)) return false;
+export function needsSupplier(s: { category: string; status: string; description?: string | null; resourceId?: string | null; selfBooked?: boolean }): boolean {
+  if (s.selfBooked || s.category === "CANCELLATION" || s.resourceId || isImportCostLine(s)) return false;
   return (SUPPLIER_REQUIRED_STATUSES as readonly string[]).includes(s.status);
 }
