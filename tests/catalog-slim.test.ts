@@ -36,7 +36,7 @@ describe("catalog-slim", () => {
   it("gắn hạng sao NCC vào dịch vụ gửi xuống màn soạn", () => {
     const stars = supplierStars([{ id: "s1", star: 4 }, { id: "s2", star: null }, { id: "s3" }]);
     expect([...stars]).toEqual([["s1", 4]]);
-    const p = { id: "p1", category: "HOTEL", name: "KS A", unit: "ROOM", supplierId: "s1", active: true } as Product;
+    const p = { id: "p1", category: "HOTEL", name: "KS A", unit: "ROOM_NIGHT", supplierId: "s1", active: true } as Product;
     expect(slimProduct(p, stars).supplierStar).toBe(4);
     expect(slimProduct({ ...p, supplierId: "s2" }, stars).supplierStar).toBeUndefined();
     expect(slimProduct(p).supplierStar).toBeUndefined();
