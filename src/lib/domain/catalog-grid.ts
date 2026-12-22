@@ -39,6 +39,48 @@ export function serviceOptions<P extends Pick<Product, "id" | "serviceCode" | "c
   );
 }
 
+/**
+ * Nhãn hiển thị của lựa chọn: nhãn → phần tên sau "Tên dịch vụ —" (dữ liệu cũ) → loại xe; "" = chưa đặt tên.
+ * Tên riêng khác tên dịch vụ (2 khách sạn dùng chung mã) → kèm tên riêng để không bị khuất.
+ */
+export function optionLabelOf(x: Pick<Product, "name" | "optionLabel" | "vehicle">, base: string): string {
+  const rest = x.name !== base && x.name.startsWith(base) ? x.name.slice(base.length).match(/^\s*[—–-]\s*(.+)$/)?.[1] : undefined;
+  if (rest) return x.optionLabel || rest;
+  const own = serviceBaseName(x.name, x.optionLabel);
+  const label = x.optionLabel || x.vehicle || "";
+  return own === base ? label : optionName(own, label);
+}
+
+type ServiceProduct = Pick<Product, "id" | "serviceCode" | "category" | "optionLabel" | "vehicleSeats" | "vehicle" | "name" | "active">;
+
+export interface CatalogService<P> {
+  key: string;
+  name: string;
+  /** Lựa chọn mở khi bấm vào dịch vụ: lựa chọn đang dùng đầu tiên */
+  main: P;
+  /** Đang dùng trước, ngưng sau; trong mỗi phần sắp như `serviceOptions` */
+  options: P[];
+  active: boolean;
+}
+
+/** Gom danh mục theo dịch vụ (cùng nhóm + mã dịch vụ, như `serviceOptions`); không có mã → mỗi dòng là một dịch vụ. Giữ thứ tự gặp đầu tiên. */
+export function catalogServices<P extends ServiceProduct>(products: P[]): CatalogService<P>[] {
+  const map = new Map<string, P[]>();
+  for (const p of products) {
+    const code = p.serviceCode?.trim().toUpperCase();
+    const key = code ? `${p.category}|${code}` : p.id;
+    const xs = map.get(key);
+    if (xs) xs.push(p);
+    else map.set(key, [p]);
+  }
+  return [...map].map(([key, xs]) => {
+    const sorted = serviceOptions(xs, xs[0]);
+    const options = [...sorted.filter((x) => x.active), ...sorted.filter((x) => !x.active)];
+    const main = options[0];
+    return { key, name: serviceBaseName(main.name, main.optionLabel), main, options, active: main.active };
+  });
+}
+
 /** Số chỗ đọc từ nhãn "16 chỗ" / "16 seats" / "16S" (xe) */
 export function seatsFromLabel(label: string): number | undefined {
   const m = label.match(/(?<!\d)(\d{1,3})\s*(chỗ|cho|seats?|s)(?![\p{L}\d])/iu);

@@ -22,7 +22,7 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { coverage, coverageGaps, gapSummary, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { insertProgramDay, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
@@ -43,6 +43,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Textarea } from "@/components/ui/textarea";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
+  catalogCost, priceVnd,
 } from "@/lib/domain/catalog";
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
@@ -219,30 +220,32 @@ export function QuoteEditor({
 
   const pricesBy = useMemo(() => {
     const m = new Map<string, ProductPrice[]>();
-    for (const p of prices) {
+    for (const x of prices) {
+      // Giá USD đổi ra VND ngay từ đầu: mọi chỗ trong màn soạn tính bằng VND
+      const p = x.currency === "USD" ? { ...x, cost: priceVnd(x, h.usdRate), currency: "VND" as const } : x;
       const xs = m.get(p.productId);
       if (xs) xs.push(p);
       else m.set(p.productId, [p]);
     }
     return m;
-  }, [prices]);
+  }, [prices, h.usdRate]);
   const pax = Math.max(1, h.adults + h.children);
   const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const groups = useMemo(() => groupProducts(products), [products]);
   const groupIndex = useMemo(() => new Map(groups.flatMap((g) => g.options.map((o) => [o.product.id, g] as const))), [groups]);
   const groupOf = useCallback((id: string) => groupIndex.get(id), [groupIndex]);
-  /** Giá vốn danh mục của 1 sản phẩm theo ngày của dòng (trống = ngày đến) và số khách */
+  /** Giá vốn danh mục (VND) của 1 sản phẩm theo ngày của dòng (trống = ngày đến), số đêm và số khách */
   const priceOf = useCallback(
-    (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, n: number = pax) => {
+    (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights: number = 1, n: number = pax) => {
       const date = dayNo ? dayDate(h.startDate, dayNo) : h.startDate;
-      return date ? priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost : undefined;
+      return date ? catalogCost(pricesBy.get(p.id) ?? [], p.unit, date, { usdRate: h.usdRate, pax: n, nights }) : undefined;
     },
-    [h.startDate, pricesBy, pax],
+    [h.startDate, h.usdRate, pricesBy, pax],
   );
   const catalogOf = useCallback(
-    (l: Pick<QuoteLine, "productId" | "dayNo" | "km">) => {
+    (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => {
       const p = l.productId ? productsById.get(l.productId) : undefined;
-      return p ? kmCost(priceOf(p, l.dayNo), p.km, l.km) : undefined;
+      return p ? kmCost(priceOf(p, l.dayNo, l.times), p.km, l.km) : undefined;
     },
     [productsById, priceOf],
   );
@@ -259,9 +262,8 @@ export function QuoteEditor({
         t.pax,
         catalogTier(h, lines, t.pax, {
           repick: (l, n) => {
-            const date = l.dayNo ? dayDate(h.startDate, l.dayNo) : h.startDate;
             const p = l.productId ? productsById.get(l.productId) : undefined;
-            return p && date ? kmCost(priceFor(pricesBy.get(p.id) ?? [], p.unit, date, n)?.cost, p.km, l.km) : undefined;
+            return p ? kmCost(priceOf(p, l.dayNo, l.times, n), p.km, l.km) : undefined;
           },
           minMargin: (n) => minMarginFor(n, margins),
           // giống lúc lưu (actions/quotes.ts): đổi loại xe theo cỡ nhóm
@@ -271,7 +273,7 @@ export function QuoteEditor({
       );
     }
     return m;
-  }, [manual, tiers, h, lines, productsById, pricesBy, margins, groupOf]);
+  }, [manual, tiers, h, lines, productsById, priceOf, margins, groupOf]);
   const main = useMemo(
     // Màn soạn (nội bộ) luôn tách giá danh mục theo USD; "Báo khách bằng" chỉ đổi đơn vị trên chương trình gửi khách
     () => mainSplit({ ...h, currency: manual ? h.currency : "USD", pricePerPaxUsd: totals.pricePerPaxUsd, priceLines }, lines),
@@ -304,8 +306,18 @@ export function QuoteEditor({
     ctxRef.current = ctx;
     if (prev.pax === ctx.pax && prev.rooms === ctx.rooms && prev.days === ctx.days && prev.guideDays === ctx.guideDays) return;
     if (!editable || manual) return;
-    setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => kmCost(priceOf(p, l.dayNo, ctx.pax), p.km, l.km), ctx.vehicles));
+    setLines((ls) => swapVehicles(syncAuto(ls, prev, ctx), groupOf, prev.pax, ctx.pax, (l, p) => kmCost(priceOf(p, l.dayNo, l.times, ctx.pax), p.km, l.km), ctx.vehicles));
   }, [ctx, editable, manual, groupOf, priceOf]);
+
+  // Khách sạn / tàu đổi đêm (thêm, bớt, dời): dòng đang đúng giá danh mục lấy lại giá theo các đêm mới; giá sửa tay giữ nguyên
+  const pricedLines = useRef(lines);
+  useEffect(() => {
+    const prev = pricedLines.current;
+    pricedLines.current = lines;
+    if (!editable || manual || prev === lines) return;
+    const next = repriceNights(prev, lines, catalogOf);
+    if (next !== lines) setLines(next);
+  }, [lines, editable, manual, catalogOf]);
 
   /** Chèn / xoá ngày giữa chương trình: dời dịch vụ, nối / cắt đêm khách sạn, dòng tự gán tính lại (auto-days.ts) */
   const autoMake = (base: Line, dayNo: number | null, times?: number): Line => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times });
@@ -373,7 +385,7 @@ export function QuoteEditor({
           if (l.key !== key) return l;
           // Cùng tuyến khác loại xe: giữ số km đang ghi
           const km = p.km ? l.km ?? p.km : null;
-          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, unitCost: kmCost(priceOf(p, l.dayNo), p.km, km) ?? l.unitCost };
+          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
         }),
       setLines,
     );
@@ -384,8 +396,8 @@ export function QuoteEditor({
         ls.map((l) => {
           if (l.key !== key) return l;
           const p = l.productId ? productsById.get(l.productId) : undefined;
-          const was = p ? kmCost(priceOf(p, l.dayNo), p.km, l.km) : undefined;
-          const now = p ? kmCost(priceOf(p, dayNo), p.km, l.km) : undefined;
+          const was = p ? kmCost(priceOf(p, l.dayNo, l.times), p.km, l.km) : undefined;
+          const now = p ? kmCost(priceOf(p, dayNo, l.times), p.km, l.km) : undefined;
           return { ...l, dayNo, unitCost: was !== undefined && was === l.unitCost && now !== undefined ? now : l.unitCost };
         }),
       setLines,
@@ -427,7 +439,7 @@ export function QuoteEditor({
     if (!tourMode) return [];
     const tl = tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx);
     return tourPriceGrid(tl, days.length, {
-      priceOf: (pid, _u, dayNo, n) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dayNo, n) : undefined; },
+      priceOf: (pid, _u, dayNo, n, nights) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dayNo, nights, n) : undefined; },
       groupOf,
       margins: (n) => ({ marginLand: minMarginFor(n, margins), marginFlight: h.marginFlight, marginOverseas: h.marginOverseas }),
       usdRate: h.usdRate,
@@ -541,7 +553,7 @@ export function QuoteEditor({
   const insertFromTour = (dayNo: number, t: DayTourData, pick: number[], mode: "merge" | "after") => {
     const o = {
       pax, rooms: Math.max(1, h.rooms),
-      priceOf: (pid: string, _u: Unit, dn: number | null) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn) : undefined; },
+      priceOf: (pid: string, _u: Unit, dn: number | null, nights: number) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn, nights) : undefined; },
       groupOf,
       vehicleRules: ctx.vehicles,
     };
@@ -566,7 +578,7 @@ export function QuoteEditor({
   const replaceWithTour = (t: DayTourData) => {
     const r = quoteFromTour(t.tour, t.days, t.lines, t.blocks ?? [], {
       pax, rooms: Math.max(1, h.rooms),
-      priceOf: (pid: string, _u: Unit, dn: number | null) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn) : undefined; },
+      priceOf: (pid: string, _u: Unit, dn: number | null, nights: number) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dn, nights) : undefined; },
       groupOf,
       vehicleRules: ctx.vehicles,
     });
@@ -2403,7 +2415,7 @@ function LinesTable({
   lines: Line[];
   editable: boolean;
   ctx: AutoCtx;
-  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo" | "km">) => number | undefined;
+  catalogOf: (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => number | undefined;
   onChange: (key: string, p: Partial<QuoteLine>) => void;
   onRemove: (key: string) => void;
 }) {
@@ -2521,7 +2533,7 @@ function ProductPicker({
             present.length > 1 && <RegionChips regions={present} value={region} onChange={setRegion} className="border-b px-2 py-1.5" />
           )}
           <CommandList className="max-h-80">
-            <CommandEmpty>Không tìm thấy. Thêm sản phẩm ở Danh mục & giá.</CommandEmpty>
+            <CommandEmpty>Không tìm thấy. Thêm ở Dịch vụ & giá.</CommandEmpty>
             {PRODUCT_CATEGORIES.map((c) => {
               const ps = products.filter(
                 (p) =>
@@ -3206,7 +3218,7 @@ function CityCombo({
                   <CommandItem value="none" onSelect={() => pick(undefined)}>Không chọn điểm đến</CommandItem>
                 </CommandGroup>
               )}
-              {list.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có thành phố khớp — thêm ở Danh mục & giá › Thành phố.</p>}
+              {list.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có thành phố khớp — thêm ở Dịch vụ & giá › Thành phố.</p>}
             </CommandList>
           </Command>
         </PopoverContent>

@@ -18,7 +18,7 @@ import {
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canEditServiceOptions, canEditSupplierRates, canManageCatalog, canReviewOptions, canViewCatalog } from "@/lib/rbac";
-import { priceGrid, serviceBaseName, serviceOptions } from "@/lib/domain/catalog-grid";
+import { optionLabelOf, priceGrid, serviceBaseName, serviceOptions } from "@/lib/domain/catalog-grid";
 import { OptionsGrid } from "./options-grid";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -70,7 +70,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const grid = priceGrid(options.map((o) => o.id), d.productPrices, gridYear);
   const gridCells = Object.fromEntries([...grid.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, v]) => [k, v.cost]))]));
   // Nhãn hiển thị: nhãn lựa chọn → phần tên sau "Tên dịch vụ —" (dữ liệu cũ) → loại xe → tên
-  const optLabel = (x: typeof p) => x.optionLabel || (x.name !== base && x.name.startsWith(base) ? x.name.slice(base.length).replace(/^\s*[—–-]\s*/, "") : "") || x.vehicle || x.name;
+  const optLabel = (x: typeof p) => optionLabelOf(x, base) || x.name;
   const editOptions = canEditServiceOptions(user, p);
   const priceText = (x: ProductPrice) => `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}`;
 
@@ -78,7 +78,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     <>
       <PageHeader
         title={base}
-        crumbs={[{ href: "/catalog", label: "Danh mục & giá" }]}
+        crumbs={[{ href: "/catalog", label: "Dịch vụ & giá" }]}
         actions={manage ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} optionCount={options.length} /> : undefined}
       />
       <PageBody>
@@ -300,8 +300,8 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     : h.action === "price.create" ? <>Thêm giá {SEASON_LABEL[dt.season as Season] ?? ""} từ {fmtDate(String(dt.validFrom))}: <b>{money(Number(dt.cost))}</b></>
                     : h.action === "price.delete" ? <>Xoá giá {SEASON_LABEL[dt.season as Season] ?? ""} {fmtDate(String(dt.validFrom))} – {fmtDate(String(dt.validTo))} ({money(Number(dt.cost))})</>
                     : h.action === "price.copy_year" ? <>Chép giá {String(dt.from)} → {String(dt.to)} ({Number(dt.percent) >= 0 ? "+" : ""}{String(dt.percent)}%, {String(dt.rows)} dòng)</>
-                    : h.action === "create" ? <>Tạo sản phẩm</>
-                    : <>Sửa thông tin sản phẩm</>;
+                    : h.action === "create" ? <>Tạo lựa chọn</>
+                    : <>Sửa thông tin</>;
                   return (
                     <li key={h.id}>
                       <div>{label}</div>
@@ -313,7 +313,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </CardContent>
           </Card>
         </div>
-        <Link href="/catalog" className="text-sm text-muted-foreground hover:underline">← Về danh mục</Link>
+        <Link href="/catalog" className="text-sm text-muted-foreground hover:underline">← Về Dịch vụ & giá</Link>
       </PageBody>
     </>
   );

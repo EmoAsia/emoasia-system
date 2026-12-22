@@ -94,8 +94,8 @@ export interface QuoteDraft {
 interface BuildOpts {
   pax: number;
   rooms: number;
-  /** Giá vốn danh mục của sản phẩm cho dòng (theo ngày + số khách); undefined = không có giá */
-  priceOf?: (productId: string, unit: Unit, dayNo: number | null) => number | undefined;
+  /** Giá vốn danh mục (VND) của sản phẩm cho dòng (theo ngày + số khách + số đêm — `catalogCost`); undefined = không có giá */
+  priceOf?: (productId: string, unit: Unit, dayNo: number | null, nights: number) => number | undefined;
   /** Dịch vụ (gộp lựa chọn) của sản phẩm — để đổi loại xe theo số khách */
   groupOf?: (productId: string) => ProductGroup | undefined;
   /** Đặt dòng vào ngày này (chèn tour ngày); không có = giữ ngày của tour */
@@ -135,7 +135,7 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
       const a = autoQty({ ...l, name }, ctx);
       // Xe theo km: giá danh mục là cho km định mức của sản phẩm → theo km của dòng
       const productKm = productId ? o.groupOf?.(productId)?.options.find((x) => x.product.id === productId)?.product.km : undefined;
-      const cost = kmCost(productId ? o.priceOf?.(productId, l.unit, dayNo) : undefined, productKm, l.km);
+      const cost = kmCost(productId ? o.priceOf?.(productId, l.unit, dayNo, l.times ?? a.times ?? 1) : undefined, productKm, l.km);
       return {
         dayNo, sort: i, productId, category: l.category, name, unit: l.unit,
         unitCost: cost ?? l.unitCost ?? 0,
@@ -304,7 +304,7 @@ export function tourPriceGrid(
   days: number,
   o: {
     paxList?: readonly number[];
-    priceOf?: (productId: string, unit: Unit, dayNo: number | null, pax: number) => number | undefined;
+    priceOf?: (productId: string, unit: Unit, dayNo: number | null, pax: number, nights: number) => number | undefined;
     groupOf?: (productId: string) => ProductGroup | undefined;
     margins: (pax: number) => { marginLand: number; marginFlight: number; marginOverseas: number };
     usdRate: number;
@@ -314,7 +314,7 @@ export function tourPriceGrid(
   return (o.paxList ?? PRICE_GRID_PAX).map((n) => {
     const lines = linesFromTour(tourLines, days, {
       pax: n, rooms: Math.ceil(n / 2), groupOf: o.groupOf, vehicleRules: o.vehicleRules,
-      priceOf: o.priceOf ? (pid, unit, dayNo) => o.priceOf!(pid, unit, dayNo, n) : undefined,
+      priceOf: o.priceOf ? (pid, unit, dayNo, nights) => o.priceOf!(pid, unit, dayNo, n, nights) : undefined,
     });
     const m = o.margins(n);
     const t = quoteTotals({ adults: n, children: 0, ...m, usdRate: o.usdRate }, lines);

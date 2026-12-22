@@ -27,7 +27,7 @@ import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// ---------------- Sản phẩm ----------------
+// ---------------- Dịch vụ / lựa chọn ----------------
 
 export interface CityOpt {
   id: string;
@@ -40,9 +40,9 @@ export interface CityOpt {
 export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { p?: Product; suppliers: Pick<Supplier, "id" | "name" | "active">[]; cities?: CityOpt[]; optionCount?: number }) {
   return (
     <ActionDialog
-      trigger={p ? <Button variant="outline" size="sm"><Pencil /> Sửa</Button> : <Button size="sm"><Plus /> Thêm sản phẩm</Button>}
-      title={p ? `Sửa: ${p.name}` : "Thêm sản phẩm / dịch vụ"}
-      info={p ? undefined : "Tạo xong sẽ mở trang sản phẩm để nhập bảng giá."}
+      trigger={p ? <Button variant="outline" size="sm"><Pencil /> Sửa</Button> : <Button size="sm"><Plus /> Thêm dịch vụ</Button>}
+      title={p ? `Sửa: ${p.name}` : "Thêm dịch vụ"}
+      info={p ? undefined : "Tạo xong sẽ mở trang dịch vụ để nhập bảng giá."}
       action={saveProduct.bind(null, p?.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
@@ -264,42 +264,56 @@ export function CopyYearButton({ from, productId, label }: { from: number; produ
   );
 }
 
-// ---------------- Bảng sản phẩm ----------------
+// ---------------- Bảng dịch vụ (mỗi dòng 1 dịch vụ, bấm để mở các lựa chọn × giá) ----------------
 
-export interface ProductRow {
+export interface ServiceRow {
+  /** Lựa chọn mở khi bấm vào dòng */
   id: string;
   name: string;
-  vehicle?: string;
   category: string;
   region: string;
   /** Tên các thành phố đã gắn */
   cities: string;
   unit: string;
   supplier: string;
+  /** Số lựa chọn đang dùng / đã ngưng */
+  options: number;
+  off: number;
+  /** Nhãn các lựa chọn (hiện dưới tên + để tìm) */
+  labels: string;
+  /** Giá thấp nhất hôm nay, đổi ra VND (để sắp xếp) */
   current: number | null;
-  prices: number;
+  priceText: string;
+  /** Số lựa chọn chưa có giá hôm nay */
+  noPrice: number;
   warn: string;
   active: string;
   /** Dịch vụ xe tự tính từ biểu giá nhà xe */
   auto?: boolean;
 }
 
-export function ProductsTable({ packed, suppliers }: { packed: PackedRows<ProductRow>; suppliers: string[] }) {
+export function ServicesTable({ packed, suppliers }: { packed: PackedRows<ServiceRow>; suppliers: string[] }) {
   const rows = unpackRows(packed);
-  const columns: ColumnDef<ProductRow, unknown>[] = [
+  const columns: ColumnDef<ServiceRow, unknown>[] = [
     {
       accessorKey: "name",
-      header: "Sản phẩm",
-      meta: { label: "Sản phẩm" },
+      header: "Dịch vụ",
+      meta: { label: "Dịch vụ" },
       enableHiding: false,
       cell: ({ row }) => (
-        <div className="min-w-56">
+        <div className="max-w-md min-w-56">
           <Link href={`/catalog/${row.original.id}`} className="font-medium hover:underline">{row.original.name}</Link>
-          {row.original.vehicle && <span className="ml-1 text-xs text-muted-foreground">· {row.original.vehicle}</span>}
           {row.original.active === "no" && <ToneBadge t="gray" className="ml-2">Ngưng</ToneBadge>}
           {row.original.auto && <ToneBadge t="blue" className="ml-2">Tự tính từ biểu giá xe</ToneBadge>}
+          {row.original.labels && <div className="truncate text-xs text-muted-foreground" title={row.original.labels}>{row.original.labels}</div>}
         </div>
       ),
+    },
+    {
+      accessorKey: "options",
+      header: "Lựa chọn",
+      meta: { label: "Số lựa chọn", align: "right" },
+      cell: ({ row }) => <span className="whitespace-nowrap tabular-nums">{row.original.options}{row.original.off > 0 && <span className="text-xs text-muted-foreground"> · {row.original.off} ngưng</span>}</span>,
     },
     { accessorKey: "category", header: "Nhóm", meta: { label: "Nhóm" }, cell: ({ getValue }) => PRODUCT_CATEGORY_LABEL[getValue() as keyof typeof PRODUCT_CATEGORY_LABEL] },
     { accessorKey: "region", header: "Vùng", meta: { label: "Vùng" }, cell: ({ getValue }) => REGION_LABEL[getValue() as keyof typeof REGION_LABEL] ?? "—" },
@@ -310,9 +324,13 @@ export function ProductsTable({ packed, suppliers }: { packed: PackedRows<Produc
       accessorKey: "current",
       header: "Giá vốn hôm nay",
       meta: { label: "Giá hôm nay", align: "right" },
-      cell: ({ row }) => (row.original.current === null ? <span className="text-muted-foreground">Chưa có</span> : <span className="tabular-nums">{money(row.original.current)}</span>),
+      cell: ({ row: { original: r } }) => (
+        <div className="whitespace-nowrap">
+          {r.priceText ? <span className="tabular-nums">{r.priceText}</span> : <span className="text-muted-foreground">Chưa có</span>}
+          {r.priceText && r.noPrice > 0 && <div className="text-xs text-amber-700 dark:text-amber-300">{r.noPrice} lựa chọn chưa có giá</div>}
+        </div>
+      ),
     },
-    { accessorKey: "prices", header: "Dòng giá", meta: { label: "Số dòng giá", align: "right" } },
     {
       accessorKey: "warn",
       header: "",
@@ -323,13 +341,13 @@ export function ProductsTable({ packed, suppliers }: { packed: PackedRows<Produc
   ];
   return (
     <DataTable
-      storageKey="catalog-products"
+      storageKey="catalog-services"
       columns={columns}
       data={rows}
       rowHref={(r) => `/catalog/${r.id}`}
-      searchText={(r) => `${r.name} ${r.vehicle ?? ""} ${r.supplier} ${r.cities} ${r.warn}`}
-      searchPlaceholder="Tìm sản phẩm, NCC…"
-      initialHidden={{ active: false, prices: false }}
+      searchText={(r) => `${r.name} ${r.labels} ${r.supplier} ${r.cities} ${r.warn}`}
+      searchPlaceholder="Tìm dịch vụ, lựa chọn, NCC…"
+      initialHidden={{ active: false }}
       facets={[
         { columnId: "category", label: "Nhóm", options: PRODUCT_CATEGORIES.map((c) => ({ value: c, label: PRODUCT_CATEGORY_LABEL[c] })) },
         { columnId: "region", label: "Vùng", options: REGIONS.map((r) => ({ value: r, label: REGION_LABEL[r] })) },
@@ -349,7 +367,7 @@ export function PriceLookupDialog(props: Parameters<typeof PriceLookup>[0]) {
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Tra giá theo ngày</DialogTitle>
-          <DialogDescription className="sr-only">Giá vốn áp dụng của từng sản phẩm theo ngày dùng dịch vụ và số khách</DialogDescription>
+          <DialogDescription className="sr-only">Giá vốn áp dụng của từng lựa chọn theo ngày dùng dịch vụ và số khách</DialogDescription>
         </DialogHeader>
         <PriceLookup {...props} />
       </DialogContent>
@@ -395,12 +413,12 @@ export function PriceLookup({ today }: { today: string }) {
             {REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="Tìm" htmlFor="lk-q"><Input id="lk-q" value={q} onChange={(e) => setQ(e.target.value)} className="h-8 w-56" placeholder="Tên sản phẩm…" /></Field>
+        <Field label="Tìm" htmlFor="lk-q"><Input id="lk-q" value={q} onChange={(e) => setQ(e.target.value)} className="h-8 w-56" placeholder="Tên dịch vụ, lựa chọn…" /></Field>
       </div>
       <div className={cn("overflow-hidden rounded-lg border transition-opacity", loading && "opacity-60")} aria-busy={loading}>
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-muted-foreground">
-            <tr><th className="px-3 py-2 font-medium">Sản phẩm</th><th className="px-3 py-2 font-medium">NCC</th><th className="px-3 py-2 font-medium">Dòng giá áp dụng</th><th className="px-3 py-2 text-right font-medium">Giá vốn</th></tr>
+            <tr><th className="px-3 py-2 font-medium">Dịch vụ — lựa chọn</th><th className="px-3 py-2 font-medium">NCC</th><th className="px-3 py-2 font-medium">Dòng giá áp dụng</th><th className="px-3 py-2 text-right font-medium">Giá vốn</th></tr>
           </thead>
           <tbody className="divide-y">
             {list.map(({ price, ...p }) => (
@@ -418,15 +436,15 @@ export function PriceLookup({ today }: { today: string }) {
                     <span className="text-amber-700 dark:text-amber-300">Không có giá cho ngày này</span>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{money(price.cost)} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
+                <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{money(price.cost)}{price.currency === "USD" ? " USD" : ""} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
               </tr>
             ))}
-            {res && list.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Không có sản phẩm phù hợp</td></tr>}
+            {res && list.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Không có dịch vụ phù hợp</td></tr>}
             {!res && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Đang tra…</td></tr>}
           </tbody>
         </table>
       </div>
-      {res && res.total > list.length && <p className="text-xs text-muted-foreground">Hiện {list.length} / {res.total} sản phẩm — gõ tên hoặc chọn nhóm / vùng để thu hẹp.</p>}
+      {res && res.total > list.length && <p className="text-xs text-muted-foreground">Hiện {list.length} / {res.total} lựa chọn — gõ tên hoặc chọn nhóm / vùng để thu hẹp.</p>}
     </div>
   );
 }
@@ -438,7 +456,7 @@ export function CityDialog({ c }: { c?: CityOpt & { code: string; aliases: strin
     <ActionDialog
       trigger={c ? <Button variant="ghost" size="icon" aria-label={`Sửa ${c.nameEn}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm thành phố</Button>}
       title={c ? `Sửa: ${c.nameEn}` : "Thêm thành phố"}
-      info="Tên tiếng Anh hiện cho khách (Overnight: …). Cách viết khác dùng để tự gắn sản phẩm theo tên và khớp chữ cũ."
+      info="Tên tiếng Anh hiện cho khách (Overnight: …). Cách viết khác dùng để tự gắn dịch vụ theo tên và khớp chữ cũ."
       action={saveCity.bind(null, c?.id)}
       formClassName="sm:grid-cols-2"
     >
@@ -479,12 +497,12 @@ export function AutoTagCitiesButton() {
         start(async () => {
           const r = await autoTagProductCities(false);
           if (r.error) return void toast.error(r.error);
-          if (!r.matched) return void toast.info(`${r.untagged} sản phẩm chưa gắn thành phố — không nhận ra thành phố nào trong tên`);
-          const ok = confirm(`Gắn thành phố cho ${r.matched} / ${r.untagged} sản phẩm chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nSản phẩm đã gắn giữ nguyên. Tiếp tục?`);
+          if (!r.matched) return void toast.info(`${r.untagged} lựa chọn chưa gắn thành phố — không nhận ra thành phố nào trong tên`);
+          const ok = confirm(`Gắn thành phố cho ${r.matched} / ${r.untagged} lựa chọn chưa gắn (theo tên). Ví dụ:\n\n${r.samples?.join("\n")}\n\nLựa chọn đã gắn giữ nguyên. Tiếp tục?`);
           if (!ok) return;
           const a = await autoTagProductCities(true);
           if (a.error) toast.error(a.error);
-          else toast.success(`Đã gắn thành phố cho ${a.applied} sản phẩm`);
+          else toast.success(`Đã gắn thành phố cho ${a.applied} lựa chọn`);
         })
       }
     >

@@ -4,7 +4,7 @@ import { dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/re
 import { citiesData } from "@/lib/data/cities";
 import { toursData } from "@/lib/data/tours";
 import { REGIONS, REGION_LABEL } from "@/lib/domain/catalog";
-import { priceFor } from "@/lib/domain/catalog";
+import { catalogCost } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { defaultMargins } from "@/lib/domain/quote";
 import { durationLabel, isDayTour, normRegions, regionsLabel, tourDayCount, tourPriceGrid, type TourProduct } from "@/lib/domain/tour";
@@ -40,7 +40,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
     if (lines.length === 0) return undefined;
     const [hi, lo] = tourPriceGrid(lines, tourDayCount(x.durationDays), {
       paxList: [2, 10],
-      priceOf: (pid, unit, dayNo, n) => priceFor(pricesBy.get(pid) ?? [], unit, dayNo ? addDays(start, dayNo - 1) : start, n)?.cost,
+      priceOf: (pid, unit, dayNo, n, nights) => catalogCost(pricesBy.get(pid) ?? [], unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: n, nights }),
       groupOf: (pid) => groupIndex.get(pid),
       margins: (n) => defaultMargins(n, d.settings),
       usdRate: d.settings.usdRate,

@@ -128,7 +128,7 @@ const PriceSchema = z
  * giá NCC (dòng có NCC, hoặc dịch vụ thuộc 1 NCC như hạng phòng) → thêm Ops Manager.
  */
 function priceEditError(user: User, product: Product | undefined, supplierId: string | null | undefined): string | null {
-  if (!product) return "Không tìm thấy sản phẩm";
+  if (!product) return "Không tìm thấy dịch vụ";
   if (canManageCatalog(user)) return null;
   if ((supplierId || product.supplierId) && canEditSupplierRates(user)) return null;
   return supplierId || product.supplierId ? "Chỉ Ops Manager / Quản lý được sửa giá NCC" : "Chỉ Quản lý hoặc Admin được sửa giá chuẩn";

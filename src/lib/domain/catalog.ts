@@ -1,3 +1,4 @@
+import { addDays } from "./dates";
 import type { ISODate } from "./types";
 
 /** Danh mục sản phẩm / dịch vụ dùng để báo giá (D13) */
@@ -247,6 +248,23 @@ export function supplierPriceFor(
 /** Giá đổi ra VND (giá USD × tỉ giá) — điều tour ghi VND, ghi chú giá gốc */
 export function priceVnd(p: Pick<ProductPrice, "cost" | "currency">, usdRate: number): number {
   return p.currency === "USD" ? Math.round(p.cost * usdRate) : p.cost;
+}
+
+/** Giá từng đêm (phòng/đêm: `nights` đêm từ `date`; đơn vị khác: 1 lần); thiếu giá đêm nào → undefined ở đêm đó */
+export function nightlyPrices(prices: ProductPrice[], unit: Unit, date: ISODate, pax?: number, nights = 1): (ProductPrice | undefined)[] {
+  const n = unit === "ROOM_NIGHT" ? Math.max(1, Math.round(nights || 1)) : 1;
+  return Array.from({ length: n }, (_, i) => priceFor(prices, unit, i ? addDays(date, i) : date, pax));
+}
+
+/**
+ * Giá vốn danh mục của 1 dòng báo giá, VND (giá USD × tỉ giá). Ở nhiều đêm có giá khác nhau (cuối tuần, giao mùa)
+ * → bình quân / đêm, để đơn giá × số đêm đúng tổng các đêm. Có đêm chưa có giá → undefined (không đoán).
+ */
+export function catalogCost(prices: ProductPrice[], unit: Unit, date: ISODate, o: { usdRate: number; pax?: number; nights?: number }): number | undefined {
+  const ps = nightlyPrices(prices, unit, date, o.pax, o.nights);
+  if (ps.some((p) => !p)) return undefined;
+  const costs = ps.map((p) => priceVnd(p!, o.usdRate));
+  return costs.every((c) => c === costs[0]) ? costs[0] : Math.round(costs.reduce((t, c) => t + c, 0) / costs.length);
 }
 
 /**

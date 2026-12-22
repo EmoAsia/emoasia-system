@@ -100,7 +100,7 @@ export function TickGrid({
   productsById: Map<string, Product>;
   ctx: AutoCtx;
   editable: boolean;
-  priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined) => number | undefined;
+  priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
   /** Giao diện mới (UX-PLAN 2.8): sửa giá vốn danh mục từ ô Đơn giá — người có quyền sửa giá dịch vụ đó */
   catalogCost?: CatalogCostCtx;
   makeKey: () => string;
@@ -250,7 +250,7 @@ export function TickGrid({
     const a = autoQty({ ...p, name: lineName(p) }, ctx);
     return {
       key: makeKey(), dayNo, sort, productId: p.id, category: p.category, name: lineName(p), unit: p.unit,
-      unitCost: priceOf(p, dayNo) ?? 0, quantity: a.quantity, times: times ?? a.times ?? 1, km: p.km ?? null,
+      unitCost: priceOf(p, dayNo, times ?? a.times) ?? 0, quantity: a.quantity, times: times ?? a.times ?? 1, km: p.km ?? null,
     };
   };
   /** Thêm khách sạn cho các đêm ở thành phố (đêm chưa có chỗ ngủ) */
@@ -289,7 +289,7 @@ export function TickGrid({
     const make = (dayNo: number | null, times?: number): Line => ({
       ...base, id: undefined, key: makeKey(), dayNo,
       times: isNightly(base) ? times ?? 1 : base.times,
-      unitCost: (p ? priceOf(p, dayNo) : undefined) ?? base.unitCost,
+      unitCost: (p ? priceOf(p, dayNo, isNightly(base) ? times : undefined) : undefined) ?? base.unitCost,
     });
     const next = setRowDays(row, ds, whole, make);
     const old = new Set(row.lines.map((l) => l.key));
@@ -619,7 +619,7 @@ export function TickGrid({
                         onChange={(e) => { const v = e.target.value; if (v === MANUAL) return addManualHotel(c); const o = [...options, ...hotelsElsewhere(c)].find((x) => x.p.id === v); if (o) addHotel(o.p, c); }}
                         className="h-7 w-full rounded-md border border-dashed border-amber-500 bg-amber-50 px-1 text-xs font-medium text-amber-900 disabled:opacity-60 dark:bg-amber-500/10 dark:text-amber-100">
                         <option value="">{options.length ? `Chọn khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây — chọn…"}</option>
-                        {options.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}{(() => { const pr = priceOf(o.p, need[0] ?? null); return pr ? ` — ${money(pr)}` : ""; })()}</option>)}
+                        {options.map((o) => <option key={o.p.id} value={o.p.id}>{o.label}{(() => { const pr = priceOf(o.p, need[0] ?? null, need.length); return pr ? ` — ${money(pr)}` : ""; })()}</option>)}
                         {!options.length && hotelsElsewhere(c).length > 0 && (
                           <optgroup label="KS nơi khác">
                             {hotelsElsewhere(c).map((o) => <option key={o.p.id} value={o.p.id}>{o.label}</option>)}
@@ -1041,7 +1041,7 @@ function ChosenRow({
   onPatch: (p: Partial<QuoteLine>) => void;
   onSwap: (p: Product) => void;
   catalogCost?: CatalogCostCtx;
-  priceOf?: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined) => number | undefined;
+  priceOf?: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
 }) {
   const l = row.lines[0];
   const g = l.productId ? groupByProduct.get(l.productId) : undefined;
@@ -1063,6 +1063,9 @@ function ChosenRow({
     <Input aria-label="Tên dịch vụ" value={l.name} onChange={(e) => onPatch({ name: e.target.value })} placeholder={l.category === "HOTEL" ? "Khách sạn – hạng phòng" : "Tên dịch vụ"} className="h-7 text-xs" />
   ) : <span className="text-xs">{l.name}</span>;
   const nightly = isNightly(l);
+  // Các đêm có giá khác nhau (cuối tuần, giao mùa) → đơn giá là bình quân / đêm
+  const nights = nightly && p && priceOf && l.dayNo ? Array.from({ length: Math.max(1, Math.round(l.times || 1)) }, (_, i) => priceOf(p, l.dayNo! + i)) : [];
+  const mixed = same("unitCost") && nights.length > 1 && nights.some((c) => c !== nights[0]) && l.unitCost === priceOf?.(p!, l.dayNo, l.times);
   return (
     <tr>
       <td className="border-b py-2 pl-3 text-center align-top"><input type="checkbox" checked disabled={!editable} onChange={onRemove} aria-label={`Bỏ ${l.name || "dòng"}`} className="mt-1 size-4" /></td>
@@ -1102,7 +1105,7 @@ function ChosenRow({
         {editable && same("unitCost") ? (
           <span className="inline-flex items-center gap-0.5">
             <MoneyCell value={l.unitCost} onChange={(v) => onPatch({ unitCost: v })} label={`Giá vốn ${l.name}`} />
-            {catalogCost && p && catalogCost.canEdit(p) && (
+            {catalogCost && p && !mixed && catalogCost.canEdit(p) && (
               <CatalogCostButton
                 product={p}
                 date={catalogCost.dateOf(l.dayNo)}
@@ -1114,6 +1117,7 @@ function ChosenRow({
             )}
           </span>
         ) : same("unitCost") ? money(l.unitCost) : <span className="text-xs text-muted-foreground">theo ngày</span>}
+        {mixed && <span className="block text-[10px] text-muted-foreground" title={nights.map((c, i) => `Đêm ${l.dayNo! + i}: ${c === undefined ? "chưa có giá" : money(c)}`).join("\n")}>bình quân {nights.length} đêm</span>}
       </td>
       <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums">{money(amount)}</td>
     </tr>
