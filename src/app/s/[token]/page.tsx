@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { markSupplierViewed } from "@/app/actions/ops";
 import { db } from "@/lib/data/repo";
-import { diffDays, fmtDate } from "@/lib/domain/dates";
+import { fmtDate } from "@/lib/domain/dates";
+import { serviceQtyText } from "@/lib/domain/ops";
 import { currentUser } from "@/lib/session";
 import { ReplyForm } from "./reply-form";
 
@@ -39,8 +40,8 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
             <div>
               <h2 className="font-medium">{s.description}</h2>
               <p className="text-sm text-muted-foreground">
-                {fmtDate(s.date)}{s.checkOut && <> → {fmtDate(s.checkOut)} ({diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)</>}
-                {s.detail && <> · {s.detail}</>} · SL {s.quantity}
+                {fmtDate(s.date)}{s.checkOut && <> → {fmtDate(s.checkOut)}</>}
+                {s.detail && <> · {s.detail}</>} · {serviceQtyText(s)}
               </p>
               {s.note && <p className="text-sm">Ghi chú: {s.note}</p>}
             </div>

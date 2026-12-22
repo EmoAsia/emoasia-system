@@ -33,7 +33,7 @@ export const REPLY_TO_STATUS: Record<SupplierReply, ServiceStatus> = { CONFIRM: 
 export function groupBySupplier(services: OpsService[]): { key: string; supplierId?: string; supplierName: string; services: OpsService[] }[] {
   const map = new Map<string, { key: string; supplierId?: string; supplierName: string; services: OpsService[] }>();
   for (const s of services) {
-    if (s.status === "CANCELLED") continue;
+    if (s.status === "CANCELLED" || s.selfBooked) continue;
     const name = s.supplierName?.trim() || "Chưa có nhà cung cấp";
     const key = payeeKey(s) ?? `name:${name.toLowerCase()}`;
     const g = map.get(key) ?? { key, supplierId: s.supplierId, supplierName: name, services: [] };
@@ -56,8 +56,8 @@ export function supplierRequestMessage(input: {
   const { booking: b, services, travellers, operator, link } = input;
   const pax = b.adults + b.children;
   const lines = services.map((s, i) => {
-    const when = s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)} (${diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)` : vnDate(s.date);
-    return `${i + 1}. ${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · SL ${s.quantity}` : ""}${s.note ? ` · ${s.note}` : ""}`;
+    const when = s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)}` : vnDate(s.date);
+    return `${i + 1}. ${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
   });
   const parts = [
     "Chào anh/chị,",
@@ -249,6 +249,21 @@ export function requestQuantity(category: string, units: number, checkIn?: strin
 export function requestUnits(category: string, quantity: number, checkIn?: string, checkOut?: string): number {
   const q = Math.max(1, Math.round(quantity) || 1);
   return category === "HOTEL" ? Math.max(1, Math.round(q / hotelNights(checkIn, checkOut))) : q;
+}
+
+/** Khách sạn: số phòng + số đêm suy từ số lượng (phòng × đêm); undefined khi thiếu ngày hoặc số lượng không chia hết cho số đêm */
+export function hotelRooms(s: { category: string; quantity: number; date?: string | null; checkOut?: string | null }): { rooms: number; nights: number } | undefined {
+  if (s.category !== "HOTEL" || !s.date || !s.checkOut || s.checkOut <= s.date) return undefined;
+  const nights = hotelNights(s.date, s.checkOut);
+  const rooms = s.quantity / nights;
+  return Number.isInteger(rooms) && rooms > 0 ? { rooms, nights } : undefined;
+}
+
+/** Số lượng ghi trên phiếu / tin gửi NCC: "2 phòng × 3 đêm"; không tách được thì nói rõ là phòng × đêm */
+export function serviceQtyText(s: { category: string; quantity: number; date?: string | null; checkOut?: string | null }): string {
+  const h = hotelRooms(s);
+  if (h) return `${h.rooms} phòng × ${h.nights} đêm`;
+  return s.category === "HOTEL" ? `SL ${s.quantity} (phòng × đêm${s.date && s.checkOut && s.checkOut > s.date ? `, ở ${hotelNights(s.date, s.checkOut)} đêm` : ""})` : `SL ${s.quantity}`;
 }
 
 /** Hiển thị số lượng của yêu cầu: "2 phòng × 3 đêm", "4 khách"… */

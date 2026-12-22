@@ -90,7 +90,7 @@ const FLIGHT_FIELDS = [
 const SERVICE_FIELDS = [
   req("category", undefined, { values: SERVICE_CATEGORIES }), req("description"), f("supplierName"), f("supplierId", "id NCC, hoặc guide:<id guide> (list_items kind=resources) khi guide làm / mua hộ"), f("productId", "id dịch vụ danh mục"),
   f("region"), f("date", DATE), f("checkOut", DATE), f("detail"), req("status", "không dùng CANCELLED", { values: SERVICE_STATUSES }), f("bookingRef"), f("contactInfo"),
-  f("unitPrice", "đơn giá vốn"), f("quantity"), f("vat", undefined, { values: VAT_OPTIONS }), f("note"), f("holdUntil", DATE), f("depositDue", DATE),
+  f("unitPrice", "đơn giá vốn"), f("quantity", "khách sạn: số phòng × số đêm (hoặc gửi units = số phòng)"), f("units", "khách sạn: số phòng, app nhân số đêm"), f("selfBooked", "khách tự đặt: không NCC, không tính tiền", { flag: true }), f("vat", undefined, { values: VAT_OPTIONS }), f("note"), f("holdUntil", DATE), f("depositDue", DATE),
   f("replaceImportCost", "thay giá vốn import cũ", { flag: true }),
 ];
 const SERVICE_REQUEST_FIELDS = [

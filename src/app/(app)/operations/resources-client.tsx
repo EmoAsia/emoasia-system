@@ -12,6 +12,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
 import { REGIONS, REGION_LABEL } from "@/lib/domain/catalog";
 import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, isAvailable, type Assignment, type Resource } from "@/lib/domain/resources";
@@ -53,7 +54,7 @@ export function ResourceDialog({ r }: { r?: Resource }) {
 type AState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; warning?: string };
 
 /** Phân công guide / tài xế: danh sách ghi rõ ai đang bận trong khoảng ngày đã chọn */
-export function AssignDialog({ bookingId, start, end, resources, assignments, codes, onAssigned }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string>; onAssigned?: () => void }) {
+export function AssignDialog({ bookingId, start, end, resources, assignments, codes, guideLines, openGuideLines, onAssigned }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string>; /** Guide đã có dòng dịch vụ ở phiếu (id) → không đề nghị thêm; undefined = không có phần này */ guideLines?: string[]; openGuideLines?: number; onAssigned?: () => void }) {
   const [open, setOpen] = useState(false);
   const [key, setKey] = useState(0);
   return (
@@ -64,17 +65,19 @@ export function AssignDialog({ bookingId, start, end, resources, assignments, co
           <DialogTitle>Phân công guide / tài xế</DialogTitle>
           <DialogDescription>Người đang bận trùng ngày được ghi chú “bận”. Vẫn lưu được nếu cố ý (vd. 2 đoàn ghép) — app sẽ cảnh báo.</DialogDescription>
         </DialogHeader>
-        <AssignForm key={key} bookingId={bookingId} start={start} end={end} resources={resources} assignments={assignments} codes={codes} onDone={() => { setOpen(false); onAssigned?.(); }} />
+        <AssignForm key={key} bookingId={bookingId} start={start} end={end} resources={resources} assignments={assignments} codes={codes} guideLines={guideLines} openGuideLines={openGuideLines} onDone={() => { setOpen(false); onAssigned?.(); }} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function AssignForm({ bookingId, start, end, resources, assignments, codes, onDone }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string>; onDone: () => void }) {
+function AssignForm({ bookingId, start, end, resources, assignments, codes, guideLines, openGuideLines, onDone }: { bookingId: string; start: string; end: string; resources: Resource[]; assignments: Assignment[]; codes: Record<string, string>; guideLines?: string[]; openGuideLines?: number; onDone: () => void }) {
   const [state, action, pending] = useActionState<AState, FormData>(assignResource.bind(null, bookingId), {});
   const [from, setFrom] = useState(start);
   const [to, setTo] = useState(end);
   const [kind, setKind] = useState<(typeof RESOURCE_KINDS)[number]>(RESOURCE_KINDS[0]);
+  const [who, setWho] = useState("");
+  const [rate, setRate] = useState("");
   useEffect(() => {
     if (!state.ok) return;
     if (state.warning) toast.warning(state.warning, { duration: 8000 });
@@ -88,12 +91,12 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, onDo
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
       <Field label="Loại" htmlFor="resourceKind">
-        <NativeSelect id="resourceKind" value={kind} onChange={(ev) => setKind(ev.target.value as (typeof RESOURCE_KINDS)[number])}>
+        <NativeSelect id="resourceKind" value={kind} onChange={(ev) => { setKind(ev.target.value as (typeof RESOURCE_KINDS)[number]); setWho(""); }}>
           {RESOURCE_KINDS.map((k) => <option key={k} value={k}>{RESOURCE_KIND_LABEL[k]}</option>)}
         </NativeSelect>
       </Field>
       <Field label={`${RESOURCE_KIND_LABEL[kind]} *`} htmlFor="resourceId" error={e.resourceId}>
-        <NativeSelect id="resourceId" name="resourceId" defaultValue="" key={kind}>
+        <NativeSelect id="resourceId" name="resourceId" value={who} key={kind} onChange={(ev) => { setWho(ev.target.value); setRate(String(resources.find((r) => r.id === ev.target.value)?.dailyRate ?? "")); }}>
           <option value="" disabled>— Chọn —</option>
           {/* Người rảnh lên trước, người bận trùng ngày xuống cuối */}
           {resources
@@ -108,6 +111,13 @@ function AssignForm({ bookingId, start, end, resources, assignments, codes, onDo
       <Field label="Từ ngày" htmlFor="dateFrom" error={e.dateFrom}><Input id="dateFrom" name="dateFrom" type="date" value={from} onChange={(ev) => setFrom(ev.target.value)} /></Field>
       <Field label="Đến ngày" htmlFor="dateTo" error={e.dateTo}><Input id="dateTo" name="dateTo" type="date" value={to} onChange={(ev) => setTo(ev.target.value)} /></Field>
       <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Input id="note" name="note" placeholder="Đón sân bay 14:30, cầm bảng tên…" /></Field>
+      {kind === "GUIDE" && who && guideLines && !guideLines.includes(who) && (
+        <div className="grid gap-3 rounded-md border p-3 sm:col-span-2 sm:grid-cols-2 sm:items-end">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="addService" defaultChecked={!openGuideLines} className="size-4 accent-primary" /> Thêm dòng Guide vào phiếu để trả tiền</label>
+          <Field label="Công / ngày" htmlFor="rate"><MoneyInput id="rate" name="rate" value={rate} onChange={setRate} placeholder="0" /></Field>
+          {!!openGuideLines && <p className="text-xs text-amber-700 sm:col-span-2">Phiếu đã có {openGuideLines} dòng Guide chưa gắn người. Gắn guide vào dòng đó (bấm cột NCC) thay vì thêm dòng mới, nếu không chi phí bị tính 2 lần.</p>}
+        </div>
+      )}
       {state.error && <p className="text-sm text-destructive sm:col-span-2">{state.error}</p>}
       <DialogFooter className="sm:col-span-2"><Button type="submit" disabled={pending}>{pending ? "Đang lưu…" : "Phân công"}</Button></DialogFooter>
     </form>

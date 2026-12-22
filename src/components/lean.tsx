@@ -170,16 +170,16 @@ export function TaskRow({ kind, kindTone, who, sub, detail, due, dueTone, href, 
   const inner = (
     <>
       <span className={cn("text-xs md:text-sm", kindTone === "red" ? "font-medium text-rose-700" : kindTone === "amber" ? "text-amber-700" : "text-muted-foreground")}>{kind}</span>
-      <span className="min-w-0"><span className="block truncate font-medium">{who}</span>{sub && <span className="block truncate font-mono text-xs text-muted-foreground">{sub}</span>}</span>
-      <span className="min-w-0 text-muted-foreground"><span className="line-clamp-2">{detail}</span></span>
+      <span className="min-w-0 max-md:order-3 max-md:col-span-2"><span className="block truncate font-medium">{who}</span>{sub && <span className="block truncate font-mono text-xs text-muted-foreground">{sub}</span>}</span>
+      <span className="min-w-0 text-sm text-muted-foreground max-md:order-4 max-md:col-span-2"><span className="line-clamp-2">{detail}</span></span>
       <span className={cn("text-right text-xs whitespace-nowrap md:text-sm", dueTone === "red" ? "text-rose-600" : dueTone === "amber" ? "text-amber-700" : "text-muted-foreground")}>{due}</span>
     </>
   );
-  const grid = "grid grid-cols-[6rem_minmax(0,11rem)_minmax(0,1fr)_7rem] items-center gap-3 px-4 py-2.5";
+  const grid = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid-cols-[8rem_minmax(0,11rem)_minmax(0,1fr)_10.5rem]";
   return (
     <div className={cn("group relative border-t first:border-t-0 transition-colors hover:bg-muted/40", className)}>
       {href ? <Link href={href} className={grid}>{inner}</Link> : <div className={grid}>{inner}</div>}
-      {action && <div className="absolute top-1/2 right-[8.5rem] -translate-y-1/2">{action}</div>}
+      {action && <div className="absolute top-1/2 right-[12rem] -translate-y-1/2">{action}</div>}
     </div>
   );
 }

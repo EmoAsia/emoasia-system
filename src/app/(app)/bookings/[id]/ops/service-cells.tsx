@@ -12,6 +12,11 @@ import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { formatThousands } from "@/lib/domain/money-text";
 import { SERVICE_STATUSES, type ServiceStatus } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
+import { SupplierPicker } from "@/components/supplier-picker";
+import { SERVICE_SUPPLIER_TYPES } from "@/lib/domain/suppliers";
+import type { ServiceCategory } from "@/lib/domain/types";
+import { saveOpsTodo } from "@/app/actions/bookings";
+import { useOpsCatalog } from "./service-form";
 
 /** Sửa ngay trên bảng dịch vụ của phiếu điều tour — mỗi ô tự lưu khi rời ô / Enter; Esc trả về giá trị cũ. */
 
@@ -24,15 +29,17 @@ function useSave({ bookingId, serviceId }: Ref) {
     start(async () => {
       const r = await patchServices(bookingId, [serviceId], patch);
       const err = r.error ?? (r.skipped?.length ? "Chọn NCC / guide cho dịch vụ này trước (nút Sửa)" : undefined);
-      if (err) { toast.error(err); onFail?.(); } else onOk?.();
+      if (err) { toast.error(err); onFail?.(); } else { if (r.notice) toast.warning(r.notice); onOk?.(); }
     });
   return { pending, save };
 }
 
-const text = (field: "quantity" | "unitPrice", v: number) => (field === "unitPrice" ? formatThousands(String(Math.round(v))) : String(v).replace(".", ","));
+type NumField = "quantity" | "unitPrice" | "rooms";
+const NUM_LABEL: Record<NumField, string> = { quantity: "Số lượng", unitPrice: "Đơn giá", rooms: "Số phòng" };
+const text = (field: NumField, v: number) => (field === "unitPrice" ? formatThousands(String(Math.round(v))) : String(v).replace(".", ","));
 
 /** SL / đơn giá: ô nhập phẳng trong bảng; Enter xuống ô cùng cột ở dòng dưới */
-export function NumberCell({ field, value, className, ...ref }: Ref & { field: "quantity" | "unitPrice"; value: number; className?: string }) {
+export function NumberCell({ field, value, className, ...ref }: Ref & { field: NumField; value: number; className?: string }) {
   const { pending, save } = useSave(ref);
   const shown = text(field, value);
   const [v, setV] = useState(shown);
@@ -44,15 +51,15 @@ export function NumberCell({ field, value, className, ...ref }: Ref & { field: "
     if (skip.current) { skip.current = false; return; }
     if (v.trim() === shown) return;
     const n = field === "unitPrice" ? Number(v.replace(/\D/g, "")) : Number(v.trim().replace(",", "."));
-    if (!v.trim() || !Number.isFinite(n) || n < 0) { toast.error(field === "unitPrice" ? "Đơn giá không hợp lệ" : "Số lượng không hợp lệ"); setV(shown); return; }
+    if (!v.trim() || !Number.isFinite(n) || n < 0) { toast.error(`${NUM_LABEL[field]} không hợp lệ`); setV(shown); return; }
     if (n === value) { setV(shown); return; }
-    save(field === "unitPrice" ? { unitPrice: n } : { quantity: n }, () => setV(shown));
+    save({ [field]: n }, () => setV(shown));
   };
   return (
     <>
       <input
-        data-cell={field}
-        aria-label={`${field === "unitPrice" ? "Đơn giá" : "Số lượng"} · ${ref.label}`}
+        data-cell={field === "unitPrice" ? "unitPrice" : "quantity"}
+        aria-label={`${NUM_LABEL[field]} · ${ref.label}`}
         inputMode={field === "unitPrice" ? "numeric" : "decimal"}
         autoComplete="off"
         value={v}
@@ -63,7 +70,7 @@ export function NumberCell({ field, value, className, ...ref }: Ref & { field: "
           if (e.key === "Escape") { skip.current = true; setV(shown); e.currentTarget.blur(); }
           if (e.key === "Enter") {
             e.preventDefault();
-            const cells = [...document.querySelectorAll<HTMLInputElement>(`input[data-cell="${field}"]`)];
+            const cells = [...document.querySelectorAll<HTMLInputElement>(`input[data-cell="${e.currentTarget.dataset.cell}"]`)].filter((x) => x.offsetParent !== null);
             const next = cells[cells.indexOf(e.currentTarget) + 1];
             if (next) next.focus(); else e.currentTarget.blur();
           }
@@ -150,5 +157,101 @@ export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, .
         <Button size="sm" disabled={!dirty || pending} onClick={() => save({ holdUntil: hold, depositDue: dep }, undefined, () => setOpen(false))}>Lưu hạn</Button>
       </PopoverContent>
     </Popover>
+  );
+}
+
+const editCls = "-mx-1 block rounded px-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/40 outline-none disabled:opacity-50";
+
+/** Ngày (khách sạn: check-in / check-out): bấm để sửa; khách sạn đổi ngày thì số đêm và thành tiền tính lại, giữ số phòng */
+export function DateCell({ date, checkOut, hotel, children, ...ref }: Ref & { date?: string; checkOut?: string; hotel: boolean; children: React.ReactNode }) {
+  const { pending, save } = useSave(ref);
+  const [open, setOpen] = useState(false);
+  const [d, setD] = useState("");
+  const [o, setO] = useState("");
+  const id = `dt-${ref.serviceId}`;
+  const dirty = d !== (date ?? "") || o !== (checkOut ?? "");
+  const submit = () => save({ date: d, ...(hotel || checkOut ? { checkOut: o } : {}) }, undefined, () => setOpen(false));
+  return (
+    <Popover open={open} onOpenChange={(x) => { setOpen(x); if (x) { setD(date ?? ""); setO(checkOut ?? ""); } }}>
+      <PopoverTrigger asChild><button type="button" disabled={pending} aria-label={`Sửa ngày · ${ref.label}`} className={editCls}>{children}</button></PopoverTrigger>
+      <PopoverContent align="start" className="w-56">
+        <form className="grid gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (dirty) submit(); }}>
+          <label htmlFor={`${id}-d`}>{hotel ? "Check-in" : "Ngày"}</label><Input id={`${id}-d`} type="date" className="h-8 text-xs" value={d} onChange={(e) => setD(e.target.value)} />
+          {(hotel || checkOut) && <><label htmlFor={`${id}-o`}>Check-out</label><Input id={`${id}-o`} type="date" className="h-8 text-xs" value={o} onChange={(e) => setO(e.target.value)} /></>}
+          <Button size="sm" type="submit" disabled={!dirty || pending}>Lưu ngày</Button>
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** NCC / guide: bấm để tìm và đổi (lưu ngay khi chọn) */
+export function PayeeCell({ category, payee, name, canCreate, children, ...ref }: Ref & { category: ServiceCategory; payee?: string; name?: string; canCreate?: boolean; children: React.ReactNode }) {
+  const { pending, save } = useSave(ref);
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild><button type="button" disabled={pending} aria-label={`Đổi NCC · ${ref.label}`} className={editCls}>{children}</button></PopoverTrigger>
+      <PopoverContent align="start" className="w-80 overflow-visible"><PayeePick {...ref} category={category} payee={payee} name={name} canCreate={canCreate} onPick={(id) => save({ payee: id }, undefined, () => setOpen(false))} /></PopoverContent>
+    </Popover>
+  );
+}
+function PayeePick({ bookingId, serviceId, category, payee, name, canCreate, onPick }: Ref & { category: ServiceCategory; payee?: string; name?: string; canCreate?: boolean; onPick: (id: string) => void }) {
+  const data = useOpsCatalog(bookingId, category);
+  if (!data) return <p className="text-sm text-muted-foreground">{data === undefined ? "Đang tải danh sách NCC…" : "Không tải được danh sách NCC"}</p>;
+  return (
+    <div className="grid gap-1.5">
+      <label htmlFor={`sup-${serviceId}`} className="text-xs">Nhà cung cấp</label>
+      <SupplierPicker id={`sup-${serviceId}`} options={data.suppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={payee} defaultName={name} canCreate={canCreate} onPick={onPick} />
+    </div>
+  );
+}
+
+/** Code booking NCC: ô chữ nhỏ dưới tên NCC, tự lưu khi rời ô */
+export function RefCell({ value, ...ref }: Ref & { value?: string }) {
+  const { pending, save } = useSave(ref);
+  const skip = useRef(false);
+  return (
+    <input
+      key={value ?? ""}
+      aria-label={`Code booking · ${ref.label}`}
+      defaultValue={value}
+      placeholder="+ code booking"
+      maxLength={200}
+      autoComplete="off"
+      disabled={pending}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === "Escape") { skip.current = true; e.currentTarget.value = value ?? ""; e.currentTarget.blur(); }
+      }}
+      onBlur={(e) => {
+        const el = e.currentTarget;
+        if (skip.current) { skip.current = false; return; }
+        if (el.value.trim() !== (value ?? "")) save({ bookingRef: el.value }, () => { el.value = value ?? ""; });
+      }}
+      className={cn("-mx-1 h-6 w-full max-w-44 rounded border border-transparent bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground/70 hover:border-input focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30", !value && "print:hidden")}
+    />
+  );
+}
+
+/** Việc còn lại của tour — tự lưu khi rời ô */
+export function OpsTodo({ bookingId, value, editable }: { bookingId: string; value?: string; editable: boolean }) {
+  const [pending, start] = useTransition();
+  if (!editable && !value) return null;
+  return (
+    <div className="rounded-xl border bg-card px-4 py-3">
+      <label htmlFor="ops-todo" className="text-sm font-semibold">Việc còn lại</label>
+      {editable ? (
+        <textarea
+          id="ops-todo" key={value ?? ""} rows={Math.min(6, Math.max(1, (value ?? "").split("\n").length))} defaultValue={value} maxLength={2000} disabled={pending} placeholder="Chờ KS Sapa gửi code, xin số hộ chiếu…"
+          className="mt-1 block w-full resize-y rounded-md border border-input bg-transparent px-2 py-1.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
+          onBlur={(e) => {
+            const v = e.target.value;
+            if (v.trim() === (value ?? "").trim()) return;
+            start(async () => { const r = await saveOpsTodo(bookingId, v); if (r.error) toast.error(r.error); else toast.success("Đã lưu việc còn lại"); });
+          }}
+        />
+      ) : <p className="mt-1 text-sm whitespace-pre-line">{value}</p>}
+    </div>
   );
 }

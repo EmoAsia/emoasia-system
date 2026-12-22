@@ -40,6 +40,7 @@ export default async function OperationsPage() {
       travellers: tCount.get(b.id) ?? 0,
       opsStatus: b.opsStatus,
       bkk: b.bkkStatus ?? "",
+      todo: b.opsTodo ?? "",
       pending: f.pendingServices,
       cost: f.cost,
       supplierDue: f.supplierDue,

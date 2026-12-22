@@ -1,11 +1,16 @@
 "use client";
 
 import { NationalitySelect } from "@/components/nationality-select";
-import { useTransition } from "react";
-import { Pencil, Plane, Plus, Trash2 } from "lucide-react";
-import { addTraveller, deleteTraveller, updateGuestInfo, updateTraveller } from "@/app/actions/bookings";
+import { useMemo, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { ClipboardPaste, Pencil, Plane, Plus, Trash2 } from "lucide-react";
+import { addTraveller, addTravellers, deleteTraveller, updateGuestInfo, updateTraveller } from "@/app/actions/bookings";
 import { deleteFlight, saveFlight } from "@/app/actions/trip-info";
 import { ActionDialog } from "@/components/action-dialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { InfoTip } from "@/components/info-tip";
+import { fmtDate } from "@/lib/domain/dates";
+import { parseTravellers, samePerson } from "@/lib/domain/traveller-paste";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -143,5 +148,51 @@ export function DeleteFlightButton({ bookingId, flightId, flightNo }: { bookingI
     <Button variant="ghost" size="icon" className="size-7 print:hidden" aria-label={`Xoá chuyến ${flightNo}`} disabled={pending} onClick={() => confirm(`Xoá chuyến bay ${flightNo}?`) && start(() => deleteFlight(bookingId, flightId))}>
       <Trash2 className="size-3.5" />
     </Button>
+  );
+}
+
+/** Dán danh sách khách từ Google Sheets / Excel → xem trước → thêm một lần */
+export function PasteTravellersDialog({ bookingId, existing }: { bookingId: string; existing: Pick<Traveller, "name" | "passportNo">[] }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [pending, start] = useTransition();
+  const { rows, skipped } = useMemo(() => parseTravellers(text), [text]);
+  const dup = rows.map((r, i) => existing.some((x) => samePerson(r, x)) || rows.slice(0, i).some((x) => samePerson(r, x)));
+  const count = dup.filter((x) => !x).length;
+  return (
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setText(""); }}>
+      <DialogTrigger asChild><Button variant="outline" size="sm"><ClipboardPaste /> Dán danh sách</Button></DialogTrigger>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-4xl">
+        <DialogHeader><DialogTitle className="flex items-center">Dán danh sách khách<InfoTip>Chọn các ô trên Google Sheets / Excel rồi dán vào đây, có hoặc không có dòng tiêu đề đều được. App tự nhận họ tên, giới tính, ngày sinh, hộ chiếu, quốc tịch, phòng. Ngày đọc theo thứ tự ngày / tháng / năm.</InfoTip></DialogTitle></DialogHeader>
+        <Textarea aria-label="Danh sách khách" rows={5} value={text} onChange={(e) => setText(e.target.value)} placeholder={"Họ tên\tGiới tính\tNgày sinh\tHộ chiếu\tHết hạn\tQuốc tịch"} className="max-h-48 font-mono text-xs whitespace-pre" />
+        {rows.length > 0 && (
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full text-xs whitespace-nowrap">
+              <thead className="bg-muted/60 text-left text-muted-foreground"><tr>{["#", "Họ tên", "GT", "Ngày sinh", "Hộ chiếu", "Hết hạn", "Quốc tịch", "Phòng", "Ghi chú"].map((h) => <th key={h} className="px-2 py-1.5 font-medium">{h}</th>)}</tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={i} className={dup[i] ? "border-t text-muted-foreground line-through" : "border-t"}>
+                    <td className="px-2 py-1">{i + 1}</td><td className="px-2 py-1 font-medium">{r.name}</td><td className="px-2 py-1">{r.sex === "F" ? "Nữ" : r.sex === "M" ? "Nam" : ""}</td>
+                    <td className="px-2 py-1">{fmtDate(r.dob)}</td><td className="px-2 py-1 font-mono">{r.passportNo}</td><td className="px-2 py-1">{fmtDate(r.passportExpiry)}</td>
+                    <td className="px-2 py-1">{r.nationality}</td><td className="px-2 py-1">{r.room}</td><td className="max-w-48 truncate px-2 py-1" title={r.note}>{r.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {dup.some(Boolean) && <p className="text-sm text-amber-700">{dup.filter(Boolean).length} khách đã có trong danh sách, sẽ bỏ qua.</p>}
+        {skipped.length > 0 && <p className="text-sm text-amber-700">Không đọc được tên ở {skipped.length} dòng: {skipped.slice(0, 3).join(" | ")}</p>}
+        <DialogFooter>
+          <Button disabled={pending || count === 0} onClick={() => start(async () => {
+            const r = await addTravellers(bookingId, rows);
+            if (r.error) return void toast.error(r.error);
+            toast.success(`Đã thêm ${r.added} khách`);
+            setOpen(false);
+            setText("");
+          })}>{pending ? "Đang lưu…" : `Thêm ${count || ""} khách`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

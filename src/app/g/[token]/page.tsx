@@ -50,7 +50,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
                 {s.supplierName && <span className="text-muted-foreground">· {s.supplierName} {tel(supplierPhone(s.supplierId))}</span>}
                 {s.bookingRef && <span className="font-mono text-xs">#{s.bookingRef}</span>}
                 {s.contactInfo && <span className="text-xs text-muted-foreground">· {s.contactInfo}</span>}
-                <ServiceStatusBadge s={s.status} />
+                {s.selfBooked ? <span className="text-xs text-muted-foreground">Khách tự đặt</span> : <ServiceStatusBadge s={s.status} />}
                 {s.note && <span className="w-full whitespace-pre-line">📝 {s.note}</span>}
               </li>
             ))}

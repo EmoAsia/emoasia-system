@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { ListBox, Metric, MetricRow, Section } from "@/components/lean";
+import { ListBox, Metric, MetricRow, Section, TaskRow } from "@/components/lean";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { supplierDeadlines } from "@/lib/domain/ops";
+import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
+import { requestedByService } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { followUpState } from "@/lib/domain/follow-up";
@@ -72,11 +75,17 @@ export default async function HomePage() {
 
   // ── Điều hành ── Ops chỉ thấy chuyến mình phụ trách; Ops Manager / Quản lý thấy tất cả
   const ops = can(user, "ops.edit")
-    ? (() => {
+    ? await (async () => {
         const all = can(user, "ops.edit_all");
         const scope = all ? views : views.filter((v) => v.booking.opsOwnerId === user.id);
         const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && !v.booking.opsOwnerId && v.booking.endDate >= today).length : null;
-        return { all, f: opsFigures(scope, today, 7), unassigned };
+        const pr = await payRequestsData();
+        const covered = requestedByService(pr.requests, pr.lines);
+        for (const p of d.supplierPayments) covered.set(p.opsServiceId, (covered.get(p.opsServiceId) ?? 0) + p.amount);
+        const by = new Map<string, typeof d.services>();
+        for (const s of d.services) { const l = by.get(s.bookingId); if (l) l.push(s); else by.set(s.bookingId, [s]); }
+        const tasks = opsTasks(scope.map(({ booking }) => ({ booking, services: by.get(booking.id) ?? [], deadlines: supplierDeadlines(by.get(booking.id) ?? [], covered) })), today);
+        return { all, f: opsFigures(scope, today, 7), unassigned, tasks };
       })()
     : null;
   const opsQ = ops && !ops.all ? { "f.ownerId": user.id } : {};
@@ -183,6 +192,12 @@ export default async function HomePage() {
               <Metric href={list("/operations", { tab: "ENDED", quick: "unclosed", ...opsQ })} label="Đã về, chưa hoàn tất tour" value={ops.f.toComplete} tone={ops.f.toComplete ? "warn" : undefined} />
               {ops.unassigned !== null && <Metric href={list("/operations", { quick: "noowner" })} label="Chưa phân công điều hành" value={ops.unassigned} tone={ops.unassigned ? "warn" : undefined} />}
             </MetricRow>
+            {ops.tasks.length > 0 && (
+              <div className="mt-3 space-y-2">
+                <h3 className="text-sm font-semibold">Việc cần làm <span className="font-normal text-muted-foreground">{ops.tasks.length}</span></h3>
+                <OpsTaskList tasks={ops.tasks} />
+              </div>
+            )}
           </Section>
         )}
 
@@ -226,5 +241,32 @@ function Figures({ f, month, q, req }: { f: SalesFigures; month: string; q: Reco
       {req && <Metric href={list("/requests", { per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
       <Metric href={list("/bookings", { tab: "all", quick: "receivable", ...q })} label="Còn phải thu" value={moneyShort(f.receivable)} hint={f.receivableCount ? `${f.receivableCount} booking` : undefined} tone={f.receivable > 0 ? "warn" : undefined} />
     </MetricRow>
+  );
+}
+
+const TASKS_SHOWN = 10;
+function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
+  const row = (t: OpsTask) => {
+    const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" ? "hạn" : t.kind === "COMPLETE" ? "về" : "đi";
+    return (
+      <TaskRow
+        key={`${t.bookingId}-${t.kind}`} href={`/bookings/${t.bookingId}/ops`}
+        kind={OPS_TASK_LABEL[t.kind]} kindTone={t.kind === "DECLINED" || t.kind === "PENDING_ACTION" || (tone === "red") ? "red" : tone === "amber" ? "amber" : "muted"}
+        who={t.customerName} sub={t.bookingNo} detail={t.detail} dueTone={tone}
+        due={`${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · quá ${-t.left} ngày` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
+      />
+    );
+  };
+  return (
+    <>
+      <ListBox>{tasks.slice(0, TASKS_SHOWN).map(row)}</ListBox>
+      {tasks.length > TASKS_SHOWN && (
+        <details>
+          <summary className="cursor-pointer text-sm text-primary">Xem thêm {tasks.length - TASKS_SHOWN} việc</summary>
+          <ListBox className="mt-2">{tasks.slice(TASKS_SHOWN).map(row)}</ListBox>
+        </details>
+      )}
+    </>
   );
 }

@@ -15,7 +15,7 @@ import { fmtDate } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { SERVICE_STATUSES, type ServiceCategory, type ServiceStatus } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { ServiceDialog } from "./ops-actions";
+import { ServiceDialog, type ServiceDialogProps } from "./service-form";
 import { SelectionBar } from "@/components/lean";
 
 /** 1 dòng dịch vụ chọn được để đề nghị thanh toán */
@@ -179,7 +179,7 @@ function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPi
 }
 
 /** Nút "Thêm dịch vụ" của bảng dịch vụ gộp: chọn nhóm rồi mở form của nhóm đó */
-export function AddServiceMenu({ categories, ...props }: { categories: ServiceCategory[] } & Omit<React.ComponentProps<typeof ServiceDialog>, "category" | "open" | "onOpenChange" | "s">) {
+export function AddServiceMenu({ categories, ...props }: { categories: ServiceCategory[] } & Omit<ServiceDialogProps, "category" | "open" | "onOpenChange" | "s">) {
   const [cat, setCat] = useState<ServiceCategory | null>(null);
   return (
     <>
@@ -192,17 +192,6 @@ export function AddServiceMenu({ categories, ...props }: { categories: ServiceCa
         </DropdownMenuContent>
       </DropdownMenu>
       {cat && <ServiceDialog key={cat} {...props} category={cat} open onOpenChange={(o) => !o && setCat(null)} />}
-    </>
-  );
-}
-
-/** Nút "+ Thêm" ở tiêu đề từng loại: mở thẳng form của loại đó */
-export function AddServiceButton({ category, ...props }: Omit<React.ComponentProps<typeof ServiceDialog>, "open" | "onOpenChange" | "s">) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary print:hidden" aria-label={`Thêm ${SERVICE_CATEGORY_LABEL[category]}`} onClick={() => setOpen(true)}><Plus className="size-3.5" /> Thêm</Button>
-      {open && <ServiceDialog {...props} category={category} open onOpenChange={setOpen} />}
     </>
   );
 }

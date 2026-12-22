@@ -33,7 +33,7 @@ describe("điều hành với nhà cung cấp", () => {
       link: "https://x/s/abc",
     });
     expect(t).toContain("3 khách (1 trẻ em)");
-    expect(t).toContain("10/03/2027 → 12/03/2027 (2 đêm)");
+    expect(t).toContain("10/03/2027 → 12/03/2027 · 1 phòng × 2 đêm");
     expect(t).toContain("Alice Walker, Tom Walker");
     expect(t).toContain("1 vegetarian");
     expect(t).toContain("https://x/s/abc");

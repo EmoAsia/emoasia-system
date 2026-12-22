@@ -3,6 +3,7 @@
 import { catalogData, db, getBooking } from "@/lib/data/repo";
 import { citiesData } from "@/lib/data/cities";
 import { PRODUCT_TO_SERVICE } from "@/lib/domain/catalog";
+import { cityTerms } from "@/lib/domain/city";
 import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import type { ServiceCategory } from "@/lib/domain/types";
@@ -10,7 +11,7 @@ import { GUIDE_PAYEE_CATEGORIES, GUIDE_PREFIX, selectableSupplier, supplierStatu
 import { packRows } from "@/lib/pack-rows";
 import { canOperateBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import type { OpsCatalogData } from "@/app/(app)/bookings/[id]/ops/ops-actions";
+import type { OpsCatalogData } from "@/app/(app)/bookings/[id]/ops/service-form";
 
 /**
  * Danh mục cho hộp thoại Thêm / Sửa dịch vụ ở phiếu điều tour — tải khi mở hộp thoại (không gửi kèm trang):
@@ -40,5 +41,7 @@ export async function loadOpsCatalog(bookingId: string, category: ServiceCategor
     ...d.resources
       .filter((r) => r.kind === "GUIDE" && ((r.active && GUIDE_PAYEE_CATEGORIES.includes(category)) || services.some((v) => v.resourceId === r.id)))
       .map((r) => ({ id: `${GUIDE_PREFIX}${r.id}`, name: r.name, code: "", types: ["GUIDE" as const], status: "ACTIVE" as const, city: [r.region, r.languages].filter(Boolean).join(" · ") || undefined, contact: r.phone }))],
+    cities: cities.map((c) => ({ id: c.id, name: c.nameVi, terms: cityTerms(c).join(" ") })),
+    guideRates: category === "GUIDE" ? Object.fromEntries(d.resources.filter((r) => r.kind === "GUIDE" && r.dailyRate).map((r) => [r.id, Number(r.dailyRate)])) : {},
   };
 }

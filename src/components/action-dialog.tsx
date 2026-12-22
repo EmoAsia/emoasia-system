@@ -34,6 +34,7 @@ export function ActionDialog({
   info,
   action,
   submitLabel = "Lưu",
+  againLabel,
   successMessage = "Đã lưu",
   className,
   formClassName,
@@ -54,6 +55,8 @@ export function ActionDialog({
   info?: React.ReactNode;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel?: string;
+  /** Thêm nút phụ: lưu xong giữ hộp thoại mở với form mới (nhập nhiều dòng liền nhau) */
+  againLabel?: string;
   successMessage?: string;
   className?: string;
   formClassName?: string;
@@ -82,8 +85,10 @@ export function ActionDialog({
           draftKey={`draft:${title}`}
           action={action}
           submitLabel={submitLabel}
-          onDone={(st) => {
-            setOpen(false);
+          againLabel={againLabel}
+          onDone={(st, again) => {
+            if (again) setKey((k) => k + 1);
+            else setOpen(false);
             toast.success(successMessage);
             if (st.notice) toast.warning(st.notice);
           }}
@@ -175,6 +180,7 @@ function hash(s: string): string {
 function InnerForm({
   action,
   submitLabel,
+  againLabel,
   onDone,
   className,
   children,
@@ -183,15 +189,17 @@ function InnerForm({
   draftKey?: string;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel: string;
-  onDone: (state: ActionState) => void;
+  againLabel?: string;
+  onDone: (state: ActionState, again: boolean) => void;
   className?: string;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  const again = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const draft = useDraft(formRef, draftKey);
   useEffect(() => {
-    if (state.ok) { draft.clear(); onDone(state); }
+    if (state.ok) { draft.clear(); onDone(state, again.current); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
@@ -210,7 +218,8 @@ function InnerForm({
         </Alert>
       )}
       <DialogFooter className="col-span-full">
-        <Button type="submit" disabled={pending}>
+        {againLabel && <Button type="button" variant="outline" disabled={pending} onClick={() => { again.current = true; formRef.current?.requestSubmit(); }}>{againLabel}</Button>}
+        <Button type="submit" disabled={pending} onClick={() => { again.current = false; }}>
           {pending ? "Đang lưu…" : submitLabel}
         </Button>
       </DialogFooter>
