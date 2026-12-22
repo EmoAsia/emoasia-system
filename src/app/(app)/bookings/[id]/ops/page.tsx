@@ -25,7 +25,7 @@ import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
-import { SERVICE_CATEGORIES, type ServiceCategory } from "@/lib/domain/types";
+import { SERVICE_CATEGORIES } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeProfit, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
@@ -56,8 +56,6 @@ import type { OpsService } from "@/lib/domain/types";
 import { ResolveCancelButton, ResolveChangeButton } from "./pending-client";
 
 const SVC_TONE: Record<ServiceStatus, PillTone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
-/** Thứ tự loại dịch vụ trên phiếu — theo sheet điều tour (vé thắng cảnh trước vé máy bay) */
-const OPS_CATEGORY_ORDER: ServiceCategory[] = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "TICKET", "FLIGHT", "OTHER", "CANCELLATION"];
 const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
@@ -126,7 +124,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);
   // Bảng dịch vụ chia theo loại như sheet điều tour, trong loại xếp theo ngày (chưa có ngày xuống cuối)
-  const sortedServices = [...services].sort((x, y) => OPS_CATEGORY_ORDER.indexOf(x.category) - OPS_CATEGORY_ORDER.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
+  const sortedServices = [...services].sort((x, y) => SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
@@ -146,7 +144,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         }))
     : [];
   const addProps = { bookingId: b.id, regions: REGIONS, catalog, importCost: importCost ? importCost.unitPrice * importCost.quantity : undefined };
-  const shownCategories = OPS_CATEGORY_ORDER.filter((c) => services.some((s) => s.category === c) || (editable && c !== "CANCELLATION"));
+  const shownCategories = SERVICE_CATEGORIES.filter((c) => services.some((s) => s.category === c) || (editable && c !== "CANCELLATION"));
   // Ô tick: đổi tình trạng nhiều dòng (phiếu đang mở) hoặc đề nghị thanh toán
   const showPick = editable || canPick;
   const payable = new Set(payPicks.map((p) => p.serviceId));

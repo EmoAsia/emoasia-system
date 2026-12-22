@@ -206,7 +206,7 @@ export function describeGuestInfoChanges(before: Partial<Record<keyof typeof GUE
 }
 
 /** Loại dịch vụ sales ghi yêu cầu được (phí huỷ NCC là việc của điều hành) */
-export const SERVICE_REQUEST_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
+export const SERVICE_REQUEST_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "MEAL", "TICKET", "FLIGHT", "VISA", "OTHER"] as const;
 
 /**
  * Sales chỉ sửa / bỏ yêu cầu khi dịch vụ chưa được điều hành xử lý (Chưa đặt, chưa gửi NCC, chưa trả tiền NCC).
@@ -227,7 +227,9 @@ export const REQUEST_UNIT: Record<(typeof SERVICE_REQUEST_CATEGORIES)[number], {
   TRANSPORT: { label: "Số xe", perPax: false },
   GUIDE: { label: "Số ngày", perPax: false },
   JOIN_TOUR: { label: "Số khách", perPax: true },
+  MEAL: { label: "Số suất", perPax: true },
   FLIGHT: { label: "Số khách", perPax: true },
+  VISA: { label: "Số khách", perPax: true },
   TICKET: { label: "Số khách", perPax: true },
   OTHER: { label: "Số lượng", perPax: false },
 };
@@ -255,6 +257,6 @@ export function requestQuantityText(category: string, quantity: number, checkIn?
     const nights = hotelNights(checkIn, checkOut);
     return `${requestUnits(category, quantity, checkIn, checkOut)} phòng × ${nights} đêm`;
   }
-  const unit = { TRANSPORT: "xe", GUIDE: "ngày", JOIN_TOUR: "khách", FLIGHT: "khách", TICKET: "khách" }[category];
+  const unit = { TRANSPORT: "xe", GUIDE: "ngày", JOIN_TOUR: "khách", MEAL: "suất", FLIGHT: "khách", TICKET: "khách", VISA: "khách" }[category];
   return unit ? `${quantity} ${unit}` : `SL ${quantity}`;
 }

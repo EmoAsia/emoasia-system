@@ -30,8 +30,8 @@ export function serviceTime(s: Pick<OpsService, "description" | "detail" | "note
   return `${m[1].padStart(2, "0")}:${m[2]}`;
 }
 
-/** Thứ tự trong ngày khi không có giờ: đi lại → guide → tour ghép → vé → khác → nhận phòng */
-const DAY_ORDER: Record<string, number> = { FLIGHT: 0, TRANSPORT: 1, GUIDE: 2, JOIN_TOUR: 3, TICKET: 4, OTHER: 5, HOTEL: 6, CANCELLATION: 7 };
+/** Thứ tự trong ngày khi không có giờ: đi lại → guide → tour ghép → vé → bữa ăn → visa → khác → nhận phòng */
+const DAY_ORDER: Record<string, number> = { FLIGHT: 0, TRANSPORT: 1, GUIDE: 2, JOIN_TOUR: 3, TICKET: 4, MEAL: 5, VISA: 6, OTHER: 7, HOTEL: 8, CANCELLATION: 9 };
 export const sortDayServices = <T extends OpsService>(list: T[]): T[] =>
   [...list].sort((a, c) => (serviceTime(a) ?? "99:99").localeCompare(serviceTime(c) ?? "99:99") || (DAY_ORDER[a.category] ?? 9) - (DAY_ORDER[c.category] ?? 9));
 

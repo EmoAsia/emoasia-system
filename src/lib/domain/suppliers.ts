@@ -176,6 +176,7 @@ export const selectableSupplier = (s: Pick<Supplier, "status" | "active">) => {
 /** Dịch vụ điều tour (ServiceCategory) → loại NCC phù hợp, để lọc / xếp gợi ý */
 export const SERVICE_SUPPLIER_TYPES: Record<string, SupplierType[]> = {
   HOTEL: ["HOTEL", "CRUISE"], TRANSPORT: ["TRANSPORT"], GUIDE: ["GUIDE"], JOIN_TOUR: ["TOUR_OPERATOR", "CRUISE"], FLIGHT: ["TICKETING"], TICKET: ["ATTRACTION"],
+  MEAL: ["RESTAURANT"], VISA: ["OTHER"],
   OTHER: ["RESTAURANT", "ATTRACTION", "INSURANCE", "OTHER"], CANCELLATION: [],
 };
 
@@ -297,7 +298,7 @@ export const SUPPLIER_REQUIRED_STATUSES = ["REQUESTED", "ON_HOLD", "WAITLIST", "
 export const GUIDE_PREFIX = "guide:";
 export const guideIdOf = (key?: string | null) => (key?.startsWith(GUIDE_PREFIX) ? key.slice(GUIDE_PREFIX.length) : undefined);
 /** Nhóm dịch vụ chọn được guide làm người nhận tiền (công guide, vé / chi phí guide mua hộ) */
-export const GUIDE_PAYEE_CATEGORIES: readonly string[] = ["GUIDE", "TICKET", "OTHER"];
+export const GUIDE_PAYEE_CATEGORIES: readonly string[] = ["GUIDE", "MEAL", "TICKET", "OTHER"];
 
 type PayeeRef = { supplierId?: string | null; resourceId?: string | null };
 /** Người nhận tiền của dịch vụ: hồ sơ NCC hoặc guide trong danh bạ; chưa gắn → undefined */

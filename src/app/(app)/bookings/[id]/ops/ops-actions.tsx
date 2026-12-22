@@ -33,6 +33,8 @@ const DETAIL_LABEL: Partial<Record<ServiceCategory, string>> = {
   TRANSPORT: "Loại xe",
   GUIDE: "Số ngày / lưu đêm",
   FLIGHT: "Chặng / giờ bay",
+  MEAL: "Thực đơn / yêu cầu",
+  VISA: "Quốc tịch / chi tiết",
 };
 
 export function ServiceDialog({
@@ -400,7 +402,7 @@ function CatalogPicker({ category, catalog }: { category: ServiceCategory; catal
           }
           if (price) set("unitPrice", String(priceVnd(price, catalog.usdRate)));
           // Số lượng: chỉ điền khi đang trống / 1 (giữ số đã tính từ yêu cầu của sales)
-          if ((p.unit === "PAX" || p.unit === "TICKET") && Number(el("quantity")?.value || 0) <= 1) set("quantity", String(catalog.pax));
+          if ((p.unit === "PAX" || p.unit === "TICKET" || p.unit === "MEAL") && Number(el("quantity")?.value || 0) <= 1) set("quantity", String(catalog.pax));
           setHint(price ? priceHint(price, sp ? sup?.name : undefined, date, p, catalog.usdRate) : `Không có giá cho ngày ${date.split("-").reverse().join("/")} — nhập tay`);
         }}
       >
