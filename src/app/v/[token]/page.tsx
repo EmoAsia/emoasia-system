@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
 const dLong = (iso: string) => en(iso, { weekday: "short", day: "numeric", month: "short" });
 const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
-const CAT_EN: Record<string, string> = { HOTEL: "Hotel", TRANSPORT: "Private transport", GUIDE: "Guide", JOIN_TOUR: "Tour", FLIGHT: "Flight / train", TICKET: "Tickets", OTHER: "Service" };
+const CAT_EN: Record<string, string> = { HOTEL: "Hotel", TRANSPORT: "Private transport", GUIDE: "Guide", JOIN_TOUR: "Tour", FLIGHT: "Flight / train", TICKET: "Tickets", MEAL: "Meal", VISA: "Visa / fast track", OTHER: "Service" };
 const clean = (n?: string) => n?.replace(/\s*\(.*?\)\s*/g, " ").trim();
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
@@ -46,7 +46,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
           <div key={day} className="break-inside-avoid rounded-2xl bg-white p-5 shadow-sm print:border print:shadow-none">
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#11656d]">Day {i + 1} · {dLong(day)}</div>
             <ul className="mt-2 space-y-1 text-sm">
-              {entry?.services.filter((s) => s.category !== "HOTEL").map((s) => <li key={s.id}>• <b>{CAT_EN[s.category]}:</b> {s.description}{s.detail ? ` (${s.detail})` : ""}</li>)}
+              {entry?.services.filter((s) => s.category !== "HOTEL").map((s) => <li key={s.id}>• <b>{CAT_EN[s.category]}:</b> {s.description}{s.detail ? ` (${s.detail})` : ""}{s.selfBooked && " — booked by yourself"}</li>)}
               {entry?.services.filter((s) => s.category !== "HOTEL").length === 0 && <li className="text-[#5b6b6c]">Free time / as per program</li>}
             </ul>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t pt-2 text-sm text-[#5b6b6c]">
@@ -71,7 +71,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
             {hotels.map(({ s, supplier }) => (
               <div key={s.id} className="flex flex-wrap justify-between gap-2 border-b px-5 py-3 text-sm last:border-0">
                 <div>
-                  <b>{s.supplierName || s.description}</b>
+                  <b>{s.supplierName || s.description}</b>{s.selfBooked && <span className="text-[#5b6b6c]"> · booked by yourself</span>}
                   <div className="text-[#5b6b6c]">{[s.supplierName ? s.description : null, s.detail, supplier?.phone].filter(Boolean).join(" · ")}</div>
                 </div>
                 <div className="text-right text-[#5b6b6c]">{s.date && dLong(s.date)} – {s.checkOut && dLong(s.checkOut)}{s.bookingRef && <div>Ref: <b className="text-[#1d2a2b]">{s.bookingRef}</b></div>}</div>

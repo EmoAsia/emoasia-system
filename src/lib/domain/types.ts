@@ -161,6 +161,8 @@ export interface Booking {
   opsCompletedAt?: ISODate;
   opsCompletedById?: ID;
   bkkStatus?: string;
+  /** Việc còn lại của tour (điều hành ghi ở đầu phiếu điều tour) */
+  opsTodo?: string;
   cutOffDate?: ISODate;
   flightsInfo?: string;
   visaInfo?: string;
@@ -248,7 +250,8 @@ export const VISA_STATUSES = ["EVISA_SELF", "COMPANY", "EXEMPT", "HAVE"] as cons
 export type VisaStatus = (typeof VISA_STATUSES)[number];
 export const VISA_STATUS_LABEL: Record<VisaStatus, string> = { EVISA_SELF: "Khách tự làm e-visa", COMPANY: "Công ty làm visa", EXEMPT: "Miễn visa", HAVE: "Đã có visa" };
 
-export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER", "CANCELLATION"] as const;
+/** Thứ tự theo sheet điều tour — dùng luôn làm thứ tự nhóm ở phiếu điều tour */
+export const SERVICE_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "MEAL", "TICKET", "FLIGHT", "VISA", "OTHER", "CANCELLATION"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 
 export const SERVICE_STATUSES = ["PENDING", "REQUESTED", "ON_HOLD", "WAITLIST", "BOOKED", "DECLINED", "CANCELLED"] as const;
@@ -262,7 +265,11 @@ export interface OpsService {
   bookingId: ID;
   category: ServiceCategory;
   supplierId?: ID;
+  /** Guide trong danh bạ làm / mua hộ dịch vụ này (thay cho hồ sơ NCC) */
+  resourceId?: ID;
   supplierName?: string;
+  /** Khách tự đặt: không cần NCC, không tính tiền, coi như đã xong */
+  selfBooked?: boolean;
   /** Ngày / check-in */
   date?: ISODate;
   checkOut?: ISODate;

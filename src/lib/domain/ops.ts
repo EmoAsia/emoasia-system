@@ -1,5 +1,6 @@
 import { addDays, diffDays } from "./dates";
 import type { Flight } from "./flights";
+import { payeeKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, ServiceStatus, SupplierPayment, Traveller } from "./types";
 
 /**
@@ -32,9 +33,9 @@ export const REPLY_TO_STATUS: Record<SupplierReply, ServiceStatus> = { CONFIRM: 
 export function groupBySupplier(services: OpsService[]): { key: string; supplierId?: string; supplierName: string; services: OpsService[] }[] {
   const map = new Map<string, { key: string; supplierId?: string; supplierName: string; services: OpsService[] }>();
   for (const s of services) {
-    if (s.status === "CANCELLED") continue;
+    if (s.status === "CANCELLED" || s.selfBooked) continue;
     const name = s.supplierName?.trim() || "Chưa có nhà cung cấp";
-    const key = s.supplierId ?? `name:${name.toLowerCase()}`;
+    const key = payeeKey(s) ?? `name:${name.toLowerCase()}`;
     const g = map.get(key) ?? { key, supplierId: s.supplierId, supplierName: name, services: [] };
     g.services.push(s);
     map.set(key, g);
@@ -55,8 +56,8 @@ export function supplierRequestMessage(input: {
   const { booking: b, services, travellers, operator, link } = input;
   const pax = b.adults + b.children;
   const lines = services.map((s, i) => {
-    const when = s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)} (${diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)` : vnDate(s.date);
-    return `${i + 1}. ${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · SL ${s.quantity}` : ""}${s.note ? ` · ${s.note}` : ""}`;
+    const when = s.checkOut ? `${vnDate(s.date)} → ${vnDate(s.checkOut)}` : vnDate(s.date);
+    return `${i + 1}. ${s.description}${s.detail ? ` – ${s.detail}` : ""}${when ? ` · ${when}` : ""}${s.quantity ? ` · ${serviceQtyText(s)}` : ""}${s.note ? ` · ${s.note}` : ""}`;
   });
   const parts = [
     "Chào anh/chị,",
@@ -108,6 +109,29 @@ export function departureChecklist(input: {
 
 /** Mốc nhắc: còn ≤ N ngày khởi hành mà checklist chưa đủ */
 export const checklistDue = (startDate: ISODate, today: ISODate, days = 7) => diffDays(today, startDate) >= 0 && diffDays(today, startDate) <= days;
+
+/** Hạn với NCC còn phải lo: hết giữ chỗ, hạn cọc / thanh toán */
+export interface SupplierDeadline {
+  kind: "HOLD" | "DEPOSIT";
+  date: ISODate;
+  serviceId: string;
+  label: string;
+}
+
+/**
+ * Các hạn NCC của 1 booking, gần nhất trước. Hạn cọc hết tính khi đã trả đủ, hoặc phần còn lại đã nằm trong đề nghị
+ * gửi kế toán (`covered` = đã chi + đang đề nghị, theo dịch vụ).
+ */
+export function supplierDeadlines(services: OpsService[], covered: ReadonlyMap<string, number>): SupplierDeadline[] {
+  const out: SupplierDeadline[] = [];
+  for (const s of services) {
+    if (s.status === "CANCELLED" || s.status === "DECLINED") continue;
+    const label = s.supplierName?.trim() || s.description;
+    if (s.status === "ON_HOLD" && s.holdUntil) out.push({ kind: "HOLD", date: s.holdUntil, serviceId: s.id, label });
+    if (s.depositDue && s.unitPrice * s.quantity - (covered.get(s.id) ?? 0) > 0.5) out.push({ kind: "DEPOSIT", date: s.depositDue, serviceId: s.id, label });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
 
 /** Giữ chỗ sắp hết hạn trong N ngày (để nhắc) */
 export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.status === "ON_HOLD" && !!s.holdUntil && s.holdUntil <= addDays(today, days);
@@ -182,7 +206,7 @@ export function describeGuestInfoChanges(before: Partial<Record<keyof typeof GUE
 }
 
 /** Loại dịch vụ sales ghi yêu cầu được (phí huỷ NCC là việc của điều hành) */
-export const SERVICE_REQUEST_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "FLIGHT", "TICKET", "OTHER"] as const;
+export const SERVICE_REQUEST_CATEGORIES = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "MEAL", "TICKET", "FLIGHT", "VISA", "OTHER"] as const;
 
 /**
  * Sales chỉ sửa / bỏ yêu cầu khi dịch vụ chưa được điều hành xử lý (Chưa đặt, chưa gửi NCC, chưa trả tiền NCC).
@@ -203,7 +227,9 @@ export const REQUEST_UNIT: Record<(typeof SERVICE_REQUEST_CATEGORIES)[number], {
   TRANSPORT: { label: "Số xe", perPax: false },
   GUIDE: { label: "Số ngày", perPax: false },
   JOIN_TOUR: { label: "Số khách", perPax: true },
+  MEAL: { label: "Số suất", perPax: true },
   FLIGHT: { label: "Số khách", perPax: true },
+  VISA: { label: "Số khách", perPax: true },
   TICKET: { label: "Số khách", perPax: true },
   OTHER: { label: "Số lượng", perPax: false },
 };
@@ -225,12 +251,27 @@ export function requestUnits(category: string, quantity: number, checkIn?: strin
   return category === "HOTEL" ? Math.max(1, Math.round(q / hotelNights(checkIn, checkOut))) : q;
 }
 
+/** Khách sạn: số phòng + số đêm suy từ số lượng (phòng × đêm); undefined khi thiếu ngày hoặc số lượng không chia hết cho số đêm */
+export function hotelRooms(s: { category: string; quantity: number; date?: string | null; checkOut?: string | null }): { rooms: number; nights: number } | undefined {
+  if (s.category !== "HOTEL" || !s.date || !s.checkOut || s.checkOut <= s.date) return undefined;
+  const nights = hotelNights(s.date, s.checkOut);
+  const rooms = s.quantity / nights;
+  return Number.isInteger(rooms) && rooms > 0 ? { rooms, nights } : undefined;
+}
+
+/** Số lượng ghi trên phiếu / tin gửi NCC: "2 phòng × 3 đêm"; không tách được thì nói rõ là phòng × đêm */
+export function serviceQtyText(s: { category: string; quantity: number; date?: string | null; checkOut?: string | null }): string {
+  const h = hotelRooms(s);
+  if (h) return `${h.rooms} phòng × ${h.nights} đêm`;
+  return s.category === "HOTEL" ? `SL ${s.quantity} (phòng × đêm${s.date && s.checkOut && s.checkOut > s.date ? `, ở ${hotelNights(s.date, s.checkOut)} đêm` : ""})` : `SL ${s.quantity}`;
+}
+
 /** Hiển thị số lượng của yêu cầu: "2 phòng × 3 đêm", "4 khách"… */
 export function requestQuantityText(category: string, quantity: number, checkIn?: string, checkOut?: string): string {
   if (category === "HOTEL") {
     const nights = hotelNights(checkIn, checkOut);
     return `${requestUnits(category, quantity, checkIn, checkOut)} phòng × ${nights} đêm`;
   }
-  const unit = { TRANSPORT: "xe", GUIDE: "ngày", JOIN_TOUR: "khách", FLIGHT: "khách", TICKET: "khách" }[category];
+  const unit = { TRANSPORT: "xe", GUIDE: "ngày", JOIN_TOUR: "khách", MEAL: "suất", FLIGHT: "khách", TICKET: "khách", VISA: "khách" }[category];
   return unit ? `${quantity} ${unit}` : `SL ${quantity}`;
 }

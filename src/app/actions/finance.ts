@@ -18,7 +18,7 @@ import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplie
 import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { serviceAmount } from "@/lib/domain/finance";
 import { FIN_ACCOUNT_KINDS, PL_GROUPS, TXN_KINDS, type TxnKind } from "@/lib/domain/finance/types";
-import { isImportCostLine } from "@/lib/domain/suppliers";
+import { missingPayee } from "@/lib/domain/suppliers";
 import { todayISO } from "@/lib/domain/dates";
 import { canManageFinance, canManageFunds, canOperateBooking, canVoidTxn } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -95,7 +95,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       break;
     case "SUPPLIER_PAY": {
       if (!sv) return { fieldErrors: { serviceId: "Chọn dịch vụ cần trả" } };
-      if (!sv.supplierId && sv.category !== "CANCELLATION" && !isImportCostLine(sv)) return { fieldErrors: { serviceId: "Gắn dịch vụ vào hồ sơ NCC trước khi trả" } };
+      if (missingPayee(sv)) return { fieldErrors: { serviceId: "Gắn dịch vụ vào NCC / guide trong danh sách trước khi trả" } };
       const paid = d.supplierPayments.filter((x) => x.opsServiceId === sv.id).reduce((t, x) => t + x.amount, 0);
       if (amount > serviceAmount(sv) - paid + 0.5) return { fieldErrors: { amount: `Dịch vụ chỉ còn phải trả ${Math.round(serviceAmount(sv) - paid).toLocaleString("vi-VN")}đ` } };
       bookingId = sv.bookingId;

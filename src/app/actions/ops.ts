@@ -9,7 +9,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierExtras } from "@/lib/data/suppliers";
-import { bookingContact, selectableSupplier, supplierKey as nameKey } from "@/lib/domain/suppliers";
+import { bookingContact, guideIdOf, selectableSupplier, supplierKey as nameKey } from "@/lib/domain/suppliers";
 import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
 import { notifyAllBooked, notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
@@ -47,6 +47,7 @@ export async function createSupplierRequest(bookingId: string, supplierKey: stri
   const d = await db();
   const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
   if (!group || group.services.length === 0) return { error: "Không còn dịch vụ nào cần gửi cho nhà cung cấp này" };
+  if (guideIdOf(group.key)) return { error: "Guide không nhận yêu cầu đặt — gửi link Phiếu guide" };
   const sup = group.supplierId ? d.suppliers.find((x) => x.id === group.supplierId) : d.suppliers.find((x) => nameKey(x.name) === nameKey(group.supplierName));
   // D22: chỉ gửi yêu cầu cho NCC có hồ sơ (tên gõ tay trùng hồ sơ → tự gắn luôn)
   if (!sup) return { error: `“${group.supplierName}” chưa có hồ sơ NCC — sửa dịch vụ, chọn NCC trong danh sách hoặc Tạo NCC nhanh` };

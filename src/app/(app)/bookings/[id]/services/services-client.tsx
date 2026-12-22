@@ -27,8 +27,10 @@ const HINT: Record<ReqCategory, { description: string; detail: string; detailHin
   TRANSPORT: { description: "Nội dung (vd. Đón bay Hà Nội, Hạ Long 1 ngày)", detail: "Loại xe · guide", detailHint: "vd. xe 29 chỗ, có guide", date: "Ngày" },
   GUIDE: { description: "Guide cho chặng nào (vd. Guide tiếng Anh Hà Nội)", detail: "Ngôn ngữ / yêu cầu", detailHint: "vd. tiếng Pháp", date: "Ngày bắt đầu" },
   JOIN_TOUR: { description: "Tour ghép (vd. Hạ Long 1 ngày 3 sao)", detail: "Điểm đón / trả", detailHint: "vd. đón KS phố cổ, trả sân bay", date: "Ngày" },
+  MEAL: { description: "Bữa ăn (vd. Ăn trưa nhà hàng ở Sapa)", detail: "Thực đơn / yêu cầu", detailHint: "vd. set menu, 1 khách ăn chay", date: "Ngày" },
   FLIGHT: { description: "Vé cần đặt (vd. Vé nội địa HAN–DAD, tàu đêm Lào Cai)", detail: "Chặng · giờ mong muốn · hạng", detailHint: "vd. HAN–DAD chiều, phổ thông", date: "Ngày" },
   TICKET: { description: "Vé thắng cảnh cần lưu ý (vd. Cáp treo Fansipan 2 chiều)", detail: "Loại vé", detailHint: "vd. người lớn, khứ hồi", date: "Ngày" },
+  VISA: { description: "Visa / fast track (vd. E-visa, fast track Nội Bài)", detail: "Quốc tịch / chi tiết", detailHint: "vd. 3 khách, nhập cảnh Nội Bài", date: "Ngày" },
   OTHER: { description: "Nội dung", detail: "Chi tiết", detailHint: "", date: "Ngày" },
 };
 

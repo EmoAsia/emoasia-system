@@ -20,5 +20,7 @@ describe("số lượng yêu cầu dịch vụ", () => {
     expect(requestQuantity("TRANSPORT", 0)).toBe(1);
     expect(requestQuantityText("JOIN_TOUR", 4)).toBe("4 khách");
     expect(requestQuantityText("GUIDE", 2)).toBe("2 ngày");
+    expect(requestQuantityText("MEAL", 7)).toBe("7 suất");
+    expect(requestQuantityText("VISA", 3)).toBe("3 khách");
   });
 });

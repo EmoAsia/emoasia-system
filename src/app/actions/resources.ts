@@ -62,15 +62,30 @@ export async function assignResource(bookingId: string, _: ActionState, form: Fo
   const r = d.resources.find((x) => x.id === p.data.resourceId);
   if (!r) return { fieldErrors: { resourceId: "Không tìm thấy người này" } };
   const q = (await sql()).query;
-  await insertRow(q, "resource_assignment", { ...p.data, bookingId, createdById: user.id });
-  await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: `Phân công ${r.kind === "GUIDE" ? "guide" : "tài xế"} ${r.name} (${p.data.dateFrom.split("-").reverse().join("/")} – ${p.data.dateTo.split("-").reverse().join("/")})`, byId: user.id });
+  // Đã phân công đúng người, đúng ngày này rồi → không tạo bản trùng (chỉ thêm dòng Guide nếu có tick)
+  const same = d.assignments.some((x) => x.bookingId === bookingId && x.resourceId === r.id && x.dateFrom === p.data.dateFrom && x.dateTo === p.data.dateTo);
+  if (!same) {
+    await insertRow(q, "resource_assignment", { ...p.data, bookingId, createdById: user.id });
+    await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: `Phân công ${r.kind === "GUIDE" ? "guide" : "tài xế"} ${r.name} (${p.data.dateFrom.split("-").reverse().join("/")} – ${p.data.dateTo.split("-").reverse().join("/")})`, byId: user.id });
+  }
+  // Nhập guide một lần: tạo luôn dòng Guide ở phiếu điều tour để trả tiền
+  let serviceNote: string | undefined;
+  if (form.get("addService") === "on" && r.kind === "GUIDE") {
+    if (b.opsStatus !== "IN_PROGRESS") serviceNote = "Chưa thêm dòng Guide vào phiếu vì phiếu điều tour không ở trạng thái đang điều";
+    else {
+      const rate = Number(String(form.get("rate") ?? "").replace(/\D/g, "")) || 0;
+      const quantity = diffDays(p.data.dateFrom, p.data.dateTo) + 1;
+      await insertRow(q, "ops_service", { bookingId, category: "GUIDE", description: `Guide ${r.name}`, detail: r.languages, date: p.data.dateFrom, resourceId: r.id, supplierName: r.name, contactInfo: r.phone, unitPrice: rate, quantity, status: "PENDING" });
+      await audit(user.id, "ops_service", bookingId, "create", { description: `Guide ${r.name}`, amount: rate * quantity, fromAssignment: true });
+    }
+  }
   const clash = conflictsFor({ ...p.data, id: "" }, d.assignments).filter((x) => x.bookingId !== bookingId);
   touch();
   if (clash.length) {
     const codes = clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code ?? "?").join(", ");
-    return { ok: true, warning: `${r.name} đã được phân công trùng ngày ở: ${codes}` };
+    return { ok: true, warning: [`${r.name} đã được phân công trùng ngày ở: ${codes}`, serviceNote].filter(Boolean).join(". ") };
   }
-  return { ok: true };
+  return { ok: true, warning: serviceNote };
 }
 
 export async function removeAssignment(bookingId: string, id: string) {
@@ -109,7 +124,7 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
     await updateRow(q, "booking", bookingId, { startDate: p.data.newStart, endDate: addDays(b.endDate, delta), finalConfirmationAt: null });
     for (const sv of services) {
       const patch: Record<string, unknown> = shiftDates(sv as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta);
-      if (sv.status !== "CANCELLED" && needsReconfirm(sv)) {
+      if (sv.status !== "CANCELLED" && !sv.selfBooked && needsReconfirm(sv)) {
         patch.status = "PENDING";
         patch.confirmedAt = null;
         patch.supplierNote = `Dời ngày ${delta > 0 ? "+" : ""}${delta} ngày — cần xác nhận lại${sv.bookingRef ? ` (mã cũ ${sv.bookingRef})` : ""}`;

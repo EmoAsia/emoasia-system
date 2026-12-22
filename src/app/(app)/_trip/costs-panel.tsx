@@ -22,7 +22,7 @@ import { PaySupplierDialog } from "../bookings/[id]/ops/ops-actions";
 import { SupplierTxnsCard } from "../bookings/[id]/ops/supplier-txns-card";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, serviceRequestState } from "@/lib/domain/payment-request";
-import { supplierKey } from "@/lib/domain/suppliers";
+import { payeeKey, supplierKey } from "@/lib/domain/suppliers";
 
 /**
  * Tài chính › Chi của booking: công nợ NCC theo từng nhà cung cấp (giá vốn, đã trả, còn nợ, nút trả),
@@ -114,7 +114,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                           const st = serviceRequestState(s.id, pr.requests, pr.lines);
                           return st && st.status !== "PAID"
                             ? <span className={cn("text-xs", st.status === "REJECTED" ? "text-rose-700" : "text-amber-700")} title={st.reason}>{PAY_REQ_STATUS_LABEL[st.status]}</span>
-                            : <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(s.supplierId ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>;
+                            : <Button asChild size="sm" variant="ghost"><Link href={`/operations/payables?open=${encodeURIComponent(payeeKey(s) ?? `name:${supplierKey(s.supplierName ?? "") || "unknown"}`)}`}>Đề nghị TT</Link></Button>;
                         })()}
                         {canManageFinance(user) && paid < amt && (
                           <PaySupplierDialog bookingId={b.id} serviceId={s.id} due={amt - paid} today={today} funds={funds} methods={d.settings.paymentMethods} bankUnverified={!!s.supplierId && bankUnverified(payGuard?.banksOf.get(s.supplierId) ?? [])} />
