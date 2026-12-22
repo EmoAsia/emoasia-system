@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { quickCreateSupplier } from "@/app/actions/suppliers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, SUPPLIER_TYPES, supplierKey, type SupplierStatus, type SupplierType } from "@/lib/domain/suppliers";
+import { GUIDE_PREFIX, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, SUPPLIER_TYPES, supplierKey, type SupplierStatus, type SupplierType } from "@/lib/domain/suppliers";
 import { cn } from "@/lib/utils";
 
 export interface SupplierOption {
@@ -121,7 +121,7 @@ export function SupplierPicker({
         aria-expanded={open}
         aria-controls={`${id}-list`}
         aria-invalid={!!error || undefined}
-        placeholder="Tìm tên / mã NCC…"
+        placeholder={list.some((s) => s.id.startsWith(GUIDE_PREFIX)) ? "Tìm NCC hoặc guide…" : "Tìm tên / mã NCC…"}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
@@ -195,7 +195,9 @@ export function SupplierPicker({
       )}
       {selected ? (
         <p className="mt-1 text-xs text-muted-foreground">
-          <Link href={`/suppliers/${selected.id}`} target="_blank" className="font-mono hover:underline">{selected.code}</Link>
+          {selected.id.startsWith(GUIDE_PREFIX)
+            ? <Link href="/operations/resources" target="_blank" className="hover:underline">Guide trong danh bạ</Link>
+            : <Link href={`/suppliers/${selected.id}`} target="_blank" className="font-mono hover:underline">{selected.code}</Link>}
           {selected.status !== "ACTIVE" && <> · {SUPPLIER_STATUS_LABEL[selected.status]}</>}
           {msg && <> · {msg}</>}
         </p>

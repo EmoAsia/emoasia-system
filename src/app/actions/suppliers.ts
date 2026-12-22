@@ -11,6 +11,7 @@ import { supplierExtras } from "@/lib/data/suppliers";
 import {
   CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_CODE_RE, SUPPLIER_STATUSES, SUPPLIER_TYPES, similarSupplier, suggestSupplierCode, supplierKey,
   type SupplierStatus, type SupplierType,
+  payeeKey,
 } from "@/lib/domain/suppliers";
 import { canChangeSupplierCode, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -281,7 +282,7 @@ export async function linkFreeTextSupplier(name: string, supplierId: string | nu
   const d = await db();
   let sup = supplierId ? d.suppliers.find((s) => s.id === supplierId) : undefined;
   if (supplierId && !sup) return { error: "Không tìm thấy NCC" };
-  const ids = d.services.filter((s) => !s.supplierId && s.supplierName && supplierKey(s.supplierName) === key).map((s) => s.id);
+  const ids = d.services.filter((s) => !payeeKey(s) && s.supplierName && supplierKey(s.supplierName) === key).map((s) => s.id);
   const reqIds = d.supplierRequests.filter((r) => !r.supplierId && supplierKey(r.supplierName) === key).map((r) => r.id);
   if (!ids.length && !reqIds.length) return { error: "Không còn dịch vụ nào mang tên này" };
   const q = (await sql()).query;

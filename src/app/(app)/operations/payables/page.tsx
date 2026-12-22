@@ -4,7 +4,7 @@ import { StatCard } from "@/components/stat-card";
 import { db } from "@/lib/data/repo";
 import { fundOptions } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
-import { bookingContact, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
+import { bookingContact, guideIdOf, payBank, paymentTermsLabel } from "@/lib/domain/suppliers";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import { agingBySupplier, bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -33,12 +33,14 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const raw = outstandingBySupplier(d.services.filter((s) => visible.some((b) => b.id === s.bookingId)), d.supplierPayments, visible, (id) => supById.get(id));
   const groups: PayGroup[] = raw.map((g) => {
-    const sup = g.supplierId ? d.suppliers.find((x) => x.id === g.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
+    const guideId = guideIdOf(g.key);
+    const guide = guideId ? d.resources.find((x) => x.id === guideId) : undefined;
+    const sup = guideId ? undefined : g.supplierId ? d.suppliers.find((x) => x.id === g.supplierId) : d.suppliers.find((x) => x.name.toLowerCase() === g.name.toLowerCase());
     const contact = sup ? bookingContact(ex.contactsOf.get(sup.id) ?? []) : undefined;
     const bank = sup ? payBank(ex.banksOf.get(sup.id) ?? []) : undefined;
     const bankText = bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` (${bank.accountName})` : ""}${bank.verifiedAt ? "" : " — chưa xác minh"}` : sup?.bankInfo;
     return {
-      key: g.key, name: g.name, phone: contact?.phone ?? sup?.phone, bank: bankText, terms: sup ? paymentTermsLabel(sup) : undefined, total: g.total,
+      key: g.key, name: g.name, phone: contact?.phone ?? sup?.phone ?? guide?.phone, bank: bankText, terms: sup ? paymentTermsLabel(sup) : undefined, total: g.total,
       bankUnverified: !!sup && bankUnverified(ex.banksOf.get(sup.id) ?? []),
       items: g.items.map((i) => ({
         canPay: canManageFinance(user) || canOperateBooking(user, i.booking),

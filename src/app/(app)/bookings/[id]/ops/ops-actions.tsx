@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL, VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, SERVICE_SUPPLIER_TYPES } from "@/lib/domain/suppliers";
+import { GUIDE_PAYEE_CATEGORIES, IMPORT_COST_DESCRIPTION, SERVICE_SUPPLIER_TYPES, payeeKey } from "@/lib/domain/suppliers";
 import { SupplierPicker, pickSupplierIn, type SupplierOption } from "@/components/supplier-picker";
 import { SERVICE_STATUSES, VAT_OPTIONS, type Booking, type OpsService, type ServiceCategory } from "@/lib/domain/types";
 
@@ -324,8 +324,8 @@ function CatalogFields({ bookingId, category, s, base, error }: { bookingId: str
       <Field label="Nội dung *" htmlFor="description" error={error.description} className="sm:col-span-2">
         <Input id="description" name="description" defaultValue={s?.description} placeholder={category === "HOTEL" ? "Babylon Grand" : "Đón bay + city tour 1/2 ngày"} />
       </Field>
-      <Field label="Nhà cung cấp" htmlFor="supplierName" error={error.supplierName}>
-        <SupplierPicker options={catalog?.suppliers ?? emptySuppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s?.supplierId} defaultName={s?.supplierName} canCreate={base?.canCreateSupplier} error={error.supplierName} onPick={catalog ? (sid, f) => { fillContact(catalog, sid, f); applySupplierPrice(catalog, sid, f); } : undefined} />
+      <Field label={GUIDE_PAYEE_CATEGORIES.includes(category) ? "Nhà cung cấp / guide" : "Nhà cung cấp"} htmlFor="supplierName" error={error.supplierName}>
+        <SupplierPicker options={catalog?.suppliers ?? emptySuppliers} types={SERVICE_SUPPLIER_TYPES[category] ?? []} defaultId={s ? payeeKey(s) : undefined} defaultName={s?.supplierName} canCreate={base?.canCreateSupplier} error={error.supplierName} onPick={catalog ? (sid, f) => { fillContact(catalog, sid, f); applySupplierPrice(catalog, sid, f); } : undefined} />
       </Field>
     </>
   );

@@ -1,0 +1,154 @@
+"use client";
+
+import { useRef, useState, useTransition } from "react";
+import { ChevronDown, MessageSquarePlus } from "lucide-react";
+import { toast } from "sonner";
+import { patchServices } from "@/app/actions/bookings";
+import { pillCls, type PillTone } from "@/components/lean";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { formatThousands } from "@/lib/domain/money-text";
+import { SERVICE_STATUSES, type ServiceStatus } from "@/lib/domain/types";
+import { cn } from "@/lib/utils";
+
+/** Sửa ngay trên bảng dịch vụ của phiếu điều tour — mỗi ô tự lưu khi rời ô / Enter; Esc trả về giá trị cũ. */
+
+type Patch = Parameters<typeof patchServices>[2];
+type Ref = { bookingId: string; serviceId: string; label: string };
+
+function useSave({ bookingId, serviceId }: Ref) {
+  const [pending, start] = useTransition();
+  const save = (patch: Patch, onFail?: () => void, onOk?: () => void) =>
+    start(async () => {
+      const r = await patchServices(bookingId, [serviceId], patch);
+      const err = r.error ?? (r.skipped?.length ? "Chọn NCC / guide cho dịch vụ này trước (nút Sửa)" : undefined);
+      if (err) { toast.error(err); onFail?.(); } else onOk?.();
+    });
+  return { pending, save };
+}
+
+const text = (field: "quantity" | "unitPrice", v: number) => (field === "unitPrice" ? formatThousands(String(Math.round(v))) : String(v).replace(".", ","));
+
+/** SL / đơn giá: ô nhập phẳng trong bảng; Enter xuống ô cùng cột ở dòng dưới */
+export function NumberCell({ field, value, className, ...ref }: Ref & { field: "quantity" | "unitPrice"; value: number; className?: string }) {
+  const { pending, save } = useSave(ref);
+  const shown = text(field, value);
+  const [v, setV] = useState(shown);
+  const [seen, setSeen] = useState(shown);
+  const skip = useRef(false);
+  // Giá trị mới từ server (sửa ở hộp thoại, người khác sửa) → hiện lại
+  if (seen !== shown) { setSeen(shown); setV(shown); }
+  const commit = () => {
+    if (skip.current) { skip.current = false; return; }
+    if (v.trim() === shown) return;
+    const n = field === "unitPrice" ? Number(v.replace(/\D/g, "")) : Number(v.trim().replace(",", "."));
+    if (!v.trim() || !Number.isFinite(n) || n < 0) { toast.error(field === "unitPrice" ? "Đơn giá không hợp lệ" : "Số lượng không hợp lệ"); setV(shown); return; }
+    if (n === value) { setV(shown); return; }
+    save(field === "unitPrice" ? { unitPrice: n } : { quantity: n }, () => setV(shown));
+  };
+  return (
+    <>
+      <input
+        data-cell={field}
+        aria-label={`${field === "unitPrice" ? "Đơn giá" : "Số lượng"} · ${ref.label}`}
+        inputMode={field === "unitPrice" ? "numeric" : "decimal"}
+        autoComplete="off"
+        value={v}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => setV(field === "unitPrice" ? formatThousands(e.target.value) : e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { skip.current = true; setV(shown); e.currentTarget.blur(); }
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const cells = [...document.querySelectorAll<HTMLInputElement>(`input[data-cell="${field}"]`)];
+            const next = cells[cells.indexOf(e.currentTarget) + 1];
+            if (next) next.focus(); else e.currentTarget.blur();
+          }
+        }}
+        className={cn(
+          "h-7 rounded border border-transparent bg-transparent px-1 text-right tabular-nums outline-none hover:border-input focus:border-ring focus:bg-card focus:ring-2 focus:ring-ring/30 print:hidden",
+          field === "unitPrice" ? "w-24" : "w-12", pending && "opacity-50", className,
+        )}
+      />
+      <span className="hidden print:inline">{shown}</span>
+    </>
+  );
+}
+
+/** Ghi chú dưới tên dịch vụ: bấm để sửa; dòng chưa có thì hiện nút khi rê chuột */
+export function NoteCell({ value, editable, ...ref }: Ref & { value?: string; editable: boolean }) {
+  const { pending, save } = useSave(ref);
+  const [edit, setEdit] = useState(false);
+  const skip = useRef(false);
+  if (!editable) return value ? <div className="text-xs whitespace-pre-line text-foreground/80">{value}</div> : null;
+  if (edit)
+    return (
+      <textarea
+        autoFocus
+        rows={2}
+        maxLength={2000}
+        aria-label={`Ghi chú · ${ref.label}`}
+        defaultValue={value}
+        className="mt-1 block w-full min-w-56 rounded border border-ring bg-card px-1.5 py-1 text-xs outline-none focus:ring-2 focus:ring-ring/30"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { skip.current = true; setEdit(false); }
+          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+        }}
+        onBlur={(e) => {
+          if (skip.current) { skip.current = false; return; }
+          const n = e.target.value.trim();
+          if (n === (value ?? "").trim()) return setEdit(false);
+          save({ note: n }, undefined, () => setEdit(false));
+        }}
+        disabled={pending}
+      />
+    );
+  return value ? (
+    <button type="button" aria-label={`Sửa ghi chú · ${ref.label}`} onClick={() => setEdit(true)} className="block max-w-full rounded text-left text-xs whitespace-pre-line text-foreground/80 hover:bg-muted">{value}</button>
+  ) : (
+    <button type="button" aria-label={`Thêm ghi chú · ${ref.label}`} onClick={() => setEdit(true)} className="ml-1 inline-flex items-center gap-1 align-bottom text-xs text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:text-foreground focus:opacity-100 max-md:opacity-100 print:hidden">
+      <MessageSquarePlus className="size-3" /> Ghi chú
+    </button>
+  );
+}
+
+/** Tình trạng: bấm nhãn → chọn tình trạng (lưu ngay) + hạn giữ chỗ / hạn cọc */
+export function StatusCell({ status, tone, text: shown, holdUntil, depositDue, ...ref }: Ref & { status: ServiceStatus; tone: PillTone; text: string; holdUntil?: string; depositDue?: string }) {
+  const { pending, save } = useSave(ref);
+  const [open, setOpen] = useState(false);
+  const [hold, setHold] = useState("");
+  const [dep, setDep] = useState("");
+  const id = `st-${ref.serviceId}`;
+  const dirty = hold !== (holdUntil ?? "") || dep !== (depositDue ?? "");
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) { setHold(holdUntil ?? ""); setDep(depositDue ?? ""); } }}>
+      <PopoverTrigger asChild>
+        <button type="button" disabled={pending} aria-label={`Tình trạng ${shown} · ${ref.label}`} className={cn(pillCls(tone), "cursor-pointer hover:brightness-95 disabled:opacity-50")}>
+          {shown}<ChevronDown className="size-3 opacity-60 print:hidden" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-60">
+        <div role="group" aria-label="Tình trạng" className="flex flex-col">
+          {SERVICE_STATUSES.map((x) => (
+            <button
+              key={x} type="button" aria-pressed={x === status} disabled={pending}
+              className={cn("rounded px-2 py-1 text-left hover:bg-accent", x === status && "bg-accent font-medium")}
+              // Giữ chỗ: để mở để nhập luôn hạn
+              onClick={() => { if (x === status) return; save({ status: x }); if (x !== "ON_HOLD") setOpen(false); }}
+            >
+              {SERVICE_STATUS_LABEL[x]}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1.5 border-t pt-2 text-xs">
+          <label htmlFor={`${id}-h`}>Giữ chỗ tới</label><Input id={`${id}-h`} type="date" className="h-7 text-xs" value={hold} onChange={(e) => setHold(e.target.value)} />
+          <label htmlFor={`${id}-d`}>Hạn cọc</label><Input id={`${id}-d`} type="date" className="h-7 text-xs" value={dep} onChange={(e) => setDep(e.target.value)} />
+        </div>
+        <Button size="sm" disabled={!dirty || pending} onClick={() => save({ holdUntil: hold, depositDue: dep }, undefined, () => setOpen(false))}>Lưu hạn</Button>
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -3,7 +3,7 @@ import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { VAT_LABEL } from "@/lib/domain/labels";
-import { IMPORT_COST_DESCRIPTION, isImportCostLine } from "@/lib/domain/suppliers";
+import { IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, payeeKey } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
@@ -11,7 +11,8 @@ import Link from "next/link";
 import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
-import { AddServiceMenu, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
+import { NoteCell, NumberCell, StatusCell } from "./service-cells";
+import { AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
 import { ServiceRowMenu } from "./row-menu";
 import { OpsStatusBadge } from "@/components/status-badge";
 import { Meter, Pill, type PillTone } from "@/components/lean";
@@ -133,15 +134,19 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const canPick = ops && !canManageFinance(user) && b.opsStatus !== "NOT_SENT";
   const payPicks: PayPick[] = canPick
     ? liveServices
-        .filter((s) => s.supplierId && s.category !== "CANCELLATION")
+        .filter((s) => payeeKey(s) && s.category !== "CANCELLATION")
         .map((s) => ({ s, left: serviceAmount(s) - (paidBySvc.get(s.id) ?? 0) - (requested.get(s.id) ?? 0) }))
         .filter((x) => x.left > 0.5)
         .map(({ s, left }) => ({
-          serviceId: s.id, description: s.description, date: s.date, left, supplierKey: s.supplierId!,
+          serviceId: s.id, description: s.description, date: s.date, left, supplierKey: payeeKey(s)!,
           supplierName: s.supplierName ?? d.suppliers.find((x) => x.id === s.supplierId)?.name ?? "NCC",
-          bankUnverified: bankUnverified(payGuard.banksOf.get(s.supplierId!) ?? []), dueDate: s.depositDue,
+          bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: s.depositDue,
         }))
     : [];
+  // Ô tick: đổi tình trạng nhiều dòng (phiếu đang mở) hoặc đề nghị thanh toán
+  const showPick = editable || canPick;
+  const payable = new Set(payPicks.map((p) => p.serviceId));
+  const rowPicks = showPick ? sortedServices.filter((s) => editable || payable.has(s.id)).map((s) => ({ serviceId: s.id, label: s.description, amount: s.status === "CANCELLED" ? 0 : serviceAmount(s) })) : [];
   const reqTime = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -225,7 +230,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </div>
         </div>
 
-        <PaySelectProvider items={payPicks}>
+        <PaySelectProvider items={payPicks} rows={rowPicks}>
           <section className="space-y-2" aria-labelledby="ops-services">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="ops-services" className="text-[15px] font-semibold">
@@ -239,16 +244,16 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {sortedServices.length === 0 ? (
               <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p>
             ) : (
-              <div className="overflow-hidden rounded-xl border bg-card">
-                <Table>
+              <div className="overflow-hidden rounded-xl border bg-card print:overflow-visible print:rounded-none">
+                <Table containerClassName="print:overflow-visible" className="print:text-[10px] print:[&_*]:text-[length:inherit] print:[&_td]:p-1 print:[&_td]:whitespace-normal print:[&_th]:h-7 print:[&_th]:px-1 print:[&_tr]:break-inside-avoid">
                   <TableHeader>
                     <TableRow>
-                      {canPick && <TableHead className="w-8 pl-3 print:hidden"><span className="sr-only">Chọn</span></TableHead>}
-                      <TableHead className={cn(!canPick && "pl-3")}>Dịch vụ</TableHead>
+                      {showPick && <TableHead className="w-8 pl-3 print:hidden"><PaySelectAll /></TableHead>}
+                      <TableHead className={cn(!showPick && "pl-3")}>Dịch vụ</TableHead>
                       <TableHead>NCC</TableHead>
                       <TableHead className="text-right">SL</TableHead>
                       <TableHead className="text-right">Giá đặt</TableHead>
-                      {quotedBy && <TableHead className="text-right">Vốn báo giá<InfoTip>Giá vốn của dòng này trong báo giá RV{acceptedQuote!.revision} (bản chính). Dưới Giá đặt: chênh so với vốn báo — đỏ là đắt hơn, xanh là rẻ hơn. Trống: dịch vụ thêm ngoài báo giá.</InfoTip></TableHead>}
+                      {quotedBy && <TableHead className="text-right print:hidden">Vốn báo giá<InfoTip>Giá vốn của dòng này trong báo giá RV{acceptedQuote!.revision} (bản chính). Dưới Giá đặt: chênh so với vốn báo — đỏ là đắt hơn, xanh là rẻ hơn. Trống: dịch vụ thêm ngoài báo giá.</InfoTip></TableHead>}
                       <TableHead>Tình trạng</TableHead>
                       <TableHead>Thanh toán</TableHead>
                       <TableHead className="print:hidden"><span className="sr-only">Thao tác</span></TableHead>
@@ -265,7 +270,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                         const wd = s.date ? WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()] : "";
                         return (
                           <TableRow key={`day-${s.date ?? "none"}`} className="bg-muted/60 hover:bg-muted/60">
-                            <TableCell colSpan={(canPick ? 1 : 0) + 7 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs font-semibold text-muted-foreground">
+                            <TableCell colSpan={(showPick ? 1 : 0) + 7 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs font-semibold text-muted-foreground">
                               {s.date ? <>{n >= 1 ? `Ngày ${n} · ` : ""}{wd} {fmtDate(s.date).slice(0, 5)}{regions && ` · ${regions}`}</> : "Chưa có ngày"}
                             </TableCell>
                           </TableRow>
@@ -277,22 +282,26 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       return (
                         <Fragment key={s.id}>
                         {dayHead}
-                        <TableRow className={s.status === "CANCELLED" ? "text-muted-foreground line-through" : undefined}>
-                          {canPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
-                          <TableCell className={cn("min-w-48", !canPick && "pl-3")}>
+                        <TableRow className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
+                          {showPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
+                          <TableCell className={cn("min-w-48 whitespace-normal print:min-w-0", !showPick && "pl-3")}>
                             <div className="font-medium">{s.description}{s.checkOut && <span className="text-xs font-normal text-muted-foreground tabular-nums"> · → {fmtDate(s.checkOut).slice(0, 5)} ({diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)</span>}</div>
-                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.detail].filter(Boolean).join(" · ")}</div>
+                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
+                            <NoteCell bookingId={b.id} serviceId={s.id} label={s.description} value={s.note} editable={editable} />
+                            </div>
                           </TableCell>
-                          <TableCell className="max-w-52 text-sm">
-                            {s.supplierName ?? <span className="text-muted-foreground">—</span>}
+                          <TableCell className="max-w-52 text-sm whitespace-normal">
+                            {s.supplierName ?? <span className="text-muted-foreground">—</span>}{s.resourceId && s.category !== "GUIDE" && <span className="text-xs text-muted-foreground"> (guide)</span>}
                             {(s.bookingRef || s.contactInfo) && <div className="text-xs text-muted-foreground">{[s.bookingRef, s.contactInfo].filter(Boolean).join(" · ")}</div>}
                             {s.vat && <div className={cn("text-xs", s.vat === "VAT" ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}>{VAT_LABEL[s.vat]}</div>}
                             {s.invoiceReceivedAt && <div className="text-xs text-emerald-700">✓ Đã nhận HĐ{s.invoiceNo ? ` ${s.invoiceNo}` : ""}</div>}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums">{s.quantity}</TableCell>
+                          <TableCell className="text-right tabular-nums">{editable ? <NumberCell bookingId={b.id} serviceId={s.id} label={s.description} field="quantity" value={s.quantity} /> : String(s.quantity).replace(".", ",")}</TableCell>
                           <TableCell className="text-right tabular-nums">
-                            <div className="font-medium">{money(amt)}</div>
-                            {s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)} / đv</div>}
+                            {(!editable || s.quantity !== 1) && <div className="font-medium">{money(amt)}</div>}
+                            {editable
+                              ? <div className={s.quantity !== 1 ? "text-xs text-muted-foreground" : "font-medium"}><NumberCell bookingId={b.id} serviceId={s.id} label={s.description} field="unitPrice" value={s.unitPrice} />{s.quantity !== 1 && " / đv"}</div>
+                              : s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)} / đv</div>}
                             {(() => {
                               const q = quotedBy?.get(s.id);
                               if (!q || s.status === "CANCELLED" || Math.abs(amt - q) < 0.5) return null;
@@ -300,17 +309,21 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             })()}
                           </TableCell>
                           {quotedBy && (
-                            <TableCell className="text-right text-muted-foreground tabular-nums">
+                            <TableCell className="text-right text-muted-foreground tabular-nums print:hidden">
                               {quotedBy.has(s.id) ? (quotedBy.get(s.id) ? money(quotedBy.get(s.id)!) : "—") : <span className="text-xs">ngoài BG</span>}
                             </TableCell>
                           )}
                           <TableCell>
-                            <Pill tone={s.status === "ON_HOLD" && s.holdUntil && s.holdUntil <= today ? "red" : SVC_TONE[s.status]} title={s.holdUntil ? `Giữ đến ${fmtDate(s.holdUntil)}` : undefined}>
-                              {s.status === "ON_HOLD" && s.holdUntil ? `Giữ chỗ tới ${fmtDate(s.holdUntil).slice(0, 5)}` : SERVICE_STATUS_LABEL[s.status]}
-                            </Pill>
+                            {(() => {
+                              const tone = s.status === "ON_HOLD" && s.holdUntil && s.holdUntil <= today ? "red" : SVC_TONE[s.status];
+                              const text = s.status === "ON_HOLD" && s.holdUntil ? `Giữ chỗ tới ${fmtDate(s.holdUntil).slice(0, 5)}` : SERVICE_STATUS_LABEL[s.status];
+                              return editable
+                                ? <StatusCell bookingId={b.id} serviceId={s.id} label={s.description} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} />
+                                : <Pill tone={tone}>{text}</Pill>;
+                            })()}
                             {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
-                            {s.depositDue && s.status !== "CANCELLED" && <div className="text-xs text-muted-foreground">hạn cọc {fmtDate(s.depositDue)}</div>}
-                            {s.supplierNote && <div className="max-w-40 text-xs italic text-muted-foreground">“{s.supplierNote}”</div>}
+                            {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-600" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+                            {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
                           </TableCell>
                           <TableCell className="text-sm whitespace-nowrap tabular-nums">
                             {paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi {money(paid)}</div>)}
@@ -323,6 +336,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             {editable && <DeleteServiceButton bookingId={b.id} serviceId={s.id} />}
                             <ServiceRowMenu
                               bookingId={b.id} bookingNo={b.bookingNo} serviceId={s.id} label={s.description} today={today}
+                              copy={editable && !isImportCostLine(s) ? { hotel: s.category === "HOTEL", dated: !!s.date } : undefined}
                               invoice={ops && s.status !== "CANCELLED" ? { invoiceNo: s.invoiceNo, receivedAt: s.invoiceReceivedAt } : undefined}
                               pay={canManageFinance(user) && s.status !== "CANCELLED" && paid < amt ? { due: amt - paid, funds, methods: d.settings.paymentMethods, bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []) } : undefined}
                             />
@@ -334,10 +348,11 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={canPick ? 4 : 3} className="pl-3">Tổng</TableCell>
+                      {showPick && <TableCell className="print:hidden" />}
+                      <TableCell colSpan={3} className="pl-3">Tổng</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
                       {quotedBy && (
-                        <TableCell className="text-right tabular-nums">
+                        <TableCell className="text-right tabular-nums print:hidden">
                           <div className="text-muted-foreground">{money(quotedTotal)}</div>
                           {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-600" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
                         </TableCell>
@@ -348,7 +363,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                 </Table>
               </div>
             )}
-            <PaySelectBar bookingNo={b.bookingNo} today={today} />
+            <PaySelectBar bookingId={b.id} canStatus={editable} canRequest={canPick} bookingNo={b.bookingNo} today={today} />
           </section>
         </PaySelectProvider>
 
@@ -394,7 +409,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                         {last && <> · gửi {reqTime.format(new Date(last.createdAt))}{last.respondedAt ? " · NCC đã trả lời" : last.viewedAt ? " · NCC đã mở link" : " · NCC chưa mở"}</>}
                       </div>
                     </div>
-                    {editable && g.supplierName !== "Chưa có nhà cung cấp" && open.length + waiting.filter((x) => x.status === "REQUESTED").length > 0 && (
+                    {editable && g.supplierName !== "Chưa có nhà cung cấp" && !guideIdOf(g.key) && open.length + waiting.filter((x) => x.status === "REQUESTED").length > 0 && (
                       <SupplierRequestButton bookingId={b.id} supplierKey={g.key} supplierName={g.supplierName} count={open.length + waiting.filter((x) => x.status === "REQUESTED").length} resend={open.length === 0} />
                     )}
                   </div>

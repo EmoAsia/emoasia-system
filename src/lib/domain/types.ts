@@ -262,6 +262,8 @@ export interface OpsService {
   bookingId: ID;
   category: ServiceCategory;
   supplierId?: ID;
+  /** Guide trong danh bạ làm / mua hộ dịch vụ này (thay cho hồ sơ NCC) */
+  resourceId?: ID;
   supplierName?: string;
   /** Ngày / check-in */
   date?: ISODate;

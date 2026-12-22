@@ -11,7 +11,7 @@ import { notifyFinance, notifyOps, opsRecipients, sendNotice } from "@/lib/data/
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { PAY_REQ_KIND_LABEL, payRequestError, requestedByService, type PaymentRequest } from "@/lib/domain/payment-request";
-import { isImportCostLine } from "@/lib/domain/suppliers";
+import { missingPayee, payeeKey } from "@/lib/domain/suppliers";
 import type { Booking, OpsService } from "@/lib/domain/types";
 import { canEditOps, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -48,8 +48,8 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
     const b = d.bookings.find((x) => x.id === sv.bookingId);
     if (!b) return { error: "Có dịch vụ không thuộc booking nào" };
     if (!canManageFinance(user) && !canOperateBooking(user, b)) return { error: `Booking ${b.bookingNo} bạn không phụ trách` };
-    if (!sv.supplierId && sv.category !== "CANCELLATION" && !isImportCostLine(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào hồ sơ NCC trước (Điều hành › Nhà cung cấp)` };
-    rows.push({ sv, b, amount: it.amount, supplierKey: sv.supplierId ?? sv.supplierName?.toLowerCase(), due: serviceAmount(sv) - (paid.get(sv.id) ?? 0), requested: requested.get(sv.id) ?? 0, label: sv.description, serviceId: sv.id });
+    if (missingPayee(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào NCC / guide trong danh sách trước` };
+    rows.push({ sv, b, amount: it.amount, supplierKey: payeeKey(sv) ?? sv.supplierName?.toLowerCase(), due: serviceAmount(sv) - (paid.get(sv.id) ?? 0), requested: requested.get(sv.id) ?? 0, label: sv.description, serviceId: sv.id });
   }
   const err = payRequestError(rows);
   if (err) return { error: err };
@@ -58,7 +58,7 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
   const s = await sql();
   const id = await s.tx(async (q) => {
     const rid = await insertRow(q, "payment_request", {
-      supplierId: first.supplierId, supplierName: first.supplierName ?? d.suppliers.find((x) => x.id === first.supplierId)?.name, kind: p.data.kind, amount: total,
+      supplierId: first.supplierId, resourceId: first.resourceId, supplierName: first.supplierName ?? d.suppliers.find((x) => x.id === first.supplierId)?.name, kind: p.data.kind, amount: total,
       dueDate: p.data.dueDate || undefined, note: p.data.note || undefined, attachments: JSON.stringify(p.data.attachment ? [p.data.attachment] : []), requestedById: user.id,
     });
     await insertMany(q, "payment_request_line", rows.map((r) => ({ requestId: rid, bookingId: r.b.id, opsServiceId: r.sv.id, amount: r.amount })));
