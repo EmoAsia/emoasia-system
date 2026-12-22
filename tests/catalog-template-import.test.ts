@@ -80,6 +80,14 @@ describe("import danh mục theo mẫu (D22 GĐ3)", () => {
     expect(upd.values.name).toBe("Khách sạn Mẫu A (đổi tên)");
   });
 
+  it("cột star: hạng sao 1–6, ngoài khoảng là lỗi", () => {
+    const ok = planTemplateImport(toBook({ SUPPLIERS: [{ code: "HTL-HANOI-SAMPLEA", name: "Khách sạn Mẫu A", types: "HOTEL", star: 4 }] }, { SUPPLIERS: ["code", "name", "types", "star"] }), ex, TODAY);
+    expect(planHasErrors(ok)).toBe(false);
+    expect(ok.ops.suppliers[0].values.star).toBe(4);
+    const bad = planTemplateImport(toBook({ SUPPLIERS: [{ code: "HTL-HANOI-SAMPLEA", name: "Khách sạn Mẫu A", types: "HOTEL", star: 7 }] }, { SUPPLIERS: ["code", "name", "types", "star"] }), ex, TODAY);
+    expect(planHasErrors(bad)).toBe(true);
+  });
+
   it("lỗi chặn nhập: mã sai, khách sạn thiếu NCC, thành phố lạ, 2 NCC ưu tiên, USD cho giá chuẩn, hợp đồng NCC khác", () => {
     const p = planTemplateImport(
       toBook({

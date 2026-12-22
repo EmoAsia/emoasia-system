@@ -2539,7 +2539,7 @@ function ProductPicker({
                     return (
                       <CommandItem
                         key={p.id}
-                        value={`${p.id} ${fold(`${p.name} ${p.vehicle ?? ""} ${p.region ? REGION_LABEL[p.region] : ""}`)}`}
+                        value={`${p.id} ${fold(`${p.name} ${p.vehicle ?? ""} ${p.region ? REGION_LABEL[p.region] : ""} ${p.supplierStar ? `${p.supplierStar} sao ${p.supplierStar}*` : ""}`)}`}
                         keywords={[p.name, p.vehicle ?? ""]}
                         onSelect={() => {
                           onPick(p);
@@ -2547,7 +2547,7 @@ function ProductPicker({
                         }}
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="truncate">{p.name}{p.vehicle && <span className="text-muted-foreground"> · {p.vehicle}</span>}</div>
+                          <div className="truncate">{p.name}{p.vehicle && <span className="text-muted-foreground"> · {p.vehicle}</span>}{p.supplierStar ? <span className="text-muted-foreground"> · {p.supplierStar} sao</span> : null}</div>
                           <div className="text-xs text-muted-foreground">{p.region ? REGION_LABEL[p.region] : ""} · /{UNIT_LABEL[p.unit]}</div>
                         </div>
                         <span className="shrink-0 text-xs tabular-nums">{pr ? <>{money(pr.cost)}{pr.season !== "NORMAL" && <span className="ml-1 text-amber-700 dark:text-amber-300">{SEASON_LABEL[pr.season]}</span>}</> : <span className="text-muted-foreground">chưa có giá</span>}</span>

@@ -36,6 +36,7 @@ const SupplierSchema = z.object({
   paymentDays: optNum(365),
   depositPct: optNum(100),
   rating: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1).max(5)]).default(""),
+  star: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "Hạng sao 1–6").max(6, "Hạng sao 1–6")]).default(""),
   status: z.enum(SUPPLIER_STATUSES).optional(),
 });
 
@@ -67,7 +68,7 @@ export async function saveSupplier(id: string | undefined, _: ActionState, form:
   const row = {
     name: v.name, code, legalName: v.legalName, taxCode: v.taxCode, address: v.address, website: v.website, paymentTerms: v.paymentTerms, note: v.note,
     cityId: city?.id ?? null, region: city?.region ?? old?.region ?? null, currency: v.currency, paymentMethod: v.paymentMethod, paymentDays: v.paymentDays,
-    depositPct: v.depositPct, rating: v.rating, types, category: old?.category ?? null, status, active: activeOf(status),
+    depositPct: v.depositPct, rating: v.rating, star: v.star, types, category: old?.category ?? null, status, active: activeOf(status),
   };
   const q = (await sql()).query;
   let sid = id;
