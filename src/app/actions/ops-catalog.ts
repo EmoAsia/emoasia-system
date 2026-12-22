@@ -25,7 +25,7 @@ export async function loadOpsCatalog(bookingId: string, category: ServiceCategor
   const today = todayISO();
   const services = d.services.filter((v) => v.bookingId === b.id);
   const usedIds = new Set(services.filter((v) => v.productId).map((v) => v.productId!));
-  const products = cat.products.filter((p) => usedIds.has(p.id) || (p.active && PRODUCT_TO_SERVICE[p.category] === category)).map(slimProduct);
+  const products = cat.products.filter((p) => usedIds.has(p.id) || (p.active && PRODUCT_TO_SERVICE[p.category] === category)).map((p) => slimProduct(p));
   const ids = new Set(products.map((p) => p.id));
   const cityName = new Map(cities.map((c) => [c.id, c.nameEn]));
   return {

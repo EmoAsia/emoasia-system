@@ -5,7 +5,7 @@ import { activeTourCount, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { priceFor } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
-import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
 import { defaultMargins, type Quote } from "@/lib/domain/quote";
 import { linesFromTour, tourDayCount } from "@/lib/domain/tour";
@@ -33,7 +33,8 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   const usedIds = new Set(t.lines.map((l) => l.productId).filter((x): x is string => !!x));
   const byProduct = pricesByProduct(d.productPrices);
   const pricesOf = (pid: string) => byProduct.get(pid) ?? [];
-  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map(slimProduct);
+  const stars = supplierStars(d.suppliers);
+  const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
   const lines = linesFromTour(t.lines, nDays, {
     pax: PREVIEW_PAX, rooms: 1,

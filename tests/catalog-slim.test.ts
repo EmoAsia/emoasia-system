@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { priceFor, type Product, type ProductPrice } from "@/lib/domain/catalog";
-import { slimPrices, slimProduct } from "@/lib/domain/catalog-slim";
+import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 
 const pp = (x: Partial<ProductPrice>): ProductPrice => ({ id: "x", productId: "p1", season: "NORMAL", validFrom: "2026-01-01", validTo: "2026-12-31", dayType: "ALL", cost: 100, ...x });
 
@@ -31,5 +31,14 @@ describe("catalog-slim", () => {
   it("sản phẩm chỉ giữ trường khai báo", () => {
     const p = { id: "p1", name: "Xe", category: "TRANSPORT", unit: "VEHICLE_TRIP", active: true, created_at: "x", importTag: "t", km: null } as unknown as Product;
     expect(slimProduct(p)).toEqual({ id: "p1", name: "Xe", category: "TRANSPORT", unit: "VEHICLE_TRIP", active: true });
+  });
+
+  it("gắn hạng sao NCC vào dịch vụ gửi xuống màn soạn", () => {
+    const stars = supplierStars([{ id: "s1", star: 4 }, { id: "s2", star: null }, { id: "s3" }]);
+    expect([...stars]).toEqual([["s1", 4]]);
+    const p = { id: "p1", category: "HOTEL", name: "KS A", unit: "ROOM_NIGHT", supplierId: "s1", active: true } as Product;
+    expect(slimProduct(p, stars).supplierStar).toBe(4);
+    expect(slimProduct({ ...p, supplierId: "s2" }, stars).supplierStar).toBeUndefined();
+    expect(slimProduct(p).supplierStar).toBeUndefined();
   });
 });

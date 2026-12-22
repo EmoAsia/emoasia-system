@@ -65,6 +65,8 @@ export interface Supplier {
   paymentDays?: number;
   depositPct?: number;
   rating?: number;
+  /** Hạng sao khách sạn / du thuyền (1–6) — khác `rating` (đánh giá nội bộ) */
+  star?: number;
   createdById?: string;
   createdAt?: string;
   /** Cột cũ (D1) — giữ để đọc dữ liệu cũ; giao diện mới dùng supplier_contact / supplier_bank_account */
@@ -98,6 +100,8 @@ export interface Product {
   vehicle?: string;
   km?: number;
   supplierId?: string;
+  /** Hạng sao của NCC (khách sạn / du thuyền) — chỉ gắn khi gửi xuống màn soạn (`slimProduct`), không có cột trong DB */
+  supplierStar?: number;
   ruleNote?: string;
   descriptionEn?: string;
   /** Thành phố (bảng city) — rỗng = chưa gắn / dịch vụ chung */
