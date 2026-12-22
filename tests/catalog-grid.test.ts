@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Product, ProductPrice } from "@/lib/domain/catalog";
-import { catalogServices, optionLabelOf, optionName, parseMoney, parsePasted, priceGrid, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf } from "@/lib/domain/catalog-grid";
+import { PRODUCT_CATEGORIES, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { supplierTabsOf } from "@/lib/domain/suppliers";
+import { CATALOG_TABS, catalogServices, optionLabelOf, optionName, parseMoney, parsePasted, priceGrid, seasonPrices, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf } from "@/lib/domain/catalog-grid";
 
 const prod = (id: string, over: Partial<Product> = {}): Product => ({ id, category: "HOTEL", name: id, unit: "ROOM_NIGHT", active: true, ...over });
 const price = (id: string, productId: string, over: Partial<ProductPrice> = {}): ProductPrice => ({
@@ -108,5 +109,29 @@ describe("gom danh mục theo dịch vụ", () => {
   it("hai tên khác nhau chung một mã: nhãn kèm tên riêng", () => {
     expect(optionLabelOf(prod("1", { name: "KS Biển — Deluxe", optionLabel: "Deluxe" }), "KS Núi")).toBe("KS Biển — Deluxe");
     expect(optionLabelOf(prod("1", { name: "KS Núi 2 — Deluxe", optionLabel: "Deluxe" }), "KS Núi")).toBe("KS Núi 2 — Deluxe");
+  });
+});
+
+describe("tab Dịch vụ & giá", () => {
+  it("mọi nhóm danh mục nằm đúng một tab", () => {
+    for (const c of PRODUCT_CATEGORIES) expect(CATALOG_TABS.filter((t) => t.cats.includes(c))).toHaveLength(1);
+  });
+  const P = (x: Partial<ProductPrice>): ProductPrice => ({ id: "x", productId: "p", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 100, ...x });
+  it("giá theo mùa: kỳ đang áp dụng, giá cuối tuần, bỏ giá hết hạn + giá riêng NCC", () => {
+    const x = seasonPrices([
+      P({ validFrom: "2026-01-01", validTo: "2026-12-31", cost: 90 }),
+      P({ dayType: "WEEKDAY", cost: 100 }), P({ dayType: "WEEKEND", cost: 130 }),
+      P({ validFrom: "2028-01-01", validTo: "2028-12-31", cost: 110 }),
+      P({ season: "PEAK", validFrom: "2027-10-01", cost: 150 }), P({ cost: 1, supplierId: "s" }),
+    ], "2027-03-01");
+    expect(x.NORMAL.main?.cost).toBe(100);
+    expect(x.NORMAL.weekend?.cost).toBe(130);
+    expect(x.NORMAL.more).toBe(1);
+    expect(x.PEAK.main?.cost).toBe(150);
+    expect(x.TET.main).toBeUndefined();
+  });
+  it("NCC nhiều loại hiện ở mỗi tab, chưa ghi loại vào Khác", () => {
+    expect(supplierTabsOf(["HOTEL", "RESTAURANT"])).toEqual(["hotels", "other"]);
+    expect(supplierTabsOf([])).toEqual(["other"]);
   });
 });
