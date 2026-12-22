@@ -1,6 +1,6 @@
 import type { Query } from "./sql";
 import { insertRow, updateRow } from "./rows";
-import { customerKindOf, customerPatch, findCustomer, phoneKey, type CustomerFields, type CustomerKind } from "../domain/customer";
+import { customerKindOf, customerPatch, findCustomer, phoneKey, withoutContactConflicts, type CustomerFields, type CustomerKind } from "../domain/customer";
 import type { Customer, Lead, User } from "../domain/types";
 import { can, canSeeRequest } from "../rbac";
 
@@ -51,14 +51,15 @@ export async function resolveCustomer(
   input: CustomerFields & { name: string },
   customerId?: string,
   forceNew = false,
-): Promise<{ id: string; matched: boolean; created: boolean; updated: string[] }> {
+): Promise<{ id: string; matched: boolean; created: boolean; updated: string[]; conflicts?: { field: "phone" | "email"; owner: string }[] }> {
   const picked = customerId ? customers.find((c) => c.id === customerId) : undefined;
   const existing = picked ?? (forceNew ? undefined : findCustomer(customers, { phone: input.phone, email: input.email }));
   if (!existing) {
     const id = await insertRow(q, "customer", { name: input.name, email: input.email, phone: input.phone, phoneKey: phoneKey(input.phone), nationality: input.nationality });
     return { id, matched: false, created: true, updated: [] };
   }
-  const patch = customerPatch(existing, input, picked ? "overwrite" : "fill");
+  // Chọn khách có sẵn rồi sửa SĐT / email trùng khách khác → không ghi vào hồ sơ (tránh 2 hồ sơ cùng liên hệ)
+  const { patch, conflicts } = withoutContactConflicts(customerPatch(existing, input, picked ? "overwrite" : "fill"), existing.id, customers);
   await updateRow(q, "customer", existing.id, patch);
-  return { id: existing.id, matched: true, created: false, updated: Object.keys(patch).filter((k) => k !== "phoneKey") };
+  return { id: existing.id, matched: true, created: false, updated: Object.keys(patch).filter((k) => k !== "phoneKey"), conflicts };
 }

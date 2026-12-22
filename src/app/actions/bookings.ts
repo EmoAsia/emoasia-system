@@ -13,6 +13,7 @@ import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/re
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
 import { sql } from "@/lib/data/sql";
+import { contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
 import { todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
@@ -24,11 +25,11 @@ import {
   canOperateBooking, canWriteOpsLog, isOpsTeam, isSalesTeam,
 } from "@/lib/rbac";
 import { tourRevenue } from "@/lib/domain/finance/reports";
-import { notifyAllBooked, notifyFinance, notifyManagers, notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { notifyAllBooked, notifyFinance, notifyManagers, notifyOps, notifySales, sendNotice } from "@/lib/data/trip-notify";
 import { allServicesBooked, describeGuestInfoChanges } from "@/lib/domain/ops";
 import { requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày");
@@ -111,7 +112,20 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
   const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
-  await updateRow(await q(), "booking", b.id, patch);
+  // Hồ sơ khách (qua request của booking): SĐT / email / quốc tịch như sửa request; tên chỉ điền khi hồ sơ trống
+  const d = await db();
+  const customerId = b.requestId ? d.requests.find((x) => x.id === b.requestId)?.customerId : undefined;
+  const cus = customerId ? d.customers.find((c) => c.id === customerId) : undefined;
+  const { patch: cusPatch, conflicts } = cus
+    ? tripProfilePatch(cus, { name: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality }, d.customers)
+    : { patch: {}, conflicts: [] };
+  await (await sql()).tx(async (tq) => {
+    await updateRow(tq, "booking", b.id, patch);
+    if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
+    // Thêm / đổi sales hỗ trợ → báo người mới
+    const sup = patch.supportSalesId as string | null | undefined;
+    if (sup && sup !== b.supportSalesId) await sendNotice(tq, b, user.id, [sup], `${user.name} thêm bạn làm sales hỗ trợ booking ${v.code}`, "BOOKING_CHANGED");
+  });
   const changed = Object.fromEntries(
     Object.entries(v).filter(([k, val]) => (b as unknown as Record<string, unknown>)[k] !== val).map(([k, val]) => [k, [(b as unknown as Record<string, unknown>)[k] ?? null, val ?? null]]),
   );
@@ -121,7 +135,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (v.code !== b.code) diff.unshift(`Code ${b.code} → ${v.code}`);
   if (diff.length) await notifyOps(await q(), b, user, `${user.name} sửa booking: ${diff.join(" · ")}`);
   touch(b.id);
-  return { ok: true };
+  return { ok: true, notice: contactConflictNotice(conflicts) };
 }
 
 export async function setBookingStatus(id: string, _: FormState, form: FormData): Promise<FormState> {

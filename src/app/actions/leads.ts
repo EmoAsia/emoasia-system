@@ -5,16 +5,19 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
+import { notifyRequestAssigned } from "@/lib/data/trip-notify";
 import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
+import { contactConflictNotice } from "@/lib/domain/customer";
+import { toursData } from "@/lib/data/tours";
 import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { isChatAssignedTo } from "@/lib/integrations/leads";
 import type { User } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 
-export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string };
+export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const optInt = z
@@ -33,6 +36,9 @@ const optDate = z
 const LeadSchema = z.object({
   customerName: z.string().trim().min(2, "Nhập tên khách"),
   salesId: z.string().trim().min(1, "Chọn sales phụ trách"),
+  code: opt,
+  refPackage: opt,
+  tourProductId: opt.refine((v) => v === undefined || /^[0-9a-f-]{36}$/i.test(v), "Tour không hợp lệ"),
   email: opt.refine((v) => !v || /.+@.+\..+/.test(v), "Email không hợp lệ"),
   phone: opt,
   nationality: nationalityField,
@@ -72,16 +78,18 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { note, ...v } = parsed.data;
+  const { note, code: manualCode, ...v } = parsed.data;
+  if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   // Sales tự nhận lead của mình: request giao cho chính mình
   const sales = scope === "MINE" ? user : await getUser(v.salesId);
   if (!sales || (scope === "ALL" && !isSalesTeam(sales))) return { fieldErrors: { salesId: "Sales không hợp lệ (cần thuộc team Sales)" } };
-  const code = buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
+  const code = manualCode ?? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax });
   const d = await db();
   const pickedId = String(form.get("customerId") ?? "").trim() || undefined;
   if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
   let returning = false;
+  let notice: string | undefined;
   const result = await s.tx(async (q) => {
     // Khoá hội thoại: chỉ tạo lead khi còn "mới" / "đã bỏ qua" (chống bấm 2 lần / 2 người cùng xử lý)
     const [conv] = await q<{ id: string }>(
@@ -92,6 +100,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     const { nationality, ...rest } = v;
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
     returning = cus.matched;
+    notice = contactConflictNotice(cus.conflicts ?? []);
     const requestId = await insertRow(q, "request", {
       ...rest,
       customerId: cus.id,
@@ -106,21 +115,13 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
       "UPDATE app.chat_conversation SET status = 'LEAD', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now() WHERE id = $1::uuid",
       [conversationId, requestId, user.id],
     );
-    if (sales.id !== user.id) {
-      await insertRow(q, "notification", {
-        userId: sales.id,
-        actorId: user.id,
-        kind: "LEAD_ASSIGNED",
-        requestId,
-        text: `${user.name} giao bạn request mới từ Pancake: ${v.customerName}${code ? ` (${code})` : ""}`,
-      });
-    }
+    await notifyRequestAssigned(q, user, sales.id, { id: requestId, customerName: v.customerName, code }, " mới từ Pancake");
     return requestId;
   });
   if (!result) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
   await audit(user.id, "request", result, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!pickedId });
   touch();
-  return { ok: true, requestId: result };
+  return { ok: true, requestId: result, notice };
 }
 
 /** Gắn hội thoại vào request có sẵn (khách cũ nhắn lại / trùng) — nhập code request hoặc chọn từ gợi ý */

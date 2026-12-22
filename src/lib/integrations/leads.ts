@@ -3,6 +3,7 @@ import { sql } from "../data/sql";
 import { realEmail } from "./pancake";
 import { pancakeStaffMap, resolveAssignees, type ChatAssignee } from "./staff";
 import { adInfoMap, adLabel } from "./ads";
+import { pancakeTagMap, resolveTags, type ChatTag } from "./tags";
 
 export type ChatLeadStatus = "NEW" | "LEAD" | "LINKED" | "IGNORED";
 
@@ -40,6 +41,8 @@ export interface ChatLead {
   adId?: string;
   /** Tên quảng cáo (· chiến dịch) nếu đã tra được */
   adName?: string;
+  /** Tag đang gắn trên Pancake (đã biết tên) */
+  tags: ChatTag[];
   messages: ChatLeadMessage[];
 }
 
@@ -60,7 +63,7 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
   const rows = await s.query(
     `SELECT c.id, c.external_id, ch.name AS channel_name, ch.platform, ch.page_id, c.type, c.customer_name, c.phone, c.email, c.snippet, c.post_text,
             ${ts("c.last_customer_message_at")} AS last_cust, c.customer_message_count, c.status, c.request_id, r.code AS request_code,
-            u.name AS handled_by_name, ${ts("c.handled_at")} AS handled_at, c.assignee_ids, c.ad_id,
+            u.name AS handled_by_name, ${ts("c.handled_at")} AS handled_at, c.assignee_ids, c.ad_id, c.channel_id, c.tag_ids,
             (SELECT ${ts("min(m.sent_at)")} FROM app.chat_message m WHERE m.conversation_id = c.id AND m.from_customer) AS first_cust
        FROM app.chat_conversation c
        JOIN app.integration_channel ch ON ch.id = c.channel_id
@@ -72,7 +75,7 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
     args,
   );
   if (rows.length === 0) return [];
-  const [staff, ads] = await Promise.all([pancakeStaffMap(), adInfoMap(rows.map((r) => str(r.ad_id)))]);
+  const [staff, ads, tagMap] = await Promise.all([pancakeStaffMap(), adInfoMap(rows.map((r) => str(r.ad_id))), pancakeTagMap()]);
   const msgs = await s.query(
     `SELECT conversation_id, from_customer, sender_name, body, (attachments IS NOT NULL AND attachments <> '[]'::jsonb) AS has_att, ${ts("sent_at")} AS sent_at
        FROM (SELECT m.*, row_number() OVER (PARTITION BY m.conversation_id ORDER BY m.sent_at DESC) AS rn
@@ -103,6 +106,7 @@ export async function listChatLeads(f: { status?: ChatLeadStatus | "ALL" | "DONE
     assignees: resolveAssignees(r.assignee_ids, staff),
     adId: str(r.ad_id),
     adName: adLabel(ads.get(String(r.ad_id))),
+    tags: resolveTags(r.tag_ids, tagMap.get(String(r.channel_id))),
     messages: msgs
       .filter((m) => m.conversation_id === r.id)
       .map((m) => ({ fromCustomer: !!m.from_customer, senderName: str(m.sender_name), body: str(m.body), sentAt: String(m.sent_at), hasAttachment: !!m.has_att })),

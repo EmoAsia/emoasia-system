@@ -2,6 +2,9 @@ import "server-only";
 import { sql, type Query } from "../data/sql";
 import { parseChatEvent, type ParsedMessage } from "./pancake";
 
+/** Sự kiện đang ghi không cũ hơn lần ghi người gán / tag trước (thiếu thời điểm → coi như mới) */
+const NEWER = "(EXCLUDED.meta_at IS NULL OR app.chat_conversation.meta_at IS NULL OR EXCLUDED.meta_at >= app.chat_conversation.meta_at)";
+
 /** Email đã lưu, coi email giả của Facebook / Instagram ("<số>@facebook.com", xem isPlaceholderEmail) như trống */
 const REAL_EMAIL = (col: string) => `NULLIF(${col}, CASE WHEN ${col} ~* '^[0-9]+@(facebook|instagram|messenger)\\.com$' THEN ${col} END)`;
 
@@ -28,8 +31,8 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
           const c = parsed.conversation;
           const m = parsed.message;
           const [row] = await q<{ id: string }>(
-            `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_ext_id, pancake_customer_id, customer_name, email, snippet, post_id, post_text, last_message_at, assignee_ids)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+            `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_ext_id, pancake_customer_id, customer_name, email, snippet, post_id, post_text, last_message_at, assignee_ids, tag_ids, meta_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, CASE WHEN $12::jsonb IS NOT NULL OR $13::jsonb IS NOT NULL THEN $14::timestamptz END)
              ON CONFLICT (channel_id, external_id) DO UPDATE SET
                type = EXCLUDED.type,
                customer_ext_id = COALESCE(app.chat_conversation.customer_ext_id, EXCLUDED.customer_ext_id),
@@ -40,11 +43,14 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
                post_id = COALESCE(app.chat_conversation.post_id, EXCLUDED.post_id),
                post_text = COALESCE(app.chat_conversation.post_text, EXCLUDED.post_text),
                last_message_at = GREATEST(app.chat_conversation.last_message_at, EXCLUDED.last_message_at),
-               assignee_ids = COALESCE(EXCLUDED.assignee_ids, app.chat_conversation.assignee_ids),
+               -- Người gán / tag: chỉ lấy từ sự kiện không cũ hơn lần ghi trước (Pancake gửi webhook không theo thứ tự)
+               assignee_ids = CASE WHEN ${NEWER} THEN COALESCE(EXCLUDED.assignee_ids, app.chat_conversation.assignee_ids) ELSE app.chat_conversation.assignee_ids END,
+               tag_ids = CASE WHEN ${NEWER} THEN COALESCE(EXCLUDED.tag_ids, app.chat_conversation.tag_ids) ELSE app.chat_conversation.tag_ids END,
+               meta_at = CASE WHEN ${NEWER} THEN COALESCE(EXCLUDED.meta_at, app.chat_conversation.meta_at) ELSE app.chat_conversation.meta_at END,
                updated_at = now()
              RETURNING id`,
             [ev.channel_id, c.externalId, c.type, c.customerExtId ?? null, c.pancakeCustomerId ?? null, c.customerName ?? null, c.email ?? null,
-              c.snippet ?? null, c.postId ?? null, c.postText ?? null, m?.sentAt ?? null, c.assigneeIds ? JSON.stringify(c.assigneeIds) : null],
+              c.snippet ?? null, c.postId ?? null, c.postText ?? null, m?.sentAt ?? null, c.assigneeIds ? JSON.stringify(c.assigneeIds) : null, c.tagIds ? JSON.stringify(c.tagIds) : null, c.eventAt ?? null],
           );
           if (m) await upsertMessage(q, row.id, m);
         });

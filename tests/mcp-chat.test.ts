@@ -27,7 +27,7 @@ const assigned: Record<string, string> = { [C1]: sales.id, [C2]: other.id };
 
 const lead = (id: string, name: string, body: string, extra: Partial<ChatLead> = {}): ChatLead => ({
   id, channelName: "Fanpage", externalId: id, type: "INBOX", customerName: name, phone: "0901234567", email: "a@b.com",
-  customerMessageCount: 2, status: "NEW", assignees: [{ name: assigned[id] ?? "" } as never],
+  customerMessageCount: 2, status: "NEW", assignees: [{ name: assigned[id] ?? "" } as never], tags: [],
   messages: [{ fromCustomer: true, body, sentAt: "2026-12-14T01:00:00Z", hasAttachment: false }], ...extra,
 });
 const LEADS = [

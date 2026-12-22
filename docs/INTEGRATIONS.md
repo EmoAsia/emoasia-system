@@ -101,6 +101,16 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
   tạo request từ form "Request mới" có chọn chat mà không nhập Ads ID → lấy của hội thoại. Sửa được ở "Sửa request";
   trang request hiện dòng "Quảng cáo" (tên · chiến dịch · Ads ID). Request đã tạo trước đây không cập nhật.
 
+## Tag hội thoại (`db/0153_pancake_tags.sql`, `src/lib/integrations/tags.ts`)
+
+- Webhook chỉ gửi **mã tag** (số) ở `data.conversation.tags` (cả sự kiện `conversation` lẫn `messaging`) → lưu `chat_conversation.tag_ids` (sự kiện mới nhất; migration điền lại từ `chat_event`).
+- Tên / màu tag: `GET /public_api/v1/pages/{page_id}/tags` → `app.pancake_tag` (theo trang; tag không còn trên trang → `removed`).
+  Tải sau khi trả trang `/leads` (`after`, không bắt chờ): trang chưa tải / quá 6 giờ / có mã tag chưa biết tên (cách lần trước ≥ 10 phút).
+  Môi trường không giải mã được token (preview / local) không đánh dấu đã tải. Mã tag không còn trên trang → ghi `#mã`, `removed`.
+- Webhook đến không theo thứ tự (~4%): `chat_conversation.meta_at` (thời điểm sự kiện `timestamp`) — người gán / tag chỉ ghi đè từ sự kiện không cũ hơn (`db/0154_chat_meta_at.sql`).
+- `/leads`: tag hiện ở danh sách + đầu panel, tìm được theo tên tag; tag dạng `7D6N` (`daysFromTag`) điền sẵn ô Ref package khi tạo request (không điền Số ngày).
+- Form tạo request ở `/leads` có các ô như form Request mới: Ref package / tour mẫu, Code tour (gợi ý, sửa tay được), Quốc tịch (hiện sẵn), báo khách cũ khi rời ô SĐT / email.
+
 ## Tiếp theo (chưa làm)
 
 Gửi ảnh / tệp (cần API upload_contents), trả lời riêng (private reply) cho comment, thông báo cho sales khi khách nhắn thêm vào hội thoại đã gắn.
