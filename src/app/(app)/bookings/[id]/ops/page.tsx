@@ -12,7 +12,7 @@ import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { NoteCell, NumberCell, StatusCell } from "./service-cells";
-import { AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
+import { AddServiceButton, AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
 import { ServiceRowMenu } from "./row-menu";
 import { OpsStatusBadge } from "@/components/status-badge";
 import { Meter, Pill, type PillTone } from "@/components/lean";
@@ -145,6 +145,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: s.depositDue,
         }))
     : [];
+  const addProps = { bookingId: b.id, regions: REGIONS, catalog, importCost: importCost ? importCost.unitPrice * importCost.quantity : undefined };
+  const shownCategories = OPS_CATEGORY_ORDER.filter((c) => services.some((s) => s.category === c) || (editable && c !== "CANCELLATION"));
   // Ô tick: đổi tình trạng nhiều dòng (phiếu đang mở) hoặc đề nghị thanh toán
   const showPick = editable || canPick;
   const payable = new Set(payPicks.map((p) => p.serviceId));
@@ -241,9 +243,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   {liveServices.length} dòng{f.pendingServices > 0 && <> · <span className="text-amber-700" title={check.ok ? undefined : check.reason}>{f.pendingServices} chưa xác nhận</span></>} · {money(liveTotal)}
                 </span>
               </h2>
-              {editable && <span className="print:hidden"><AddServiceMenu categories={[...SERVICE_CATEGORIES]} bookingId={b.id} regions={REGIONS} catalog={catalog} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></span>}
+              {editable && <span className="print:hidden"><AddServiceMenu categories={[...SERVICE_CATEGORIES]} {...addProps} /></span>}
             </div>
-            {sortedServices.length === 0 ? (
+            {sortedServices.length === 0 && !editable ? (
               <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p>
             ) : (
               <div className="overflow-hidden rounded-xl border bg-card print:overflow-visible print:rounded-none">
@@ -263,24 +265,27 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {sortedServices.map((s, i) => {
-                      // Dòng tiêu đề khi sang loại dịch vụ mới: số dòng + tổng tiền của loại
-                      const same = sortedServices[i - 1]?.category === s.category ? [] : liveServices.filter((x) => x.category === s.category);
-                      const catHead = sortedServices[i - 1]?.category !== s.category ? (
-                        <TableRow className="bg-muted/60 hover:bg-muted/60">
-                          <TableCell colSpan={(showPick ? 1 : 0) + 8 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs text-muted-foreground tabular-nums">
-                            <span className="font-semibold text-foreground">{SERVICE_CATEGORY_LABEL[s.category]}</span> · {same.length} dòng · {money(same.reduce((t, x) => t + serviceAmount(x), 0))}
-                          </TableCell>
-                        </TableRow>
-                      ) : null;
+                    {shownCategories.map((cat) => {
+                      const rows = sortedServices.filter((x) => x.category === cat);
+                      const live = rows.filter((x) => x.status !== "CANCELLED");
+                      return (
+                    <Fragment key={cat}>
+                    {/* Loại chưa có dòng chỉ hiện khi sửa được phiếu (để thêm ngay tại chỗ), không in */}
+                    <TableRow className={cn("bg-muted/60 hover:bg-muted/60", rows.length === 0 && "print:hidden")}>
+                      <TableCell colSpan={(showPick ? 1 : 0) + 8 + (quotedBy ? 1 : 0)} className="py-1 pl-3 text-xs text-muted-foreground tabular-nums">
+                        <span className="inline-flex min-h-7 items-center gap-2">
+                          <span><span className={cn("font-semibold", rows.length > 0 && "text-foreground")}>{SERVICE_CATEGORY_LABEL[cat]}</span>{rows.length > 0 && ` · ${live.length} dòng · ${money(live.reduce((t, x) => t + serviceAmount(x), 0))}`}</span>
+                          {editable && <AddServiceButton category={cat} {...addProps} />}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                    {rows.map((s) => {
                       const dayNo = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
                       const amt = serviceAmount(s);
                       const paid = paidBySvc.get(s.id) ?? 0;
                       const st = serviceRequestState(s.id, pr.requests, pr.lines);
                       return (
-                        <Fragment key={s.id}>
-                        {catHead}
-                        <TableRow className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
+                        <TableRow key={s.id} className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
                           {showPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
                           <TableCell className={cn("whitespace-nowrap tabular-nums print:whitespace-nowrap!", !showPick && "pl-3")}>
                             {s.date ? (
@@ -348,7 +353,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             />
                           </TableCell>
                         </TableRow>
-                        </Fragment>
+                      );
+                    })}
+                    </Fragment>
                       );
                     })}
                   </TableBody>
