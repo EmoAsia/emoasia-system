@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { ALL_BOOKED_TEXT, notifyAllBooked, notifyManagers, opsRecipients, sendNotice } from "@/lib/data/trip-notify";
+import { ALL_BOOKED_TEXT, notifyAllBooked, notifyBookingSales, notifyManagers, notifyRequestAssigned, opsRecipients, sendNotice } from "@/lib/data/trip-notify";
 
 // Người nhận phải đọc qua chính kết nối truyền vào (không qua repo/db())
 vi.mock("@/lib/data/repo", () => ({ db: async () => { throw new Error("không được gọi db() khi gửi thông báo"); } }));
@@ -81,5 +81,22 @@ describe("báo đặt xong toàn bộ dịch vụ", () => {
     await pg.query("UPDATE app.notification SET read_at = now() WHERE user_id = $1", [sales]);
     await notifyAllBooked(q, b, { id: ops });
     expect(await count()).toBe(2);
+  });
+});
+
+describe("báo sales được giao request / booking", () => {
+  it("giao request cho người khác → LEAD_ASSIGNED; tự giao / bỏ chia → không báo", async () => {
+    const rid = (await q<{ id: string }>("INSERT INTO app.request (customer_name, received_at, status) VALUES ('Mr. A', '2026-12-01', 'NEW') RETURNING id"))[0].id;
+    await notifyRequestAssigned(q, { id: ops, name: "Quản lý" }, sales, { id: rid, customerName: "Mr. A", code: "C-1" });
+    await notifyRequestAssigned(q, { id: sales, name: "S" }, sales, { id: rid, customerName: "Mr. A" });
+    await notifyRequestAssigned(q, { id: ops, name: "Quản lý" }, null, { id: rid, customerName: "Mr. A" });
+    expect(await q("SELECT kind, text FROM app.notification WHERE request_id = $1", [rid])).toEqual([{ kind: "LEAD_ASSIGNED", text: "Quản lý giao bạn request: Mr. A (C-1)" }]);
+  });
+  it("chốt booking cho sales khác → báo sales phụ trách + sales hỗ trợ; người chốt không nhận", async () => {
+    const other = (await q<{ id: string }>("INSERT INTO app.app_user (email, name, role) VALUES ('s2@x', 'S2', 'SALES') RETURNING id"))[0].id;
+    await notifyBookingSales(q, { id: b.id, code: "CODE-1" }, { id: other, name: "S2" }, sales, other);
+    expect(await q("SELECT user_id AS u, text FROM app.notification WHERE booking_id = $1 AND text LIKE '%chốt booking%'", [b.id])).toEqual([
+      { u: sales, text: "S2 chốt booking CODE-1 — bạn là sales phụ trách" },
+    ]);
   });
 });

@@ -355,7 +355,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
   const [nat, setNat] = useState({ key: 0, value: "" });
   const [returning, setReturning] = useState<{ name: string; trips: number } | null>(null);
   /** Rời ô SĐT / email: tra khách cũ (khi chưa chọn khách) */
-  const check = async () => setReturning(pick.kind === "none" && (phone.trim() || email.trim()) ? await lookupCustomer(phone, email) : null);
+  const check = async (ph = phone, em = email) => setReturning(pick.kind === "none" && (ph.trim() || em.trim()) ? await lookupCustomer(ph, em) : null);
   const code = useTourCode({ name, sales: sales.find((x) => x.id === salesId), start: travelStart, days: Number(days) || 0, pax: Number(pax) || 0 });
   /** Chọn khách có sẵn → điền theo hồ sơ (ô hồ sơ trống thì giữ thông tin lấy từ chat) */
   const pickCustomer = (v: CustomerPick) => {
@@ -387,6 +387,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
         description: salesName && !selfOnly ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
         action: res.requestId ? { label: "Mở", onClick: () => router.push(`/requests/${res.requestId}`) } : undefined,
       });
+      if (res.notice) toast.warning(res.notice);
       goNext();
     });
   const link = (value: string, label?: string) =>
@@ -529,12 +530,12 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
               </Field>
             )}
             <Field label="Phone / WhatsApp" htmlFor={id("phone")}>
-              <Input id={id("phone")} name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={check} />
-              <Suggest values={d.phones} current={phone} onPick={setPhone} />
+              <Input id={id("phone")} name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => check()} />
+              <Suggest values={d.phones} current={phone} onPick={(v) => { setPhone(v); check(v, email); }} />
             </Field>
             <Field label="Email" htmlFor={id("email")} error={errors.email}>
-              <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={check} />
-              <Suggest values={d.emails} current={email} onPick={setEmail} />
+              <Input id={id("email")} name="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => check()} />
+              <Suggest values={d.emails} current={email} onPick={(v) => { setEmail(v); check(phone, v); }} />
             </Field>
             {/* SĐT / email như hội thoại thì khung "Trùng SĐT / email" ở trên đã báo */}
             {returning && pick.kind === "none" && !(d.match && phone.trim() === d.phone.trim() && email.trim() === d.email.trim()) && (
@@ -556,7 +557,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
                 <Input id={id("ref")} name="refPackage" placeholder="5D4N" defaultValue={d.tagRef} />
               </Field>
             )}
-            <TourCodeField code={code} id={id("code")} error={errors.code} className="" />
+            <TourCodeField code={code} id={id("code")} error={errors.code} className="" noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
             <Field label="Notes của khách" htmlFor={id("cnotes")} info="Lấy từ tin nhắn của khách — sửa gọn lại nếu cần">
               <Textarea id={id("cnotes")} name="customerNotes" rows={4} defaultValue={d.customerNotes} />
             </Field>

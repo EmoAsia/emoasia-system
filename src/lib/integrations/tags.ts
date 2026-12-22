@@ -27,15 +27,16 @@ export async function refreshPancakeTags(): Promise<number> {
   );
   let n = 0;
   for (const { id: channelId } of channels) {
-    // Đánh dấu trước: lỗi cũng không gọi lại mỗi lần tải trang
-    await s.query("UPDATE app.integration_channel SET tags_synced_at = now() WHERE id = $1", [channelId]);
     let ch: { pageId: string; token: string } | null;
     try {
       ch = await channelToken(channelId);
     } catch {
-      continue; // môi trường không có khoá giải mã
+      // Môi trường không có khoá giải mã (preview / local): không đánh dấu đã tải, để Production vẫn tải được (chung database)
+      continue;
     }
     if (!ch) continue;
+    // Đánh dấu trước khi gọi Pancake: lỗi cũng không gọi lại mỗi lần tải trang
+    await s.query("UPDATE app.integration_channel SET tags_synced_at = now() WHERE id = $1", [channelId]);
     try {
       const res = await fetch(pancakeTagsUrl(ch.pageId, ch.token), { signal: AbortSignal.timeout(8_000), cache: "no-store" });
       if (!res.ok) continue;
@@ -51,6 +52,14 @@ export async function refreshPancakeTags(): Promise<number> {
         }
         // Tag không còn trên trang: giữ tên cũ, đánh dấu đã xoá
         await q("UPDATE app.pancake_tag SET removed = true WHERE channel_id = $1 AND NOT (id = ANY($2::int[]))", [channelId, tags.map((t) => t.id)]);
+        // Mã tag hội thoại còn giữ nhưng trang không còn (xoá trước lần tải đầu): ghi là đã xoá, để không tải lại mỗi 10 phút
+        await q(
+          `INSERT INTO app.pancake_tag (channel_id, id, text, removed)
+           SELECT DISTINCT $1::uuid, x::int, '#' || x, true FROM app.chat_conversation c, jsonb_array_elements_text(COALESCE(c.tag_ids, '[]'::jsonb)) x
+            WHERE c.channel_id = $1::uuid AND x ~ '^[0-9]+$'
+           ON CONFLICT (channel_id, id) DO NOTHING`,
+          [channelId],
+        );
       });
       n += tags.length;
     } catch {

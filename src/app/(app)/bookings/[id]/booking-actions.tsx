@@ -4,7 +4,7 @@ import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
-import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
+import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { diffDays } from "@/lib/domain/dates";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -289,7 +289,7 @@ export function DeletePaymentButton({ bookingId, paymentId }: { bookingId: strin
   );
 }
 
-/** Tên, liên hệ, ngày, số khách, code tour của form sửa booking — code chạy theo các ô như form tạo booking nếu code hiện tại chưa sửa tay */
+/** Tên, liên hệ, ngày, số khách, code tour của form sửa booking (code có gợi ý như form tạo booking) */
 function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint }: {
   b: Booking; e: Record<string, string | undefined>; owner?: CodeSales; codeLocked: boolean; priceLocked?: boolean; lockHint?: string;
 }) {
@@ -299,11 +299,8 @@ function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint }: {
   const [adults, setAdults] = useState(String(b.adults ?? ""));
   const [children, setChildren] = useState(String(b.children ?? ""));
   const daysOf = (s?: string, en?: string) => (s && en && en >= s ? diffDays(s, en) + 1 : 0);
-  const code = useTourCode(
-    { name, sales: owner, start, days: daysOf(start, end), pax: (Number(adults) || 0) + (Number(children) || 0) },
-    b.code,
-    suggestTourCode({ name: b.customerName, sales: owner, start: b.startDate, days: daysOf(b.startDate, b.endDate), pax: (b.adults ?? 0) + (b.children ?? 0) }),
-  );
+  // Code đang có giữ nguyên: đổi tên / ngày / số khách chỉ hiện gợi ý + nút "Theo gợi ý" (không tự đổi code đã dùng)
+  const code = useTourCode({ name, sales: owner, start, days: daysOf(start, end), pax: (Number(adults) || 0) + (Number(children) || 0) }, b.code);
   const num = (f: (v: string) => void) => (ev: React.ChangeEvent<HTMLInputElement>) => f(ev.target.value.replace(/\D/g, ""));
   const sent = b.opsStatus !== "NOT_SENT";
   return (

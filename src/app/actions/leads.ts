@@ -10,13 +10,14 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
+import { contactConflictNotice } from "@/lib/domain/customer";
 import { toursData } from "@/lib/data/tours";
 import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { isChatAssignedTo } from "@/lib/integrations/leads";
 import type { User } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 
-export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string };
+export type LeadFormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; requestId?: string; notice?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const optInt = z
@@ -88,6 +89,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (pickedId && !canSeeCustomer(user, pickedId, d.requests)) return { error: "Không tìm thấy khách hàng đã chọn" };
   const s = await sql();
   let returning = false;
+  let notice: string | undefined;
   const result = await s.tx(async (q) => {
     // Khoá hội thoại: chỉ tạo lead khi còn "mới" / "đã bỏ qua" (chống bấm 2 lần / 2 người cùng xử lý)
     const [conv] = await q<{ id: string }>(
@@ -98,6 +100,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
     const { nationality, ...rest } = v;
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
     returning = cus.matched;
+    notice = contactConflictNotice(cus.conflicts ?? []);
     const requestId = await insertRow(q, "request", {
       ...rest,
       customerId: cus.id,
@@ -118,7 +121,7 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!result) return { error: "Hội thoại này đã được xử lý — tải lại trang" };
   await audit(user.id, "request", result, "create_from_chat", { conversationId, code, salesId: sales.id, returningCustomer: returning, pickedCustomer: !!pickedId });
   touch();
-  return { ok: true, requestId: result };
+  return { ok: true, requestId: result, notice };
 }
 
 /** Gắn hội thoại vào request có sẵn (khách cũ nhắn lại / trùng) — nhập code request hoặc chọn từ gợi ý */

@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
+export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; /** Lưu được nhưng có điều cần biết → toast cảnh báo */ notice?: string };
 
 /**
  * Gửi form qua onSubmit thay vì `action=`: React 19 tự xoá trắng form sau mỗi lần gửi kiểu `action=`,
@@ -82,9 +82,10 @@ export function ActionDialog({
           draftKey={`draft:${title}`}
           action={action}
           submitLabel={submitLabel}
-          onDone={() => {
+          onDone={(st) => {
             setOpen(false);
             toast.success(successMessage);
+            if (st.notice) toast.warning(st.notice);
           }}
           className={formClassName}
         >
@@ -182,7 +183,7 @@ function InnerForm({
   draftKey?: string;
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel: string;
-  onDone: () => void;
+  onDone: (state: ActionState) => void;
   className?: string;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
@@ -190,7 +191,7 @@ function InnerForm({
   const formRef = useRef<HTMLFormElement>(null);
   const draft = useDraft(formRef, draftKey);
   useEffect(() => {
-    if (state.ok) { draft.clear(); onDone(); }
+    if (state.ok) { draft.clear(); onDone(state); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
@@ -238,8 +239,9 @@ export function InlineActionForm({
       action={action}
       submitLabel={submitLabel}
       className={className}
-      onDone={() => {
+      onDone={(st) => {
         toast.success(successMessage);
+        if (st.notice) toast.warning(st.notice);
         setKey((k) => k + 1);
       }}
     >
@@ -258,12 +260,12 @@ function InlineInner({
   action: (state: ActionState, form: FormData) => Promise<ActionState>;
   submitLabel: string;
   className?: string;
-  onDone: () => void;
+  onDone: (state: ActionState) => void;
   children: (errors: Record<string, string>) => React.ReactNode;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   useEffect(() => {
-    if (state.ok) onDone();
+    if (state.ok) onDone(state);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
   return (
