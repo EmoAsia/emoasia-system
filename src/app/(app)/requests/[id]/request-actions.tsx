@@ -90,12 +90,8 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   const [days, setDays] = useState(r.days ? String(r.days) : "");
   const [source, setSource] = useState(r.source ?? "");
   const s = sales.find((x) => x.id === salesId);
-  const owner = sales.find((x) => x.id === r.salesId);
-  const code = useTourCode(
-    { name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 },
-    r.code,
-    suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
-  );
+  // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
+  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 }, r.code);
   return (
         <>
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">

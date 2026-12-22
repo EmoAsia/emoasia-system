@@ -387,6 +387,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
         description: salesName && !selfOnly ? `Đã giao ${salesName} — sales nhận được thông báo` : undefined,
         action: res.requestId ? { label: "Mở", onClick: () => router.push(`/requests/${res.requestId}`) } : undefined,
       });
+      if (res.notice) toast.warning(res.notice);
       goNext();
     });
   const link = (value: string, label?: string) =>

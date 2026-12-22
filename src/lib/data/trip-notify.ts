@@ -77,6 +77,19 @@ export async function notifyFinance(q: Query, b: Booking, actor: Pick<User, "id"
   await sendNotice(q, b, actor?.id, to, text, "BOOKING_CHANGED");
 }
 
+/** Báo sales phụ trách / sales hỗ trợ khi người khác chốt / tạo booking cho họ (người tự làm không nhận) */
+export async function notifyBookingSales(
+  q: Query,
+  b: Pick<Booking, "id" | "requestId" | "code">,
+  actor: Pick<User, "id" | "name">,
+  salesId: string | undefined,
+  supportSalesId: string | undefined,
+) {
+  const bk = b as Booking;
+  if (salesId) await sendNotice(q, bk, actor.id, [salesId], `${actor.name} chốt booking ${b.code} — bạn là sales phụ trách`, "BOOKING_CHANGED");
+  if (supportSalesId && supportSalesId !== salesId) await sendNotice(q, bk, actor.id, [supportSalesId], `${actor.name} chốt booking ${b.code} — bạn là sales hỗ trợ`, "BOOKING_CHANGED");
+}
+
 /**
  * Báo sales được giao request (tạo mới / chia sales / đổi sales / tạo từ Pancake / AI).
  * Người tự giao cho mình thì không báo.

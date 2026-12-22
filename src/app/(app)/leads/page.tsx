@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { db } from "@/lib/data/repo";
@@ -41,8 +42,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   const mine = scope === "MINE" ? user.id : undefined;
   // Xử lý nốt sự kiện webhook chưa xử lý (sự kiện cũ / lỗi tạm thời)
   await processChatEvents({ limit: 500 }).catch(() => 0);
-  // Tra tên quảng cáo mới + danh sách tag của trang (Pancake API) — lỗi thì bỏ qua
-  await Promise.all([refreshAdNames().catch(() => 0), refreshPancakeTags().catch(() => 0)]);
+  // Tra tên quảng cáo mới + danh sách tag của trang (Pancake API) sau khi trả trang — không bắt người dùng chờ Pancake;
+  // tên mới hiện ở lần tải sau (trang tự làm mới 20 giây / lần). Lỗi thì bỏ qua
+  after(() => Promise.all([refreshAdNames().catch(() => 0), refreshPancakeTags().catch(() => 0)]));
 
   const sp = await searchParams;
   const status = (STATUS_FILTERS.find((s) => s === sp.status) ?? "NEW") as StatusFilter;

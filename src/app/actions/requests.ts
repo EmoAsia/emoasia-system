@@ -15,9 +15,9 @@ import { audit, db, dbWithCatalog, getBooking, getRequest, getUser } from "@/lib
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
-import { notifyRequestAssigned } from "@/lib/data/trip-notify";
+import { notifyBookingSales, notifyRequestAssigned } from "@/lib/data/trip-notify";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
-import { customerPatch, findCustomer, searchCustomers } from "@/lib/domain/customer";
+import { contactConflictNotice, customerPatch, findCustomer, searchCustomers, tripProfilePatch } from "@/lib/domain/customer";
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
 import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
@@ -26,7 +26,7 @@ import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 const optInt = z
@@ -153,9 +153,10 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   if (!form.has("adId")) delete (patch as Record<string, unknown>).adId;
   // Quốc tịch là thông tin của khách hàng → ghi vào hồ sơ khách
   delete (patch as Record<string, unknown>).nationality;
-  // Tên / SĐT / email sửa ở request → cập nhật hồ sơ khách như form tạo request (ô để trống không xoá hồ sơ)
-  const cus = r.customerId ? (await db()).customers.find((c) => c.id === r.customerId) : undefined;
-  const cusPatch = cus ? customerPatch(cus, { name: v.customerName, phone: v.phone, email: v.email }, "overwrite") : {};
+  // SĐT / email sửa ở request → cập nhật hồ sơ khách (ô trống không xoá; trùng khách khác thì bỏ + báo); tên chỉ điền khi hồ sơ trống
+  const all = (await db()).customers;
+  const cus = r.customerId ? all.find((c) => c.id === r.customerId) : undefined;
+  const { patch: cusPatch, conflicts } = cus ? tripProfilePatch(cus, { name: v.customerName, phone: v.phone, email: v.email }, all) : { patch: {}, conflicts: [] };
   await (await sql()).tx(async (q) => {
     await updateRow(q, "request", id, patch);
     if (r.customerId && (Object.keys(cusPatch).length || form.has("nationality")))
@@ -164,7 +165,7 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
   });
   await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
   touch(id);
-  return { ok: true };
+  return { ok: true, notice: contactConflictNotice(conflicts) };
 }
 
 /** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — request chưa có code thì sinh code theo sales */
@@ -375,6 +376,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       opsStatus: "NOT_SENT",
     });
     await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null, ...(r.salesId ? {} : { salesId }) });
+    await notifyBookingSales(q, { id, requestId: r.id, code: v.code }, user, salesId, v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
     // Hồ sơ khách chưa có quốc tịch → lấy theo booking
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;

@@ -68,6 +68,8 @@ export interface ParsedConversation {
   assigneeIds?: string[];
   /** Mã tag đang gắn trên Pancake; undefined = sự kiện không có thông tin tag (giữ nguyên giá trị cũ) */
   tagIds?: number[];
+  /** Thời điểm sự kiện theo Pancake (ISO, từ `timestamp` giây) — sự kiện đến muộn không ghi đè người gán / tag mới hơn */
+  eventAt?: string;
 }
 
 export interface ParsedMessage {
@@ -168,6 +170,7 @@ export function parseChatEvent(body: unknown): { conversation: ParsedConversatio
     postText: str(post.message) ? str(post.message).slice(0, 300) : undefined,
     assigneeIds: Array.isArray(conv.assignee_ids) ? [...new Set(conv.assignee_ids.map(str).filter(Boolean))] : undefined,
     tagIds: Array.isArray(conv.tags) ? tagIdList(conv.tags) : undefined,
+    eventAt: typeof b.timestamp === "number" && b.timestamp > 0 ? new Date(b.timestamp * 1000).toISOString() : undefined,
   };
   if (!str(msg.id)) return { conversation };
   const message = parseChatMessage(msg, pageId);
