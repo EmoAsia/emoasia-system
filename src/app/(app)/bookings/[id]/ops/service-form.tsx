@@ -173,12 +173,18 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
     const own = sid && !p.supplierId && !guideIdOf(sid) ? supplierPriceFor(ps, p, sid, day, base.pax) : undefined;
     return { row: own ?? priceFor(ps, p.unit, day, base.pax), own: !!own, day };
   };
-  const applyPrice = (p: Product, sid: string | undefined, d: string) => {
-    const { row, own, day } = priceAt(p, sid, d);
-    if (!row) { setHint(`Chưa có giá cho ngày ${fmtDate(day)}, nhập tay`); return; }
-    const v = String(Math.round(priceVnd(row, base.usdRate)));
+  /** Phòng / đêm ở nhiều đêm: giá bình quân các đêm (cuối tuần, giao mùa) */
+  const applyPrice = (p: Product, sid: string | undefined, d: string, n = nights) => {
+    const days = p.unit === "ROOM_NIGHT" ? Array.from({ length: Math.max(1, n) }, (_, i) => priceAt(p, sid, addDays(d || base.defaultDate, i))) : [priceAt(p, sid, d)];
+    const miss = days.find((x) => !x.row);
+    if (miss) { setHint(`Chưa có giá cho ngày ${fmtDate(miss.day)}, nhập tay`); return; }
+    const { own, day } = days[0];
+    const row = days[0].row!;
+    const costs = days.map((x) => priceVnd(x.row!, base.usdRate));
+    const v = String(Math.round(costs.reduce((t, c) => t + c, 0) / costs.length));
     setPrice(v);
     setAuto(v);
+    if (costs.some((c) => c !== costs[0])) { setHint(`Giá ${own ? "NCC" : "danh mục"} bình quân ${days.length} đêm từ ${fmtDate(day)} (từng đêm: ${costs.map((c) => money(c)).join(" · ")})`); return; }
     setHint(`Giá ${own ? "NCC" : "danh mục"} ${SEASON_LABEL[row.season].toLowerCase()} ngày ${fmtDate(day)}${row.currency === "USD" ? `: ${row.cost} USD` : ""} / ${UNIT_LABEL[p.unit]}`);
   };
   const priceFree = !price || price === auto;
@@ -215,6 +221,11 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
     if (hotel && nights && d) setCheckOut(addDays(d, nights));
     setDate(d);
     if (product && auto !== undefined && price === auto) applyPrice(product, payee, d);
+  };
+
+  const changeCheckOut = (d: string) => {
+    setCheckOut(d);
+    if (product && auto !== undefined && price === auto && date && d > date) applyPrice(product, payee, date, hotelNights(date, d));
   };
 
   const guide = category === "GUIDE" && !!guideIdOf(payee) && !self;
@@ -254,7 +265,7 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
       <Field label={spec.date} htmlFor="date" error={e.date}><Input id="date" name="date" type="date" value={date} onChange={(ev) => changeDate(ev.target.value)} /></Field>
       {hotel && (
         <Field label="Check-out" htmlFor="checkOut" error={e.checkOut} hint={nights ? `${nights} đêm` : checkOut && date ? "Check-out phải sau check-in" : undefined}>
-          <Input id="checkOut" name="checkOut" type="date" min={date ? addDays(date, 1) : undefined} value={checkOut} onChange={(ev) => setCheckOut(ev.target.value)} />
+          <Input id="checkOut" name="checkOut" type="date" min={date ? addDays(date, 1) : undefined} value={checkOut} onChange={(ev) => changeCheckOut(ev.target.value)} />
         </Field>
       )}
       <Field label={hotel && !byRoom ? "Phòng × đêm" : spec.qty} htmlFor={byRoom ? "units" : "quantity"} error={e.units ?? e.quantity} info={hotel && !byRoom ? "Số lượng cũ không chia hết cho số đêm nên giữ nguyên cách ghi phòng × đêm" : undefined}>

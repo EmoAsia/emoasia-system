@@ -3,7 +3,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
 import { activeTourCount, tourDetail } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
-import { priceFor } from "@/lib/domain/catalog";
+import { catalogCost } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
@@ -38,7 +38,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
   const lines = linesFromTour(t.lines, nDays, {
     pax: PREVIEW_PAX, rooms: 1,
-    priceOf: (pid, unit, dayNo) => priceFor(pricesOf(pid), unit, dayNo ? addDays(start, dayNo - 1) : start, PREVIEW_PAX)?.cost,
+    priceOf: (pid, unit, dayNo, nights) => catalogCost(pricesOf(pid), unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: PREVIEW_PAX, nights }),
     groupOf: (pid) => groupIndex.get(pid),
     vehicleRules: d.settings.vehicleRules,
   });
