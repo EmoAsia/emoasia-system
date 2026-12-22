@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Product, ProductPrice } from "@/lib/domain/catalog";
-import { optionName, parseMoney, parsePasted, priceGrid, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf } from "@/lib/domain/catalog-grid";
+import { catalogServices, optionLabelOf, optionName, parseMoney, parsePasted, priceGrid, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf } from "@/lib/domain/catalog-grid";
 
 const prod = (id: string, over: Partial<Product> = {}): Product => ({ id, category: "HOTEL", name: id, unit: "ROOM_NIGHT", active: true, ...over });
 const price = (id: string, productId: string, over: Partial<ProductPrice> = {}): ProductPrice => ({
@@ -74,5 +74,39 @@ describe("lưới giá", () => {
     expect(parseMoney("abc")).toBeUndefined();
     expect(parseMoney("12.5", "USD")).toBe(12.5);
     expect(parsePasted("1\t2\n3\t4\n")).toEqual([["1", "2"], ["3", "4"]]);
+  });
+});
+
+describe("gom danh mục theo dịch vụ", () => {
+  it("cùng nhóm + mã dịch vụ = 1 dịch vụ; không có mã = dịch vụ riêng", () => {
+    const list = catalogServices([
+      prod("a16", { category: "TRANSPORT", name: "HN - HL", serviceCode: "HN-HL", optionLabel: "16 chỗ", vehicleSeats: 16 }),
+      prod("ve1", { category: "TICKET", name: "Vé A" }),
+      prod("a7", { category: "TRANSPORT", name: "HN - HL", serviceCode: "hn-hl ", optionLabel: "7 chỗ", vehicleSeats: 7 }),
+      prod("k", { name: "KS X — Deluxe", serviceCode: "HN-HL", optionLabel: "Deluxe" }),
+      prod("ve2", { category: "TICKET", name: "Vé A" }),
+    ]);
+    expect(list.map((s) => [s.name, s.options.map((o) => o.id)])).toEqual([["HN - HL", ["a7", "a16"]], ["Vé A", ["ve1"]], ["KS X", ["k"]], ["Vé A", ["ve2"]]]);
+  });
+
+  it("lựa chọn ngưng xếp sau; ngưng hết thì dịch vụ ngưng", () => {
+    const [s] = catalogServices([
+      prod("a", { serviceCode: "X", optionLabel: "A", active: false }),
+      prod("b", { serviceCode: "X", optionLabel: "B" }),
+    ]);
+    expect([s.main.id, s.active, s.options.map((o) => o.id)]).toEqual(["b", true, ["b", "a"]]);
+    expect(catalogServices([prod("a", { serviceCode: "X", active: false })])[0].active).toBe(false);
+  });
+
+  it("nhãn lựa chọn: nhãn, phần sau tên dịch vụ, loại xe, trống", () => {
+    expect(optionLabelOf(prod("1", { name: "Tour A — Limo", optionLabel: "Limo" }), "Tour A")).toBe("Limo");
+    expect(optionLabelOf(prod("1", { name: "Tour A — Limo" }), "Tour A")).toBe("Limo");
+    expect(optionLabelOf(prod("1", { name: "Tour A", vehicle: "16 chỗ" }), "Tour A")).toBe("16 chỗ");
+    expect(optionLabelOf(prod("1", { name: "Tour A" }), "Tour A")).toBe("");
+  });
+
+  it("hai tên khác nhau chung một mã: nhãn kèm tên riêng", () => {
+    expect(optionLabelOf(prod("1", { name: "KS Biển — Deluxe", optionLabel: "Deluxe" }), "KS Núi")).toBe("KS Biển — Deluxe");
+    expect(optionLabelOf(prod("1", { name: "KS Núi 2 — Deluxe", optionLabel: "Deluxe" }), "KS Núi")).toBe("KS Núi 2 — Deluxe");
   });
 });

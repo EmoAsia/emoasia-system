@@ -2521,7 +2521,7 @@ function ProductPicker({
             present.length > 1 && <RegionChips regions={present} value={region} onChange={setRegion} className="border-b px-2 py-1.5" />
           )}
           <CommandList className="max-h-80">
-            <CommandEmpty>Không tìm thấy. Thêm sản phẩm ở Danh mục & giá.</CommandEmpty>
+            <CommandEmpty>Không tìm thấy. Thêm ở Dịch vụ & giá.</CommandEmpty>
             {PRODUCT_CATEGORIES.map((c) => {
               const ps = products.filter(
                 (p) =>
@@ -3206,7 +3206,7 @@ function CityCombo({
                   <CommandItem value="none" onSelect={() => pick(undefined)}>Không chọn điểm đến</CommandItem>
                 </CommandGroup>
               )}
-              {list.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có thành phố khớp — thêm ở Danh mục & giá › Thành phố.</p>}
+              {list.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có thành phố khớp — thêm ở Dịch vụ & giá › Thành phố.</p>}
             </CommandList>
           </Command>
         </PopoverContent>

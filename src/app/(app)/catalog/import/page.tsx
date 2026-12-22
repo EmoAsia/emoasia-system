@@ -26,7 +26,7 @@ export default async function CatalogImportPage() {
   const users = new Map((d?.users ?? []).map((u) => [u.id, u.name]));
   return (
     <>
-      <PageHeader title="Import / xuất danh mục" crumbs={[{ href: "/catalog", label: "Danh mục & giá" }]} />
+      <PageHeader title="Import / xuất danh mục" crumbs={[{ href: "/catalog", label: "Dịch vụ & giá" }]} />
       <PageBody>
         <Card>
           <CardHeader>
