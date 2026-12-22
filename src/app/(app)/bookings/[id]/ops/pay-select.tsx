@@ -195,3 +195,14 @@ export function AddServiceMenu({ categories, ...props }: { categories: ServiceCa
     </>
   );
 }
+
+/** Nút "+ Thêm" ở tiêu đề từng loại: mở thẳng form của loại đó */
+export function AddServiceButton({ category, ...props }: Omit<React.ComponentProps<typeof ServiceDialog>, "open" | "onOpenChange" | "s">) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary print:hidden" aria-label={`Thêm ${SERVICE_CATEGORY_LABEL[category]}`} onClick={() => setOpen(true)}><Plus className="size-3.5" /> Thêm</Button>
+      {open && <ServiceDialog {...props} category={category} open onOpenChange={setOpen} />}
+    </>
+  );
+}

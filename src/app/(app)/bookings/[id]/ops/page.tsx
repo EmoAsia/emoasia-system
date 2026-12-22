@@ -12,7 +12,7 @@ import { programDocOf, ProgramDocCard } from "../../../_trip/docs-card";
 import { notFound } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { NoteCell, NumberCell, StatusCell } from "./service-cells";
-import { AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
+import { AddServiceButton, AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
 import { ServiceRowMenu } from "./row-menu";
 import { OpsStatusBadge } from "@/components/status-badge";
 import { Meter, Pill, type PillTone } from "@/components/lean";
@@ -123,8 +123,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const groups = groupBySupplier(services);
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);
-  // Bảng dịch vụ gộp mọi nhóm, theo ngày; ô tick để đề nghị thanh toán (điều hành không có quyền tài chính)
-  const sortedServices = [...services].sort((x, y) => (x.date ?? "").localeCompare(y.date ?? "") || SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category));
+  // Bảng dịch vụ chia theo loại như sheet điều tour, trong loại xếp theo ngày (chưa có ngày xuống cuối)
+  const sortedServices = [...services].sort((x, y) => SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
@@ -143,6 +143,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           bankUnverified: !!s.supplierId && bankUnverified(payGuard.banksOf.get(s.supplierId) ?? []), dueDate: s.depositDue,
         }))
     : [];
+  const addProps = { bookingId: b.id, regions: REGIONS, catalog, importCost: importCost ? importCost.unitPrice * importCost.quantity : undefined };
+  const shownCategories = SERVICE_CATEGORIES.filter((c) => services.some((s) => s.category === c) || (editable && c !== "CANCELLATION"));
   // Ô tick: đổi tình trạng nhiều dòng (phiếu đang mở) hoặc đề nghị thanh toán
   const showPick = editable || canPick;
   const payable = new Set(payPicks.map((p) => p.serviceId));
@@ -239,9 +241,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   {liveServices.length} dòng{f.pendingServices > 0 && <> · <span className="text-amber-700" title={check.ok ? undefined : check.reason}>{f.pendingServices} chưa xác nhận</span></>} · {money(liveTotal)}
                 </span>
               </h2>
-              {editable && <span className="print:hidden"><AddServiceMenu categories={[...SERVICE_CATEGORIES]} bookingId={b.id} regions={REGIONS} catalog={catalog} importCost={importCost ? importCost.unitPrice * importCost.quantity : undefined} /></span>}
+              {editable && <span className="print:hidden"><AddServiceMenu categories={[...SERVICE_CATEGORIES]} {...addProps} /></span>}
             </div>
-            {sortedServices.length === 0 ? (
+            {sortedServices.length === 0 && !editable ? (
               <p className="text-sm text-muted-foreground">Chưa có dịch vụ.</p>
             ) : (
               <div className="overflow-hidden rounded-xl border bg-card print:overflow-visible print:rounded-none">
@@ -249,7 +251,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <TableHeader>
                     <TableRow>
                       {showPick && <TableHead className="w-8 pl-3 print:hidden"><PaySelectAll /></TableHead>}
-                      <TableHead className={cn(!showPick && "pl-3")}>Dịch vụ</TableHead>
+                      <TableHead className={cn(!showPick && "pl-3")}>Ngày</TableHead>
+                      <TableHead>Dịch vụ</TableHead>
                       <TableHead>NCC</TableHead>
                       <TableHead className="text-right">SL</TableHead>
                       <TableHead className="text-right">Giá đặt</TableHead>
@@ -260,33 +263,39 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {sortedServices.map((s, i) => {
-                      // Nhóm theo ngày: dòng tiêu đề khi sang ngày mới
-                      const prev = sortedServices[i - 1];
-                      const dayHead = i === 0 || (prev.date ?? "") !== (s.date ?? "") ? (() => {
-                        const sameDay = sortedServices.filter((x) => (x.date ?? "") === (s.date ?? ""));
-                        const regions = [...new Set(sameDay.map((x) => x.region).filter(Boolean))].join(" · ");
-                        const n = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
-                        const wd = s.date ? WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()] : "";
-                        return (
-                          <TableRow key={`day-${s.date ?? "none"}`} className="bg-muted/60 hover:bg-muted/60">
-                            <TableCell colSpan={(showPick ? 1 : 0) + 7 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs font-semibold text-muted-foreground">
-                              {s.date ? <>{n >= 1 ? `Ngày ${n} · ` : ""}{wd} {fmtDate(s.date).slice(0, 5)}{regions && ` · ${regions}`}</> : "Chưa có ngày"}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })() : null;
+                    {shownCategories.map((cat) => {
+                      const rows = sortedServices.filter((x) => x.category === cat);
+                      const live = rows.filter((x) => x.status !== "CANCELLED");
+                      return (
+                    <Fragment key={cat}>
+                    {/* Loại chưa có dòng chỉ hiện khi sửa được phiếu (để thêm ngay tại chỗ), không in */}
+                    <TableRow className={cn("bg-muted/60 hover:bg-muted/60", rows.length === 0 && "print:hidden")}>
+                      <TableCell colSpan={(showPick ? 1 : 0) + 8 + (quotedBy ? 1 : 0)} className="py-1 pl-3 text-xs text-muted-foreground tabular-nums">
+                        <span className="inline-flex min-h-7 items-center gap-2">
+                          <span><span className={cn("font-semibold", rows.length > 0 && "text-foreground")}>{SERVICE_CATEGORY_LABEL[cat]}</span>{rows.length > 0 && ` · ${live.length} dòng · ${money(live.reduce((t, x) => t + serviceAmount(x), 0))}`}</span>
+                          {editable && <AddServiceButton category={cat} {...addProps} />}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                    {rows.map((s) => {
+                      const dayNo = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
                       const amt = serviceAmount(s);
                       const paid = paidBySvc.get(s.id) ?? 0;
                       const st = serviceRequestState(s.id, pr.requests, pr.lines);
                       return (
-                        <Fragment key={s.id}>
-                        {dayHead}
-                        <TableRow className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
+                        <TableRow key={s.id} className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
                           {showPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
-                          <TableCell className={cn("min-w-48 whitespace-normal print:min-w-0", !showPick && "pl-3")}>
-                            <div className="font-medium">{s.description}{s.checkOut && <span className="text-xs font-normal text-muted-foreground tabular-nums"> · → {fmtDate(s.checkOut).slice(0, 5)} ({diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)</span>}</div>
-                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
+                          <TableCell className={cn("whitespace-nowrap tabular-nums print:whitespace-nowrap!", !showPick && "pl-3")}>
+                            {s.date ? (
+                              <>
+                                <div>{fmtDate(s.date).slice(0, 5)}{s.checkOut && ` → ${fmtDate(s.checkOut).slice(0, 5)}`}</div>
+                                <div className="text-xs text-muted-foreground">{s.checkOut ? `${diffDays(s.date, s.checkOut)} đêm` : [WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()], dayNo >= 1 && `ngày ${dayNo}`].filter(Boolean).join(" · ")}</div>
+                              </>
+                            ) : <span className="text-muted-foreground">{s.checkOut ? `→ ${fmtDate(s.checkOut).slice(0, 5)}` : "—"}</span>}
+                          </TableCell>
+                          <TableCell className="min-w-48 whitespace-normal print:min-w-0">
+                            <div className="font-medium">{s.description}</div>
+                            <div className="text-xs text-muted-foreground">{[s.region, s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
                             <NoteCell bookingId={b.id} serviceId={s.id} label={s.description} value={s.note} editable={editable} />
                             </div>
                           </TableCell>
@@ -342,14 +351,16 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                             />
                           </TableCell>
                         </TableRow>
-                        </Fragment>
+                      );
+                    })}
+                    </Fragment>
                       );
                     })}
                   </TableBody>
                   <TableFooter>
                     <TableRow>
                       {showPick && <TableCell className="print:hidden" />}
-                      <TableCell colSpan={3} className="pl-3">Tổng</TableCell>
+                      <TableCell colSpan={4} className="pl-3">Tổng</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
                       {quotedBy && (
                         <TableCell className="text-right tabular-nums print:hidden">

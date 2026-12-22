@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 const en = (iso: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
 const dLong = (iso: string) => en(iso, { weekday: "short", day: "numeric", month: "short" });
 const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
-const CAT_EN: Record<string, string> = { HOTEL: "Hotel", TRANSPORT: "Private transport", GUIDE: "Guide", JOIN_TOUR: "Tour", FLIGHT: "Flight / train", TICKET: "Tickets", OTHER: "Service" };
+const CAT_EN: Record<string, string> = { HOTEL: "Hotel", TRANSPORT: "Private transport", GUIDE: "Guide", JOIN_TOUR: "Tour", FLIGHT: "Flight / train", TICKET: "Tickets", MEAL: "Meal", VISA: "Visa / fast track", OTHER: "Service" };
 const clean = (n?: string) => n?.replace(/\s*\(.*?\)\s*/g, " ").trim();
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {

@@ -49,6 +49,8 @@ export const SERVICE_CATEGORY_LABEL: Record<ServiceCategory, string> = {
   TRANSPORT: "Tour riêng / Xe riêng",
   GUIDE: "Guide",
   JOIN_TOUR: "Tour ghép / Xe ghép",
+  MEAL: "Bữa ăn",
+  VISA: "Visa / Fast track",
   FLIGHT: "Vé máy bay / Tàu",
   TICKET: "Vé thắng cảnh",
   OTHER: "Dịch vụ khác",

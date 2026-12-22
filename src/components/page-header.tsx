@@ -18,7 +18,7 @@ export function PageHeader({
   info?: React.ReactNode;
 }) {
   return (
-    <header className="sticky top-12 z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:h-14 md:flex-nowrap md:py-0">
+    <header className="sticky top-12 z-30 flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:h-14 md:flex-nowrap md:py-0 print:static">
       <Breadcrumb className="min-w-0 flex-1 md:max-w-[45%] md:flex-none">
         <BreadcrumbList className="flex-nowrap">
           {crumbs.map((c) => (

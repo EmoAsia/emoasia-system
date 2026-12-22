@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { groupBySupplier, supplierDeadlines } from "@/lib/domain/ops";
 import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
-import { guideIdOf, missingPayee, needsSupplier, payeeKey } from "@/lib/domain/suppliers";
-import type { Booking, OpsService } from "@/lib/domain/types";
+import { GUIDE_PAYEE_CATEGORIES, guideIdOf, missingPayee, needsSupplier, payeeKey } from "@/lib/domain/suppliers";
+import { PRODUCT_TO_SERVICE } from "@/lib/domain/catalog";
+import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
+import { SERVICE_CATEGORIES, type Booking, type OpsService } from "@/lib/domain/types";
 
 const sv = (x: Partial<OpsService>): OpsService => ({ id: "s1", bookingId: "b1", category: "HOTEL", description: "DV", status: "PENDING", unitPrice: 1_000_000, quantity: 1, ...x });
 
@@ -46,5 +48,17 @@ describe("hạn giữ chỗ / hạn cọc NCC", () => {
     const x = sv({ status: "BOOKED", depositDue: "2026-01-10" });
     expect(supplierDeadlines([x], new Map([["s1", 1_000_000]]))).toEqual([]);
     expect(supplierDeadlines([x], new Map([["s1", 300_000]]))).toHaveLength(1);
+  });
+});
+
+describe("loại Bữa ăn / Visa", () => {
+  it("dịch vụ danh mục vào đúng loại; loại nào cũng có nhãn", () => {
+    expect([PRODUCT_TO_SERVICE.MEAL, PRODUCT_TO_SERVICE.EVISA, PRODUCT_TO_SERVICE.WATER]).toEqual(["MEAL", "VISA", "OTHER"]);
+    for (const c of SERVICE_CATEGORIES) expect(SERVICE_CATEGORY_LABEL[c]).toBeTruthy();
+  });
+  it("guide trả hộ bữa ăn được, visa thì cần NCC", () => {
+    expect(GUIDE_PAYEE_CATEGORIES.includes("MEAL")).toBe(true);
+    expect(GUIDE_PAYEE_CATEGORIES.includes("VISA")).toBe(false);
+    expect(needsSupplier({ category: "VISA", status: "BOOKED" })).toBe(true);
   });
 });

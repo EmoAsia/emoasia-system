@@ -24,7 +24,7 @@ describe("báo giá → booking", () => {
       "2027-03-10", products, suppliers,
     );
     expect(s[0]).toMatchObject({ category: "HOTEL", date: "2027-03-12", checkOut: "2027-03-13", supplierName: "Du thuyền Ngọc Trai", supplierId: "s1", unitPrice: 3_900_000, quantity: 2, status: "PENDING", quoteLineId: "a" });
-    expect(s[1]).toMatchObject({ category: "OTHER", date: "2027-03-10", quantity: 4, quoteLineId: "b" });
+    expect(s[1]).toMatchObject({ category: "VISA", date: "2027-03-10", quantity: 4, quoteLineId: "b" });
   });
   it("ô Vùng lấy theo điểm đến của ngày trong báo giá", () => {
     const s = opsServicesFromQuote(
