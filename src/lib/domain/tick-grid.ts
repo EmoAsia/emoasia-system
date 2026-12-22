@@ -8,7 +8,7 @@
  * Độ phủ theo ngày (hàng tiêu đề mỗi nhóm): suy ra từ chương trình — đêm ở đâu → cần khách sạn; bữa trưa / tối →
  * cần bữa; tour ghép / du thuyền trong ngày → guide, bữa "gồm trong gói". Chỉ là cảnh báo, không chặn lưu.
  */
-import type { ProductCategory } from "./catalog";
+import { REGIONS, type ProductCategory, type Region } from "./catalog";
 import type { QuoteLine } from "./quote";
 
 export type GridLine = Pick<QuoteLine, "dayNo" | "productId" | "category" | "name" | "unit" | "times"> & { key: string };
@@ -235,4 +235,34 @@ export function parseDayText(text: string, max: number): { whole: true } | { who
     for (let d = Math.min(a, b); d <= Math.max(a, b); d++) if (d >= 1 && d <= max) out.add(d);
   }
   return out.size ? { whole: false, days: [...out].sort((x, y) => x - y) } : null;
+}
+
+// ---------------- Tìm & lọc dịch vụ ở bảng tính giá ----------------
+
+const foldText = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
+const words = (s: string) => foldText(s).split(/[^a-z0-9]+/).filter(Boolean);
+
+/**
+ * Khớp ô tìm: mọi từ gõ vào có trong chữ (không dấu, không cần đúng thứ tự), hoặc là chữ viết tắt đầu từ của phần đầu
+ * (`main`, vd. "lcbh" = La Casa Boutique Hotel). Ô trống = khớp hết.
+ */
+export function matchSearch(q: string, main: string, ...rest: string[]): boolean {
+  const terms = words(q);
+  if (!terms.length) return true;
+  const text = words([main, ...rest].join(" ")).join(" ");
+  if (terms.every((t) => text.includes(t))) return true;
+  const initials = words(main).map((w) => w[0]).join("");
+  return terms.every((t) => text.includes(t) || (t.length >= 3 && initials.includes(t)));
+}
+
+/** Miền tự bật ở bảng tính giá: nơi nghỉ đêm + dịch vụ đã chọn; chưa có gì → 4 miền trong nước */
+export function autoRegions(nights: (Region | undefined)[], chosen: (Region | undefined)[]): Region[] {
+  const set = new Set([...nights, ...chosen].filter((r): r is Region => !!r));
+  return set.size ? REGIONS.filter((r) => set.has(r)) : REGIONS.slice(0, 4);
+}
+
+/** Thứ tự của dịch vụ ở bảng tính giá (số nhỏ nhất trong các lựa chọn); undefined = không hiện sẵn */
+export function quoteSortOf(options: { product: { quoteSort?: number } }[]): number | undefined {
+  const xs = options.flatMap((o) => (o.product.quoteSort ? [o.product.quoteSort] : []));
+  return xs.length ? Math.min(...xs) : undefined;
 }

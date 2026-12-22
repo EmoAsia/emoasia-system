@@ -107,6 +107,10 @@ export interface Product {
   descriptionEn?: string;
   /** Thành phố (bảng city) — rỗng = chưa gắn / dịch vụ chung */
   cityIds?: string[];
+  /** Thứ tự ở bảng tính giá (như sheet); trống = không hiện sẵn, gõ tìm mới ra */
+  quoteSort?: number;
+  /** 1 đơn vị giá cho N khách (thuyền 2 khách / chiếc) — số lượng = khách / N làm tròn lên */
+  perPax?: number;
   /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
   needsReview?: boolean;
   /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */
