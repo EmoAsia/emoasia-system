@@ -8,6 +8,13 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
 
 ## Cách làm việc (bắt buộc)
 
+- **Tư duy tới gốc, ở mọi việc** (người dùng yêu cầu 12/2026). Trước khi đề xuất hoặc làm, tự trả lời:
+  1. Ai dùng, để quyết định việc gì? Chưa trả lời được thì chưa làm.
+  2. Bằng chứng ở đâu, có thật không? Dữ liệu trong app là dữ liệu thử — không suy ra thói quen người dùng từ đó; bằng chứng thật là file sales / điều hành đang làm trên Drive. Nói rõ điều nào đã kiểm, điều nào suy đoán.
+  3. Đã thử với ví dụ thật và ca khó chưa (vd. 10 khách sạn cùng có phòng Deluxe, đoàn lẻ khách)? Không để người dùng thử hộ.
+  4. Có mâu thuẫn với điều đã nói không? Có thì nói thẳng là đổi ý và vì sao.
+  5. Có cần làm không? Giữ nguyên cũng là một phương án.
+  Đưa một đề xuất thực sự tin, kèm điểm yếu của nó, thay vì nhiều lựa chọn để người dùng chọn hộ.
 - **Hỏi trước khi làm** những gì ngoài yêu cầu (đổi UI, đổi luồng, thêm tính năng). Đề xuất ngắn kèm lựa chọn, chờ người dùng chọn.
 - **Nhánh**: `main` = production; **`develop`** = nhánh gộp để thử chung nhiều tính năng (preview của `develop`, có những thay đổi chưa lên `main`). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
   1. Làm trên branch, push lên — Vercel tự tạo **preview riêng của branch** (có SSO, dùng chung database production) để thử.
