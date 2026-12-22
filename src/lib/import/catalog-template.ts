@@ -64,6 +64,7 @@ export const TEMPLATE_COLUMNS: Record<TemplateTab, TemplateColumn[]> = {
     C("currency", { ref: "currency" }),
     C("payment_method", { ref: "payment_method" }),
     C("payment_days", { type: "number" }), C("deposit_pct", { type: "number" }), C("rating", { type: "number", help: "1–5" }),
+    C("star", { type: "number", help: "Hạng sao khách sạn / du thuyền 1–6" }),
     C("note"),
   ],
   CONTACTS: [
@@ -317,7 +318,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
         legalName: f.opt("legal_name"), taxCode: f.opt("tax_code"), cityId: city?.id ?? null, region,
         address: f.opt("address"), website: f.opt("website"), currency: f.oneOf("currency", ["VND", "USD"] as const, "VND"),
         paymentMethod: f.oneOf("payment_method", PAYMENT_METHODS), paymentDays: f.num("payment_days", { int: true, min: 0, max: 365 }),
-        depositPct: f.num("deposit_pct", { min: 0, max: 100 }), rating: f.num("rating", { int: true, min: 1, max: 5 }), note: f.opt("note"),
+        depositPct: f.num("deposit_pct", { min: 0, max: 100 }), rating: f.num("rating", { int: true, min: 1, max: 5 }), star: f.num("star", { int: true, min: 1, max: 6 }), note: f.opt("note"),
       };
       issues.push(...c.issues);
       if (!code || c.issues.some((i) => i.level === "error")) continue;
@@ -642,7 +643,7 @@ export function exportTemplateRows(ex: Existing): Record<TemplateTab, Record<str
       code: s.code, name: s.name, types: (s.types ?? []).join(","), status: s.status ?? (s.active ? "ACTIVE" : "INACTIVE"),
       legal_name: t(s.legalName), tax_code: t(s.taxCode), city_code: s.cityId ? t(cityCode.get(s.cityId)) : null, region: t(s.region),
       address: t(s.address), website: t(s.website), currency: s.currency ?? "VND", payment_method: t(s.paymentMethod),
-      payment_days: n(s.paymentDays), deposit_pct: n(s.depositPct), rating: n(s.rating), note: t(s.note),
+      payment_days: n(s.paymentDays), deposit_pct: n(s.depositPct), rating: n(s.rating), star: n(s.star), note: t(s.note),
     })),
     CONTACTS: byCode(ex.contacts, (c) => supCode.get(c.supplierId) ?? "").map((c) => ({
       supplier_code: supCode.get(c.supplierId) ?? "", name: c.name, role: c.role, phone: t(c.phone), email: t(c.email), whatsapp: t(c.whatsapp),

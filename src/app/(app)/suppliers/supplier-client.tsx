@@ -43,6 +43,8 @@ export interface SupplierRow {
   types: SupplierType[];
   type: string;
   city: string;
+  /** Hạng sao ("4") hoặc "" */
+  star: string;
   status: SupplierStatus;
   contact: string;
   contactSub: string;
@@ -69,6 +71,7 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             <span className="font-mono">{r.code}</span>
             {r.types.map((t) => <span key={t} className="rounded bg-muted px-1.5 py-px">{SUPPLIER_TYPE_LABEL[t]}</span>)}
+            {r.star && <span className="rounded bg-muted px-1.5 py-px">{r.star} sao</span>}
             {r.status !== "ACTIVE" && <StatusBadge s={r.status} />}
           </div>
           {r.missing && <div className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">Thiếu {r.missing}</div>}
@@ -105,6 +108,7 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
     },
     { accessorKey: "type", header: "Loại", meta: { label: "Loại" }, cell: () => null, filterFn: (row, _id, v) => v === undefined || v === "__all" || row.original.types.includes(v as SupplierType) },
     { accessorKey: "status", header: "Trạng thái", meta: { label: "Trạng thái" }, cell: () => null },
+    { accessorKey: "star", header: "Hạng sao", meta: { label: "Hạng sao" }, cell: () => null },
   ];
   return (
     <DataTable
@@ -114,12 +118,13 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
       rowHref={(r) => `/suppliers/${r.id}`}
       searchText={(r) => `${r.name} ${r.code} ${r.contact} ${r.contactSub} ${r.city} ${r.types.map((t) => SUPPLIER_TYPE_LABEL[t]).join(" ")}`}
       searchPlaceholder="Tìm tên, mã, SĐT…"
-      initialHidden={{ type: false, status: false }}
+      initialHidden={{ type: false, status: false, star: false }}
       initialSorting={[{ id: "name", desc: false }]}
       facets={[
         { columnId: "type", label: "Loại", options: SUPPLIER_TYPES.map((t) => ({ value: t, label: SUPPLIER_TYPE_LABEL[t] })) },
         { columnId: "city", label: "Thành phố", options: cities.map((c) => ({ value: c, label: c })) },
         { columnId: "status", label: "Trạng thái", options: SUPPLIER_STATUSES.map((s) => ({ value: s, label: SUPPLIER_STATUS_LABEL[s] })) },
+        { columnId: "star", label: "Hạng sao", options: ["2", "3", "4", "5", "6"].map((n) => ({ value: n, label: `${n} sao` })) },
       ]}
     />
   );
@@ -170,6 +175,12 @@ export function SupplierDialog({ s, cities, canStatus, canCode, trigger }: { s?:
               </NativeSelect>
             </Field>
           )}
+          <Field label="Hạng sao" htmlFor="star" error={e.star} info="Khách sạn / du thuyền: hạng sao chính thức, dùng để chọn khách sạn theo hạng khi tính giá.">
+            <NativeSelect id="star" name="star" defaultValue={s?.star ?? ""}>
+              <option value="">—</option>
+              {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} sao</option>)}
+            </NativeSelect>
+          </Field>
           <Field label="Đánh giá (1–5)" htmlFor="rating" error={e.rating}>
             <Input id="rating" name="rating" type="number" min={1} max={5} defaultValue={s?.rating} />
           </Field>

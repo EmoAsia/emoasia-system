@@ -136,6 +136,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           <StatusBadge s={status} />
           {types.map((t) => <ToneBadge key={t} t="gray">{SUPPLIER_TYPE_LABEL[t]}</ToneBadge>)}
           {city && <span className="text-muted-foreground">· {city.nameEn}</span>}
+          {s.star ? <ToneBadge t="gray">{s.star} sao</ToneBadge> : null}
           {s.rating ? <span className="text-amber-600" aria-label={`Đánh giá ${s.rating}/5`}>{"★".repeat(s.rating)}<span className="text-muted-foreground/40">{"★".repeat(5 - s.rating)}</span></span> : null}
         </div>
         {missing.length > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">Còn thiếu: {missing.join(", ")}</p>}

@@ -52,7 +52,7 @@ export default async function SuppliersPage() {
     const types = supplierTypes(s);
     const city = s.cityId ? cityById.get(s.cityId)?.nameEn ?? "" : "";
     return {
-      id: s.id, code: s.code, name: s.name, types, type: types[0] ?? "", city, status,
+      id: s.id, code: s.code, name: s.name, types, type: types[0] ?? "", city, star: s.star ? String(s.star) : "", status,
       contact: c ? c.name : s.contactName ?? "",
       contactSub: c ? [c.phone, c.email].filter(Boolean).join(" · ") : s.phone ?? "",
       products: productCount.get(s.id) ?? 0,

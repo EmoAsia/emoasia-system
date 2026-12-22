@@ -109,7 +109,7 @@ const PRICE_FIELDS = [
 const SUPPLIER_FIELDS = [
   req("name"), f("code"), f("legalName"), f("taxCode"), f("address"), f("website"), f("paymentTerms"), f("note"), f("cityId"),
   f("currency", undefined, { values: ["VND", "USD"] }), f("paymentMethod", undefined, { values: PAYMENT_METHODS }), f("paymentDays"), f("depositPct"),
-  f("rating", "1–5"), f("status", undefined, { values: SUPPLIER_STATUSES }), req("types", undefined, { values: SUPPLIER_TYPES, multi: true }),
+  f("rating", "1–5"), f("star", "Hạng sao 1–6"), f("status", undefined, { values: SUPPLIER_STATUSES }), req("types", undefined, { values: SUPPLIER_TYPES, multi: true }),
 ];
 const RESOURCE_FIELDS = [
   req("kind", undefined, { values: RESOURCE_KINDS }), req("name"), f("phone"), f("region"), f("languages"), f("vehicle"), f("note"), f("dailyRate"),

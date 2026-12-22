@@ -19,7 +19,17 @@ function pick<T extends object, K extends keyof T>(x: T, keys: readonly K[]): Pi
   return out;
 }
 
-export const slimProduct = (p: Product): Product => pick(p, PRODUCT_KEYS);
+/** `starOf`: hạng sao theo NCC (supplier.star) → gắn `supplierStar` để ô chọn dịch vụ hiện / tìm theo hạng sao */
+export function slimProduct(p: Product, starOf?: Map<string, number>): Product {
+  const out: Product = pick(p, PRODUCT_KEYS);
+  const star = p.supplierId ? starOf?.get(p.supplierId) : undefined;
+  if (star) out.supplierStar = star;
+  return out;
+}
+
+/** Hạng sao theo id NCC (chỉ NCC có hạng sao) */
+export const supplierStars = (suppliers: { id: string; star?: number | null }[]) =>
+  new Map(suppliers.flatMap((s) => (s.star ? [[s.id, Number(s.star)] as const] : [])));
 
 /**
  * Giá gửi xuống trình duyệt: còn hiệu lực từ `from` trở đi (dòng đã hết hạn trước đó không bao giờ được chọn cho ngày ≥ `from`).
