@@ -25,7 +25,7 @@ import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { canCompleteOps, serviceAmount } from "@/lib/domain/finance";
 import { fundOptions } from "@/lib/data/funds";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
-import { SERVICE_CATEGORIES } from "@/lib/domain/types";
+import { SERVICE_CATEGORIES, type ServiceCategory } from "@/lib/domain/types";
 import { money, pct } from "@/lib/format";
 import { canManageFinance, canEditSuppliers, canChangeCode, canOperateBooking, canEditTravellers, canMarkFinalConfirmation, canSeeBooking, canSeeProfit, canWriteOpsLog, isOpsTeam } from "@/lib/rbac";
 import { markTripRead } from "@/lib/data/notifications";
@@ -56,6 +56,8 @@ import type { OpsService } from "@/lib/domain/types";
 import { ResolveCancelButton, ResolveChangeButton } from "./pending-client";
 
 const SVC_TONE: Record<ServiceStatus, PillTone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
+/** Thứ tự loại dịch vụ trên phiếu — theo sheet điều tour (vé thắng cảnh trước vé máy bay) */
+const OPS_CATEGORY_ORDER: ServiceCategory[] = ["HOTEL", "TRANSPORT", "GUIDE", "JOIN_TOUR", "TICKET", "FLIGHT", "OTHER", "CANCELLATION"];
 const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
@@ -123,8 +125,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const groups = groupBySupplier(services);
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
   const showProfit = canSeeProfit(user, b);
-  // Bảng dịch vụ gộp mọi nhóm, theo ngày; ô tick để đề nghị thanh toán (điều hành không có quyền tài chính)
-  const sortedServices = [...services].sort((x, y) => (x.date ?? "").localeCompare(y.date ?? "") || SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category));
+  // Bảng dịch vụ chia theo loại như sheet điều tour, trong loại xếp theo ngày (chưa có ngày xuống cuối)
+  const sortedServices = [...services].sort((x, y) => OPS_CATEGORY_ORDER.indexOf(x.category) - OPS_CATEGORY_ORDER.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
@@ -249,7 +251,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <TableHeader>
                     <TableRow>
                       {showPick && <TableHead className="w-8 pl-3 print:hidden"><PaySelectAll /></TableHead>}
-                      <TableHead className={cn(!showPick && "pl-3")}>Dịch vụ</TableHead>
+                      <TableHead className={cn(!showPick && "pl-3")}>Ngày</TableHead>
+                      <TableHead>Dịch vụ</TableHead>
                       <TableHead>NCC</TableHead>
                       <TableHead className="text-right">SL</TableHead>
                       <TableHead className="text-right">Giá đặt</TableHead>
@@ -261,32 +264,35 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   </TableHeader>
                   <TableBody>
                     {sortedServices.map((s, i) => {
-                      // Nhóm theo ngày: dòng tiêu đề khi sang ngày mới
-                      const prev = sortedServices[i - 1];
-                      const dayHead = i === 0 || (prev.date ?? "") !== (s.date ?? "") ? (() => {
-                        const sameDay = sortedServices.filter((x) => (x.date ?? "") === (s.date ?? ""));
-                        const regions = [...new Set(sameDay.map((x) => x.region).filter(Boolean))].join(" · ");
-                        const n = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
-                        const wd = s.date ? WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()] : "";
-                        return (
-                          <TableRow key={`day-${s.date ?? "none"}`} className="bg-muted/60 hover:bg-muted/60">
-                            <TableCell colSpan={(showPick ? 1 : 0) + 7 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs font-semibold text-muted-foreground">
-                              {s.date ? <>{n >= 1 ? `Ngày ${n} · ` : ""}{wd} {fmtDate(s.date).slice(0, 5)}{regions && ` · ${regions}`}</> : "Chưa có ngày"}
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })() : null;
+                      // Dòng tiêu đề khi sang loại dịch vụ mới: số dòng + tổng tiền của loại
+                      const same = sortedServices[i - 1]?.category === s.category ? [] : liveServices.filter((x) => x.category === s.category);
+                      const catHead = sortedServices[i - 1]?.category !== s.category ? (
+                        <TableRow className="bg-muted/60 hover:bg-muted/60">
+                          <TableCell colSpan={(showPick ? 1 : 0) + 8 + (quotedBy ? 1 : 0)} className="py-1.5 pl-3 text-xs text-muted-foreground tabular-nums">
+                            <span className="font-semibold text-foreground">{SERVICE_CATEGORY_LABEL[s.category]}</span> · {same.length} dòng · {money(same.reduce((t, x) => t + serviceAmount(x), 0))}
+                          </TableCell>
+                        </TableRow>
+                      ) : null;
+                      const dayNo = s.date ? diffDays(b.startDate, s.date) + 1 : 0;
                       const amt = serviceAmount(s);
                       const paid = paidBySvc.get(s.id) ?? 0;
                       const st = serviceRequestState(s.id, pr.requests, pr.lines);
                       return (
                         <Fragment key={s.id}>
-                        {dayHead}
+                        {catHead}
                         <TableRow className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
                           {showPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
-                          <TableCell className={cn("min-w-48 whitespace-normal print:min-w-0", !showPick && "pl-3")}>
-                            <div className="font-medium">{s.description}{s.checkOut && <span className="text-xs font-normal text-muted-foreground tabular-nums"> · → {fmtDate(s.checkOut).slice(0, 5)} ({diffDays(s.date ?? s.checkOut, s.checkOut)} đêm)</span>}</div>
-                            <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[s.category], s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
+                          <TableCell className={cn("whitespace-nowrap tabular-nums print:whitespace-nowrap!", !showPick && "pl-3")}>
+                            {s.date ? (
+                              <>
+                                <div>{fmtDate(s.date).slice(0, 5)}{s.checkOut && ` → ${fmtDate(s.checkOut).slice(0, 5)}`}</div>
+                                <div className="text-xs text-muted-foreground">{s.checkOut ? `${diffDays(s.date, s.checkOut)} đêm` : [WEEKDAY[new Date(`${s.date}T00:00:00Z`).getUTCDay()], dayNo >= 1 && `ngày ${dayNo}`].filter(Boolean).join(" · ")}</div>
+                              </>
+                            ) : <span className="text-muted-foreground">{s.checkOut ? `→ ${fmtDate(s.checkOut).slice(0, 5)}` : "—"}</span>}
+                          </TableCell>
+                          <TableCell className="min-w-48 whitespace-normal print:min-w-0">
+                            <div className="font-medium">{s.description}</div>
+                            <div className="text-xs text-muted-foreground">{[s.region, s.detail].filter(Boolean).join(" · ")} {/* nút thêm ghi chú nằm cùng dòng này */}
                             <NoteCell bookingId={b.id} serviceId={s.id} label={s.description} value={s.note} editable={editable} />
                             </div>
                           </TableCell>
@@ -349,7 +355,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <TableFooter>
                     <TableRow>
                       {showPick && <TableCell className="print:hidden" />}
-                      <TableCell colSpan={3} className="pl-3">Tổng</TableCell>
+                      <TableCell colSpan={4} className="pl-3">Tổng</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
                       {quotedBy && (
                         <TableCell className="text-right tabular-nums print:hidden">
