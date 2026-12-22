@@ -26,6 +26,28 @@ export function lineDays(l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "tim
   return out.length ? out : [l.dayNo];
 }
 
+/**
+ * Dòng theo đêm (khách sạn / tàu) vừa đổi ngày hoặc số đêm: trước đó đang đúng giá danh mục → lấy giá danh mục theo các đêm mới.
+ * Giá sửa tay giữ nguyên. Trả về chính mảng cũ nếu không có gì đổi.
+ */
+export function repriceNights<L extends GridLine & Pick<QuoteLine, "unitCost">>(before: L[], after: L[], catalogOf: (l: L) => number | undefined): L[] {
+  if (before === after) return after;
+  const byKey = new Map(before.map((l) => [l.key, l]));
+  let changed = false;
+  const out = after.map((l) => {
+    if (!l.productId || !isNightly(l)) return l;
+    // Dòng tách / dời ngày có key mới → so với dòng cũ cùng dịch vụ, cùng giá
+    const old = byKey.get(l.key) ?? before.find((x) => x.productId === l.productId && x.unitCost === l.unitCost);
+    if (!old || old.productId !== l.productId || old.unitCost !== l.unitCost || (old.dayNo === l.dayNo && old.times === l.times)) return l;
+    if (catalogOf(old) !== old.unitCost) return l;
+    const c = catalogOf(l);
+    if (c === undefined || c === l.unitCost) return l;
+    changed = true;
+    return { ...l, unitCost: c };
+  });
+  return changed ? out : after;
+}
+
 /** Khoá gộp hàng: cùng sản phẩm danh mục; dòng tự nhập theo nhóm + tên */
 export const rowKeyOf = (l: Pick<QuoteLine, "productId" | "category" | "name">) => (l.productId ? `p:${l.productId}` : `m:${l.category}:${l.name.trim().toLowerCase()}`);
 

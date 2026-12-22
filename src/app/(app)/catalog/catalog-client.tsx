@@ -436,7 +436,7 @@ export function PriceLookup({ today }: { today: string }) {
                     <span className="text-amber-700 dark:text-amber-300">Không có giá cho ngày này</span>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{money(price.cost)} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
+                <td className="px-3 py-2 text-right font-medium tabular-nums">{price ? <>{money(price.cost)}{price.currency === "USD" ? " USD" : ""} <span className="text-xs font-normal text-muted-foreground">/{UNIT_LABEL[p.unit]}</span></> : "—"}</td>
               </tr>
             ))}
             {res && list.length === 0 && <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Không có dịch vụ phù hợp</td></tr>}

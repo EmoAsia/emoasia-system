@@ -17,7 +17,7 @@ import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { cleanSkips } from "@/lib/domain/tick-grid";
-import { priceFor, type ProductPrice } from "@/lib/domain/catalog";
+import { catalogCost, type ProductPrice } from "@/lib/domain/catalog";
 import { groupProducts, kmCost } from "@/lib/domain/quote-auto";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import { tourDetail } from "@/lib/data/tours";
@@ -131,9 +131,9 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     const draft = tourSrc
       ? quoteFromTour(tourSrc.tour, tourSrc.days, tourSrc.lines, tourSrc.blocks, {
           pax, rooms,
-          priceOf: (pid, unit, dayNo) => {
+          priceOf: (pid, unit, dayNo, nights) => {
             const date = info.start ? (dayNo ? addDays(info.start, dayNo - 1) : info.start) : undefined;
-            return date ? priceFor(d.productPrices.filter((x) => x.productId === pid), unit, date, pax)?.cost : undefined;
+            return date ? catalogCost(d.productPrices.filter((x) => x.productId === pid), unit, date, { usdRate: d.settings.usdRate, pax, nights }) : undefined;
           },
           groupOf: (pid) => groupIndex.get(pid),
           vehicleRules: d.settings.vehicleRules,
@@ -273,7 +273,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     const r = catalogTier({ ...v, rounding }, lines as never, tier.pax, {
       repick: (l, n) => {
         const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
-        return date ? kmCost(priceFor(pricesBy.get(l.productId!) ?? [], l.unit, date, n)?.cost, productById.get(l.productId!)?.km, l.km) : undefined;
+        return date ? kmCost(catalogCost(pricesBy.get(l.productId!) ?? [], l.unit, date, { usdRate: v.usdRate, pax: n, nights: l.times }), productById.get(l.productId!)?.km, l.km) : undefined;
       },
       minMargin: (n) => minMarginFor(n, d.settings),
       groupOf: (pid) => groupIndex.get(pid),
