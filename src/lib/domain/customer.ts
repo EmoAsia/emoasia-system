@@ -78,6 +78,50 @@ export function customerPatch(current: CustomerFields, input: CustomerFields, mo
   return out;
 }
 
+/**
+ * Bỏ SĐT / email trong patch nếu đã thuộc hồ sơ khách khác (tránh 2 hồ sơ trùng liên hệ — app không tự gộp).
+ * Trả patch đã lọc + các ô bị bỏ.
+ */
+export function withoutContactConflicts<P extends CustomerFields & { phoneKey?: string }>(
+  patch: P,
+  selfId: string,
+  customers: CustomerLike[],
+): { patch: P; conflicts: { field: "phone" | "email"; owner: string }[] } {
+  const out = { ...patch };
+  const conflicts: { field: "phone" | "email"; owner: string }[] = [];
+  const pk = phoneKey(out.phone);
+  const phoneOwner = pk ? customers.find((c) => c.id !== selfId && (c.phoneKey ?? phoneKey(c.phone)) === pk) : undefined;
+  if (phoneOwner) {
+    delete out.phone;
+    delete out.phoneKey;
+    conflicts.push({ field: "phone", owner: phoneOwner.name });
+  }
+  const ek = emailKey(out.email);
+  const emailOwner = ek ? customers.find((c) => c.id !== selfId && emailKey(c.email) === ek) : undefined;
+  if (emailOwner) {
+    delete out.email;
+    conflicts.push({ field: "email", owner: emailOwner.name });
+  }
+  return { patch: out, conflicts };
+}
+
+/**
+ * Sửa request / booking → hồ sơ khách: SĐT / email / quốc tịch ghi đè (ô trống không xoá), tên chỉ điền khi hồ sơ trống
+ * (tên trên chuyến có thể là "Smith family"… — đổi tên khách ở trang Khách hàng). SĐT / email đã thuộc khách khác thì bỏ.
+ */
+export function tripProfilePatch(current: CustomerLike & CustomerFields, input: CustomerFields, customers: CustomerLike[]) {
+  const { name, ...contact } = input;
+  const patch = { ...customerPatch(current, { name }, "fill"), ...customerPatch(current, contact, "overwrite") };
+  return withoutContactConflicts(patch, current.id, customers);
+}
+
+/** Câu báo khi SĐT / email không ghi được vào hồ sơ khách vì đã thuộc khách khác */
+export function contactConflictNotice(conflicts: { field: "phone" | "email"; owner: string }[]): string | undefined {
+  if (!conflicts.length) return undefined;
+  const what = conflicts.map((c) => `${c.field === "phone" ? "SĐT" : "email"} đã thuộc khách ${c.owner}`).join(", ");
+  return `Chưa cập nhật hồ sơ khách: ${what} — kiểm tra ở trang Khách hàng (app không tự gộp 2 hồ sơ)`;
+}
+
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Tìm khách theo tên (gõ không dấu được) / SĐT (≥3 số) / email. Khớp đầu tên xếp trước. */

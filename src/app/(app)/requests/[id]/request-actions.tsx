@@ -88,20 +88,17 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   const [start, setStart] = useState(r.travelStart ?? "");
   const [pax, setPax] = useState(r.pax ? String(r.pax) : "");
   const [days, setDays] = useState(r.days ? String(r.days) : "");
+  const [source, setSource] = useState(r.source ?? "");
   const s = sales.find((x) => x.id === salesId);
-  const owner = sales.find((x) => x.id === r.salesId);
-  const code = useTourCode(
-    { name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 },
-    r.code,
-    suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
-  );
+  // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
+  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 }, r.code);
   return (
         <>
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
           {canAssign ? (
-            <Field label="Sales" htmlFor="salesId">
+            <Field label="Sales phụ trách" htmlFor="salesId">
               <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((s) => (
@@ -113,15 +110,18 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
             <input type="hidden" name="salesId" value={r.salesId ?? ""} />
           )}
           <Field label="Nguồn" htmlFor="source">
-            <NativeSelect id="source" name="source" defaultValue={r.source ?? ""}>
+            <NativeSelect id="source" name="source" value={source} onChange={(ev) => setSource(ev.target.value)}>
               <option value="">—</option>
               {sources.map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </NativeSelect>
           </Field>
-          <Field label="Ads ID" htmlFor="adId" error={e.adId}><Input id="adId" name="adId" defaultValue={r.adId} className="font-mono" inputMode="numeric" /></Field>
-          <Field label="Phone" htmlFor="phone"><Input id="phone" name="phone" defaultValue={r.phone} /></Field>
+          {/* Ads ID: chỉ khi nguồn là quảng cáo (hoặc đã có); ẩn ô thì giữ nguyên giá trị cũ */}
+          {(/ads/i.test(source) || r.adId) && (
+            <Field label="Ads ID" htmlFor="adId" error={e.adId}><Input id="adId" name="adId" defaultValue={r.adId} className="font-mono" inputMode="numeric" /></Field>
+          )}
+          <Field label="Phone / WhatsApp" htmlFor="phone"><Input id="phone" name="phone" defaultValue={r.phone} /></Field>
           <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày nhận" htmlFor="receivedAt"><Input id="receivedAt" name="receivedAt" type="date" defaultValue={r.receivedAt} /></Field>
@@ -133,7 +133,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
             <Field label="Ref package" htmlFor="refPackage"><Input id="refPackage" name="refPackage" defaultValue={r.refPackage} /></Field>
           )}
           <TourCodeField code={code} />
-          <Field label="Notes khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
+          <Field label="Notes của khách" htmlFor="customerNotes" className="sm:col-span-2"><Textarea id="customerNotes" name="customerNotes" rows={2} defaultValue={r.customerNotes} /></Field>
         </>
   );
 }

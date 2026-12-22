@@ -1,4 +1,5 @@
 import { writeFollowUp, writeInternalNote, writeNewRequest } from "../data/trip-writes";
+import { notifyRequestAssigned } from "../data/trip-notify";
 import { buildTourCode, salesTag } from "../domain/code";
 import { normalizeNationality } from "../domain/countries";
 import { resolveCustomer } from "../data/customers";
@@ -117,7 +118,9 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
   const id = await tx(async (q) => {
     const cus = await resolveCustomer(q, c.d.customers, { name: customerName, phone: v.phone, email: v.email, nationality });
     match = cus.matched;
-    return writeNewRequest(q, v, { customerId: cus.id, salesId: sales?.id, code, today: c.today });
+    const rid = await writeNewRequest(q, v, { customerId: cus.id, salesId: sales?.id, code, today: c.today });
+    await notifyRequestAssigned(q, u, sales?.id, { id: rid, customerName, code }, " mới");
+    return rid;
   });
   return { ok: true, code: code ?? null, sales: sales?.name ?? null, returningCustomer: match, url: link(c, leadUrl({ id })) };
 }

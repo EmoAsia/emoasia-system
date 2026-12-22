@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerPatch, searchCustomers } from "@/lib/domain/customer";
+import { customerPatch, searchCustomers, contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
 
 describe("customerPatch", () => {
   const cur = { name: "Ms. Anna Lee", phone: "+61 400 000 111", email: "", nationality: "" };
@@ -40,5 +40,23 @@ describe("searchCustomers", () => {
   });
   it("dưới 2 ký tự → không tìm", () => {
     expect(searchCustomers(list, "e")).toEqual([]);
+  });
+});
+
+describe("sửa request / booking → hồ sơ khách", () => {
+  const me = { id: "c1", name: "Ms. Emma Carter", phone: "+61 412 555 018", email: "emma@x.com", nationality: "Australia" };
+  const other = { id: "c2", name: "Mr. Bob", phone: "0912 345 678", email: "bob@x.com" };
+  it("SĐT / email / quốc tịch ghi đè, tên không đổi (chỉ điền khi trống), ô trống không xoá", () => {
+    const r = tripProfilePatch(me, { name: "Carter family", phone: "+61 400 000 111", email: "", nationality: "New Zealand" }, [me, other]);
+    expect(r.patch).toEqual({ phone: "+61 400 000 111", phoneKey: "400000111", nationality: "New Zealand" });
+    expect(r.conflicts).toEqual([]);
+    expect(tripProfilePatch({ ...me, name: "" }, { name: "Emma" }, [me]).patch).toEqual({ name: "Emma" });
+  });
+  it("SĐT / email đã thuộc khách khác → không ghi, báo lại", () => {
+    const r = tripProfilePatch(me, { phone: "+84 912 345 678", email: "BOB@x.com" }, [me, other]);
+    expect(r.patch).toEqual({});
+    expect(r.conflicts).toEqual([{ field: "phone", owner: "Mr. Bob" }, { field: "email", owner: "Mr. Bob" }]);
+    expect(contactConflictNotice(r.conflicts)).toMatch(/SĐT đã thuộc khách Mr\. Bob, email đã thuộc khách Mr\. Bob/);
+    expect(contactConflictNotice([])).toBeUndefined();
   });
 });

@@ -76,3 +76,37 @@ export async function notifyFinance(q: Query, b: Booking, actor: Pick<User, "id"
   const to = (await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND role = 'ACCOUNTANT'`)).map((r) => r.id);
   await sendNotice(q, b, actor?.id, to, text, "BOOKING_CHANGED");
 }
+
+/** Báo sales phụ trách / sales hỗ trợ khi người khác chốt / tạo booking cho họ (người tự làm không nhận) */
+export async function notifyBookingSales(
+  q: Query,
+  b: Pick<Booking, "id" | "requestId" | "code">,
+  actor: Pick<User, "id" | "name">,
+  salesId: string | undefined,
+  supportSalesId: string | undefined,
+) {
+  const bk = b as Booking;
+  if (salesId) await sendNotice(q, bk, actor.id, [salesId], `${actor.name} chốt booking ${b.code} — bạn là sales phụ trách`, "BOOKING_CHANGED");
+  if (supportSalesId && supportSalesId !== salesId) await sendNotice(q, bk, actor.id, [supportSalesId], `${actor.name} chốt booking ${b.code} — bạn là sales hỗ trợ`, "BOOKING_CHANGED");
+}
+
+/**
+ * Báo sales được giao request (tạo mới / chia sales / đổi sales / tạo từ Pancake / AI).
+ * Người tự giao cho mình thì không báo.
+ */
+export async function notifyRequestAssigned(
+  q: Query,
+  actor: Pick<User, "id" | "name">,
+  salesId: string | null | undefined,
+  r: { id: string; customerName: string; code?: string | null },
+  via = "",
+) {
+  if (!salesId || salesId === actor.id) return;
+  await insertRow(q, "notification", {
+    userId: salesId,
+    actorId: actor.id,
+    kind: "LEAD_ASSIGNED",
+    requestId: r.id,
+    text: `${actor.name} giao bạn request${via}: ${r.customerName}${r.code ? ` (${r.code})` : ""}`,
+  });
+}

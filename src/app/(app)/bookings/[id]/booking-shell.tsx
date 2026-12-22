@@ -64,7 +64,10 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     currency: b.currency,
     fxRate: b.fxRate,
   });
-  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
+  // Sales phụ trách / hỗ trợ hiện tại vẫn có trong danh sách dù đã khoá / rời team (không thì lưu form sẽ gỡ mất)
+  const salesList = d.users
+    .filter((u) => isSalesTeam(u) || u.id === b.salesId || u.id === b.supportSalesId)
+    .map((u) => ({ id: u.id, name: isSalesTeam(u) ? u.name : `${u.name} (không còn trong team Sales)`, tag: u.codeTag, salesCode: u.salesCode }));
   // Gửi điều hành: nút ở đầu trang khi chưa gửi
   const sendOk = step.kind === "send_to_ops" && editBk;
   // Đang đi: ngày thứ mấy của chuyến

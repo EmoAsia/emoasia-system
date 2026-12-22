@@ -66,6 +66,10 @@ export interface ParsedConversation {
   postText?: string;
   /** Nhân viên Pancake đang được gán (UUID); undefined = sự kiện không có thông tin gán (giữ nguyên giá trị cũ) */
   assigneeIds?: string[];
+  /** Mã tag đang gắn trên Pancake; undefined = sự kiện không có thông tin tag (giữ nguyên giá trị cũ) */
+  tagIds?: number[];
+  /** Thời điểm sự kiện theo Pancake (ISO, từ `timestamp` giây) — sự kiện đến muộn không ghi đè người gán / tag mới hơn */
+  eventAt?: string;
 }
 
 export interface ParsedMessage {
@@ -165,6 +169,8 @@ export function parseChatEvent(body: unknown): { conversation: ParsedConversatio
     postId: str(post.id) || undefined,
     postText: str(post.message) ? str(post.message).slice(0, 300) : undefined,
     assigneeIds: Array.isArray(conv.assignee_ids) ? [...new Set(conv.assignee_ids.map(str).filter(Boolean))] : undefined,
+    tagIds: Array.isArray(conv.tags) ? tagIdList(conv.tags) : undefined,
+    eventAt: typeof b.timestamp === "number" && b.timestamp > 0 ? new Date(b.timestamp * 1000).toISOString() : undefined,
   };
   if (!str(msg.id)) return { conversation };
   const message = parseChatMessage(msg, pageId);
@@ -326,6 +332,57 @@ export function matchStaffByName(staff: { id: string; name: string }[], users: {
     if (hit?.length === 1) out.set(s.id, hit[0]);
   }
   return out;
+}
+
+// ---------------- Tag hội thoại ----------------
+
+/** Mã tag từ mảng `tags` (webhook: số; API hội thoại: object {id}); bỏ phần tử null / sai */
+export function tagIdList(list: unknown[]): number[] {
+  const out = new Set<number>();
+  for (const raw of list) {
+    const v = raw && typeof raw === "object" ? (raw as Obj).id : raw;
+    const n = typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : NaN;
+    if (Number.isInteger(n) && n >= 0) out.add(n);
+  }
+  return [...out];
+}
+
+export interface PancakeTag {
+  id: number;
+  text: string;
+  color?: string;
+}
+
+/** GET danh sách tag của trang (API v1) */
+export const pancakeTagsUrl = (pageId: string, token: string) =>
+  `${PANCAKE_API}/v1/pages/${enc(pageId)}/tags?${new URLSearchParams({ page_access_token: token })}`;
+
+/** Kết quả API Get list tags → tag (bỏ dòng thiếu id / tên); nhận cả `tags` lẫn `data` */
+export function parseTagsResponse(body: unknown): PancakeTag[] | null {
+  const b = obj(body);
+  const list = Array.isArray(body) ? body : Array.isArray(b.tags) ? b.tags : Array.isArray(b.data) ? b.data : null;
+  if (!list) return null;
+  const out = new Map<number, PancakeTag>();
+  for (const raw of list) {
+    const t = obj(raw);
+    const [id] = tagIdList([t.id]);
+    const text = str(t.text).trim() || str(t.name).trim();
+    if (id === undefined || !text || out.has(id)) continue;
+    const color = str(t.color);
+    out.set(id, { id, text, color: /^#[0-9a-f]{3,8}$/i.test(color) ? color : undefined });
+  }
+  return [...out.values()];
+}
+
+/** Số ngày từ tag dạng "7D6N" / "7d 6n" / "7N6Đ" (ngày + đêm); không khớp → undefined */
+export function daysFromTag(text: string): number | undefined {
+  const m = text.trim().match(/^(\d{1,2})\s*[DNĐ]\s*(\d{1,2})\s*[DNĐ]$/i);
+  if (!m) return undefined;
+  const a = Number(m[1]);
+  const b = Number(m[2]);
+  // Ngày = đêm + 1 (hoặc bằng nhau với tour về đêm)
+  const days = Math.max(a, b);
+  return days > 0 && Math.abs(a - b) <= 1 ? days : undefined;
 }
 
 // ---------------- Quảng cáo (tên quảng cáo / chiến dịch theo ad_id) ----------------
