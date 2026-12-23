@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
-import { copyPricesToNextYear, savePrice, setServicePrice } from "@/app/actions/catalog";
+import { copyPricesToNextYear, extendExpiringPrices, savePrice, setServicePrice } from "@/app/actions/catalog";
 import { addRooms } from "@/app/actions/catalog-grid";
 import { createQuote, saveQuote } from "@/app/actions/quotes";
 import { catalogData, db } from "@/lib/data/repo";
@@ -60,6 +60,15 @@ describe("giá danh mục", () => {
     expect(["2026-12-23", "2026-12-26"].map((d) => listPrice(mine.map((x) => ({ ...x, validFrom: "2026-01-01", validTo: "2027-12-31" })), "TICKET", d)?.cost)).toEqual([100_000, 100_000]);
     expect(await as(() => setServicePrice(p, 110_000))).toMatchObject({ ok: true });
     expect((await q("SELECT cost FROM app.product_price WHERE product_id = $1 ORDER BY cost", [p])).map((x) => Number(x.cost))).toEqual([110_000, 130_000, 150_000]);
+  });
+
+  it("chép giá sang kỳ sau cho dịch vụ sắp hết giá; bấm lần hai không nhân đôi", async () => {
+    const p = await id("INSERT INTO app.product (category, name, unit, active) VALUES ('VISA', 'ZZ Visa', 'PAX', true)");
+    await q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type) VALUES ($1, 'NORMAL', current_date - 300, current_date + 8, 'ALL', 100000, 'VND', 'ALL')", [p]);
+    expect(await as(() => extendExpiringPrices(["VISA"], 10))).toMatchObject({ count: 1, services: 1, tet: 0 });
+    const rows = await q<{ from_ok: boolean; cost: number; note: string }>("SELECT valid_from = current_date + 9 AS from_ok, cost, note FROM app.product_price WHERE product_id = $1 ORDER BY valid_from DESC", [p]);
+    expect([rows.length, rows[0].from_ok, Number(rows[0].cost), rows[0].note]).toEqual([2, true, 110_000, "Tạm chép từ kỳ trước +10%"]);
+    expect(await as(() => extendExpiringPrices(["VISA"], 10))).toHaveProperty("error");
   });
 
   it("thêm lại hạng phòng đã ngưng → dùng lại được", async () => {

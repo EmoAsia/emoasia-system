@@ -7,7 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { lookupPrices, type PriceLookupRow } from "@/app/actions/price-lookup";
-import { autoTagProductCities, copyPricesToNextYear, deletePrice, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
+import { autoTagProductCities, copyPricesToNextYear, deletePrice, extendExpiringPrices, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -202,6 +202,34 @@ export function DeletePriceButton({ productId, id }: { productId: string; id: st
     >
       <Trash2 />
     </Button>
+  );
+}
+
+/** Cảnh báo dịch vụ sắp hết giá của tab đang mở + chép giá sang kỳ sau */
+export function PriceExpiryAlert({ cats, what, services, last, manage }: { cats: string[]; what: string; services: number; last: string; manage: boolean }) {
+  const [pending, start] = useTransition();
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      <span><b>{services.toLocaleString("vi-VN")} {what}</b> hết giá từ sau {last} — báo giá cho ngày sau đó sẽ trống giá vốn.</span>
+      {manage && (
+        <Button
+          size="sm" variant="outline" disabled={pending}
+          onClick={() => {
+            const v = prompt(`Chép giá của ${services} ${what} sang kỳ sau (thêm 1 năm). Tăng bao nhiêu %? Giá chép được ghi chú "Tạm chép từ kỳ trước" để sửa lại khi có giá mới. Giá Tết không chép vì ngày Tết đổi theo năm.`, "0");
+            if (v === null) return;
+            const pct = Number(v.replace(",", "."));
+            if (v.trim() === "" || !Number.isFinite(pct)) return void toast.error("Nhập số %");
+            start(async () => {
+              const r = await extendExpiringPrices(cats, pct);
+              if (r.error) return void toast.error(r.error);
+              toast.success(`Đã chép ${r.count} dòng giá cho ${r.services} ${what}${r.tet ? ` · ${r.tet} dòng giá Tết cần nhập tay` : ""}`);
+            });
+          }}
+        >
+          <CalendarPlus /> Chép giá sang kỳ sau
+        </Button>
+      )}
+    </div>
   );
 }
 

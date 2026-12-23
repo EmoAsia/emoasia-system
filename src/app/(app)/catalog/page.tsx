@@ -21,7 +21,8 @@ import { serviceName } from "@/lib/domain/quote-auto";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
-import { AutoTagCitiesButton, CopyYearButton, PriceLookupDialog } from "./catalog-client";
+import { expiringPrices } from "@/lib/domain/price-expiry";
+import { AutoTagCitiesButton, PriceExpiryAlert, PriceLookupDialog } from "./catalog-client";
 import { RoomRatesTable, type RoomGroup, type RoomRow } from "./rate-tables";
 import { citiesData } from "@/lib/data/cities";
 import { packRows } from "@/lib/pack-rows";
@@ -111,14 +112,16 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   }).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const review = d.products.filter((p) => p.needsReview && p.active);
   const untagged = mine.filter((s) => s.options.some((p) => p.active && p.region && !p.cityIds?.length)).length;
-  const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
-  const lastYear = years.at(-1) ?? Number(today.slice(0, 4));
+  // Dịch vụ của tab đang mở sắp hết giá (chưa có giá kỳ sau)
+  const tabCats = CATALOG_TABS.find((t) => t.key === tab)!.cats;
+  const expiring = expiringPrices(d.products.filter((p) => tabCats.includes(p.category)), byProduct, today);
+  const expiryLast = [...expiring.values()].sort()[0];
 
   return (
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa dịch vụ và giá." : "Chỉ Quản lý hoặc Admin được sửa dịch vụ và giá."}</>}
         title="Dịch vụ & giá"
-        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /></>}</>}
+        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}</>}
       />
       <PageBody>
         {canReviewOptions(user) && review.length > 0 && (
@@ -137,6 +140,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <TabsList className="max-w-full justify-start overflow-x-auto">
             {CATALOG_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({inTab.get(t.key)!.filter((s) => s.active).length})</TabsTrigger>)}
           </TabsList>
+          {expiring.size > 0 && <div className="mt-3"><PriceExpiryAlert cats={[...tabCats]} what={tab === "hotels" ? "loại phòng" : tab === "cruises" ? "loại cabin" : "dịch vụ"} services={expiring.size} last={fmtDate(expiryLast)} manage={manage} /></div>}
           {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
           {byTab && (
             <TabsContent value={tab} className="space-y-3">

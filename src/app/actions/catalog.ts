@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { audit, dbWithCatalog } from "@/lib/data/repo";
+import { expiringPrices, extendPrices } from "@/lib/domain/price-expiry";
+import { audit, dbWithCatalog, pricesByProduct } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
@@ -282,6 +283,26 @@ export async function copyPricesToNextYear(from: number, percent: number, produc
   await audit(user.id, "product", productId, "price.copy_year", { from, to: from + 1, percent, rows: rows.length });
   touch();
   return { ok: true, count: rows.length };
+}
+
+/** Chép giá sang kỳ sau cho mọi dịch vụ sắp hết giá của các loại `cats` (tab đang mở) — ghi chú "tạm" để biết là giá chép, chưa phải báo giá NCC */
+export async function extendExpiringPrices(cats: string[], percent: number): Promise<{ error?: string; count?: number; services?: number; tet?: number }> {
+  const user = await requireUser();
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
+  if (!Number.isFinite(percent) || percent < -50 || percent > 100) return { error: "Nhập % từ −50 đến 100" };
+  const d = await dbWithCatalog();
+  const byProduct = pricesByProduct(d.productPrices);
+  const due = expiringPrices(d.products.filter((p) => cats.includes(p.category)), byProduct, todayISO());
+  const { rows, tet } = extendPrices(due, byProduct, percent);
+  if (!rows.length) return { error: "Không có dịch vụ nào sắp hết giá" };
+  const label = `Tạm chép từ kỳ trước${percent ? ` ${percent > 0 ? "+" : ""}${percent}%` : ""}`;
+  await (await sql()).tx((q) => insertMany(q, "product_price", rows.map((x) => ({
+    productId: x.productId, season: x.season, dayType: x.dayType, validFrom: x.validFrom, validTo: x.validTo, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost: x.cost,
+    currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, supplierId: null, note: [x.note, label].filter(Boolean).join(" · "),
+  }))));
+  await audit(user.id, "product", undefined, "price.extend", { cats, percent, rows: rows.length, services: due.size });
+  touch();
+  return { count: rows.length, services: new Set(rows.map((x) => x.productId)).size, tet };
 }
 
 const BlockSchema = z.object({
