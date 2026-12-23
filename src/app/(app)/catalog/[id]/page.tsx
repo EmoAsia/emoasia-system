@@ -107,7 +107,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <AlertTriangle />
             <AlertTitle>Cần kiểm tra bảng giá</AlertTitle>
             <AlertDescription>
-              {overlaps.length > 0 && <div>{overlaps.length} cặp dòng giá cùng mùa, cùng loại ngày bị chồng thời gian (tô vàng bên dưới) — app sẽ lấy dòng bắt đầu muộn hơn.</div>}
+              {overlaps.length > 0 && <div>{overlaps.length} cặp dòng giá cùng mùa, cùng loại ngày bị chồng thời gian (tô vàng bên dưới) — app lấy dòng bắt đầu muộn hơn; cùng ngày bắt đầu thì lấy giá cao hơn. Xoá dòng sai (vd. giá giường phụ nhập lẫn giá cabin).</div>}
               {gaps.length > 0 && <div>Chưa có giá trong 12 tháng tới: {gaps.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join("; ")}.</div>}
             </AlertDescription>
           </Alert>

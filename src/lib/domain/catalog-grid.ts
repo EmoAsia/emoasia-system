@@ -3,6 +3,7 @@
  * (hạng phòng của 1 khách sạn, loại xe của 1 tuyến, cabin, set menu…). Lưới giá: dòng = lựa chọn, cột = "khung giá"
  * (mùa + thời gian + loại ngày + loại khách + khoảng khách + tiền tệ), ô = giá chuẩn của lựa chọn trong khung đó.
  */
+import { dearer } from "./catalog";
 import type { DayType, PaxType, Product, ProductCategory, ProductPrice, Season } from "./catalog";
 import type { ISODate } from "./types";
 
@@ -209,7 +210,7 @@ export function seasonPrices(prices: ProductPrice[], today: ISODate): Record<Sea
   const one = (season: Season): SeasonPrice => {
     const live = prices
       .filter((x) => !x.supplierId && x.season === season && x.validTo >= today && x.minPax == null && x.maxPax == null && (x.paxType ?? "ALL") !== "CHILD" && (x.paxType ?? "ALL") !== "INFANT")
-      .sort((a, b) => Number(a.validFrom > today) - Number(b.validFrom > today) || (a.validFrom > today ? a.validFrom.localeCompare(b.validFrom) : b.validFrom.localeCompare(a.validFrom)));
+      .sort((a, b) => Number(a.validFrom > today) - Number(b.validFrom > today) || (a.validFrom > today ? a.validFrom.localeCompare(b.validFrom) : b.validFrom.localeCompare(a.validFrom)) || dearer(a, b));
     const main = live.find((x) => x.dayType !== "WEEKEND") ?? live[0];
     if (!main) return { more: 0 };
     const we = live.find((x) => x.dayType === "WEEKEND" && x !== main && x.validFrom <= main.validTo && x.validTo >= main.validFrom);

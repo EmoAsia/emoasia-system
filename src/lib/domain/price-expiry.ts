@@ -1,5 +1,5 @@
 import type { Product, ProductPrice } from "./catalog";
-import { isAutoPriced } from "./catalog";
+import { dearer, isAutoPriced } from "./catalog";
 import { addDays } from "./dates";
 import type { ISODate } from "./types";
 
@@ -82,7 +82,7 @@ export function extendPrices(expiring: Map<string, ISODate>, byProduct: Map<stri
       for (const [validFrom, validTo] of spans) next.push({ ...rest, validFrom, validTo, cost: x.cost > 0 && cost === 0 ? x.cost : cost });
     };
     const src = own.filter((x) => x.validFrom <= last && x.validTo > addDays(last, -365));
-    for (const x of src.sort((a, b) => b.validFrom.localeCompare(a.validFrom))) {
+    for (const x of src.sort((a, b) => b.validFrom.localeCompare(a.validFrom) || dearer(a, b))) {
       if (x.season === "TET") { tet++; continue; }
       const from = nextYear(x.validFrom);
       const taken = [...own.filter((y) => covers(y, x)), ...next.filter((y) => y.season === x.season && covers(y, x) && covers(x, y))];

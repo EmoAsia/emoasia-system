@@ -10,7 +10,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { listPrice, REGION_LABEL, UNIT_LABEL, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { hasPriceClash, listPrice, REGION_LABEL, UNIT_LABEL, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { CATALOG_TABS, catalogServices, catalogTabOf, foldText, optionLabelOf, seasonPrices } from "@/lib/domain/catalog-grid";
 import { money } from "@/lib/format";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
@@ -80,7 +80,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         roomRows.push({
           id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main), tet: txt(x.TET.main),
           period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(kept.validTo)}` : (byProduct.get(o.id)?.length ? "giá hết hạn" : "chưa có giá"),
-          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, active: o.active,
+          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, clash: o.active && hasPriceClash(byProduct.get(o.id) ?? [], today), active: o.active,
         });
       }
       const m = s.main;

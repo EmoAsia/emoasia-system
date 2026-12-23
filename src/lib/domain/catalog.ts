@@ -195,7 +195,16 @@ export function priceFor(
       (pax === undefined || ((p.minPax ?? 0) <= pax && pax <= (p.maxPax ?? Infinity))),
   );
   const score = (p: ProductPrice) => SEASON_RANK[p.season] * 4 + (p.dayType !== "ALL" ? 2 : 0) + (p.minPax !== undefined || p.maxPax !== undefined ? 1 : 0);
-  return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom))[0];
+  return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom) || dearer(a, b))[0];
+}
+
+/** Hai giá cùng mùa, cùng ngày bắt đầu mà khác tiền (vd. giá giường phụ nhập lẫn giá cabin) → lấy giá cao hơn: không báo giá dưới vốn, lần nào cũng ra một số */
+export const dearer = (a: Pick<ProductPrice, "cost" | "id">, b: Pick<ProductPrice, "cost" | "id">) => b.cost - a.cost || (a.id ?? "").localeCompare(b.id ?? "");
+
+/** Dịch vụ có hai giá chuẩn cùng mùa, cùng loại ngày / khách / cỡ đoàn, cùng ngày bắt đầu mà khác tiền, còn hạn → cần người rà */
+export function hasPriceClash(prices: ProductPrice[], today: ISODate): boolean {
+  const live = prices.filter((x) => !x.supplierId && x.validTo >= today);
+  return live.length > 1 && overlappingPrices(live).some(([a, b]) => a.validFrom === b.validFrom && (a.cost !== b.cost || (a.currency ?? "VND") !== (b.currency ?? "VND")));
 }
 
 /** Xe theo tuyến + phụ phí xe: giá do app.sync_transport_catalog() sinh từ định mức / biểu giá, không sửa tay giá chuẩn */
@@ -210,7 +219,7 @@ export function listPrice(prices: ProductPrice[], unit: Unit, date: ISODate): Pr
   const general = prices.filter((x) => x.season === "NORMAL" && x.minPax == null && x.maxPax == null && x.dayType !== "WEEKEND");
   // Ưu tiên dòng "mọi ngày" → chọn như nhau dù mở app vào thứ mấy
   const all = general.filter((x) => !x.supplierId && ["ALL", "ADULT"].includes(x.paxType ?? "ALL") && x.validFrom <= date && date <= x.validTo);
-  const best = all.sort((a, b) => Number(b.dayType === "ALL") - Number(a.dayType === "ALL") || b.validFrom.localeCompare(a.validFrom))[0];
+  const best = all.sort((a, b) => Number(b.dayType === "ALL") - Number(a.dayType === "ALL") || b.validFrom.localeCompare(a.validFrom) || dearer(a, b))[0];
   return best ?? priceFor(prices, unit, date);
 }
 

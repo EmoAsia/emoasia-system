@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Product, ProductPrice } from "@/lib/domain/catalog";
-import { priceFor } from "@/lib/domain/catalog";
+import { hasPriceClash, listPrice, priceFor } from "@/lib/domain/catalog";
+import { seasonPrices } from "@/lib/domain/catalog-grid";
 import { addDays } from "@/lib/domain/dates";
 import { expiringPrices, extendPrices } from "@/lib/domain/price-expiry";
 
@@ -76,5 +77,24 @@ describe("dịch vụ sắp hết giá", () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+});
+
+describe("hai giá cùng mùa, cùng ngày bắt đầu (giá giường phụ nhập lẫn giá cabin)", () => {
+  const low = X("a", "2026-01-01", "2026-12-31", { id: "z", cost: 900_000 }), high = X("a", "2026-01-01", "2026-12-31", { id: "b", cost: 2_500_000 });
+  it("luôn lấy giá cao hơn, không tuỳ thứ tự đọc; mọi nơi hiện cùng một số", () => {
+    for (const xs of [[low, high], [high, low]]) {
+      expect(priceFor(xs, "ROOM_NIGHT", T)?.cost).toBe(2_500_000);
+      expect(listPrice(xs, "ROOM_NIGHT", T)?.cost).toBe(2_500_000);
+      expect(seasonPrices(xs, T).NORMAL.main?.cost).toBe(2_500_000);
+      expect(extendPrices(new Map([["a", "2026-12-31"]]), by(xs), 0).rows.map((x) => x.cost)).toEqual([2_500_000]);
+    }
+  });
+  it("báo cần rà; giá mới thay giá cũ (khác ngày bắt đầu), khác cỡ đoàn, giá NCC, giá đã hết hạn thì không", () => {
+    expect(hasPriceClash([low, high], T)).toBe(true);
+    expect(hasPriceClash([low, { ...high, validFrom: "2026-06-01" }], T)).toBe(false);
+    expect(hasPriceClash([{ ...low, minPax: 1, maxPax: 2 }, { ...high, minPax: 3, maxPax: 9 }], T)).toBe(false);
+    expect(hasPriceClash([low, { ...high, supplierId: "s" }], T)).toBe(false);
+    expect(hasPriceClash([low, high], "2027-01-01")).toBe(false);
   });
 });
