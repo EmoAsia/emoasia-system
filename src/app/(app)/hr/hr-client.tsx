@@ -119,7 +119,8 @@ export function LeaveDecisionButtons({ leaveId }: { leaveId: string }) {
         variant="outline"
         disabled={pending}
         onClick={() => {
-          const note = window.prompt("Lý do từ chối (tuỳ chọn)") ?? undefined;
+          const note = window.prompt("Lý do từ chối (tuỳ chọn)");
+          if (note === null) return; // bấm Cancel = thôi, không từ chối đơn
           run(() => decideLeave(leaveId, false, note), "Đã từ chối");
         }}
       >
@@ -342,7 +343,7 @@ export function PayslipEditDialog({ p }: { p: Payslip }) {
         <>
           {PAYSLIP_FIELDS.map((f) => (
             <Field htmlFor={`hr-${f.k}`} key={f.k} label={f.label} error={err[f.k]}>
-              <Input id={`hr-${f.k}`} name={f.k} type="number" step={f.step ?? "1000"} defaultValue={Number(p[f.k] ?? 0)} />
+              <Input id={`hr-${f.k}`} name={f.k} type="number" step={f.step ?? "1"} defaultValue={Number(p[f.k] ?? 0)} />
             </Field>
           ))}
           <Field htmlFor="hr-note" label="Ghi chú" error={err.note} className="col-span-full">
