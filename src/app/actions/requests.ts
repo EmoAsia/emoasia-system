@@ -287,20 +287,20 @@ export async function deleteFollowUp(id: string): Promise<FormState> {
 const DocSchema = z.object({
   kind: z.enum(DOCUMENT_KINDS),
   label: opt,
-  url: z.string().trim().url("Link không hợp lệ"),
+  url: z.string().trim().url("Link không hợp lệ").refine((v) => /^https?:\/\//i.test(v), "Link phải bắt đầu bằng http(s)://"),
 });
 
 export async function addDocument(target: { requestId?: string; bookingId?: string }, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
-  if (target.requestId) {
-    const r = await getRequest(target.requestId);
-    if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
-  }
-  const b = target.bookingId ? await getBooking(target.bookingId) : undefined;
+  // `target` do client gửi: chỉ lấy đúng 2 id đã kiểm quyền, không chép cả object vào câu INSERT
+  const r = target?.requestId ? await getRequest(String(target.requestId)) : undefined;
+  const b = target?.bookingId ? await getBooking(String(target.bookingId)) : undefined;
+  if (!r && !b) return { error: "Bạn không có quyền" };
+  if (target.requestId && (!r || !canEditRequest(user, r))) return { error: "Bạn không có quyền" };
   if (target.bookingId && (!b || !canEditBookingSales(user, b))) return { error: "Bạn không có quyền" };
   const parsed = DocSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  await insertRow((await sql()).query, "document_link", { ...target, ...parsed.data, createdAt: todayISO() });
+  await insertRow((await sql()).query, "document_link", { requestId: r?.id, bookingId: b?.id, ...parsed.data, createdAt: todayISO() });
   touch();
   return { ok: true };
 }

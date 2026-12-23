@@ -26,8 +26,9 @@ export function toISODate(d: Date): ISODate {
   return `${y}-${m}-${day}`;
 }
 
-export function todayISO(): ISODate {
-  return toISODate(new Date());
+/** Hôm nay theo giờ Việt Nam (UTC+7, không đổi giờ mùa) — server chạy giờ UTC nên không dùng giờ máy: 0h–7h sáng sẽ ra hôm qua */
+export function todayISO(now: Date = new Date()): ISODate {
+  return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 }
 
 export function addDays(d: ISODate, n: number): ISODate {

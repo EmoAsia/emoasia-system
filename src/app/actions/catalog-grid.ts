@@ -1,5 +1,6 @@
 "use server";
 
+import { todayISO } from "@/lib/domain/dates";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { citiesData } from "@/lib/data/cities";
@@ -218,7 +219,7 @@ export async function quickCreateOption(
   if (!label.success) return { error: label.error.issues[0].message };
   const c = z.number().min(0).max(1e12).nullable().safeParse(cost);
   if (!c.success) return { error: "Giá không hợp lệ" };
-  const day = date && ISO.safeParse(date).success ? date : new Date().toISOString().slice(0, 10);
+  const day = date && ISO.safeParse(date).success ? date : todayISO();
   const d = await dbWithCatalog();
   const from = d.products.find((x) => x.id === fromId);
   if (!from) return { error: "Không tìm thấy dịch vụ" };

@@ -64,7 +64,7 @@ const TAB_TYPES = new Map(SUPPLIER_TABS.map((t) => [t.key, t.types]));
 const priceHref = (tab: string, r: SupplierRow) =>
   tab === "transport" ? `/suppliers/${r.id}?tab=transport` : tab === "hotels" || tab === "cruises" ? `/catalog?tab=${tab}&q=${encodeURIComponent(r.name)}` : `/suppliers/${r.id}?tab=services`;
 
-export function SuppliersTable({ rows, cities, tab, others, initialQ }: { rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
+export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt = true }: { showDebt?: boolean; rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
   const types = TAB_TYPES.get(tab) ?? [];
   const rated = tab === "hotels" || tab === "cruises";
   const columns: ColumnDef<SupplierRow, unknown>[] = [
@@ -131,7 +131,7 @@ export function SuppliersTable({ rows, cities, tab, others, initialQ }: { rows: 
       storageKey={`suppliers-${tab}`}
       initialQuery={initialQ}
       searchNote={(q) => <OtherTabs q={q} others={others} base="/suppliers" />}
-      columns={columns}
+      columns={showDebt ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "due")}
       data={rows}
       rowHref={(r) => `/suppliers/${r.id}`}
       searchText={(r) => `${r.name} ${r.code} ${r.contact} ${r.contactSub} ${r.city} ${r.types.map((t) => SUPPLIER_TYPE_LABEL[t]).join(" ")}`}

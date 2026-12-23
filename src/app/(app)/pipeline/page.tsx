@@ -7,7 +7,7 @@ import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGES, tripStage, type TripStage } from "@/lib/domain/trip";
-import { can, canEditRequest, canSeeTrip, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
+import { canSeeBooking, can, canEditRequest, canSeeTrip, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
 import type { Lead } from "@/lib/domain/types";
 import { requireUser } from "@/lib/session";
 import { SalesFilter } from "./sales-filter";
@@ -53,7 +53,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     const v = b ? views.get(b.id) : undefined;
     const flags: CardData["flags"] = [];
     if (!b && r.nextFollowUpAt && r.nextFollowUpAt <= today) flags.push({ icon: "fu", text: r.nextFollowUpAt < today ? "FU quá hạn" : "FU hôm nay", tone: r.nextFollowUpAt < today ? "red" : "amber" });
-    if (b && v) {
+    if (b && v && canSeeBooking(user, b)) {
       const dues = scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), v.finance.paid, today, 3);
       if (dues.some((x) => x.state === "OVERDUE")) flags.push({ icon: "pay", text: "Quá hạn thu", tone: "red" });
       else if (dues.some((x) => x.state === "DUE_SOON")) flags.push({ icon: "pay", text: "Sắp thu", tone: "amber" });
@@ -73,7 +73,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
       sales: salesId ? users.get(salesId)?.name : undefined,
       when: start ? fmtDate(start) : r.travelDateText,
       pax: b ? b.adults + b.children : r.pax,
-      value: v?.finance.price,
+      value: b && canSeeBooking(user, b) ? v?.finance.price : undefined,
       flags,
       quote,
       drag: !b && !orphan && canEditRequest(user, r) && user.role !== "MARKETING" ? { status: r.status, fu: r.nextFollowUpAt ?? undefined } : undefined,

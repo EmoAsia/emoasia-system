@@ -97,7 +97,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
     });
   notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true, human: true }));
   audit.forEach((a) => {
-    const t = auditText(a, booking?.currency);
+    const t = auditText(a, booking?.currency, user.role !== "MARKETING");
     if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
   });
   evs.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
@@ -217,7 +217,7 @@ function groupLog<T extends { at: string; kind: string; who?: string; more?: T[]
   return out;
 }
 
-function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD"): React.ReactNode | null {
+function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = true): React.ReactNode | null {
   const dt = a.detail ?? {};
   switch (`${a.entity}.${a.action}`) {
     case "request.status": return <>Trạng thái: {REQUEST_STATUS_LABEL[dt.from as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.from)} → <b>{REQUEST_STATUS_LABEL[dt.to as keyof typeof REQUEST_STATUS_LABEL] ?? String(dt.to)}</b></>;
@@ -227,7 +227,7 @@ function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD"): React.ReactN
     case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
     case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;
-    case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>;
+    case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>{showPrice && <>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>}</>;
     case "request.quote.chosen": return <>Đánh dấu <b>RV{String(dt.revision)}</b> khách chốt{dt.from ? <> (thay RV{String(dt.from)})</> : null}</>;
     case "request.quote.unchosen": return <>Bỏ chốt RV{String(dt.revision)}</>;
     case "request.quote.decline": return <>Đánh dấu không dùng RV{String(dt.revision)}</>;

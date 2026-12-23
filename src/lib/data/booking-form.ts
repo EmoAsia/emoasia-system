@@ -1,3 +1,4 @@
+import { servicesWithMoney } from "./pay-guard";
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
 import { diffForm, formItemFromService, planFormFromQuote, planOpsSync, snapshotOf, type FormDiff, type FormItem, type FormSnap, type FormVersion } from "@/lib/domain/booking-form";
@@ -75,7 +76,12 @@ export async function sendFormVersion(
   const paid = new Set(ctx.supplierPayments.map((p) => p.opsServiceId));
   const plan = planOpsSync(next, prev, services, version, paid);
   for (const u of plan.update) await updateRow(q, "ops_service", u.id, nullable(u.patch));
-  if (plan.remove.length) await q("DELETE FROM app.ops_service WHERE id = ANY($1::uuid[])", [plan.remove]);
+  if (plan.remove.length) {
+    // Dòng chưa đặt nhưng từng có giao dịch (đã huỷ) hoặc đang trong đề nghị thanh toán: giữ dòng, chuyển Huỷ — không xoá lịch sử tiền
+    const keep = await servicesWithMoney(q, plan.remove);
+    for (const id of keep) await updateRow(q, "ops_service", id, { status: "CANCELLED" });
+    await q("DELETE FROM app.ops_service WHERE id = ANY($1::uuid[])", [plan.remove.filter((id) => !keep.has(id))]);
+  }
   for (const c of plan.change) await updateRow(q, "ops_service", c.id, { pendingAction: "CHANGE", pendingDetail: JSON.stringify(c.detail) });
   for (const id of plan.cancel) await updateRow(q, "ops_service", id, { pendingAction: "CANCEL", pendingDetail: JSON.stringify({ version }) });
   const lines = new Map(ctx.quoteLines.map((l) => [l.id, l]));

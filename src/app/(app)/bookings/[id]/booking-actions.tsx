@@ -1,5 +1,6 @@
 "use client";
 
+import { stripThousands } from "@/lib/domain/money-text";
 import { MethodSelect } from "@/components/method-select";
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
@@ -263,7 +264,7 @@ export function AddPaymentDialog({
           <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" />
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset?.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
           {cur === "USD" && Number(amt) > 0 && (
-            <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(fx) || usdRate))}đ</p>
+            <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(stripThousands(fx)) || usdRate))}đ</p>
           )}
         </>
       )}

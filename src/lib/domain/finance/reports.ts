@@ -43,6 +43,9 @@ export interface TourProfit {
   marginPct: number | null;
   /** Đã chi thực tế cho NCC (để so với phiếu) */
   supplierPaid: number;
+  /** Còn nợ NCC / đã trả thừa, tính theo từng dịch vụ (chi phí khác gắn booking không phải nợ NCC) */
+  supplierDue: number;
+  supplierOver: number;
   paid: number;
 }
 
@@ -56,7 +59,7 @@ export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
   const revenue = closed ? b.closeSnapshot!.revenue : tourRevenue(b, f);
   const cost = closed ? b.closeSnapshot!.cost : f.cost;
   const profit = revenue - cost;
-  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, paid: f.paid };
+  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierPaid + f.supplierDue - (f.cost - (f.extraCost ?? 0)), paid: f.paid };
 }
 
 // ---------------- Báo cáo tháng ----------------
@@ -88,8 +91,7 @@ export interface MonthlyReport {
   net: number;
   /** Tiền (VND) tất cả quỹ VND: đầu tháng, thu, chi, cuối tháng */
   cash: { opening: number; inflow: number; outflow: number; closing: number };
-  /** Thu / chi theo loại trong tháng (VND) */
-  /** Thu (+) / chi (−) theo loại, chỉ các quỹ VND, không tính chuyển quỹ */
+  /** Thu (+) / chi (−) theo loại, chỉ các quỹ VND; TRANSFER = đổi với quỹ USD (chuyển giữa quỹ VND không tính) */
   flows: { kind: FinTxn["kind"]; amount: number }[];
 }
 
@@ -127,27 +129,29 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const expenseTotal = expenses.reduce((s, x) => s + x.amount, 0);
   const incomeTotal = income.reduce((s, x) => s + x.amount, 0);
   const payroll = i.payroll?.gross ?? 0;
-  // Tiền các quỹ VND: số dư đầu / cuối tháng (quỹ bắt đầu sau ngày đó = 0), thu / chi thật trong tháng (bỏ chuyển nội bộ)
+  // Tiền các quỹ VND: số dư đầu / cuối tháng, thu / chi thật trong tháng (bỏ chuyển giữa các quỹ VND; đổi VND ↔ USD là tiền ra / vào thật
+  // của nhóm quỹ này). Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
   const vnd = i.accounts.filter((a) => a.currency === "VND");
   const prevEnd = monthEnd(monthAdd(i.month, -1));
   const end = monthEnd(i.month);
-  const total = (asOf: ISODate) => fundBalances(vnd, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > asOf ? 0 : x.balance), 0);
+  const total = (asOf: ISODate) => fundBalances(vnd, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > end ? 0 : x.balance), 0);
   let inflow = 0;
   let outflow = 0;
-  const flowsMap = new Map<FinTxn["kind"], number>();
+  // Chuyển quỹ có cả hai chiều (đổi VND → USD, USD → VND): tách theo chiều để các dòng cộng đúng bằng tổng thu / tổng chi
+  const flowsMap = new Map<string, { kind: FinTxn["kind"]; amount: number }>();
   for (const t of inMonth) {
-    if (t.kind === "TRANSFER" || !t.accountId || !vnd.some((a) => a.id === t.accountId)) continue;
-    const sign = TXN_SIGN[t.kind];
+    const counts = (id?: string) => { const a = id ? vnd.find((x) => x.id === id) : undefined; return !!a && !(a.openingDate && t.date < a.openingDate); };
+    const sign = t.kind === "TRANSFER" ? Number(counts(t.toAccountId)) - Number(counts(t.accountId)) : counts(t.accountId) ? TXN_SIGN[t.kind] : 0;
     if (sign > 0) inflow += t.amount;
     else if (sign < 0) outflow += t.amount;
-    if (sign) flowsMap.set(t.kind, (flowsMap.get(t.kind) ?? 0) + sign * t.amount);
+    if (sign) { const k = `${t.kind}|${sign}`; flowsMap.set(k, { kind: t.kind, amount: (flowsMap.get(k)?.amount ?? 0) + sign * t.amount }); }
   }
   return {
     month: i.month, tours: ts.length, estimated: ts.filter((t) => !t.closed).length, revenue, cost, gross: revenue - cost,
     expenses, expenseTotal, income, incomeTotal, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
     net: revenue - cost - expenseTotal - payroll + incomeTotal,
     cash: { opening: total(prevEnd), inflow, outflow, closing: total(end) },
-    flows: [...flowsMap.entries()].map(([kind, amount]) => ({ kind, amount })),
+    flows: [...flowsMap.values()],
   };
 }
 

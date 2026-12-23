@@ -27,7 +27,7 @@ import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
 import {
-  can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  canMessageCustomer, canSeeBooking, can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
   canViewCustomers,
 } from "@/lib/rbac";
@@ -82,6 +82,8 @@ export async function TripView({ id, section, scope, content, title }: {
   if (scope === "booking" && !bk) notFound();
   const b = scope === "booking" ? bk : undefined;
   if (!canSeeTrip(user, r, bk)) notFound();
+  // Mục của booking (tiền, chat…): thấy request gốc chưa đủ — Marketing, sales của request nhưng không ở booking
+  if (scope === "booking" && (!bk || !canSeeBooking(user, bk))) notFound();
   await markTripRead(user.id, scope === "booking" ? { requestId: r.id, bookingId: bk!.id } : { requestId: r.id });
 
   const today = todayISO();
@@ -118,7 +120,7 @@ export async function TripView({ id, section, scope, content, title }: {
     fxRate: b?.fxRate,
   });
   const templates = d.messageTemplates.filter((t) => t.active);
-  const canMessage = user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING"; // điều hành không liên hệ khách
+  const canMessage = canMessageCustomer(user); // điều hành không liên hệ khách
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const owner = users.get(r.salesId ?? "");
   const ownerTag = owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined;

@@ -1,5 +1,8 @@
 import type { ID, ISODate, PaymentKind } from "../types";
 
+/** Tỉ giá khi Thông số chưa có */
+export const DEFAULT_USD_RATE = 25_500;
+
 /** Loại giao dịch tiền — bảng `fin_txn` (docs/ACCOUNTING-BASIC.md) */
 export const TXN_KINDS = [
   "CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_SPEND", "GUIDE_RETURN",

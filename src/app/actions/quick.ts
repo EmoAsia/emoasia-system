@@ -79,8 +79,7 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
   if (m[1] === "bookings") {
     const b = d.bookings.find((x) => x.id === m[2]);
     if (!b) return null;
-    const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
-    if (!canSeeTrip(user, r, b)) return null;
+    if (!canSeeBooking(user, b)) return null; // giá bán, công nợ — thấy request chưa đủ (Marketing)
     const f = computeView(d, b, today).finance;
     const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
     const booked = live.filter((s) => s.status === "BOOKED").length;

@@ -32,8 +32,8 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const balances = fundBalances(d.finAccounts.filter((a) => a.active || d.finTxns.some((t) => t.accountId === a.id)), d.finTxns, d.settings.usdRate);
   const vndTotal = balances.filter((b) => b.account.currency === "VND").reduce((t, b) => t + b.balance, 0);
   const usdTotal = balances.filter((b) => b.account.currency === "USD").reduce((t, b) => t + b.balance, 0);
-  const inSum = rows.filter((r) => !r.voided && r.signed > 0).reduce((t, r) => t + r.amount, 0);
-  const outSum = rows.filter((r) => !r.voided && r.signed < 0).reduce((t, r) => t + r.amount, 0);
+  const inSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed > 0).reduce((t, r) => t + r.amount, 0);
+  const outSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed < 0).reduce((t, r) => t + r.amount, 0);
   const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && (f.month === "all" || t.date.startsWith(f.month))).length;
 
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];

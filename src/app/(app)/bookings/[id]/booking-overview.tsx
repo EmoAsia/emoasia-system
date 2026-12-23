@@ -11,7 +11,7 @@ import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, DocumentKind, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
 import { priceHint } from "@/lib/domain/finance";
-import { SMALL_DUE_VND } from "@/lib/domain/schedule";
+import { isSmallRest } from "@/lib/domain/schedule";
 import { money, pct } from "@/lib/format";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
@@ -45,7 +45,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   // Invoice & đợt thanh toán
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today).filter((x) => x.inv.status !== "VOID");
   const dues = views
-    .flatMap(({ inv, calc }) => calc.installments.filter((x) => x.amount > 0 && x.state !== "PAID" && !(x.covered > 0 && toVnd(inv, x.remaining) < SMALL_DUE_VND)).map((x) => ({ ...x, inv })))
+    .flatMap(({ inv, calc }) => calc.installments.filter((x) => x.amount > 0 && x.state !== "PAID" && !isSmallRest(toVnd(inv, x.amount), toVnd(inv, x.remaining))).map((x) => ({ ...x, inv })))
     .sort((a, z) => a.dueDate.localeCompare(z.dueDate));
   const overdueVnd = Math.min(f.receivable, dues.filter((x) => x.state === "OVERDUE").reduce((t, x) => t + toVnd(x.inv, x.remaining), 0));
   const awaiting = d.finTxns.filter((t) => t.bookingId === b.id && t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t));

@@ -77,7 +77,6 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
               </TableHeader>
               <TableBody>
                 {rows.map((r) => {
-                  const gap = r.cost - r.supplierPaid;
                   return (
                     <TableRow key={r.booking.id}>
                       <TableCell className="pl-4">
@@ -90,7 +89,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                       <TableCell className="text-right tabular-nums">{money(r.cost)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular-nums", r.profit < 0 && "text-rose-600")}>{money(r.profit)}</TableCell>
                       <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : `${r.marginPct.toFixed(1)}%`}</TableCell>
-                      <TableCell className="text-right tabular-nums">{money(r.supplierPaid)}{Math.abs(gap) > 0.5 && <div className={cn("text-xs", gap > 0 ? "text-amber-700" : "text-rose-600")}>{gap > 0 ? `còn nợ ${money(gap)}` : `trả thừa ${money(-gap)}`}</div>}</TableCell>
+                      <TableCell className="text-right tabular-nums">{money(r.supplierPaid)}{r.supplierDue > 0.5 && <div className="text-xs text-amber-700">còn nợ {money(r.supplierDue)}</div>}{r.supplierOver > 0.5 && <div className="text-xs text-rose-600">trả thừa {money(r.supplierOver)}</div>}</TableCell>
                       <TableCell className="pr-4">{r.closed ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}</TableCell>
                     </TableRow>
                   );

@@ -1,3 +1,4 @@
+import { DEFAULT_USD_RATE } from "../domain/finance/types";
 import "server-only";
 import { cache } from "react";
 import { bookingCommission, type BookingCommission } from "../domain/commission";
@@ -178,7 +179,7 @@ export const dbWithCatalog = cache(async (): Promise<DB> => {
 });
 
 const DEFAULT_SETTINGS: Settings = {
-  usdRate: 25_500, highMarginThreshold: 40, minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12,
+  usdRate: DEFAULT_USD_RATE, highMarginThreshold: 40, minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12,
   requestSources: [], paymentMethods: [], depositPercent: 30,
 };
 

@@ -294,6 +294,11 @@ export function canViewBookingQuotes(user: User, b: Booking): boolean {
   return user.role !== "MARKETING" && canSeeBooking(user, b);
 }
 
+/** Liên hệ khách từ app (soạn tin, gửi email): sales / quản lý — điều hành và Marketing không liên hệ khách (D20) */
+export function canMessageCustomer(user: User): boolean {
+  return user.active && user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING" && user.role !== "USER";
+}
+
 /** Nối tay request ↔ booking (dữ liệu cũ chưa nối): quản lý bán hàng / quản lý / quản trị */
 export function canLinkTrips(user: User): boolean {
   return can(user, "request.assign") && can(user, "booking.edit_any");

@@ -12,7 +12,7 @@ import { scheduleStatus, DUE_STATE_LABEL } from "../domain/schedule";
 import type { Booking, BookingStatus, ISODate, Lead, RequestStatus, User } from "../domain/types";
 import type { DB } from "../data/seed";
 import { quotesEnabled } from "../features";
-import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, canViewRequests } from "../rbac";
+import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, canViewQuotes, canViewRequests } from "../rbac";
 import { TASK_KIND_LABEL, todayTasks } from "../today";
 import { bookingUrl, leadUrl } from "../trip-nav";
 
@@ -137,7 +137,7 @@ export function getRequest(c: ToolCtx, key: string) {
   if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không có quyền xem)`);
   const followUps = c.d.followUps.filter((f) => f.requestId === r.id).sort((x, y) => (x.date < y.date ? 1 : -1));
   const notes = c.d.internalNotes.filter((x) => x.requestId === r.id).sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
-  const quotes = quotesEnabled(c.d.settings) ? c.d.quotes.filter((q) => q.requestId === r.id) : [];
+  const quotes = quotesEnabled(c.d.settings) && canViewQuotes(c.user, r) ? c.d.quotes.filter((q) => q.requestId === r.id) : [];
   return {
     ...requestSummary(c, r),
     starRating: r.star ?? null,

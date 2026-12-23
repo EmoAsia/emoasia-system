@@ -49,10 +49,13 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
   await s2.tx(async (q) => {
     await updateRow(q, "ops_service", s.id, { status: "CANCELLED", pendingAction: null, pendingDetail: null });
     if (amount > 0) {
-      await insertRow(q, "ops_service", {
-        bookingId: b.id, category: "CANCELLATION", supplierId: s.supplierId, supplierName: s.supplierName, date: s.date,
+      const feeId = await insertRow(q, "ops_service", {
+        bookingId: b.id, category: "CANCELLATION", supplierId: s.supplierId, resourceId: s.resourceId, supplierName: s.supplierName, date: s.date,
         description: `Phí huỷ — ${s.description}`, status: "BOOKED", unitPrice: amount, quantity: 1,
       });
+      // Tiền đã trả cho dịch vụ này NCC giữ làm phí huỷ → chuyển sang dòng phí (không thì Trả NCC đòi trả phí lần nữa).
+      // Trả nhiều hơn phí: dòng phí hiện trả thừa = phần NCC phải hoàn
+      await q("UPDATE app.fin_txn SET ops_service_id = $2, updated_at = now() WHERE ops_service_id = $1 AND voided_at IS NULL", [s.id, feeId]);
     }
     await notifySales(q, b, user, `${user.name} đã huỷ với NCC: ${s.description}${amount ? ` (phí huỷ ${amount.toLocaleString("vi-VN")}đ)` : ""}`);
   });

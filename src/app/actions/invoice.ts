@@ -141,8 +141,12 @@ export async function markInvoiceSent(id: string, mode: DocMode): Promise<{ ok?:
 export async function voidInvoice(id: string, cancel: boolean): Promise<{ ok?: boolean; error?: string }> {
   const { user, inv, error } = await loadInvoice(id);
   if (error || !inv || !user) return { error };
-  await updateRow((await sql()).query, "customer_invoice", id, { status: cancel ? "VOID" : inv.sentAt ? "SENT" : "DRAFT" });
-  await audit(user.id, "booking", inv.bookingId, cancel ? "invoice.void" : "invoice.restore", { invoiceNo: inv.invoiceNo });
+  // Huỷ invoice: tiền khách đã gán về "chưa gán" (như khi xoá) — invoice thay thế nhận được, không đòi khách trả lại từ đầu
+  const freed = await (await sql()).tx(async (q) => {
+    await updateRow(q, "customer_invoice", id, { status: cancel ? "VOID" : inv.sentAt ? "SENT" : "DRAFT" });
+    return cancel ? await q<{ id: string }>("UPDATE app.fin_txn SET invoice_id = NULL, updated_at = now() WHERE invoice_id = $1 RETURNING id", [id]) : [];
+  });
+  await audit(user.id, "booking", inv.bookingId, cancel ? "invoice.void" : "invoice.restore", { invoiceNo: inv.invoiceNo, ...(freed.length ? { unassignedPayments: freed.map((x) => x.id) } : {}) });
   touch();
   return { ok: true };
 }

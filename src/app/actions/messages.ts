@@ -6,7 +6,7 @@ import { audit, db, getBooking, getRequest } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { recordMessage } from "@/lib/data/message-log";
-import { canManageTemplates, canSeeTrip } from "@/lib/rbac";
+import { canManageTemplates, canMessageCustomer, canSeeTrip } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { ActionState } from "@/components/action-dialog";
 
@@ -22,7 +22,7 @@ export async function logMessage(input: { requestId?: string; bookingId?: string
   const b = input.bookingId ? await getBooking(input.bookingId) : undefined;
   const r = input.requestId ? await getRequest(input.requestId) : b?.requestId ? await getRequest(b.requestId) : undefined;
   if (!r && !b) return { error: "Thiếu đối tượng" };
-  if (!canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
+  if (!canMessageCustomer(user) || !canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
   const tpl = input.templateId ? (await db()).messageTemplates.find((t) => t.id === input.templateId) : undefined;
 
   const s = await sql();

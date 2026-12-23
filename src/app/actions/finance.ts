@@ -11,6 +11,7 @@ import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -73,8 +74,6 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   if (!p.success) return { fieldErrors: fe(p.error) };
   const v = p.data;
   const d = await db();
-  const fx = v.currency === "USD" ? v.fxRate || d.settings.usdRate : 1;
-  const amount = Math.round(v.amount * fx);
   const fund = (id?: string) => (id ? d.finAccounts.find((a) => a.id === id && a.active) : undefined);
   if (v.accountId && !fund(v.accountId)) return { fieldErrors: { accountId: "Quỹ không hợp lệ" } };
   if (NEEDS_FUND.includes(v.kind) && !v.accountId) return { fieldErrors: { accountId: "Chọn quỹ" } };
@@ -85,6 +84,11 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     if (!b) return { fieldErrors: { bookingCode: "Không tìm thấy booking với số / code này" } };
     bookingId = b.id;
   }
+  // USD không nhập tỉ giá: tiền của booking USD theo tỉ giá booking (không thì khách trả đủ vẫn hiện còn nợ), còn lại theo Thông số
+  const bk = bookingId ? d.bookings.find((x) => x.id === bookingId) : undefined;
+  const isCustomer = v.kind === "CUSTOMER_IN" || v.kind === "CUSTOMER_REFUND";
+  const fx = v.currency === "USD" ? v.fxRate || (isCustomer && bk?.currency === "USD" ? bk.fxRate : undefined) || d.settings.usdRate : 1;
+  const amount = Math.round(v.amount * fx);
   let unverified: string[] = [];
   const sv = v.serviceId ? d.services.find((x) => x.id === v.serviceId) : undefined;
   if (v.serviceId && !sv) return { fieldErrors: { serviceId: "Không tìm thấy dịch vụ" } };
@@ -124,7 +128,8 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       break;
   }
   const s = await sql();
-  const id = await s.tx(async (q) => {
+  const res = await txOrError(s, async (q) => {
+    if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }]);
     const txnId = await recordTxn(q, {
       kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined, fxRate: v.currency === "USD" ? fx : undefined,
       accountId: v.accountId, toAccountId: v.kind === "TRANSFER" ? v.toAccountId : undefined,
@@ -144,6 +149,8 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     }
     return txnId;
   });
+  if ("error" in res) return { fieldErrors: { amount: res.error } };
+  const id = res.value;
   await audit(user.id, "fin_txn", id, "create", { kind: v.kind, amount, date: v.date, bookingId, ...(unverified.length ? { unverifiedBank: unverified } : {}) });
   if (unverified.length && sv) {
     const b = d.bookings.find((x) => x.id === sv.bookingId);
@@ -161,6 +168,8 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   const d = await db();
   const ts = d.finTxns.filter((t) => !t.voidedAt && (target.batchId ? t.batchId === target.batchId : t.id === target.id));
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
+  // D26: tiền khách đã được Kế toán xác nhận — sales không tự huỷ nữa (cùng luật với deletePayment)
+  if (!canManageFinance(user) && ts.some((t) => (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND") && !t.needsConfirm)) return { error: "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" };
   if (!ts.every((t) => canVoidTxn(user, t))) return { error: "Chỉ người ghi hoặc Quản lý được huỷ giao dịch này" };
   const s = await sql();
   const n = await s.tx(async (q) => {

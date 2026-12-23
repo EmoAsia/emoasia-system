@@ -11,7 +11,7 @@ import type { User } from "@/lib/domain/types";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
 import { deliverEmail, type EmailStatus } from "@/lib/email/send";
 import { emailSendEnabled } from "@/lib/features";
-import { canOperateBooking, canSeeTrip, isAdmin } from "@/lib/rbac";
+import { canOperateBooking, canMessageCustomer, canSeeTrip, isAdmin } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
 
 /** Gửi email từ app (docs/EMAIL.md): tin khách / báo giá / invoice, yêu cầu đặt dịch vụ NCC, thư thử. */
@@ -61,7 +61,7 @@ export async function sendTripEmail(input: Draft & { requestId?: string; booking
   const b = input.bookingId ? await getBooking(input.bookingId) : undefined;
   const r = input.requestId ? await getRequest(input.requestId) : b?.requestId ? await getRequest(b.requestId) : undefined;
   if (!r && !b) return { error: "Thiếu đối tượng" };
-  if (!canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
+  if (!canMessageCustomer(user) || !canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
   const p = await prepare(user, input);
   if ("error" in p) return { error: p.error };
   const text = withFooter(p.body, p.footer);

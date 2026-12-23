@@ -14,7 +14,7 @@ import { messageVars } from "@/lib/domain/message";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
-import { canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingSales, canRecordPayment, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const nextDue = scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, today).find((x) => x.state !== "PAID");
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
-  const canMessage = user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING";
+  const canMessage = canMessageCustomer(user);
   const msgVars = messageVars({
     customer: b.customerName,
     sales: users.get(b.salesId)?.name,
