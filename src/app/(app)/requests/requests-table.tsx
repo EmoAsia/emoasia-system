@@ -190,6 +190,38 @@ function FollowUpCell({ r }: { r: RequestRow }) {
   );
 }
 
+/** Thẻ request trên điện thoại: khách · việc tiếp + hạn · nhu cầu · báo giá; ghi follow-up / chia sales ngay trên thẻ */
+function RequestCard({ r, today, showSales, showQuotes, salesOptions }: { r: RequestRow; today: string; showSales: boolean; showQuotes: boolean; salesOptions: { value: string; label: string }[] }) {
+  const n = nextAction(r, today);
+  const travel = r.travel ? (r.travelIsDate ? fmtDate(r.travel) : r.travel) : "";
+  const quote = showQuotes && r.quoteId
+    ? `RV${r.quoteRev}${r.quoteState === "DRAFT" ? " nháp" : r.quoteUsd ? ` · USD ${r.quoteUsd.toLocaleString("vi-VN")}/khách` : ""}${r.quoteState === "VIEWED" ? ` · đã mở ${r.quoteViews} lần` : r.quoteState === "SENT" && r.quoteShared ? " · khách chưa mở" : ""}`
+    : "";
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
+          {r.code && <div className="truncate font-mono text-xs text-muted-foreground">{r.code}</div>}
+        </div>
+        <span className="shrink-0"><RequestStatusBadge s={r.status} /></span>
+      </div>
+      {n && (
+        <div className="flex min-h-7 items-center justify-between gap-2">
+          <span className={cn("font-medium", n.tone === "red" && "text-rose-600", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
+          {r.canFollowUp && <FollowUpDialog requestId={r.id} title={r.code ? `${r.customerName} · ${r.code}` : r.customerName} today={today} streak={r.noReplyStreak} leadHref={`/requests/${r.id}`} />}
+        </div>
+      )}
+      <div className="text-muted-foreground">{[travel || "Chưa rõ ngày đi", r.pax ? `${r.pax} khách` : "", r.days ? `${r.days} ngày` : ""].filter(Boolean).join(" · ")}</div>
+      {quote && <Link href={`/quotes/${r.quoteId}`} className="block truncate text-primary hover:underline">{quote}</Link>}
+      <div className="flex min-h-7 items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
+        {showSales ? <SalesCell r={r} options={salesOptions} /> : <span>{r.source}</span>}
+        <span className="shrink-0">nhận {dm(r.receivedAt)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function RequestsTable({
   packed,
   today,
@@ -398,6 +430,7 @@ export function RequestsTable({
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
+        mobileCard={(r) => <RequestCard r={r} today={today} showSales={showSales} showQuotes={showQuotes} salesOptions={salesOptions} />}
         bulk={assignSales ? {
           rowId: (r) => r.id,
           canSelect: (r) => r.status !== "WON" && r.status !== "LOST" && r.href.startsWith("/requests/"),

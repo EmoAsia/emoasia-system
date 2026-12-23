@@ -242,6 +242,40 @@ function BalanceCell({ r, today }: { r: BookingRow; today: string }) {
   );
 }
 
+/** Thẻ booking trên điện thoại: ai · khi nào · đang ở đâu · còn thiếu gì */
+function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; showFinance: boolean }) {
+  const st = stage(r, today);
+  const until = diffDays(today, r.startDate);
+  const open = r.status !== "CANCELLED" && r.opsStatus !== "COMPLETED";
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
+          <div className="truncate font-mono text-xs text-muted-foreground">{r.bookingNo} · {r.code}</div>
+        </div>
+        <span className="shrink-0"><Pill tone={st.tone}>{st.label}</Pill></span>
+      </div>
+      <div className="flex justify-between gap-3 tabular-nums">
+        <span>{ddmm(r.startDate)} → {fmtDate(r.endDate)} · {r.pax} khách</span>
+        {r.status !== "CANCELLED" && until > 0 && <span className="shrink-0 text-muted-foreground">còn {until} ngày</span>}
+      </div>
+      {showFinance && r.status !== "CANCELLED" && (
+        <div className="flex justify-between gap-3 tabular-nums">
+          <span className={cn(r.overdue > 0 ? "font-medium text-rose-600" : r.receivable <= 0 && "text-muted-foreground")}>
+            {r.receivable > 0 ? `Còn thu ${money(r.receivable)}` : "Đã thu đủ"}{r.overdue > 0 && r.overdueSince && ` · quá hạn ${diffDays(r.overdueSince, today)} ngày`}
+          </span>
+          <span className="shrink-0 text-muted-foreground">{moneyShort(r.price)}</span>
+        </div>
+      )}
+      <div className="flex justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate">{r.salesName || "Chưa có sales"} · {r.opsOwnerName ? `ĐH ${r.opsOwnerName}` : <span className={cn(open && r.endDate >= today && "text-amber-700")}>Chưa giao điều hành</span>}</span>
+        {open && r.cutOffDate && <span className="shrink-0">Hạn chốt DV <CutOffCell r={r} today={today} /></span>}
+      </div>
+    </div>
+  );
+}
+
 type GroupKey = "time" | "sales" | "none";
 const GROUP_KEYS: GroupKey[] = ["time", "sales", "none"];
 
@@ -538,6 +572,7 @@ export function BookingsTable({
         quickFilters={quickFilters(today, meId)}
         showTotals
         rowHref={(r) => r.href}
+        mobileCard={(r) => <BookingCard r={r} today={today} showFinance={showFinance} />}
         bulk={assignOps ? {
           rowId: (r) => r.id,
           canSelect: (r) => r.status !== "CANCELLED",

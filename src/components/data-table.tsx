@@ -171,7 +171,10 @@ export function DataTable<T>({
   todo,
   initialQuery,
   searchNote,
+  mobileCard,
 }: {
+  /** Điện thoại (< 768px): mỗi dòng một thẻ thay cho bảng phải kéo ngang. Cùng dòng, bộ lọc, nhóm, phân trang với bảng */
+  mobileCard?: (row: T) => React.ReactNode;
   /** Chữ tìm từ địa chỉ (thay chữ đang nhớ) */
   initialQuery?: string;
   /** Dòng dưới thanh lọc theo chữ đang tìm (vd. "Cũng có ở tab khác") */
@@ -593,7 +596,30 @@ export function DataTable<T>({
           </div>
         </div>
       )}
-      <div ref={wrapRef} className={cn("rounded-lg border bg-card", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+      {mobileCard && (
+        <div className="space-y-2 md:hidden">
+          {pageRows.length === 0 && <p className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{empty}</p>}
+          {pageRows.map(({ r: row, g }, idx) => (
+            <Fragment key={row.id}>
+              {g && g.key !== pageRows[idx - 1]?.g?.key && (
+                <h3 className={cn("px-1 pt-2 text-xs font-semibold tracking-wide uppercase", g.tone === "red" ? "text-rose-700" : g.tone === "amber" ? "text-amber-700" : g.tone === "violet" ? "text-violet-700" : "text-muted-foreground")}>
+                  {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                </h3>
+              )}
+              <article
+                className={cn("rounded-xl border bg-card p-3 text-sm", rowHref && "cursor-pointer active:bg-muted/50")}
+                onClick={(e) => {
+                  if (!rowHref || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
+                  router.push(rowHref(row.original));
+                }}
+              >
+                {mobileCard(row.original)}
+              </article>
+            </Fragment>
+          ))}
+        </div>
+      )}
+      <div ref={wrapRef} className={cn("rounded-lg border bg-card", mobileCard && "max-md:hidden", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/70">
             {table.getHeaderGroups().map((hg) => (
