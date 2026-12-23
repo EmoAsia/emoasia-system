@@ -38,6 +38,12 @@ export function sql(): Promise<Sql> {
   return g.__emoSql;
 }
 
+/**
+ * Mở transaction kèm hạn chờ: hàm Vercel bị dừng giữa chừng có thể để lại transaction đang khoá dòng → sau 60 giây DB tự huỷ,
+ * người khác đang chờ khoá thì báo lỗi sau 15 giây thay vì treo. SET LOCAL chỉ có hiệu lực trong transaction này.
+ */
+const TX_BEGIN = "BEGIN; SET LOCAL lock_timeout = '15s'; SET LOCAL idle_in_transaction_session_timeout = '60s'";
+
 async function createPg(url: string): Promise<Sql> {
   const pg = await import("pg");
   const { Pool, types } = pg.default ?? pg;
@@ -65,7 +71,7 @@ async function createPg(url: string): Promise<Sql> {
       const onError = (e: Error) => { broken = e; };
       client.on("error", onError);
       try {
-        await client.query("BEGIN");
+        await client.query(TX_BEGIN);
         const r = await insideTx.run(true, () => fn(async (text, params) => (await client.query(text, params as unknown[])).rows));
         await client.query("COMMIT");
         return r;

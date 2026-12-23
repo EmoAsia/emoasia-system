@@ -117,18 +117,22 @@ describe("bảng lương", () => {
     expect((await hrData()).payrolls.find((p) => p.id === id)?.finalizedAt).toBe("2026-11-01T03:00:00.000Z");
     expect(await setPayrollStatus(id, "DRAFT")).toEqual({ ok: true });
   });
-  it("chốt trong lúc người khác sửa / xoá: phiếu đã chốt không đổi, bảng đã chốt không mất", async () => {
-    const id = await create();
-    const p = await slipOf(id);
-    const [a, b] = await Promise.all([setPayrollStatus(id, "FINAL"), savePayslip(p.id, {}, slip({ allowance: "5000000" }))]);
-    expect(a).toEqual({ ok: true });
-    expect(b.error).toBeTruthy();
-    expect((await slipOf(id)).net).toBe(p.net);
-    await setPayrollStatus(id, "DRAFT");
-    const [c, d] = await Promise.all([setPayrollStatus(id, "FINAL"), deletePayroll(id)]);
-    expect(c).toEqual({ ok: true });
-    expect(d.error).toBeTruthy();
-    expect(await status(id)).toBe("FINAL");
+  it("chốt trong lúc người khác sửa / xoá: ai tới trước cũng được, kết quả luôn nhất quán", async () => {
+    for (let i = 0; i < 6; i++) {
+      const id = await create();
+      const p = await slipOf(id);
+      const [a, b] = await Promise.all([setPayrollStatus(id, "FINAL"), savePayslip(p.id, {}, slip({ allowance: "5000000" }))]);
+      expect(a).toEqual({ ok: true });
+      // Sửa bị từ chối (chốt trước) thì phiếu giữ nguyên; sửa được (sửa trước) thì số mới nằm trong bản chốt
+      expect((await slipOf(id)).net === p.net).toBe(!!b.error);
+      await setPayrollStatus(id, "DRAFT");
+      const [c, d] = await Promise.all([setPayrollStatus(id, "FINAL"), deletePayroll(id)]);
+      expect([c, d].filter((x) => !x.error)).toHaveLength(1);
+      const left = await q<{ status: string }>("SELECT status FROM app.hr_payroll WHERE id = $1", [id]);
+      expect(left.map((x) => x.status)).toEqual(d.error ? ["FINAL"] : []);
+      await q("DELETE FROM app.hr_payslip WHERE payroll_id = $1", [id]);
+      await q("DELETE FROM app.hr_payroll WHERE id = $1", [id]);
+    }
   });
   it("hoa hồng âm (tour lỗ) vẫn sửa được phiếu", async () => {
     const id = await create();
