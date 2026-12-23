@@ -172,6 +172,19 @@ WITH o AS (
   FROM (SELECT id, substring(coalesce(option_label, vehicle) from '(\d+)')::int AS n FROM "app"."product" WHERE service_code = 'TKT-S024' AND active) x WHERE n IS NOT NULL
 )
 UPDATE "app"."product_price" pp SET product_id = o.main, min_pax = o.n, max_pax = o.nx - 1 FROM o WHERE pp.product_id = o.id;
+-- Dòng tour mẫu / báo giá nháp đang dùng dịch vụ sắp gộp → trỏ sang dịch vụ giữ lại (danh sách cũ lưu audit_log)
+CREATE TEMP TABLE merge_map AS
+SELECT x.id AS old_id, first_value(x.id) OVER (PARTITION BY x.service_code ORDER BY x.rk) AS new_id FROM (
+  SELECT id, service_code, CASE WHEN service_code = 'TKT-S024' THEN substring(coalesce(option_label, vehicle) from '(\d+)')::int WHEN option_label = 'Sáng' THEN 0 ELSE 1 END AS rk
+  FROM "app"."product" WHERE active AND (service_code = 'TKT-S024' OR (service_code = 'JTR-S061' AND option_label IN ('Sáng', 'Chiều')))
+) x WHERE x.rk IS NOT NULL;
+DELETE FROM merge_map WHERE old_id = new_id;
+INSERT INTO "app"."audit_log" ("entity", "action", "detail")
+SELECT 'product', 'catalog_two_level_lines', jsonb_build_object('lines', jsonb_agg(jsonb_build_object('id', l.id, 'productId', l.product_id)))
+FROM "app"."tour_product_line" l JOIN merge_map m ON m.old_id = l.product_id HAVING count(*) > 0;
+UPDATE "app"."tour_product_line" l SET product_id = m.new_id FROM merge_map m WHERE l.product_id = m.old_id;
+UPDATE "app"."quote_line" l SET product_id = m.new_id FROM merge_map m, "app"."quote" q WHERE l.product_id = m.old_id AND q.id = l.quote_id AND q.status = 'DRAFT';
+DROP TABLE merge_map;
 WITH o AS (SELECT id, substring(coalesce(option_label, vehicle) from '(\d+)')::int AS n FROM "app"."product" WHERE service_code = 'TKT-S024' AND active)
 UPDATE "app"."product" p SET active = (o.n = (SELECT min(n) FROM o)), option_label = NULL, vehicle = NULL, updated_at = now(),
   name = split_part(p.name, ' — ', 1) FROM o WHERE p.id = o.id;
