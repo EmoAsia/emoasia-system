@@ -170,7 +170,7 @@ export default async function HomePage() {
         {marketing && (
           <Section title={`${mShort(month)} · request`} action={<Link href="/overview" className="text-sm text-primary hover:underline">Tổng quan</Link>}>
             <MetricRow>
-              <Metric href={list("/requests", { per, pf: "receivedAt" })} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
+              <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt" })} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
               <Metric href={list("/requests", { quick: "unassigned" })} label="Chưa chia sales" value={marketing.unassigned} tone={marketing.unassigned ? "warn" : undefined} />
               <Metric href={list("/requests", { quick: "new" })} label="Chưa liên hệ" value={marketing.fresh} />
             </MetricRow>
@@ -199,7 +199,7 @@ export default async function HomePage() {
                         {company.rows.map((r) => (
                           <tr key={r.salesId} className="border-t">
                             <td className="px-4 py-2 font-medium">{users.get(r.salesId) ?? "?"}</td>
-                            {seeReq && <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/requests", { per, pf: "receivedAt", "f.salesId": r.salesId })}>{r.received}</Link></td>}
+                            {seeReq && <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/requests", { tab: "all", per, pf: "receivedAt", "f.salesId": r.salesId })}>{r.received}</Link></td>}
                             {seeReq && <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{r.winRate === null ? "—" : pct(r.winRate)}</td>}
                             <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", "f.salesId": r.salesId })}>{r.closed}</Link></td>
                             <td className="px-3 py-2 text-right font-medium tabular-nums">{moneyShort(r.revenue)}</td>
@@ -271,7 +271,7 @@ function Figures({ f, month, q, req }: { f: SalesFigures; month: string; q: Reco
       <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Doanh thu chốt" value={moneyShort(f.revenue)}
         hint={ch === null ? `${mShort(shiftMonth(month, -1))}: ${moneyShort(f.revenuePrev)}` : <span className={ch >= 0 ? "text-emerald-700" : "text-rose-600"}>{ch >= 0 ? "▲" : "▼"} {Math.abs(Math.round(ch))}% so {mShort(shiftMonth(month, -1))}</span>} />
       <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Booking chốt" value={f.closed} />
-      {req && <Metric href={list("/requests", { per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
+      {req && <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
       <Metric href={list("/bookings", { tab: "all", quick: "receivable", ...q })} label="Còn phải thu" value={moneyShort(f.receivable)} hint={f.receivableCount ? `${f.receivableCount} booking` : undefined} tone={f.receivable > 0 ? "warn" : undefined} />
     </MetricRow>
   );

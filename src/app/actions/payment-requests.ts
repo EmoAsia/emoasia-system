@@ -128,6 +128,9 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>)
   const accountId = p.data.accountId || undefined;
   const s = await sql();
   const res = await txOrError(s, async (q) => {
+    // Khoá mọi dịch vụ một lần, theo thứ tự id như các đường trả tiền khác — khoá dần từng đề nghị có thể khoá chéo nhau
+    const all = lines.filter((l) => l.opsServiceId && picked.some((r) => r.id === l.requestId)).map((l) => l.opsServiceId!);
+    if (all.length) await q("SELECT id FROM app.ops_service WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [all]);
     for (const req of [...picked].sort((a, b) => a.id.localeCompare(b.id))) {
       const ls = lines.filter((l) => l.requestId === req.id);
       // Giành đề nghị trước khi ghi tiền: hai người cùng bấm thì chỉ một lần chi

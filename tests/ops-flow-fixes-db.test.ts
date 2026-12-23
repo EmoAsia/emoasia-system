@@ -167,6 +167,26 @@ describe("phiếu điều tour", () => {
     expect(await free()).toBeUndefined();
   });
 
+  it("phân công guide: dòng khác còn cần thì giữ; huỷ rồi khôi phục thì phân công lại; đổi số ngày giữ ghi chú", async () => {
+    const g = guides[2] ?? guides[0];
+    await q("DELETE FROM app.resource_assignment WHERE resource_id = $1", [g.id]);
+    const b = await mk(); await send(b);
+    const line = (description: string) => as(() => B.saveService(b, null, {}, fd({ category: "GUIDE", description, date: "2027-03-10", quantity: "1", status: "PENDING", unitPrice: "1", supplierId: `guide:${g.id}`, assignGuide: "on" })));
+    await line("Guide"); await line("Phụ cấp");
+    const asg = () => q<{ f: string; t: string; note: string | null }>("SELECT date_from f, date_to t, note FROM app.resource_assignment WHERE booking_id=$1", [b]);
+    const [main, extra] = await svcs(b);
+    expect(await asg()).toHaveLength(1);
+    await patch(b, extra.id, { status: "CANCELLED" });
+    expect(await asg()).toHaveLength(1);
+    await q("UPDATE app.resource_assignment SET note = 'Đón 5h' WHERE booking_id = $1", [b]);
+    await patch(b, main.id, { quantity: 3 });
+    expect(await asg()).toEqual([{ f: "2027-03-10", t: "2027-03-12", note: "Đón 5h" }]);
+    await patch(b, main.id, { status: "CANCELLED" });
+    expect(await asg()).toHaveLength(0);
+    await patch(b, main.id, { status: "BOOKED" });
+    expect((await asg()).map((x) => [x.f, x.t])).toEqual([["2027-03-10", "2027-03-12"]]);
+  });
+
   it("khôi phục booking huỷ mà code đã cấp cho booking khác: báo lỗi rõ, không vỡ trang", async () => {
     const b = await mk({ code: "SAMECODE" });
     await as(() => B.setBookingStatus(b, {}, fd({ status: "CANCELLED" })));

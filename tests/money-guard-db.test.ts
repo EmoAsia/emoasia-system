@@ -191,6 +191,16 @@ describe("số tiền đúng", () => {
     expect(live.map((x) => [x.calc.received, x.calc.balanceDue])).toEqual([[300, 700]]);
   });
 
+  it("huỷ nhầm invoice rồi khôi phục: tiền gán lại đúng invoice đó", async () => {
+    const b = await booking({ currency: "USD", fx_rate: 25_000, land_tour_vn: 1000 });
+    S.user = U.acc;
+    const i1 = (await IV.createInvoice(b)).id!, i2 = (await IV.createInvoice(b)).id!;
+    await BK.addPayment(b, {}, fd({ date: D, currency: "USD", originalAmount: "300", fxRate: "25000", kind: "DEPOSIT", invoiceId: i1 }));
+    await IV.voidInvoice(i1, true); await IV.voidInvoice(i1, false);
+    expect((await q("SELECT invoice_id FROM app.fin_txn WHERE booking_id = $1", [b])).map((x) => x.invoice_id)).toEqual([i1]);
+    expect(i2).not.toBe(i1);
+  });
+
   it("huỷ dịch vụ đã cọc, NCC giữ cọc làm phí → không đòi trả phí lần nữa", async () => {
     const b = await booking(), sv = await service(b, 10 * M, { pending_action: "CANCEL" });
     S.user = U.acc; await pay(b, sv, 3 * M);

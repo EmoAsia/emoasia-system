@@ -60,7 +60,8 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
     }
     // Dòng Guide huỷ → guide rảnh lại những ngày đó
     const span = guideSpan(s);
-    if (span) await q("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [b.id, span.resourceId, span.dateFrom, span.dateTo]);
+    const needed = span && (await db()).services.some((x) => { const y = x.id !== s.id && x.bookingId === b.id ? guideSpan(x) : undefined; return !!y && y.resourceId === span.resourceId && y.dateFrom === span.dateFrom && y.dateTo === span.dateTo; });
+    if (span && !needed) await q("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [b.id, span.resourceId, span.dateFrom, span.dateTo]);
     await notifySales(q, b, user, `${user.name} đã huỷ với NCC: ${s.description}${amount ? ` (phí huỷ ${amount.toLocaleString("vi-VN")}đ)` : ""}`);
   });
   await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee: amount });

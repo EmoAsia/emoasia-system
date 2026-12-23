@@ -313,7 +313,15 @@ export function DataTable<T>({
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize } },
+    // Tự về trang 1 bằng effect bên dưới. Mặc định của thư viện gọi setState ngay khi đang render: lúc tải trang mà tab / bộ lọc
+    // đổi trước khi React render xong thì render bị ngắt → tính lại → lại setState → lặp vô hạn, bộ lọc không bao giờ áp
+    autoResetPageIndex: false,
   });
+  const firstRows = useRef(true);
+  useEffect(() => {
+    if (firstRows.current) { firstRows.current = false; return; }
+    if (table.getState().pagination.pageIndex !== 0) table.setPageIndex(0);
+  }, [periodRows, filters, globalFilter, sorting, table]);
 
   // Giao diện mới: nhớ trang + vị trí cuộn trong phiên, Back về danh sách thì trả lại đúng chỗ
   const posKey = storageKey ? `dt:${storageKey}:pos` : null;

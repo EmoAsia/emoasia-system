@@ -386,7 +386,7 @@ export function InvoiceEditor({
             {inv.status === "VOID" ? (
               <Button variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await voidInvoice(inv.id, false); if (r.error) toast.error(r.error); else refresh(); })}><RotateCcw /> Khôi phục</Button>
             ) : inv.versions.length ? (
-              <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu.") && start(async () => {
+              <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu. Tiền khách đã gán cho invoice này chuyển về “chưa gán” (khôi phục thì gán lại).") && start(async () => {
                 const r = await voidInvoice(inv.id, true);
                 if (r.error) return void toast.error(r.error);
                 refresh();

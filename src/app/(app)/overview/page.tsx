@@ -60,9 +60,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 /* ---------- dùng chung ---------- */
 
 const enc = encodeURIComponent;
-/** Link sang danh sách lọc sẵn theo tháng (DataTable đọc ?per=&pf=&quick=&f.<cột>=) */
+/** Link sang danh sách lọc sẵn theo tháng (DataTable đọc ?per=&pf=&quick=&f.<cột>=). Mở tab Tất cả: số tháng gồm cả request đã chốt / mất */
 const listHref = (path: string, month: string, field: string, extra: Record<string, string> = {}) =>
-  `${path}?per=${enc(monthPeriodKey(month))}&pf=${field}${Object.entries(extra).map(([k, v]) => `&${k}=${enc(v)}`).join("")}`;
+  `${path}?per=${enc(monthPeriodKey(month))}&pf=${field}${Object.entries({ tab: "all", ...extra }).map(([k, v]) => `&${k}=${enc(v)}`).join("")}`;
 const monthShort = (month: string) => `T${Number(month.slice(5))}`;
 
 /** ▲ / ▼ % so với tháng trước */
@@ -283,7 +283,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
                 {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP"] as const).map((s) => (
                   <TableRow key={s}>
                     <TableCell className="px-6">
-                      <Link href={`/requests?f.status=${s}`} className="hover:underline">{REQUEST_STATUS_LABEL[s]}</Link>
+                      <Link href={`/requests?tab=all&f.status=${s}`} className="hover:underline">{REQUEST_STATUS_LABEL[s]}</Link>
                     </TableCell>
                     <TableCell className="pr-6 text-right tabular-nums">{open.filter((r) => r.status === s).length}</TableCell>
                   </TableRow>
@@ -350,7 +350,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           label="Doanh thu chốt trong tháng"
           value={moneyShort(cur.revenueClosed)}
           hint={<>{cur.closedCount} booking chốt<Dot /><Delta cur={cur.revenueClosed} prev={last.revenueClosed} month={month} /></>}
-          href={listHref("/bookings", month, "closedAt", { tab: "all", quick: "live" })}
+          href={listHref("/bookings", month, "closedAt", { quick: "live" })}
         />
         <StatCard
           label="Doanh thu tour kết thúc"

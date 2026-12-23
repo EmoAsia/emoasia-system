@@ -348,16 +348,32 @@ async function assignGuideOf(
 }
 
 /**
- * Dòng Guide đổi người / ngày / số ngày / huỷ → lịch phân công đi theo: gỡ phân công sinh từ dòng cũ (đúng người, đúng khoảng ngày cũ),
- * phân công lại theo dòng mới. Phân công khác khoảng ngày (sửa tay ở thẻ Guide & tài xế) không đụng tới.
+ * Dòng Guide đổi người / ngày / số ngày / huỷ → lịch phân công đi theo: phân công sinh từ dòng cũ (đúng người, đúng khoảng ngày cũ)
+ * dời sang dòng mới, giữ ghi chú. Phân công còn dòng Guide khác cần (vd. phụ cấp cùng guide cùng ngày) hoặc khác khoảng ngày
+ * (sửa tay ở thẻ Guide & tài xế) không đụng tới. `others` = các dòng khác của booking.
  */
-async function moveGuideAssignment(old: GuideRow, next: GuideRow, bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">, assign: boolean): Promise<string | undefined> {
+async function moveGuideAssignment(old: GuideRow, next: GuideRow, bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">, assign: boolean, others: GuideRow[]): Promise<string | undefined> {
+  type Span = NonNullable<ReturnType<typeof guideSpan>>;
+  const same = (x: Span, y: Span) => x.resourceId === y.resourceId && x.dateFrom === y.dateFrom && x.dateTo === y.dateTo;
   const a = guideSpan(old), b = guideSpan(next);
-  if (a && b && a.resourceId === b.resourceId && a.dateFrom === b.dateFrom && a.dateTo === b.dateTo) return assign ? assignGuideOf(next, bookingId, user, cat) : undefined;
-  const mine = a ? cat.assignments.find((x) => x.bookingId === bookingId && x.resourceId === a.resourceId && x.dateFrom === a.dateFrom && x.dateTo === a.dateTo) : undefined;
-  if (mine) await (await q())("DELETE FROM app.resource_assignment WHERE id = $1", [mine.id]);
-  if (!b || !(assign || (mine && a!.resourceId === b.resourceId))) return undefined;
-  return assignGuideOf(next, bookingId, user, { bookings: cat.bookings, assignments: cat.assignments.filter((x) => x !== mine) });
+  // Khôi phục dòng đã huỷ → phân công lại (lúc huỷ đã gỡ)
+  const back = !a && !!b && old.status === "CANCELLED";
+  if (a && b && same(a, b)) return assign ? assignGuideOf(next, bookingId, user, cat) : undefined;
+  const mine = a ? cat.assignments.find((x) => x.bookingId === bookingId && same(x, a)) : undefined;
+  const shared = !!a && others.some((x) => { const y = guideSpan(x); return !!y && same(y, a); });
+  const want = !!b && (assign || back || (!!mine && a!.resourceId === b.resourceId));
+  if (!mine || shared) return want ? assignGuideOf(next, bookingId, user, cat) : undefined;
+  const query = await q();
+  const rest = cat.assignments.filter((x) => x !== mine);
+  const clash = want ? conflictsFor({ ...b!, id: "" }, activeAssignments({ bookings: cat.bookings, assignments: rest })) : [];
+  // Không cần nữa, hoặc booking đã có phân công khác phủ ngày mới → bỏ; còn lại dời chính dòng phân công đó
+  if (!want || clash.some((x) => x.bookingId === bookingId)) {
+    await query("DELETE FROM app.resource_assignment WHERE id = $1", [mine.id]);
+    return undefined;
+  }
+  await updateRow(query, "resource_assignment", mine.id, { ...b! });
+  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content: `Phân công guide ${next.supplierName ?? ""} (${fmtDate(b!.dateFrom)} – ${fmtDate(b!.dateTo)})`, byId: user.id });
+  return clash.length ? `${next.supplierName ?? "Guide"} đã được phân công trùng ngày ở: ${[...new Set(clash.map((x) => cat.bookings.find((y) => y.id === x.bookingId)?.code ?? "?"))].join(", ")}` : undefined;
 }
 
 /** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt được */
@@ -435,7 +451,7 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   await serviceStatusNotice(b!, user, serviceId ? cat.services.find((x) => x.id === serviceId)?.status : undefined, parsed.data.status, parsed.data.description, after);
   const v = parsed.data;
   const assign = form.get("assignGuide") === "on" && !!resourceId;
-  const notice = oldSv ? await moveGuideAssignment(oldSv, { ...v, resourceId }, bookingId, user, cat, assign) : assign ? await assignGuideOf({ ...v, resourceId }, bookingId, user, cat) : undefined;
+  const notice = oldSv ? await moveGuideAssignment(oldSv, { ...v, resourceId }, bookingId, user, cat, assign, cat.services.filter((x) => x.bookingId === bookingId && x.id !== serviceId)) : assign ? await assignGuideOf({ ...v, resourceId }, bookingId, user, cat) : undefined;
   touch(bookingId);
   return { ok: true, notice };
 }
@@ -517,7 +533,7 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
   const guideId = payee ? guideIdOf(payee) : undefined;
   let notice: string | undefined;
   const fresh = await db();
-  for (const x of ok) notice = (await moveGuideAssignment(x, { ...x, ...(patch as Partial<GuideRow>) }, bookingId, user, fresh, !!guideId)) ?? notice;
+  for (const x of ok) notice = (await moveGuideAssignment(x, { ...x, ...(patch as Partial<GuideRow>) }, bookingId, user, fresh, !!guideId, all.filter((y) => y.id !== x.id).map((y) => (ok.includes(y) ? { ...y, ...(patch as Partial<GuideRow>) } : y)))) ?? notice;
   touch(bookingId);
   return { count: ok.length, skipped: blocked.map((x) => x.description), notice };
 }
