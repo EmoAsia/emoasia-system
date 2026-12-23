@@ -103,7 +103,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
               <ActivitySheetButton count={noteCount}>
                 <TripActivity user={user} r={r} b={b} sticky={false} />
               </ActivitySheetButton>
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED"} usdRate={d.settings.usdRate} />}
+              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
               {canMessage && templates.length > 0 && (
                 <SendMessageDialog

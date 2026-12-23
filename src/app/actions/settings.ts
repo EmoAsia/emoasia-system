@@ -20,16 +20,17 @@ export type FormState = { error?: string; fieldErrors?: Record<string, string>; 
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 /** Ô số: nhận dấu nghìn ("26.000") và dấu phẩy thập phân ("17,5"); ô trống là lỗi, không phải 0 */
-const numIn = (msg: string, min: number, max: number, int = false) =>
+const numIn = (msg: string, min: number, max: number, { int = false, thousands = true } = {}) =>
   z.preprocess(
     (v) => {
       if (typeof v !== "string") return v;
-      const s = String(stripThousands(v)).replace(",", ".");
+      const s = String(thousands ? stripThousands(v) : v).trim().replace(",", ".");
       return s === "" ? NaN : Number(s);
     },
     z.number({ invalid_type_error: msg }).min(min, msg).max(max, msg).refine((v) => !int || Number.isInteger(v), msg),
   );
-const pct = numIn("Nhập số từ 0 đến 100", 0, 100);
+/** % không có dấu nghìn: "12.345" là 12,345 */
+const pct = numIn("Nhập số từ 0 đến 100", 0, 100, { thousands: false });
 
 function fe(e: z.ZodError) {
   const out: Record<string, string> = {};
@@ -117,7 +118,7 @@ const SettingsSchema = z.object({
   paymentMethods: z.string(),
   fundHolders: z.string(),
   depositPercent: pct.optional(),
-  quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, true).optional(),
+  quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, { int: true }).optional(),
   quoteRounding: z.enum(["UP", "SHEET"]).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),

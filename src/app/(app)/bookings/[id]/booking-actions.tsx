@@ -50,6 +50,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate, 
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
           {canReassign && (
             <Field label="Sales chính" htmlFor="salesId" error={e.salesId} info="Chuyển booking cho người khác phụ trách: hoa hồng và doanh thu KPI của booking tính cho người mới. Cả hai người được báo. Tour đã hoàn tất thì không chuyển được.">
+              <input type="hidden" name="salesIdWas" value={b.salesId} />
               <NativeSelect id="salesId" name="salesId" defaultValue={b.salesId}>
                 {sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </NativeSelect>

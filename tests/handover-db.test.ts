@@ -24,7 +24,7 @@ let b: Booking, from: User, to: User;
 beforeAll(async () => {
   const d = await db();
   const sales = d.users.filter((u) => u.role === "SALES" && isSalesTeam(u));
-  b = d.bookings.find((x) => x.status !== "CANCELLED" && x.opsStatus !== "COMPLETED" && sales.some((s) => s.id === x.salesId))!;
+  b = d.bookings.find((x) => x.status !== "CANCELLED" && x.opsStatus !== "COMPLETED" && x.requestId && !x.commissionSnapshot && sales.some((s) => s.id === x.salesId))!;
   from = sales.find((s) => s.id === b.salesId)!;
   to = sales.find((s) => s.id !== b.salesId)!;
 }, 120_000);
@@ -42,8 +42,18 @@ describe("chuyển sales chính", () => {
     expect(await actAs(m.id, () => updateBooking(b.id, {}, form(b, { salesId: to.id, supportSalesId: to.id })))).toMatchObject({ ok: true });
     const x = await now(b.id);
     expect([x.salesId, x.supportSalesId]).toEqual([to.id, undefined]);
-    const told = (await q<{ user_id: string }>("SELECT user_id FROM app.notification WHERE booking_id = $1 AND text LIKE '%chuyển booking%'", [b.id])).map((r) => r.user_id).sort();
+    const links = await q<{ user_id: string; booking_id: string | null }>("SELECT user_id, booking_id FROM app.notification WHERE request_id = $1 AND text LIKE '%chuyển booking%'", [b.requestId]);
+    expect(links.find((r) => r.user_id === from.id)?.booking_id).toBeNull(); // người cũ hết quyền mở booking
+    expect(links.find((r) => r.user_id === to.id)?.booking_id).toBe(b.id);
+    const told = (await q<{ user_id: string }>("SELECT user_id FROM app.notification WHERE request_id = $1 AND text LIKE '%chuyển booking%'", [b.requestId])).map((r) => r.user_id).sort();
     expect(told).toEqual([from.id, to.id].sort());
+  });
+
+  it("form mở từ trước khi chuyển: lưu ghi chú không đảo ngược; đổi sales thì báo tải lại", async () => {
+    const m = await by("SALES_MANAGER");
+    expect(await actAs(m.id, () => updateBooking(b.id, {}, form(b, { supportSalesId: "", salesId: from.id, salesIdWas: from.id, note: "ghi chú" })))).toMatchObject({ ok: true });
+    expect((await now(b.id)).salesId).toBe(to.id);
+    expect((await actAs(m.id, () => updateBooking(b.id, {}, form(b, { supportSalesId: "", salesId: m.id, salesIdWas: from.id })))).fieldErrors?.salesId).toMatch(/tải lại/);
   });
 
   it("tour đã hoàn tất hoặc người ngoài team Sales → không chuyển", async () => {
@@ -51,7 +61,9 @@ describe("chuyển sales chính", () => {
     expect((await actAs(m.id, () => updateBooking(b.id, {}, form(x, { salesId: acc.id })))).fieldErrors).toHaveProperty("salesId");
     await q("UPDATE app.booking SET ops_status = 'COMPLETED' WHERE id = $1", [b.id]);
     expect((await actAs(m.id, () => updateBooking(b.id, {}, form(x, { salesId: from.id })))).fieldErrors).toHaveProperty("salesId");
-    await q("UPDATE app.booking SET ops_status = $2 WHERE id = $1", [b.id, b.opsStatus]);
+    await q("UPDATE app.booking SET ops_status = $2, commission_snapshot = '{\"profit\":100}' WHERE id = $1", [b.id, b.opsStatus]); // booking import đã chốt hoa hồng
+    expect((await actAs(m.id, () => updateBooking(b.id, {}, form(x, { salesId: from.id })))).fieldErrors).toHaveProperty("salesId");
+    await q("UPDATE app.booking SET commission_snapshot = NULL WHERE id = $1", [b.id]);
   });
 });
 

@@ -96,6 +96,8 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   let chatTaken = false;
   const id = await s.tx(async (q) => {
     const { salesId: _s, code: _c, nationality, ...input } = v;
+    // Khoá hội thoại trước rồi mới tới khoá tạo khách — cùng thứ tự với Tạo lead ở Pancake chat, không thì hai bên chờ nhau
+    if (chatId) await q("SELECT 1 FROM app.chat_conversation WHERE id = $1::uuid FOR UPDATE", [chatId]);
     const cus = await resolveCustomer(q, d.customers, { name: v.customerName, phone: v.phone, email: v.email, nationality }, pickedId, form.get("newCustomer") === "1");
     match = cus.matched;
     const rid = await writeNewRequest(q, input, { customerId: cus.id, salesId: sales?.id, code, today: todayISO() });

@@ -148,3 +148,5 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 ## Lỗi chuyển trang của Next 15.5 (12/2026)
 
 Trang đích đã tải trước thì có lúc React (bản đi kèm Next) mất tín hiệu, lượt chuyển trang chờ mãi: bấm link không ăn, form lưu xong đứng ở "Đang lưu…". Đo bản build local: 20–45% lần bấm đầu sau khi tải trang. `src/components/nav-nudge.tsx` cập nhật vài lần sau mỗi lần bấm để React dựng lại: còn 0/135. Khi nâng lên Next 16: bỏ thành phần này và đo lại (bấm dòng đầu ở /requests, /bookings ngay sau khi tải trang, lặp 40 lần).
+
+**Đã thử nâng Next 16.5.3 + React 19.3.1 trên bản sao (24/12/2026)**, đã bỏ `NavNudge`: treo 0/170 lần. Typecheck, build, toàn bộ test và quét trang (Quản trị 1440px, Sales 390px) đều qua, không phải sửa code; chỉ có cảnh báo đổi tên `middleware` → `proxy`. Chưa thử trên Vercel. Khi nâng: PR riêng, thử preview trước, xong thì gỡ `NavNudge`.

@@ -84,6 +84,8 @@ const BookingSchema = z
     fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
     /** Chuyển sales chính — chỉ người chia sales; không gửi lên = giữ */
     salesId: opt,
+    /** Sales chính lúc mở form — form cũ lưu lại không được đảo ngược lần chuyển của người khác */
+    salesIdWas: opt,
     supportSalesId: opt,
     note: opt,
   })
@@ -116,10 +118,13 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if ((await db()).bookings.some((x) => x.id !== b.id && codeEq(x.code, v.code) && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
   }
   // Hoa hồng đã chốt lúc hoàn tất tour: đổi sales hỗ trợ sẽ chuyển / xoá phần đã chốt của người cũ
-  const mainId = v.salesId ?? b.salesId;
+  const was = v.salesIdWas ?? b.salesId;
+  delete v.salesIdWas;
+  if (v.salesId && v.salesId !== was && was !== b.salesId) return { fieldErrors: { salesId: "Booking vừa được chuyển sales — tải lại trang rồi chọn lại" } };
+  const mainId = v.salesId && v.salesId !== was ? v.salesId : b.salesId;
   if (mainId !== b.salesId) {
     if (!canReassignBookingSales(user)) return { fieldErrors: { salesId: "Chỉ người chia sales được chuyển sales chính" } };
-    if (b.opsStatus === "COMPLETED") return { fieldErrors: { salesId: "Tour đã hoàn tất, hoa hồng đã chốt — mở lại tour trước khi chuyển sales" } };
+    if (b.opsStatus === "COMPLETED" || b.commissionSnapshot) return { fieldErrors: { salesId: "Hoa hồng đã chốt — mở lại tour trước khi chuyển sales" } };
     const to = (await db()).users.find((u) => u.id === mainId);
     if (!to || !isSalesTeam(to)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
   }
@@ -150,7 +155,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     if (mainId !== b.salesId) {
       await sendNotice(tq, b, user.id, [mainId], `${user.name} chuyển booking ${v.code} (${v.customerName}) cho bạn phụ trách`, "BOOKING_CHANGED");
-      await sendNotice(tq, b, user.id, [b.salesId], `${user.name} chuyển booking ${v.code} (${v.customerName}) sang sales khác`, "BOOKING_CHANGED");
+      // Người cũ không còn mở được booking → link về request
+      await sendNotice(tq, b.requestId ? { ...b, id: null as unknown as string } : b, user.id, [b.salesId], `${user.name} chuyển booking ${v.code} (${v.customerName}) sang sales khác`, "BOOKING_CHANGED");
     }
     // Thêm / đổi sales hỗ trợ → báo người mới
     const sup = patch.supportSalesId as string | null | undefined;
