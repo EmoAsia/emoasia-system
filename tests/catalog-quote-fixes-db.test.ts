@@ -136,3 +136,18 @@ describe("báo giá", () => {
     expect(o.unitPrice).toBe(1_800_000);
   });
 });
+
+describe("lưu báo giá cùng lúc", () => {
+  const draft = async () => { const d = await db(); return d.quotes.find((x) => x.status === "DRAFT" && (x.pricingMode ?? "CATALOG") === "CATALOG")!; };
+  const input = async (title: string) => {
+    const x = await draft(), d = await db();
+    return { ...x, title, startDate: x.startDate ?? "", note: x.note ?? "", days: d.quoteDays.filter((y) => y.quoteId === x.id), lines: d.quoteLines.filter((y) => y.quoteId === x.id) } as never;
+  };
+
+  it("hai người cùng lưu một mốc → một bản được ghi, bản kia được báo tải lại", async () => {
+    const x = await draft(), a = await input("Bản A"), b = await input("Bản B");
+    const rs = await as(() => Promise.all([saveQuote(x.id, a), saveQuote(x.id, b)]));
+    expect(rs.filter((r) => r.ok)).toHaveLength(1);
+    expect(rs.find((r) => !r.ok)?.error).toMatch(/người khác lưu/);
+  });
+});

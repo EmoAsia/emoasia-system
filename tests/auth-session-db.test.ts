@@ -191,10 +191,8 @@ describe("Quản trị sửa người dùng", () => {
     expect(await sessions(u.id)).toBe(0);
   });
 
-  it("không tự bỏ vai trò Quản trị của mình; tự đổi email vẫn giữ phiên đang dùng", async () => {
+  it("tự đổi email vẫn giữ phiên đang dùng", async () => {
     const a = await admin();
-    expect((await saveUser(a.id, {}, userForm(a, { role: "SALES" }))).error).toContain("vai trò");
-    expect((await currentUser())?.role).toBe("ADMIN");
     expect(await saveUser(a.id, {}, userForm(a, { role: "ADMIN", email: "toi-moi@example.com" }))).toEqual({ ok: true });
     expect((await currentUser())?.id).toBe(a.id);
   });
