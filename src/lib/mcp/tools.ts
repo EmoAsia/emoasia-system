@@ -305,6 +305,9 @@ export function getBooking(c: ToolCtx, key: string) {
 
 // ---------------------------------------------------------------- hôm nay / công nợ
 
+/** Mỗi loại việc trả tối đa bấy nhiêu dòng: nhiều follow-up tồn thì cả danh sách tới hàng trăm KB, tràn ngữ cảnh của AI và che mất loại việc khác */
+const TASKS_PER_KIND = 12;
+
 export function todayTaskList(c: ToolCtx) {
   const d = c.d;
   const tasks = todayTasks({
@@ -321,10 +324,18 @@ export function todayTaskList(c: ToolCtx) {
     followUps: d.followUps,
   });
   const URGENCY = ["Gấp", "Hôm nay", "Sắp tới"] as const;
+  const byKind = new Map<string, number>();
+  const shown = tasks.filter((t) => {
+    const n = (byKind.get(t.kind) ?? 0) + 1;
+    byKind.set(t.kind, n);
+    return n <= TASKS_PER_KIND;
+  });
   return {
     today: c.today,
     count: tasks.length,
-    tasks: tasks.map((t) => ({ kind: TASK_KIND_LABEL[t.kind], urgency: URGENCY[t.urgency], title: t.title, detail: t.detail, due: t.due ?? null, url: link(c, t.href) })),
+    shown: shown.length,
+    countByKind: Object.fromEntries([...byKind].map(([k, n]) => [TASK_KIND_LABEL[k as keyof typeof TASK_KIND_LABEL], n])),
+    tasks: shown.map((t) => ({ kind: TASK_KIND_LABEL[t.kind], urgency: URGENCY[t.urgency], title: t.title, detail: t.detail, due: t.due ?? null, url: link(c, t.href) })),
   };
 }
 
@@ -378,7 +389,8 @@ export function upcomingDepartures(c: ToolCtx, a: { days?: number }) {
     from: c.today,
     to,
     count: rows.length,
-    results: rows.map((b) => ({
+    shown: Math.min(rows.length, MAX_LIMIT),
+    results: rows.slice(0, MAX_LIMIT).map((b) => ({
       ...bookingSummary(c, b),
       pendingServices: seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id && s.status !== "BOOKED" && s.status !== "CANCELLED").length : null,
     })),

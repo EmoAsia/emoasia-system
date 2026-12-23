@@ -129,7 +129,7 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `search_bookings` | Tìm booking; lọc trạng thái, ngày khởi hành; giá / đã thu / còn thu nếu được xem tài chính booking đó | Ai xem được booking |
 | `get_booking` | Chi tiết booking: người phụ trách, ghi chú điều hành, chuyến bay, dịch vụ + trạng thái NCC (`ops.view`), tài chính + lịch thu (`canSeeProfit`) | như trên |
 | `upcoming_departures` | Booking khởi hành trong N ngày tới (mặc định 14) + số dịch vụ chưa xác nhận | như trên |
-| `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`) | Mọi người |
+| `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`); tối đa 12 dòng mỗi loại + `countByKind` | Mọi người |
 | `receivables` | Công nợ phải thu theo booking, quá hạn (cùng logic trang Tài chính, `receivables()`) | `finance.view_all`: toàn công ty; Sales: booking của mình |
 | `create_request` (ghi) | Tạo request mới: tên khách, liên hệ, quốc tịch, ngày đi, số khách / ngày, nguồn (phải có trong danh sách), yêu cầu; sales phụ trách (mặc định mình) | `request.create`; giao cho người khác cần `request.assign` |
 | `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |

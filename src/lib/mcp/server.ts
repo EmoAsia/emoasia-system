@@ -143,7 +143,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
 
   reg(
     "today_tasks",
-    { title: "Việc hôm nay", description: "Danh sách việc cần làm của người dùng (giống trang Hôm nay của app): follow-up, thu tiền, gửi điều hành, dịch vụ chưa xác nhận…", annotations: READ },
+    { title: "Việc hôm nay", description: "Danh sách việc cần làm của người dùng (giống trang Hôm nay của app): follow-up, thu tiền, gửi điều hành, dịch vụ chưa xác nhận… Mỗi loại việc trả tối đa 12 dòng gấp nhất; countByKind là tổng thật từng loại (xem hết: follow_ups_due, receivables, search_bookings).", annotations: READ },
     async () => run("today_tasks", {}, (c) => todayTaskList(c)),
   );
 
