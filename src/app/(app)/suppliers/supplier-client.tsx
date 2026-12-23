@@ -20,6 +20,7 @@ import {
   deleteBank, deleteContact, deleteContract, linkFreeTextSupplier, saveBank, saveContact, saveContract, saveSupplier, setSupplierStatus, verifyBank,
 } from "@/app/actions/suppliers";
 import type { Supplier } from "@/lib/domain/catalog";
+import { waDigits } from "@/lib/domain/message";
 import {
   CONTACT_ROLES, CONTACT_ROLE_LABEL, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABEL, SUPPLIER_TABS, SUPPLIER_TYPES, SUPPLIER_TYPE_LABEL,
   type SupplierContact, type SupplierContract, type SupplierStatus, type SupplierType,
@@ -281,7 +282,7 @@ export function ContactDialog({ supplierId, c }: { supplierId: string; c?: Suppl
 
 export function ContactRow({ supplierId, c, canEdit }: { supplierId: string; c: SupplierContact; canEdit: boolean }) {
   const router = useRouter();
-  const wa = (c.whatsapp ?? "").replace(/\D/g, "");
+  const wa = waDigits(c.whatsapp, "VN");
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
       <div className="min-w-0 flex-1 basis-48">

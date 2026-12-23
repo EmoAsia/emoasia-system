@@ -1,5 +1,6 @@
-import { addDays, diffDays } from "./dates";
+import { addDays, diffDays, todayISO } from "./dates";
 import type { QuoteDay, QuoteLine } from "./quote";
+import { lineDays } from "./tick-grid";
 import type { ISODate } from "./types";
 
 /** Đoạn nội dung dùng lại trong chương trình gửi khách (tiếng Anh) */
@@ -69,10 +70,13 @@ export function suggestDescription(dayNo: number, lines: QuoteLine[], descOf: (p
   return [...new Set(parts)].join("\n\n");
 }
 
+/** Ngày (giờ Việt Nam) của mốc thời gian UTC; chuỗi chỉ có ngày thì giữ nguyên */
+export const vnDay = (ts: string): ISODate => (ts.length > 10 ? todayISO(new Date(ts)) : ts);
+
 /** Hạn hiệu lực báo giá: đặt tay, hoặc ngày gửi + N ngày */
 export function quoteValidUntil(validUntil: ISODate | undefined, sentAt: string | undefined, days = 14): ISODate | undefined {
   if (validUntil) return validUntil;
-  return sentAt ? addDays(sentAt.slice(0, 10), days) : undefined;
+  return sentAt ? addDays(vnDay(sentAt), days) : undefined;
 }
 
 export const isExpired = (validUntil: ISODate | undefined, today: ISODate) => !!validUntil && diffDays(validUntil, today) > 0;
@@ -122,7 +126,9 @@ export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals"
   const out: { title: string; bodyEn: string }[] = [];
   const hotels = of("HOTEL");
   if (hotels.length) {
-    const nights = hotels.reduce((t, l) => t + (l.unit === "ROOM_NIGHT" ? Math.max(1, Math.round(l.times || 1)) : 1), 0);
+    // Đếm theo đêm, không cộng theo dòng: 2 hạng phòng cùng đêm vẫn là 1 đêm
+    const nights = new Set(hotels.flatMap((l) => lineDays(l, Infinity))).size
+      + hotels.filter((l) => !l.dayNo).reduce((t, l) => t + (l.unit === "ROOM_NIGHT" ? Math.max(1, Math.round(l.times || 1)) : 1), 0);
     out.push({ title: "Accommodation", bodyEn: `${plural(nights, "night")} at ${uniq(hotels.map((l) => shortName(l.name))).join(", ")}` });
   }
   const cruise = of("CRUISE");
@@ -187,6 +193,11 @@ export function richInline(s: string): { text: string; b?: boolean; i?: boolean 
   const re = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
   let at = 0;
   for (let m = re.exec(s); m; m = re.exec(s)) {
+    // "4* hotel or 5* resort": dấu * sau chữ / số hoặc cạnh khoảng trắng là hạng sao, không phải chữ nghiêng
+    if (m[2] !== undefined && (/[\p{L}\p{N}]/u.test(s[m.index - 1] ?? "") || /^\s|\s$/.test(m[2]))) {
+      re.lastIndex = m.index + 1;
+      continue;
+    }
     if (m.index > at) out.push({ text: s.slice(at, m.index) });
     out.push(m[1] !== undefined ? { text: m[1], b: true } : { text: m[2], i: true });
     at = m.index + m[0].length;
@@ -195,4 +206,4 @@ export function richInline(s: string): { text: string; b?: boolean; i?: boolean 
   return out;
 }
 /** Bỏ dấu định dạng (đếm từ, so sánh, tin nhắn) */
-export const plainText = (s?: string | null) => (s ?? "").replace(/\*\*([^*]+)\*\*/g, "$1").replace(/\*([^*]+)\*/g, "$1").replace(/^\s*[-•]\s+/gm, "");
+export const plainText = (s?: string | null) => richInline(s ?? "").map((x) => x.text).join("").replace(/^\s*[-•]\s+/gm, "");

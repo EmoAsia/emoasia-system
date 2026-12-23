@@ -1,6 +1,6 @@
 import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 import { quoteTotals, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
-import { PRICE_LINE_CATEGORY_EN, catalogCurrency, catalogVndPerPax, fmtMoney, manualRate, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
+import { PRICE_LINE_CATEGORY_EN, catalogCurrency, catalogVndPerPax, fmtMoney, lineQtyText, manualRate, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
 /**
  * Giá theo cỡ nhóm (đợt 2): ngoài nhóm đang báo (adults + children), báo giá có thể kèm giá land tour / khách
@@ -189,7 +189,7 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   let flight = 0;
   if (q.pricingMode === "MANUAL") {
     for (const l of (q.priceLines ?? []).filter((x) => x.category === "FLIGHT" && x.price > 0)) {
-      rows.push({ label: l.label?.trim() || PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(l.price, cur)} / ${l.per === "PAX" ? "person" : "group"}` });
+      rows.push({ label: l.label?.trim() || PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(l.price, cur)} / ${l.per === "PAX" ? "person" : "group"}`, sub: lineQtyText(l, pax) });
     }
     flight = m.flightPerPax;
   } else if (m.flightPerPax > 0) {

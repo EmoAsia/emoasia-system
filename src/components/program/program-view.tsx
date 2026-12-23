@@ -1,10 +1,12 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
 import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
-import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, type BlockKind } from "@/lib/domain/program";
+import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, vnDay, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { catalogCurrency, fmtMoney, manualRate, type PriceRow } from "@/lib/domain/quote-price";
+import { messageVars, waDigits } from "@/lib/domain/message";
+import { lineDays } from "@/lib/domain/tick-grid";
 import { cn } from "@/lib/utils";
 import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
 import { ConfirmBox, PrintButton, TierTable, type TierRow } from "./program-client";
@@ -15,7 +17,7 @@ const dShort = (iso: string) => en(iso, { day: "numeric", month: "short" });
 const dFull = (iso: string) => en(iso, { day: "numeric", month: "short", year: "numeric" });
 const usd = (n: number) => `${Math.round(n).toLocaleString("en-US")} USD`;
 const vnd = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
-const waLink = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
+const waLink = (phone: string) => `https://wa.me/${waDigits(phone, "VN")}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const perPerson = (v: string) => v.replace(/\s*\/\s*person$/, "");
 const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
@@ -34,7 +36,7 @@ function dateRange(start: string, end: string) {
 /** Dữ liệu khối giá (cột phải / bản in / thanh đáy mobile) */
 interface PriceData {
   tiers: TierRow[];
-  extras: { label: string; value: string }[];
+  extras: { label: string; value: string; sub?: string }[];
   total?: { label: string; value: string; perPerson: boolean; sub?: string };
   single?: string;
   equivalent?: string;
@@ -55,7 +57,7 @@ function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<Pric
     return { label: n ? plural(n, "traveller") : r.label, value: perPerson(r.value), me: !!r.highlight };
   });
   const totalRow = rest.find((r) => r.total) ?? (tierMode ? tierRows.find((r) => r.highlight) : rest.length === 1 ? rest[0] : undefined);
-  const extras = rest.filter((r) => r !== totalRow).map((r) => ({ label: r.label, value: r.value }));
+  const extras = rest.filter((r) => r !== totalRow).map((r) => ({ label: r.label, value: r.value, sub: r.sub }));
   const total = totalRow && {
     label: `Total · group of ${pax}`,
     value: perPerson(totalRow.value),
@@ -90,12 +92,14 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const email = sales?.email ?? d.settings.companyEmail;
   const depositPct = q.depositPercent ?? d.settings.depositPercent ?? 30;
   const hotelsOn = (dayNo: number) =>
-    [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && l.dayNo === dayNo).map((l) => l.name))];
+    [...new Set(lines.filter((l) => (l.category === "HOTEL" || l.category === "CRUISE") && lineDays(l, days.length).includes(dayNo)).map((l) => l.name))];
   const byKind = (k: BlockKind) => blocks.filter((x) => x.kind === k).sort((a, c) => a.sort - c.sort);
   const manual = q.pricingMode === "MANUAL";
   const hasFlight = manual ? (q.priceLines ?? []).some((l) => l.category === "FLIGHT" && l.price > 0) : lines.some((l) => l.category === "FLIGHT");
   const customerName = b?.customerName ?? r?.customerName ?? "";
-  const firstName = customerName.replace(/^(mr|mrs|ms|miss|dr)\.?\s+/i, "").split(/\s+/)[0];
+  // Lời mở đầu có thể dùng biến như mẫu tin; biến không có dữ liệu thì bỏ, không để khách thấy {{…}}
+  const introVars = messageVars({ customer: customerName, sales: sales?.name, bookingNo: b?.bookingNo, startDate: start, endDate: end, pax, days: days.length, validUntil, revision: q.revision });
+  const intro = q.introEn?.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => introVars[k.toLowerCase()] ?? "");
   const link = itineraryLink(q);
   const included = byKind("INCLUDED");
   const excluded = byKind("EXCLUDED");
@@ -128,13 +132,16 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   };
 
   // ---- Xác nhận ----
+  const cancelled = b?.status === "CANCELLED";
+  const confirmedAt = cancelled ? undefined : q.customerConfirmedAt;
   const disabledReason =
-    q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
+    cancelled ? "This trip has been cancelled — please contact your travel consultant if you have any questions."
+    : q.status === "ACCEPTED" && !q.customerConfirmedAt ? "✓ This itinerary is booked — thank you! Your travel consultant will keep you updated."
     : newer ? "A newer version of this itinerary is available — please review and confirm the latest version."
     : expired ? "This quotation has expired — please contact us to re-confirm prices before confirming."
     : q.status !== "SENT" && q.status !== "ACCEPTED" ? "This version is not available for confirmation — please contact your travel consultant."
     : undefined;
-  const canConfirm = !q.customerConfirmedAt && !disabledReason;
+  const canConfirm = !confirmedAt && !disabledReason;
   const initials = (sales?.name ?? "EmoAsia").split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase();
   const mailHref = email ? `mailto:${email}?subject=${encodeURIComponent(`${q.title ?? "My trip"} - RV${q.revision}`)}` : undefined;
 
@@ -142,7 +149,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const btnOutline = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border bg-card px-3 text-sm font-medium hover:bg-muted";
 
   return (
-    <div className="program min-h-svh bg-background text-foreground print:bg-white">
+    <div lang="en" className="program min-h-svh break-words bg-background text-foreground print:bg-white">
       <div className="no-print sticky top-0 z-30">
         {preview && (
           <div className="bg-amber-100 px-4 py-1.5 text-center text-sm text-amber-900">
@@ -156,7 +163,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
               EmoAsia Travel
             </a>
             <nav className="hidden gap-1 md:flex" aria-label="Sections">
-              <a href="#itinerary" className={navLink}>Itinerary</a>
+              {(days.length > 0 || link) && <a href="#itinerary" className={navLink}>Itinerary</a>}
               {(included.length > 0 || excluded.length > 0) && <a href="#included" className={navLink}>Included</a>}
               {beforeGo.length > 0 && <a href="#before" className={navLink}>Before you go</a>}
             </nav>
@@ -167,7 +174,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                 Confirm this trip
               </a>
             )}
-            {q.customerConfirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ Confirmed</span>}
+            {confirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ Confirmed</span>}
           </div>
         </div>
         {newer && (
@@ -195,7 +202,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                 </span>
               )}
             </div>
-            {q.introEn && <p className="mt-4 max-w-[680px] whitespace-pre-line text-foreground/80">{q.introEn.replace(/\{\{first_name\}\}/g, firstName)}</p>}
+            {intro && <p className="mt-4 max-w-[680px] whitespace-pre-line text-foreground/80">{intro}</p>}
           </header>
 
           {/* Dải route: nơi nghỉ đêm theo thứ tự */}
@@ -224,7 +231,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
           )}
 
           {/* Day by day */}
-          <section id="itinerary" className="scroll-mt-20">
+          {(days.length > 0 || link) && <section id="itinerary" className="scroll-mt-20">
             <h2 className="mt-8 mb-3 flex items-baseline gap-2 text-[17px] font-semibold">
               Day by day {days.length > 0 && !link && <span className="text-[13px] font-normal text-muted-foreground">{plural(days.length, "day")}</span>}
             </h2>
@@ -233,6 +240,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                 View the full itinerary →
               </a>
             )}
+            {link && <p className="hidden text-sm print:block">Full itinerary: {link}</p>}
             {!link && (
               <ol>
                 {days.map((day, idx) => {
@@ -268,7 +276,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                           <h3 className="text-base font-semibold">{day.title || `Day ${day.dayNo}`}</h3>
                           {(day.route || mealText) && (
                             <div className="my-2 flex flex-wrap gap-1.5 text-xs font-medium">
-                              {day.route && <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-700">{day.route}</span>}
+                              {day.route && <span className="max-w-full rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-700">{day.route}</span>}
                               {mealText && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{mealText}</span>}
                             </div>
                           )}
@@ -295,7 +303,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                 })}
               </ol>
             )}
-          </section>
+          </section>}
 
           {/* Included / Not included */}
           {(included.length > 0 || excluded.length > 0) && (
@@ -353,7 +361,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             <div className={cn(showPrice && "mt-3.5")}>
               <ConfirmBox
                 token={preview ? undefined : q.shareToken}
-                confirmedAt={q.customerConfirmedAt}
+                confirmedAt={confirmedAt}
                 confirmedName={q.customerConfirmName}
                 disabledReason={disabledReason}
               />
@@ -383,7 +391,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
       </div>
 
       <footer className="px-4 pb-24 text-center text-xs text-muted-foreground lg:pb-10 print:pb-0">
-        EmoAsia Travel · proposal RV{q.revision}{q.title && <> · {q.title}</>}{start && <> · prepared {dFull(q.sentAt?.slice(0, 10) ?? today)}</>}
+        EmoAsia Travel · proposal RV{q.revision}{q.title && <> · {q.title}</>}{start && <> · prepared {dFull(q.sentAt ? vnDay(q.sentAt) : today)}</>}
         {start && diffDays(today, start) > 0 && <> · {diffDays(today, start)} days to go</>}
       </footer>
 
@@ -404,7 +412,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
         )}
         {canConfirm ? (
           <a href="#confirm" className="inline-flex h-10 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground">Confirm</a>
-        ) : q.customerConfirmedAt ? (
+        ) : confirmedAt ? (
           <span className="inline-flex h-10 items-center rounded-lg bg-emerald-50 px-3 text-sm font-medium text-emerald-700">✓ Confirmed</span>
         ) : null}
       </div>
@@ -428,16 +436,16 @@ function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean 
         <div className="mt-2 text-[12.5px]">
           {extras.map((x, i) => (
             <div key={i} className="flex justify-between gap-3 px-0.5 py-[3px] text-muted-foreground">
-              <span>{x.label}</span>
+              <span className="min-w-0">{x.label}{x.sub && ` ${x.sub}`}</span>
               <b className="shrink-0 font-medium whitespace-nowrap text-foreground">{tiers.length ? "+ " : ""}{x.value}</b>
             </div>
           ))}
         </div>
       )}
       {total && (
-        <div className="mt-2 flex items-start justify-between gap-3 border-t pt-2 text-[13px]">
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-3 border-t pt-2 text-[13px]">
           <span className="whitespace-nowrap">{total.label}</span>
-          <span className="text-right">
+          <span className="ml-auto text-right">
             <b className="text-xl font-semibold whitespace-nowrap">{total.value}</b>{total.perPerson && " / person"}
             {total.sub && <small className="block text-[11.5px] text-muted-foreground">{total.sub}</small>}
             {equivalent && <small className="block text-[11.5px] text-muted-foreground">{equivalent}</small>}

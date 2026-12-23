@@ -30,7 +30,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** Chữ thường → HTML gọn: đoạn theo dòng trống, xuống dòng giữ nguyên, link bấm được */
 export function textToHtml(text: string): string {
   const linkify = (line: string) =>
-    esc(line).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, (u) => `<a href="${u}">${u}</a>`);
+    // Tách link trước khi escape: escape trước thì &quot; / &gt; dính vào cuối link
+    line.split(/(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]'])/g).map((x, i) => (i % 2 ? `<a href="${esc(x)}">${esc(x)}</a>` : esc(x))).join("");
   const paras = text.replace(/\r\n/g, "\n").trim().split(/\n{2,}/);
   const body = paras.map((p) => `<p style="margin:0 0 12px">${p.split("\n").map(linkify).join("<br>")}</p>`).join("\n");
   return `<!DOCTYPE html><html><body style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2937">\n${body}\n</body></html>`;

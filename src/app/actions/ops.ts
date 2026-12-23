@@ -148,7 +148,7 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
     await q("UPDATE app.supplier_request SET responded_at = now() WHERE id = $1", [req.id]);
     await insertRow(q, "ops_log", {
       bookingId: b.id, date: todayISO(),
-      content: `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${sv.description}${v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${v.note ? ` · “${v.note}”` : ""}`,
+      content: `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${sv.description}${v.reply === "CONFIRM" && v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${v.note ? ` · “${v.note}”` : ""}`,
     });
     // Báo điều hành phụ trách; chưa phân công thì báo người gửi yêu cầu; cả hai đã khoá tài khoản → người phân công được
     const owner = [b.opsOwnerId, req.createdById].find((id) => id && d.users.some((u) => u.id === id && u.active));

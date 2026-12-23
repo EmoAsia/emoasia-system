@@ -104,6 +104,10 @@ export interface PriceRow {
   highlight?: boolean;
 }
 
+/** Số lượng của dòng giá tay khi khác "/ khách cho cả đoàn" hoặc "/ đoàn × 1" */
+export const lineQtyText = (l: Pick<ManualPriceLine, "per" | "quantity">, pax: number) =>
+  l.per === "PAX" && l.quantity !== pax ? `× ${l.quantity} pax` : l.per === "GROUP" && l.quantity > 1 ? `× ${l.quantity}` : undefined;
+
 export const fmtMoney = (n: number, cur: QuoteCurrency) => `${Math.round(n).toLocaleString("en-US")} ${cur}`;
 
 /** Tiền tệ báo khách của báo giá từ danh mục: USD (mặc định) hoặc VND — giá vẫn tính bằng VND, chỉ đổi cách hiện cho khách */
@@ -137,7 +141,7 @@ export function programPriceRows(
     const rows: PriceRow[] = lines.map((l) => ({
       label: l.label?.trim() || PRICE_LINE_CATEGORY_EN[l.category],
       value: `${fmtMoney(l.price, cur)} / ${l.per === "PAX" ? "person" : "group"}`,
-      sub: l.per === "PAX" && l.quantity !== pax ? `× ${l.quantity} pax` : l.per === "GROUP" && l.quantity > 1 ? `× ${l.quantity}` : undefined,
+      sub: lineQtyText(l, pax),
     }));
     // Mọi dòng tính / khách cho cả đoàn → tổng / khách có nghĩa; còn lại chỉ ghi tổng đoàn
     const uniform = lines.every((l) => l.per === "PAX" && l.quantity === pax);

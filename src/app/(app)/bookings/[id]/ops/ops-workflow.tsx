@@ -168,7 +168,7 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
                   data.email && <Button variant="outline" onClick={() => (window.location.href = mailtoLink(data.email, `EmoAsia Travel - Yêu cầu đặt dịch vụ - ${supplierName}`, text))}><Mail /> Email</Button>
                 )}
                 {data.phone && (
-                  <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.open(whatsappLink(data.phone, text), "_blank", "noopener")}>
+                  <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.open(whatsappLink(data.phone, text, "VN"), "_blank", "noopener")}>
                     <MessageCircle /> WhatsApp
                   </Button>
                 )}

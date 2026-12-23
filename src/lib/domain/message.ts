@@ -51,11 +51,14 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
 
 /** Tên gọi: bỏ danh xưng, lấy từ đầu tiên ("Ms. Alice Walker" → "Alice") */
 export function firstName(name: string): string {
-  const parts = name.replace(/\(.*?\)/g, "").replace(/^(mr|mrs|ms|miss|dr|mx)\.?\s+/i, "").trim().split(/\s+/);
+  // Danh xưng có thể lặp: "Mr & Mrs Smith" → "Smith"
+  const parts = name.replace(/\(.*?\)/g, "").trim().replace(/^((mr|mrs|ms|miss|dr|mx)\.?\s+((&|\+|and)\s+)?)+/i, "").trim().split(/\s+/);
   return parts[0] || name;
 }
 
-const vndText = (n: number) => `${Math.round(n).toLocaleString("en-US")} VND`;
+/** Số tiền VND hiện cho khách theo tiền tệ booking: booking USD → USD theo tỷ giá của booking (db/0150) */
+export const customerMoney = (vnd: number, b: { currency?: "VND" | "USD"; fxRate?: number }) =>
+  b.currency === "USD" ? `${Math.round(vnd / (b.fxRate || 1)).toLocaleString("en-US")} USD` : `${Math.round(vnd).toLocaleString("en-US")} VND`;
 
 export interface MessageContext {
   customer: string;
@@ -81,7 +84,7 @@ export interface MessageContext {
 
 export function messageVars(c: MessageContext): Record<string, string> {
   const balance = c.total !== undefined ? c.total - (c.paid ?? 0) : undefined;
-  const vnd = (n: number) => (c.currency === "USD" ? `${Math.round(n / (c.fxRate || 1)).toLocaleString("en-US")} USD` : vndText(n));
+  const vnd = (n: number) => customerMoney(n, c);
   return {
     first_name: firstName(c.customer),
     customer: c.customer,
@@ -106,7 +109,10 @@ export function messageVars(c: MessageContext): Record<string, string> {
 
 /** Thay {{biến}}; biến không có dữ liệu để nguyên dạng [biến] cho người gửi tự điền */
 export function renderTemplate(text: string, vars: Record<string, string>): string {
-  return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, k: string) => (vars[k] ? vars[k] : `[${k}]`));
+  return text.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (_, x: string) => {
+    const k = x.toLowerCase();
+    return vars[k] ? vars[k] : `[${k}]`;
+  });
 }
 
 /** Chèn link trước lời chào cuối ("Best regards…") nếu có, không thì thêm vào cuối */
@@ -116,10 +122,18 @@ export function insertLink(body: string, link: string): string {
   return `${body.trimEnd()}\n\n${link}`;
 }
 
-/** Link mở WhatsApp với nội dung soạn sẵn (số điện thoại chỉ giữ chữ số) */
-export function whatsappLink(phone: string | undefined, text: string): string {
-  const digits = (phone ?? "").replace(/\D/g, "");
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+/**
+ * Số cho link wa.me: chỉ chữ số, có mã nước (bỏ 00 đầu, "+84 (0)…"). `country = "VN"` (số của NCC, nhân viên): "0900 000 123" → 84900000123.
+ * Số khách không rõ nước thì không đoán mã — đoán sai là mở chat với người khác.
+ */
+export function waDigits(phone: string | undefined, country?: "VN"): string {
+  const d = (phone ?? "").replace(/\D/g, "").replace(/^00/, "").replace(/^840(?=\d{9}$)/, "84");
+  return country === "VN" ? d.replace(/^0(?=\d{9}$)/, "84") : d;
+}
+
+/** Link mở WhatsApp với nội dung soạn sẵn */
+export function whatsappLink(phone: string | undefined, text: string, country?: "VN"): string {
+  return `https://wa.me/${waDigits(phone, country)}?text=${encodeURIComponent(text)}`;
 }
 
 export function mailtoLink(email: string | undefined, subject: string, body: string): string {
