@@ -118,7 +118,7 @@ describe("công nợ / việc hôm nay / whoami", () => {
   it("nhiều việc tồn: mỗi loại tối đa 12 dòng gấp nhất, vẫn báo tổng thật từng loại", () => {
     const c = ctx(admin);
     const r = c.d.requests.find((x) => x.status !== "WON" && x.status !== "LOST")!;
-    const many = Array.from({ length: 300 }, (_, i) => ({ ...r, id: `r${i}`, code: `R-${i}`, status: "QUOTED" as const, bookingId: undefined, nextFollowUpAt: i === 299 ? "2020-01-01" : c.today }));
+    const many = Array.from({ length: 300 }, (_, i) => ({ ...r, id: `r${i}`, code: `R-${i}`, status: "QUOTED" as const, bookingId: undefined, nextFollowUpAt: i === 299 ? "2020-01-01" : addDays(c.today, -1) }));
     const t = todayTaskList({ ...c, d: { ...c.d, requests: [...c.d.requests, ...many] } as never });
     expect(t.count).toBeGreaterThanOrEqual(300);
     expect(t.shown).toBe(t.tasks.length);
