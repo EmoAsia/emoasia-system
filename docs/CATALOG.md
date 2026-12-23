@@ -311,5 +311,5 @@ Bỏ cấp "lựa chọn". Người dùng chỉ thấy **nhà cung cấp** và *
 ## Giá sắp hết hạn (12/2026)
 
 - Mỗi tab ở Dịch vụ & giá báo số dịch vụ có giá chuẩn hết trong 60 ngày tới (hoặc đã hết trong 1 năm qua) mà chưa có giá kỳ sau — `src/lib/domain/price-expiry.ts`.
-- Nút **Chép giá sang kỳ sau** chép giá 12 tháng cuối, dời 1 năm, tăng theo % nhập; mỗi dòng có ghi chú "Tạm chép từ kỳ trước". Giá Tết không chép (ngày Tết đổi theo năm), giá riêng của NCC không chép. Nút "Chép giá sang năm" cho cả danh mục đã thay bằng nút này; ở trang từng dịch vụ vẫn còn.
+- Nút **Chép giá sang kỳ sau** chép giá 12 tháng cuối, dời 1 năm, tăng theo % nhập; mỗi dòng có ghi chú "Tạm chép từ kỳ trước". Giá Tết không chép (ngày Tết đổi theo năm), giá riêng của NCC không chép, kỳ sau đã nhập giá cùng mùa thì không đè. Nút "Chép giá sang năm" cho cả danh mục đã thay bằng nút này; ở trang từng dịch vụ vẫn còn.
 - Giá xe chưa có định mức và phụ phí xe: chọn biểu giá theo từng khoảng ngày (db/0161), biểu rẻ nhất hết hạn thì khoảng sau lấy biểu còn hiệu lực.

@@ -29,4 +29,20 @@ describe("dịch vụ sắp hết giá", () => {
       ["NORMAL", "ALL", "2027-01-01", "2027-12-31", 1_050_000], ["PEAK", "ALL", "2027-04-01", "2027-06-30", 1_575_000], ["NORMAL", "WEEKEND", "2027-01-01", "2027-12-31", 47.78],
     ]);
   });
+
+  const spans = (xs: ProductPrice[], pct = 0) => extendPrices(new Map([["a", "2026-12-31"]]), by(xs), pct).rows.map((x) => [x.season, x.dayType, x.validFrom, x.validTo, x.cost]);
+
+  it("đã nhập giá cao điểm kỳ sau → không chép đè, cũng không chép tiếp sang năm sau nữa", () => {
+    expect(spans([X("a", "2026-01-01", "2026-12-31"), X("a", "2026-04-25", "2026-05-05", { season: "PEAK" }), X("a", "2027-04-20", "2027-05-03", { season: "PEAK", cost: 1_900_000 })], 5))
+      .toEqual([["NORMAL", "ALL", "2027-01-01", "2027-12-31", 1_050_000]]);
+  });
+
+  it("ngày thường / cuối tuần bắt đầu khác ngày → cả hai đều không hở; đã có giá mọi ngày thì giá cuối tuần giữ ngày bắt đầu", () => {
+    expect(spans([X("a", "2026-03-01", "2026-12-31", { dayType: "WEEKDAY" }), X("a", "2026-05-01", "2026-12-31", { dayType: "WEEKEND" })]).map((x) => x[2])).toEqual(["2027-01-01", "2027-01-01"]);
+    expect(spans([X("a", "2026-01-01", "2026-12-31"), X("a", "2026-05-01", "2026-12-31", { dayType: "WEEKEND" })]).map((x) => x[2])).toEqual(["2027-01-01", "2027-05-01"]);
+  });
+
+  it("tăng 0% giữ đúng giá, không làm tròn", () => {
+    expect(spans([X("a", "2026-01-01", "2026-12-31", { cost: 12_500 })])[0][4]).toBe(12_500);
+  });
 });
