@@ -87,6 +87,11 @@ export function canViewRequests(user: User): boolean {
   return can(user, "request.view_all") || user.role === "SALES";
 }
 
+/** Hồ sơ khách hàng (SĐT, email, doanh thu các chuyến): ai xem được request, trừ Marketing (không xem tiền — DESIGN.md mục 3) */
+export function canViewCustomers(user: User): boolean {
+  return canViewRequests(user) && user.role !== "MARKETING";
+}
+
 export function canSeeRequest(user: User, r: Lead): boolean {
   return can(user, "request.view_all") || r.salesId === user.id;
 }

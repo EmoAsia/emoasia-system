@@ -7,7 +7,7 @@ import { tourOptions } from "@/lib/data/tours";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
+import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
@@ -172,7 +172,7 @@ export async function peekEntity(href: string): Promise<PeekData | null> {
     };
   }
   const c = d.customers.find((x) => x.id === m[2]);
-  if (!c || !canSeeCustomer(user, c.id, d.requests)) return null;
+  if (!c || !canViewCustomers(user) || !canSeeCustomer(user, c.id, d.requests)) return null;
   const reqs = d.requests.filter((r) => r.customerId === c.id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
   const last = reqs[0];
   const lastB = last?.bookingId ? d.bookings.find((b) => b.id === last.bookingId) : undefined;

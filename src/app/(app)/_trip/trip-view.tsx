@@ -29,6 +29,7 @@ import { money, pct } from "@/lib/format";
 import {
   can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
+  canViewCustomers,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
@@ -175,7 +176,7 @@ export async function TripView({ id, section, scope, content, title }: {
                   hasBooking={false}
                 />
               )}
-              {customer && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+              {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
             </>
           }
         >
@@ -275,7 +276,7 @@ export async function TripView({ id, section, scope, content, title }: {
                             hasBooking={!!b}
                           />
                         )}
-                        {customer && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+                        {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
                       </div>
                     </div>
                     <Dl rows={[

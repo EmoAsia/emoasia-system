@@ -11,7 +11,7 @@ import { avatarTone, initials, neighbors, relTime } from "@/lib/inbox";
 import { chatConversations } from "@/lib/integrations/chat";
 import { defaultChatSource } from "@/lib/integrations/link";
 import { chatLeadPulse, countChatLeads, hasChatChannels, listChatLeads, pancakeConversationUrl, type ChatLeadStatus } from "@/lib/integrations/leads";
-import { adsSource, daysFromTag, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
+import { adsSource, daysFromTag, refFromTags, findEmails, findPhones, replyWindow } from "@/lib/integrations/pancake";
 import { refreshAdNames } from "@/lib/integrations/ads";
 import { refreshPancakeTags } from "@/lib/integrations/tags";
 import { tourOptions } from "@/lib/data/tours";
@@ -109,6 +109,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const replyOn = chatReplyEnabled(d.settings);
       const canReply = canReplyChat(user, linked, linkedBooking) || (!!mine && !linked);
       const vars = messageVars({ customer: lead.customerName ?? "", code: linked?.code });
+      const tagRef = refFromTags(lead.tags.map((t) => t.text));
       detail = {
         id: lead.id,
         status: lead.status as ChatLeadStatus,
@@ -124,11 +125,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         adId: lead.adId ?? "",
         adName: lead.adName,
         tags: lead.tags,
-        // Tag dạng 7D6N → điền sẵn ô Ref package (nhiều tag khác nhau thì không đoán)
-        tagRef: (() => {
-          const hits = lead.tags.filter((t) => daysFromTag(t.text));
-          return new Set(hits.map((t) => daysFromTag(t.text))).size === 1 ? hits[0].text.toUpperCase().replace(/\s+/g, "") : undefined;
-        })(),
+        // Tag chương trình (7D6N - NC) → điền sẵn ô Ref package, số ngày chỉ để đưa tour cùng số ngày lên đầu
+        tagRef,
+        tagDays: tagRef ? daysFromTag(tagRef) : undefined,
         receivedAt: lead.firstCustomerMessageAt ? new Date(new Date(lead.firstCustomerMessageAt).getTime() + 7 * 3600_000).toISOString().slice(0, 10) : todayISO(),
         customerNotes: customerTexts.join("\n").slice(0, 1500),
         match: people.length

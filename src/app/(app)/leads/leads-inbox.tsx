@@ -69,8 +69,9 @@ export interface LeadDetail {
   adName?: string;
   /** Tag trên Pancake */
   tags: ChatTag[];
-  /** Tag dạng 7D6N (điền sẵn ô Ref package) */
+  /** Tag chương trình, vd. 7D6N - NC (điền sẵn ô Ref package) + số ngày của tag */
   tagRef?: string;
+  tagDays?: number;
   receivedAt: string;
   customerNotes: string;
   match?: {
@@ -551,7 +552,7 @@ function LeadPanel({ d, sales, sources, selfOnly, tours }: { d: LeadDetail; sale
             </Field>
             <TravelDatesFields className="gap-x-3 gap-y-3" idPrefix={`${uid}-`} start={travelStart} setStart={setTravelStart} days={days} setDays={setDays} errors={errors} />
             {tours ? (
-              <TourPackageField tours={tours} idPrefix={`${uid}-`} days={Number(days) || undefined} defaultRef={d.tagRef} error={errors.tourProductId} />
+              <TourPackageField tours={tours} idPrefix={`${uid}-`} days={Number(days) || d.tagDays} defaultRef={d.tagRef} error={errors.tourProductId} />
             ) : (
               <Field label="Ref package" htmlFor={id("ref")}>
                 <Input id={id("ref")} name="refPackage" placeholder="5D4N" defaultValue={d.tagRef} />

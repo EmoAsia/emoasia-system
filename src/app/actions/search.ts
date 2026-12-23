@@ -4,7 +4,7 @@ import { db } from "@/lib/data/repo";
 import { bookingUrl, requestUrl } from "@/lib/trip-nav";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
-import { canSeeRequest, canSeeTrip, canViewRequests } from "@/lib/rbac";
+import { canSeeRequest, canSeeTrip, canViewCustomers } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export interface SearchItem {
@@ -41,7 +41,7 @@ export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: S
     trips.push({ id: b.id, href: bookingUrl(b), title: b.customerName, sub: `${b.bookingNo} · ${b.code} · ${fmtDate(b.startDate)}`, hay: [b.customerName, b.bookingNo, b.code, b.phone, b.email].filter(Boolean).join(" ") });
   }
   const customers: SearchItem[] = [];
-  if (canViewRequests(user) && user.role !== "MARKETING") {
+  if (canViewCustomers(user)) {
     for (const c of d.customers) {
       const reqs = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r));
       if (reqs.length === 0) continue;

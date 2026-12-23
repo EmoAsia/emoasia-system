@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysFromTag, pancakeTagsUrl, parseChatEvent, parseTagsResponse, tagIdList } from "@/lib/integrations/pancake";
+import { daysFromTag, refFromTags, pancakeTagsUrl, parseChatEvent, parseTagsResponse, tagIdList } from "@/lib/integrations/pancake";
 
 describe("tag Pancake", () => {
   it("mã tag từ webhook (số) và API hội thoại (object), bỏ null / trùng", () => {
@@ -33,5 +33,17 @@ describe("tag Pancake", () => {
     expect(daysFromTag("7D2N")).toBeUndefined();
     expect(daysFromTag("Hỏi giá")).toBeUndefined();
     expect(daysFromTag("0D0N")).toBeUndefined();
+  });
+
+  it("tag thật trên trang: kèm điểm đến, tag VIP; không nhầm tag follow-up", () => {
+    expect(["7D6N - NC", "5D4N - SP", "5D4N - ĐN", "6D5N - NOR", "VIP - 10D"].map(daysFromTag)).toEqual([7, 5, 5, 6, 10]);
+    for (const t of ["FO5", "FO30-Last", "FO1-HOT LEADS", "B2B", "Add FB", "Booked", "Lost - NoReply", "5D4NX", "VMB-Ưu tiên"]) expect(daysFromTag(t)).toBeUndefined();
+  });
+
+  it("điền Ref package từ tag; hai chương trình khác nhau thì không đoán", () => {
+    expect(refFromTags(["Đã gửi báo giá", "7D6N - NC", "FO5"])).toBe("7D6N - NC");
+    expect(refFromTags(["5d 4n -  đn"])).toBe("5D4N - ĐN");
+    expect(refFromTags(["5D4N - SP", "5D4N - ĐN"])).toBeUndefined();
+    expect(refFromTags(["FO5"])).toBeUndefined();
   });
 });

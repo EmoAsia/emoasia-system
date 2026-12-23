@@ -408,17 +408,6 @@ export function BookingsTable({
       sortingFn: (a, b) => a.original.opsOwnerName.localeCompare(b.original.opsOwnerName, "vi"),
       cell: ({ row }) => <span className="whitespace-nowrap">{row.original.opsOwnerName || <span className="text-muted-foreground">Chưa giao</span>}</span>,
     },
-    {
-      accessorKey: "price",
-      header: "Giá bán",
-      meta: { label: "Giá bán (VND)", align: "right", total: sum("price") },
-      cell: ({ row }) => (
-        <div className="text-right whitespace-nowrap">
-          <span className="tabular-nums">{money(row.original.price)}</span>
-          {row.original.currency === "USD" && <div className="text-xs text-muted-foreground">{money(row.original.priceOrig)} USD</div>}
-        </div>
-      ),
-    },
   ];
   if (showFinance) {
     // Sau "Ghi chú": Đặt cọc · Thanh toán còn lại (gộp cả đã thu / còn phải thu)
@@ -439,8 +428,19 @@ export function BookingsTable({
       },
     );
   }
-  // Tiền tệ · Tỷ giá · Land tour · Vé MB · Tour NN · Chi phí (xem được cả khi không có quyền tài chính, như trước) — số tiền quy VND
-  columns.push(
+  // Giá bán + các phần của giá bán: chỉ người xem được lợi nhuận (Ops thấy cả giá bán lẫn chi phí thì trừ ra được lợi nhuận) — số tiền quy VND
+  if (showFinance) columns.push(
+    {
+      accessorKey: "price",
+      header: "Giá bán",
+      meta: { label: "Giá bán (VND)", align: "right", total: sum("price") },
+      cell: ({ row }) => (
+        <div className="text-right whitespace-nowrap">
+          <span className="tabular-nums">{money(row.original.price)}</span>
+          {row.original.currency === "USD" && <div className="text-xs text-muted-foreground">{money(row.original.priceOrig)} USD</div>}
+        </div>
+      ),
+    },
     { accessorKey: "currency", header: "Tiền tệ", meta: { label: "Tiền tệ" }, cell: ({ getValue }) => <span className="font-medium">{getValue() as string}</span> },
     {
       accessorKey: "fxRate",
@@ -448,8 +448,9 @@ export function BookingsTable({
       meta: { label: "Tỷ giá (VND / 1 USD)", align: "right" },
       cell: ({ row }) => (row.original.currency === "USD" ? <span className="tabular-nums">{money(row.original.fxRate)}</span> : <span className="text-muted-foreground">—</span>),
     },
-    money$("landTourVN", "Land tour VN"), money$("airfare", "Vé máy bay"), money$("landTourIntl", "Tour nước ngoài"), money$("cost", "Chi phí"),
+    money$("landTourVN", "Land tour VN"), money$("airfare", "Vé máy bay"), money$("landTourIntl", "Tour nước ngoài"),
   );
+  columns.push(money$("cost", "Chi phí"));
   if (showFinance) {
     columns.push(
       money$("profit", "Lợi nhuận"),
