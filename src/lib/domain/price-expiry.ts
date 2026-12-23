@@ -9,6 +9,8 @@ export const PRICE_EXPIRY_DAYS = 60;
 type Span = [from: ISODate, to: ISODate];
 const isStd = (x: ProductPrice) => !x.supplierId;
 
+const span = (x: Pick<ProductPrice, "validFrom" | "validTo">): Span => [x.validFrom, x.validTo];
+
 /** Phần của `span` không nằm trong `taken` */
 function minus(span: Span, taken: Span[]): Span[] {
   let left: Span[] = span[0] <= span[1] ? [span] : [];
@@ -30,8 +32,9 @@ export function expiringPrices(products: Product[], byProduct: Map<string, Produ
     if (!p.active || isAutoPriced(p)) continue;
     const own = (byProduct.get(p.id) ?? []).filter(isStd);
     if (own.some((x) => x.validFrom <= horizon && horizon <= x.validTo)) continue;
-    const last = own.reduce<ISODate | undefined>((m, x) => (x.validTo < horizon && (!m || x.validTo > m) ? x.validTo : m), undefined);
-    if (last && last >= since) out.set(p.id, last);
+    // Khoảng trống đầu tiên từ hôm nay: đã nhập trước giá Tết / cao điểm năm sau thì phần trống ở giữa vẫn phải được báo và chép
+    const gap = minus([since, horizon], own.map(span)).find(([, t]) => t >= today)!;
+    if (gap[0] > since) out.set(p.id, addDays(gap[0], -1));
   }
   return out;
 }
@@ -45,7 +48,6 @@ type Slot = Pick<ProductPrice, "dayType" | "paxType" | "minPax" | "maxPax">;
 /** Giá `a` dùng được cho mọi trường hợp (loại ngày, loại khách, cỡ đoàn) của `b` */
 const covers = (a: Slot, b: Slot) =>
   (a.dayType === "ALL" || a.dayType === b.dayType) && ((a.paxType ?? "ALL") === "ALL" || a.paxType === b.paxType) && (a.minPax ?? 0) <= (b.minPax ?? 0) && (a.maxPax ?? Infinity) >= (b.maxPax ?? Infinity);
-const span = (x: Pick<ProductPrice, "validFrom" | "validTo">): Span => [x.validFrom, x.validTo];
 
 export type NewPrice = Omit<ProductPrice, "id">;
 

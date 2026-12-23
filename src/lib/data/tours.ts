@@ -27,7 +27,7 @@ export const toursData = cache(async (): Promise<ToursData> => {
   // Dòng cabin của tour mẫu chưa ghi số khách / cabin → theo danh mục (giá cabin không nhân theo khách)
   const open = lines.some((l) => l.category === "CRUISE" && l.unit === "PAX" && l.productId && !l.perPax);
   const cabin = open ? new Map((await catalogData()).products.flatMap((p) => (p.category === "CRUISE" && p.perPax ? [[p.id, p.perPax] as const] : []))) : undefined;
-  return { tours, days, blocks, lines: cabin?.size ? lines.map((l) => (l.productId && !l.perPax && cabin.has(l.productId) ? { ...l, perPax: cabin.get(l.productId) } : l)) : lines };
+  return { tours, days, blocks, lines: cabin?.size ? lines.map((l) => (l.productId && !l.perPax && l.quantity == null && cabin.has(l.productId) ? { ...l, perPax: cabin.get(l.productId) } : l)) : lines };
 });
 
 /** 1 tour kèm ngày / dịch vụ / nội dung */

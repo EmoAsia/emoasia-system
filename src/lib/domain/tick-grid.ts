@@ -20,18 +20,24 @@ export type GridLine = Pick<QuoteLine, "dayNo" | "productId" | "category" | "nam
 /** Dòng tính theo đêm, kéo dài nhiều ngày (khách sạn, du thuyền ngủ đêm) */
 export const isNightly = (l: Pick<QuoteLine, "category" | "unit">) => l.unit === "ROOM_NIGHT" && (l.category === "HOTEL" || l.category === "CRUISE");
 
-/** Số đêm ghi trong tên: "Junior Suite – 3N2Đ" → 2, "2 ngày 1 đêm" → 1, "3D2N" → 2; có nhiều chỗ thì lấy chỗ cuối (loại cabin đứng sau tên tàu) */
+/** Số đêm ghi trong tên: "Junior Suite – 3N2Đ" → 2, "3D2N", "3 days 2 nights", "2 đêm"; có nhiều chỗ thì lấy chỗ cuối (loại cabin đứng sau tên tàu) */
 export function nightsInName(name: string): number | undefined {
-  const m = [...name.normalize("NFC").matchAll(/\d{1,2}\s*(?:N|ngày)\s*(\d{1,2})\s*(?:Đ|đêm)|\d{1,2}\s*D\s*(\d{1,2})\s*N(?![\p{L}\d])/giu)].at(-1);
-  const n = m ? Number(m[1] ?? m[2]) : 0;
+  const s = name.normalize("NFC");
+  const re = /\d{1,2}\s*(?:N|ngày)\s*(\d{1,2})\s*(?:Đ|D|đêm)(?![\p{L}\d])|\d{1,2}\s*(?:D|days?)\s*(\d{1,2})\s*(?:N|nights?)(?![\p{L}\d])|(?<![\p{L}\d])(\d{1,2})\s*(?:đêm|nights?)(?![\p{L}\d])/giu;
+  const m = [...s.matchAll(re)].at(-1);
+  const n = m ? Number(m[1] ?? m[2] ?? m[3]) : 0;
   return n >= 1 && n <= 30 ? n : undefined;
 }
 
+/** Tàu đi trong ngày / ăn tối: không có chỗ ngủ */
+const DAY_CRUISE = /ăn tối|ăn trưa|trong ngày|nửa ngày|dinner|lunch|day cruise|sunset|hoàng hôn/i;
+
 /**
- * Du thuyền giá TRỌN CHUYẾN (đơn vị không phải phòng/đêm): số đêm của chuyến, không ghi trong tên thì coi là 1. Loại khác → 0.
+ * Du thuyền giá TRỌN CHUYẾN (đơn vị không phải phòng/đêm): số đêm của chuyến, không ghi trong tên thì coi là 1. Loại khác, tàu đi trong ngày → 0.
  * Giá đã gồm mọi đêm nên mỗi chuyến chỉ 1 dòng ở ngày lên tàu — trước 12/2026 gõ "2 đêm" cho tàu 3N2Đ là nhân đôi giá.
  */
-export const tripNights = (l: { category: string; unit: string; name?: string }) => (l.category === "CRUISE" && l.unit !== "ROOM_NIGHT" ? nightsInName(l.name ?? "") ?? 1 : 0);
+export const tripNights = (l: { category: string; unit: string; name?: string }): number =>
+  l.category !== "CRUISE" || l.unit === "ROOM_NIGHT" ? 0 : nightsInName(l.name ?? "") ?? (DAY_CRUISE.test((l.name ?? "").normalize("NFC")) ? 0 : 1);
 
 /** Các đêm đã có chỗ ngủ nhờ dòng này (khách sạn, tàu theo đêm, tàu trọn chuyến) */
 export const sleepNights = (l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name?: string }, nDays: number): number[] => {

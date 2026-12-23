@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
+import { chosenPerPax } from "@/lib/domain/cabin-price";
 import { expiringPrices, extendPrices } from "@/lib/domain/price-expiry";
 import { audit, dbWithCatalog, pricesByProduct } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
@@ -70,7 +71,7 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
   const was = id ? d.products.find((x) => x.id === id) : undefined;
   if (was) {
     const v = p.data as Record<string, unknown>;
-    for (const k of ["code", "serviceCode", "optionLabel", "nameEn", "vehicleSeats", "quoteSort", "perPax"] as const) if (!form.has(k)) v[k] = was[k] ?? (k === "code" || k === "serviceCode" ? "" : null);
+    for (const k of ["code", "serviceCode", "optionLabel", "nameEn", "vehicleSeats", "quoteSort", "perPax"] as const) if (!form.has(k)) v[k] = (k === "perPax" ? chosenPerPax(was) : was[k]) ?? (k === "code" || k === "serviceCode" ? "" : null);
     for (const k of ["vehicle", "km"] as const) if (!form.has(k)) v[k] = was[k] ?? null;
   }
   if (p.data.supplierId && !d.suppliers.some((s) => s.id === p.data.supplierId)) return { fieldErrors: { supplierId: "Nhà cung cấp không hợp lệ" } };

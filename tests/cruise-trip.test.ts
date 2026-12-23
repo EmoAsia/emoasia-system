@@ -9,7 +9,8 @@ const days = (name: string, ds: number[]) => setRowDays(row(cabin(name, ds[0])),
 
 describe("du thuyền giá trọn chuyến", () => {
   it("đọc số đêm trong tên", () => {
-    expect(["Junior Suite – 3N2Đ", "Suite 2N1Đ – Single", "2 ngày 1 đêm", "Cabin 4D3N", "Deluxe", "Suite 120N", "Tàu 2N1Đ — Suite 3N2Đ"].map(nightsInName)).toEqual([2, 1, 1, 3, undefined, undefined, 2]);
+    expect(["Junior Suite – 3N2Đ", "Suite 2N1Đ – Single", "2 ngày 1 đêm", "Cabin 4D3N", "Deluxe", "Suite 120N", "Tàu 2N1Đ — Suite 3N2Đ", "Suite 3N2D", "Suite 2 đêm", "3 days 2 nights"].map(nightsInName)).toEqual([2, 1, 1, 3, undefined, undefined, 2, 2, 2, 2])
+    expect(tripNights({ category: "CRUISE", unit: "PAX", name: "Du thuyền ăn tối sông Sài Gòn" })).toBe(0);
     expect(tripNights({ category: "CRUISE", unit: "PAX", name: "Deluxe" })).toBe(1);
     expect(tripNights({ category: "CRUISE", unit: "ROOM_NIGHT", name: "Deluxe 3N2Đ" })).toBe(0);
     expect(tripNights({ category: "HOTEL", unit: "ROOM_NIGHT", name: "Deluxe 3N2Đ" })).toBe(0);

@@ -312,6 +312,8 @@ export function TickGrid({
 
   /** Đổi số ngày / đêm của hàng: nối thêm ngày kế tiếp hoặc bớt từ cuối */
   const setCount = (row: GridRow<Line>, k: number) => {
+    // Tàu trọn chuyến: về đúng 1 chuyến ở ngày lên tàu
+    if (tripNights(row.lines[0])) { const keep = row.lines[0].key, drop = new Set(row.lines.slice(1).map((l) => l.key)); return setLines((ls) => ls.filter((l) => !drop.has(l.key)).map((l) => (l.key === keep ? { ...l, times: 1 } : l))); }
     if (row.whole) return patchRow(row, { times: k });
     const max = isNightly(row.lines[0]) ? Math.max(n - 1, 1) : n;
     const ds = [...row.days].sort((a, b) => a - b).slice(0, k);
@@ -325,7 +327,7 @@ export function TickGrid({
     const base = row.lines[0];
     const p = base.productId ? productsById.get(base.productId) : undefined;
     // Cả tour ↔ từng ngày phải giữ nguyên số ngày tính tiền: "Cả tour × 10 ngày" tách thành 10 dòng × 1, và ngược lại
-    const timesFor = (dayNo: number | null) => (dayNo === null && !row.whole ? row.lines.reduce((t, l) => t + (l.times || 1), 0) : dayNo !== null && row.whole ? 1 : base.times);
+    const timesFor = (dayNo: number | null) => (tripNights(base) ? 1 : dayNo === null && !row.whole ? row.lines.reduce((t, l) => t + (l.times || 1), 0) : dayNo !== null && row.whole ? 1 : base.times);
     const make = (dayNo: number | null, times?: number): Line => ({
       ...base, id: undefined, key: makeKey(), dayNo,
       times: isNightly(base) ? times ?? 1 : timesFor(dayNo),
@@ -1264,7 +1266,11 @@ function ChosenRow({
             {!!l.km && l.km !== p.km && <button type="button" disabled={!editable} className="block w-full text-right text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300" onClick={() => onPatch((x) => withKm(x, p.km!, p.km))}>gốc {p.km.toLocaleString("vi-VN")}</button>}
           </>
         ) : null) : col.mid && (row.days.length > 0 || row.whole) ? (
-          trip ? <span className="block pt-1 pr-1.5 text-sm tabular-nums" title="Giá tàu là giá trọn chuyến — số đêm theo tên cabin, không nhân giá">{trip}</span>
+          trip && row.lines.length * (l.times || 1) > 1 ? (
+            <span className="block pt-1 pr-1.5 text-sm tabular-nums">{trip}
+              <span className="block text-[10px] font-medium text-amber-700 dark:text-amber-300">tính {row.lines.length * (l.times || 1)} chuyến{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onCount(1)}>1 chuyến</button></>}</span>
+            </span>
+          ) : trip ? <span className="block pt-1 pr-1.5 text-sm tabular-nums" title="Giá tàu là giá trọn chuyến — số đêm theo tên cabin, không nhân giá">{trip}</span>
           : <NumCell value={count} label={`${col.mid} ${l.name}`} disabled={!editable} max={60} onChange={(v) => { if (v) onCount(v); }} />
         ) : null}
       </td>

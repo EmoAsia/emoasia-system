@@ -57,7 +57,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
+  autoCtx, autoQty, cabinPerPaxFor, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -397,7 +397,7 @@ export function QuoteEditor({
           const km = p.km ? l.km ?? p.km : null;
           // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
           const old = l.productId ? productsById.get(l.productId) : undefined;
-          const perPax = (l.perPax ?? null) === (old?.perPax ?? null) ? p.perPax ?? null : l.perPax ?? null;
+          const perPax = (l.perPax ?? null) === (old?.perPax ?? null) || (p.category === "CRUISE" && !l.perPax) ? p.perPax ?? null : l.perPax ?? null;
           // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới. Khác đơn vị (tàu tự nhập theo phòng → cabin giá / khách) → tính lại, không thì đoàn 2 khách chỉ tính 1 suất
           const keep = perPax === (l.perPax ?? null) && p.unit === l.unit && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
           const quantity = keep ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
@@ -436,14 +436,17 @@ export function QuoteEditor({
         missing++;
         return l;
       }
-      if (c !== l.unitCost) changed++;
-      return { ...l, unitCost: c };
+      const cabin = cabinPerPaxFor(l, productsById.get(l.productId), ctx.pax);
+      if (c !== l.unitCost || cabin) changed++;
+      return { ...l, unitCost: c, ...(cabin ? { perPax: cabin, quantity: autoQty({ ...l, perPax: cabin }, ctx).quantity } : {}) };
     });
     setLines(next);
     if (changed) setDirty(true);
     toast.success(`Đã cập nhật ${changed} dòng theo giá danh mục${missing ? ` · ${missing} dòng không có giá cho ngày đó` : ""}`);
   };
   const stale = useMemo(() => (manual ? [] : staleLines(lines, catalogOf)), [manual, lines, catalogOf]);
+  /** Cabin đang nhân theo khách trong khi danh mục là giá / cabin (bản soạn trước 12/2026) */
+  const cabinOld = manual ? [] : lines.filter((l) => l.productId && cabinPerPaxFor(l, productsById.get(l.productId), ctx.pax));
   const nightsWarning = manual ? null : hotelNightsWarning(lines, days.length);
   const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
@@ -472,6 +475,7 @@ export function QuoteEditor({
       ? ["Đoàn lẻ khách: giá phòng đang tính ở ghép đôi, chưa có phụ thu phòng đơn nên nửa phòng còn lại chưa có ai trả"] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(manual ? [] : overnightWarnings(days, lines)),
+    ...(cabinOld.length ? [`${[...new Set(cabinOld.map((l) => l.name))].join(", ")}: giá danh mục là giá cả cabin nhưng đang nhân theo số khách (vốn dư) — bấm “Cập nhật giá danh mục”`] : []),
     ...(stale.length ? [`${stale.length} dòng có giá vốn khác giá danh mục hiện tại — bấm “Cập nhật giá danh mục” hoặc giá gợi ý ở từng dòng`] : []),
     ...(!manual && !tourMode && titleDaysWarning(h.title, days.length) ? [titleDaysWarning(h.title, days.length)!] : []),
   ];
@@ -3122,7 +3126,7 @@ function QtyCell({ l, ctx, editable, onChange }: { l: Line; ctx: AutoCtx; editab
           else if (v === "fixed") onChange({ perPax: null });
           else {
             const n = Number(v.slice(1));
-            onChange({ perPax: n, quantity: Math.ceil(ctx.pax / n) });
+            onChange({ perPax: n, quantity: autoQty({ ...l, perPax: n }, ctx).quantity });
           }
         }}
         className="h-6 w-full rounded border bg-transparent px-0.5 text-[11px] text-muted-foreground"

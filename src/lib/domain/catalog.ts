@@ -203,7 +203,9 @@ export function priceFor(
 }
 
 /** Hai giá cùng mùa, cùng ngày bắt đầu mà khác tiền (vd. giá giường phụ nhập lẫn giá cabin) → lấy giá cao hơn: không báo giá dưới vốn, lần nào cũng ra một số */
-export const dearer = (a: Pick<ProductPrice, "cost" | "id">, b: Pick<ProductPrice, "cost" | "id">) => b.cost - a.cost || (a.id ?? "").localeCompare(b.id ?? "");
+const roughVnd = (x: { cost: number; currency?: string }) => (x.currency === "USD" ? x.cost * 25_500 : x.cost); // chỉ để so hai giá khác tiền tệ, máy chủ và trình duyệt ra cùng kết quả
+type Priced = Pick<ProductPrice, "cost" | "id" | "currency">;
+export const dearer = (a: Priced, b: Priced) => roughVnd(b) - roughVnd(a) || (a.id ?? "").localeCompare(b.id ?? "");
 
 /** Dịch vụ có hai giá chuẩn cùng mùa, cùng loại ngày / khách / cỡ đoàn, cùng ngày bắt đầu mà khác tiền, còn hạn → cần người rà */
 export function hasPriceClash(prices: ProductPrice[], today: ISODate): boolean {

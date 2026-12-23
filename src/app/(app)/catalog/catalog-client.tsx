@@ -56,7 +56,8 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p: Product; suppl
               <Field label={p.category === "CRUISE" ? "Loại cabin *" : "Hạng phòng *"} htmlFor="optionLabel" error={e.optionLabel} className="sm:col-span-2"><Input id="optionLabel" name="optionLabel" defaultValue={p.optionLabel ?? ""} /></Field>
               {p.category === "CRUISE" && p.unit === "PAX" && (
                 <Field label="Giá tính theo" htmlFor="perPax" error={e.perPax} className="sm:col-span-2" info="Giá hợp đồng ghi “/ khách” hay “/ cabin”? Theo cabin: số cabin = số khách ÷ số khách mỗi cabin, làm tròn lên.">
-                  <NativeSelect id="perPax" name="perPax" defaultValue={String(p.perPax ?? 1)}>
+                  <NativeSelect id="perPax" name="perPax" defaultValue={p.perPaxAuto || !p.perPax ? "" : String(p.perPax)}>
+                    <option value="">Tự nhận theo ghi chú giá — đang tính {p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách` : "theo khách"}</option>
                     <option value="1">Khách</option>
                     {[...new Set([2, 3, 4, ...(p.perPax && p.perPax > 1 ? [p.perPax] : [])])].map((n) => <option key={n} value={n}>Cabin {n} khách</option>)}
                   </NativeSelect>

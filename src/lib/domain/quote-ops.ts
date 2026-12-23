@@ -47,7 +47,7 @@ export function opsServicesFromQuote(
         status: "PENDING" as const,
         unitPrice,
         // Báo giá đoàn lẻ tính nửa phòng — đặt phòng thì phải đủ phòng
-        quantity: (l.unit === "ROOM_NIGHT" ? Math.ceil(l.quantity || 0) : l.quantity || 0) * (l.times || 0),
+        quantity: (l.unit === "ROOM_NIGHT" || l.category === "CRUISE" ? Math.ceil(l.quantity || 0) : l.quantity || 0) * (l.times || 0),
         productId: l.productId ?? undefined,
         quoteLineId: l.id,
         note: [l.note, usdNote].filter(Boolean).join(" · ") || undefined,

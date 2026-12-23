@@ -27,8 +27,10 @@ async function load(bookingId: string, serviceId: string) {
 }
 
 /** Khoá dòng rồi xem còn đang chờ `action` không — bấm đúp / hai người cùng bấm thì chỉ lần đầu có hiệu lực */
-async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CANCEL"): Promise<boolean> {
-  return (await q<{ a: string | null }>("SELECT pending_action a FROM app.ops_service WHERE id = $1 FOR UPDATE", [serviceId]))[0]?.a === action;
+async function stillPending(q: Query, serviceId: string, action: "CHANGE" | "CANCEL", detail?: unknown): Promise<boolean> {
+  const [r] = await q<{ a: string | null; d: unknown }>("SELECT pending_action a, pending_detail d FROM app.ops_service WHERE id = $1 FOR UPDATE", [serviceId]);
+  // Sales vừa gửi bản mới hơn → nội dung cần đổi đã khác bản đang hiện, không áp bản cũ
+  return r?.a === action && (detail === undefined || JSON.stringify(r.d ?? null) === JSON.stringify(detail ?? null));
 }
 const DONE_ALREADY = "Dòng này vừa được người khác xử lý — tải lại trang";
 
@@ -40,7 +42,7 @@ export async function resolveChange(bookingId: string, serviceId: string): Promi
   const detail = (s.pendingDetail ?? {}) as PendingDetail;
   const patch = Object.fromEntries(FORM_FIELDS.filter((k) => k in detail).map((k) => [k, detail[k] ?? null]));
   const ok = await (await sql()).tx(async (q) => {
-    if (!(await stillPending(q, s.id, "CHANGE"))) return false;
+    if (!(await stillPending(q, s.id, "CHANGE", s.pendingDetail ?? null))) return false;
     await updateRow(q, "ops_service", s.id, { ...patch, pendingAction: null, pendingDetail: null });
     await notifySales(q, b, user, `${user.name} đã đổi với NCC: ${s.description}`);
     return true;

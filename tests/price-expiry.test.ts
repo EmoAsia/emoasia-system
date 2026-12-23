@@ -98,3 +98,16 @@ describe("hai giá cùng mùa, cùng ngày bắt đầu (giá giường phụ nh
     expect(hasPriceClash([low, high], "2027-01-01")).toBe(false);
   });
 });
+
+it("đã nhập trước giá Tết 2027: khoảng 1/1 – trước Tết vẫn được báo và chép, không để hở", () => {
+  const xs = [X("a", "2026-01-01", "2026-12-31"), X("a", "2027-02-04", "2027-02-14", { season: "TET", cost: 3_000_000 })];
+  const due = expiringPrices([P("a")], by(xs), T);
+  expect([...due]).toEqual([["a", "2026-12-31"]]);
+  const { rows } = extendPrices(due, by(xs), 0);
+  expect(rows.map((x) => [x.validFrom, x.validTo])).toEqual([["2027-01-01", "2027-02-03"], ["2027-02-15", "2027-12-31"]]);
+});
+
+it("giá USD và VND trùng ngày: so theo VND", () => {
+  const usd = X("a", "2026-01-01", "2026-12-31", { id: "u", cost: 150, currency: "USD" }), vnd = X("a", "2026-01-01", "2026-12-31", { id: "v", cost: 3_000_000 });
+  for (const xs of [[usd, vnd], [vnd, usd]]) expect(priceFor(xs, "PAX", T)?.id).toBe("u");
+});

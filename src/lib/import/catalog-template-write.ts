@@ -1,5 +1,6 @@
 import "server-only";
 import { citiesData } from "../data/cities";
+import { chosenPerPax } from "../domain/cabin-price";
 import { dbWithCatalog } from "../data/repo";
 import { insertMany, insertRow, updateRow } from "../data/rows";
 import { sql, type Query } from "../data/sql";
@@ -13,7 +14,8 @@ import type { Existing, TabSummary, TemplatePlan, TemplateTab } from "./catalog-
 
 export async function loadExisting(): Promise<Existing> {
   const [d, ex, cities] = await Promise.all([dbWithCatalog(), supplierExtras(), citiesData()]);
-  return { suppliers: d.suppliers, contacts: ex.contacts, contracts: ex.contracts, products: d.products, links: d.supplierProducts, prices: d.productPrices, cities };
+  // products: số khách / cabin tự nhận (perPaxAuto) coi như trống — không ghi vào DB qua file
+  return { suppliers: d.suppliers, contacts: ex.contacts, contracts: ex.contracts, products: d.products.map((p) => (p.perPaxAuto ? { ...p, perPax: chosenPerPax(p) } : p)), links: d.supplierProducts, prices: d.productPrices, cities };
 }
 
 export type BatchSummary = Partial<Record<TemplateTab | "ROUTES", Omit<TabSummary, "changes">>> & { warnings: number };
