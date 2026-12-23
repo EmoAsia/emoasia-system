@@ -88,6 +88,9 @@ npm run typecheck
 - **Giá danh mục hiện / sửa / xuất / nhập** dùng chung `listPrice`; giá xe theo tuyến + phụ phí (`isAutoPriced`) do định mức sinh, không sửa tay / không chép sang năm.
 - **Dời ngày tour** phải dời cả `booking_form_item`, bản Booking form gửi gần nhất và `pending_detail` (`shiftForm`).
 - **Hoa hồng**: `commission_snapshot` luôn chụp lúc Hoàn tất tour; FINAL khi tour đã kết thúc; tour đã hoàn tất không đổi sales hỗ trợ.
+- **So SĐT** dùng `samePhone` / `customerHasPhone` (`src/lib/domain/customer.ts`), không so thẳng `phoneKey` (9 số cuối trùng nhau giữa các nước).
+- **Đếm lượt mở link công khai**: chỉ khi `isOutsideVisitor()` (bỏ nhân viên đang đăng nhập và bot xem trước link).
+- **`packRows`** gửi theo cột (hằng / bảng tra / giá trị); Pipeline chỉ gửi 60 thẻ đầu mỗi cột kèm `totals` — số đếm / tổng lấy từ `totals`, không đếm thẻ.
 - **DataTable** tắt `autoResetPageIndex` (thư viện gọi setState lúc render → lặp vô hạn khi tải trang với tab / bộ lọc khác mặc định).
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)

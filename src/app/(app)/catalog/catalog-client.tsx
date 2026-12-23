@@ -210,7 +210,7 @@ export function PriceExpiryAlert({ cats, what, services, last, manage }: { cats:
   const [pending, start] = useTransition();
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <span><b>{services.toLocaleString("vi-VN")} {what}</b> hết giá từ sau {last} — báo giá cho ngày sau đó sẽ trống giá vốn.</span>
+      <span><b>{services.toLocaleString("vi-VN")} {what}</b> hết hoặc sắp hết giá (sớm nhất sau {last}) — báo giá cho ngày chưa có giá sẽ trống giá vốn.</span>
       {manage && (
         <Button
           size="sm" variant="outline" disabled={pending}

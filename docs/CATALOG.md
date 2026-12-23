@@ -307,3 +307,9 @@ Bỏ cấp "lựa chọn". Người dùng chỉ thấy **nhà cung cấp** và *
 
 - **File nhập / xuất — khung giá** (12/2026): sheet *Dịch vụ khác* có cột **giá từ ngày** (ngày bắt đầu của khung giá đang xuất). Nhập lại sau ngày đổi giá thì so đúng khung đó; khung không còn trong app → báo lỗi dòng. Xoá ô này = sửa giá hiện tại. Giá vốn 0 (miễn phí) nhập được.
 - **File nhập / xuất — chọn dòng** (12/2026): cột *thường* của Phòng & cabin = giá riêng ngày thường (`WEEKDAY`) nếu khung đó có, không thì giá mọi ngày; xuất và nhập dùng chung `slotPrice`. NCC có 2 phòng cùng tên, hoặc app có 2 dịch vụ cùng tên + vùng mà file thiếu dòng → lỗi, không ghép bừa. Giá xe do định mức sinh không nhập qua RATES của file cũ.
+
+## Giá sắp hết hạn (12/2026)
+
+- Mỗi tab ở Dịch vụ & giá báo số dịch vụ có giá chuẩn hết trong 60 ngày tới (hoặc đã hết trong 1 năm qua) mà chưa có giá kỳ sau — `src/lib/domain/price-expiry.ts`.
+- Nút **Chép giá sang kỳ sau** chép giá 12 tháng cuối, dời 1 năm, tăng theo % nhập; mỗi dòng có ghi chú "Tạm chép từ kỳ trước". Giá Tết không chép (ngày Tết đổi theo năm), giá riêng của NCC không chép. Nút "Chép giá sang năm" cho cả danh mục đã thay bằng nút này; ở trang từng dịch vụ vẫn còn.
+- Giá xe chưa có định mức và phụ phí xe: chọn biểu giá theo từng khoảng ngày (db/0161), biểu rẻ nhất hết hạn thì khoảng sau lấy biểu còn hiệu lực.
