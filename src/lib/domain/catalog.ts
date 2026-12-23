@@ -113,6 +113,8 @@ export interface Product {
   perPax?: number;
   /** perPax suy từ ghi chú giá (cabin du thuyền), chưa ai chọn */
   perPaxAuto?: boolean;
+  /** Cabin chưa rõ giá / cabin hay giá / khách (đang tính theo khách) */
+  perPaxUnclear?: boolean;
   /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
   needsReview?: boolean;
   /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */

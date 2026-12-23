@@ -80,7 +80,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         roomRows.push({
           id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main), tet: txt(x.TET.main),
           period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(kept.validTo)}` : (byProduct.get(o.id)?.length ? "giá hết hạn" : "chưa có giá"),
-          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, clash: o.active && hasPriceClash(byProduct.get(o.id) ?? [], today), active: o.active,
+          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, unclear: !!o.perPaxUnclear, clash: o.active && hasPriceClash(byProduct.get(o.id) ?? [], today), active: o.active,
         });
       }
       const m = s.main;

@@ -16,12 +16,20 @@ describe("du thuyền: 1 giá cabin cho mấy khách", () => {
     expect(pax(["Mùa thấp điểm; giá / cabin 3 khách", "Mùa cao điểm; giá / cabin 3 khách"])).toBe(3);
     expect(pax(["giá / cabin cho 4 khách"])).toBe(4);
     expect(pax(["giá / cabin"], "Triple – 2N1Đ")).toBe(3);
-    for (const n of ["giá / cabin 1 khách", "Giá/cabin (1 khách); FIT 1-7 cabin"]) expect(pax([n]), n).toBeUndefined();
-    for (const l of ["Junior Suite – 3N2Đ – Single", "Deluxe – phòng đơn"]) expect(pax(["giá / cabin"], l), l).toBeUndefined();
+    for (const n of ["giá / cabin 1 khách", "Giá/cabin (1 khách); FIT 1-7 cabin"]) expect(pax([n]), n).toBe(1);
+    for (const l of ["Junior Suite – 3N2Đ – Single", "Deluxe – phòng đơn"]) expect(pax(["giá / cabin"], l), l).toBe(1);
+    expect(pax(["giá / khách"])).toBe(1);
+    expect(pax(["Giá/phòng"])).toBe(2);
   });
   it("dòng giường phụ, dòng trống ghi chú không lật cách tính; có dòng nói khác hoặc không ai nói thì tính theo khách", () => {
     expect(pax(["giá / cabin", "Giá hợp đồng/giường phụ", undefined, "High season"])).toBe(2);
     for (const n of [["giá / cabin", "giá / khách"], ["giá / cabin", "Phụ thu cabin đơn"], ["giá / cabin 2 khách", "giá / cabin 3 khách"], ["Giá hợp đồng/giường phụ"], ["High season"], []]) expect(pax(n), String(n)).toBeUndefined();
+  });
+  it("ghi chú không nói: cabin đôi đắt hơn Single cùng loại → giá cabin; rẻ hơn hoặc không có Single → chưa rõ", () => {
+    const d = P({ id: "d", supplierId: "s", optionLabel: "Suite – 3N2Đ" }), g = P({ id: "g", supplierId: "s", optionLabel: "Suite – 3N2Đ – Single" }), other = P({ id: "o", supplierId: "s", optionLabel: "Deluxe – 3N2Đ" });
+    const run = (double: number, single: number) => withCabinPax([d, g, other], [X("High", { productId: "d", cost: double }), X("High", { productId: "g", cost: single }), X("High", { productId: "o" })], T).map((p) => [p.perPax, p.perPaxUnclear]);
+    expect(run(14_000_000, 10_000_000)).toEqual([[2, undefined], [undefined, undefined], [undefined, true]]);
+    expect(run(7_000_000, 10_000_000)[0]).toEqual([undefined, true]);
   });
   it("bỏ qua dòng hết hạn, giá riêng NCC; không đè số người dùng chọn, không đụng khách sạn / tính theo đêm", () => {
     const prices = [X("giá / cabin"), X("giá / khách", { validTo: "2026-01-31" }), X("giá / khách", { supplierId: "s" })];
