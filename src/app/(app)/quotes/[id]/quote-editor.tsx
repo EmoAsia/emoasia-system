@@ -62,6 +62,7 @@ import {
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
 import { money } from "@/lib/format";
+import { numText, parseNumText, selectAllProps } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
 type Line = QuoteLine & { key: string; rowId?: string };
@@ -920,7 +921,7 @@ export function QuoteEditor({
         <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9 w-28" /></SetFld>
         <SetFld label="Cọc">
           <span className="flex items-center gap-1">
-            <Input aria-label="% cọc" type="number" inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
+            <Input aria-label="% cọc" type="number" {...selectAllProps} inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
               onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
           </span>
         </SetFld>
@@ -1468,7 +1469,7 @@ export function QuoteEditor({
                 <Fld label="% cọc" info="Hiện trên chương trình gửi khách và điền sẵn vào invoice khi chốt booking; vé máy bay cọc 100%. Để trống = theo Thông số kinh doanh.">
                   <Input
                     aria-label="% cọc"
-                    type="number"
+                    type="number" {...selectAllProps}
                     inputMode="decimal"
                     min={0}
                     max={100}
@@ -2305,6 +2306,7 @@ function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: bo
       inputMode="numeric"
       value={text}
       disabled={disabled}
+      {...selectAllProps}
       onChange={(e) => setText(e.target.value.replace(/\D/g, ""))}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -2340,17 +2342,35 @@ function Fld({ label, hint, info, className, children }: { label: string; hint?:
   );
 }
 
+/** Ô số: giữ nguyên chữ đang gõ, áp dụng khi Enter / rời ô (xoá trống rồi gõ 10 không bị ép về 1); trống → số nhỏ nhất nếu là 0, còn lại giữ số cũ. ↑ ↓ tăng giảm. */
 function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ariaLabel, "aria-label": al }: { value: number; onChange: (v: number) => void; step?: number; min?: number; className?: string; disabled?: boolean; ariaLabel?: string; "aria-label"?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const cur = Number.isFinite(value) ? value : 0;
+  const commit = () => {
+    if (text === null) return;
+    const v = text.trim() ? parseNumText(text) : min === 0 ? 0 : null;
+    if (v !== null && Math.max(min, v) !== cur) onChange(Math.max(min, v));
+    setText(null);
+  };
   return (
     <Input
       aria-label={ariaLabel ?? al}
-      type="number"
       inputMode="decimal"
-      step={step}
-      min={min}
-      value={Number.isFinite(value) ? value : 0}
+      value={text ?? numText(cur)}
       disabled={disabled}
-      onChange={(e) => onChange(Math.max(min, Number(e.target.value) || 0))}
+      {...selectAllProps}
+      onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ""))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === "Escape" && text !== null) { e.stopPropagation(); setText(null); }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const v = (text === null ? cur : parseNumText(text) ?? cur) + (e.key === "ArrowUp" ? step : -step);
+          setText(null);
+          onChange(Math.max(min, Math.round(v * 100) / 100));
+        }
+      }}
       className={cn("tabular-nums", className)}
     />
   );
@@ -2365,7 +2385,7 @@ function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-lab
       aria-label={ariaLabel ?? al}
       disabled={disabled}
       value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
-      onFocus={() => setText(value ? String(value) : "")}
+      {...selectAllProps}
       onChange={(e) => {
         setText(e.target.value);
         onChange(Number(e.target.value.replace(/[^\d]/g, "")) || 0);
