@@ -1,0 +1,129 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+/** Lỗi báo giá / danh mục tìm được khi rà 12/2026 */
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
+import { copyPricesToNextYear, savePrice, setServicePrice } from "@/app/actions/catalog";
+import { addRooms } from "@/app/actions/catalog-grid";
+import { createQuote, saveQuote } from "@/app/actions/quotes";
+import { catalogData, db } from "@/lib/data/repo";
+import { sql } from "@/lib/data/sql";
+import { listPrice, type Product, type ProductPrice, type Supplier } from "@/lib/domain/catalog";
+import { quoteTotals } from "@/lib/domain/quote";
+import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
+import { insertDayTour, type TourLine } from "@/lib/domain/tour";
+import { exportSimpleRows, expandSimple } from "@/lib/import/catalog-simple";
+import { actAs } from "@/lib/session";
+
+let admin = "";
+const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
+const as = <T,>(fn: () => Promise<T>) => actAs(admin, fn);
+const fd = (o: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, v); return f; };
+const id = async (t: string, p: unknown[] = []) => (await q<{ id: string }>(`${t} RETURNING id`, p))[0].id;
+const priceForm = (o: Record<string, string>) => fd({ season: "NORMAL", dayType: "ALL", validFrom: "2026-01-01", validTo: "2026-12-31", minPax: "", maxPax: "", note: "", vatIncluded: "", ...o });
+
+beforeAll(async () => {
+  admin = (await db()).users.find((u) => u.role === "ADMIN")!.id;
+  await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
+}, 120_000);
+
+vi.setConfig({ testTimeout: 30_000 }); // mỗi bước là 1 server action thật trên PGlite
+
+describe("giá danh mục", () => {
+  it("giá xe sinh từ định mức: không chép sang năm, không thêm giá chuẩn tay", async () => {
+    const route = await id("INSERT INTO app.transport_route (code, name, region, km) VALUES ('ZZ-RT', 'Tuyến thử', 'NORTH', 100)");
+    const veh = (await q<{ id: string }>("SELECT id FROM app.vehicle_type LIMIT 1"))[0].id;
+    const p = await id("INSERT INTO app.product (category, name, unit, transport_route_id, vehicle_type_id, active) VALUES ('TRANSPORT', 'Tuyến thử · 7 chỗ', 'VEHICLE_TRIP', $1, $2, true)", [route, veh]);
+    await q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type, std_auto) VALUES ($1, 'NORMAL', '2025-01-01', '2029-12-31', 'ALL', 1000000, 'VND', 'ALL', true)", [p]);
+    const n = async () => (await q("SELECT 1 FROM app.product_price WHERE product_id = $1", [p])).length;
+    expect(await as(() => copyPricesToNextYear(2025, 5, p))).toHaveProperty("error");
+    await as(() => copyPricesToNextYear(2025, 5));
+    expect((await as(() => savePrice(p, undefined, {}, priceForm({ cost: "900000" }))))?.error).toContain("định mức");
+    expect(await n()).toBe(1);
+  });
+
+  it("giá phòng USD có số lẻ giữ nguyên 45.5", async () => {
+    const s = await id("INSERT INTO app.supplier (name) VALUES ('ZZ Hotel')");
+    const p = await id("INSERT INTO app.product (category, name, unit, supplier_id, active) VALUES ('HOTEL', 'ZZ Hotel — Deluxe', 'ROOM_NIGHT', $1, true)", [s]);
+    expect(await as(() => savePrice(p, undefined, {}, priceForm({ cost: "45.5", currency: "USD" })))).toMatchObject({ ok: true });
+    expect(Number((await q("SELECT cost FROM app.product_price WHERE product_id = $1", [p]))[0].cost)).toBe(45.5);
+  });
+
+  it("sửa giá ở danh sách: đúng dòng đang hiện, không đụng dòng cao điểm / cuối tuần", async () => {
+    const p = await id("INSERT INTO app.product (category, name, unit, active) VALUES ('TICKET', 'ZZ Vé', 'TICKET', true)");
+    const add = (season: string, day: string, cost: number) => q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type) VALUES ($1, $2, current_date - 30, current_date + 30, $3, $4, 'VND', 'ALL')", [p, season, day, cost]);
+    await add("NORMAL", "ALL", 100_000); await add("NORMAL", "WEEKEND", 130_000); await add("PEAK", "ALL", 150_000);
+    const mine = (await catalogData()).productPrices.filter((x) => x.productId === p);
+    // Thứ Tư, thứ Bảy đều hiện giá Thường
+    expect(["2026-12-23", "2026-12-26"].map((d) => listPrice(mine.map((x) => ({ ...x, validFrom: "2026-01-01", validTo: "2027-12-31" })), "TICKET", d)?.cost)).toEqual([100_000, 100_000]);
+    expect(await as(() => setServicePrice(p, 110_000))).toMatchObject({ ok: true });
+    expect((await q("SELECT cost FROM app.product_price WHERE product_id = $1 ORDER BY cost", [p])).map((x) => Number(x.cost))).toEqual([110_000, 130_000, 150_000]);
+  });
+
+  it("thêm lại hạng phòng đã ngưng → dùng lại được", async () => {
+    const s = await id("INSERT INTO app.supplier (name, types) VALUES ('ZZ Resort', '{HOTEL}')");
+    const slot = { season: "NORMAL", validFrom: "2026-01-01", validTo: "2026-12-31", dayType: "ALL", paxType: "ALL", currency: "VND" };
+    const add = (cost: number) => as(() => addRooms({ supplierId: s, category: "HOTEL", slots: [slot], rows: [{ label: "Suite", costs: [cost] }] } as never));
+    expect(await add(1_000_000)).toMatchObject({ added: 1 });
+    await q("UPDATE app.product SET active = false WHERE supplier_id = $1", [s]);
+    expect(await add(1_200_000)).not.toHaveProperty("error");
+    expect((await q("SELECT active FROM app.product WHERE supplier_id = $1", [s])).map((x) => x.active)).toEqual([true]);
+  });
+});
+
+describe("xuất → nhập lại danh mục", () => {
+  const p = { id: "a", code: "TKT-A", serviceCode: "TKT-A", category: "TICKET", name: "Vé A", unit: "TICKET", active: true, cityIds: [] } as unknown as Product;
+  const row = (rid: string, o: Partial<ProductPrice>) => ({ id: rid, productId: "a", season: "NORMAL", dayType: "ALL", validFrom: "2026-01-01", validTo: "2026-12-31", cost: 100_000, currency: "VND", paxType: "ALL", ...o }) as ProductPrice;
+  const ex = (prices: ProductPrice[]) => ({ suppliers: [], products: [p], prices, links: [], contacts: [], contracts: [], cities: [], banks: [] }) as never;
+  const rc = { routes: [], prices: [], vehicles: [] } as never;
+  const sheet = (rows: Record<string, unknown>[]) => ({ SERVICES: { headers: Object.keys(rows[0]), rows: rows.map((r, i) => ({ __row: String(i + 2), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)])) })) } }) as never;
+
+  it("nhập lại sau ngày đổi khung giá: không ghi giá cũ lên khung mới; sửa thì vào đúng khung đã xuất", () => {
+    const e = ex([row("1", {}), row("2", { validFrom: "2027-01-01", validTo: "2027-12-31", cost: 120_000 })]);
+    const rows = exportSimpleRows(e, rc, "2026-12-23").SERVICES;
+    const again = expandSimple(sheet(rows), {}, e, rc, "2027-01-04");
+    expect([again.issues, again.book.RATES]).toEqual([[], undefined]);
+    const edited = expandSimple(sheet([{ ...rows[0], "giá vốn": 105_000 }]), {}, e, rc, "2027-01-04");
+    expect(edited.book.RATES!.rows.map((r) => [r.valid_from, r.cost])).toEqual([["2026-01-01", "105000"], ["2027-01-01", "120000"]]);
+  });
+  it("xuất đúng ngày cao điểm vẫn ghi giá Thường; dịch vụ miễn phí (0) nhập lại được", () => {
+    const e = ex([row("1", { cost: 0 }), row("2", { season: "PEAK", validFrom: "2026-12-20", cost: 200_000 })]);
+    const rows = exportSimpleRows(e, rc, "2026-12-23").SERVICES;
+    expect(rows[0]["giá vốn"]).toBe(0);
+    const again = expandSimple(sheet(rows), {}, e, rc, "2026-12-23");
+    expect([again.issues, again.book.RATES]).toEqual([[], undefined]);
+  });
+});
+
+describe("báo giá", () => {
+  it("bản danh mục chép từ bản giá tay: tổng tính lại theo dịch vụ, không giữ giá tay", async () => {
+    const d = await db();
+    const src = d.quotes.find((x) => x.bookingId && (x.pricingMode ?? "CATALOG") === "CATALOG" && d.quoteLines.some((l) => l.quoteId === x.id && l.unitCost > 0))!;
+    const own = { bookingId: src.bookingId };
+    const newest = async () => (await db()).quotes.filter((x) => x.bookingId === src.bookingId).sort((a, b) => b.revision - a.revision)[0];
+    const create = async (from: string, mode: "MANUAL" | "CATALOG") => { try { await as(() => createQuote(own as never, from, mode)); } catch (e) { if (!String(e).includes("REDIRECT")) throw e; } return newest(); };
+    const m = await create(src.id, "MANUAL");
+    await q("UPDATE app.quote SET total_price = 99900000, price_per_pax = 25000000, price_per_pax_usd = 999 WHERE id = $1", [m.id]);
+    const c = await create(m.id, "CATALOG");
+    const t = quoteTotals({ ...c, rounding: "SHEET" }, (await db()).quoteLines.filter((l) => l.quoteId === c.id));
+    expect(c.pricePerPaxUsd).not.toBe(999);
+    expect([c.totalCost, c.totalPrice, c.pricePerPaxUsd]).toEqual([t.totalCost, t.totalPrice, t.pricePerPaxUsd]);
+    void saveQuote;
+  });
+
+  it("gộp tour 1 ngày vào báo giá 5 ngày: nước / tips tính 1 ngày", () => {
+    const line = (o: Partial<TourLine>): TourLine => ({ sort: 0, dayNo: null, category: "TICKET", name: "x", unit: "PAX", unitCost: 10, ...o }) as TourLine;
+    const r = insertDayTour({ dayNo: 3 }, { name: "T" }, [{ dayNo: 1 }], [line({ name: "Nước uống", category: "OTHER" as never, unit: "PAX" }), line({ name: "Tips cho guide", category: "OTHER" as never })], 5, { pax: 2, rooms: 1 });
+    expect(r.lines.map((l) => [l.dayNo, l.times])).toEqual([[3, 1], [3, 1]]);
+  });
+
+  it("chốt sang phiếu điều tour: xe đi khác km gốc thì giá NCC cũng theo km của dòng", () => {
+    const p = { id: "x", category: "TRANSPORT", name: "Xe", unit: "VEHICLE_TRIP", km: 100, active: true } as Product;
+    const s = { id: "s", name: "Nhà xe", active: true, status: "ACTIVE" } as unknown as Supplier;
+    const [o] = opsServicesFromQuote([{ dayNo: 1, sort: 0, productId: "x", category: "TRANSPORT", name: "Xe", unit: "VEHICLE_TRIP", unitCost: 2_000_000, quantity: 1, times: 1, km: 200 }], "2027-01-10", new Map([["x", p]]), new Map([["s", s]]),
+      { links: [{ id: "l", productId: "x", supplierId: "s", preferred: true, active: true }] as never, prices: [{ id: "1", productId: "x", supplierId: "s", season: "NORMAL", dayType: "ALL", validFrom: "2027-01-01", validTo: "2027-12-31", cost: 900_000, currency: "VND", paxType: "ALL" }] as never, usdRate: 25_000 });
+    expect(o.unitPrice).toBe(1_800_000);
+  });
+});

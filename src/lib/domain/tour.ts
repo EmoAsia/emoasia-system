@@ -113,7 +113,8 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
   const ctx: AutoCtx = {
     pax: Math.max(1, o.pax),
     rooms: Math.max(1, o.rooms),
-    days: Math.max(1, days),
+    // Dòng đặt vào 1 ngày cụ thể: nước / tips… tính cho ngày đó, không phải cả hành trình
+    days: o.atDay ? 1 : Math.max(1, days),
     guideDays: guideDays(tourLines.map((l) => ({ ...l, times: timesOf(l) }))),
     vehicles: o.vehicleRules,
   };

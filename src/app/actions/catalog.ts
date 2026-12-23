@@ -11,8 +11,8 @@ import { citiesData } from "@/lib/data/cities";
 import { foldText, optionName, serviceBaseName, serviceOptions } from "@/lib/domain/catalog-grid";
 import { todayISO } from "@/lib/domain/dates";
 import { suggestProductCities } from "@/lib/domain/city";
-import {
-  priceFor,
+import { listPrice, isAutoPriced,
+  
   DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, suggestProductCode, suggestServiceCode, type Product,
 } from "@/lib/domain/catalog";
 import { canEditSupplierRates, canManageCatalog, canManageContentBlocks } from "@/lib/rbac";
@@ -163,8 +163,9 @@ export async function setServicePrice(productId: string, cost: number): Promise<
   if (!p) return { error: "Không tìm thấy dịch vụ" };
   const err = priceEditError(user, p, null);
   if (err) return { error: err };
-  if (p.transportRouteId) return { error: "Giá xe sửa ở tab Xe" };
-  const row = priceFor(d.productPrices.filter((x) => x.productId === p.id && x.season === "NORMAL"), p.unit, todayISO());
+  if (isAutoPriced(p)) return { error: "Giá xe sửa ở tab Xe" };
+  // Cùng cách chọn dòng với bảng danh sách → sửa đúng số đang thấy
+  const row = listPrice(d.productPrices.filter((x) => x.productId === p.id), p.unit, todayISO());
   const q = (await sql()).query;
   if (row) {
     if (row.currency === "USD") return { error: "Dòng giá ghi USD, sửa ở trang dịch vụ" };
@@ -215,9 +216,10 @@ export async function savePrice(productId: string, id: string | undefined, _: Ac
   const sid = old ? old.supplierId ?? null : supplierId || null;
   const err = priceEditError(user, product, sid);
   if (err) return { error: err };
+  if (!sid && isAutoPriced(product!)) return { error: "Giá xe sinh tự động từ định mức / biểu giá — sửa ở Dịch vụ & giá › Xe hoặc biểu giá nhà xe" };
   if (sid && !d.suppliers.some((x) => x.id === sid)) return { error: "Nhà cung cấp không hợp lệ" };
   const raw = Object.fromEntries(form);
-  const p = PriceSchema.safeParse({ ...raw, cost: String(raw.cost ?? "").replace(sid && raw.currency === "USD" ? /[,\s]/g : /[.,\s]/g, "") });
+  const p = PriceSchema.safeParse({ ...raw, cost: String(raw.cost ?? "").replace(raw.currency === "USD" ? /[,\s]/g : /[.,\s]/g, "") });
   if (!p.success) return errors(p.error);
   // Giá chuẩn dùng để báo giá (VND); USD chỉ cho giá NCC — báo giá / điều tour quy đổi theo tỉ giá
   if (!sid && !product!.supplierId && p.data.currency === "USD") return { fieldErrors: { currency: "Giá chuẩn ghi VND; USD chỉ dùng cho giá NCC" } };
@@ -264,8 +266,11 @@ export async function copyPricesToNextYear(from: number, percent: number, produc
   const key = (x: { productId: string; season: string; dayType: string; minPax?: number | null; maxPax?: number | null; validFrom: string; supplierId?: string | null; paxType?: string | null }) =>
     [x.productId, x.supplierId ?? "", x.paxType ?? "ALL", x.season, x.dayType, x.minPax ?? "", x.maxPax ?? "", x.validFrom].join("|");
   const existing = new Set(d.productPrices.map(key));
+  // Giá xe / phụ phí xe do định mức + biểu giá sinh ra (đã phủ nhiều năm): chép tay sẽ đè lên định mức mãi mãi
+  const auto = new Set(d.products.filter(isAutoPriced).map((p) => p.id));
+  if (productId && auto.has(productId)) return { error: "Giá xe sinh tự động từ định mức / biểu giá — không cần chép" };
   const rows = d.productPrices
-    .filter((x) => x.validFrom.startsWith(String(from)) && (!productId || x.productId === productId))
+    .filter((x) => !auto.has(x.productId) && x.validFrom.startsWith(String(from)) && (!productId || x.productId === productId))
     .map((x) => ({
       productId: x.productId, season: x.season, dayType: x.dayType, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, note: x.note ?? null,
       supplierId: x.supplierId ?? null, currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, contractId: x.contractId ?? null,

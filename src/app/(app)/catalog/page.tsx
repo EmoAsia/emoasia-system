@@ -10,7 +10,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { REGION_LABEL, UNIT_LABEL, priceFor, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { listPrice, REGION_LABEL, UNIT_LABEL, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { CATALOG_TABS, catalogServices, catalogTabOf, foldText, optionLabelOf, seasonPrices } from "@/lib/domain/catalog-grid";
 import { money } from "@/lib/format";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
@@ -58,11 +58,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   }
 
   const services = catalogServices(d.products);
-  const priceToday = (p: Product) => {
-    const ps = byProduct.get(p.id) ?? [];
-    const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
-    return priceFor(general.length ? general : ps, p.unit, today);
-  };
+  const priceToday = (p: Product) => listPrice(byProduct.get(p.id) ?? [], p.unit, today);
   const inTab = new Map(CATALOG_TABS.map((t) => [t.key, services.filter((s) => catalogTabOf(s.main.category).key === t.key)]));
   const mine = inTab.get(tab) ?? [];
   const others = CATALOG_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: inTab.get(t.key)!.filter((s) => s.active).map((s) => s.name) }));

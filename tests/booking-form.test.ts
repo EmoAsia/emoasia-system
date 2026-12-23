@@ -71,7 +71,7 @@ describe("Booking form — áp lên Phiếu điều tour", () => {
 
   it("dòng phí huỷ / đã huỷ / không nối Booking form không bị đụng", () => {
     const p = planOpsSync([], [snap("a")], [svc("s1", "a", { status: "CANCELLED" }), svc("s2", "x", { category: "CANCELLATION" }), { ...svc("s3", "z"), formItemId: undefined }], 2);
-    expect(p).toEqual({ update: [], insert: [], remove: [], change: [], cancel: [] });
+    expect(p).toEqual({ update: [], insert: [], remove: [], change: [], settled: [], cancel: [] });
   });
 });
 

@@ -23,6 +23,8 @@ const doc = (url = "https://example.com/a") => { const f = new FormData(); f.set
 
 beforeAll(async () => { await db(); }, 120_000);
 
+vi.setConfig({ testTimeout: 30_000 }); // mỗi bước là 1 server action thật trên PGlite
+
 describe("addDocument", () => {
   it("không có booking / request, hoặc object lạ từ client → từ chối, không ghi", async () => {
     const before = await count("document_link");

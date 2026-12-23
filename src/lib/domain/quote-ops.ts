@@ -1,5 +1,6 @@
 import { PRODUCT_TO_SERVICE, defaultSupplierFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "./catalog";
 import { addDays } from "./dates";
+import { kmCost } from "./quote-auto";
 import { selectableSupplier } from "./suppliers";
 import { serviceAmount } from "./finance";
 import { lineAmount, type QuoteLine } from "./quote";
@@ -32,7 +33,7 @@ export function opsServicesFromQuote(
       const nights = l.unit === "ROOM_NIGHT" ? l.times : 0;
       // Dịch vụ chung có giá riêng của NCC → dùng giá NCC (USD đổi VND); dịch vụ của chính NCC → giá báo đã là giá NCC
       const sp = p && sup && rates && !p.supplierId ? supplierPriceFor(rates.prices, p, sup.id, date, rates.pax) : undefined;
-      const unitPrice = sp ? priceVnd(sp, rates!.usdRate) : l.unitCost;
+      const unitPrice = sp ? kmCost(priceVnd(sp, rates!.usdRate), p?.km, l.km)! : l.unitCost; // xe đi khác km gốc: theo km của dòng như lúc báo giá
       const usdNote = sp?.currency === "USD" ? `Giá NCC ${sp.cost} USD` : undefined;
       return {
         category,

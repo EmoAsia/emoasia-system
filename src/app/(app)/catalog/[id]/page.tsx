@@ -12,7 +12,7 @@ import { tariffHref } from "@/lib/domain/transport";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditFor, dbWithCatalog } from "@/lib/data/repo";
-import {
+import { isAutoPriced,
   DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type ProductPrice, type Season,
 } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
@@ -150,7 +150,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <CardTitle>{supplier ? "Bảng giá" : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
             {manage && (
               <CardAction className="flex gap-2">
-                {years.length > 0 && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
+                {years.length > 0 && !isAutoPriced(p) && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
                 <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} />
               </CardAction>
             )}

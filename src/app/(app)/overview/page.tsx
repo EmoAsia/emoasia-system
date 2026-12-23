@@ -350,7 +350,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           label="Doanh thu chốt trong tháng"
           value={moneyShort(cur.revenueClosed)}
           hint={<>{cur.closedCount} booking chốt<Dot /><Delta cur={cur.revenueClosed} prev={last.revenueClosed} month={month} /></>}
-          href={listHref("/bookings", month, "closedAt")}
+          href={listHref("/bookings", month, "closedAt", { tab: "all", quick: "live" })}
         />
         <StatCard
           label="Doanh thu tour kết thúc"

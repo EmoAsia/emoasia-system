@@ -198,6 +198,22 @@ export function priceFor(
   return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom))[0];
 }
 
+/** Xe theo tuyến + phụ phí xe: giá do app.sync_transport_catalog() sinh từ định mức / biểu giá, không sửa tay giá chuẩn */
+export const isAutoPriced = (p: Pick<Product, "transportRouteId" | "transportFee">) => !!(p.transportRouteId || p.transportFee);
+
+/**
+ * "Giá vốn" hiện ở danh sách dịch vụ và cột giá vốn của file xuất: giá Thường, không phân cỡ nhóm / cuối tuần, đang hiệu lực.
+ * Không có dòng như vậy thì mới lấy dòng đang áp dụng ngày đó. Hiển thị, sửa tại chỗ, xuất / nhập đều phải qua hàm này
+ * (trước đây mỗi nơi tự chọn: ngày cao điểm / cuối tuần hiện một dòng mà sửa dòng khác).
+ */
+export function listPrice(prices: ProductPrice[], unit: Unit, date: ISODate): ProductPrice | undefined {
+  const general = prices.filter((x) => x.season === "NORMAL" && x.minPax == null && x.maxPax == null && x.dayType !== "WEEKEND");
+  // Ưu tiên dòng "mọi ngày" → chọn như nhau dù mở app vào thứ mấy
+  const all = general.filter((x) => !x.supplierId && ["ALL", "ADULT"].includes(x.paxType ?? "ALL") && x.validFrom <= date && date <= x.validTo);
+  const best = all.sort((a, b) => Number(b.dayType === "ALL") - Number(a.dayType === "ALL") || b.validFrom.localeCompare(a.validFrom))[0];
+  return best ?? priceFor(prices, unit, date);
+}
+
 /** Cảnh báo: 2 dòng giá trùng mùa + loại ngày + khoảng khách và chồng ngày hiệu lực (không biết dùng dòng nào) */
 export function overlappingPrices(prices: ProductPrice[]): [ProductPrice, ProductPrice][] {
   const out: [ProductPrice, ProductPrice][] = [];

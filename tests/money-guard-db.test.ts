@@ -63,6 +63,8 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(() => vi.useRealTimers());
 
+vi.setConfig({ testTimeout: 30_000 }); // mỗi bước là 1 server action thật trên PGlite
+
 describe("không trả NCC hai lần", () => {
   it("đề nghị còn mở mà đã trả thẳng → Đã chi bị chặn", async () => {
     const b = await booking(), sv = await service(b, 10 * M);

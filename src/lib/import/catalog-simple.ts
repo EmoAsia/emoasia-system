@@ -4,7 +4,7 @@
  * Ô trống = giữ nguyên, không xoá gì.
  */
 import {
-  PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, priceFor, suggestProductCode, suggestServiceCode,
+  PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, listPrice, suggestProductCode, suggestServiceCode,
   type DayType, type Product, type ProductCategory, type ProductPrice, type Region, type Season, type Unit,
 } from "../domain/catalog";
 import { foldText, optionLabelOf, serviceBaseName } from "../domain/catalog-grid";
@@ -38,6 +38,7 @@ export const SIMPLE_COLUMNS: Record<SimpleTab, TemplateColumn[]> = {
     { key: "loại", required: true, ref: "loai_dich_vu" as TemplateColumn["ref"] }, { key: "tên", required: true, help: "Chưa có tên này = thêm mới" },
     { key: "vùng", ref: "vung" as TemplateColumn["ref"], help: "Trống = giữ nguyên / mọi vùng" }, { key: "tính theo", help: "Khách · Cả đoàn · Ngày · 2 khách / chiếc" },
     { key: "giá vốn", type: "number", help: "VND, trống = giữ nguyên" }, { key: "ncc", help: "Tên NCC cung cấp, trống = giữ nguyên" },
+    { key: "giá từ ngày", type: "date", help: "Khung giá đang xuất bắt đầu từ ngày này — giữ nguyên để sửa đúng khung giá đó" },
   ],
   ROUTES: [
     { key: "tuyến", required: true, help: "Chưa có tên này = thêm mới" }, { key: "vùng", ref: "vung" as TemplateColumn["ref"] }, { key: "km", type: "number", help: "Giá báo = km × đơn giá của miền" },
@@ -102,10 +103,11 @@ export function exportSimpleRows(ex: Existing, rc: RouteCtx, today: string): Rec
     const y = today.slice(0, 4);
     return spans.size ? [...spans.values()].sort((a, b) => String(a["từ ngày"]).localeCompare(String(b["từ ngày"]))) : [{ ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "từ ngày": `${y}-01-01`, "đến ngày": `${y}-12-31` }];
   }).sort((a, b) => vi(String(a.ncc), String(b.ncc)) || vi(String(a["loại phòng"]), String(b["loại phòng"])));
-  const SERVICES = ex.products.filter((p) => p.active && SERVICE_CATS.includes(p.category)).map((p) => ({
+  const SERVICES = ex.products.filter((p) => p.active && SERVICE_CATS.includes(p.category)).map((p) => ({ p, now: listPrice(byProduct.get(p.id) ?? [], p.unit, today) })).map(({ p, now }) => ({
     loại: PRODUCT_CATEGORY_LABEL[p.category], tên: serviceName(p), vùng: p.region ? REGION_LABEL[p.region] : null, "tính theo": perText(p),
-    "giá vốn": (() => { const x = priceFor(byProduct.get(p.id) ?? [], p.unit, today); return x ? Number(x.cost) : null; })(),
+    "giá vốn": now ? Number(now.cost) : null,
     ncc: (p.supplierId ? sup.get(p.supplierId) : linked.get(p.id)) ?? null,
+    "giá từ ngày": now?.validFrom ?? null,
   })).sort((a, b) => vi(a.loại, b.loại) || vi(a.tên, b.tên));
   const ROUTES = rc.routes.filter((r) => r.active).map((r) => ({
     tuyến: r.name, vùng: r.region ? REGION_LABEL[r.region] : null, km: r.km ?? null, "số chỗ tối đa": r.maxSeats ?? null,
@@ -132,11 +134,11 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
   };
   const fail = (tab: SimpleTab, r: TemplateRow, message: string) => { issues.push({ level: "error", tab, row: Number(r.__row), message }); return undefined; };
   /** Số ≥ min; trống → null; sai → undefined + lỗi */
-  const num = (tab: SimpleTab, r: TemplateRow, k: string, max = 1e12): number | null | undefined => {
+  const num = (tab: SimpleTab, r: TemplateRow, k: string, max = 1e12, zero = false): number | null | undefined => {
     const t = (r[k] ?? "").trim();
     if (!t) return null;
     const v = Number(/^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g, "") : t.replace(/\s/g, ""));
-    return Number.isFinite(v) && v > 0 && v <= max ? v : fail(tab, r, `${k} “${t}” không phải số hợp lệ`);
+    return Number.isFinite(v) && (v > 0 || (zero && v === 0)) && v <= max ? v : fail(tab, r, `${k} “${t}” không phải số hợp lệ`);
   };
   const regionOf = (tab: SimpleTab, r: TemplateRow): Region | null | undefined => {
     const t = (r["vùng"] ?? "").trim();
@@ -236,7 +238,7 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     const cat = SERVICE_CATS.find((c) => c === catText.toUpperCase() || key(PRODUCT_CATEGORY_LABEL[c]) === key(catText));
     if (!cat) fail("SERVICES", r, `Loại “${catText}” không có`);
     if (!name) fail("SERVICES", r, "Thiếu tên");
-    const region = regionOf("SERVICES", r), cost = num("SERVICES", r, "giá vốn");
+    const region = regionOf("SERVICES", r), cost = num("SERVICES", r, "giá vốn", 1e12, true); // 0 = miễn phí
     const sup = (r.ncc ?? "").trim() ? supplierOf("SERVICES", r) : null;
     if (!cat || !name || region === undefined || cost === undefined || sup === undefined) continue;
     // Không ghi vùng: nhận theo tên nếu chỉ có một dịch vụ tên đó
@@ -268,7 +270,11 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     }
     if (cost !== null) {
       const list = editRates(code);
-      const now = p ? priceFor(ex.prices.filter((x) => x.productId === p.id && plainPrice(x)), p.unit, today) : undefined;
+      // File ghi khung giá lúc xuất → so với đúng khung đó (nhập lại sau ngày đổi giá không ghi giá cũ lên khung mới)
+      const own = p ? ex.prices.filter((x) => x.productId === p.id && plainPrice(x)) : [];
+      const span = (r["giá từ ngày"] ?? "").trim();
+      const now = p ? listPrice(span ? own.filter((x) => x.validFrom === span) : own, p.unit, span || today) : undefined;
+      if (p && span && !now && own.length) { fail("SERVICES", r, `“${name}”: khung giá từ ${span} không còn trong app — xuất lại file mới hoặc xoá ô “giá từ ngày” để sửa giá hiện tại`); continue; }
       if (now) {
         if (Number(now.cost) !== cost) {
           const hit = list.find((x) => plain(x) && x.season === now.season && x.day_type === now.dayType && x.valid_from === now.validFrom && x.valid_to === now.validTo);

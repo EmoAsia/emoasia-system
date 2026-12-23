@@ -45,7 +45,7 @@ export async function createSupplierRequest(bookingId: string, supplierKey: stri
   const err = guard(user, b);
   if (err) return { error: err };
   const d = await db();
-  const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
+  const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && s.pendingAction !== "CANCEL" && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
   if (!group || group.services.length === 0) return { error: "Không còn dịch vụ nào cần gửi cho nhà cung cấp này" };
   if (guideIdOf(group.key)) return { error: "Guide không nhận yêu cầu đặt — gửi link Phiếu guide" };
   const sup = group.supplierId ? d.suppliers.find((x) => x.id === group.supplierId) : d.suppliers.find((x) => nameKey(x.name) === nameKey(group.supplierName));
@@ -130,7 +130,7 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
   const req = d.supplierRequests.find((x) => x.token === v.token);
   if (!req) return { error: "Link không còn hiệu lực. Vui lòng liên hệ EmoAsia Travel." };
   const sv = d.services.find((x) => x.id === v.serviceId && x.supplierRequestId === req.id);
-  if (!sv) return { error: "Dịch vụ không thuộc yêu cầu này" };
+  if (!sv || (req.supplierId && sv.supplierId !== req.supplierId)) return { error: "Dịch vụ không thuộc yêu cầu này" };
   const b = d.bookings.find((x) => x.id === req.bookingId);
   if (!b || b.status === "CANCELLED" || sv.status === "CANCELLED") return { error: "Dịch vụ này đã huỷ — anh/chị không cần xác nhận nữa." };
   if (b.opsStatus === "COMPLETED") return { error: "Đoàn đã chốt — vui lòng liên hệ điều hành nếu cần thay đổi." };

@@ -30,6 +30,18 @@ export interface Assignment {
 
 const overlap = (a: Pick<Assignment, "dateFrom" | "dateTo">, b: Pick<Assignment, "dateFrom" | "dateTo">) => a.dateFrom <= b.dateTo && b.dateFrom <= a.dateTo;
 
+/** Phân công còn giữ lịch: bỏ booking đã huỷ (guide rảnh lại những ngày đó) */
+export function activeAssignments(d: { assignments: Assignment[]; bookings: { id: string; status: string }[] }): Assignment[] {
+  const off = new Set(d.bookings.filter((b) => b.status === "CANCELLED").map((b) => b.id));
+  return off.size ? d.assignments.filter((a) => !off.has(a.bookingId)) : d.assignments;
+}
+
+/** Khoảng ngày phân công tương ứng một dòng Guide của phiếu điều tour (SL = số ngày) */
+export function guideSpan(s: { category: string; status: string; resourceId?: string | null; date?: string | null; quantity: number }): Pick<Assignment, "resourceId" | "dateFrom" | "dateTo"> | undefined {
+  if (s.category !== "GUIDE" || s.status === "CANCELLED" || !s.resourceId || !s.date) return undefined;
+  return { resourceId: s.resourceId, dateFrom: s.date, dateTo: addDays(s.date, Math.max(1, Math.ceil(s.quantity)) - 1) };
+}
+
 /** Các phân công khác của cùng người bị trùng ngày với phân công đang xét */
 export function conflictsFor(a: Pick<Assignment, "id" | "resourceId" | "dateFrom" | "dateTo"> & { id?: string }, all: Assignment[]): Assignment[] {
   return all.filter((x) => x.resourceId === a.resourceId && x.id !== a.id && overlap(a, x));

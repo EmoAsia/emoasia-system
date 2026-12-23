@@ -115,7 +115,10 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       const priceLines = rest.priceLines?.length ? rest.priceLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
       const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : rest.paxTiers ?? [];
       const itinerary = catalogOnly ? { itinerarySource: "BUILDER", itineraryUrl: null } : {};
-      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, status: "DRAFT", createdById: user.id });
+      // Giá tay → danh mục: tổng cũ là giá tay, tính lại theo dịch vụ (không thì gửi ngay sẽ gửi khách giá của bản cũ)
+      const totals = toCatalog ? quoteTotals({ ...rest, rounding: "SHEET" }, d.quoteLines.filter((x) => x.quoteId === src.id)) : undefined;
+      const money = totals ? { totalCost: totals.totalCost, totalPrice: totals.totalPrice, pricePerPax: totals.pricePerPax, pricePerPaxUsd: totals.pricePerPaxUsd } : {};
+      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, ...money, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       const srcDays = d.quoteDays.filter((x) => x.quoteId === src.id);
       // Bản link ngoài có thể chưa có ngày nào → tạo ngày trống theo số ngày của chuyến

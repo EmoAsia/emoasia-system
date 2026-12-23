@@ -95,7 +95,7 @@ export default async function HomePage() {
     ? await (async () => {
         const all = can(user, "ops.edit_all");
         const scope = all ? views : views.filter((v) => v.booking.opsOwnerId === user.id);
-        const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && !v.booking.opsOwnerId && v.booking.endDate >= today).length : null;
+        const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && !v.booking.opsOwnerId && !v.finance.ended).length : null;
         const pr = await payRequestsData();
         const covered = requestedByService(pr.requests, pr.lines);
         for (const p of d.supplierPayments) covered.set(p.opsServiceId, (covered.get(p.opsServiceId) ?? 0) + p.amount);
@@ -154,7 +154,7 @@ export default async function HomePage() {
                 <Metric href={list("/requests", { quick: "new", "f.salesId": user.id })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
                 <Metric href={list("/requests", { quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
                 <Metric href={list("/requests", { quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
-                {mine.notSent > 0 && <Metric href={list("/bookings", { tab: "all", "f.salesId": user.id, "f.opsStatus": "NOT_SENT" })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
+                {mine.notSent > 0 && <Metric href={list("/bookings", { tab: "all", quick: "notsent", "f.salesId": user.id })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
                 {mine.chats !== null && <Metric href="/leads" label="Chat Pancake mới" value={mine.chats} tone={mine.chats ? "warn" : undefined} />}
               </MetricRow>
               {mine.calls.length > 0 && (
@@ -201,7 +201,7 @@ export default async function HomePage() {
                             <td className="px-4 py-2 font-medium">{users.get(r.salesId) ?? "?"}</td>
                             {seeReq && <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/requests", { per, pf: "receivedAt", "f.salesId": r.salesId })}>{r.received}</Link></td>}
                             {seeReq && <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{r.winRate === null ? "—" : pct(r.winRate)}</td>}
-                            <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/bookings", { tab: "all", per, pf: "closedAt", "f.salesId": r.salesId })}>{r.closed}</Link></td>
+                            <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", "f.salesId": r.salesId })}>{r.closed}</Link></td>
                             <td className="px-3 py-2 text-right font-medium tabular-nums">{moneyShort(r.revenue)}</td>
                             <td className={cn("px-4 py-2 text-right tabular-nums", r.receivable > 0 && "text-amber-700")}><Link className="hover:underline" href={list("/bookings", { tab: "all", quick: "receivable", "f.salesId": r.salesId })}>{moneyShort(r.receivable)}</Link></td>
                           </tr>
@@ -268,9 +268,9 @@ function Figures({ f, month, q, req }: { f: SalesFigures; month: string; q: Reco
   const ch = changePct(f.revenue, f.revenuePrev);
   return (
     <MetricRow>
-      <Metric href={list("/bookings", { tab: "all", per, pf: "closedAt", ...q })} label="Doanh thu chốt" value={moneyShort(f.revenue)}
+      <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Doanh thu chốt" value={moneyShort(f.revenue)}
         hint={ch === null ? `${mShort(shiftMonth(month, -1))}: ${moneyShort(f.revenuePrev)}` : <span className={ch >= 0 ? "text-emerald-700" : "text-rose-600"}>{ch >= 0 ? "▲" : "▼"} {Math.abs(Math.round(ch))}% so {mShort(shiftMonth(month, -1))}</span>} />
-      <Metric href={list("/bookings", { tab: "all", per, pf: "closedAt", ...q })} label="Booking chốt" value={f.closed} />
+      <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Booking chốt" value={f.closed} />
       {req && <Metric href={list("/requests", { per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
       <Metric href={list("/bookings", { tab: "all", quick: "receivable", ...q })} label="Còn phải thu" value={moneyShort(f.receivable)} hint={f.receivableCount ? `${f.receivableCount} booking` : undefined} tone={f.receivable > 0 ? "warn" : undefined} />
     </MetricRow>

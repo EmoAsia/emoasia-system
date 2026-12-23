@@ -34,7 +34,7 @@ import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow } from "./docs-client";
 import { Button } from "@/components/ui/button";
 
-import { RESOURCE_KIND_LABEL, conflictsFor, dayCount } from "@/lib/domain/resources";
+import { RESOURCE_KIND_LABEL, activeAssignments, conflictsFor, dayCount } from "@/lib/domain/resources";
 import { AssignDialog, RemoveAssignmentButton, ShiftTourDialog } from "../../../operations/resources-client";
 import { FinalConfirmationToggle, OpsOwnerSelect, SupplierRequestButton } from "./ops-workflow";
 import { cn } from "@/lib/utils";
@@ -534,7 +534,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <CardTitle>Guide & tài xế<InfoTip>Phân công theo ngày; người bị xếp trùng ngày với đoàn khác được đánh dấu đỏ</InfoTip></CardTitle>
             {ops && b.opsStatus !== "COMPLETED" && (
               <CardAction>
-                <AssignDialog bookingId={b.id} start={b.startDate} end={b.endDate} resources={d.resources} assignments={d.assignments} codes={Object.fromEntries(d.bookings.map((x) => [x.id, x.code]))} guideLines={editable ? liveServices.flatMap((s) => (s.category === "GUIDE" && s.resourceId ? [s.resourceId] : [])) : undefined} openGuideLines={liveServices.filter((s) => s.category === "GUIDE" && !s.resourceId && !s.selfBooked).length} />
+                <AssignDialog bookingId={b.id} start={b.startDate} end={b.endDate} resources={d.resources} assignments={activeAssignments(d)} codes={Object.fromEntries(d.bookings.map((x) => [x.id, x.code]))} guideLines={editable ? liveServices.flatMap((s) => (s.category === "GUIDE" && s.resourceId ? [s.resourceId] : [])) : undefined} openGuideLines={liveServices.filter((s) => s.category === "GUIDE" && !s.resourceId && !s.selfBooked).length} />
               </CardAction>
             )}
           </CardHeader>
@@ -542,7 +542,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {myAssignments.length === 0 && <p className="text-muted-foreground">Chưa phân công guide / tài xế.{services.some((x) => x.category === "GUIDE" && x.status !== "CANCELLED") && " Booking có dịch vụ guide."}</p>}
             {myAssignments.map((a) => {
               const r = d.resources.find((x) => x.id === a.resourceId);
-              const clash = conflictsFor(a, d.assignments).filter((x) => x.bookingId !== b.id);
+              const clash = conflictsFor(a, activeAssignments(d)).filter((x) => x.bookingId !== b.id);
               return (
                 <div key={a.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{r ? RESOURCE_KIND_LABEL[r.kind] : "?"}</span>

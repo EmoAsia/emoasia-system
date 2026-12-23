@@ -61,7 +61,7 @@ function quickFilters(meId: string): QuickFilter<OpsRow>[] {
     { key: "cutoff", label: "Quá cut-off", test: lateCutoff },
     { key: "hold", label: "Hạn giữ chỗ / cọc NCC", test: (r) => dueSoon(r).length > 0 },
     { key: "roster", label: "Thiếu danh sách đoàn", test: (r) => r.travellers < r.pax && r.phase !== "ENDED" },
-    { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase === "UPCOMING" && r.daysToStart <= 7 },
+    { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase !== "ENDED" && r.daysToStart >= 0 && r.daysToStart <= 7 },
     { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => r.phase === "ENDED" && r.opsStatus !== "COMPLETED" },
     { key: "due", label: "Còn trả NCC", test: (r) => r.supplierDue > 0 },
     { key: "mine", label: "Của tôi", test: (r) => r.ownerId === meId },

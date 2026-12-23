@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
-import { autoQty, defaultOption, lineName, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
+import { autoQty, defaultOption, kmCost, lineName, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
 import {
   GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
@@ -89,6 +89,9 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
  * - Bữa sáng / trưa / tối bấm được ngay trên lưới (đồng bộ với chương trình). Ô thiếu bấm "Không cần".
  * - Chip cài đặt (khách, % lãi, tỉ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
  */
+/** Sửa mọi dòng (ngày) của 1 hàng; hàm = tính riêng từng dòng (đổi km khi mỗi ngày một giá) */
+type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
+
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
@@ -318,10 +321,12 @@ export function TickGrid({
   const setDays = (row: GridRow<Line>, ds: number[], whole: boolean) => {
     const base = row.lines[0];
     const p = base.productId ? productsById.get(base.productId) : undefined;
+    // Cả tour ↔ từng ngày phải giữ nguyên số ngày tính tiền: "Cả tour × 10 ngày" tách thành 10 dòng × 1, và ngược lại
+    const timesFor = (dayNo: number | null) => (dayNo === null && !row.whole ? row.lines.reduce((t, l) => t + (l.times || 1), 0) : dayNo !== null && row.whole ? 1 : base.times);
     const make = (dayNo: number | null, times?: number): Line => ({
       ...base, id: undefined, key: makeKey(), dayNo,
-      times: isNightly(base) ? times ?? 1 : base.times,
-      unitCost: (p ? priceOf(p, dayNo, isNightly(base) ? times : undefined) : undefined) ?? base.unitCost,
+      times: isNightly(base) ? times ?? 1 : timesFor(dayNo),
+      unitCost: (p ? kmCost(priceOf(p, dayNo, isNightly(base) ? times : undefined), p.km, base.km) : undefined) ?? base.unitCost,
     });
     const next = setRowDays(row, ds, whole, make).map((l) => (l.productId ? l : { ...l, rowId: base.rowId ?? base.key }));
     const old = new Set(row.lines.map((l) => l.key));
@@ -343,9 +348,9 @@ export function TickGrid({
     if (ds.length === 0 && !row.whole) return removeRow(row);
     setDays(row, ds, false);
   };
-  const patchRow = (row: GridRow<Line>, patch: Partial<QuoteLine>) => {
+  const patchRow = (row: GridRow<Line>, patch: RowPatch) => {
     const keys = new Set(row.lines.map((l) => l.key));
-    setLines((ls) => ls.map((l) => (keys.has(l.key) ? { ...l, ...patch } : l)));
+    setLines((ls) => ls.map((l) => (keys.has(l.key) ? { ...l, ...(typeof patch === "function" ? patch(l) : patch) } : l)));
   };
   const removeRow = (row: GridRow<Line>) => {
     const keys = new Set(row.lines.map((l) => l.key));
@@ -1174,7 +1179,7 @@ function ChosenRow({
   ops?: OpsTag;
   /** Đêm thành phố này chưa có chỗ ngủ */
   need?: number[];
-  onPatch: (p: Partial<QuoteLine>) => void;
+  onPatch: (p: RowPatch) => void;
   onSwap: (p: Product) => void;
   catalogCost?: CatalogCostCtx;
   priceOf?: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
@@ -1250,8 +1255,8 @@ function ChosenRow({
       <td className="border-b py-2 pr-2 text-right align-top tabular-nums">
         {col.mid === "Km" ? (p?.km && same("km") ? (
           <>
-            <NumCell value={l.km ?? p.km} label={`Số km ${l.name}`} disabled={!editable} max={20_000} manual={!!l.km && l.km !== p.km} onChange={(km) => onPatch(withKm(l, km ?? p.km!, p.km))} className="w-16" />
-            {!!l.km && l.km !== p.km && <button type="button" disabled={!editable} className="block w-full text-right text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300" onClick={() => onPatch(withKm(l, p.km!, p.km))}>gốc {p.km.toLocaleString("vi-VN")}</button>}
+            <NumCell value={l.km ?? p.km} label={`Số km ${l.name}`} disabled={!editable} max={20_000} manual={!!l.km && l.km !== p.km} onChange={(km) => onPatch((x) => withKm(x, km ?? p.km!, p.km))} className="w-16" />
+            {!!l.km && l.km !== p.km && <button type="button" disabled={!editable} className="block w-full text-right text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300" onClick={() => onPatch((x) => withKm(x, p.km!, p.km))}>gốc {p.km.toLocaleString("vi-VN")}</button>}
           </>
         ) : null) : col.mid && (row.days.length > 0 || row.whole) ? (
           <NumCell value={count} label={`${col.mid} ${l.name}`} disabled={!editable} max={60} onChange={(v) => { if (v) onCount(v); }} />

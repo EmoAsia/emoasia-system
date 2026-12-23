@@ -132,6 +132,8 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "mine", label: "Của tôi", test: (r) => r.salesId === meId || r.opsOwnerId === meId },
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
+    { key: "live", label: "Không tính huỷ", test: live },
+    { key: "notsent", label: "Chưa gửi điều hành", test: (r) => live(r) && r.opsStatus === "NOT_SENT" && r.endDate >= today },
   ];
 }
 

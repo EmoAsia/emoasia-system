@@ -6,6 +6,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { notifySales } from "@/lib/data/trip-notify";
 import { FORM_FIELDS, type PendingDetail } from "@/lib/domain/booking-form";
+import { guideSpan } from "@/lib/domain/resources";
 import { canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -57,6 +58,9 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
       // Trả nhiều hơn phí: dòng phí hiện trả thừa = phần NCC phải hoàn
       await q("UPDATE app.fin_txn SET ops_service_id = $2, updated_at = now() WHERE ops_service_id = $1 AND voided_at IS NULL", [s.id, feeId]);
     }
+    // Dòng Guide huỷ → guide rảnh lại những ngày đó
+    const span = guideSpan(s);
+    if (span) await q("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [b.id, span.resourceId, span.dateFrom, span.dateTo]);
     await notifySales(q, b, user, `${user.name} đã huỷ với NCC: ${s.description}${amount ? ` (phí huỷ ${amount.toLocaleString("vi-VN")}đ)` : ""}`);
   });
   await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee: amount });

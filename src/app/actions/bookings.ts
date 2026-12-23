@@ -6,9 +6,9 @@ import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplie
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { sendFormVersion } from "@/lib/data/booking-form";
+import { inTour, sendFormVersion, shiftForm } from "@/lib/data/booking-form";
 import { GUIDE_PAYEE_CATEGORIES, IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
-import { conflictsFor, describeBookingChanges } from "@/lib/domain/resources";
+import { activeAssignments, conflictsFor, describeBookingChanges, guideSpan, shiftDates } from "@/lib/domain/resources";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
@@ -127,8 +127,15 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const { patch: cusPatch, conflicts } = cus
     ? tripProfilePatch(cus, { name: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality }, d.customers)
     : { patch: {}, conflicts: [] };
+  // Chưa gửi điều hành mà đổi ngày đến: dịch vụ đã soạn (Booking form + phiếu điều tour còn ẩn) dời theo, không thì bản v1 gửi đi mang ngày cũ
+  const delta = b.opsStatus === "NOT_SENT" ? diffDays(b.startDate, v.startDate) : 0;
+  let moved = 0;
   await (await sql()).tx(async (tq) => {
     await updateRow(tq, "booking", b.id, patch);
+    if (delta) {
+      moved = await shiftForm(tq, b.id, delta, b);
+      for (const sv of d.services.filter((x) => x.bookingId === b.id && inTour(x, b))) await updateRow(tq, "ops_service", sv.id, shiftDates(sv as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta));
+    }
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     // Thêm / đổi sales hỗ trợ → báo người mới
     const sup = patch.supportSalesId as string | null | undefined;
@@ -143,7 +150,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (v.code !== b.code) diff.unshift(`Code ${b.code} → ${v.code}`);
   if (diff.length) await notifyOps(await q(), b, user, `${user.name} sửa booking: ${diff.join(" · ")}`);
   touch(b.id);
-  return { ok: true, notice: contactConflictNotice(conflicts) };
+  const shifted = moved ? `Đã dời ${moved} dịch vụ trong Booking form theo ngày đến mới (${delta > 0 ? "+" : ""}${delta} ngày)` : undefined;
+  return { ok: true, notice: [contactConflictNotice(conflicts), shifted].filter(Boolean).join(". ") || undefined };
 }
 
 export async function setBookingStatus(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -151,6 +159,9 @@ export async function setBookingStatus(id: string, _: FormState, form: FormData)
   if (!b || !(canEditBookingSales(user, b) || canRecordPayment(user, b))) return { error: "Bạn không có quyền" };
   const s = z.enum(BOOKING_STATUSES).safeParse(form.get("status"));
   if (!s.success) return { error: "Trạng thái không hợp lệ" };
+  // Khôi phục: code có thể đã cấp cho booking khác trong lúc huỷ
+  if (b.status === "CANCELLED" && s.data !== "CANCELLED" && (await db()).bookings.some((x) => x.id !== b.id && x.status !== "CANCELLED" && codeEq(x.code, b.code)))
+    return { error: `Code ${b.code} đang được booking khác dùng — đổi code của một trong hai booking trước khi khôi phục` };
   const query = await q();
   await updateRow(query, "booking", b.id, { status: s.data });
   await audit(user.id, "booking", b.id, "status", { from: b.status, to: s.data });
@@ -320,23 +331,33 @@ function opsGuard(user: User, b?: Booking): string | null {
   return null;
 }
 
+type GuideRow = { category: string; status: string; date?: string | null; quantity: number; resourceId?: string | null; supplierName?: string | null };
+
 /** Nhập guide một lần: dòng Guide có ngày → phân công luôn, trừ khi người này đã được phân công ở booking trong các ngày đó. Trả về cảnh báo trùng lịch */
 async function assignGuideOf(
-  v: { category: string; status: string; date?: string | null; quantity: number; resourceId: string; supplierName?: string | null },
-  bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">, prevGuideId?: string,
+  v: GuideRow, bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">,
 ): Promise<string | undefined> {
-  if (v.category !== "GUIDE" || !v.date || v.status === "CANCELLED") return undefined;
-  const span = { resourceId: v.resourceId, dateFrom: v.date, dateTo: addDays(v.date, Math.max(1, Math.ceil(v.quantity)) - 1) };
+  const span = guideSpan(v);
+  if (!span) return undefined;
   const query = await q();
-  // Đổi guide của dòng: bỏ phân công của người cũ đúng những ngày đó (phân công khác ngày thì giữ)
-  if (prevGuideId && prevGuideId !== v.resourceId) {
-    await query("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [bookingId, prevGuideId, span.dateFrom, span.dateTo]);
-  }
-  const clash = conflictsFor({ ...span, id: "" }, cat.assignments);
+  const clash = conflictsFor({ ...span, id: "" }, activeAssignments(cat));
   if (clash.some((x) => x.bookingId === bookingId)) return undefined;
   await insertRow(query, "resource_assignment", { ...span, bookingId, createdById: user.id });
   await insertRow(query, "ops_log", { bookingId, date: todayISO(), content: `Phân công guide ${v.supplierName} (${fmtDate(span.dateFrom)} – ${fmtDate(span.dateTo)})`, byId: user.id });
   return clash.length ? `${v.supplierName} đã được phân công trùng ngày ở: ${[...new Set(clash.map((x) => cat.bookings.find((y) => y.id === x.bookingId)?.code ?? "?"))].join(", ")}` : undefined;
+}
+
+/**
+ * Dòng Guide đổi người / ngày / số ngày / huỷ → lịch phân công đi theo: gỡ phân công sinh từ dòng cũ (đúng người, đúng khoảng ngày cũ),
+ * phân công lại theo dòng mới. Phân công khác khoảng ngày (sửa tay ở thẻ Guide & tài xế) không đụng tới.
+ */
+async function moveGuideAssignment(old: GuideRow, next: GuideRow, bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">, assign: boolean): Promise<string | undefined> {
+  const a = guideSpan(old), b = guideSpan(next);
+  if (a && b && a.resourceId === b.resourceId && a.dateFrom === b.dateFrom && a.dateTo === b.dateTo) return assign ? assignGuideOf(next, bookingId, user, cat) : undefined;
+  const mine = a ? cat.assignments.find((x) => x.bookingId === bookingId && x.resourceId === a.resourceId && x.dateFrom === a.dateFrom && x.dateTo === a.dateTo) : undefined;
+  if (mine) await (await q())("DELETE FROM app.resource_assignment WHERE id = $1", [mine.id]);
+  if (!b || !(assign || (mine && a!.resourceId === b.resourceId))) return undefined;
+  return assignGuideOf(next, bookingId, user, { bookings: cat.bookings, assignments: cat.assignments.filter((x) => x !== mine) });
 }
 
 /** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt được */
@@ -389,6 +410,8 @@ export async function saveService(bookingId: string, serviceId: string | null, _
     await updateRow(query, "ops_service", serviceId, {
       ...nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note", "holdUntil", "depositDue"]),
       resourceId,
+      // Đổi NCC: link xác nhận đã gửi NCC cũ không còn trả lời được cho dòng này
+      ...((parsed.data.supplierId ?? null) !== (old.supplierId ?? null) || resourceId !== (old.resourceId ?? null) ? { supplierRequestId: null } : {}),
       ...(parsed.data.status === "BOOKED" && old.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
       ...(parsed.data.status === "REQUESTED" && !old.requestedAt ? { requestedAt: new Date() } : {}),
     });
@@ -411,7 +434,8 @@ export async function saveService(bookingId: string, serviceId: string | null, _
   const after = [...cat.services.filter((x) => x.bookingId === bookingId).map((x) => (x.id === serviceId ? { status: parsed.data.status } : x)), ...(serviceId ? [] : [{ status: parsed.data.status }])];
   await serviceStatusNotice(b!, user, serviceId ? cat.services.find((x) => x.id === serviceId)?.status : undefined, parsed.data.status, parsed.data.description, after);
   const v = parsed.data;
-  const notice = form.get("assignGuide") === "on" && resourceId ? await assignGuideOf({ ...v, resourceId }, bookingId, user, cat, oldSv?.resourceId) : undefined;
+  const assign = form.get("assignGuide") === "on" && !!resourceId;
+  const notice = oldSv ? await moveGuideAssignment(oldSv, { ...v, resourceId }, bookingId, user, cat, assign) : assign ? await assignGuideOf({ ...v, resourceId }, bookingId, user, cat) : undefined;
   touch(bookingId);
   return { ok: true, notice };
 }
@@ -459,13 +483,14 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     if ("error" in r) return r;
     // Liên hệ của NCC cũ không còn đúng → thay bằng liên hệ NCC mới
     const changed = r.supplierId !== (one.supplierId ?? null) || r.resourceId !== (one.resourceId ?? null);
-    Object.assign(patch, { supplierId: r.supplierId, resourceId: r.resourceId, supplierName: r.supplierName, ...(changed || !one.contactInfo ? { contactInfo: r.contact ?? null } : {}) });
+    Object.assign(patch, { supplierId: r.supplierId, resourceId: r.resourceId, supplierName: r.supplierName, ...(changed || !one.contactInfo ? { contactInfo: r.contact ?? null } : {}), ...(changed ? { supplierRequestId: null } : {}) });
   }
   // Đổi ngày khách sạn → giữ số phòng, tính lại số đêm; đổi số phòng → nhân số đêm hiện có
   const next = { date: patch.date === undefined ? one.date : patch.date, checkOut: patch.checkOut === undefined ? one.checkOut : patch.checkOut };
   if (next.date && next.checkOut && next.checkOut <= next.date) return { error: "Check-out phải sau check-in" };
   if (one.category === "HOTEL" && (rooms !== undefined || patch.date !== undefined || patch.checkOut !== undefined)) {
-    const n = rooms ?? hotelRooms(one)?.rooms;
+    // Dòng chưa đủ ngày: số lượng đang là số phòng (1 đêm) — điền ngày thì nhân số đêm, không hiểu thành số đêm
+    const n = rooms ?? hotelRooms(one)?.rooms ?? (one.date && one.checkOut ? undefined : one.quantity);
     if (n && next.date && next.checkOut) patch.quantity = n * hotelNights(next.date, next.checkOut);
   }
   const blocked = rows.filter((x) => patch.status && patch.status !== x.status && !x.supplierId && needsSupplier({ ...x, status: patch.status }));
@@ -490,7 +515,9 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     for (const x of status === "BOOKED" ? changed.slice(0, 1) : changed) await serviceStatusNotice(b!, user, x.status, status, x.description, after);
   }
   const guideId = payee ? guideIdOf(payee) : undefined;
-  const notice = guideId ? await assignGuideOf({ ...one, resourceId: guideId, supplierName: String((patch as { supplierName?: string }).supplierName ?? "") }, bookingId, user, await db(), one.resourceId) : undefined;
+  let notice: string | undefined;
+  const fresh = await db();
+  for (const x of ok) notice = (await moveGuideAssignment(x, { ...x, ...(patch as Partial<GuideRow>) }, bookingId, user, fresh, !!guideId)) ?? notice;
   touch(bookingId);
   return { count: ok.length, skipped: blocked.map((x) => x.description), notice };
 }

@@ -178,7 +178,11 @@ export async function addRooms(input: z.input<typeof RoomsSchema>): Promise<{ er
   let added = 0, updated = 0;
   await (await sql()).tx(async (q) => {
     for (const r of v.rows) {
-      let id = rooms.find((x) => fold(x.optionLabel ?? "") === fold(r.label) || fold(x.name) === fold(optionName(base, r.label)))?.id;
+      const same = rooms.filter((x) => fold(x.optionLabel ?? "") === fold(r.label) || fold(x.name) === fold(optionName(base, r.label)));
+      const hit = same.find((x) => x.active) ?? same[0];
+      let id = hit?.id;
+      // Hạng phòng cùng tên đã ngưng → dùng lại (không thì báo đã cập nhật mà phòng vẫn không hiện)
+      if (hit && !hit.active) await updateRow(q, "product", hit.id, { active: true });
       const isNew = !id;
       if (!id) {
         const code = suggestProductCode(serviceCode, r.label, undefined, codes);

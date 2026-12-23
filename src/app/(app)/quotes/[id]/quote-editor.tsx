@@ -23,7 +23,7 @@ import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
-import { insertProgramDay, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
+import { insertProgramDay, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -219,7 +219,8 @@ export function QuoteEditor({
     initialLines.map((l) => ({ ...l, key: l.id ?? newKey(), km: l.km ?? (l.productId ? products.find((p) => p.id === l.productId)?.km : undefined) ?? null })),
   );
   const [dirty, setDirty] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState(quote.updatedAt);
+  // Ref chứ không phải state: bấm Back lúc đang tự lưu thì lượt lưu cuối chạy sau khi màn đã đóng, vẫn phải có mốc mới
+  const updatedAt = useRef(quote.updatedAt);
   const [pending, start] = useTransition();
 
   const pricesBy = useMemo(() => {
@@ -327,6 +328,7 @@ export function QuoteEditor({
   const autoMake = (base: Line, dayNo: number | null, times?: number): Line => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times });
   const addDayAfter = (after: number) => {
     const r = insertProgramDay(days, lines, after, (id) => productsById.get(id), autoMake);
+    daysRef.current = r.days; // dòng tự gán đã tính lại ở trên — không để effect bên dưới tính lần nữa theo ngày cũ
     setDays(r.days); setLines(r.lines); setDirty(true);
     return r;
   };
@@ -335,6 +337,7 @@ export function QuoteEditor({
     const r = removeProgramDay(days, lines, dayNo, (id) => productsById.get(id), autoMake);
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ của ngày đó`, r.trimmed > 0 && `bớt 1 đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Xoá ngày ${dayNo} sẽ ${lost}. Tiếp tục?`)) return false;
+    daysRef.current = r.days;
     setDays(r.days); setLines(r.lines); setDirty(true);
     return true;
   };
@@ -344,6 +347,7 @@ export function QuoteEditor({
     if (r.days.length === days.length) return true;
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
+    daysRef.current = r.days;
     setDays(r.days);
     setLines(r.lines);
     setDirty(true);
@@ -519,7 +523,7 @@ export function QuoteEditor({
 
   const payload = useCallback(
     () => ({
-      updatedAt,
+      updatedAt: updatedAt.current,
       ...h,
       title: h.title ?? "",
       startDate: h.startDate ?? "",
@@ -540,7 +544,7 @@ export function QuoteEditor({
       paxTiers: tiers.filter((t) => t.pax >= 1).map(({ key: _k, ...t }) => ({ pax: t.pax, price: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, auto: !manual && !!t.auto })),
       coverageSkips: skips,
     }),
-    [updatedAt, h, days, lines, blocks, priceLines, tiers, tierCalc, manual, skips],
+    [h, days, lines, blocks, priceLines, tiers, tierCalc, manual, skips],
   );
 
   // --- Chế độ tour mẫu ---
@@ -555,11 +559,11 @@ export function QuoteEditor({
   const tourPayload = () => {
     const p = payload();
     return {
-      updatedAt, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
+      updatedAt: updatedAt.current, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
       regions: tm.regions, introEn: p.introEn, coverImageUrl: p.coverImageUrl, note: h.note ?? "", active: tm.active,
       seasonNote: tm.seasonNote, tags: tm.tags, pricesChecked: pricesChecked.current,
       days: p.days, blocks: p.blocks,
-      lines: tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
+      lines: tourLinesFromQuote(savable(lines).map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
     };
   };
   /** Chèn ngày từ tour mẫu: gộp 1 ngày vào ngày này, hoặc chèn các ngày đã chọn thành ngày mới sau ngày này */
@@ -581,8 +585,11 @@ export function QuoteEditor({
     }
     if (days.length + pick.length > MAX_QUOTE_DAYS) return void toast.error(`Tối đa ${MAX_QUOTE_DAYS} ngày`);
     const r = insertTourDaysAfter(days, lines, dayNo, t.days, t.lines, pick, o);
+    const old = r.lines.filter((l): l is Line => "key" in l);
+    const added = r.lines.filter((l) => !("key" in l)).map((l, i) => ({ ...(l as QuoteLine), key: newKey(), sort: lines.length + i }));
+    daysRef.current = r.days as QuoteDay[];
     setDays(r.days as QuoteDay[]);
-    setLines(r.lines.map((l, i) => ("key" in l ? (l as Line) : { ...(l as QuoteLine), key: newKey(), sort: lines.length + i })));
+    setLines([...realignAfterInsert(days, lines, r.days as QuoteDay[], old, (id) => productsById.get(id), autoMake), ...added]);
     setDirty(true);
     toast.success(`Đã chèn ${r.added} ngày của “${t.tour.name}” sau ngày ${dayNo}`);
   };
@@ -595,6 +602,7 @@ export function QuoteEditor({
       groupOf,
       vehicleRules: ctx.vehicles,
     });
+    daysRef.current = r.days;
     setDays(r.days);
     setLines(r.lines.map((l, i) => ({ ...l, key: newKey(), sort: i })));
     if (r.blocks.length) setBlocks(r.blocks.map((b) => ({ ...b, key: newKey() })));
@@ -637,7 +645,7 @@ export function QuoteEditor({
         if (quiet) autoOff.current = true;
         return false;
       }
-      if (r.updatedAt) setUpdatedAt(r.updatedAt);
+      if (r.updatedAt) updatedAt.current = r.updatedAt;
       if (tourMode && pricesChecked.current) { pricesChecked.current = false; setCheckedAt(new Date().toISOString()); }
       // Booking: tính lại thay đổi so với bản đã gửi điều hành theo bản vừa lưu
       if (bookingCtx && !tourMode) void quoteOpsChanges(quote.id).then((c) => c && setOpsChanges(c));
