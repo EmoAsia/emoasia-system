@@ -97,6 +97,12 @@ export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { 
           <Field label="Km" htmlFor="km" error={e.km}>
             <Input id="km" name="km" inputMode="numeric" defaultValue={p?.km} />
           </Field>
+          <Field label="Thứ tự ở bảng tính giá" htmlFor="quoteSort" error={e.quoteSort} info="Số nhỏ đứng trước. Để trống: không hiện sẵn ở bảng tính giá, sales gõ tìm mới ra. Áp cho cả dịch vụ.">
+            <Input id="quoteSort" name="quoteSort" inputMode="numeric" defaultValue={p?.quoteSort} placeholder="Trống = chỉ hiện khi tìm" />
+          </Field>
+          <Field label="Số khách / 1 đơn vị giá" htmlFor="perPax" error={e.perPax} info="Dịch vụ tính theo chiếc, vd thuyền 2 khách / chiếc: giá nhập là giá 1 chiếc, số lượng = số khách ÷ 2 làm tròn lên. Để trống: tính theo đơn vị như thường.">
+            <Input id="perPax" name="perPax" inputMode="numeric" defaultValue={p?.perPax} />
+          </Field>
           {cities.length > 0 && (
             <fieldset className="grid gap-1.5 sm:col-span-2">
               <input type="hidden" name="cityForm" value="1" />
