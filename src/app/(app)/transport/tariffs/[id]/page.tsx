@@ -8,5 +8,5 @@ export default async function TariffRedirect({ params }: { params: Promise<{ id:
   await requireUser();
   const { id } = await params;
   const t = (await transportData()).tariffs.find((x) => x.id === id);
-  redirect(t ? tariffHref(t.supplierId, t.id) : "/catalog?tab=transport&sub=tariffs");
+  redirect(t ? tariffHref(t.supplierId, t.id) : "/suppliers?tab=transport&sub=tariffs");
 }

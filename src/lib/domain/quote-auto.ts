@@ -1,4 +1,5 @@
 import type { Product, ProductCategory, Region } from "./catalog";
+import { serviceBaseName } from "./catalog-grid";
 import type { QuoteLine } from "./quote";
 
 /**
@@ -157,7 +158,7 @@ export function syncAuto<L extends Pick<QuoteLine, "category" | "unit" | "quanti
   return changed ? out : lines;
 }
 
-// ---------------- Gộp lựa chọn (loại xe / gói) thành 1 dịch vụ ----------------
+// ---------------- Gộp hạng phòng theo khách sạn, loại xe theo tuyến ----------------
 
 export interface ProductOption {
   product: Product;
@@ -181,9 +182,15 @@ const seatsOf = (label: string) => {
 /** Số chỗ của lựa chọn xe: cột vehicle_seats (D22), không có thì đoán từ nhãn "N chỗ" */
 const optionSeats = (o: ProductOption) => o.product.vehicleSeats ?? seatsOf(o.label);
 
+/** Dịch vụ có loại xe (tuyến × số chỗ) — loại xe tự chọn theo số khách, không phải "lựa chọn" */
+const hasVehicle = (p: Product) => p.category === "TRANSPORT" && (p.unit === "VEHICLE_TRIP" || !!(p.transportRouteId || p.vehicleTypeId || p.vehicleSeats || p.vehicle));
+const isRoom = (p: Product) => p.category === "HOTEL" || p.category === "CRUISE";
+
 /**
- * Gộp sản phẩm cùng loại + miền + tên dịch vụ: lựa chọn là loại xe (cột vehicle) hoặc phần sau " — " của tên
- * (cách import "Bảng giá chuẩn" ghép lựa chọn vào tên). Xe theo số chỗ xếp tăng dần, rồi các loại khác.
+ * Danh mục 2 cấp (CATALOG.md): mỗi sản phẩm là một dịch vụ. Chỉ gộp hai chỗ để chọn cho gọn:
+ * - khách sạn / tàu: gộp theo NCC, mỗi lựa chọn là 1 hạng phòng / cabin;
+ * - xe: gộp theo tuyến, mỗi lựa chọn là 1 loại xe (xếp theo số chỗ).
+ * Loại khác: mỗi dịch vụ 1 nhóm, không có lựa chọn.
  */
 export function groupProducts(products: Product[]): ProductGroup[] {
   const map = new Map<string, ProductGroup>();
@@ -197,14 +204,16 @@ export function groupProducts(products: Product[]): ProductGroup[] {
   for (const p of products) if (p.active && p.serviceCode?.trim() && !codeByName.has(nameKey(p))) codeByName.set(nameKey(p), p.serviceCode.trim().toUpperCase());
   for (const p of products) {
     if (!p.active) continue;
+    if (!hasVehicle(p) && !isRoom(p)) {
+      map.set(p.id, { key: p.id, category: p.category, region: p.region, name: serviceName(p), options: [{ product: p, label: "" }] });
+      continue;
+    }
     const i = p.name.indexOf(OPTION_SEP);
-    const base = baseOf(p);
     const suffix = i > 0 ? p.name.slice(i + OPTION_SEP.length) : "";
-    // D22: có mã dịch vụ / nhãn lựa chọn thì dùng; dữ liệu cũ đoán từ tên " — " + loại xe
     const label = p.optionLabel?.trim() ? [p.optionLabel.trim(), p.vehicle && !p.optionLabel.includes(p.vehicle) ? p.vehicle : ""].filter(Boolean).join(" · ") : [suffix, p.vehicle ?? ""].filter(Boolean).join(" · ");
     const svc = p.serviceCode?.trim().toUpperCase() || codeByName.get(nameKey(p));
-    const key = svc ? `${p.category}|svc:${svc}` : nameKey(p);
-    const g = map.get(key) ?? { key, category: p.category, region: p.region, name: base, options: [] };
+    const key = isRoom(p) && p.supplierId ? `${p.category}|ncc:${p.supplierId}` : svc ? `${p.category}|svc:${svc}` : nameKey(p);
+    const g = map.get(key) ?? { key, category: p.category, region: p.region, name: isRoom(p) ? serviceBaseName(p.name, p.optionLabel).split(OPTION_SEP)[0] : baseOf(p), options: [] };
     g.options.push({ product: p, label });
     map.set(key, g);
   }
@@ -271,6 +280,12 @@ export function swapVehicles<L extends Pick<QuoteLine, "productId" | "category" 
     return { ...l, productId: next.product.id, name, unitCost: price(l, next.product) ?? l.unitCost, ...(q === undefined ? {} : { quantity }) };
   });
   return changed ? out : lines;
+}
+
+/** Tên dịch vụ để hiện: "Tour — lựa chọn cũ" → "Tour · lựa chọn cũ", kèm loại xe nếu tên chưa có */
+export function serviceName(p: Pick<Product, "name" | "vehicle" | "optionLabel">): string {
+  const extra = [p.optionLabel, p.vehicle].filter((x): x is string => !!x && !p.name.includes(x));
+  return [p.name.replace(OPTION_SEP, " · "), ...new Set(extra)].join(" · ");
 }
 
 /** Tên dòng báo giá lấy từ sản phẩm (giống khi chọn từ danh mục) */

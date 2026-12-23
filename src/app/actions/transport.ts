@@ -6,9 +6,9 @@ import type { ActionState } from "@/components/action-dialog";
 import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { syncTransportCatalog, transportData } from "@/lib/data/transport";
+import { syncTransportCatalog, transportData, transportStd } from "@/lib/data/transport";
 import { REGIONS } from "@/lib/domain/catalog";
-import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, suggestRouteCode, tariffHref } from "@/lib/domain/transport";
+import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, stdIndex, suggestRouteCode, tariffHref } from "@/lib/domain/transport";
 import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -33,6 +33,7 @@ const RouteSchema = z.object({
   sort: z.union([z.literal("").transform(() => 0), z.coerce.number().int().min(0).max(100_000)]),
   active: z.enum(["on"]).optional(),
   mountain: z.enum(["on"]).optional(),
+  maxSeats: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1).max(100)]).optional().transform((v) => v ?? null),
 });
 
 /** Cao tốc của tuyến từ form: ô "toll.<segmentId>" = số lượt (trống / 0 = không đi) */
@@ -72,6 +73,8 @@ export async function saveRoute(id: string | undefined, _: ActionState, form: Fo
     await q("DELETE FROM app.transport_route_toll WHERE route_id = $1", [rid]);
     for (const t of tolls) await q("INSERT INTO app.transport_route_toll (route_id, segment_id, passes) VALUES ($1, $2, $3)", [rid, t.segmentId, t.passes]);
     await syncTransportCatalog(q);
+    // Tuyến mới hiện sẵn ở cuối nhóm Xe trong bảng tính giá
+    if (!id) await q("UPDATE app.product SET quote_sort = (SELECT coalesce(max(quote_sort), 0) + 10 FROM app.product) WHERE transport_route_id = $1 AND quote_sort IS NULL", [rid]);
     return rid!;
   });
   await audit(user.id, "transport_route", rid, id ? "update" : "create", { code: v.code, km: v.km, mountain: v.mountain, tolls });
@@ -167,6 +170,68 @@ export async function saveTariffGrid(tariffId: string, input: TariffGridInput): 
   touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.transport_tariff WHERE id = $1`, [tariffId]);
   return { ok: true, updatedAt: fresh[0]?.u, synced: synced ? { products: synced.products, prices: synced.prices } : undefined };
+}
+
+const StdSchema = z.discriminatedUnion("kind", [
+  // Đơn giá/km của miền; null = bỏ
+  z.object({ kind: z.literal("rate"), region: z.enum(REGIONS), vehicleTypeId: z.string().uuid(), value: z.number().positive().max(1e7).nullable() }),
+  z.object({ kind: z.literal("km"), routeId: z.string().uuid(), value: z.number().positive().max(20_000).nullable() }),
+  // Giá trọn của tuyến × loại xe; null = bỏ
+  z.object({ kind: z.literal("price"), routeId: z.string().uuid(), vehicleTypeId: z.string().uuid(), value: z.number().min(0).max(1e11).nullable() }),
+  // Đơn giá/km riêng của tuyến (vd. Bà Nà 7 chỗ)
+  z.object({ kind: z.literal("perKm"), routeId: z.string().uuid(), vehicleTypeId: z.string().uuid(), value: z.number().positive().max(1e7).nullable() }),
+  z.object({ kind: z.literal("maxSeats"), routeId: z.string().uuid(), value: z.number().int().min(1).max(100).nullable() }),
+  // Tuyến giá trọn → tính theo km
+  z.object({ kind: z.literal("byKm"), routeId: z.string().uuid() }),
+  // Tuyến theo km → giá trọn, chép giá đang tính
+  z.object({ kind: z.literal("toFixed"), routeId: z.string().uuid() }),
+]);
+export type StdInput = z.input<typeof StdSchema>;
+
+/** Sửa định mức xe của bảng tính giá (Dịch vụ & giá › Xe) — Quản lý / Quản trị; sinh lại giá danh mục */
+export async function saveTransportStd(input: StdInput): Promise<{ error?: string; ok?: true }> {
+  const user = await requireUser();
+  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá xe" };
+  const p = StdSchema.safeParse(input);
+  if (!p.success) return { error: "Số không hợp lệ" };
+  const v = p.data;
+  const [{ routes, vehicles }, std] = await Promise.all([transportData(), transportStd()]);
+  if ("routeId" in v && !routes.some((r) => r.id === v.routeId)) return { error: "Không tìm thấy tuyến" };
+  if ("vehicleTypeId" in v && !vehicles.some((x) => x.id === v.vehicleTypeId)) return { error: "Không tìm thấy loại xe" };
+  const from = v.kind === "rate" ? std.rates.find((r) => r.region === v.region && r.vehicleTypeId === v.vehicleTypeId)?.perKm
+    : v.kind === "km" ? routes.find((r) => r.id === v.routeId)?.km
+    : v.kind === "maxSeats" ? routes.find((r) => r.id === v.routeId)?.maxSeats
+    : v.kind === "toFixed" ? undefined
+    : v.kind === "byKm" ? std.prices.filter((x) => x.routeId === v.routeId && x.price !== undefined)
+    : std.prices.find((x) => x.routeId === v.routeId && x.vehicleTypeId === v.vehicleTypeId);
+  await (await sql()).tx(async (q) => {
+    if (v.kind === "rate") {
+      if (v.value === null) await q("DELETE FROM app.transport_std_rate WHERE region = $1 AND vehicle_type_id = $2", [v.region, v.vehicleTypeId]);
+      else await q("INSERT INTO app.transport_std_rate (region, vehicle_type_id, per_km) VALUES ($1, $2, $3) ON CONFLICT (region, vehicle_type_id) DO UPDATE SET per_km = EXCLUDED.per_km", [v.region, v.vehicleTypeId, v.value]);
+    } else if (v.kind === "km" || v.kind === "maxSeats") {
+      await updateRow(q, "transport_route", v.routeId, { [v.kind]: v.value, updatedAt: new Date().toISOString() });
+    } else if (v.kind === "byKm") {
+      await q("DELETE FROM app.transport_std_price WHERE route_id = $1 AND price IS NOT NULL", [v.routeId]);
+    } else if (v.kind === "toFixed") {
+      const idx = stdIndex(std.rates, std.prices);
+      const r = routes.find((x) => x.id === v.routeId)!;
+      await q("DELETE FROM app.transport_std_price WHERE route_id = $1", [r.id]);
+      for (const x of vehicles) {
+        const price = idx.price(r, x);
+        if (price !== undefined) await q("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, $3)", [r.id, x.id, price]);
+      }
+    } else if (v.value === null) {
+      await q("DELETE FROM app.transport_std_price WHERE route_id = $1 AND vehicle_type_id = $2", [v.routeId, v.vehicleTypeId]);
+    } else {
+      const [price, perKm] = v.kind === "price" ? [v.value, null] : [null, v.value];
+      await q(`INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price, per_km) VALUES ($1, $2, $3, $4)
+        ON CONFLICT (route_id, vehicle_type_id) DO UPDATE SET price = EXCLUDED.price, per_km = EXCLUDED.per_km`, [v.routeId, v.vehicleTypeId, price, perKm]);
+    }
+    await syncTransportCatalog(q);
+  });
+  await audit(user.id, "transport_route", "routeId" in v ? v.routeId : undefined, "std_update", { ...v, from: from ?? null });
+  touch();
+  return { ok: true };
 }
 
 /** Sinh lại dịch vụ xe + giá từ biểu giá (sau khi nạp dữ liệu bằng SQL / sửa tay) */

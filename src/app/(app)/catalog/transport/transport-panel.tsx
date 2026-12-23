@@ -3,10 +3,10 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { citiesData } from "@/lib/data/cities";
 import { db } from "@/lib/data/repo";
-import { tariffDetail, transportData } from "@/lib/data/transport";
+import { tariffDetail, transportData, transportStd } from "@/lib/data/transport";
 import { todayISO } from "@/lib/domain/dates";
 import { supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
-import { HOLIDAY_KIND_LABEL, quoteHow, routeTolls, standardTariff, tariffIndex, tollClassOf } from "@/lib/domain/transport";
+import { HOLIDAY_KIND_LABEL, quoteHow, routeTolls, standardTariff, stdIndex, tariffIndex, tollClassOf } from "@/lib/domain/transport";
 import { money } from "@/lib/format";
 import { REGION_LABEL } from "@/lib/domain/catalog";
 import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
@@ -14,14 +14,14 @@ import type { User } from "@/lib/domain/types";
 import { pickTab } from "@/lib/tabs";
 import { CompareView, HolidayDialog, ResyncButton, RouteDialog, RoutesTable, SegmentDialog, TariffDialog, TariffsTable, type CompareData, type RouteRow, type SegmentOpt, type TariffRow } from "./transport-client";
 
-export const TRANSPORT_TABS = ["prices", "routes", "tariffs", "compare", "tolls", "holidays", "vehicles"] as const;
+export const TRANSPORT_TABS = ["tariffs", "compare", "routes", "tolls", "holidays", "vehicles"] as const;
 const TABS = TRANSPORT_TABS;
 const dmy = (d: string) => d.split("-").reverse().join("/");
 
-/** Tab Xe của Dịch vụ & giá (docs/TRANSPORT.md): tuyến xe, biểu giá nhà xe, so giá, cao tốc, ngày lễ — nguồn sinh dịch vụ xe + giá */
-export async function TransportPanel({ user, sub, prices }: { user: User; sub?: string; /** Bảng giá theo tuyến × số chỗ */ prices: React.ReactNode }) {
+/** Nhà cung cấp › Nhà xe (docs/TRANSPORT.md): biểu giá từng nhà xe, so với định mức, cài đặt (tuyến, cao tốc, ngày lễ, loại xe) — điều hành dùng khi đặt xe */
+export async function TransportPanel({ user, sub }: { user: User; sub?: string }) {
   const tab = pickTab(sub, TABS);
-  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls, holidays }, detail, cities, d] = await Promise.all([transportData(), tariffDetail(), citiesData(), db()]);
+  const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls, holidays }, detail, cities, d, std] = await Promise.all([transportData(), tariffDetail(), citiesData(), db(), transportStd()]);
   const today = todayISO();
   const tollOf = routeTolls(segments, rtolls);
   const quoteOf = tariffIndex(detail.rates, detail.kms, detail.prices, tollOf);
@@ -75,7 +75,10 @@ export async function TransportPanel({ user, sub, prices }: { user: User; sub?: 
     tariffs: live.map((t) => ({ id: t.id, supplierId: t.supplierId, supplier: `${t.supplierName}${tariffs.filter((x) => x.active && x.supplierId === t.supplierId).length > 1 ? ` · ${t.name}` : ""}`, region: t.region ?? "", preferred: t.preferred })),
     vehicles: activeVehicles.map((v) => ({ id: v.id, label: v.name })),
     prices: {},
+    std: {},
   };
+  const stdOf = stdIndex(std.rates, std.prices);
+  for (const r of routes) if (r.active) for (const v of activeVehicles) { const x = stdOf.price(r, v); if (x !== undefined) compare.std![`${r.id}|${v.id}`] = x; }
   for (const r of routes) if (r.active) for (const v of activeVehicles) for (const t of live) {
     const q = quoteOf(t, r, v);
     if (q) compare.prices[`${r.id}|${v.id}|${t.id}`] = { price: q.price, km: q.km, how: quoteHow(q) };
@@ -85,20 +88,18 @@ export async function TransportPanel({ user, sub, prices }: { user: User; sub?: 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Dịch vụ xe trong danh mục tự tính từ biểu giá nhà xe — sửa ở đây hoặc ở hồ sơ nhà xe<InfoTip>Tuyến xe + biểu giá của từng nhà xe (đơn giá/km, km riêng của nhà xe, giá trọn). App tự sinh dịch vụ xe (tuyến × loại xe) và giá trong Dịch vụ & giá: giá chuẩn theo nhà xe ưu tiên của miền (không có thì rẻ nhất), giá NCC theo từng biểu giá. Giá theo km cộng sẵn miền núi %, cao tốc (nhà xe chưa gồm) và lưu đêm lái xe (tuyến nhiều ngày); ngày lễ có giá mùa Tết / Cao điểm riêng. Đón / tiễn đêm, ngoài giờ là dịch vụ “Phụ phí xe” theo miền.</InfoTip></p>
+        <p className="text-sm text-muted-foreground">Giá nhà xe để điều hành đặt xe<InfoTip>Biểu giá của từng nhà xe (đơn giá/km, km riêng, giá trọn). Bảng tính giá của sales dùng định mức ở Dịch vụ & giá › Xe; loại xe nào chưa có định mức mới lấy theo nhà xe ưu tiên / rẻ nhất. Giá nhà xe theo km cộng sẵn miền núi, cao tốc (nếu nhà xe chưa gồm), lưu đêm; ngày lễ có giá riêng.</InfoTip></p>
         <div className="flex flex-wrap gap-2"><>{editTariffs && <ResyncButton />}{editRoutes && <RouteDialog cities={cityOpts} segments={segOpts} />}{editTariffs && <TariffDialog suppliers={supplierOpts} />}</></div>
       </div>
         <UrlTabs value={tab} first={TABS[0]} param="sub" className="mt-3">
           <TabsList className="max-w-full overflow-x-auto">
-            <TabsTrigger value="prices">Giá theo tuyến</TabsTrigger>
-            <TabsTrigger value="routes">Tuyến xe ({routes.filter((r) => r.active).length})</TabsTrigger>
             <TabsTrigger value="tariffs">Biểu giá nhà xe ({live.length})</TabsTrigger>
-            <TabsTrigger value="compare">So giá</TabsTrigger>
+            <TabsTrigger value="compare">So với định mức</TabsTrigger>
+            <TabsTrigger value="routes">Tuyến ({routes.filter((r) => r.active).length})</TabsTrigger>
             <TabsTrigger value="tolls">Cao tốc ({segments.filter((x) => x.active).length})</TabsTrigger>
             <TabsTrigger value="holidays">Ngày lễ</TabsTrigger>
             <TabsTrigger value="vehicles">Loại xe</TabsTrigger>
           </TabsList>
-          <TabsContent value="prices" className="mt-4">{prices}</TabsContent>
           <TabsContent value="routes" className="mt-4"><RoutesTable rows={routeRows} cities={cityOpts} segments={segOpts} edit={editRoutes} /></TabsContent>
           <TabsContent value="tariffs" className="mt-4"><TariffsTable rows={tariffRows} /></TabsContent>
           <TabsContent value="compare" className="mt-4"><CompareView data={compare} /></TabsContent>

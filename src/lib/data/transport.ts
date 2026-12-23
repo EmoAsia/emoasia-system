@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import type { RouteToll, TariffKm, TariffPrice, TariffRate, TollSegment, TransportHoliday, TransportRoute, TransportTariff, VehicleType } from "../domain/transport";
+import type { RouteToll, StdPrice, StdRate, TariffKm, TariffPrice, TariffRate, TollSegment, TransportHoliday, TransportRoute, TransportTariff, VehicleType } from "../domain/transport";
 import { fromRow } from "./rows";
 import { sql, type Query } from "./sql";
 
@@ -37,6 +37,16 @@ export const transportData = cache(async () => {
       };
     }),
   };
+});
+
+/** Định mức xe cho bảng tính giá (db/0158) */
+export const transportStd = cache(async (): Promise<{ rates: StdRate[]; prices: StdPrice[] }> => {
+  const s = await sql();
+  const [rates, prices] = await Promise.all([
+    s.query("SELECT region, vehicle_type_id, per_km::float8 AS per_km FROM app.transport_std_rate"),
+    s.query("SELECT route_id, vehicle_type_id, price::float8 AS price, per_km::float8 AS per_km FROM app.transport_std_price"),
+  ]);
+  return { rates: rates.map((r) => fromRow<StdRate>(r)), prices: prices.map((r) => ({ ...fromRow<StdPrice>(r), price: num(r.price), perKm: num(r.per_km) })) };
 });
 
 /** Bảng con của biểu giá (một hoặc tất cả) */

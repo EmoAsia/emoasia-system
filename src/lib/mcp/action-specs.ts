@@ -254,10 +254,10 @@ export const ACTION_SPECS = {
     },
   },
   add_service_option: {
-    group: "Danh mục & giá", desc: "Thêm lựa chọn mới (hạng phòng, loại xe…) cho dịch vụ, chép từ lựa chọn có sẵn.",
-    args: [arg("fromId", "id lựa chọn gốc"), arg("label", "nhãn lựa chọn mới"), arg("copyPrices", "chép giá", { type: "boolean" })],
+    group: "Danh mục & giá", desc: "Thêm hạng phòng / loại cabin cho khách sạn, tàu — chép từ hạng có sẵn.",
+    args: [arg("fromId", "id hạng phòng gốc"), arg("label", "tên hạng phòng mới"), arg("copyPrices", "chép giá", { type: "boolean" })],
   },
-  mark_option_reviewed: { group: "Danh mục & giá", desc: "Bỏ cờ cần rà của lựa chọn tạo nhanh.", args: [arg("productId", "id lựa chọn")] },
+  mark_option_reviewed: { group: "Danh mục & giá", desc: "Bỏ cờ cần rà của dịch vụ tạo nhanh.", args: [arg("productId", "id dịch vụ")] },
   save_content_block: {
     group: "Danh mục & giá", desc: "Thêm / sửa đoạn nội dung chương trình (Included, Excluded…).", args: [opt("blockId", "id đoạn để sửa")], fields: BLOCK_FIELDS,
     prefill: (d, a) => (a.blockId ? pick(byId(d.contentBlocks, a.blockId), names(BLOCK_FIELDS)) : undefined),

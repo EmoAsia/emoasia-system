@@ -388,7 +388,9 @@ export function QuoteEditor({
           // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
           const old = l.productId ? productsById.get(l.productId) : undefined;
           const perPax = (l.perPax ?? null) === (old?.perPax ?? null) ? p.perPax ?? null : l.perPax ?? null;
-          const quantity = perPax === (l.perPax ?? null) ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
+          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới
+          const keep = perPax === (l.perPax ?? null) && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
+          const quantity = keep ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
           return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
         }),
       setLines,

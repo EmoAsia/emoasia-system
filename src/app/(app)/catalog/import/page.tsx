@@ -32,7 +32,7 @@ export default async function CatalogImportPage() {
           <CardHeader>
             <CardTitle>
               Mẫu chuẩn
-              <InfoTip>Một file .xlsx gồm 6 tab: SUPPLIERS · CONTACTS · CONTRACTS · PRODUCTS · SUPPLIER_PRODUCTS · RATES, kèm tab hướng dẫn và danh sách chọn (_REF). Mở bằng Google Sheets (Tệp › Nhập) để sửa, xong tải về .xlsx và nhập lại. Không gồm tài khoản ngân hàng NCC.</InfoTip>
+              <InfoTip>Ba sheet dịch vụ không cần mã: Phòng &amp; cabin (loại phòng × mùa) · Dịch vụ khác · Xe (tuyến, km, giá trọn), kèm SUPPLIERS · CONTACTS · CONTRACTS cho hồ sơ NCC. Mở bằng Google Sheets (Tệp › Nhập) để sửa, xong tải về .xlsx và nhập lại. Không gồm tài khoản ngân hàng NCC.</InfoTip>
             </CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">

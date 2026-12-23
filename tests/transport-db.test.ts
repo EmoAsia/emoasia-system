@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /** Biểu giá nhà xe → dịch vụ xe + giá (db/0148, app.sync_transport_catalog) */
 let db: PGlite;
@@ -83,5 +83,37 @@ describe("đồng bộ biểu giá nhà xe → danh mục", () => {
     await db.query("INSERT INTO app.transport_tariff_price VALUES ($1, $2, $3, 600000)", [tA, rX, veh.V16]);
     await sync();
     expect(await price(rX, "V16", null)).toHaveLength(1);
+  });
+});
+
+describe("định mức xe cho bảng tính giá (db/0158 + 0159)", () => {
+  it("giá chuẩn = km × đơn giá miền; giá trọn / đơn giá riêng của tuyến ưu tiên hơn; giá nhà xe giữ nguyên", async () => {
+    await db.query("INSERT INTO app.transport_std_rate VALUES ('CENTRAL', $1, 5000), ('CENTRAL', $2, 6000), ('CENTRAL', $3, 7000)", [veh.V7, veh.V16, veh.V29]);
+    await db.query("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, per_km) VALUES ($1, $2, 4000)", [rZ, veh.V7]);
+    const rF = await id("INSERT INTO app.transport_route (code, name, region, max_seats) VALUES ('SP-CATCAT', 'Cát Cát', 'NORTH', 16)");
+    await db.query("INSERT INTO app.transport_std_price (route_id, vehicle_type_id, price) VALUES ($1, $2, 100000), ($1, $3, 200000), ($1, $4, 300000)", [rF, veh.V7, veh.V16, veh.V29]);
+    const before = await price(rX, "V7", supA);
+    await sync();
+    expect((await price(rZ, "V16", null))[0]).toMatchObject({ cost: 600000, note: "Định mức: 100 km × 6000đ/km" });
+    expect((await price(rZ, "V7", null))[0].cost).toBe(400000);
+    expect((await price(rF, "V16", null))[0].cost).toBe(200000);
+    // quá số chỗ tối đa → không có dịch vụ
+    expect(await price(rF, "V29", null)).toEqual([]);
+    expect(await price(rX, "V7", supA)).toEqual(before);
+  });
+  it("chạy lại không nhân đôi giá", async () => {
+    await sync();
+    expect(await price(rZ, "V16", null)).toHaveLength(1);
+  });
+  it("nhập sheet Xe: sửa km, tạo tuyến giá trọn → có giá ngay và hiện ở bảng tính giá", async () => {
+    vi.mock("server-only", () => ({}));
+    const { writeRoutes } = await import("@/lib/import/catalog-template-write");
+    const q = (async (text: string, params?: unknown[]) => (await db.query(text, params)).rows) as import("@/lib/data/sql").Query;
+    await writeRoutes(q, [{ id: rZ, name: "Đà Nẵng - Bà Nà", km: 120, prices: [] }, { name: "Tuyến mẫu mới", region: "NORTH", maxSeats: 16, prices: [{ vehicleTypeId: veh.V16, price: 210000 }] }], ["TUYEN-MAU-MOI"]);
+    expect((await price(rZ, "V16", null))[0].cost).toBe(720000);
+    const r = await one<{ id: string; code: string }>("SELECT id, code FROM app.transport_route WHERE name = 'Tuyến mẫu mới'");
+    expect(r.code).toBe("TUYEN-MAU-MOI-2");
+    expect((await price(r.id, "V16", null))[0].cost).toBe(210000);
+    expect((await one<{ n: number }>("SELECT count(*)::int AS n FROM app.product WHERE transport_route_id = $1 AND quote_sort IS NULL", [r.id])).n).toBe(0);
   });
 });

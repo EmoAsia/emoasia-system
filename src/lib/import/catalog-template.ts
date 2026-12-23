@@ -95,7 +95,7 @@ export const TEMPLATE_COLUMNS: Record<TemplateTab, TemplateColumn[]> = {
     C("city_codes", { help: "Phân cách dấu phẩy: HANOI,HA_LONG" }),
     C("region", { ref: "region", help: "Trống = suy từ thành phố" }),
     C("supplier_code", { help: "Bắt buộc với HOTEL, CRUISE (dịch vụ của một NCC)" }),
-    C("vehicle_seats", { type: "number" }), C("vehicle_type"), C("km", { type: "number" }),
+    C("vehicle_seats", { type: "number" }), C("vehicle_type"), C("km", { type: "number" }), C("per_pax", { type: "number", help: "Số khách / 1 đơn vị giá (thuyền 2 khách)" }),
     C("name_en"), C("description_en"), C("rule_note"),
     C("active", { ref: "bool" }),
   ],
@@ -421,7 +421,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
   if (book.PRODUCTS) {
     const s = (tabs.PRODUCTS = emptySummary());
     const seen = new Set<string>();
-    const colOf: Record<string, string> = { serviceCode: "service_code", name: "name_vi", optionLabel: "option_label", cityIds: "city_codes", vehicleSeats: "vehicle_seats", vehicle: "vehicle_type", nameEn: "name_en", descriptionEn: "description_en", ruleNote: "rule_note" };
+    const colOf: Record<string, string> = { serviceCode: "service_code", name: "name_vi", optionLabel: "option_label", cityIds: "city_codes", vehicleSeats: "vehicle_seats", vehicle: "vehicle_type", nameEn: "name_en", descriptionEn: "description_en", ruleNote: "rule_note", perPax: "per_pax" };
     for (const r of rowsOf("PRODUCTS")) {
       const c = new Ctx("PRODUCTS", Number(r.__row));
       const f = reader(r, c);
@@ -448,7 +448,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       const values: Vals = {
         serviceCode: svc, category, name: option ? `${nameVi} — ${option}` : nameVi, optionLabel: option, unit,
         cityIds: cities.filter(Boolean).map((x) => x!.id), region,
-        vehicleSeats: f.num("vehicle_seats", { int: true, min: 1, max: 100 }), vehicle: f.opt("vehicle_type"), km: f.num("km", { min: 0 }),
+        vehicleSeats: f.num("vehicle_seats", { int: true, min: 1, max: 100 }), vehicle: f.opt("vehicle_type"), km: f.num("km", { min: 0 }), perPax: f.num("per_pax", { int: true, min: 1, max: 500 }),
         nameEn: f.opt("name_en"), descriptionEn: f.opt("description_en"), ruleNote: f.opt("rule_note"), active,
       };
       issues.push(...c.issues);
@@ -656,7 +656,7 @@ export function exportTemplateRows(ex: Existing): Record<TemplateTab, Record<str
     PRODUCTS: byCode(ex.products, (p) => p.code ?? "").map((p) => ({
       code: p.code ?? "", service_code: p.serviceCode ?? p.code ?? "", category: p.category, name_vi: baseName(p), option_label: t(p.optionLabel), unit: p.unit,
       city_codes: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean).join(",") || null, region: t(p.region),
-      supplier_code: p.supplierId ? t(supCode.get(p.supplierId)) : null, vehicle_seats: n(p.vehicleSeats), vehicle_type: t(p.vehicle), km: n(p.km),
+      supplier_code: p.supplierId ? t(supCode.get(p.supplierId)) : null, vehicle_seats: n(p.vehicleSeats), vehicle_type: t(p.vehicle), km: n(p.km), per_pax: n(p.perPax),
       name_en: t(p.nameEn), description_en: t(p.descriptionEn), rule_note: t(p.ruleNote), active: b(p.active),
     })),
     SUPPLIER_PRODUCTS: byCode(ex.links, (l) => `${supCode.get(l.supplierId)}|${prodCode.get(l.productId)}`).map((l) => ({

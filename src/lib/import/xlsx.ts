@@ -1,7 +1,8 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import type { City } from "../domain/city";
-import { REF_LISTS, TEMPLATE_COLUMNS, TEMPLATE_TABS, type ExportCell, type RefList, type TemplateBook, type TemplateRow, type TemplateSheet, type TemplateTab } from "./catalog-template";
+import { REF_LISTS, TEMPLATE_COLUMNS, TEMPLATE_TABS, type ExportCell, type RefList, type TemplateBook, type TemplateRow, type TemplateSheet } from "./catalog-template";
+import { SIMPLE_COLUMNS, SIMPLE_LISTS, SIMPLE_NAMES, SIMPLE_TABS, type SimpleBook } from "./catalog-simple";
 
 /** Đọc / ghi file .xlsx theo mẫu (danh mục — D22 GĐ3; request / booking — docs/IMPORT.md) */
 
@@ -35,17 +36,19 @@ export interface XlsxSpec {
   columns: Record<string, { key: string; required?: boolean; ref?: string; type?: "date" | "number"; help?: string }[]>;
   /** Danh sách chọn ở tab _REF (khoá → giá trị) */
   lists: [string, readonly string[]][];
+  /** Tên sheet hiện trong file (mặc định = mã tab) */
+  names?: Record<string, string>;
 }
 
 /** File .xlsx → các tab theo mẫu (tab khác bị bỏ qua) */
-export async function readSpecXlsx(buf: ArrayBuffer, spec: Pick<XlsxSpec, "tabs" | "columns">): Promise<{ book: Record<string, TemplateSheet>; ignored: string[] }> {
+export async function readSpecXlsx(buf: ArrayBuffer, spec: Pick<XlsxSpec, "tabs" | "columns" | "names">): Promise<{ book: Record<string, TemplateSheet>; ignored: string[] }> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   const book: Record<string, TemplateSheet> = {};
   const ignored: string[] = [];
   for (const ws of wb.worksheets) {
     const name = ws.name.trim().toUpperCase();
-    const tab = spec.tabs.find((t) => t === name);
+    const tab = spec.tabs.find((t) => t === name || spec.names?.[t]?.toUpperCase() === name);
     if (!tab) {
       if (!name.startsWith("_") && name !== "HUONG_DAN") ignored.push(ws.name);
       continue;
@@ -92,27 +95,34 @@ export async function readRawXlsx(buf: ArrayBuffer): Promise<{ name: string; row
   });
 }
 
+/** Mẫu danh mục: 3 tab NCC + 3 sheet dịch vụ gọn. Vẫn đọc được file mẫu cũ (PRODUCTS / RATES theo mã). */
+const CATALOG_COLUMNS = { ...TEMPLATE_COLUMNS, ...SIMPLE_COLUMNS };
+
 /** File .xlsx → các tab của mẫu danh mục */
-export async function readTemplateXlsx(buf: ArrayBuffer): Promise<{ book: TemplateBook; ignored: string[] }> {
-  return readSpecXlsx(buf, { tabs: TEMPLATE_TABS, columns: TEMPLATE_COLUMNS }) as Promise<{ book: TemplateBook; ignored: string[] }>;
+export async function readTemplateXlsx(buf: ArrayBuffer): Promise<{ book: TemplateBook; simple: SimpleBook; ignored: string[] }> {
+  const { book, ignored } = await readSpecXlsx(buf, { tabs: [...TEMPLATE_TABS, ...SIMPLE_TABS], columns: CATALOG_COLUMNS, names: SIMPLE_NAMES });
+  const only = (tabs: readonly string[]) => Object.fromEntries(Object.entries(book).filter(([k]) => tabs.includes(k)));
+  return { book: only(TEMPLATE_TABS) as TemplateBook, simple: only(SIMPLE_TABS) as SimpleBook, ignored };
 }
 
 const HEAD_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF11656D" } };
 const REQ_FILL: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF0B4A50" } };
 
 /** Tải mẫu / Xuất dữ liệu danh mục — cùng một bố cục */
-export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "active">[], data?: Partial<Record<TemplateTab, Record<string, ExportCell>[]>>): Promise<Buffer> {
+export async function buildTemplateXlsx(cities: Pick<City, "code" | "nameEn" | "active">[], data?: Partial<Record<string, Record<string, ExportCell>[]>>): Promise<Buffer> {
   return buildSpecXlsx(
     {
-      title: "Mẫu import Nhà cung cấp & Danh mục — EmoAsia",
+      title: "Mẫu nhập Dịch vụ & giá, Nhà cung cấp — EmoAsia",
       intro: [
-        "Tên tab và tên cột cố định; dòng 1 là tiêu đề. Ngày: yyyy-mm-dd. Số: không dấu phân cách. Đúng / sai: TRUE / FALSE. Danh sách: phân cách dấu phẩy.",
-        "Thứ tự xử lý: SUPPLIERS → CONTACTS → CONTRACTS → PRODUCTS → SUPPLIER_PRODUCTS → RATES. Tab bắt đầu bằng _ và tab này bị bỏ qua khi nhập.",
-        "Sửa theo mã (code). Ô trống ở cột có trong file = xoá giá trị cũ; cột không có trong file = giữ nguyên. Tài khoản ngân hàng NCC không nằm trong file.",
+        "Phòng & cabin: mỗi dòng 1 loại phòng trong 1 giai đoạn. Dịch vụ khác: tour ghép, vé, guide, ăn uống. Xe: mỗi dòng 1 tuyến. Không cần mã, app nhận ra theo tên.",
+        "Ba sheet này: ô trống = giữ nguyên giá trị đang có, không xoá gì. Tên chưa có trong app = thêm mới.",
+        "SUPPLIERS, CONTACTS, CONTRACTS: sửa theo mã NCC; ô trống = xoá giá trị cũ, cột không có trong file = giữ nguyên. Tài khoản ngân hàng NCC không nằm trong file.",
+        "Tên sheet và tên cột cố định. Ngày: yyyy-mm-dd. Số: không dấu phân cách.",
       ],
-      tabs: TEMPLATE_TABS,
-      columns: TEMPLATE_COLUMNS,
-      lists: [["city_code", cities.filter((c) => c.active).map((c) => c.code)], ...(Object.entries(REF_LISTS) as [RefList, readonly string[]][])],
+      tabs: [...SIMPLE_TABS, "SUPPLIERS", "CONTACTS", "CONTRACTS"],
+      names: SIMPLE_NAMES,
+      columns: CATALOG_COLUMNS,
+      lists: [["city_code", cities.filter((c) => c.active).map((c) => c.code)], ...(Object.entries(REF_LISTS) as [RefList, readonly string[]][]), ...SIMPLE_LISTS],
     },
     data,
   );
@@ -131,7 +141,7 @@ export async function buildSpecXlsx(spec: XlsxSpec, data?: Partial<Record<string
   for (const line of spec.intro) guide.addRow([line]);
   guide.addRow([]);
   guide.addRow(["Tab", "Cột", "Bắt buộc", "Ghi chú"]).font = { bold: true };
-  for (const tab of spec.tabs) for (const c of spec.columns[tab]) guide.addRow([tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
+  for (const tab of spec.tabs) for (const c of spec.columns[tab]) guide.addRow([spec.names?.[tab] ?? tab, c.key, c.required ? "✓" : "", c.help ?? (c.ref ? `Chọn trong _REF.${c.ref}` : "")]);
 
   // Danh sách chọn
   const ref = wb.addWorksheet("_REF");
@@ -148,7 +158,7 @@ export async function buildSpecXlsx(spec: XlsxSpec, data?: Partial<Record<string
 
   for (const tab of spec.tabs) {
     const cols = spec.columns[tab];
-    const ws = wb.addWorksheet(tab, { views: [{ state: "frozen", ySplit: 1 }] });
+    const ws = wb.addWorksheet(spec.names?.[tab] ?? tab, { views: [{ state: "frozen", ySplit: 1 }] });
     ws.columns = cols.map((c) => ({ header: c.key, key: c.key, width: Math.max(12, Math.min(40, c.key.length + 6)), style: c.type === "date" ? { numFmt: "yyyy-mm-dd" } : {} }));
     ws.getRow(1).eachCell((cell, i) => {
       cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
