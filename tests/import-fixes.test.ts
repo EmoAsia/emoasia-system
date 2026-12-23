@@ -180,9 +180,13 @@ describe("request / booking: nhập lại, ghép, tiền tệ", () => {
     expect(errs(planTripImport({ REQUESTS: sheet([{ request_id: "a", code: "Z" }]), COSTS: sheet([{ booking_code: BK.code, line_id: "c", description: "H", unit_price: "2" }]) }, ex, TODAY))).toHaveLength(2);
   });
   it("cùng SĐT nhưng tên khác hẳn → vẫn ghép, có cảnh báo để kiểm", () => {
-    const row = { code: "N-1", received_at: "2026-11-01", customer_name: "Zed Khác", phone: "+84 917 000 1111" };
+    const row = { code: "N-1", received_at: "2026-11-01", customer_name: "Zed Khác", phone: "+63 917 000 1111" };
     const p = planTripImport({ REQUESTS: sheet([row, { ...row, code: "N-2", customer_name: "Alice W." }]) }, existing(), TODAY);
     expect(p.issues.filter((i) => /Alice Walker/.test(i.message)).map((i) => i.row)).toEqual([2]);
+  });
+  it("9 số cuối trùng nhưng khác mã nước → khách khác, không ghép", () => {
+    const p = planTripImport({ REQUESTS: sheet([{ code: "N-1", received_at: "2026-11-01", customer_name: "Zed Khác", phone: "+84 917 000 1111" }]) }, existing(), TODAY);
+    expect(p.ops.customers).toHaveLength(1);
   });
   it("đổi ngày đến → nhắc dịch vụ không dời theo", () => {
     const svc = { id: "cccccccc-1", bookingId: "b1", category: "HOTEL", description: "H", date: "2026-12-10", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;
