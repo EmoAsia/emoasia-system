@@ -21,10 +21,11 @@ import {
 } from "@/app/actions/suppliers";
 import type { Supplier } from "@/lib/domain/catalog";
 import {
-  CONTACT_ROLES, CONTACT_ROLE_LABEL, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPES, SUPPLIER_TYPE_LABEL,
+  CONTACT_ROLES, CONTACT_ROLE_LABEL, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABEL, SUPPLIER_TABS, SUPPLIER_TYPES, SUPPLIER_TYPE_LABEL,
   type SupplierContact, type SupplierContract, type SupplierStatus, type SupplierType,
 } from "@/lib/domain/suppliers";
 import { money } from "@/lib/format";
+import { OtherTabs, type TabNames } from "../catalog/rate-tables";
 
 export type CityOpt = { id: string; label: string };
 type Tone = "gray" | "blue" | "green" | "amber" | "red" | "violet";
@@ -58,7 +59,14 @@ export interface SupplierRow {
   unverified: boolean;
 }
 
-export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: string[] }) {
+const TAB_TYPES = new Map(SUPPLIER_TABS.map((t) => [t.key, t.types]));
+/** "Xem giá": khách sạn / tàu → danh mục giá lọc theo tên; nhà xe → biểu giá xe; còn lại → tab dịch vụ của hồ sơ */
+const priceHref = (tab: string, r: SupplierRow) =>
+  tab === "transport" ? `/suppliers/${r.id}?tab=transport` : tab === "hotels" || tab === "cruises" ? `/catalog?tab=${tab}&q=${encodeURIComponent(r.name)}` : `/suppliers/${r.id}?tab=services`;
+
+export function SuppliersTable({ rows, cities, tab, others, initialQ }: { rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
+  const types = TAB_TYPES.get(tab) ?? [];
+  const rated = tab === "hotels" || tab === "cruises";
   const columns: ColumnDef<SupplierRow, unknown>[] = [
     {
       accessorKey: "name",
@@ -70,7 +78,7 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
           <Link href={`/suppliers/${r.id}`} className="font-medium hover:underline">{r.name}</Link>
           <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
             <span className="font-mono">{r.code}</span>
-            {r.types.map((t) => <span key={t} className="rounded bg-muted px-1.5 py-px">{SUPPLIER_TYPE_LABEL[t]}</span>)}
+            {r.types.filter((t) => types.length > 1 || !types.includes(t)).map((t) => <span key={t} className="rounded bg-muted px-1.5 py-px">{SUPPLIER_TYPE_LABEL[t]}</span>)}
             {r.star && <span className="rounded bg-muted px-1.5 py-px">{r.star} sao</span>}
             {r.status !== "ACTIVE" && <StatusBadge s={r.status} />}
           </div>
@@ -85,7 +93,15 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
       meta: { label: "Liên hệ" },
       cell: ({ row: { original: r } }) => (r.contact ? <div className="min-w-36">{r.contact}<div className="text-xs text-muted-foreground">{r.contactSub}</div></div> : <span className="text-muted-foreground">—</span>),
     },
-    { accessorKey: "products", header: "Dịch vụ", meta: { label: "Số dịch vụ", align: "right" } },
+    {
+      accessorKey: "products", header: tab === "hotels" ? "Loại phòng" : tab === "cruises" ? "Loại cabin" : "Giá", meta: { label: "Giá", align: "right" },
+      cell: ({ row: { original: r } }) => (
+        <div className="whitespace-nowrap">
+          {rated && <span className="tabular-nums">{r.products}</span>}
+          {(!rated || r.products > 0) && <Link href={priceHref(tab, r)} className={rated ? "block text-xs font-medium text-primary hover:underline" : "text-sm font-medium text-primary hover:underline"}>Xem giá</Link>}
+        </div>
+      ),
+    },
     {
       accessorKey: "contract",
       header: "Hợp đồng",
@@ -112,7 +128,9 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
   ];
   return (
     <DataTable
-      storageKey="suppliers"
+      storageKey={`suppliers-${tab}`}
+      initialQuery={initialQ}
+      searchNote={(q) => <OtherTabs q={q} others={others} base="/suppliers" />}
       columns={columns}
       data={rows}
       rowHref={(r) => `/suppliers/${r.id}`}
@@ -121,10 +139,10 @@ export function SuppliersTable({ rows, cities }: { rows: SupplierRow[]; cities: 
       initialHidden={{ type: false, status: false, star: false }}
       initialSorting={[{ id: "name", desc: false }]}
       facets={[
-        { columnId: "type", label: "Loại", options: SUPPLIER_TYPES.map((t) => ({ value: t, label: SUPPLIER_TYPE_LABEL[t] })) },
+        ...(types.length > 1 ? [{ columnId: "type", label: "Loại", options: types.map((t) => ({ value: t as string, label: SUPPLIER_TYPE_LABEL[t] })) }] : []),
         { columnId: "city", label: "Thành phố", options: cities.map((c) => ({ value: c, label: c })) },
         { columnId: "status", label: "Trạng thái", options: SUPPLIER_STATUSES.map((s) => ({ value: s, label: SUPPLIER_STATUS_LABEL[s] })) },
-        { columnId: "star", label: "Hạng sao", options: ["2", "3", "4", "5", "6"].map((n) => ({ value: n, label: `${n} sao` })) },
+        ...(rated ? [{ columnId: "star", label: "Hạng sao", options: ["2", "3", "4", "5", "6"].map((n) => ({ value: n, label: `${n} sao` })) }] : []),
       ]}
     />
   );

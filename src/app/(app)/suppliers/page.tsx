@@ -5,6 +5,9 @@ import { StatCard } from "@/components/stat-card";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { UrlTabs } from "@/components/url-tabs";
+import { pickTab } from "@/lib/tabs";
 import { citiesData } from "@/lib/data/cities";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -13,7 +16,7 @@ import { serviceAmount } from "@/lib/domain/finance";
 import { todayISO } from "@/lib/domain/dates";
 import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import {
-  bookingContact, contractState, currentContract, missingInfo, payBank, paymentTermsLabel, similarSupplier, supplierKey, supplierStatus, supplierTypes,
+  bookingContact, contractState, currentContract, missingInfo, payBank, SUPPLIER_TABS, paymentTermsLabel, similarSupplier, supplierTabsOf, supplierKey, supplierStatus, supplierTypes,
 } from "@/lib/domain/suppliers";
 import { moneyShort } from "@/lib/format";
 import { canChangeSupplierCode, canEditSuppliers, canManageSupplierStatus, canViewSuppliers } from "@/lib/rbac";
@@ -26,7 +29,7 @@ export const dynamic = "force-dynamic";
 const dmy = (d: string) => d.split("-").reverse().join("/");
 
 /** Danh sách nhà cung cấp (D22): hồ sơ, liên hệ, hợp đồng, công nợ */
-export default async function SuppliersPage() {
+export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
   const [d, ex, cities, counts] = await Promise.all([
@@ -93,6 +96,11 @@ export default async function SuppliersPage() {
   const unverified = rows.filter((r) => r.unverified).length;
   const cityOpts = cities.filter((c) => c.active).map((c) => ({ id: c.id, label: `${c.nameEn} (${c.code})` }));
   const edit = canEditSuppliers(user);
+  const sp = await searchParams;
+  const tab = pickTab(sp.tab, SUPPLIER_TABS.map((t) => t.key));
+  const byTab = new Map(SUPPLIER_TABS.map((t) => [t.key, rows.filter((r) => supplierTabsOf(r.types).includes(t.key))]));
+  const mine = byTab.get(tab)!;
+  const others = SUPPLIER_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: byTab.get(t.key)!.filter((r) => !mine.includes(r)).map((r) => `${r.name} ${r.code}`) }));
 
   return (
     <>
@@ -121,7 +129,14 @@ export default async function SuppliersPage() {
             </CardContent>
           </Card>
         )}
-        <SuppliersTable rows={rows} cities={[...new Set(rows.map((r) => r.city).filter(Boolean))].sort()} />
+        <UrlTabs value={tab} first={SUPPLIER_TABS[0].key} navigate>
+          <TabsList className="max-w-full justify-start overflow-x-auto">
+            {SUPPLIER_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({byTab.get(t.key)!.filter((r) => r.status !== "INACTIVE").length})</TabsTrigger>)}
+          </TabsList>
+          <TabsContent value={tab}>
+            <SuppliersTable key={`${tab}-${sp.q ?? ""}`} tab={tab} rows={mine} others={others} initialQ={sp.q?.slice(0, 100)} cities={[...new Set(mine.map((r) => r.city).filter(Boolean))].sort()} />
+          </TabsContent>
+        </UrlTabs>
       </PageBody>
     </>
   );

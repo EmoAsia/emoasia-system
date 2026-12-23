@@ -14,12 +14,12 @@ import type { User } from "@/lib/domain/types";
 import { pickTab } from "@/lib/tabs";
 import { CompareView, HolidayDialog, ResyncButton, RouteDialog, RoutesTable, SegmentDialog, TariffDialog, TariffsTable, type CompareData, type RouteRow, type SegmentOpt, type TariffRow } from "./transport-client";
 
-export const TRANSPORT_TABS = ["routes", "tariffs", "compare", "tolls", "holidays", "vehicles"] as const;
+export const TRANSPORT_TABS = ["prices", "routes", "tariffs", "compare", "tolls", "holidays", "vehicles"] as const;
 const TABS = TRANSPORT_TABS;
 const dmy = (d: string) => d.split("-").reverse().join("/");
 
 /** Tab Xe của Dịch vụ & giá (docs/TRANSPORT.md): tuyến xe, biểu giá nhà xe, so giá, cao tốc, ngày lễ — nguồn sinh dịch vụ xe + giá */
-export async function TransportPanel({ user, sub }: { user: User; sub?: string }) {
+export async function TransportPanel({ user, sub, prices }: { user: User; sub?: string; /** Bảng giá theo tuyến × số chỗ */ prices: React.ReactNode }) {
   const tab = pickTab(sub, TABS);
   const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls, holidays }, detail, cities, d] = await Promise.all([transportData(), tariffDetail(), citiesData(), db()]);
   const today = todayISO();
@@ -90,6 +90,7 @@ export async function TransportPanel({ user, sub }: { user: User; sub?: string }
       </div>
         <UrlTabs value={tab} first={TABS[0]} param="sub" className="mt-3">
           <TabsList className="max-w-full overflow-x-auto">
+            <TabsTrigger value="prices">Giá theo tuyến</TabsTrigger>
             <TabsTrigger value="routes">Tuyến xe ({routes.filter((r) => r.active).length})</TabsTrigger>
             <TabsTrigger value="tariffs">Biểu giá nhà xe ({live.length})</TabsTrigger>
             <TabsTrigger value="compare">So giá</TabsTrigger>
@@ -97,6 +98,7 @@ export async function TransportPanel({ user, sub }: { user: User; sub?: string }
             <TabsTrigger value="holidays">Ngày lễ</TabsTrigger>
             <TabsTrigger value="vehicles">Loại xe</TabsTrigger>
           </TabsList>
+          <TabsContent value="prices" className="mt-4">{prices}</TabsContent>
           <TabsContent value="routes" className="mt-4"><RoutesTable rows={routeRows} cities={cityOpts} segments={segOpts} edit={editRoutes} /></TabsContent>
           <TabsContent value="tariffs" className="mt-4"><TariffsTable rows={tariffRows} /></TabsContent>
           <TabsContent value="compare" className="mt-4"><CompareView data={compare} /></TabsContent>
