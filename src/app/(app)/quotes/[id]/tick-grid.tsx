@@ -15,14 +15,14 @@ import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } 
 import { autoQty, defaultOption, lineName, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
 import {
-  GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays,
+  GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
   type Cover, type CoverageSkip, type GridRow,
 } from "@/lib/domain/tick-grid";
 import { REGIONS, REGION_LABEL, type Product, type ProductCategory, type Region, type Unit } from "@/lib/domain/catalog";
 import { foldText } from "@/lib/domain/catalog-grid";
 import { OptionCombo, RoomSelect } from "./option-combo";
 
-type Line = QuoteLine & { key: string };
+type Line = QuoteLine & { key: string; rowId?: string };
 type Meal = "B" | "L" | "D";
 
 /** Tình trạng điều hành của 1 dòng (booking): nhãn + màu */
@@ -279,9 +279,10 @@ export function TickGrid({
   };
 
   /** Dòng tự nhập (chưa có trong danh mục): khách sạn phủ các đêm còn trống ở thành phố; dịch vụ khác ở 1 ngày */
-  const manualLine = (category: ProductCategory, dayNo: number | null, times = 1, sort = 0, name = ""): Line => {
+  const manualLine = (category: ProductCategory, dayNo: number | null, times = 1, sort = 0, name = "", rowId?: string): Line => {
     const unit: Unit = category === "HOTEL" || category === "CRUISE" ? "ROOM_NIGHT" : "ITEM";
-    return { key: makeKey(), dayNo, sort, category, name, unit, unitCost: 0, quantity: autoQty({ category, unit, name: "" }, ctx).quantity, times };
+    const key = makeKey();
+    return { key, rowId: rowId ?? key, dayNo, sort, category, name, unit, unitCost: 0, quantity: autoQty({ category, unit, name: "" }, ctx).quantity, times };
   };
   /** `name`: đã chọn khách sạn, chưa chọn hạng phòng — dòng chưa tính tiền tới khi chọn */
   const addManualHotel = (cityId: string, name = "") => {
@@ -289,7 +290,8 @@ export function TickGrid({
     const taken = new Set(lines.filter(isNightly).flatMap((l) => lineDays(l, n)));
     const nights = cityNights(days, cityId).filter((d) => !taken.has(d));
     const use = nights.length ? nights : cityNights(days, cityId);
-    setLines((ls) => [...ls, ...(use.length ? runs(use).map(([a, b]) => manualLine("HOTEL", a, b - a + 1, ls.length, name)) : [manualLine("HOTEL", null, 1, ls.length, name)])]);
+    const rowId = makeKey();
+    setLines((ls) => [...ls, ...(use.length ? runs(use).map(([a, b]) => manualLine("HOTEL", a, b - a + 1, ls.length, name, rowId)) : [manualLine("HOTEL", null, 1, ls.length, name)])]);
   };
 
   const addCruiseGroup = (g: ProductGroup) => {
@@ -320,7 +322,7 @@ export function TickGrid({
       times: isNightly(base) ? times ?? 1 : base.times,
       unitCost: (p ? priceOf(p, dayNo, isNightly(base) ? times : undefined) : undefined) ?? base.unitCost,
     });
-    const next = setRowDays(row, ds, whole, make);
+    const next = setRowDays(row, ds, whole, make).map((l) => (l.productId ? l : { ...l, rowId: base.rowId ?? base.key }));
     const old = new Set(row.lines.map((l) => l.key));
     setLines((ls) => {
       const at = ls.findIndex((l) => old.has(l.key));
@@ -535,7 +537,7 @@ export function TickGrid({
     );
   };
   const chosen = (r: GridRow<Line>, col: SectionCols, label?: string, combo?: { options: ProductGroup[]; elsewhere?: ProductGroup[] }, need?: number[]) => (
-    <ChosenRow key={r.key} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} label={label} combo={combo} need={need} change={changeOf(r)}
+    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} label={label} combo={combo} need={need} change={changeOf(r)}
       ops={opsTag?.(r.lines[0])} warn={warnOf(r)} autoTag={autoTagOf(r)} dates={r.whole ? "" : datesOf(r.days)}
       days={
         <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={!!warnOf(r)}
@@ -814,7 +816,7 @@ export function TickGrid({
                   const amt = isNightly(l) ? l.unitCost * l.quantity : lineAmount(l);
                   const ops = opsTag?.(l);
                   return (
-                    <tr key={`${r.key}-${d}`}>
+                    <tr key={`${l.productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`}-${d}`}>
                       <td className="border-b text-center"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, d)} aria-label={`Bỏ ${l.name} ngày ${d}`} className="size-4" /></td>
                       <td className="border-b py-1.5 pl-1"><Tag s={sec.key} cat={l.category} />{sec.key === "hotel" && day.cityId ? `Khách sạn · ${cityName(day.cityId)}` : g?.name ?? l.name}</td>
                       <td className="border-b py-1 pr-3 text-xs">
@@ -832,6 +834,17 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                             );
                           }
                           const opts = g ? g.options.map((o) => ({ p: o.product, label: o.label || g.name })) : [];
+                          if (!l.productId && editable) {
+                            const isRoom = l.category === "HOTEL" || l.category === "CRUISE";
+                            const t = splitRoom(l.name);
+                            const cruise = l.category === "CRUISE";
+                            return isRoom ? (
+                              <div className="grid gap-1 sm:grid-cols-2">
+                                <TextCell label={cruise ? "Tên tàu" : "Tên khách sạn"} value={t.hotel} autoFocus={!l.name && !!l.rowId} missing={!t.hotel} onCommit={(v) => patchRow(r, { name: joinRoom(v, t.room) })} />
+                                <TextCell label={cruise ? "Loại cabin" : "Hạng phòng"} value={t.room} onCommit={(v) => patchRow(r, { name: joinRoom(t.hotel, v) })} />
+                              </div>
+                            ) : <TextCell label="Tên dịch vụ" value={l.name} autoFocus={!l.name && !!l.rowId} missing={!l.name} onCommit={(name) => patchRow(r, { name })} />;
+                          }
                           if (!l.productId || opts.length < 2) return <span className="text-sm text-foreground">{l.name}</span>;
                           return (
                             <select aria-label={`Dịch vụ cụ thể ${l.name} ngày ${d}`} value={l.productId} disabled={!editable} onChange={(e) => { const o = opts.find((x) => x.p.id === e.target.value); if (o) r.lines.forEach((x) => onSwap(x.key, o.p)); }}
@@ -1179,7 +1192,12 @@ function ChosenRow({
   const pick = l.category === "TRANSPORT" && l.productId && g ? suggestedOption(g, ctx.pax, ctx.vehicles) : undefined;
   const vehicle = l.category === "TRANSPORT" && l.productId && g && g.options.length > 1;
   const byHand = !!pick && pick.product.id !== l.productId;
-  const type = !col.type ? null : rooms ? (
+  // Khách sạn / tàu nhập tay: 2 ô tên + hạng phòng, lưu chung trong tên dòng
+  const room = !l.productId && (l.category === "HOTEL" || l.category === "CRUISE");
+  const typed = splitRoom(l.name);
+  const type = !col.type ? null : room && !rooms ? (
+    editable ? <TextCell label={l.category === "CRUISE" ? "Loại cabin" : "Hạng phòng"} value={typed.room} onCommit={(v) => onPatch({ name: joinRoom(typed.hotel, v) })} /> : <span className="text-xs">{typed.room}</span>
+  ) : rooms ? (
     <RoomSelect group={g} value={l.productId} noun={noun} disabled={!editable} priceOf={price} onPick={onSwap} />
   ) : vehicle ? (
     <select aria-label={`Loại xe ${g.name}`} value={pick && !byHand ? "" : l.productId!} disabled={!editable}
@@ -1205,9 +1223,11 @@ function ChosenRow({
               <OptionCombo ariaLabel={`${l.category === "CRUISE" ? "Tàu" : "Khách sạn"} ${label ?? g.name}`} current={g.name} currentKey={g.key} placeholder="Chọn…" noun={l.category === "CRUISE" ? "loại" : "hạng"}
                 disabled={!editable} options={combo.options} elsewhere={combo.elsewhere} priceOf={price} onPick={onSwap} onPickGroup={onGroup} />
             ) : l.productId || !editable ? (
-              <span className="line-clamp-2 font-medium leading-tight" title={l.name}>{g?.name ?? (l.name || "Dòng tự nhập")}</span>
+              <span className="line-clamp-2 font-medium leading-tight" title={l.name}>{g?.name ?? ((room ? typed.hotel : l.name) || "Dòng tự nhập")}</span>
+            ) : room ? (
+              <TextCell label={l.category === "CRUISE" ? "Tên tàu" : "Tên khách sạn"} value={typed.hotel} autoFocus={!l.name && !!l.rowId} missing={!typed.hotel.trim()} onCommit={(v) => onPatch({ name: joinRoom(v, typed.room) })} />
             ) : (
-              <Input aria-label="Tên dịch vụ" value={l.name} onChange={(e) => onPatch({ name: e.target.value })} placeholder={nightly ? "Khách sạn – hạng phòng" : "Tên dịch vụ"} className="h-7 text-xs" />
+              <TextCell label="Tên dịch vụ" value={l.name} autoFocus={!l.name && !!l.rowId} missing={!l.name.trim()} onCommit={(name) => onPatch({ name })} />
             )}
           </div>
           {change && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", change === "NEW" ? "bg-sky-100 text-sky-900" : "border border-amber-500 bg-amber-50 text-amber-900")} title="So với bản đã gửi điều hành">{change === "NEW" ? "mới" : "đổi"}</span>}
@@ -1400,6 +1420,17 @@ function MoneyCell({ value, onChange, label }: { value: number; onChange: (v: nu
       onBlur={() => setText(null)}
       className={cn("h-7 w-24 rounded-md border bg-transparent px-1 text-right", !value && "border-amber-500")}
     />
+  );
+}
+
+/** Ô chữ: giữ chữ đang gõ trong ô, áp dụng khi Enter / rời ô (tên dòng đổi giữa chừng có thể trùng dòng khác hoặc danh mục) */
+function TextCell({ value, label, onCommit, autoFocus, missing }: { value: string; label: string; onCommit: (v: string) => void; autoFocus?: boolean; missing?: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <Input aria-label={label} placeholder={label} autoFocus={autoFocus} maxLength={140} value={text ?? value} onChange={(e) => setText(e.target.value)}
+      onBlur={() => { if (text !== null && text.trim() !== value) onCommit(text.trim()); setText(null); }}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.stopPropagation(); setText(null); } }}
+      className={cn("h-7 text-xs", missing && text === null && "border-amber-500")} />
   );
 }
 
