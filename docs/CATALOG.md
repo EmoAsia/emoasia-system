@@ -286,3 +286,12 @@ Người dùng chọn cách A + C (bỏ cách "thuộc tính tự sinh tổ hợ
 4. Giá USD của NCC quy đổi theo tỉ giá của báo giá lúc chọn; phiếu điều tour vẫn ghi VND (ghi chú giá gốc). Ghi công nợ theo USD để sau.
 5. Không nhập ngân hàng qua file; không tự ngưng dòng vắng mặt trong file.
 6. Chưa làm: allotment phòng / hạn release, giá theo từng thứ trong tuần, hoa hồng NCC, đọc thẳng Google Sheets qua API (có thể thêm sau GĐ3 — cùng parser, chỉ khác nguồn).
+
+## Quy ước dịch vụ / NCC / lựa chọn và màn chia tab (12/2026)
+
+- **Khách sạn, tàu ngủ đêm**: NCC = khách sạn / tàu; **dịch vụ = loại phòng / cabin**. Trên màn gọi là "Loại phòng" / "Loại cabin", không gọi là lựa chọn. Bảng nhóm theo tên khách sạn / tàu, mở ra mới thấy loại phòng, nên 10 khách sạn cùng có Deluxe không thành 10 dòng rời.
+- **Xe**: dịch vụ = tuyến, lựa chọn = loại xe (cột 7 / 16 / 29 / 35 / 45 chỗ). NCC là nhà xe; tài xế là thông tin phân công, không phải NCC của dịch vụ.
+- **Tour ghép**: dịch vụ = tour, lựa chọn = loại xe / hạng sao.
+- **Vé, bữa ăn, guide…**: một giá thì hiện giá luôn, không có ô chọn. "Guide cả ngày" là dịch vụ, người guide là NCC (danh bạ ở trang Guide & tài xế, không nằm trong tab NCC).
+- Một dịch vụ có thể có 0, 1 hoặc nhiều NCC.
+- **Dịch vụ & giá** `/catalog?tab=` hotels · cruises · transport · join · tickets · other · cities (`CATALOG_TABS`); số trên tab chỉ đếm dịch vụ đang dùng. **Nhà cung cấp** `/suppliers?tab=` hotels · cruises · transport · tours · other (`SUPPLIER_TABS`); NCC nhiều loại hiện ở mỗi tab. Cả hai nhận `&q=` để mở sẵn chữ tìm; tìm ở một tab báo "Cũng có ở" tab khác. Bảng: `src/app/(app)/catalog/rate-tables.tsx`, giá theo mùa `seasonPrices`.

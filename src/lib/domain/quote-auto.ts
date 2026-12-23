@@ -6,7 +6,7 @@ import type { QuoteLine } from "./quote";
  * - xe: loại xe + số xe theo số khách — bảng quy tắc cấu hình ở Thông số kinh doanh (`Settings.vehicleRules`),
  *   mặc định như sheet (≤3: 7 chỗ, ≤9: 16, ≤17: 29, ≤28: 35, ≤40: 45; 41–50: 2 xe 35; 51–89: 2 xe 45; ≥90: 3 xe 45);
  * - guide: 1 / 2 / 3 guide theo mốc 40 / 90 khách;
- * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo số phòng;
+ * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo số phòng, đoàn lẻ tính nửa phòng (`costRooms`);
  * - nước: số khách × số ngày tour; tips: số khách × số ngày có guide (đón/tiễn bay tính nửa ngày).
  * Đổi số khách / số phòng / số ngày → dòng nào đang đúng bằng số tự tính cũ thì đổi theo, dòng đã sửa tay giữ nguyên.
  */
@@ -110,6 +110,15 @@ export function autoCtx(q: { adults: number; children: number; rooms: number }, 
   return { pax: Math.max(1, q.adults + q.children), rooms: Math.max(1, q.rooms), days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 
+/**
+ * Số phòng để tính giá vốn. Đoàn lẻ ở phòng đôi (3 khách / 2 phòng) → 1,5 phòng như sheet: giá / khách là giá ở ghép đôi,
+ * nửa phòng còn lại thu của khách ở một mình bằng phụ thu phòng đơn. Đi 1 khách, hoặc số phòng sales tự đặt khác → đủ phòng.
+ */
+export function costRooms(pax: number, rooms: number): number {
+  const r = Math.max(1, rooms);
+  return pax > 1 && pax % 2 === 1 && r === Math.ceil(pax / 2) ? pax / 2 : r;
+}
+
 /** Số lượng (và số lần, nếu có quy tắc) tự tính cho 1 dòng */
 export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { name?: string }, c: AutoCtx): { quantity: number; times?: number } {
   // "1 đơn vị / N khách": số lượng theo số khách, số lần vẫn theo quy tắc của nhóm (nước, tips)
@@ -129,7 +138,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
       return { quantity: c.pax, times: c.guideDays > 0 ? c.guideDays : c.days };
   }
   if (l.unit === "PAX" || l.unit === "TICKET" || l.unit === "MEAL") return { quantity: c.pax };
-  if (l.unit === "ROOM_NIGHT") return { quantity: Math.max(1, c.rooms) };
+  if (l.unit === "ROOM_NIGHT") return { quantity: costRooms(c.pax, c.rooms) };
   return { quantity: 1 };
 }
 

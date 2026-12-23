@@ -169,7 +169,13 @@ export function DataTable<T>({
   pagerStart,
   bulk,
   todo,
+  initialQuery,
+  searchNote,
 }: {
+  /** Chữ tìm từ địa chỉ (thay chữ đang nhớ) */
+  initialQuery?: string;
+  /** Dòng dưới thanh lọc theo chữ đang tìm (vd. "Cũng có ở tab khác") */
+  searchNote?: (query: string) => React.ReactNode;
   /** Nút xổ "Cần xử lý" bên phải dòng lọc: danh sách việc + số, bấm để lọc (thay hàng chip) */
   todo?: (rows: T[], ctl: SummaryCtl) => TodoItem[];
   /**
@@ -246,6 +252,7 @@ export function DataTable<T>({
       setPer(fromUrl.period ?? {});
       setQuick(fromUrl.quick);
     }
+    if (initialQuery) { setFilters([]); setQuery(initialQuery); }
     loaded.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storageKey]);
@@ -574,6 +581,7 @@ export function DataTable<T>({
         </div>
       </div>
 
+      {query && searchNote?.(query)}
       {!summaryTop && summary?.(baseRows, ctl)}
 
       {pagerTop && (

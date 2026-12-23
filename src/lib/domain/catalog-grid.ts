@@ -3,7 +3,7 @@
  * (hạng phòng của 1 khách sạn, loại xe của 1 tuyến, cabin, set menu…). Lưới giá: dòng = lựa chọn, cột = "khung giá"
  * (mùa + thời gian + loại ngày + loại khách + khoảng khách + tiền tệ), ô = giá chuẩn của lựa chọn trong khung đó.
  */
-import type { DayType, PaxType, Product, ProductPrice, Season } from "./catalog";
+import type { DayType, PaxType, Product, ProductCategory, ProductPrice, Season } from "./catalog";
 import type { ISODate } from "./types";
 
 /** So khớp không dấu, không phân biệt hoa thường */
@@ -178,4 +178,44 @@ export function parseMoney(raw: string, currency: "VND" | "USD" = "VND"): number
 /** Bảng dán từ Excel / Sheet: dòng tách \n, cột tách tab */
 export function parsePasted(text: string): string[][] {
   return text.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map((r) => r.split("\t"));
+}
+
+// ---------------- Dịch vụ & giá chia tab theo loại ----------------
+
+/** Tab của trang Dịch vụ & giá (CATALOG.md): nhóm danh mục thuộc mỗi tab */
+export const CATALOG_TABS: { key: string; label: string; cats: ProductCategory[] }[] = [
+  { key: "hotels", label: "Khách sạn", cats: ["HOTEL"] },
+  { key: "cruises", label: "Du thuyền", cats: ["CRUISE"] },
+  { key: "transport", label: "Xe", cats: ["TRANSPORT"] },
+  { key: "join", label: "Tour ghép", cats: ["JOIN_TOUR"] },
+  { key: "tickets", label: "Vé", cats: ["TICKET"] },
+  { key: "other", label: "Guide & khác", cats: ["GUIDE", "MEAL", "WATER", "INSURANCE", "EVISA", "TIPS", "SURCHARGE", "FLIGHT", "OVERSEAS_TOUR"] },
+];
+export const catalogTabOf = (c: ProductCategory) => CATALOG_TABS.find((t) => t.cats.includes(c)) ?? CATALOG_TABS[CATALOG_TABS.length - 1];
+
+export interface SeasonPrice {
+  main?: ProductPrice;
+  /** Giá cuối tuần cùng thời kỳ, khi khác giá thường */
+  weekend?: ProductPrice;
+  /** Số mức giá khác nữa của mùa này trong các thời kỳ sau */
+  more: number;
+}
+
+/**
+ * Giá chuẩn của 1 loại phòng / cabin theo mùa: thời kỳ đang áp dụng ngày `today`, chưa tới thì thời kỳ gần nhất sắp tới;
+ * thời kỳ đã hết hạn bỏ qua. Dòng theo khoảng khách bỏ qua (xem ở trang dịch vụ).
+ */
+export function seasonPrices(prices: ProductPrice[], today: ISODate): Record<Season, SeasonPrice> {
+  const one = (season: Season): SeasonPrice => {
+    const live = prices
+      .filter((x) => !x.supplierId && x.season === season && x.validTo >= today && x.minPax == null && x.maxPax == null && (x.paxType ?? "ALL") !== "CHILD" && (x.paxType ?? "ALL") !== "INFANT")
+      .sort((a, b) => Number(a.validFrom > today) - Number(b.validFrom > today) || (a.validFrom > today ? a.validFrom.localeCompare(b.validFrom) : b.validFrom.localeCompare(a.validFrom)));
+    const main = live.find((x) => x.dayType !== "WEEKEND") ?? live[0];
+    if (!main) return { more: 0 };
+    const we = live.find((x) => x.dayType === "WEEKEND" && x !== main && x.validFrom <= main.validTo && x.validTo >= main.validFrom);
+    const money = (x: ProductPrice) => `${x.cost}${x.currency ?? "VND"}`;
+    const shown = new Set([money(main), ...(we ? [money(we)] : [])]);
+    return { main, ...(we && money(we) !== money(main) ? { weekend: we } : {}), more: new Set(live.map(money).filter((x) => !shown.has(x))).size };
+  };
+  return { NORMAL: one("NORMAL"), PEAK: one("PEAK"), TET: one("TET") };
 }

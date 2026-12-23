@@ -22,6 +22,7 @@ import {
   DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
   priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
+import { OtherTabs, type TabNames } from "./rate-tables";
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
@@ -96,6 +97,12 @@ export function ProductDialog({ p, suppliers, cities = [], optionCount = 1 }: { 
           </Field>
           <Field label="Km" htmlFor="km" error={e.km}>
             <Input id="km" name="km" inputMode="numeric" defaultValue={p?.km} />
+          </Field>
+          <Field label="Thứ tự ở bảng tính giá" htmlFor="quoteSort" error={e.quoteSort} info="Số nhỏ đứng trước. Để trống: không hiện sẵn ở bảng tính giá, sales gõ tìm mới ra. Áp cho cả dịch vụ.">
+            <Input id="quoteSort" name="quoteSort" inputMode="numeric" defaultValue={p?.quoteSort} placeholder="Trống = chỉ hiện khi tìm" />
+          </Field>
+          <Field label="Số khách / 1 đơn vị giá" htmlFor="perPax" error={e.perPax} info="Dịch vụ tính theo chiếc, vd thuyền 2 khách / chiếc: giá nhập là giá 1 chiếc, số lượng = số khách ÷ 2 làm tròn lên. Để trống: tính theo đơn vị như thường.">
+            <Input id="perPax" name="perPax" inputMode="numeric" defaultValue={p?.perPax} />
           </Field>
           {cities.length > 0 && (
             <fieldset className="grid gap-1.5 sm:col-span-2">
@@ -292,7 +299,8 @@ export interface ServiceRow {
   auto?: boolean;
 }
 
-export function ServicesTable({ packed, suppliers }: { packed: PackedRows<ServiceRow>; suppliers: string[] }) {
+/** Tab Tour ghép / Vé / Guide & khác: mỗi dịch vụ một dòng. `one` = tab chỉ có một nhóm (ẩn cột Nhóm) */
+export function ServicesTable({ packed, suppliers, tab, one, others, initialQ, supplierGap }: { packed: PackedRows<ServiceRow>; suppliers: string[]; tab: string; one?: boolean; others: TabNames[]; initialQ?: string; /** Hiện "Chưa gắn" khi trống NCC */ supplierGap?: boolean }) {
   const rows = unpackRows(packed);
   const columns: ColumnDef<ServiceRow, unknown>[] = [
     {
@@ -318,7 +326,7 @@ export function ServicesTable({ packed, suppliers }: { packed: PackedRows<Servic
     { accessorKey: "category", header: "Nhóm", meta: { label: "Nhóm" }, cell: ({ getValue }) => PRODUCT_CATEGORY_LABEL[getValue() as keyof typeof PRODUCT_CATEGORY_LABEL] },
     { accessorKey: "region", header: "Vùng", meta: { label: "Vùng" }, cell: ({ getValue }) => REGION_LABEL[getValue() as keyof typeof REGION_LABEL] ?? "—" },
     { accessorKey: "cities", header: "Thành phố", meta: { label: "Thành phố" }, cell: ({ getValue }) => (getValue() as string) || <span className="text-muted-foreground">—</span> },
-    { accessorKey: "supplier", header: "Nhà cung cấp", meta: { label: "Nhà cung cấp" } },
+    { accessorKey: "supplier", header: "Nhà cung cấp", meta: { label: "Nhà cung cấp" }, cell: ({ getValue }) => (getValue() as string) || (supplierGap ? <span className="text-amber-700 dark:text-amber-300">Chưa gắn</span> : <span className="text-muted-foreground">—</span>) },
     { accessorKey: "unit", header: "Đơn vị", meta: { label: "Đơn vị" }, cell: ({ getValue }) => UNIT_LABEL[getValue() as keyof typeof UNIT_LABEL] },
     {
       accessorKey: "current",
@@ -341,15 +349,17 @@ export function ServicesTable({ packed, suppliers }: { packed: PackedRows<Servic
   ];
   return (
     <DataTable
-      storageKey="catalog-services"
+      storageKey={`catalog-${tab}`}
+      initialQuery={initialQ}
+      searchNote={(q) => <OtherTabs q={q} others={others} />}
       columns={columns}
       data={rows}
       rowHref={(r) => `/catalog/${r.id}`}
       searchText={(r) => `${r.name} ${r.labels} ${r.supplier} ${r.cities} ${r.warn}`}
       searchPlaceholder="Tìm dịch vụ, lựa chọn, NCC…"
-      initialHidden={{ active: false }}
+      initialHidden={{ active: false, ...(one ? { category: false } : {}) }}
       facets={[
-        { columnId: "category", label: "Nhóm", options: PRODUCT_CATEGORIES.map((c) => ({ value: c, label: PRODUCT_CATEGORY_LABEL[c] })) },
+        ...(one ? [] : [{ columnId: "category", label: "Nhóm", options: [...new Set(rows.map((r) => r.category))].map((c) => ({ value: c as string, label: PRODUCT_CATEGORY_LABEL[c as ProductCategory] })) }]),
         { columnId: "region", label: "Vùng", options: REGIONS.map((r) => ({ value: r, label: REGION_LABEL[r] })) },
         { columnId: "supplier", label: "NCC", options: suppliers.map((s) => ({ value: s, label: s })) },
         { columnId: "active", label: "Trạng thái", options: [{ value: "yes", label: "Đang dùng" }, { value: "no", label: "Ngưng" }] },

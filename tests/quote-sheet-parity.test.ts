@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bookingPricesFromQuote, quoteTotals, toUsd, type QuoteLine } from "@/lib/domain/quote";
-import { autoQty } from "@/lib/domain/quote-auto";
+import { autoQty, costRooms, syncAuto } from "@/lib/domain/quote-auto";
 import { programPriceRows } from "@/lib/domain/quote-price";
 import { singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 
@@ -44,6 +44,25 @@ describe("số lượng tự tính: vé xe / tàu theo khách", () => {
     expect(autoQty({ category: "TRANSPORT", unit: "PAX" }, ctx).quantity).toBe(6);
     expect(autoQty({ category: "TRANSPORT", unit: "TICKET" }, ctx).quantity).toBe(6);
     expect(autoQty({ category: "TRANSPORT", unit: "VEHICLE_TRIP" }, ctx).quantity).toBe(1);
+  });
+});
+
+describe("đoàn lẻ khách như sheet", () => {
+  const ctx = { pax: 3, rooms: 2, days: 5, guideDays: 0 };
+  it("phòng: 3 khách / 2 phòng tính 1,5 phòng (giá/2 × số khách)", () => {
+    expect(autoQty({ category: "HOTEL", unit: "ROOM_NIGHT" }, ctx).quantity).toBe(1.5);
+    expect(costRooms(4, 2)).toBe(2);
+  });
+  it("đi 1 khách hoặc sales tự đặt số phòng khác → đủ phòng", () => {
+    expect(costRooms(1, 1)).toBe(1);
+    expect(costRooms(3, 3)).toBe(3);
+    expect(costRooms(5, 2)).toBe(2);
+  });
+  it("thuyền 2 khách / chiếc làm tròn lên, đổi số khách thì đổi theo", () => {
+    const boat = { category: "TICKET" as const, unit: "ITEM" as const, perPax: 2 };
+    expect(autoQty(boat, ctx).quantity).toBe(2);
+    const out = syncAuto([{ ...boat, quantity: 2, times: 1 }], ctx, { ...ctx, pax: 5, rooms: 3 });
+    expect(out[0].quantity).toBe(3);
   });
 });
 

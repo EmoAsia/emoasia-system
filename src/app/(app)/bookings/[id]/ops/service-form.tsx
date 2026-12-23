@@ -200,6 +200,8 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
     setName(p.name);
     setProductId(p.id);
     if (p.vehicle && !detail.trim()) setDetail(p.vehicle);
+    // Tính theo chiếc (thuyền 2 khách): số lượng đang là số khách mặc định → số chiếc
+    if (p.perPax && p.perPax > 1 && qty === numText(base.pax)) setQty(numText(Math.ceil(base.pax / p.perPax)));
     const sup = suppliers.find((x) => x.id === defaultSupplierFor(p, loaded?.supplierProducts ?? []));
     if (sup) {
       pickSupplierIn(root.current?.form, sup);

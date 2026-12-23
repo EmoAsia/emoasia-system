@@ -10,16 +10,17 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { REGION_LABEL, priceFor, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
-import { catalogServices, optionLabelOf } from "@/lib/domain/catalog-grid";
+import { REGION_LABEL, UNIT_LABEL, priceFor, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { CATALOG_TABS, catalogServices, catalogTabOf, foldText, optionLabelOf, seasonPrices } from "@/lib/domain/catalog-grid";
 import { money } from "@/lib/format";
-import { todayISO } from "@/lib/domain/dates";
-import { canExportCatalog, canManageCatalog, canReviewOptions, canViewCatalog, canViewTransport } from "@/lib/rbac";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { canExportCatalog, canManageCatalog, canReviewOptions, canViewCatalog, canViewSuppliers, canViewTransport } from "@/lib/rbac";
 import { TransportPanel } from "./transport/transport-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ServicesTable, type ServiceRow } from "./catalog-client";
+import { RoomRatesTable, RouteRatesTable, type RoomGroup, type RoomRow, type RouteRateRow } from "./rate-tables";
 import { citiesData } from "@/lib/data/cities";
 import { packRows } from "@/lib/pack-rows";
 import { cn } from "@/lib/utils";
@@ -27,9 +28,9 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Dịch vụ & giá" };
 export const dynamic = "force-dynamic";
 
-const TABS = ["products", "transport", "cities"] as const;
+const TABS = [...CATALOG_TABS.map((t) => t.key), "cities"];
 
-export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string; sub?: string }> }) {
+export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string; sub?: string; q?: string }> }) {
   const user = await requireUser();
   if (!canViewCatalog(user)) notFound();
   const [d, cities] = await Promise.all([dbWithCatalog(), citiesData()]);
@@ -40,8 +41,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const rawTab = sp.tab;
   // Nhà cung cấp đã tách thành trang riêng (D22)
   if (rawTab === "suppliers") redirect("/suppliers");
-  const picked = pickTab(rawTab, TABS);
-  const tab = picked === "transport" && !canViewTransport(user) ? "products" : picked;
+  const tab = pickTab(rawTab, TABS);
+  const initialQ = sp.q?.slice(0, 100);
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
   const supplierOpts = d.suppliers.map(({ id, name, active }) => ({ id, name, active }));
   const byProduct = new Map<string, ProductPrice[]>();
@@ -57,7 +58,54 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
     return priceFor(general.length ? general : ps, p.unit, today);
   };
-  const rows: ServiceRow[] = tab !== "products" ? [] : services.map((s) => {
+  const inTab = new Map(CATALOG_TABS.map((t) => [t.key, services.filter((s) => catalogTabOf(s.main.category).key === t.key)]));
+  const mine = inTab.get(tab) ?? [];
+  const others = CATALOG_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: tab === "cities" ? [] : inTab.get(t.key)!.filter((s) => s.active).map((s) => s.name) }));
+  const txt = (x?: ProductPrice) => (x ? `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}` : "");
+  const byTab = tab === "hotels" || tab === "cruises";
+  const roomGroups: RoomGroup[] = [];
+  const roomRows: RoomRow[] = [];
+  if (byTab) {
+    const starOf = new Map(d.suppliers.map((s) => [s.id, s.star]));
+    for (const s of [...mine].sort((a, b) => a.name.localeCompare(b.name, "vi"))) {
+      const g = roomGroups.length;
+      let low: ProductPrice | undefined;
+      for (const o of s.options) {
+        const x = seasonPrices(byProduct.get(o.id) ?? [], today);
+        const n = x.NORMAL.main;
+        if (o.active && n && n.cost > 0 && (!low || priceVnd(n, d.settings.usdRate) < priceVnd(low, d.settings.usdRate))) low = n;
+        const kept = x.NORMAL.main ?? x.PEAK.main ?? x.TET.main;
+        roomRows.push({
+          id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main), tet: txt(x.TET.main),
+          period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(kept.validTo)}` : (byProduct.get(o.id)?.length ? "giá hết hạn" : "chưa có giá"),
+          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, active: o.active,
+        });
+      }
+      const m = s.main;
+      const supName = m.supplierId ? sup.get(m.supplierId) ?? "" : "";
+      const star = m.supplierId ? starOf.get(m.supplierId) : undefined;
+      roomGroups.push({
+        id: m.id, name: s.name, region: m.region ?? "", star: star ? String(star) : "", supplierId: m.supplierId ?? "",
+        city: [...new Set(s.options.flatMap((o) => o.cityIds ?? []))].map((id) => cityName.get(id)).filter(Boolean).join(", "),
+        supplier: supName && foldText(supName) !== foldText(s.name) ? supName : "", from: txt(low), active: s.active,
+      });
+    }
+  }
+  const routeRows: RouteRateRow[] = tab !== "transport" ? [] : mine.filter((s) => s.active).map((s) => {
+    const live = s.options.filter((o) => o.active);
+    const at = (n: number) => txt(live.filter((o) => o.vehicleSeats === n).map(priceToday).find(Boolean));
+    const rest = live.filter((o) => !o.vehicleSeats || ![7, 16, 29, 35, 45].includes(o.vehicleSeats));
+    return {
+      id: s.main.id, name: s.name, region: s.main.region ? REGION_LABEL[s.main.region] : "", km: s.main.km ?? null,
+      s7: at(7), s16: at(16), s29: at(29), s35: at(35), s45: at(45),
+      other: rest.map((o) => [optionLabelOf(o, s.name), txt(priceToday(o))].filter(Boolean).join(" ")).join(" · "),
+      per: s.main.unit === "VEHICLE_TRIP" ? "" : `/ ${UNIT_LABEL[s.main.unit].toLowerCase()}`, auto: !!(s.main.transportRouteId || s.main.transportFee),
+    };
+  }).sort((a, b) => a.region.localeCompare(b.region, "vi") || a.name.localeCompare(b.name, "vi"));
+  // NCC cung cấp dịch vụ chung (tour ghép, vé…) nằm ở supplier_product
+  const linked = new Map<string, string[]>();
+  for (const x of d.supplierProducts) if (x.active) linked.set(x.productId, [...(linked.get(x.productId) ?? []), sup.get(x.supplierId) ?? ""]);
+  const rows: ServiceRow[] = byTab || tab === "transport" || tab === "cities" ? [] : mine.map((s) => {
     // Dịch vụ ngưng hẳn vẫn hiện số liệu của các lựa chọn đã ngưng
     const live = s.active ? s.options.filter((o) => o.active) : s.options;
     const vnd = (x: ProductPrice) => priceVnd(x, d.settings.usdRate);
@@ -71,7 +119,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       options: live.length, off: s.options.length - live.length,
       labels: s.options.length > 1 ? live.map((o) => optionLabelOf(o, s.name) || "(chưa đặt tên)").join(" · ") : optionLabelOf(s.main, s.name),
       cities: uniq(live.flatMap((o) => o.cityIds ?? []).map((id) => cityName.get(id))).join(", "),
-      supplier: uniq(live.map((o) => (o.supplierId ? sup.get(o.supplierId) : undefined))).join(", "),
+      supplier: uniq(live.flatMap((o) => [o.supplierId ? sup.get(o.supplierId) : undefined, ...(linked.get(o.id) ?? [])])).join(", "),
       current: lo ? vnd(lo) : null, priceText: lo && hi ? (vnd(lo) === vnd(hi) ? text(lo) : `${text(lo)} – ${text(hi)}`) : "",
       noPrice: live.length - prices.length,
       warn: s.options.some((o) => o.active && o.needsReview) ? "Cần rà (tạo nhanh)" : "", active: s.active ? "yes" : "no",
@@ -104,18 +152,28 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           </Alert>
         )}
         <UrlTabs value={tab} first={TABS[0]} navigate>
-          <TabsList>
-            <TabsTrigger value="products">Dịch vụ ({services.length})</TabsTrigger>
-            {canViewTransport(user) && <TabsTrigger value="transport">Xe</TabsTrigger>}
+          <TabsList className="max-w-full justify-start overflow-x-auto">
+            {CATALOG_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({inTab.get(t.key)!.filter((s) => s.active).length})</TabsTrigger>)}
             <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
           </TabsList>
           {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
-          <TabsContent value="products">
-            {tab === "products" && <ServicesTable packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />}
-          </TabsContent>
-          {canViewTransport(user) && (
+          {byTab && (
+            <TabsContent value={tab}>
+              <RoomRatesTable key={`${tab}-${initialQ ?? ""}`} groups={packRows(roomGroups)} rooms={packRows(roomRows)} noun={tab === "hotels" ? "khách sạn" : "tàu"} room={tab === "hotels" ? "loại phòng" : "loại cabin"}
+                others={others} initialQ={initialQ} supplierHref={canViewSuppliers(user)} />
+            </TabsContent>
+          )}
+          {tab === "transport" && (
             <TabsContent value="transport">
-              {tab === "transport" && <TransportPanel user={user} sub={sp.sub} />}
+              {canViewTransport(user)
+                ? <TransportPanel user={user} sub={sp.sub} prices={<RouteRatesTable key={initialQ ?? ""} rows={packRows(routeRows)} others={others} initialQ={initialQ} />} />
+                : <RouteRatesTable key={initialQ ?? ""} rows={packRows(routeRows)} others={others} initialQ={initialQ} />}
+            </TabsContent>
+          )}
+          {["join", "tickets", "other"].includes(tab) && (
+            <TabsContent value={tab}>
+              <ServicesTable key={`${tab}-${initialQ ?? ""}`} tab={tab} one={tab !== "other"} supplierGap={tab === "join"} others={others} initialQ={initialQ}
+                packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
             </TabsContent>
           )}
           <TabsContent value="cities" className="space-y-3">

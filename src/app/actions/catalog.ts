@@ -40,6 +40,9 @@ const ProductSchema = z.object({
   serviceCode: z.string().trim().toUpperCase().optional().transform((v) => v || ""),
   optionLabel: z.string().trim().max(100).optional().transform((v) => v || null),
   nameEn: z.string().trim().max(200).optional().transform((v) => v || null),
+  // Bảng tính giá: thứ tự (trống = không hiện sẵn) và số khách / 1 đơn vị giá
+  quoteSort: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "Từ 1").max(1_000_000)]).optional().transform((v) => v ?? null),
+  perPax: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "1–500").max(500, "1–500")]).optional().transform((v) => v ?? null),
   vehicleSeats: z.union([z.literal("").transform(() => null), z.coerce.number().int().min(1, "1–100").max(100, "1–100")]).optional().transform((v) => v ?? null),
 });
 
@@ -89,7 +92,7 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
         const xBase = serviceBaseName(x.name, x.optionLabel);
         const name = xBase === oldBase ? optionName(baseName, x.optionLabel ?? (x.name.startsWith(oldBase) ? x.name.slice(oldBase.length).replace(/^\s*[—–-]\s*/, "") : "")) : x.name;
         await updateRow(tq, "product", x.id, {
-          name, serviceCode, category: v.category, region: v.region, unit: v.unit, supplierId: v.supplierId,
+          name, serviceCode, category: v.category, region: v.region, unit: v.unit, supplierId: v.supplierId, quoteSort: v.quoteSort,
           ...(form.has("cityForm") ? { cityIds } : {}), updatedAt: new Date(),
         });
       }

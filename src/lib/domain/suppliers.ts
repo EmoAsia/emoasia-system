@@ -91,6 +91,20 @@ export const SUPPLIER_TYPE_LABEL: Record<SupplierType, string> = {
   HOTEL: "Khách sạn", CRUISE: "Du thuyền", TRANSPORT: "Xe", GUIDE: "Guide", RESTAURANT: "Nhà hàng", ATTRACTION: "Điểm tham quan / vé",
   TOUR_OPERATOR: "Hãng tour", TICKETING: "Đại lý vé", OVERSEAS_DMC: "Đối tác nước ngoài", INSURANCE: "Bảo hiểm", OTHER: "Khác",
 };
+/** Tab của trang Nhà cung cấp: NCC nhiều loại hiện ở mỗi tab tương ứng */
+export const SUPPLIER_TABS: { key: string; label: string; types: SupplierType[] }[] = [
+  { key: "hotels", label: "Khách sạn", types: ["HOTEL"] },
+  { key: "cruises", label: "Du thuyền", types: ["CRUISE"] },
+  { key: "transport", label: "Nhà xe", types: ["TRANSPORT"] },
+  { key: "tours", label: "Tour ghép & đối tác", types: ["TOUR_OPERATOR", "OVERSEAS_DMC"] },
+  { key: "other", label: "Khác", types: ["GUIDE", "RESTAURANT", "ATTRACTION", "TICKETING", "INSURANCE", "OTHER"] },
+];
+/** Tab của 1 NCC (chưa ghi loại → Khác) */
+export const supplierTabsOf = (types: SupplierType[]) => {
+  const hit = SUPPLIER_TABS.filter((t) => t.types.some((x) => types.includes(x))).map((t) => t.key);
+  return hit.length ? hit : ["other"];
+};
+
 /** Tiền tố mã NCC theo loại chính */
 export const SUPPLIER_TYPE_PREFIX: Record<SupplierType, string> = {
   HOTEL: "HTL", CRUISE: "CRU", TRANSPORT: "TRN", GUIDE: "GDE", RESTAURANT: "RES", ATTRACTION: "ATT", TOUR_OPERATOR: "TOP", TICKETING: "TKG", OVERSEAS_DMC: "DMC", INSURANCE: "INS", OTHER: "OTH",

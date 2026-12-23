@@ -1,7 +1,7 @@
 import { suggestProductCode, suggestServiceCode, type DayType, type Product, type ProductCategory, type ProductPrice, type Region, type Season, type Supplier, type SupplierProduct, type Unit } from "../domain/catalog";
 
 /** Danh mục GIẢ cho demo: tên nhà cung cấp / sản phẩm là hư cấu */
-type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number }?];
+type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number; perPax?: number; hidden?: boolean }?];
 
 const SUPPLIERS: Omit<Supplier, "id">[] = [
   { code: "TRN-HANOI-MINHPHAT", types: ["TRANSPORT"], paymentMethod: "MONTHLY", paymentDays: 10, name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
@@ -21,7 +21,7 @@ const PRODUCTS: Def[] = [
   ["TRANSPORT", "NORTH", "Hà Nội – Sapa 1 chiều", "VEHICLE_TRIP", 3_200_000, { vehicle: "16 chỗ", km: 320, rule: "Sapa chỉ đi xe ≤ 16 chỗ", peak: 3_500_000, tet: 4_200_000 }],
   ["TRANSPORT", "NORTH", "Hà Nội city tour cả ngày", "VEHICLE_TRIP", 1_200_000, { vehicle: "7 chỗ" }],
   ["TRANSPORT", "CENTRAL", "Đà Nẵng – Hội An 1 chiều", "VEHICLE_TRIP", 400_000, { vehicle: "7 chỗ", km: 30 }],
-  ["TRANSPORT", "CENTRAL", "Đà Nẵng – Huế qua đèo Hải Vân", "VEHICLE_TRIP", 1_900_000, { vehicle: "7 chỗ", km: 110 }],
+  ["TRANSPORT", "CENTRAL", "Đà Nẵng – Huế qua đèo Hải Vân", "VEHICLE_TRIP", 1_900_000, { vehicle: "7 chỗ", km: 110, hidden: true }],
   ["JOIN_TOUR", "NORTH", "Tour ghép Ninh Bình 1 ngày", "PAX", 850_000, { small: 990_000, desc: "Full-day small-group tour to Hoa Lu ancient capital and Tam Coc by rowing boat, with buffet lunch." }],
   ["JOIN_TOUR", "NORTH", "Tour ghép Hạ Long 1 ngày (tàu)", "PAX", 1_030_000, { peak: 1_150_000, desc: "Day cruise on Ha Long Bay with seafood lunch, Sung Sot cave and kayaking." }],
   ["HOTEL", "NORTH", "Khách sạn Hoa Sen Hà Nội – Deluxe", "ROOM_NIGHT", 1_350_000, { weekend: 1_500_000, peak: 1_650_000, tet: 2_100_000, desc: "Boutique 4-star hotel in the Old Quarter." }],
@@ -33,6 +33,7 @@ const PRODUCTS: Def[] = [
   ["MEAL", "NORTH", "Bữa trưa nhà hàng địa phương", "MEAL", 250_000],
   ["TICKET", "NORTH", "Vé cáp treo Fansipan", "TICKET", 800_000],
   ["TICKET", "NORTH", "Vé thuyền Tràng An", "TICKET", 250_000],
+  ["TICKET", "NORTH", "Thuyền Tam Cốc", "ITEM", 500_000, { perPax: 2 }],
   ["TICKET", "CENTRAL", "Vé tham quan phố cổ Hội An", "TICKET", 120_000],
   ["WATER", "NORTH", "Nước uống trên xe", "DAY", 20_000],
   ["EVISA", "NORTH", "eVisa Việt Nam 30 ngày", "PAX", 650_000],
@@ -56,7 +57,7 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
   const products: Product[] = [];
   const productPrices: ProductPrice[] = [];
   const supplierProducts: SupplierProduct[] = [];
-  for (const [category, region, name, unit, cost, o = {}] of PRODUCTS) {
+  for (const [i, [category, region, name, unit, cost, o = {}]] of PRODUCTS.entries()) {
     // Khách sạn / du thuyền: dịch vụ của 1 NCC (hạng phòng); còn lại là dịch vụ chung, NCC ưu tiên qua supplier_product
     const owner = suppliers.find((s) => name.startsWith(s.name));
     const generic = SUPPLIER_OF[`${category}|${region}`];
@@ -64,7 +65,7 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
     const p: Product = {
       id: id("prd"), category, region, name, unit, vehicle: o.vehicle, km: o.km, supplierId: owner?.id,
       serviceCode: owner?.code, optionLabel: room || undefined, vehicleSeats: o.vehicle ? Number(/^(\d+)/.exec(o.vehicle)?.[1]) || undefined : undefined,
-      ruleNote: o.rule, descriptionEn: o.desc, active: true,
+      ruleNote: o.rule, descriptionEn: o.desc, active: true, quoteSort: o.hidden ? undefined : (i + 1) * 10, perPax: o.perPax,
     };
     products.push(p);
     const gid = generic ? byName.get(generic) : undefined;

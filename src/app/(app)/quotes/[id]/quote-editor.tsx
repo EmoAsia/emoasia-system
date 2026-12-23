@@ -365,7 +365,7 @@ export function QuoteEditor({
         ...ls,
         {
           key: newKey(), dayNo, sort: ls.length, productId: p.id, category: p.category, name: lineName(p), unit: p.unit,
-          unitCost: pr ?? 0, quantity: a.quantity, times: a.times ?? 1, km: p.km ?? null,
+          unitCost: pr ?? 0, quantity: a.quantity, times: a.times ?? 1, km: p.km ?? null, perPax: p.perPax ?? null,
         },
       ],
       setLines,
@@ -385,7 +385,11 @@ export function QuoteEditor({
           if (l.key !== key) return l;
           // Cùng tuyến khác loại xe: giữ số km đang ghi
           const km = p.km ? l.km ?? p.km : null;
-          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
+          // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
+          const old = l.productId ? productsById.get(l.productId) : undefined;
+          const perPax = (l.perPax ?? null) === (old?.perPax ?? null) ? p.perPax ?? null : l.perPax ?? null;
+          const quantity = perPax === (l.perPax ?? null) ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
+          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
         }),
       setLines,
     );
@@ -430,7 +434,7 @@ export function QuoteEditor({
   const nightsWarning = manual ? null : hotelNightsWarning(lines, days.length);
   const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
-  const ssSuggest = manual ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand, h.rounding);
+  const ssSuggest = manual || pax <= 1 ? 0 : singleSupplementSell(singleSupplementCost(lines), h.marginLand, h.rounding);
   // Phụ thu phòng đơn lưu bằng VND; giá tay nhập theo đơn vị giá của bản (USD / VND)
   const ssCur = manual ? h.currency : "VND";
   const ssRate = manual ? manualRate(h) : 1;
@@ -451,6 +455,8 @@ export function QuoteEditor({
   const extraWarnings = [
     ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
     ...(nightsWarning ? [nightsWarning] : []),
+    ...(!manual && !tourMode && !h.singleSupplement && lines.some((l) => l.unit === "ROOM_NIGHT" && (l.quantity || 0) % 1 !== 0)
+      ? ["Đoàn lẻ khách: giá phòng đang tính ở ghép đôi, chưa có phụ thu phòng đơn nên nửa phòng còn lại chưa có ai trả"] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(manual ? [] : overnightWarnings(days, lines)),
     ...(stale.length ? [`${stale.length} dòng có giá vốn khác giá danh mục hiện tại — bấm “Cập nhật giá danh mục” hoặc giá gợi ý ở từng dòng`] : []),
@@ -900,7 +906,7 @@ export function QuoteEditor({
                 </select>
               </SetFld>
             )}
-            <SetFld label="Lãi land" hint={`tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
+            <SetFld label="Lãi land (trên giá bán)" hint={`= ${markupOf(h.marginLand)} trên vốn · tối thiểu ${minMargin}%`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
             <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
             <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
@@ -981,9 +987,6 @@ export function QuoteEditor({
       hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
       onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c ? c.nameEn : undefined })} />
   );
-  const destField = (d: QuoteDay) => (
-    <CityMulti dayNo={d.dayNo} values={d.destCityIds ?? []} overnight={d.cityId} disabled={!editable} cities={cities ?? []} used={usedCityIds} onChange={(ids) => setDay(d.dayNo, { destCityIds: ids })} />
-  );
   /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · lộ trình · nội dung) */
   const dayCompact = (d: QuoteDay) => (
     <div className="grid gap-2">
@@ -992,7 +995,6 @@ export function QuoteEditor({
         {overnightField(d)}
         <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
       </div>
-      {destField(d)}
       <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Lộ trình, vd: Hanoi → Sapa · 5h by limousine" />
       {dayContent(d, 4)}
     </div>
@@ -1049,7 +1051,6 @@ export function QuoteEditor({
           <SetFld label="Overnight">
             {overnightField(d)}
           </SetFld>
-          <SetFld label="Destinations">{destField(d)}</SetFld>
           <SetFld label="Bữa">
             <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
           </SetFld>
@@ -3233,58 +3234,6 @@ function CityCombo({
 }
 
 /** Ngày cuối không có Overnight — chuyển thành phố của ô đó sang Destinations */
-/** Destinations của 1 ngày: chọn nhiều thành phố (ngoài Overnight) — lọc dịch vụ theo các thành phố này */
-function CityMulti({ dayNo, values, overnight, onChange, disabled, cities, used }: {
-  dayNo: number;
-  values: string[];
-  /** Overnight của ngày — đã tính sẵn, không chọn lại */
-  overnight?: string;
-  onChange: (ids: string[]) => void;
-  disabled?: boolean;
-  cities: City[];
-  used: string[];
-}) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const t = cityNorm(q);
-  const match = (c: City) => !t || cityTerms(c).some((x) => x.includes(t)) || cityNorm(c.code).includes(t);
-  const list = cities.filter((c) => (c.active || values.includes(c.id)) && c.id !== overnight && match(c));
-  const top = used.map((id) => list.find((c) => c.id === id)).filter((c): c is City => !!c);
-  const chosen = values.map((id) => cities.find((c) => c.id === id)).filter((c): c is City => !!c);
-  const toggle = (id: string) => onChange(values.includes(id) ? values.filter((x) => x !== id) : [...values, id]);
-  const item = (c: City, prefix: string) => (
-    <CommandItem key={`${prefix}-${c.id}`} value={`${prefix}-${c.id}`} onSelect={() => toggle(c.id)}>
-      <div className="min-w-0 flex-1"><span>{c.nameEn}</span>{c.nameVi !== c.nameEn && <span className="ml-1.5 text-xs text-muted-foreground">{c.nameVi}</span>}</div>
-      {values.includes(c.id) && <Check className="size-4" />}
-    </CommandItem>
-  );
-  return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ(""); }}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" disabled={disabled} aria-label={`Destinations ngày ${dayNo}`} className={cn("h-auto min-h-9 w-full min-w-0 flex-wrap justify-start gap-1 px-2 py-1 font-normal", !chosen.length && "text-muted-foreground")}>
-          {chosen.length ? chosen.map((c) => <span key={c.id} className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{c.nameEn}</span>) : <span className="px-1 text-sm">+ Thành phố đi trong ngày</span>}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[20rem] p-0" align="start">
-        <Command shouldFilter={false}>
-          <CommandInput placeholder="Tìm thành phố (Hue, Da Nang…)" value={q} onValueChange={setQ} />
-          <CommandList className="max-h-80">
-            {top.length > 0 && <CommandGroup heading="Đã dùng trong lịch trình">{top.map((c) => item(c, "u"))}</CommandGroup>}
-            {REGIONS.map((r) => {
-              const cs = list.filter((c) => c.region === r && !top.includes(c));
-              return cs.length ? <CommandGroup key={r} heading={REGION_LABEL[r]}>{cs.map((c) => item(c, r))}</CommandGroup> : null;
-            })}
-            {list.filter((c) => !c.region && !top.includes(c)).length > 0 && (
-              <CommandGroup heading="Khác">{list.filter((c) => !c.region && !top.includes(c)).map((c) => item(c, "o"))}</CommandGroup>
-            )}
-            {list.length === 0 && <p className="p-3 text-sm text-muted-foreground">Không có thành phố khớp.</p>}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** Ô chọn dạng nhóm nút liền (mockup D25): nhãn nhỏ + các lựa chọn trên nền xám */
 function Seg({ label, value, options, onChange, disabled, hideLabel }: { label: string; value: string; options: (readonly [string, string])[]; onChange: (v: string) => void; disabled?: boolean; hideLabel?: boolean }) {
   return (
