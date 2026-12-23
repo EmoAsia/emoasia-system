@@ -91,6 +91,9 @@ npm run typecheck
 - **So SĐT** dùng `samePhone` / `customerHasPhone` (`src/lib/domain/customer.ts`), không so thẳng `phoneKey` (9 số cuối trùng nhau giữa các nước).
 - **Đếm lượt mở link công khai**: chỉ khi `isOutsideVisitor()` (bỏ nhân viên đang đăng nhập và bot xem trước link).
 - **`packRows`** gửi theo cột (hằng / bảng tra / giá trị); Pipeline chỉ gửi 60 thẻ đầu mỗi cột kèm `totals` — số đếm / tổng lấy từ `totals`, không đếm thẻ.
+- **Chuyển trang bị treo** là lỗi của Next 15.5, chặn bằng `NavNudge` (`src/components/nav-nudge.tsx`, layout gốc) — không gỡ khi chưa nâng Next và đo lại (docs/UX-PLAN.md).
+- **Lưu chống đè**: màn tự lưu (báo giá, tour mẫu) kiểm `updated_at` lại sau `SELECT … FOR UPDATE`; `app.setting` ghi qua `patchSettings` (khoá dòng rồi gộp); ghi chú / tin / email theo chuyến lấy đối tượng và quyền qua `tripTarget`.
+- **Server action mới** phải gọi `requireUser()` trước khi đọc dữ liệu (`tests/auth-session-db.test.ts` tự kiểm mọi action).
 - **DataTable** tắt `autoResetPageIndex` (thư viện gọi setState lúc render → lặp vô hạn khi tải trang với tab / bộ lọc khác mặc định).
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)
