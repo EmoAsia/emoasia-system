@@ -64,7 +64,10 @@ import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
 import { money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Line = QuoteLine & { key: string };
+type Line = QuoteLine & { key: string; rowId?: string };
+/** Dòng tự nhập chưa gõ gì thì chưa lưu; có giá mà chưa có tên thì lưu tên tạm (server bắt buộc có tên) */
+const savable = (ls: Line[]): Line[] =>
+  ls.filter((l) => l.name.trim() || l.unitCost > 0).map((l) => (l.name.trim() ? l : { ...l, name: `${PRODUCT_CATEGORY_LABEL[l.category]} chưa có tên` }));
 type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
@@ -374,8 +377,9 @@ export function QuoteEditor({
     if (pr === undefined) toast.warning(`“${p.name}” chưa có giá cho ${date ? fmtDate(date) : "ngày này"} — nhập giá vốn tay`);
   };
   const addManual = (dayNo: number | null, category: ProductCategory = "SURCHARGE") => {
-    const unit: Unit = category === "HOTEL" ? "ROOM_NIGHT" : "ITEM";
-    edit<Line[]>((ls) => [...ls, { key: newKey(), dayNo, sort: ls.length, category, name: "", unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
+    const unit: Unit = category === "HOTEL" || category === "CRUISE" ? "ROOM_NIGHT" : "ITEM";
+    const key = newKey();
+    edit<Line[]>((ls) => [...ls, { key, rowId: key, dayNo, sort: ls.length, category, name: "", unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
   };
   /** Đổi sản phẩm của dòng (lựa chọn khác của cùng dịch vụ): lấy lại giá danh mục */
   const swapProduct = (key: string, p: Product) =>
@@ -443,7 +447,7 @@ export function QuoteEditor({
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
   const grid = useMemo(() => {
     if (!tourMode) return [];
-    const tl = tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx);
+    const tl = tourLinesFromQuote(savable(lines).map(({ key: _k, rowId: _r, ...l }) => l), ctx);
     return tourPriceGrid(tl, days.length, {
       priceOf: (pid, _u, dayNo, n, nights) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dayNo, nights, n) : undefined; },
       groupOf,
@@ -530,7 +534,7 @@ export function QuoteEditor({
       showPrice: h.showPrice ?? true,
       validUntil: h.validUntil ?? "",
       blocks: blocks.filter((b) => b.title.trim() && b.bodyEn.trim()).map(({ key: _k, id: _i, quoteId: _q, ...b }, i) => ({ ...b, sort: i })),
-      lines: lines.map(({ key: _k, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
+      lines: savable(lines).map(({ key: _k, rowId: _r, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
       priceLines: priceLines.map(({ key: _k, ...l }) => ({ ...l, label: l.label ?? "" })),
       paxTiers: tiers.filter((t) => t.pax >= 1).map(({ key: _k, ...t }) => ({ pax: t.pax, price: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, auto: !manual && !!t.auto })),
       coverageSkips: skips,

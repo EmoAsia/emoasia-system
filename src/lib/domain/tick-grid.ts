@@ -11,7 +11,11 @@
 import { REGIONS, type ProductCategory, type Region } from "./catalog";
 import type { QuoteLine } from "./quote";
 
-export type GridLine = Pick<QuoteLine, "dayNo" | "productId" | "category" | "name" | "unit" | "times"> & { key: string };
+export type GridLine = Pick<QuoteLine, "dayNo" | "productId" | "category" | "name" | "unit" | "times"> & {
+  key: string;
+  /** Dòng tự nhập: các dòng cùng hàng (chỉ có trong màn soạn, không lưu) — tên đang gõ không được dùng làm khoá */
+  rowId?: string;
+};
 
 /** Dòng tính theo đêm, kéo dài nhiều ngày (khách sạn, du thuyền ngủ đêm) */
 export const isNightly = (l: Pick<QuoteLine, "category" | "unit">) => l.unit === "ROOM_NIGHT" && (l.category === "HOTEL" || l.category === "CRUISE");
@@ -48,8 +52,22 @@ export function repriceNights<L extends GridLine & Pick<QuoteLine, "unitCost">>(
   return changed ? out : after;
 }
 
-/** Khoá gộp hàng: cùng sản phẩm danh mục; dòng tự nhập theo nhóm + tên */
-export const rowKeyOf = (l: Pick<QuoteLine, "productId" | "category" | "name">) => (l.productId ? `p:${l.productId}` : `m:${l.category}:${l.name.trim().toLowerCase()}`);
+/** Khoá gộp hàng: cùng sản phẩm danh mục; dòng tự nhập theo `rowId`, không có thì theo nhóm + tên (chưa có tên = hàng riêng) */
+export const rowKeyOf = (l: Pick<GridLine, "productId" | "category" | "name" | "key" | "rowId">) =>
+  l.productId ? `p:${l.productId}` : l.rowId ? `r:${l.rowId}` : l.name.trim() ? `m:${l.category}:${l.name.trim().toLowerCase()}` : `r:${l.key}`;
+
+/** Phòng nhập tay lưu trong tên dòng như dòng danh mục: "Khách sạn – Hạng phòng" */
+const ROOM_SEP = " – ";
+export const joinRoom = (hotel: string, room: string) => {
+  const clean = (t: string) => t.trim().replace(/ – /g, " - ");
+  return clean(room) ? `${clean(hotel)}${ROOM_SEP}${clean(room)}` : clean(hotel);
+};
+export function splitRoom(name: string): { hotel: string; room: string } {
+  // Mới ghi hạng phòng, chưa có tên khách sạn (server cắt dấu cách đầu)
+  if (name.startsWith("– ")) return { hotel: "", room: name.slice(2) };
+  const i = name.lastIndexOf(ROOM_SEP);
+  return i < 0 ? { hotel: name, room: "" } : { hotel: name.slice(0, i), room: name.slice(i + ROOM_SEP.length) };
+}
 
 export interface GridRow<L extends GridLine = GridLine> {
   key: string;
