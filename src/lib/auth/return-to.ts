@@ -7,15 +7,18 @@ import { cookies } from "next/headers";
 export const RETURN_COOKIE = "emo_return";
 export const RETURN_MINUTES = 15;
 
+/** Đường dẫn được phép quay lại (đã giải mã) */
+export const returnPath = (path: string | null | undefined): string | null =>
+  path?.startsWith("/oauth/authorize?") && path.length < 4000 && !path.includes("\\") ? path : null;
+
+/** Như returnPath, cho giá trị lưu trong cookie (mã hoá 1 lần) */
 export function safeReturn(v: string | null | undefined): string | null {
   if (!v) return null;
-  let path: string;
   try {
-    path = decodeURIComponent(v);
+    return returnPath(decodeURIComponent(v));
   } catch {
     return null;
   }
-  return path.startsWith("/oauth/authorize?") && path.length < 4000 && !path.includes("\\") ? path : null;
 }
 
 /** Lấy (và xoá) trang cần quay lại — dùng trong server action / route handler sau khi tạo phiên */

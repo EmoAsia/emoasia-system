@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { audit, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import type { TabSummary } from "@/lib/import/catalog-template";
@@ -57,6 +58,7 @@ export async function previewTripImport(form: FormData): Promise<TripPreview | F
     const { file, ignored, p } = await plan(form);
     return { ok: true, fileName: file.name, tabs: p.tabs, issues: topIssues(p.issues), ignoredSheets: ignored, placeholders: p.placeholders, canImport: !tripPlanHasErrors(p) };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: msg(e) };
   }
 }
@@ -73,6 +75,7 @@ export async function runTripImport(form: FormData): Promise<{ ok: true; batchId
     revalidatePath("/", "layout");
     return { ok: true, batchId, summary };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: msg(e) };
   }
 }
@@ -153,6 +156,7 @@ export async function convertLegacy(form: FormData): Promise<LegacyConvert | Fai
       base64: file.toString("base64"),
     };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: msg(e) };
   }
 }

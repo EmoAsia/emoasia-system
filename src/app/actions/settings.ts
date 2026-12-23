@@ -8,6 +8,7 @@ import { sql } from "@/lib/data/sql";
 import { ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
 import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
+import { revokeUserApiTokens } from "@/lib/auth/api-token";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
@@ -70,9 +71,17 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     const u = await getUser(userId);
     if (!u) return { error: "Không tìm thấy" };
     if (u.id === me.id && !data.active) return { error: "Không thể tự khoá tài khoản của mình" };
-    await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag", "whatsapp"]));
+    if (u.id === me.id && data.role !== me.role) return { error: "Không thể tự bỏ vai trò Quản trị của mình — nhờ Quản trị khác" };
+    const query = (await sql()).query;
+    await updateRow(query, "app_user", u.id, nullify(data, ["salesCode", "codeTag", "whatsapp"]));
     await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods });
-    if (!data.active) await revokeUserSessions(u.id); // khoá → mất quyền ngay
+    if (!data.active) {
+      // khoá → mất quyền ngay
+      await revokeUserSessions(u.id);
+      await revokeUserApiTokens(query, u.id, me.id);
+    } else if (u.email.toLowerCase() !== data.email || u.loginMethods.some((m) => !data.loginMethods.includes(m))) {
+      await revokeUserSessions(u.id, u.id === me.id); // đổi email / bỏ cách đăng nhập → phiên mở theo cách cũ hết dùng
+    }
   } else {
     const id = await insertRow((await sql()).query, "app_user", data);
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });

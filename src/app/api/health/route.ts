@@ -11,7 +11,7 @@ export async function GET() {
     const r = await s.query<{ n: number }>("SELECT count(*)::int AS n FROM app.app_user");
     return NextResponse.json({ ok: true, db: s.kind, users: r[0].n, ms: Date.now() - started });
   } catch (e) {
-    const err = e as { code?: string; message?: string };
-    return NextResponse.json({ ok: false, code: err.code, message: err.message?.slice(0, 200) }, { status: 500 });
+    console.error("health", e); // chi tiết (tên máy chủ, tài khoản DB) chỉ ở log
+    return NextResponse.json({ ok: false, code: (e as { code?: string }).code }, { status: 500 });
   }
 }

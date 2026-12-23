@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { audit } from "@/lib/data/repo";
 import { buildCatalogPlan, type CatalogIssue } from "@/lib/import/catalog";
 import { existingCatalog, existingProducts, writeCatalogImport, writePriceList, type CatalogImportResult, type PriceListResult } from "@/lib/import/catalog-write";
@@ -83,6 +84,7 @@ export async function previewCatalogImport(form: FormData): Promise<CatalogPrevi
       },
     };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: e instanceof Error ? e.message : "Lỗi không xác định" };
   }
 }
@@ -97,6 +99,7 @@ export async function runCatalogImport(form: FormData): Promise<({ ok: true; pri
     revalidatePath("/", "layout");
     return { ok: true, ...r, priceList };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: e instanceof Error ? e.message : "Lỗi không xác định" };
   }
 }

@@ -26,6 +26,7 @@ async function load(bookingId: string) {
 }
 
 async function loadInvoice(id: string): Promise<{ error?: string; user?: User; b?: Booking; inv?: CustomerInvoice }> {
+  await requireUser();
   const inv = (await db()).customerInvoices.find((x) => x.id === id);
   if (!inv) return { error: "Không tìm thấy invoice" };
   const r = await load(inv.bookingId);

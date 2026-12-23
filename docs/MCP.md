@@ -56,7 +56,7 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   lúc này app mới sinh token `emo_…` và **hiện 1 lần** cho chính người đó (kèm cấu hình Claude điền sẵn). Quản trị không bao giờ thấy token;
   DB chỉ lưu SHA-256 + vài ký tự đầu để nhận diện. Chưa nhận sau 30 ngày → hết hạn (`issueApiToken`, `claimApiToken` trong `src/lib/auth/api-token.ts`).
 - Mỗi người tối đa **5 token còn hiệu lực** (kể cả chờ nhận); mỗi máy / ứng dụng nên dùng 1 token riêng.
-- Token chạy dưới quyền **hiện tại** của người nhận: đổi vai trò là phạm vi đổi theo; tài khoản ngưng hoạt động → token hết dùng được.
+- Token chạy dưới quyền **hiện tại** của người nhận: đổi vai trò là phạm vi đổi theo; khoá tài khoản → mọi token / kết nối AI bị thu hồi (mở lại phải kết nối lại).
 - Không cấp / nhận được token khi đang "đăng nhập thay" (Quản trị đăng nhập thay không lấy được token của người dùng).
 - **Thu hồi**: người dùng thu hồi token của mình; Quản trị thấy và thu hồi được token của mọi người, kể cả token chờ nhận. Có hiệu lực ngay.
 - Nhật ký (`audit_log`): `entity = 'api_token'` (issue / claim / revoke); mỗi lần AI gọi tool: `entity = 'mcp'`, `entity_id` = id token,
@@ -82,7 +82,7 @@ Không cần token, không cài gì trên máy; connector gắn với tài kho�
   3. `POST /api/oauth/register` — đăng ký client động (RFC 7591), bảng `app.oauth_client`. Mặc định client công khai (PKCE);
      xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` phải https (hoặc http://localhost).
   4. `GET /oauth/authorize` (`src/app/oauth/authorize/page.tsx`, server action `answerOAuth`): kiểm client + redirect_uri khớp đã đăng ký
-     (sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
+     (yêu cầu sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
      Cho phép → mã dùng 1 lần, 10 phút (`app.oauth_code`). Từ chối → `error=access_denied`.
   5. `POST /api/oauth/token`: `authorization_code` (kiểm code_verifier, redirect_uri, client) và `refresh_token`.
 - Quay lại sau đăng nhập: `/api/oauth/login?next=…` lưu cookie `emo_return` 15 phút; đăng nhập mật khẩu / Google / demo / đổi mật khẩu

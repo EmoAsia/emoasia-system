@@ -6,7 +6,7 @@ import { db } from "@/lib/data/repo";
 import { quoteTrip } from "@/lib/domain/quote-owner";
 import { todayISO } from "@/lib/domain/dates";
 import { canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
-import { requireUser } from "@/lib/session";
+import { currentUser, requireUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const d = await db();
   if (!quotesEnabled(d.settings)) notFound();
   const q = d.quotes.find((x) => x.id === id);
-  const b = q ? quoteTrip(d, q).b : undefined;
-  return { title: { absolute: q ? programTitle(q, b?.bookingNo) : "EmoAsia Travel" } };
+  const { r, b } = q ? quoteTrip(d, q) : {};
+  const user = await currentUser();
+  const may = !!user && !!q && (q.bookingId ? !!b && canViewBookingQuotes(user, b) : !!r && canViewQuotes(user, r, b));
+  return { title: { absolute: may ? programTitle(q, b?.bookingNo) : "EmoAsia Travel" } };
 }
 
 /** Sales xem trước chương trình (cùng mẫu với link khách), không tính lượt xem */

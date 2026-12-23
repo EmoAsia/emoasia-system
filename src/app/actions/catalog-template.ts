@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { audit } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { transportData, transportStd } from "@/lib/data/transport";
@@ -61,6 +62,7 @@ export async function previewTemplateImport(form: FormData): Promise<TemplatePre
     for (const k of ["PRODUCTS", "SUPPLIER_PRODUCTS", "RATES"]) if (tabs[k]) tabs[k] = { ...tabs[k]!, changes: tabs[k]!.changes.map((c) => ({ ...c, key: named(c.key) })) };
     return { ok: true, fileName: file.name, tabs, issues: topIssues(issues).map((i) => ({ ...i, message: named(i.message) })), ignoredSheets: ignored, canImport: !hasErrors };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: e instanceof Error ? e.message : "Lỗi không xác định" };
   }
 }
@@ -77,6 +79,7 @@ export async function runTemplateImport(form: FormData): Promise<{ ok: true; bat
     revalidatePath("/", "layout");
     return { ok: true, batchId, summary };
   } catch (e) {
+    unstable_rethrow(e); // hết phiên → về trang đăng nhập
     return { error: e instanceof Error ? e.message : "Lỗi không xác định" };
   }
 }

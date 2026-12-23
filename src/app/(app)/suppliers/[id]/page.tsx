@@ -30,7 +30,7 @@ import {
 } from "@/lib/rbac";
 import { optionLabelOf, priceGrid, serviceBaseName } from "@/lib/domain/catalog-grid";
 import { OptionsGrid } from "../../catalog/[id]/options-grid";
-import { requireUser } from "@/lib/session";
+import { currentUser, requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { bookingUrl } from "@/lib/trip-nav";
 import { CostCell, LinkActions, LinkSupplierDialog, type ProductOption } from "@/components/supplier-rates";
@@ -48,8 +48,8 @@ const CONTRACT_LABEL = { FUTURE: "Chưa hiệu lực", ACTIVE: "Đang hiệu l�
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const d = await dbWithCatalog();
-  const s = d.suppliers.find((x) => x.id === id);
+  const user = await currentUser();
+  const s = user && canViewSuppliers(user) ? (await dbWithCatalog()).suppliers.find((x) => x.id === id) : undefined;
   return { title: s ? s.name : "Nhà cung cấp" };
 }
 
