@@ -84,7 +84,7 @@ npm run typecheck
 - **Ghi tiền NCC / guide chi**: mọi đường ghi `SUPPLIER_PAY` / `GUIDE_SPEND` / tạo đề nghị phải chạy trong transaction và gọi `assertPayable` (`src/lib/data/pay-guard.ts`) — khoá dòng dịch vụ rồi tính lại số còn phải trả; không tin số đọc từ `db()` đầu request. Đổi trạng thái đề nghị bằng `UPDATE … WHERE status IN (…) RETURNING`. Lỗi nghiệp vụ trong transaction: ném `PayError`, bọc `txOrError`.
 - **Xoá dịch vụ** đã có giao dịch (kể cả đã huỷ) hoặc đang trong đề nghị: không xoá, chuyển Huỷ (`servicesWithMoney`; DB chặn thêm — db/0160).
 - **Hôm nay** luôn dùng `todayISO()` (giờ Việt Nam) — không `new Date().toISOString().slice(0, 10)` (server chạy UTC, 0h–7h sáng ra hôm qua).
-- **Quyền** kiểm ở server action, không chỉ ẩn nút: `canViewCustomers`, `canMessageCustomer`, `canSeeBooking` cho mọi số tiền của booking (Marketing thấy request nhưng không thấy tiền). Danh sách Bookings không gửi giá bán / tiền thu cho Ops. Không spread object từ client vào `insertRow` / `updateRow`.
+- **Quyền** kiểm ở server action, không chỉ ẩn nút: `canViewCustomers`, `canMessageCustomer`, `canSeeBooking` cho mọi số tiền của booking (Marketing thấy request nhưng không thấy tiền). Danh sách Bookings và Phiếu điều tour không hiện giá bán cho Ops; Tổng quan booking và mục Tài chính vẫn hiện (người dùng chốt 12/2026 — Ops cần biết khách còn nợ). Không spread object từ client vào `insertRow` / `updateRow`.
 - **Giá danh mục hiện / sửa / xuất / nhập** dùng chung `listPrice`; giá xe theo tuyến + phụ phí (`isAutoPriced`) do định mức sinh, không sửa tay / không chép sang năm.
 - **Dời ngày tour** phải dời cả `booking_form_item`, bản Booking form gửi gần nhất và `pending_detail` (`shiftForm`).
 - **Hoa hồng**: `commission_snapshot` luôn chụp lúc Hoàn tất tour; FINAL khi tour đã kết thúc; tour đã hoàn tất không đổi sales hỗ trợ.
@@ -92,7 +92,6 @@ npm run typecheck
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)
 
-- **Ops thấy giá bán ở Tổng quan booking / mục Tài chính**: danh sách và Phiếu điều tour đã ẩn, nhưng Tổng quan, Invoice, Thu vẫn hiện cho Ops (D18: sales, điều hành, kế toán cùng làm) → vẫn trừ ra được lợi nhuận từng booking. Giữ hay ẩn nốt?
 - **Đồng bộ tag Pancake → request** (tag thật: `Đã gửi báo giá`, `FO3`–`FO30`, `Need followup`, `Lost - NoReply`, `Booked`…): cần quy tắc tag nào đổi trạng thái / hẹn follow-up.
 - **Giá xe khi chưa có định mức**: `app.sync_transport_catalog()` chọn biểu giá rẻ nhất kể cả đã hết hạn → loại xe đó mất giá. Hiện mọi biểu giá tới hết 2027 nên chưa ảnh hưởng.
 - **UI tinh gọn — phần còn lại** ([`docs/UI-REDESIGN.md`](docs/UI-REDESIGN.md) mục "Còn lại"): "Request changes" ở trang khách, SLA theo giờ, cảnh báo giá tour cũ, "Dùng cho request…" từ tour mẫu, đổi tình trạng dịch vụ ngay trên Pill, tên khách sạn tiếng Anh ở trang khách.
