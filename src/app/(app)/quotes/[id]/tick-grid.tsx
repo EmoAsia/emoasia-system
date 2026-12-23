@@ -77,10 +77,13 @@ const OPS_CLS: Record<OpsTag["tone"], string> = { ok: "bg-emerald-100 text-emera
 const CITY_CLS = ["bg-sky-100 text-sky-900", "bg-emerald-100 text-emerald-900", "bg-amber-100 text-amber-900", "bg-violet-100 text-violet-900", "bg-rose-100 text-rose-900", "bg-lime-100 text-lime-900", "bg-cyan-100 text-cyan-900", "bg-orange-100 text-orange-900"];
 const UNIT_SHORT: Record<Unit, string> = { VEHICLE_TRIP: "xe", PAX: "khách", ROOM_NIGHT: "phòng", DAY: "ngày", MEAL: "suất", TICKET: "vé", ITEM: "lần" };
 
+/** Đơn vị ngắn; du thuyền có giá theo cabin → "cabin" */
+const unitShort = (l: { unit: Unit; category: ProductCategory; perPax?: number | null }) => (l.category === "CRUISE" && l.perPax && l.perPax > 1 ? "cabin" : UNIT_SHORT[l.unit]);
+
 const sectionOf = (c: ProductCategory) => GRID_SECTIONS.find((s) => s.cats.includes(c))?.key ?? "misc";
 const optLabel = (g: ProductGroup, p: Product) => g.options.find((o) => o.product.id === p.id)?.label || g.name;
 /** Chú thích dưới ô chọn: số chỗ xe, ghi chú quy tắc của dịch vụ */
-const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} chỗ` : null, p.perPax && p.perPax > 1 ? `1 ${UNIT_SHORT[p.unit]} / ${p.perPax} khách` : null, p.ruleNote].filter(Boolean).join(" · ") : "");
+const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} chỗ` : null, p.perPax && p.perPax > 1 ? `1 ${unitShort(p)} / ${p.perPax} khách` : null, p.ruleNote].filter(Boolean).join(" · ") : "");
 
 /**
  * Bảng tick dạng lưới (theo mockup Program Studio — DESIGN.md "Ghi chú bảng tick dạng lưới"):
@@ -864,7 +867,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                         {ops && <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
                       </td>
                       <td className="border-b">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">cùng dòng {others.map((x) => `D${x}`).join(" · ")}</span>}</td>
-                      <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{UNIT_SHORT[l.unit]}</span></td>
+                      <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{unitShort(l)}</span></td>
                       <td className="border-b pr-1 text-right tabular-nums">{money(l.unitCost)}</td>
                       <td className="border-b pr-3 text-right font-medium tabular-nums">{money(amt)}</td>
                     </tr>
@@ -927,7 +930,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                   <td className="border-b text-center"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, "whole")} aria-label={`Bỏ ${l.name}`} className="size-4" /></td>
                   <td className="border-b py-1.5 pl-1"><Tag s={sectionOf(l.category)} />{l.name}</td>
                   <td colSpan={2} className="border-b" />
-                  <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{UNIT_SHORT[l.unit]}</span></td>
+                  <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{unitShort(l)}</span></td>
                   <td className="border-b pr-1 text-right tabular-nums">{money(l.unitCost)}</td>
                   <td className="border-b pr-3 text-right font-medium tabular-nums">{money(lineAmount(l))}</td>
                 </tr>
@@ -1141,7 +1144,7 @@ const COL_SECTIONS: SectionCols[] = [
   { ...secOf("overseas"), qty: "Số lượng" },
 ];
 /** Đơn vị ghi cạnh số lượng khi tiêu đề cột chưa nói đủ */
-const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? (l.unit === "DAY" ? "khách" : UNIT_SHORT[l.unit]) : "");
+const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? (l.unit === "DAY" ? "khách" : unitShort(l)) : "");
 
 const CELL = "h-7 rounded-md border bg-transparent px-1 text-right tabular-nums disabled:opacity-70";
 const CELL_MAN = "border-amber-500 bg-amber-50 dark:bg-amber-500/10";

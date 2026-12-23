@@ -267,13 +267,13 @@ export const PRICE_GRID_PAX = [2, 4, 6, 10] as const;
 
 /**
  * Giá vốn phụ thu phòng đơn / khách (như sheet): khách sạn / du thuyền tính theo phòng/đêm — giá phòng ÷ 2 × số đêm;
- * du thuyền tính theo khách (giá / khách ở cabin đôi) — khách đi 1 mình trả thêm đúng 1 suất: giá / khách × số đêm.
+ * du thuyền tính theo khách (giá / khách ở cabin đôi) — khách đi 1 mình trả thêm đúng 1 suất: giá / khách × số đêm (giá theo cabin: chia số khách / cabin).
  */
-export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "times">[]): number {
+export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "times" | "perPax">[]): number {
   return lines.reduce((t, l) => {
     const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
     const cabin = l.category === "CRUISE" && l.unit === "PAX";
-    return room ? t + ((l.unitCost || 0) / 2) * (l.times || 0) : cabin ? t + (l.unitCost || 0) * (l.times || 0) : t;
+    return room ? t + ((l.unitCost || 0) / 2) * (l.times || 0) : cabin ? t + ((l.unitCost || 0) / Math.max(1, l.perPax || 1)) * (l.times || 0) : t;
   }, 0);
 }
 

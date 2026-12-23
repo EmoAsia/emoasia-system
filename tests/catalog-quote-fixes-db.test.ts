@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
-import { copyPricesToNextYear, extendExpiringPrices, savePrice, setServicePrice } from "@/app/actions/catalog";
+import { copyPricesToNextYear, extendExpiringPrices, fixCabinPricing, savePrice, setServicePrice } from "@/app/actions/catalog";
 import { addRooms } from "@/app/actions/catalog-grid";
 import { createQuote, saveQuote } from "@/app/actions/quotes";
 import { catalogData, db } from "@/lib/data/repo";
@@ -60,6 +60,15 @@ describe("giá danh mục", () => {
     expect(["2026-12-23", "2026-12-26"].map((d) => listPrice(mine.map((x) => ({ ...x, validFrom: "2026-01-01", validTo: "2027-12-31" })), "TICKET", d)?.cost)).toEqual([100_000, 100_000]);
     expect(await as(() => setServicePrice(p, 110_000))).toMatchObject({ ok: true });
     expect((await q("SELECT cost FROM app.product_price WHERE product_id = $1 ORDER BY cost", [p])).map((x) => Number(x.cost))).toEqual([110_000, 130_000, 150_000]);
+  });
+
+  it("chuyển cabin sang 1 giá / 2 khách: chỉ cabin chắc chắn, có nhật ký; bấm lần hai báo hết", async () => {
+    const mk = async (name: string, note: string) => { const p = await id("INSERT INTO app.product (category, name, unit, active) VALUES ('CRUISE', $1, 'PAX', true)", [name]); await q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type, note) VALUES ($1, 'NORMAL', '2026-01-01', '2028-12-31', 'ALL', 10000000, 'VND', 'ALL', $2)", [p, note]); return p; };
+    const a = await mk("ZZ Tàu A", "giá / cabin"), b = await mk("ZZ Tàu B", "giá / khách");
+    expect(await as(() => fixCabinPricing())).toMatchObject({ count: 1 });
+    expect((await q<{ id: string; per_pax: number | null }>("SELECT id, per_pax FROM app.product WHERE id = ANY($1::uuid[])", [[a, b]])).filter((x) => x.per_pax).map((x) => [x.id, x.per_pax])).toEqual([[a, 2]]);
+    expect(await q("SELECT 1 FROM app.audit_log WHERE action = 'cabin_per_pax' AND detail->'productIds' ? $1", [a])).toHaveLength(1);
+    expect(await as(() => fixCabinPricing())).toHaveProperty("error");
   });
 
   it("chép giá sang kỳ sau cho dịch vụ sắp hết giá; bấm lần hai không nhân đôi", async () => {
