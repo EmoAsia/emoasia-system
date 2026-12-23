@@ -111,6 +111,8 @@ export interface Product {
   quoteSort?: number;
   /** 1 đơn vị giá cho N khách (thuyền 2 khách / chiếc) — số lượng = khách / N làm tròn lên */
   perPax?: number;
+  /** perPax suy từ ghi chú giá (cabin du thuyền), chưa ai chọn */
+  perPaxAuto?: boolean;
   /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
   needsReview?: boolean;
   /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */

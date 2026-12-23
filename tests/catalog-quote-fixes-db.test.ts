@@ -5,10 +5,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
-import { copyPricesToNextYear, extendExpiringPrices, fixCabinPricing, savePrice, setServicePrice } from "@/app/actions/catalog";
+import { copyPricesToNextYear, extendExpiringPrices, savePrice, setServicePrice } from "@/app/actions/catalog";
 import { addRooms } from "@/app/actions/catalog-grid";
 import { createQuote, saveQuote } from "@/app/actions/quotes";
 import { catalogData, db } from "@/lib/data/repo";
+import { toursData } from "@/lib/data/tours";
 import { sql } from "@/lib/data/sql";
 import { listPrice, type Product, type ProductPrice, type Supplier } from "@/lib/domain/catalog";
 import { quoteTotals } from "@/lib/domain/quote";
@@ -62,13 +63,16 @@ describe("giá danh mục", () => {
     expect((await q("SELECT cost FROM app.product_price WHERE product_id = $1 ORDER BY cost", [p])).map((x) => Number(x.cost))).toEqual([110_000, 130_000, 150_000]);
   });
 
-  it("chuyển cabin sang 1 giá / 2 khách: chỉ cabin chắc chắn, có nhật ký; bấm lần hai báo hết", async () => {
+  it("cabin ghi giá / cabin: danh mục tự hiểu 1 giá / 2 khách, tour mẫu theo; chọn tay 'Khách' thì theo người dùng", async () => {
     const mk = async (name: string, note: string) => { const p = await id("INSERT INTO app.product (category, name, unit, active) VALUES ('CRUISE', $1, 'PAX', true)", [name]); await q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type, note) VALUES ($1, 'NORMAL', '2026-01-01', '2028-12-31', 'ALL', 10000000, 'VND', 'ALL', $2)", [p, note]); return p; };
     const a = await mk("ZZ Tàu A", "giá / cabin"), b = await mk("ZZ Tàu B", "giá / khách");
-    expect(await as(() => fixCabinPricing())).toMatchObject({ count: 1 });
-    expect((await q<{ id: string; per_pax: number | null }>("SELECT id, per_pax FROM app.product WHERE id = ANY($1::uuid[])", [[a, b]])).filter((x) => x.per_pax).map((x) => [x.id, x.per_pax])).toEqual([[a, 2]]);
-    expect(await q("SELECT 1 FROM app.audit_log WHERE action = 'cabin_per_pax' AND detail->'productIds' ? $1", [a])).toHaveLength(1);
-    expect(await as(() => fixCabinPricing())).toHaveProperty("error");
+    const tour = (await q<{ id: string }>("SELECT id FROM app.tour_product LIMIT 1"))[0].id;
+    await q("INSERT INTO app.tour_product_line (tour_product_id, day_no, sort, category, name, unit, product_id) VALUES ($1, 1, 99, 'CRUISE', 'ZZ Tàu A', 'PAX', $2)", [tour, a]);
+    const per = async (x: string) => (await catalogData()).products.find((p) => p.id === x)?.perPax;
+    expect([await per(a), await per(b)]).toEqual([2, undefined]);
+    expect((await toursData()).lines.find((l) => l.productId === a)?.perPax).toBe(2);
+    await q("UPDATE app.product SET per_pax = 1 WHERE id = $1", [a]);
+    expect(await per(a)).toBe(1);
   });
 
   it("chép giá sang kỳ sau cho dịch vụ sắp hết giá; bấm lần hai không nhân đôi", async () => {

@@ -79,7 +79,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {p.needsReview && <ToneBadge t="amber">Cần rà — tạo nhanh từ báo giá</ToneBadge>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
-          <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách` : UNIT_LABEL[p.unit]}</b></span>
+          <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách${p.perPaxAuto ? " (theo ghi chú giá)" : ""}` : UNIT_LABEL[p.unit]}</b></span>
           {p.vehicle && <span className="text-muted-foreground">· {p.vehicle}</span>}
           {p.km ? <span className="text-muted-foreground">· {p.km} km</span> : null}
           {supplier && <span className="text-muted-foreground">· NCC: <Link href={`/suppliers/${supplier.id}?tab=services`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}

@@ -7,7 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { lookupPrices, type PriceLookupRow } from "@/app/actions/price-lookup";
-import { autoTagProductCities, copyPricesToNextYear, deletePrice, extendExpiringPrices, fixCabinPricing, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
+import { autoTagProductCities, copyPricesToNextYear, deletePrice, extendExpiringPrices, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -56,8 +56,8 @@ export function ProductDialog({ p, suppliers, cities = [] }: { p: Product; suppl
               <Field label={p.category === "CRUISE" ? "Loại cabin *" : "Hạng phòng *"} htmlFor="optionLabel" error={e.optionLabel} className="sm:col-span-2"><Input id="optionLabel" name="optionLabel" defaultValue={p.optionLabel ?? ""} /></Field>
               {p.category === "CRUISE" && p.unit === "PAX" && (
                 <Field label="Giá tính theo" htmlFor="perPax" error={e.perPax} className="sm:col-span-2" info="Giá hợp đồng ghi “/ khách” hay “/ cabin”? Theo cabin: số cabin = số khách ÷ số khách mỗi cabin, làm tròn lên.">
-                  <NativeSelect id="perPax" name="perPax" defaultValue={p.perPax && p.perPax > 1 ? String(p.perPax) : ""}>
-                    <option value="">Khách</option>
+                  <NativeSelect id="perPax" name="perPax" defaultValue={String(p.perPax ?? 1)}>
+                    <option value="1">Khách</option>
                     {[...new Set([2, 3, 4, ...(p.perPax && p.perPax > 1 ? [p.perPax] : [])])].map((n) => <option key={n} value={n}>Cabin {n} khách</option>)}
                   </NativeSelect>
                 </Field>
@@ -210,31 +210,6 @@ export function DeletePriceButton({ productId, id }: { productId: string; id: st
     >
       <Trash2 />
     </Button>
-  );
-}
-
-/** Cabin có giá theo cabin nhưng đang nhân theo số khách */
-export function CabinPricingAlert({ count, manage }: { count: number; manage: boolean }) {
-  const [pending, start] = useTransition();
-  return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900">
-      <span><b>{count.toLocaleString("vi-VN")} loại cabin</b> có giá ghi “/ cabin” nhưng đang tính theo khách — báo giá đoàn 2 khách bị tính vốn gấp đôi.</span>
-      {manage && (
-        <Button
-          size="sm" variant="outline" disabled={pending}
-          onClick={() => {
-            if (!confirm(`Chuyển ${count} loại cabin sang “1 giá / cabin 2 khách”? Báo giá mới sẽ tính số cabin = số khách ÷ 2 (làm tròn lên); dòng cabin này trong tour mẫu cũng đổi theo. Báo giá đã soạn giữ nguyên tới khi cập nhật giá danh mục.`)) return;
-            start(async () => {
-              const r = await fixCabinPricing();
-              if (r.error) return void toast.error(r.error);
-              toast.success(`Đã chuyển ${r.count} loại cabin${r.tourLines ? ` · ${r.tourLines} dòng tour mẫu` : ""}`);
-            });
-          }}
-        >
-          Tính theo cabin
-        </Button>
-      )}
-    </div>
   );
 }
 

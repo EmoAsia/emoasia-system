@@ -2,6 +2,7 @@ import { DEFAULT_USD_RATE } from "../domain/finance/types";
 import "server-only";
 import { cache } from "react";
 import { bookingCommission, type BookingCommission } from "../domain/commission";
+import { withCabinPax } from "../domain/cabin-price";
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
 import { bookingExtras, toPayments, toSupplierPayments } from "../domain/finance/txn";
@@ -119,7 +120,7 @@ async function loadCatalog(): Promise<CatalogData> {
     all<ProductPrice>("product_price", "ORDER BY valid_from, season"),
     all<SupplierProduct>("supplier_product", "ORDER BY created_at"),
   ]);
-  const data = { products, productPrices, supplierProducts };
+  const data = { products: withCabinPax(products, productPrices, todayISO()), productPrices, supplierProducts };
   // Bản dùng chung giữa các request: local / test đóng băng để lộ ngay chỗ lỡ sửa trực tiếp
   if (process.env.NODE_ENV !== "production") for (const xs of Object.values(data)) { for (const x of xs) Object.freeze(x); Object.freeze(xs); }
   return data;

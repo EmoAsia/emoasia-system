@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { CABIN_PAX, cabinPricedPerPax } from "@/lib/domain/cabin-price";
 import { expiringPrices, extendPrices } from "@/lib/domain/price-expiry";
 import { audit, dbWithCatalog, pricesByProduct } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
@@ -373,23 +372,6 @@ export async function saveCity(id: string | undefined, _: ActionState, form: For
  * Tự gắn thành phố cho sản phẩm CHƯA gắn, theo tên + ghi chú (vd. "Thành phố: Hội An" của file NCC).
  * preview: chỉ đếm; apply: ghi + audit_log (lưu danh sách id để hoàn tác: đặt lại city_ids rỗng).
  */
-/** Chuyển cabin nhập nhầm đơn vị sang "1 giá / cabin 2 khách" (chỉ nhóm chắc chắn — `cabinPricedPerPax`); dòng của tour mẫu dùng cabin đó đổi theo */
-export async function fixCabinPricing(): Promise<{ error?: string; count?: number; tourLines?: number }> {
-  const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };
-  const d = await dbWithCatalog();
-  const byProduct = pricesByProduct(d.productPrices);
-  const ids = d.products.filter((p) => cabinPricedPerPax(p, byProduct.get(p.id) ?? [], todayISO())).map((p) => p.id);
-  if (!ids.length) return { error: "Không còn cabin nào cần chuyển" };
-  const tourLines = await (await sql()).tx(async (q) => {
-    await q("UPDATE app.product SET per_pax = $2 WHERE id = ANY($1::uuid[]) AND per_pax IS NULL", [ids, CABIN_PAX]);
-    return (await q("UPDATE app.tour_product_line SET per_pax = $2 WHERE product_id = ANY($1::uuid[]) AND per_pax IS NULL AND unit = 'PAX' RETURNING id", [ids, CABIN_PAX])).map((x) => x.id);
-  });
-  await audit(user.id, "product", undefined, "cabin_per_pax", { perPax: [null, CABIN_PAX], count: ids.length, productIds: ids, tourLineIds: tourLines });
-  touch();
-  return { count: ids.length, tourLines: tourLines.length };
-}
-
 export async function autoTagProductCities(apply: boolean): Promise<{ error?: string; untagged?: number; matched?: number; samples?: string[]; applied?: number }> {
   const user = await requireUser();
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa danh mục" };

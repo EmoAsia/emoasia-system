@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { type TourBlock, type TourDay, type TourLine, type TourProduct } from "../domain/tour";
 import { quotesOn } from "./features";
+import { catalogData } from "./repo";
 import { fromRow } from "./rows";
 import { sql } from "./sql";
 
@@ -23,7 +24,10 @@ export const toursData = cache(async (): Promise<ToursData> => {
     s.query("SELECT * FROM app.tour_product_line ORDER BY tour_product_id, day_no NULLS LAST, sort").then((r) => r.map((x) => fromRow<TourLine>(x))),
     s.query("SELECT * FROM app.tour_product_block ORDER BY tour_product_id, kind, sort").then((r) => r.map((x) => fromRow<TourBlock>(x))),
   ]);
-  return { tours, days, lines, blocks };
+  // Dòng cabin của tour mẫu chưa ghi số khách / cabin → theo danh mục (giá cabin không nhân theo khách)
+  const open = lines.some((l) => l.category === "CRUISE" && l.unit === "PAX" && l.productId && !l.perPax);
+  const cabin = open ? new Map((await catalogData()).products.flatMap((p) => (p.category === "CRUISE" && p.perPax ? [[p.id, p.perPax] as const] : []))) : undefined;
+  return { tours, days, blocks, lines: cabin?.size ? lines.map((l) => (l.productId && !l.perPax && cabin.has(l.productId) ? { ...l, perPax: cabin.get(l.productId) } : l)) : lines };
 });
 
 /** 1 tour kèm ngày / dịch vụ / nội dung */
