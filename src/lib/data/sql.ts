@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -16,6 +17,18 @@ export interface Sql {
   /** Chạy nhiều câu lệnh trong 1 transaction */
   tx<T>(fn: (q: Query) => Promise<T>): Promise<T>;
   kind: "postgres" | "pglite";
+}
+
+/**
+ * Đang trong tx() mà gọi db() / sql().query là xin thêm một kết nối: vài người cùng bấm là mọi kết nối chờ nhau và cả app treo
+ * (đã xảy ra ở "Đã huỷ với NCC", 12/2026). Trong tx() chỉ dùng `q` của transaction. Test thì báo lỗi ngay, chạy thật thì ghi log.
+ */
+const insideTx = new AsyncLocalStorage<true>();
+function noNested(text: string) {
+  if (!insideTx.getStore()) return;
+  const msg = `Truy vấn ngoài transaction khi đang trong tx(): ${text.replace(/\s+/g, " ").slice(0, 120)}`;
+  if (process.env.NODE_ENV === "test") throw new Error(msg);
+  console.error(`[sql] ${msg}`);
 }
 
 const g = globalThis as unknown as { __emoSql?: Promise<Sql> };
@@ -36,23 +49,33 @@ async function createPg(url: string): Promise<Sql> {
     ssl: { rejectUnauthorized: false },
     max: 5,
     idleTimeoutMillis: 10_000,
+    // Hết kết nối thì báo lỗi sau 15 giây, không treo mãi. Trong tx() chỉ dùng `q` của transaction — gọi db() / sql() ở đó là xin thêm kết nối
+    connectionTimeoutMillis: 15_000,
   });
-  const query: Query = async (text, params) => (await pool.query(text, params as unknown[])).rows;
+  // Supabase ngắt kết nối đang nhàn rỗi: không bắt sự kiện này là cả tiến trình Node sập
+  pool.on("error", (e) => console.error(`[sql] kết nối nhàn rỗi bị ngắt: ${e.message}`));
+  const query: Query = async (text, params) => (noNested(text), await pool.query(text, params as unknown[])).rows;
   return {
     kind: "postgres",
     query,
     async tx(fn) {
+      noNested("BEGIN");
       const client = await pool.connect();
+      let broken: Error | undefined;
+      const onError = (e: Error) => { broken = e; };
+      client.on("error", onError);
       try {
         await client.query("BEGIN");
-        const r = await fn(async (text, params) => (await client.query(text, params as unknown[])).rows);
+        const r = await insideTx.run(true, () => fn(async (text, params) => (await client.query(text, params as unknown[])).rows));
         await client.query("COMMIT");
         return r;
       } catch (e) {
-        await client.query("ROLLBACK");
+        // Kết nối đã đứt thì ROLLBACK cũng lỗi: giữ lỗi gốc, bỏ kết nối hỏng thay vì trả lại pool
+        broken = await client.query("ROLLBACK").then(() => undefined, (x: Error) => x);
         throw e;
       } finally {
-        client.release();
+        client.off("error", onError);
+        client.release(broken);
       }
     },
   };
@@ -69,12 +92,13 @@ async function createPglite(): Promise<Sql> {
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".sql")).sort()) {
     await db.exec(fs.readFileSync(path.join(dir, f), "utf8"));
   }
-  const query: Query = async (text, params) => (await db.query(text, params as unknown[])).rows as never[];
+  const query: Query = async (text, params) => (noNested(text), await db.query(text, params as unknown[])).rows as never[];
   const s: Sql = {
     kind: "pglite",
     query,
     async tx(fn) {
-      return db.transaction(async (t) => fn(async (text, params) => (await t.query(text, params as unknown[])).rows as never[]));
+      noNested("BEGIN");
+      return db.transaction(async (t) => insideTx.run(true, () => fn(async (text, params) => (await t.query(text, params as unknown[])).rows as never[])));
     },
   };
   const { seedDatabase } = await import("./seed-db");

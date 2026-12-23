@@ -95,6 +95,7 @@ npm run typecheck
 - **Lưu chống đè**: màn tự lưu (báo giá, tour mẫu) kiểm `updated_at` lại sau `SELECT … FOR UPDATE`; `app.setting` ghi qua `patchSettings` (khoá dòng rồi gộp); ghi chú / tin / email theo chuyến lấy đối tượng và quyền qua `tripTarget`.
 - **Server action mới** phải gọi `requireUser()` trước khi đọc dữ liệu (`tests/auth-session-db.test.ts` tự kiểm mọi action).
 - **Bàn giao**: chuyển sales chính của booking ở Sửa booking (`canReassignBookingSales`, không chuyển khi đã hoàn tất tour; hoa hồng + KPI tính cho người mới); khoá tài khoản còn việc → nhắc số việc (`src/lib/domain/open-work.ts`), không tự chuyển.
+- **Trong `tx()` chỉ dùng `q` của transaction** — không gọi `db()` / `sql()` / `audit()` (xin thêm kết nối: vài người cùng bấm là pool 5 kết nối tự khoá nhau, cả app treo). `sql.ts` tự báo lỗi khi chạy test. Thao tác bấm đúp được: khoá dòng (`FOR UPDATE`) rồi kiểm lại trạng thái. PGlite chỉ có 1 kết nối nên không lộ lỗi song song — sửa khoá thì chạy thêm các file `tests/*-db.test.ts` (nhất là `race-db`) trên Postgres local.
 - **DataTable** tắt `autoResetPageIndex` (thư viện gọi setState lúc render → lặp vô hạn khi tải trang với tab / bộ lọc khác mặc định).
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)
