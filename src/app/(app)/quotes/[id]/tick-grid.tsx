@@ -16,7 +16,7 @@ import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } 
 import { autoQty, defaultOption, kmCost, lineName, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
 import {
-  GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
+  GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
   type Cover, type CoverageSkip, type GridRow,
 } from "@/lib/domain/tick-grid";
 import { REGIONS, REGION_LABEL, type Product, type ProductCategory, type Region, type Unit } from "@/lib/domain/catalog";
@@ -278,7 +278,7 @@ export function TickGrid({
   /** Thêm khách sạn cho các đêm ở thành phố (đêm chưa có chỗ ngủ) */
   const addHotel = (p: Product, cityId: string) => {
     if (!editable) return;
-    const taken = new Set(lines.filter(isNightly).flatMap((l) => lineDays(l, n)));
+    const taken = new Set(lines.flatMap((l) => sleepNights(l, n)));
     const nights = cityNights(days, cityId).filter((d) => !taken.has(d));
     const use = nights.length ? nights : cityNights(days, cityId);
     if (!use.length) return onAdd(p, null);
@@ -294,7 +294,7 @@ export function TickGrid({
   /** `name`: đã chọn khách sạn, chưa chọn hạng phòng — dòng chưa tính tiền tới khi chọn */
   const addManualHotel = (cityId: string, name = "") => {
     if (!editable) return;
-    const taken = new Set(lines.filter(isNightly).flatMap((l) => lineDays(l, n)));
+    const taken = new Set(lines.flatMap((l) => sleepNights(l, n)));
     const nights = cityNights(days, cityId).filter((d) => !taken.has(d));
     const use = nights.length ? nights : cityNights(days, cityId);
     const rowId = makeKey();
@@ -691,7 +691,7 @@ export function TickGrid({
                 const label = cityName(c) ?? "";
                 const need = cityNights(days, c);
                 // Đêm ở thành phố này chưa có chỗ ngủ (khách sạn / du thuyền)
-                const taken = new Set(lines.filter(isNightly).flatMap((l) => lineDays(l, n)));
+                const taken = new Set(lines.flatMap((l) => sleepNights(l, n)));
                 const open = need.filter((d) => !taken.has(d));
                 if (rs.length) return rs.map((r, i) => chosen(r, sec, label, { options, elsewhere: other }, i === 0 ? open : undefined));
                 // Mọi đêm đã có du thuyền → "gồm"
@@ -1218,6 +1218,8 @@ function ChosenRow({
     </select>
   ) : <span className="text-xs">{l.productId ? g?.options.find((o) => o.product.id === l.productId)?.label ?? "" : ""}</span>;
   const count = row.whole ? l.times : row.days.length;
+  /** Tàu giá trọn chuyến: số đêm của chuyến (0 = không phải) */
+  const trip = tripNights(l);
   // Các đêm có giá khác nhau (cuối tuần, giao mùa) → đơn giá là bình quân / đêm
   const nights = nightly && p && priceOf && l.dayNo ? Array.from({ length: Math.max(1, Math.round(l.times || 1)) }, (_, i) => priceOf(p, l.dayNo! + i)) : [];
   const mixed = same("unitCost") && nights.length > 1 && nights.some((c) => c !== nights[0]) && l.unitCost === priceOf?.(p!, l.dayNo, l.times);
@@ -1262,7 +1264,8 @@ function ChosenRow({
             {!!l.km && l.km !== p.km && <button type="button" disabled={!editable} className="block w-full text-right text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300" onClick={() => onPatch((x) => withKm(x, p.km!, p.km))}>gốc {p.km.toLocaleString("vi-VN")}</button>}
           </>
         ) : null) : col.mid && (row.days.length > 0 || row.whole) ? (
-          <NumCell value={count} label={`${col.mid} ${l.name}`} disabled={!editable} max={60} onChange={(v) => { if (v) onCount(v); }} />
+          trip ? <span className="block pt-1 pr-1.5 text-sm tabular-nums" title="Giá tàu là giá trọn chuyến — số đêm theo tên cabin, không nhân giá">{trip}</span>
+          : <NumCell value={count} label={`${col.mid} ${l.name}`} disabled={!editable} max={60} onChange={(v) => { if (v) onCount(v); }} />
         ) : null}
       </td>
       <td className="border-b py-2 pr-2 text-right align-top tabular-nums">

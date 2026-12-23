@@ -20,6 +20,26 @@ export type GridLine = Pick<QuoteLine, "dayNo" | "productId" | "category" | "nam
 /** Dòng tính theo đêm, kéo dài nhiều ngày (khách sạn, du thuyền ngủ đêm) */
 export const isNightly = (l: Pick<QuoteLine, "category" | "unit">) => l.unit === "ROOM_NIGHT" && (l.category === "HOTEL" || l.category === "CRUISE");
 
+/** Số đêm ghi trong tên: "Junior Suite – 3N2Đ" → 2, "2 ngày 1 đêm" → 1, "3D2N" → 2; có nhiều chỗ thì lấy chỗ cuối (loại cabin đứng sau tên tàu) */
+export function nightsInName(name: string): number | undefined {
+  const m = [...name.normalize("NFC").matchAll(/\d{1,2}\s*(?:N|ngày)\s*(\d{1,2})\s*(?:Đ|đêm)|\d{1,2}\s*D\s*(\d{1,2})\s*N(?![\p{L}\d])/giu)].at(-1);
+  const n = m ? Number(m[1] ?? m[2]) : 0;
+  return n >= 1 && n <= 30 ? n : undefined;
+}
+
+/**
+ * Du thuyền giá TRỌN CHUYẾN (đơn vị không phải phòng/đêm): số đêm của chuyến, không ghi trong tên thì coi là 1. Loại khác → 0.
+ * Giá đã gồm mọi đêm nên mỗi chuyến chỉ 1 dòng ở ngày lên tàu — trước 12/2026 gõ "2 đêm" cho tàu 3N2Đ là nhân đôi giá.
+ */
+export const tripNights = (l: { category: string; unit: string; name?: string }) => (l.category === "CRUISE" && l.unit !== "ROOM_NIGHT" ? nightsInName(l.name ?? "") ?? 1 : 0);
+
+/** Các đêm đã có chỗ ngủ nhờ dòng này (khách sạn, tàu theo đêm, tàu trọn chuyến) */
+export const sleepNights = (l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name?: string }, nDays: number): number[] => {
+  const trip = tripNights(l);
+  if (!trip) return isNightly(l) ? lineDays(l, nDays) : [];
+  return l.dayNo ? Array.from({ length: trip }, (_, i) => l.dayNo! + i).filter((d) => d <= nDays) : [];
+};
+
 /** Các ngày (1-based) dòng dùng; [] = cả tour */
 export function lineDays(l: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times">, nDays: number): number[] {
   if (!l.dayNo) return [];
@@ -125,7 +145,10 @@ export function setRowDays<L extends GridLine>(row: GridRow<L>, days: number[], 
       return same ? { ...same, times: n } : make(a, n);
     });
   }
-  return want.map((d) => row.lines.find((l) => l.dayNo === d) ?? make(d));
+  // Tàu trọn chuyến: "3-4" / "3-5" là một chuyến, tính tiền 1 lần ở ngày lên tàu
+  const trip = row.lines.length > 0 ? tripNights(row.lines[0]) : 0;
+  const starts = trip ? want.reduce<number[]>((s, d) => (s.length && d <= s[s.length - 1] + trip ? s : [...s, d]), []) : want;
+  return starts.map((d) => row.lines.find((l) => l.dayNo === d) ?? make(d));
 }
 
 // ---------------- Độ phủ theo ngày ----------------
@@ -158,7 +181,7 @@ export function mealSet(meals?: string): Set<string> {
 }
 
 type CovDay = { dayNo: number; cityId?: string; meals?: string };
-type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times">;
+type CovLine = Pick<QuoteLine, "dayNo" | "category" | "unit" | "times"> & { name?: string };
 
 /**
  * Độ phủ từng ngày cho mỗi nhóm (key của GRID_SECTIONS). Mảng dài nDays + 1: phần tử cuối = cột "Cả tour".
@@ -179,11 +202,12 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
     for (const day of days) {
       const d = day.dayNo;
       let c: Cover = "none";
-      const pkg = on(["JOIN_TOUR", "CRUISE"], d);
+      const aboard = (x: number) => lines.some((l) => l.category === "CRUISE" && sleepNights(l, n).includes(x));
+      const pkg = on(["JOIN_TOUR", "CRUISE"], d) || aboard(d);
       if (s.key === "hotel") {
         const needNight = d < n && !!day.cityId;
         if (on(["HOTEL"], d, isNightly)) c = "ok";
-        else if (on(["CRUISE"], d, isNightly)) c = "inc";
+        else if (aboard(d)) c = "inc";
         else if (needNight) c = "gap";
       } else if (s.key === "meal") {
         const m = mealSet(day.meals);
@@ -191,7 +215,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
         if (on(["MEAL"], d)) c = "ok";
         else if (main && pkg) c = "inc";
         else if (main) c = "gap";
-        else if (m.has("B")) c = d > 1 && on(["HOTEL", "CRUISE"], d - 1, isNightly) ? "inc" : "none";
+        else if (m.has("B")) c = d > 1 && (on(["HOTEL"], d - 1, isNightly) || aboard(d - 1)) ? "inc" : "none";
       } else if (s.key === "guide") {
         if (on(["GUIDE"], d)) c = "ok";
         else if (pkg) c = "inc";

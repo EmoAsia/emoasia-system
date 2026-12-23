@@ -22,7 +22,7 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { tripNights, coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { insertProgramDay, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
@@ -398,10 +398,11 @@ export function QuoteEditor({
           // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
           const old = l.productId ? productsById.get(l.productId) : undefined;
           const perPax = (l.perPax ?? null) === (old?.perPax ?? null) ? p.perPax ?? null : l.perPax ?? null;
-          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới
-          const keep = perPax === (l.perPax ?? null) && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
+          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới. Khác đơn vị (tàu tự nhập theo phòng → cabin giá / khách) → tính lại, không thì đoàn 2 khách chỉ tính 1 suất
+          const keep = perPax === (l.perPax ?? null) && p.unit === l.unit && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
           const quantity = keep ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
-          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
+          const times = tripNights({ ...p, name: lineName(p) }) ? 1 : l.times; // tàu giá trọn chuyến: không nhân số đêm
+          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, times, unitCost: kmCost(priceOf(p, l.dayNo, times), p.km, km) ?? l.unitCost };
         }),
       setLines,
     );
