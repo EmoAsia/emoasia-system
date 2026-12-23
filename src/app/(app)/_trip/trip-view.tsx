@@ -199,7 +199,7 @@ export async function TripView({ id, section, scope, content, title }: {
           ]} />
         </Section>
       </div>
-      {r.lostReason && <p className="text-sm text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+      {r.lostReason && <p className="text-sm text-rose-700">Lý do không chốt: {r.lostReason}</p>}
       {showQuotes && (quotes.length > 0 || canQuote) && (
         <Section
           title="Báo giá"
@@ -246,8 +246,8 @@ export async function TripView({ id, section, scope, content, title }: {
                   <Stat label="Đã thu" value={money(view.finance.paid)} />
                   <Stat
                     label="Còn phải thu"
-                    value={<span className={cn(overdue ? "text-rose-600" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
-                    hint={overdue ? <span className="text-rose-600">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
+                    value={<span className={cn(overdue ? "text-rose-700" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
+                    hint={overdue ? <span className="text-rose-700">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
                   />
                   {showProfit && view.finance.cost <= 0 && b?.opsStatus !== "COMPLETED" ? (
                     <Stat label="Lợi nhuận" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
@@ -314,7 +314,7 @@ export async function TripView({ id, section, scope, content, title }: {
                   </section>
                   {!b && r.lostReason && (
                     <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
-                      <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>
+                      <p className="text-rose-700">Lý do không chốt: {r.lostReason}</p>
                     </div>
                   )}
                 </CardContent>

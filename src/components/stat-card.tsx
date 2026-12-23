@@ -32,9 +32,9 @@ export function StatCard({
         <CardTitle
           className={cn(
             "text-xl font-semibold tracking-tight tabular-nums",
-            tone === "warn" && "text-amber-600",
-            tone === "bad" && "text-rose-600",
-            tone === "good" && "text-emerald-600",
+            tone === "warn" && "text-amber-700",
+            tone === "bad" && "text-rose-700",
+            tone === "good" && "text-emerald-700",
           )}
         >
           {value}

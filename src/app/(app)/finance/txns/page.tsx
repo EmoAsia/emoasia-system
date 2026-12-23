@@ -83,7 +83,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
                 {!b.account.active && <span>ngưng dùng</span>}
               </div>
               <div className="font-medium">{b.account.name}</div>
-              <div className={cn("text-lg font-semibold tabular-nums", b.balance < 0 && "text-rose-600")}>{money(b.balance)} {b.account.currency === "USD" ? "USD" : "đ"}</div>
+              <div className={cn("text-lg font-semibold tabular-nums", b.balance < 0 && "text-rose-700")}>{money(b.balance)} {b.account.currency === "USD" ? "USD" : "đ"}</div>
               <div className="text-xs text-muted-foreground">Đầu kỳ {money(b.opening)}{b.account.openingDate && <> ngày {fmtDate(b.account.openingDate)}</>} · thu {money(b.inflow)} · chi {money(b.outflow)}</div>
             </Link>
           ))}

@@ -150,7 +150,7 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
             <ul className="space-y-1">
               {checks.map((c) => (
                 <li key={c.key} className="flex items-center gap-2">
-                  <span className={c.ok ? "text-emerald-600" : "text-amber-600"} aria-hidden>{c.ok ? "✓" : "○"}</span>
+                  <span className={c.ok ? "text-emerald-700" : "text-amber-700"} aria-hidden>{c.ok ? "✓" : "○"}</span>
                   <span className={c.ok ? "text-muted-foreground" : ""}>{c.label}</span>
                   {c.detail && <span className="text-xs text-muted-foreground">({c.detail})</span>}
                   <span className="sr-only">{c.ok ? "— đã có" : "— còn thiếu"}</span>

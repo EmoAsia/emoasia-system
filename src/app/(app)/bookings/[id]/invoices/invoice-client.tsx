@@ -386,7 +386,7 @@ export function InvoiceEditor({
             {inv.status === "VOID" ? (
               <Button variant="ghost" disabled={pending} onClick={() => start(async () => { const r = await voidInvoice(inv.id, false); if (r.error) toast.error(r.error); else refresh(); })}><RotateCcw /> Khôi phục</Button>
             ) : inv.versions.length ? (
-              <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu. Tiền khách đã gán cho invoice này chuyển về “chưa gán” (khôi phục thì gán lại).") && start(async () => {
+              <Button variant="ghost" className="text-rose-700" disabled={pending} onClick={() => confirm("Huỷ invoice này? Invoice vẫn được giữ để tra cứu, link khách hiện “Cancelled”, không còn tính vào lịch thu. Tiền khách đã gán cho invoice này chuyển về “chưa gán” (khôi phục thì gán lại).") && start(async () => {
                 const r = await voidInvoice(inv.id, true);
                 if (r.error) return void toast.error(r.error);
                 refresh();
@@ -394,7 +394,7 @@ export function InvoiceEditor({
                 <Ban /> Huỷ invoice
               </Button>
             ) : (
-              <Button variant="ghost" className="text-rose-600" disabled={pending} onClick={() => confirm("Xoá invoice nháp này?") && start(async () => {
+              <Button variant="ghost" className="text-rose-700" disabled={pending} onClick={() => confirm("Xoá invoice nháp này?") && start(async () => {
                 const r = await deleteInvoice(inv.id);
                 if (r.error) return void toast.error(r.error);
                 if (onDeleted) { router.refresh(); onDeleted(); } else router.push(backHref);

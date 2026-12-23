@@ -224,7 +224,7 @@ export function LeadsInbox({
                   {i.initials}
                   {i.type === "COMMENT" && (
                     <span className="absolute -right-0.5 -bottom-0.5 rounded-full bg-card p-0.5" title="Comment">
-                      <MessageCircle className="size-3 text-amber-600" />
+                      <MessageCircle className="size-3 text-amber-700" />
                     </span>
                   )}
                 </span>

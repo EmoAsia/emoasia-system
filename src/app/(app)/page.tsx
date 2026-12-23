@@ -239,7 +239,7 @@ export default async function HomePage() {
             <MetricRow>
               <Metric href="/cash" label="Tiền về chờ xác nhận" value={cash.incoming.n} hint={cash.incoming.n ? moneyShort(cash.incoming.total) : undefined} tone={cash.incoming.n ? "warn" : undefined} />
               <Metric href="/cash?tab=order" label="Đề nghị TT chờ lập lệnh" value={cash.order.n} tone={cash.order.late ? "bad" : undefined}
-                hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-600"> · {cash.order.late} quá hạn</span>}</> : undefined} />
+                hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-700"> · {cash.order.late} quá hạn</span>}</> : undefined} />
               <Metric href="/cash?tab=bank" label="Chờ ngân hàng duyệt" value={cash.bank.n} hint={cash.bank.n ? moneyShort(cash.bank.total) : undefined} />
               <Metric href="/finance/debts" label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
             </MetricRow>
@@ -269,7 +269,7 @@ function Figures({ f, month, q, req }: { f: SalesFigures; month: string; q: Reco
   return (
     <MetricRow>
       <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Doanh thu chốt" value={moneyShort(f.revenue)}
-        hint={ch === null ? `${mShort(shiftMonth(month, -1))}: ${moneyShort(f.revenuePrev)}` : <span className={ch >= 0 ? "text-emerald-700" : "text-rose-600"}>{ch >= 0 ? "▲" : "▼"} {Math.abs(Math.round(ch))}% so {mShort(shiftMonth(month, -1))}</span>} />
+        hint={ch === null ? `${mShort(shiftMonth(month, -1))}: ${moneyShort(f.revenuePrev)}` : <span className={ch >= 0 ? "text-emerald-700" : "text-rose-700"}>{ch >= 0 ? "▲" : "▼"} {Math.abs(Math.round(ch))}% so {mShort(shiftMonth(month, -1))}</span>} />
       <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Booking chốt" value={f.closed} />
       {req && <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
       <Metric href={list("/bookings", { tab: "all", quick: "receivable", ...q })} label="Còn phải thu" value={moneyShort(f.receivable)} hint={f.receivableCount ? `${f.receivableCount} booking` : undefined} tone={f.receivable > 0 ? "warn" : undefined} />

@@ -216,7 +216,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {editable
             ? <div className={s.quantity !== 1 ? "text-xs text-muted-foreground" : "font-medium"}><NumberCell {...ref} field="unitPrice" value={s.unitPrice} />{s.quantity !== 1 && (hotel ? " / đêm" : " / đv")}</div>
             : s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)}{hotel ? " / đêm" : " / đv"}</div>}
-          {quoted && s.status !== "CANCELLED" && Math.abs(amt - quoted) >= 0.5 && <div className={cn("text-xs", amt > quoted ? "text-rose-600" : "text-emerald-700")}>{amt > quoted ? "+" : "−"}{money(Math.abs(amt - quoted))}</div>}
+          {quoted && s.status !== "CANCELLED" && Math.abs(amt - quoted) >= 0.5 && <div className={cn("text-xs", amt > quoted ? "text-rose-700" : "text-emerald-700")}>{amt > quoted ? "+" : "−"}{money(Math.abs(amt - quoted))}</div>}
         </>
       ),
       status: (
@@ -225,7 +225,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} />
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
-          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-600" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
       ),
@@ -277,14 +277,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {b.customerName} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {b.adults} NL{b.children ? ` + ${b.children} TE` : ""} · Sales: {users.get(b.salesId)?.name}
           </span>
         </div>
-        {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-600">Sales chưa gửi booking cho điều hành.</p>}
+        {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-700">Sales chưa gửi booking cho điều hành.</p>}
         {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã hoàn tất tour ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name} — giá bán và chi phí đã khoá.</p>}
         {b.opsStatus === "IN_PROGRESS" && f.ended && <p className="text-sm text-amber-700 print:hidden">Tour đã kết thúc, chưa hoàn tất.</p>}
 
         {todo.length > 0 && (
           <section className="space-y-2 print:hidden" aria-labelledby="ncc-todo">
             <h2 id="ncc-todo" className="flex items-center font-semibold">
-              Cần xử lý với NCC <span className="ml-1.5 text-rose-600">{todo.length}</span>
+              Cần xử lý với NCC <span className="ml-1.5 text-rose-700">{todo.length}</span>
               <InfoTip>Booking form bản mới đổi / bỏ dòng đã gửi NCC, đã đặt hoặc đã trả tiền. Làm việc với NCC rồi bấm Đã đổi / Đã huỷ. Còn dòng ở đây thì chưa hoàn tất tour được.</InfoTip>
             </h2>
             <ul className="divide-y rounded-lg border text-sm">
@@ -449,7 +449,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       {quotedBy && (
                         <TableCell className="text-right tabular-nums print:hidden">
                           <div className="text-muted-foreground">{money(quotedTotal)}</div>
-                          {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-600" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
+                          {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-700" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
                         </TableCell>
                       )}
                       <TableCell colSpan={3} />
@@ -476,7 +476,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <ul className="space-y-1.5 text-sm">
                 {checklist.map((c) => (
                   <li key={c.key} className="flex items-center gap-2">
-                    <span className={c.ok ? "text-emerald-600" : "text-amber-600"}>{c.ok ? "✓" : "○"}</span>
+                    <span className={c.ok ? "text-emerald-700" : "text-amber-700"}>{c.ok ? "✓" : "○"}</span>
                     <span className={c.ok ? "text-muted-foreground" : ""}>{c.label}</span>
                     {c.detail && <span className="text-xs text-muted-foreground">({c.detail})</span>}
                     {c.key === "final" && canMarkFinalConfirmation(user, b) && <span className="ml-auto"><FinalConfirmationToggle bookingId={b.id} sent={!!b.finalConfirmationAt} /></span>}
@@ -554,7 +554,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <span className="text-muted-foreground">{r?.languages ?? r?.vehicle}</span>
                   <span className="text-muted-foreground">· {fmtDate(a.dateFrom)} – {fmtDate(a.dateTo)} ({dayCount(a)} ngày)</span>
                   {a.note && <span className="text-xs italic text-muted-foreground">“{a.note}”</span>}
-                  {clash.length > 0 && <span className="text-xs font-medium text-rose-600">⚠ trùng lịch: {clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code).join(", ")}</span>}
+                  {clash.length > 0 && <span className="text-xs font-medium text-rose-700">⚠ trùng lịch: {clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code).join(", ")}</span>}
                   {ops && b.opsStatus !== "COMPLETED" && <span className="ml-auto"><RemoveAssignmentButton bookingId={b.id} id={a.id} /></span>}
                 </div>
               );

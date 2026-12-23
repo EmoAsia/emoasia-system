@@ -174,7 +174,7 @@ function FollowUpCell({ r }: { r: RequestRow }) {
   return (
     <div className="whitespace-nowrap">
       <div className="flex items-center gap-2">
-        <b className={cn("tabular-nums", r.noReplyStreak >= 2 && "text-rose-600")}>{r.followUps}</b>
+        <b className={cn("tabular-nums", r.noReplyStreak >= 2 && "text-rose-700")}>{r.followUps}</b>
         <span className="flex gap-0.5" aria-hidden>
           {Array.from({ length: 4 }, (_, i) => (
             <i key={i} className={cn("size-2 rounded-full border", i < r.followUps ? "border-primary bg-primary" : "bg-muted")} />
@@ -182,7 +182,7 @@ function FollowUpCell({ r }: { r: RequestRow }) {
         </span>
       </div>
       <div className="text-xs text-muted-foreground">{r.lastFollowUpAt ? `gần nhất ${dm(r.lastFollowUpAt)}` : "chưa follow-up"}</div>
-      {r.noReplyStreak >= 2 && <div className="text-xs text-rose-600">{r.noReplyStreak} lần không trả lời</div>}
+      {r.noReplyStreak >= 2 && <div className="text-xs text-rose-700">{r.noReplyStreak} lần không trả lời</div>}
     </div>
   );
 }
@@ -205,7 +205,7 @@ function RequestCard({ r, today, showSales, showQuotes, salesOptions }: { r: Req
       </div>
       {n && (
         <div className="flex min-h-7 items-center justify-between gap-2">
-          <span className={cn("font-medium", n.tone === "red" && "text-rose-600", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
+          <span className={cn("font-medium", n.tone === "red" && "text-rose-700", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
           {r.canFollowUp && <FollowUpDialog requestId={r.id} title={r.code ? `${r.customerName} · ${r.code}` : r.customerName} today={today} streak={r.noReplyStreak} leadHref={`/requests/${r.id}`} />}
         </div>
       )}
@@ -338,7 +338,7 @@ export function RequestsTable({
         if (!n) return <span className="text-muted-foreground">—</span>;
         return (
           <div className="flex items-center justify-between gap-2 whitespace-nowrap">
-            <span className={cn("font-medium", n.tone === "red" && "text-rose-600", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
+            <span className={cn("font-medium", n.tone === "red" && "text-rose-700", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
             {r.canFollowUp && (
               <span className="opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 max-md:opacity-100">
                 <FollowUpDialog
@@ -368,7 +368,7 @@ export function RequestsTable({
         const sub =
           r.quoteState === "ACCEPTED" ? <span className="text-emerald-700">khách xác nhận</span>
           : r.quoteState === "VIEWED" ? <span className="text-emerald-700">đã mở {r.quoteViews} lần</span>
-          : r.quoteState === "SENT" && r.quoteShared ? <span className={cn(sentDays >= 3 && OPEN(r) && "text-rose-600")}>khách chưa mở{sentDays > 0 ? ` · gửi ${sentDays} ngày` : ""}</span>
+          : r.quoteState === "SENT" && r.quoteShared ? <span className={cn(sentDays >= 3 && OPEN(r) && "text-rose-700")}>khách chưa mở{sentDays > 0 ? ` · gửi ${sentDays} ngày` : ""}</span>
           : r.quoteState === "SENT" ? <>gửi {r.quoteSentAt ? dm(r.quoteSentAt) : ""}</>
           : null;
         return (

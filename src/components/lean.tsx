@@ -25,7 +25,7 @@ export function Pill({ tone = "gray", children, className, title }: { tone?: Pil
 
 /* ───────── Metric: số + nhãn + dòng phụ (+ thanh tiến độ) ───────── */
 export type MetricTone = "warn" | "bad" | "good";
-export const metricToneCls = (t?: MetricTone) => cn(t === "warn" && "text-amber-600", t === "bad" && "text-rose-600", t === "good" && "text-emerald-600");
+export const metricToneCls = (t?: MetricTone) => cn(t === "warn" && "text-amber-700", t === "bad" && "text-rose-700", t === "good" && "text-emerald-700");
 
 export function Meter({ parts, className }: { parts: { value: number; className: string }[]; className?: string }) {
   const total = parts.reduce((s, p) => s + Math.max(0, p.value), 0) || 1;
@@ -133,7 +133,7 @@ export const chipCls = (on: boolean, urgent?: boolean) =>
   cn(
     "inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition-colors [&>b]:font-semibold [&>b]:tabular-nums",
     on ? "border-primary bg-primary text-primary-foreground [&>b]:text-gold" : "bg-card hover:bg-muted",
-    !on && urgent && "[&>b]:text-rose-600",
+    !on && urgent && "[&>b]:text-rose-700",
   );
 
 export function FilterChips<T extends string>({ chips, value, onChange, label, className }: {
@@ -172,7 +172,7 @@ export function TaskRow({ kind, kindTone, who, sub, detail, due, dueTone, href, 
       <span className={cn("text-xs md:text-sm", kindTone === "red" ? "font-medium text-rose-700" : kindTone === "amber" ? "text-amber-700" : "text-muted-foreground")}>{kind}</span>
       <span className="min-w-0 max-md:order-3 max-md:col-span-2"><span className="block truncate font-medium">{who}</span>{sub && <span className="block truncate font-mono text-xs text-muted-foreground">{sub}</span>}</span>
       <span className="min-w-0 text-sm text-muted-foreground max-md:order-4 max-md:col-span-2"><span className="line-clamp-2">{detail}</span></span>
-      <span className={cn("text-right text-xs whitespace-nowrap md:text-sm", dueTone === "red" ? "text-rose-600" : dueTone === "amber" ? "text-amber-700" : "text-muted-foreground")}>{due}</span>
+      <span className={cn("text-right text-xs whitespace-nowrap md:text-sm", dueTone === "red" ? "text-rose-700" : dueTone === "amber" ? "text-amber-700" : "text-muted-foreground")}>{due}</span>
     </>
   );
   const grid = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 md:grid-cols-[8rem_minmax(0,11rem)_minmax(0,1fr)_10.5rem]";

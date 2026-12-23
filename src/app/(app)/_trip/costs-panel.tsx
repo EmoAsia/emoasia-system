@@ -104,7 +104,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         <ServiceStatusBadge s={s.status} />
-                        {s.depositDue && paid < amt && <div className={cn("text-xs", s.depositDue <= today ? "text-rose-600" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+                        {s.depositDue && paid < amt && <div className={cn("text-xs", s.depositDue <= today ? "text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{money(amt)}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", paid >= amt && amt > 0 && "text-emerald-700")}>{money(paid)}</TableCell>

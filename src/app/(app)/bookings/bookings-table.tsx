@@ -114,7 +114,7 @@ function inTab(r: BookingRow, tab: TabId, today: string): boolean {
 export function CutOff({ date, done, today }: { date: string; done: boolean; today: string }) {
   if (!date) return null;
   const left = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
-  const tone = done ? "text-muted-foreground" : left < 0 ? "font-medium text-rose-600" : left <= 7 ? "font-medium text-amber-700" : "";
+  const tone = done ? "text-muted-foreground" : left < 0 ? "font-medium text-rose-700" : left <= 7 ? "font-medium text-amber-700" : "";
   return (
     <span className={cn("whitespace-nowrap tabular-nums", tone)} title={done ? "Đã chốt" : left < 0 ? `Quá cut-off ${-left} ngày` : `Còn ${left} ngày`}>
       {fmtDate(date)}
@@ -181,7 +181,7 @@ function CutOffCell({ r, today }: { r: BookingRow; today: string }) {
   const done = r.opsStatus === "COMPLETED" || r.status === "CANCELLED";
   const left = diffDays(today, r.cutOffDate);
   if (done) return <span className="text-muted-foreground tabular-nums" title={fmtDate(r.cutOffDate)}>{ddmm(r.cutOffDate)}</span>;
-  if (left < 0) return <span className="font-medium whitespace-nowrap text-rose-600" title={`Cut-off ${fmtDate(r.cutOffDate)}`}>quá {-left} ngày</span>;
+  if (left < 0) return <span className="font-medium whitespace-nowrap text-rose-700" title={`Cut-off ${fmtDate(r.cutOffDate)}`}>quá {-left} ngày</span>;
   return (
     <span className={cn("whitespace-nowrap tabular-nums", left <= 7 && "font-medium text-amber-700")} title={fmtDate(r.cutOffDate)}>
       {ddmm(r.cutOffDate)}{left <= 7 && ` · ${left === 0 ? "hôm nay" : `còn ${left} ngày`}`}
@@ -218,7 +218,7 @@ function DepositCell({ r, today }: { r: BookingRow; today: string }) {
   return (
     <div className="text-right whitespace-nowrap">
       <span className="text-muted-foreground">—</span>
-      <div className={cn("text-xs", late ? "text-rose-600" : "text-amber-700")}>
+      <div className={cn("text-xs", late ? "text-rose-700" : "text-amber-700")}>
         chưa cọc{r.depositDue && (late ? ` · quá hạn ${diffDays(r.depositDue, today)} ngày` : ` · hạn ${ddmm(r.depositDue)}`)}
       </div>
     </div>
@@ -232,12 +232,12 @@ function BalanceCell({ r, today }: { r: BookingRow; today: string }) {
   const p = r.balance;
   return (
     <div className="w-40" title={`Đã thu ${money(r.paid)} / ${money(r.price)}`}>
-      {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-600")}>còn {money(r.receivable)}</b> : <span className="text-muted-foreground">đã thu đủ</span>}
+      {r.receivable > 0 ? <b className={cn("font-semibold tabular-nums", late && "text-rose-700")}>còn {money(r.receivable)}</b> : <span className="text-muted-foreground">đã thu đủ</span>}
       {r.price > 0 && <Meter parts={[{ value: r.paid, className: "bg-emerald-600" }, { value: r.overdue, className: "bg-rose-500" }, { value: Math.max(0, r.receivable - r.overdue), className: "bg-transparent" }]} />}
       <div className="mt-0.5 text-xs whitespace-nowrap text-muted-foreground">
         {p.amount ? <>đã thu {moneyShort(p.amount)}{payWhen(p) && ` · ${payWhen(p)}`}</> : <>đã thu {r.price ? pct((r.paid / r.price) * 100) : moneyShort(r.paid)}</>}
       </div>
-      {late && r.overdueSince && <div className="text-xs text-rose-600">quá hạn {diffDays(r.overdueSince, today)} ngày</div>}
+      {late && r.overdueSince && <div className="text-xs text-rose-700">quá hạn {diffDays(r.overdueSince, today)} ngày</div>}
     </div>
   );
 }
@@ -263,7 +263,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
       {!showFinance && <div className="text-muted-foreground tabular-nums">Giá bán {money(r.price)}</div>}
       {showFinance && r.status !== "CANCELLED" && (
         <div className="flex justify-between gap-3 tabular-nums">
-          <span className={cn(r.overdue > 0 ? "font-medium text-rose-600" : r.receivable <= 0 && "text-muted-foreground")}>
+          <span className={cn(r.overdue > 0 ? "font-medium text-rose-700" : r.receivable <= 0 && "text-muted-foreground")}>
             {r.receivable > 0 ? `Còn thu ${money(r.receivable)}` : "Đã thu đủ"}{r.overdue > 0 && r.overdueSince && ` · quá hạn ${diffDays(r.overdueSince, today)} ngày`}
           </span>
           <span className="shrink-0 text-muted-foreground">{moneyShort(r.price)}</span>
@@ -517,7 +517,7 @@ export function BookingsTable({
           },
         },
         cell: ({ row }) => (
-          <span className={cn(row.original.marginFlag === "HIGH" && "font-medium text-amber-600", row.original.marginFlag === "LOW" && "font-medium text-rose-600")}>{pct(row.original.margin)}</span>
+          <span className={cn(row.original.marginFlag === "HIGH" && "font-medium text-amber-700", row.original.marginFlag === "LOW" && "font-medium text-rose-700")}>{pct(row.original.margin)}</span>
         ),
       },
       money$("paid", "Đã thu"),

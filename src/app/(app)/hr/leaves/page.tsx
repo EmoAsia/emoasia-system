@@ -99,7 +99,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                         <TableCell className="whitespace-nowrap">
                           {leavePeriod(l)}
                           {clash.length > 0 && (
-                            <div className="text-xs text-amber-600">Cùng nghỉ: {clash.map((o) => emp.get(o.employeeId)?.fullName).join(", ")}</div>
+                            <div className="text-xs text-amber-700">Cùng nghỉ: {clash.map((o) => emp.get(o.employeeId)?.fullName).join(", ")}</div>
                           )}
                         </TableCell>
                         <TableCell>{LEAVE_TYPE_LABEL[l.type]}</TableCell>
@@ -108,7 +108,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                           <div className="truncate" title={l.reason}>{l.reason}</div>
                           {l.handover && <div className="truncate text-xs text-muted-foreground" title={l.handover}>Bàn giao: {l.handover}</div>}
                         </TableCell>
-                        <TableCell className={cn("text-right tabular-nums", l.type === "ANNUAL" && leaveDaysInYear(l, b.year) > b.yearEnd && "text-rose-600")}>{b.yearEnd}</TableCell>
+                        <TableCell className={cn("text-right tabular-nums", l.type === "ANNUAL" && leaveDaysInYear(l, b.year) > b.yearEnd && "text-rose-700")}>{b.yearEnd}</TableCell>
                         <TableCell>{canApproveLeave(user, e) ? <LeaveDecisionButtons leaveId={l.id} /> : <span className="text-xs text-muted-foreground">Người khác duyệt</span>}</TableCell>
                       </TableRow>
                     );

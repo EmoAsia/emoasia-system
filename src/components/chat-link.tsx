@@ -108,7 +108,7 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
           <Input aria-label="Tìm hội thoại" className="pl-8" placeholder="Tìm tên, SĐT, email, nội dung…" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {err ? (
-          <p className="text-sm text-rose-600">{err}</p>
+          <p className="text-sm text-rose-700">{err}</p>
         ) : items === null ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Đang tải…</p>
         ) : items.length === 0 ? (
@@ -169,7 +169,7 @@ export function ChatThreadMenu({ conversationId, name }: { conversationId: strin
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setMoveOpen(true)}><ArrowRightLeft /> Chuyển request</DropdownMenuItem>
-          <DropdownMenuItem onSelect={unlink} className="text-rose-600"><Unlink /> Gỡ khỏi chuyến đi</DropdownMenuItem>
+          <DropdownMenuItem onSelect={unlink} className="text-rose-700"><Unlink /> Gỡ khỏi chuyến đi</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <Dialog open={moveOpen} onOpenChange={setMoveOpen}>

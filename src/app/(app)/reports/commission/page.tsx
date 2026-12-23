@@ -146,7 +146,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right tabular-nums">{money(f.price)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(f.cost)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(c.profit)}</TableCell>
-                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-600", f.marginFlag === "LOW" && "text-rose-600")}>{pct(f.marginPct)}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-700", f.marginFlag === "LOW" && "text-rose-700")}>{pct(f.marginPct)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(c.main.amount)}</TableCell>
                     <TableCell className="text-right tabular-nums">{c.support ? money(c.support.amount) : "—"}</TableCell>
                     <TableCell><OpsStatusBadge s={b.opsStatus} /></TableCell>

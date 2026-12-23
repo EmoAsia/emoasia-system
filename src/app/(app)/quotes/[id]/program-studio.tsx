@@ -170,7 +170,7 @@ export function ProgramStudio({
                     {c.kind === "new" ? "mới" : c.kind === "changed" ? "đổi" : `bỏ ${c.removed.length}`}
                   </span>;
                 })()}
-                {changes?.some((x) => x.dayNo === d.dayNo) ? null : f === "ok" ? <span className="shrink-0 text-sm text-emerald-600">✓</span>
+                {changes?.some((x) => x.dayNo === d.dayNo) ? null : f === "ok" ? <span className="shrink-0 text-sm text-emerald-700">✓</span>
                   : <span className={cn("shrink-0 rounded px-1.5 text-[10px] font-semibold", f === "empty" ? "bg-amber-100 text-amber-900" : "bg-amber-50 text-amber-800")}>{f === "empty" ? "trống" : "ngắn"}</span>}
               </button>
             </li>

@@ -74,7 +74,7 @@ function Delta({ cur, prev, month }: { cur: number; prev: number; month: string 
   if (Math.abs(p) < 0.5) return <span>= {label}</span>;
   const up = p > 0;
   return (
-    <span className={up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+    <span className={up ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>
       {up ? "▲" : "▼"} {Math.abs(p).toFixed(0)}% {label}
     </span>
   );
@@ -92,7 +92,7 @@ function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
   const target = user.kpiTarget || 120_000_000;
   return (
     <StatCard label="KPI của tôi (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
-      <Progress value={Math.min(100, (revenue / target) * 100)} />
+      <Progress aria-label="Tiến độ KPI tháng" value={Math.min(100, (revenue / target) * 100)} />
       <div>
         {kpi.tier ? (
           <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
@@ -134,7 +134,7 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
             const body = (
               <>
                 <div className="text-xs text-muted-foreground">{s.label}</div>
-                <div className={`text-xl font-semibold tabular-nums ${s.good ? "text-emerald-600 dark:text-emerald-400" : ""}`}>{s.n}</div>
+                <div className={`text-xl font-semibold tabular-nums ${s.good ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{s.n}</div>
                 <div className="mt-1 h-1.5 rounded-full bg-muted">
                   <div className={`h-1.5 rounded-full ${s.good ? "bg-emerald-500" : "bg-primary/70"}`} style={{ width: `${rate(s.n)}%` }} />
                 </div>
@@ -366,7 +366,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           hint={
             <>
               Margin {pct(cur.revenueEnding ? (cur.profitEnding / cur.revenueEnding) * 100 : null)}
-              {notCompleted > 0 && <><Dot /><span className="text-amber-600">{notCompleted} tour chưa chốt</span></>}
+              {notCompleted > 0 && <><Dot /><span className="text-amber-700">{notCompleted} tour chưa chốt</span></>}
               <br />
               <Delta cur={cur.profitEnding} prev={last.profitEnding} month={month} />
             </>
@@ -545,7 +545,7 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
         <StatCard
           label="Booking đang điều"
           value={inProgress.length}
-          hint={unassigned > 0 ? <span className="text-amber-600">{unassigned} tour chưa phân công</span> : undefined}
+          hint={unassigned > 0 ? <span className="text-amber-700">{unassigned} tour chưa phân công</span> : undefined}
           href={unassigned > 0 ? "/operations?quick=noowner" : "/operations"}
         />
         <StatCard

@@ -24,7 +24,7 @@ export function SumCard({
   const body = (
     <>
       <div className="flex items-center gap-1 text-xs text-muted-foreground">{label}{info && !clickable && <InfoTip>{info}</InfoTip>}</div>
-      <div className={cn("truncate text-lg font-semibold tracking-tight tabular-nums", tone === "warn" && "text-amber-600", tone === "bad" && "text-rose-600", tone === "good" && "text-emerald-600")}>{value}</div>
+      <div className={cn("truncate text-lg font-semibold tracking-tight tabular-nums", tone === "warn" && "text-amber-700", tone === "bad" && "text-rose-700", tone === "good" && "text-emerald-700")}>{value}</div>
       {hint && <div className="truncate text-xs text-muted-foreground">{hint}</div>}
     </>
   );

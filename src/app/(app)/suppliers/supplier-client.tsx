@@ -117,8 +117,8 @@ export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt =
       cell: ({ row: { original: r } }) =>
         r.due > 0 ? (
           <div className="tabular-nums">
-            <span className={r.overdue > 0 ? "font-semibold text-rose-600" : ""}>{money(r.due)}</span>
-            {r.overdue > 0 && <div className="text-xs text-rose-600">quá hạn {money(r.overdue)}</div>}
+            <span className={r.overdue > 0 ? "font-semibold text-rose-700" : ""}>{money(r.due)}</span>
+            {r.overdue > 0 && <div className="text-xs text-rose-700">quá hạn {money(r.overdue)}</div>}
             {r.unverified && <div className="text-xs text-amber-700 dark:text-amber-300">TK chưa xác minh</div>}
           </div>
         ) : <span className="text-muted-foreground">0</span>,

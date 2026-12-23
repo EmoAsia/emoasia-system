@@ -504,7 +504,7 @@ export function DataTable<T>({
             value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
             onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
           >
-            <SelectTrigger size="sm" className="min-w-36">
+            <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className="min-w-36">
               <SelectValue placeholder={f.label} />
             </SelectTrigger>
             <SelectContent>
@@ -806,7 +806,7 @@ function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: strin
   const cur = items.find((i) => i.key === active);
   const open = items.filter((i) => i.tone && i.count > 0);
   const bad = open.some((i) => i.tone === "bad");
-  const toneCls = (i: TodoItem) => (i.count > 0 && i.tone === "bad" ? "text-rose-600" : i.count > 0 && i.tone === "warn" ? "text-amber-600" : "text-muted-foreground");
+  const toneCls = (i: TodoItem) => (i.count > 0 && i.tone === "bad" ? "text-rose-700" : i.count > 0 && i.tone === "warn" ? "text-amber-700" : "text-muted-foreground");
   return (
     <div className="flex items-center">
       <DropdownMenu>

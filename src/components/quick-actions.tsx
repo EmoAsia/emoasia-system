@@ -202,7 +202,7 @@ function FollowUpRunner({ onClose }: { onClose: () => void }) {
           <div className="space-y-3">
             <div className="flex items-start gap-3 rounded-lg bg-muted px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
-                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-600" : "text-amber-600")}>{it.overdue ? "quá hạn" : "hôm nay"}</span>
+                <b className="text-base">{it.customer}</b> <span className={cn("ml-1 text-xs", it.overdue ? "text-rose-700" : "text-amber-700")}>{it.overdue ? "quá hạn" : "hôm nay"}</span>
                 <div className="text-xs text-muted-foreground">{it.sub}</div>
                 {it.lastFeedback && <div className="mt-1 text-xs">Lần trước: {it.lastFeedback}</div>}
               </div>

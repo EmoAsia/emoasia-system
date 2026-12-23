@@ -153,7 +153,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           {types.map((t) => <ToneBadge key={t} t="gray">{SUPPLIER_TYPE_LABEL[t]}</ToneBadge>)}
           {city && <span className="text-muted-foreground">· {city.nameEn}</span>}
           {s.star ? <ToneBadge t="gray">{s.star} sao</ToneBadge> : null}
-          {s.rating ? <span className="text-amber-600" aria-label={`Đánh giá ${s.rating}/5`}>{"★".repeat(s.rating)}<span className="text-muted-foreground/40">{"★".repeat(5 - s.rating)}</span></span> : null}
+          {s.rating ? <span className="text-amber-700" aria-label={`Đánh giá ${s.rating}/5`}>{"★".repeat(s.rating)}<span className="text-muted-foreground/40">{"★".repeat(5 - s.rating)}</span></span> : null}
         </div>
         {missing.length > 0 && <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">Còn thiếu: {missing.join(", ")}</p>}
         {status === "BLOCKED" && <p className="rounded-md border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">NCC đang bị chặn — không chọn được ở phiếu điều tour.</p>}
@@ -263,7 +263,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                             {(p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle) && <span className="text-muted-foreground"> · {p.optionLabel && !p.name.includes(p.optionLabel) ? p.optionLabel : p.vehicle}</span>}
                             <div className="text-xs text-muted-foreground">
                               {PRODUCT_CATEGORY_LABEL[p.category]}{p.region && <> · {REGION_LABEL[p.region]}</>} · {own ? "dịch vụ riêng" : "dịch vụ chung"}
-                              {link?.preferred && <> · <span className="text-amber-600">★ ưu tiên</span></>}
+                              {link?.preferred && <> · <span className="text-amber-700">★ ưu tiên</span></>}
                               {link?.supplierRef && <> · mã NCC: {link.supplierRef}</>}
                             </div>
                           </TableCell>
@@ -274,7 +274,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                               : cur ? <>{money(cur.cost)}{cur.currency === "USD" && " USD"}</> : <span className="text-muted-foreground">{count ? "ngoài kỳ giá" : "chưa có giá"}</span>}
                           </TableCell>
                           <TableCell className="text-right text-sm text-muted-foreground tabular-nums">{own ? "—" : std ? money(std.cost) : "—"}</TableCell>
-                          <TableCell className={lastTo && lastTo < today ? "text-rose-600" : ""}>{dmy(lastTo)}</TableCell>
+                          <TableCell className={lastTo && lastTo < today ? "text-rose-700" : ""}>{dmy(lastTo)}</TableCell>
                           {rates && <TableCell className="pr-4 text-right">{link && <LinkActions linkId={link.id} preferred={link.preferred} label={label} />}</TableCell>}
                         </TableRow>
                       );
@@ -362,7 +362,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                     {items.map((i) => (
                       <TableRow key={i.service.id}>
                         <TableCell className="pl-4"><Link href={bookingUrl(i.booking, "ops")} className="font-medium hover:underline">{i.booking.code}</Link> · {i.service.description}</TableCell>
-                        <TableCell className={i.dueDate && i.dueDate < today ? "whitespace-nowrap font-medium text-rose-600" : "whitespace-nowrap"}>{dmy(i.dueDate)}</TableCell>
+                        <TableCell className={i.dueDate && i.dueDate < today ? "whitespace-nowrap font-medium text-rose-700" : "whitespace-nowrap"}>{dmy(i.dueDate)}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(i.amount)}</TableCell>
                         <TableCell className="pr-4 text-right font-medium tabular-nums">{money(i.due)}</TableCell>
                       </TableRow>

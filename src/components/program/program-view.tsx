@@ -317,7 +317,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                       <ul className="text-[13.5px]">
                         {list.map((x) => (
                           <li key={x.id ?? x.title} className="flex gap-2 py-1">
-                            <span className={cn("w-3.5 shrink-0 font-bold", k === "INCLUDED" ? "text-emerald-600" : "text-destructive")}>{k === "INCLUDED" ? "✓" : "✕"}</span>
+                            <span className={cn("w-3.5 shrink-0 font-bold", k === "INCLUDED" ? "text-emerald-700" : "text-destructive")}>{k === "INCLUDED" ? "✓" : "✕"}</span>
                             <span><b className="font-medium">{x.title}</b>{x.bodyEn && <span className="text-foreground/75"> — {x.bodyEn}</span>}</span>
                           </li>
                         ))}

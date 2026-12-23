@@ -221,7 +221,7 @@ function Card({ c, showSales }: { c: CardData; showSales: boolean }) {
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {c.when && <span>✈ {c.when}</span>}
         {c.pax ? <span className="inline-flex items-center gap-1"><Users className="size-3" />{c.pax}</span> : null}
-        {showSales && <span className={cn(!c.sales && "text-amber-600")}>{c.sales ?? "Chưa chia"}</span>}
+        {showSales && <span className={cn(!c.sales && "text-amber-700")}>{c.sales ?? "Chưa chia"}</span>}
       </div>
       {c.quote && (
         <div className="mt-2">

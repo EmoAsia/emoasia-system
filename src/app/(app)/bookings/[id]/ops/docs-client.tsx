@@ -60,7 +60,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
     <Dialog open={open} onOpenChange={setOpen}>
       {openProp === undefined && <DialogTrigger asChild>
         <Button variant="ghost" size="icon" className="size-7" aria-label="Hoá đơn NCC" title={receivedAt ? `HĐ ${invoiceNo ?? ""}` : "Ghi hoá đơn NCC"}>
-          <FileCheck2 className={receivedAt ? "size-3.5 text-emerald-600" : "size-3.5"} />
+          <FileCheck2 className={receivedAt ? "size-3.5 text-emerald-700" : "size-3.5"} />
         </Button>
       </DialogTrigger>}
       <DialogContent className="sm:max-w-sm">

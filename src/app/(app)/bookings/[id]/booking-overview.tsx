@@ -77,15 +77,15 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div className="grid min-w-0 grid-cols-2 gap-x-7 gap-y-3 sm:flex sm:flex-wrap">
               <Num label="Giá bán" value={money(f.price)} hint={priceHint(b)} />
-              <Num label="Đã thu" value={money(f.paid)} cls={f.paid > 0 ? "text-emerald-600" : undefined} />
-              <Num label="Còn phải thu" value={money(f.receivable)} cls={overdueVnd > 0 ? "text-rose-600" : f.receivable > 0 ? "text-amber-600" : "text-emerald-600"} />
+              <Num label="Đã thu" value={money(f.paid)} cls={f.paid > 0 ? "text-emerald-700" : undefined} />
+              <Num label="Còn phải thu" value={money(f.receivable)} cls={overdueVnd > 0 ? "text-rose-700" : f.receivable > 0 ? "text-amber-700" : "text-emerald-700"} />
               {showProfit && f.cost <= 0 && b.opsStatus !== "COMPLETED" ? (
                 <Num label="Lợi nhuận tạm tính" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
               ) : showProfit ? (
                 <Num
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}
-                  cls={f.marginFlag === "LOW" ? "text-rose-600" : undefined}
+                  cls={f.marginFlag === "LOW" ? "text-rose-700" : undefined}
                   hint={`HH T${fmtMonth(c.month)}: ${money(c.main.amount + (c.support?.amount ?? 0))} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
                 />
               ) : (
@@ -117,7 +117,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             {dues.slice(0, 3).map((x) => {
               const fm = (n: number) => fmtInv(x.inv.currency, n);
               return (
-                <span key={`${x.inv.id}-${x.id}`} className={cn("inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current", x.state === "OVERDUE" ? "text-rose-600" : x.state === "DUE_SOON" && "text-amber-700")}>
+                <span key={`${x.inv.id}-${x.id}`} className={cn("inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current", x.state === "OVERDUE" ? "text-rose-700" : x.state === "DUE_SOON" && "text-amber-700")}>
                   {x.label} {fm(x.remaining)} {x.state === "OVERDUE" ? `quá hạn ${diffDays(x.dueDate, today)} ngày` : `hạn ${ddmm(x.dueDate)}`}
                 </span>
               );

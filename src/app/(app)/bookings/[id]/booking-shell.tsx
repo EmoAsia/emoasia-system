@@ -122,7 +122,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
             <>
               <BookingStatusPill b={b} tone={pill.tone} label={pill.label} title={pillTitle} canChange={editBk || payOk} />
               {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code & giá bán đã khoá"><Lock className="size-3.5" /><span className="sr-only">code & giá đã khoá</span></span>}
-              {issues.length > 0 && <span className="text-xs text-amber-600">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
+              {issues.length > 0 && <span className="text-xs text-amber-700">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
             </>
           }
         />

@@ -23,7 +23,7 @@ export function CreatedBanner({ title, links }: { title: string; links: NextLink
   if (!open) return null;
   return (
     <div role="status" className="relative mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-emerald-300 bg-emerald-50 py-3 pl-4 pr-12 text-sm dark:border-emerald-800 dark:bg-emerald-950/40">
-      <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-hidden />
+      <CheckCircle2 className="size-5 shrink-0 text-emerald-700" aria-hidden />
       <span className="font-medium">{title}</span>
       <span className="text-muted-foreground">Tiếp theo:</span>
       <div className="flex flex-wrap gap-2">
