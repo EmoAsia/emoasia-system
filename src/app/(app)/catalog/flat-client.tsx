@@ -8,6 +8,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { createService, setServicePrice } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
+import { selectAllProps } from "@/lib/num-text";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
@@ -49,8 +50,8 @@ function PriceInput({ r }: { r: FlatRow }) {
     setText(null);
   };
   return (
-    <input inputMode="numeric" aria-label={`Giá vốn ${r.name}`} disabled={pending} value={text ?? (r.cost ? r.cost.toLocaleString("vi-VN") : "")} placeholder="Nhập giá" onClick={(e) => e.stopPropagation()}
-      onFocus={(e) => e.currentTarget.select()} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setText(null); }}
+    <input inputMode="numeric" aria-label={`Giá vốn ${r.name}`} disabled={pending} value={text ?? (r.cost ? r.cost.toLocaleString("vi-VN") : "")} placeholder="Nhập giá"
+      {...selectAllProps} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setText(null); }}
       className="h-8 w-28 rounded-md border bg-card px-2 text-right tabular-nums disabled:opacity-60" />
   );
 }

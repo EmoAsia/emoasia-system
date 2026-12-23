@@ -8,6 +8,7 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/compon
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
+import { parseNumText, selectAllProps } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
@@ -1415,7 +1416,7 @@ function MoneyCell({ value, onChange, label }: { value: number; onChange: (v: nu
       inputMode="numeric"
       aria-label={label}
       value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
-      onFocus={() => setText(value ? String(value) : "")}
+      {...selectAllProps}
       onChange={(e) => { setText(e.target.value); onChange(Number(e.target.value.replace(/[^\d]/g, "")) || 0); }}
       onBlur={() => setText(null)}
       className={cn("h-7 w-24 rounded-md border bg-transparent px-1 text-right", !value && "border-amber-500")}
@@ -1440,15 +1441,15 @@ function NumCell({ value, onChange, label, disabled, decimal, max, manual, class
   const commit = () => {
     if (text !== null) {
       const t = text.trim();
-      const v = decimal ? Number(t.replace(",", ".")) : Number(t.replace(/[^\d]/g, ""));
+      const v = decimal ? parseNumText(t) : Number(t.replace(/[^\d]/g, ""));
       if (!t) onChange(null);
-      else if (Number.isFinite(v) && v >= 0 && v <= max && v !== value) onChange(v);
+      else if (v !== null && Number.isFinite(v) && v >= 0 && v <= max && v !== value) onChange(v);
     }
     setText(null);
   };
   return (
     <input inputMode={decimal ? "decimal" : "numeric"} aria-label={label} disabled={disabled} value={text ?? value.toLocaleString("vi-VN")}
-      onFocus={(e) => e.currentTarget.select()} onChange={(e) => setText(e.target.value)} onBlur={commit}
+      {...selectAllProps} onChange={(e) => setText(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setText(null); }} className={cn(CELL, "w-12", manual && CELL_MAN, className)} />
   );
 }

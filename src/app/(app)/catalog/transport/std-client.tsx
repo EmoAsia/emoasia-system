@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import { toast } from "sonner";
 import { saveTransportStd, type StdInput } from "@/app/actions/transport";
+import { selectAllProps } from "@/lib/num-text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { REGIONS, REGION_LABEL, type Region } from "@/lib/domain/catalog";
@@ -48,7 +49,7 @@ function Cell({ value, label, onSave, disabled, className }: { value?: number | 
     setText(null);
   };
   return (
-    <input inputMode="numeric" aria-label={label} disabled={disabled} value={text ?? fmt(value)} placeholder="—" onFocus={(e) => e.currentTarget.select()} onChange={(e) => setText(e.target.value)} onBlur={commit}
+    <input inputMode="numeric" aria-label={label} disabled={disabled} value={text ?? fmt(value)} placeholder="—" {...selectAllProps} onChange={(e) => setText(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setText(null); }}
       className={cn("h-8 w-24 rounded-md border bg-card px-2 text-right tabular-nums disabled:opacity-60", className)} />
   );
