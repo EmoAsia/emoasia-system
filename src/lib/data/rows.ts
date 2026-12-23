@@ -18,7 +18,13 @@ export const snake = (k: string) => {
   if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(k)) throw new Error("Tên cột không hợp lệ");
   return TO_SNAKE[k] ?? k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 };
-export const camel = (k: string) => TO_CAMEL[k] ?? k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+/** Nhớ kết quả: mỗi trang đổi tên cột cho vài trăm nghìn ô, tên cột chỉ vài trăm */
+const camelOf = new Map<string, string>(Object.entries(TO_CAMEL));
+export const camel = (k: string) => {
+  let v = camelOf.get(k);
+  if (v === undefined) camelOf.set(k, (v = k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())));
+  return v;
+};
 
 /** Dòng DB → object domain: đổi tên cột, null → undefined */
 export function fromRow<T>(r: Row): T {

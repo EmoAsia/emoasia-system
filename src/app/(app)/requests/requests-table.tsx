@@ -22,6 +22,7 @@ import { FOLLOW_UP_COUNT_LABEL, FOLLOW_UP_STATE_LABEL, followUpCountBucket, foll
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { QUOTE_STATE_LABEL, type QuoteState } from "@/lib/domain/quote";
 import { DUE_GROUP_LABEL, DUE_GROUPS, dueGroup, isOpenRequest as OPEN, nextAction } from "@/lib/domain/request-list";
+import { leadUrl } from "@/lib/trip-nav";
 import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
 
 export interface RequestRow {
@@ -49,8 +50,6 @@ export interface RequestRow {
   phone: string;
   email: string;
   quoteState: QuoteState;
-  quoteLabel: string;
-  quoteTone: "green" | "blue" | "amber" | "gray";
   quoteId: string;
   /** Bản chính để hiện: khách xác nhận › đã gửi mới nhất › nháp mới nhất (0 = chưa có) */
   quoteRev: number;
@@ -68,8 +67,6 @@ export interface RequestRow {
   bookingNo: string;
   bookingCode: string;
   bookingCancelled: boolean;
-  /** Giá bán booking (null nếu không được xem) */
-  bookingPrice: number | null;
   /** Ghi follow-up nhanh từ danh sách (request còn mở, người xem sửa được) */
   canFollowUp: boolean;
   /** Chia sales ngay trên dòng (có quyền chia, request chưa chốt) */
@@ -235,7 +232,7 @@ export function RequestsTable({
   /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
   assignSales?: { value: string; label: string }[];
   /** Dòng gửi dạng cột (`packRows`) — vài nghìn request */
-  packed: PackedRows<RequestRow>;
+  packed: PackedRows<Omit<RequestRow, "href">>;
   today: string;
   meId: string;
   salesOptions: { value: string; label: string }[];
@@ -243,7 +240,7 @@ export function RequestsTable({
   showSales: boolean;
   showQuotes?: boolean;
 }) {
-  const rows = useMemo(() => unpackRows(packed), [packed]);
+  const rows = useMemo<RequestRow[]>(() => unpackRows(packed).map((r) => ({ ...r, href: leadUrl(r) })), [packed]);
   const [tab, pickTab] = useListTab<TabKey>("requests:seg", TABS.map((t) => t.id), "open");
   const [group, setGroup] = useState<GroupKey>("due");
   useEffect(() => {
@@ -433,7 +430,7 @@ export function RequestsTable({
         mobileCard={(r) => <RequestCard r={r} today={today} showSales={showSales} showQuotes={showQuotes} salesOptions={salesOptions} />}
         bulk={assignSales ? {
           rowId: (r) => r.id,
-          canSelect: (r) => r.status !== "WON" && r.status !== "LOST" && r.href.startsWith("/requests/"),
+          canSelect: (r) => r.status !== "WON" && r.status !== "LOST",
           bar: (ids, clear) => <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Request chưa có code sẽ được sinh code theo sales mới." onDone={clear} />,
         } : undefined}
         summaryTop

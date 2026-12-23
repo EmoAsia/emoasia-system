@@ -81,13 +81,16 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     });
   }
   for (const list of cols.values()) list.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+  // Chỉ gửi số thẻ sẽ hiện + số đếm / tổng tiền của cả cột (cột Lead có thể vài nghìn thẻ)
+  const totals = Object.fromEntries([...cols].map(([st, xs]) => [st, { n: xs.length, value: xs.reduce((t, c) => t + (c.value ?? 0), 0) }]));
+  const shown = Object.fromEntries([...cols].map(([st, xs]) => [st, xs.slice(0, COL_LIMIT)]));
   const salesOpts = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
 
   return (
     <>
       <PageHeader info={<>Mỗi thẻ là một chuyến đi, tự chuyển cột theo trạng thái (báo giá, chốt, gửi điều hành, ngày đi). Cột Hoàn tất hiện tour kết thúc trong 30 ngày. {lost > 0 && <>{lost} chuyến không chốt / đã huỷ được ẩn.</>}</>} title="Pipeline" actions={showSales ? <SalesFilter options={salesOpts} value={s} /> : undefined} />
       <PageBody>
-        <PipelineBoard stages={TRIP_STAGES} cols={Object.fromEntries(cols)} limit={COL_LIMIT} showSales={showSales} dnd />
+        <PipelineBoard stages={TRIP_STAGES} cols={shown} totals={totals} showSales={showSales} dnd />
       </PageBody>
     </>
   );
