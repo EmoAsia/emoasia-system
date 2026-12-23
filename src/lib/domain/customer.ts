@@ -1,4 +1,4 @@
-/** Khách hàng: so trùng theo SĐT (9 số cuối) hoặc email. */
+/** Khách hàng: so trùng theo SĐT (9 số cuối, không khác mã nước) hoặc email. */
 
 export interface CustomerLike {
   id: string;
@@ -15,6 +15,31 @@ export function phoneKey(phone?: string | null): string | undefined {
   return digits.slice(-9);
 }
 
+/** Phần trước 9 số cuối (mã nước / vùng), bỏ 00 quốc tế và số 0 đầu; `intl` = số viết kèm mã nước (+… / 00…) */
+function phonePrefix(phone: string): { intl: boolean; prefix: string } {
+  const digits = phone.replace(/\D/g, "");
+  const intl = phone.trim().startsWith("+") || digits.startsWith("00");
+  return { intl, prefix: digits.slice(0, -9).replace(/^0+/, "").replace(/0+$/, "") };
+}
+
+/**
+ * 2 số là cùng một SĐT: trùng 9 số cuối và phần mã nước không mâu thuẫn. "0912 345 678" = "+84 912 345 678" = "0084912345678",
+ * nhưng "+61 912 345 678" là người khác (9 số cuối trùng nhau giữa các nước).
+ */
+export function samePhone(a?: string | null, b?: string | null): boolean {
+  const key = phoneKey(a);
+  if (!key || key !== phoneKey(b)) return false;
+  const x = phonePrefix(a!), y = phonePrefix(b!);
+  // Ô ghi nhiều số một lúc → không tách được mã nước, chỉ so 9 số cuối
+  if (x.prefix.length > 5 || y.prefix.length > 5) return true;
+  if (x.intl && y.intl) return x.prefix === y.prefix;
+  return x.prefix.endsWith(y.prefix) || y.prefix.endsWith(x.prefix);
+}
+
+/** SĐT của khách (hồ sơ cũ có thể chỉ còn phoneKey) trùng số đang xét */
+export const customerHasPhone = (c: { phone?: string; phoneKey?: string }, phone?: string | null): boolean =>
+  c.phone ? samePhone(c.phone, phone) : !!c.phoneKey && c.phoneKey === phoneKey(phone);
+
 export function emailKey(email?: string | null): string | undefined {
   const e = (email ?? "").trim().toLowerCase();
   return e.includes("@") ? e : undefined;
@@ -22,9 +47,8 @@ export function emailKey(email?: string | null): string | undefined {
 
 /** Tìm khách đã có: ưu tiên SĐT, sau đó email */
 export function findCustomer<T extends CustomerLike>(customers: T[], q: { phone?: string; email?: string }): T | undefined {
-  const pk = phoneKey(q.phone);
-  if (pk) {
-    const hit = customers.find((c) => (c.phoneKey ?? phoneKey(c.phone)) === pk);
+  if (phoneKey(q.phone)) {
+    const hit = customers.find((c) => customerHasPhone(c, q.phone));
     if (hit) return hit;
   }
   const ek = emailKey(q.email);
@@ -89,8 +113,7 @@ export function withoutContactConflicts<P extends CustomerFields & { phoneKey?: 
 ): { patch: P; conflicts: { field: "phone" | "email"; owner: string }[] } {
   const out = { ...patch };
   const conflicts: { field: "phone" | "email"; owner: string }[] = [];
-  const pk = phoneKey(out.phone);
-  const phoneOwner = pk ? customers.find((c) => c.id !== selfId && (c.phoneKey ?? phoneKey(c.phone)) === pk) : undefined;
+  const phoneOwner = phoneKey(out.phone) ? customers.find((c) => c.id !== selfId && customerHasPhone(c, out.phone)) : undefined;
   if (phoneOwner) {
     delete out.phone;
     delete out.phoneKey;

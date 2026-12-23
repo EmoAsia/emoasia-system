@@ -2,7 +2,7 @@ import { payeeKey } from "@/lib/domain/suppliers";
 import type { DB } from "../data/seed";
 import { DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "../domain/catalog";
 import { FLIGHT_BOOKED_BY, FLIGHT_DIRECTIONS } from "../domain/flights";
-import { SERVICE_REQUEST_CATEGORIES } from "../domain/ops";
+import { SERVICE_REQUEST_CATEGORIES, hotelRooms } from "../domain/ops";
 import { PRICING_MODES } from "../domain/quote-price";
 import { RESOURCE_KINDS } from "../domain/resources";
 import { CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_STATUSES, SUPPLIER_TYPES } from "../domain/suppliers";
@@ -27,6 +27,12 @@ export interface FieldSpec {
   multi?: boolean;
   /** Ô tick: true / false */
   flag?: boolean;
+  /** Ô tick mà form tạo mới tick sẵn (vd. Đang dùng): AI không nhắc tới khi tạo mới → bật */
+  defaultOn?: boolean;
+  /** Không có giá trị thì không gửi ô này (thay vì gửi rỗng) → action tự lấy mặc định, vd. tiền tệ, số lượng */
+  auto?: boolean;
+  /** Ô ẩn form gửi kèm để action biết form có ô này (vd. bỏ tick hết thành phố ≠ không có ô thành phố) */
+  marker?: string;
 }
 export interface ArgSpec {
   name: string;
@@ -45,7 +51,7 @@ export interface ActionSpec {
   args?: ArgSpec[];
   fields?: FieldSpec[];
   /** Giá trị hiện tại của form (thao tác sửa) — undefined khi tạo mới / không tìm thấy (action tự báo lỗi) */
-  prefill?: (d: DB, a: Args) => Rec | undefined;
+  prefill?: (d: DB, a: Args, fields: Rec) => Rec | undefined;
   /** Chặn thêm (ngoài quyền của action): trả câu lỗi */
   deny?: (a: Args, fields: Rec) => string | null;
 }
@@ -71,12 +77,12 @@ const REQUEST_FIELDS = [
 ];
 const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
-  req("adults"), f("children"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)"), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency)"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
+  req("adults"), f("children"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)", { auto: true }), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency)"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
   f("supportSalesId", "id sales hỗ trợ"), f("nationality"), f("quoteId", "id báo giá khách chốt"),
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
-  req("adults"), f("children"), f("currency", "USD | VND (bỏ trống = giữ)"), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("supportSalesId"), f("note"),
+  req("adults"), f("children"), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("supportSalesId"), f("note"),
 ];
 const TRAVELLER_FIELDS = [
   req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportExpiry", DATE), f("note"), f("room"),
@@ -89,44 +95,45 @@ const FLIGHT_FIELDS = [
 ];
 const SERVICE_FIELDS = [
   req("category", undefined, { values: SERVICE_CATEGORIES }), req("description"), f("supplierName"), f("supplierId", "id NCC, hoặc guide:<id guide> (list_items kind=resources) khi guide làm / mua hộ"), f("productId", "id dịch vụ danh mục"),
-  f("region"), f("date", DATE), f("checkOut", DATE), f("detail"), req("status", "không dùng CANCELLED", { values: SERVICE_STATUSES }), f("bookingRef"), f("contactInfo"),
-  f("unitPrice", "đơn giá vốn"), f("quantity", "khách sạn: số phòng × số đêm (hoặc gửi units = số phòng)"), f("units", "khách sạn: số phòng, app nhân số đêm"), f("selfBooked", "khách tự đặt: không NCC, không tính tiền", { flag: true }), f("vat", undefined, { values: VAT_OPTIONS }), f("note"), f("holdUntil", DATE), f("depositDue", DATE),
+  f("region", "bỏ trống = app tự suy theo dịch vụ / NCC", { auto: true }), f("date", DATE), f("checkOut", DATE), f("detail"), req("status", "không dùng CANCELLED", { values: SERVICE_STATUSES }), f("bookingRef"), f("contactInfo"),
+  f("unitPrice", "đơn giá vốn"), f("quantity", "bỏ trống = 1; khách sạn: số phòng × số đêm (hoặc gửi units = số phòng)", { auto: true }), f("units", "khách sạn: số phòng, app nhân số đêm"), f("selfBooked", "khách tự đặt: không NCC, không tính tiền", { flag: true, marker: "selfBookedField" }), f("vat", undefined, { values: VAT_OPTIONS }), f("note"), f("holdUntil", DATE), f("depositDue", DATE),
   f("replaceImportCost", "thay giá vốn import cũ", { flag: true }),
 ];
 const SERVICE_REQUEST_FIELDS = [
   req("category", undefined, { values: SERVICE_REQUEST_CATEGORIES }), req("description"), f("region"), f("date", DATE), f("checkOut", DATE),
-  f("detail"), f("note"), f("units", "khách sạn: số phòng; tour ghép / vé: số khách; xe: số xe; guide: số ngày"),
+  f("detail"), f("note"), f("units", "khách sạn: số phòng; tour ghép / vé: số khách; xe: số xe; guide: số ngày (bỏ trống = 1)", { auto: true }),
 ];
 const PRODUCT_FIELDS = [
   req("category", undefined, { values: PRODUCT_CATEGORIES }), f("region", undefined, { values: REGIONS }), req("name"), req("unit", undefined, { values: UNITS }),
-  f("vehicle"), f("km"), f("supplierId"), f("ruleNote"), f("descriptionEn"), f("active", undefined, { flag: true }), f("code"), f("serviceCode"),
-  f("optionLabel"), f("nameEn"), f("vehicleSeats"), f("cityIds", "id thành phố (list_items kind=cities)", { multi: true }),
+  f("vehicle"), f("km"), f("supplierId"), f("ruleNote"), f("descriptionEn"), f("active", undefined, { flag: true, defaultOn: true }), f("code"), f("serviceCode"),
+  f("optionLabel"), f("nameEn"), f("vehicleSeats"), f("cityIds", "id thành phố (list_items kind=cities)", { multi: true, marker: "cityForm" }),
 ];
 const PRICE_FIELDS = [
   req("season", undefined, { values: SEASONS }), req("validFrom", DATE), req("validTo", DATE), req("dayType", undefined, { values: DAY_TYPES }),
-  f("minPax"), f("maxPax"), req("cost", "giá vốn"), f("note"), f("currency", undefined, { values: ["VND", "USD"] }), f("paxType", undefined, { values: PAX_TYPES }),
+  f("minPax"), f("maxPax"), req("cost", "giá vốn"), f("note"), f("currency", undefined, { values: ["VND", "USD"], auto: true }), f("paxType", undefined, { values: PAX_TYPES, auto: true }),
   f("vatIncluded", undefined, { values: ["", "yes", "no"] }), f("contractId"), f("supplierId", "giá riêng của NCC; trống = giá chuẩn"),
 ];
 const SUPPLIER_FIELDS = [
   req("name"), f("code"), f("legalName"), f("taxCode"), f("address"), f("website"), f("paymentTerms"), f("note"), f("cityId"),
-  f("currency", undefined, { values: ["VND", "USD"] }), f("paymentMethod", undefined, { values: PAYMENT_METHODS }), f("paymentDays"), f("depositPct"),
-  f("rating", "1–5"), f("star", "Hạng sao 1–6"), f("status", undefined, { values: SUPPLIER_STATUSES }), req("types", undefined, { values: SUPPLIER_TYPES, multi: true }),
+  f("currency", undefined, { values: ["VND", "USD"], auto: true }), f("paymentMethod", undefined, { values: PAYMENT_METHODS }), f("paymentDays"), f("depositPct"),
+  f("rating", "1–5"), f("star", "Hạng sao 1–6"), f("status", undefined, { values: SUPPLIER_STATUSES, auto: true }), req("types", undefined, { values: SUPPLIER_TYPES, multi: true }),
 ];
 const RESOURCE_FIELDS = [
   req("kind", undefined, { values: RESOURCE_KINDS }), req("name"), f("phone"), f("region"), f("languages"), f("vehicle"), f("note"), f("dailyRate"),
-  f("active", undefined, { flag: true }),
+  f("active", undefined, { flag: true, defaultOn: true }),
 ];
 const BLOCK_FIELDS = [
   req("kind", undefined, { values: ["INCLUDED", "EXCLUDED", "BEFORE_YOU_GO", "POLICY"] }), req("title"), req("bodyEn"), req("sort"),
-  f("isDefault", undefined, { flag: true }), f("active", undefined, { flag: true }),
+  f("isDefault", undefined, { flag: true }), f("active", undefined, { flag: true, defaultOn: true }),
 ];
 const TEMPLATE_FIELDS = [
   req("name"), f("stage", undefined, { values: ["", "LEAD", "QUOTE", "WON", "OPS", "TRAVELING", "DONE"] }), f("subject"), req("body"), req("sort"),
-  f("active", undefined, { flag: true }),
+  f("active", undefined, { flag: true, defaultOn: true }),
 ];
 const LEAD_FIELDS = [
-  req("customerName"), req("salesId"), f("email"), f("phone"), f("nationality"), f("travelDateText"), f("travelStart", DATE), f("pax"), f("days"),
-  f("source"), f("customerNotes"), f("note"), f("receivedAt", DATE),
+  req("customerName"), req("salesId"), f("code", "mã request (bỏ trống = tự sinh)"), f("email"), f("phone"), f("nationality"), f("refPackage", "tour / gói khách tham khảo"),
+  f("tourProductId", "id tour mẫu (list_items kind=tours)"), f("travelDateText"), f("travelStart", DATE), f("pax"), f("days"),
+  f("source"), f("customerNotes"), f("note", "ghi chú nội bộ đầu tiên"), f("receivedAt", DATE), f("adId", "Ads ID quảng cáo"),
 ];
 
 const requestId = arg("requestId", "id request");
@@ -138,19 +145,23 @@ export const ACTION_SPECS = {
   // ---- Request
   update_request: {
     group: "Request", desc: "Sửa thông tin request (như form Sửa request).", args: [requestId], fields: REQUEST_FIELDS,
-    prefill: (d, a) => pick(byId(d.requests, a.requestId), names(REQUEST_FIELDS)),
+    // Quốc tịch nằm ở hồ sơ khách (form Sửa request cũng lấy từ đó) — thiếu thì ô gửi rỗng, action xoá quốc tịch của khách
+    prefill: (d, a) => {
+      const r = byId(d.requests, a.requestId);
+      return pick(r && { ...r, nationality: byId(d.customers, r.customerId)?.nationality ?? r.nationality }, names(REQUEST_FIELDS));
+    },
   },
   set_request_status: {
     group: "Request", desc: "Đổi trạng thái request (Đã liên hệ, Mất khách + lý do, hẹn follow-up).", args: [requestId],
-    fields: [req("status", undefined, { values: REQUEST_STATUSES }), f("lostReason"), f("nextFollowUpAt", DATE)],
-    prefill: (d, a) => pick(byId(d.requests, a.requestId), ["status", "lostReason", "nextFollowUpAt"]),
+    fields: [req("status", undefined, { values: REQUEST_STATUSES }), f("lostReason"), f("nextFollowUpAt", `${DATE}; bỏ trống = giữ hẹn cũ (chuyển sang Đã báo giá: tự dời nếu đã qua)`)],
+    prefill: (d, a) => pick(byId(d.requests, a.requestId), ["status", "lostReason"]),
   },
   add_document: {
     group: "Request", desc: "Thêm link tài liệu vào request hoặc booking.",
     args: [opt("requestId", "id request"), opt("bookingId", "id booking")],
     fields: [req("kind", undefined, { values: DOCUMENT_KINDS }), f("label"), req("url")],
   },
-  convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId phải là RV đã đánh dấu khách chốt.", args: [requestId], fields: CONVERT_FIELDS },
+  convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId phải là RV đã đánh dấu khách chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
   create_direct_booking: {
     group: "Request", desc: "Tạo booking trực tiếp (không qua request).",
     fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("salesId")],
@@ -193,11 +204,13 @@ export const ACTION_SPECS = {
   save_service: {
     group: "Điều hành", desc: "Thêm (bỏ trống serviceId) hoặc sửa dịch vụ trong phiếu điều tour (không huỷ được qua AI).",
     args: [bookingId, opt("serviceId", "id dịch vụ để sửa")], fields: SERVICE_FIELDS, deny: NO_CANCEL("status"),
-    prefill: (d, a) => {
+    prefill: (d, a, fields) => {
       if (!a.serviceId) return undefined;
       const sv = byId(d.services, a.serviceId);
-      // Dòng gắn guide: gửi lại `guide:<id>` để sửa ô khác không làm mất guide
-      return pick(sv && { ...sv, supplierId: payeeKey(sv) }, names(SERVICE_FIELDS).filter((x) => x !== "replaceImportCost"));
+      // Khách sạn: form gửi số phòng, app nhân số đêm → đổi ngày thì số đêm tính lại (AI gửi thẳng quantity / đổi loại thì theo AI)
+      const rooms = sv && fields.quantity === undefined && fields.category === undefined ? hotelRooms(sv)?.rooms : undefined;
+      // Dòng gắn guide: gửi lại `guide:<id>` để sửa ô khác không làm mất guide. Vùng không gửi lại (form không có ô này) để app tự suy khi đổi dịch vụ
+      return pick(sv && { ...sv, supplierId: payeeKey(sv), units: rooms }, names(SERVICE_FIELDS).filter((x) => x !== "replaceImportCost" && x !== "region"));
     },
   },
   update_ops_info: {
@@ -264,7 +277,7 @@ export const ACTION_SPECS = {
   },
   create_city: {
     group: "Danh mục & giá", desc: "Thêm thành phố / điểm đến.",
-    fields: [req("code", "chữ, số, _"), req("nameEn"), req("nameVi"), f("region", undefined, { values: REGIONS }), f("aliases", "tên khác, cách nhau dấu phẩy"), f("sort"), f("active", undefined, { flag: true })],
+    fields: [req("code", "chữ, số, _"), req("nameEn"), req("nameVi"), f("region", undefined, { values: REGIONS }), f("aliases", "tên khác, cách nhau dấu phẩy"), f("sort"), f("active", undefined, { flag: true, defaultOn: true })],
   },
   link_supplier_product: {
     group: "Danh mục & giá", desc: "Gắn NCC cung cấp dịch vụ.",
@@ -292,7 +305,7 @@ export const ACTION_SPECS = {
   },
   create_supplier_contract: {
     group: "NCC", desc: "Thêm hợp đồng NCC.", args: [arg("supplierId", "id NCC")],
-    fields: [f("code"), f("title"), f("fileUrl"), f("cancellationPolicy"), f("childPolicy"), f("note"), req("validFrom", DATE), req("validTo", DATE), f("currency", undefined, { values: ["VND", "USD"] }), f("active", undefined, { flag: true })],
+    fields: [f("code"), f("title"), f("fileUrl"), f("cancellationPolicy"), f("childPolicy"), f("note"), req("validFrom", DATE), req("validTo", DATE), f("currency", undefined, { values: ["VND", "USD"], auto: true }), f("active", undefined, { flag: true })],
   },
   link_free_text_supplier: {
     group: "NCC", desc: "Gắn tên NCC gõ tay (trong phiếu điều tour) với NCC trong danh mục.",
@@ -304,7 +317,7 @@ export const ACTION_SPECS = {
   },
 
   // ---- Chat, mẫu tin, khác
-  create_lead_from_chat: { group: "Chat & mẫu tin", desc: "Tạo request từ hội thoại Pancake.", args: [arg("conversationId", "id hội thoại")], fields: LEAD_FIELDS },
+  create_lead_from_chat: { group: "Chat & mẫu tin", desc: "Tạo request từ hội thoại Pancake. SĐT, email, nguồn, ngày nhận, tin của khách, Ads ID không gửi thì app tự lấy từ hội thoại (như form); gửi rỗng = bỏ trống.", args: [arg("conversationId", "id hội thoại")], fields: LEAD_FIELDS },
   link_chat: { group: "Chat & mẫu tin", desc: "Gắn hội thoại Pancake vào request.", args: [arg("conversationId", "id hội thoại"), requestId] },
   move_chat: { group: "Chat & mẫu tin", desc: "Chuyển hội thoại sang request khác (mã hoặc link request).", args: [arg("conversationId", "id hội thoại"), arg("requestRef", "mã / link request")] },
   import_chat_to_request: { group: "Chat & mẫu tin", desc: "Gắn hội thoại vào request bằng link / id Pancake.", args: [requestId, arg("input", "link hoặc id hội thoại Pancake")] },
@@ -335,7 +348,7 @@ export function describeAction(name: ActionName) {
     args: (x.args ?? []).map((a) => ({ name: a.name, hint: a.hint, required: !!a.required, type: a.type ?? "string", ...(a.values ? { values: a.values } : {}) })),
     fields: (x.fields ?? []).map((fl) => ({
       name: fl.name, ...(fl.hint ? { hint: fl.hint } : {}), ...(fl.required ? { required: true } : {}), ...(fl.values ? { values: fl.values } : {}),
-      ...(fl.multi ? { multi: true } : {}), ...(fl.flag ? { type: "boolean" } : {}),
+      ...(fl.multi ? { multi: true } : {}), ...(fl.flag ? { type: "boolean" } : {}), ...(fl.defaultOn ? { defaultWhenCreating: true } : {}),
     })),
     ...(x.prefill ? { partialUpdate: "Chỉ gửi trường cần đổi; trường khác giữ nguyên" } : {}),
   };
@@ -367,16 +380,19 @@ export function checkArgs(spec: ActionSpec, a: Args, fields: Rec): string | null
 /**
  * Ghép giá trị hiện tại + trường AI gửi → FormData như form giao diện gửi lên: ô trống gửi "" (form thật luôn gửi đủ ô),
  * ô tick chỉ gửi "on" khi bật, ô nhiều giá trị gửi từng giá trị. AI gửi null / "" = xoá trường.
+ * Ô `auto` không có giá trị thì không gửi (enum / số không nhận chuỗi rỗng).
  */
 export function buildForm(spec: ActionSpec, current: Rec | undefined, fields: Rec): FormData {
   const merged: Rec = { ...(current ?? {}), ...fields };
   const fd = new FormData();
   for (const fl of spec.fields ?? []) {
-    const v = merged[fl.name];
+    const v = merged[fl.name] === undefined && fl.defaultOn && !current ? true : merged[fl.name];
+    if (fl.marker && v !== undefined) fd.append(fl.marker, "1");
     if (v === undefined || v === null) {
-      if (!fl.flag && !fl.multi) fd.append(fl.name, "");
+      if (!fl.flag && !fl.multi && !fl.auto) fd.append(fl.name, "");
       continue;
     }
+    if (fl.auto && v === "") continue;
     if (fl.flag) {
       if (v === true || v === "on" || v === "true") fd.append(fl.name, "on");
       continue;

@@ -5,13 +5,17 @@ import { parseChatEvent, type ParsedMessage } from "./pancake";
 /** Sự kiện đang ghi không cũ hơn lần ghi người gán / tag trước (thiếu thời điểm → coi như mới) */
 const NEWER = "(EXCLUDED.meta_at IS NULL OR app.chat_conversation.meta_at IS NULL OR EXCLUDED.meta_at >= app.chat_conversation.meta_at)";
 
+/** Tin của sự kiện không cũ hơn tin cuối đã lưu (webhook đến không theo thứ tự) → đoạn tin cuối mới được ghi đè */
+const LATEST = "(EXCLUDED.last_message_at IS NULL OR app.chat_conversation.last_message_at IS NULL OR EXCLUDED.last_message_at >= app.chat_conversation.last_message_at)";
+
 /** Email đã lưu, coi email giả của Facebook / Instagram ("<số>@facebook.com", xem isPlaceholderEmail) như trống */
 const REAL_EMAIL = (col: string) => `NULLIF(${col}, CASE WHEN ${col} ~* '^[0-9]+@(facebook|instagram|messenger)\\.com$' THEN ${col} END)`;
 
 /**
  * Dựng hội thoại + tin nhắn từ sự kiện webhook chưa xử lý (app.chat_event).
  * Gọi ngay sau khi nhận webhook (1 sự kiện) và khi mở trang Lead (xử lý phần tồn).
- * Mỗi sự kiện xử lý 1 lần (processed_at); lỗi ghi vào `error`, không chặn sự kiện khác.
+ * Mỗi sự kiện xử lý 1 lần (processed_at); lỗi ghi vào `error`, không chặn sự kiện khác — sự kiện nhận trong 1 ngày
+ * vẫn để chờ để lần sau xử lý lại (lỗi tạm thời không làm mất tin), quá 1 ngày thì thôi.
  */
 export async function processChatEvents(opts: { ids?: string[]; limit?: number } = {}): Promise<number> {
   const s = await sql();
@@ -39,7 +43,7 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
                pancake_customer_id = COALESCE(EXCLUDED.pancake_customer_id, app.chat_conversation.pancake_customer_id),
                customer_name = COALESCE(EXCLUDED.customer_name, app.chat_conversation.customer_name),
                email = COALESCE(${REAL_EMAIL("app.chat_conversation.email")}, EXCLUDED.email),
-               snippet = COALESCE(EXCLUDED.snippet, app.chat_conversation.snippet),
+               snippet = CASE WHEN ${LATEST} AND ${NEWER} THEN COALESCE(EXCLUDED.snippet, app.chat_conversation.snippet) ELSE COALESCE(app.chat_conversation.snippet, EXCLUDED.snippet) END,
                post_id = COALESCE(app.chat_conversation.post_id, EXCLUDED.post_id),
                post_text = COALESCE(app.chat_conversation.post_text, EXCLUDED.post_text),
                last_message_at = GREATEST(app.chat_conversation.last_message_at, EXCLUDED.last_message_at),
@@ -58,7 +62,7 @@ export async function processChatEvents(opts: { ids?: string[]; limit?: number }
       await s.query("UPDATE app.chat_event SET processed_at = now(), error = NULL WHERE id = $1", [ev.id]);
       n++;
     } catch (e) {
-      await s.query("UPDATE app.chat_event SET processed_at = now(), error = $2 WHERE id = $1", [ev.id, String(e).slice(0, 500)]);
+      await s.query("UPDATE app.chat_event SET processed_at = CASE WHEN received_at < now() - interval '1 day' THEN now() END, error = $2 WHERE id = $1", [ev.id, String(e).slice(0, 500)]);
     }
   }
   return n;

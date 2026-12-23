@@ -29,6 +29,8 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
 - Danh mục + tham số: `src/lib/mcp/action-specs.ts` (`ACTION_SPECS`, ~60 thao tác: request, booking, khách & bay, điều hành, báo giá & tour mẫu,
   danh mục & giá, NCC / guide, chat & mẫu tin). Thao tác sửa có `prefill`: lấy giá trị hiện tại rồi ghép trường AI gửi → AI chỉ gửi trường cần đổi,
   trường khác giữ nguyên (form giao diện luôn gửi đủ ô). `checkArgs` chặn tham số thiếu / sai kiểu / trường lạ.
+  Trường `auto` (tiền tệ, số lượng…) không có giá trị thì không gửi để action lấy mặc định; `defaultOn` = form tạo mới tick sẵn; `marker` = ô ẩn form gửi kèm.
+  `create_lead_from_chat` điền sẵn SĐT / email / nguồn / Ads ID từ hội thoại như form (AI không thấy SĐT / email). Test chạy action thật: `tests/mcp-run-action-db.test.ts`.
 - **Không có trong danh mục** (Quản trị chọn loại trừ): quản trị hệ thống (người dùng, đăng nhập thay, token, tích hợp, tính năng, cài đặt, import),
   **tiền** (thu / chi, sổ quỹ, trả NCC, tài khoản ngân hàng NCC, invoice, quyết toán), **xoá / huỷ** (kể cả đổi trạng thái sang Huỷ — `deny`),
   **nhân sự & lương**; thêm: trả lời khách qua Pancake (gửi ra ngoài) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).

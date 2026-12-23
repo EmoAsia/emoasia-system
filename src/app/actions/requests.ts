@@ -13,7 +13,7 @@ import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
 import { audit, db, dbWithCatalog, getBooking, getRequest, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
-import { sql } from "@/lib/data/sql";
+import { sql, type Query } from "@/lib/data/sql";
 import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
 import { notifyBookingSales, notifyRequestAssigned } from "@/lib/data/trip-notify";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
@@ -202,6 +202,8 @@ export async function setRequestStatus(id: string, _: FormState, form: FormData)
   const { status, lostReason, nextFollowUpAt } = parsed.data;
   if (status === "WON" && !r.bookingId) return { error: "Dùng nút \"Chuyển thành booking\" để chốt" };
   if (status === "LOST" && !lostReason) return { fieldErrors: { lostReason: "Nhập lý do không chốt" } };
+  // Đã có booking: trạng thái đi theo booking (giao diện cũng ẩn nút) — đổi ở đây thì booking đang chạy mà request lại Không chốt / đang mở
+  if (r.bookingId && status !== "WON") return { error: "Request đã chốt booking — không đổi trạng thái ở request" };
   const closed = status === "WON" || status === "LOST";
   await updateRow((await sql()).query, "request", id, {
     status,
@@ -237,7 +239,7 @@ export async function addFollowUp(requestId: string, _: FormState, form: FormDat
   const s = await sql();
   const today = todayISO();
   await s.tx(async (q) => {
-    await writeFollowUp(q, user, r, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt });
+    await writeFollowUp(q, user, r, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt }, today);
     if (outcome === "LOST") await updateRow(q, "request", r.id, { status: "LOST", lostReason: v.feedback, nextFollowUpAt: null });
   });
   if (outcome === "LOST") await audit(user.id, "request", r.id, "status", { from: r.status, to: "LOST", via: "follow_up" });
@@ -329,6 +331,18 @@ const ConvertSchema = z
   })
   .refine((v) => v.endDate >= v.startDate, { message: "Ngày đi phải sau ngày đến", path: ["endDate"] });
 
+/** Khoá request trong transaction rồi xem đã nối booking chưa — 2 người chốt / nối cùng lúc thì chỉ 1 người được */
+async function requestTaken(q: Query, requestId: string): Promise<boolean> {
+  const [r] = await q<{ booking_id: string | null }>("SELECT booking_id FROM app.request WHERE id = $1 FOR UPDATE", [requestId]);
+  return !r || !!r.booking_id;
+}
+
+/** Lỗi trùng code booking ở DB (2 người lưu cùng code cùng lúc, kiểm tra trước đó chưa thấy nhau) */
+const isCodeTaken = (e: unknown) => {
+  const x = e as { code?: string; constraint?: string; message?: string };
+  return x?.code === "23505" && /booking_code_active/.test(`${x.constraint ?? ""} ${x.message ?? ""}`);
+};
+
 export async function convertToBooking(requestId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const r = await getRequest(requestId);
@@ -364,7 +378,9 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const bookingData = { ...rest, currency, fxRate };
   const cities = await citiesData();
   const s = await sql();
+  let codeTaken = false;
   const bookingId = await s.tx(async (q) => {
+    if (await requestTaken(q, r.id)) return null;
     const id = await insertRow(q, "booking", {
       ...bookingData,
       requestId: r.id,
@@ -397,7 +413,13 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       }
     }
     return id;
+  }).catch((e) => {
+    if (!isCodeTaken(e)) throw e;
+    codeTaken = true;
+    return null;
   });
+  if (codeTaken) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
+  if (!bookingId) return { error: "Request đã có booking" };
   await audit(user.id, "booking", bookingId, "create", { code: v.code, fromRequest: r.id, fromQuote: quote?.revision, manual: quote?.pricingMode === "MANUAL" || undefined });
   touch(requestId);
   redirect(`/bookings/${bookingId}?created=1`);
@@ -423,11 +445,16 @@ export async function linkRequestBooking(requestId: string, bookingId: string): 
   if (!r || !b) return { error: "Không tìm thấy request / booking" };
   if (r.bookingId) return { error: "Request đã nối với booking khác" };
   if (b.requestId) return { error: "Booking đã nối với request khác" };
-  await (await sql()).tx(async (q) => {
+  const linked = await (await sql()).tx(async (q) => {
+    if (await requestTaken(q, r.id)) return false;
+    const [free] = await q("SELECT 1 FROM app.booking WHERE id = $1 AND request_id IS NULL FOR UPDATE", [b.id]);
+    if (!free) return false;
     await updateRow(q, "booking", b.id, { requestId: r.id });
     await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostReason: null, nextFollowUpAt: null });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
+    return true;
   });
+  if (!linked) return { error: "Request / booking vừa được nối với bản khác — tải lại trang" };
   await audit(user.id, "request", r.id, "link_booking", { bookingId: b.id, code: b.code, fromStatus: r.status });
   touch();
   return { ok: true };

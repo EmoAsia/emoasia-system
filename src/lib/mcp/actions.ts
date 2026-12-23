@@ -23,8 +23,10 @@ import {
 import type { DB } from "@/lib/data/seed";
 import type { PricingMode } from "@/lib/domain/quote-price";
 import type { SupplierStatus, SupplierType } from "@/lib/domain/suppliers";
+import { chatPrefill, defaultChatSource } from "@/lib/integrations/link";
+import { adsSource } from "@/lib/integrations/pancake";
 import { actAs } from "@/lib/session";
-import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type Args } from "./action-specs";
+import { ACTION_SPECS, buildForm, checkArgs, type ActionName, type ActionSpec, type Args } from "./action-specs";
 import { ToolError } from "./tools";
 
 /**
@@ -117,6 +119,20 @@ function navigation(e: unknown): { redirectTo?: string; notFound?: boolean } | n
   return null;
 }
 
+/**
+ * Form tạo request ở Pancake chat điền sẵn từ hội thoại; AI không thấy SĐT / email (bị che) nên phải lấy ở đây,
+ * không thì request thiếu liên hệ và tạo trùng khách. Quyền trên hội thoại do action kiểm.
+ */
+async function leadPrefill(d: DB, conversationId: string): Promise<Record<string, unknown> | undefined> {
+  const c = /^[0-9a-f-]{36}$/i.test(conversationId) ? await chatPrefill(conversationId) : null;
+  if (!c) return undefined;
+  const sources = d.settings.requestSources;
+  return {
+    customerName: c.customerName, phone: c.phone, email: c.email, customerNotes: c.customerNotes, receivedAt: c.receivedAt, adId: c.adId,
+    source: (c.adId ? adsSource(sources) : undefined) ?? defaultChatSource(sources, c.platform),
+  };
+}
+
 export interface RunActionInput {
   action: string;
   args?: Args;
@@ -132,7 +148,7 @@ export async function runAction(userId: string, d: DB, baseUrl: string, input: R
   const fields = input.fields ?? {};
   const bad = checkArgs(spec, a, fields);
   if (bad) throw new ToolError(bad);
-  const prefill = "prefill" in spec ? spec.prefill(d, a) : undefined;
+  const prefill = name === "create_lead_from_chat" ? await leadPrefill(d, S(a.conversationId)) : (spec as ActionSpec).prefill?.(d, a, fields);
   const form = buildForm(spec, prefill, fields);
 
   let out: unknown;

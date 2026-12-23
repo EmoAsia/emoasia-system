@@ -28,7 +28,7 @@ export async function listChannels(): Promise<IntegrationChannel[]> {
     `SELECT c.id, c.provider, c.page_id, c.name, c.platform, (c.token_enc IS NOT NULL) AS has_token, c.token_hint,
             (c.webhook_secret_hash IS NOT NULL) AS has_webhook, c.active, ${ts("c.last_event_at")} AS last_event_at,
             ${ts("c.last_check_at")} AS last_check_at, c.last_check_ok, c.last_check_error,
-            (SELECT count(*)::int FROM app.chat_event e WHERE e.channel_id = c.id AND e.received_at >= date_trunc('day', now())) AS events_today
+            (SELECT count(*)::int FROM app.chat_event e WHERE e.channel_id = c.id AND e.received_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh') AS events_today
        FROM app.integration_channel c ORDER BY c.created_at`,
   );
   return rows.map((r) => ({

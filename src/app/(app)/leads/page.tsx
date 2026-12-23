@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { PageHeader } from "@/components/page-header";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { db } from "@/lib/data/repo";
-import { customerKindOf, phoneKey } from "@/lib/domain/customer";
+import { customerHasPhone, customerKindOf } from "@/lib/domain/customer";
 import { todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { messageVars, renderTemplate } from "@/lib/domain/message";
@@ -95,9 +95,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     if (lead && conv) {
       const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
       // Gợi ý chống trùng: người có cùng SĐT / email → các request của người đó
-      const pk = phoneKey(lead.phone);
       const em = lead.email?.toLowerCase();
-      const people = d.customers.filter((c) => (pk && (c.phoneKey ?? phoneKey(c.phone)) === pk) || (em && c.email?.toLowerCase() === em));
+      const people = d.customers.filter((c) => customerHasPhone(c, lead.phone) || (em && c.email?.toLowerCase() === em));
       const ids = new Set(people.map((c) => c.id));
       // Sales chỉ thấy request của mình
       const theirRequests = d.requests.filter((r) => r.customerId && ids.has(r.customerId) && canSeeRequest(user, r));

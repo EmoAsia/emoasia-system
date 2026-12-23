@@ -5,9 +5,9 @@ import { normalizeNationality } from "../domain/countries";
 import { resolveCustomer } from "../data/customers";
 import type { Query } from "../data/sql";
 import type { ISODate, User } from "../domain/types";
-import { can, canEditRequest, canSeeRequest, canSeeTrip, isSalesTeam } from "../rbac";
+import { can, canEditRequest, canSeeTrip, isSalesTeam } from "../rbac";
 import { bookingUrl, leadUrl } from "../trip-nav";
-import { ToolError, type ToolCtx } from "./tools";
+import { ToolError, bookingByRef, requestByRef, type ToolCtx } from "./tools";
 
 /**
  * Tool ghi của MCP (docs/MCP.md) — làm được đúng như người dùng trên giao diện. Dùng chung hàm ghi với giao diện (trip-writes.ts),
@@ -15,10 +15,6 @@ import { ToolError, type ToolCtx } from "./tools";
  */
 export type Tx = <T>(fn: (q: Query) => Promise<T>) => Promise<T>;
 
-const find = <T extends { id: string; code?: string }>(xs: T[], key: string) => {
-  const k = key.trim().toLowerCase();
-  return xs.find((x) => x.id === key.trim()) ?? xs.find((x) => x.code?.toLowerCase() === k);
-};
 const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 
 export interface AddFollowUpArgs {
@@ -26,19 +22,20 @@ export interface AddFollowUpArgs {
   feedback: string;
   /** Ngày follow-up (mặc định hôm nay) */
   date?: ISODate;
-  /** Hẹn lần sau (mặc định date + 3 ngày) */
+  /** Hẹn lần sau (mặc định hôm nay + 3 ngày) */
   nextFollowUpAt?: ISODate;
 }
 
 export async function addFollowUp(c: ToolCtx, tx: Tx, a: AddFollowUpArgs) {
-  const r = find(c.d.requests, a.requestIdOrCode);
-  if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
+  const r = requestByRef(c, a.requestIdOrCode);
+  if (!r) throw new ToolError(`Không tìm thấy request "${a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
   if (!canEditRequest(c.user, r)) throw new ToolError("Bạn không có quyền ghi follow-up cho request này");
+  if (r.status === "WON" || r.status === "LOST") throw new ToolError("Request đã đóng (đã chốt / không chốt) — không ghi follow-up được");
   const feedback = a.feedback.trim();
   if (feedback.length < 2) throw new ToolError("Thiếu nội dung feedback của khách");
   const date = a.date ?? c.today;
   if (a.nextFollowUpAt && a.nextFollowUpAt < date) throw new ToolError("Ngày hẹn follow-up lần sau phải sau ngày follow-up");
-  await tx((q) => writeFollowUp(q, c.user, r, { date, feedback, nextFollowUpAt: a.nextFollowUpAt }));
+  await tx((q) => writeFollowUp(q, c.user, r, { date, feedback, nextFollowUpAt: a.nextFollowUpAt }, c.today));
   return { ok: true, request: r.code ?? r.id, date, url: link(c, leadUrl(r, "follow-up")) };
 }
 
@@ -50,8 +47,8 @@ export interface AddNoteArgs {
 
 export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
   if (!!a.requestIdOrCode === !!a.bookingIdOrCode) throw new ToolError("Chọn đúng 1 trong 2: request hoặc booking");
-  const b = a.bookingIdOrCode ? find(c.d.bookings, a.bookingIdOrCode) : undefined;
-  const r = a.requestIdOrCode ? find(c.d.requests, a.requestIdOrCode) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;
+  const b = a.bookingIdOrCode ? bookingByRef(c, a.bookingIdOrCode) : undefined;
+  const r = a.requestIdOrCode ? requestByRef(c, a.requestIdOrCode, (x) => canSeeTrip(c.user, x, c.d.bookings.find((y) => y.id === x.bookingId))) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;
   if ((a.bookingIdOrCode && !b) || (a.requestIdOrCode && !r) || !canSeeTrip(c.user, r, b)) {
     throw new ToolError(`Không tìm thấy "${a.bookingIdOrCode ?? a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
   }
