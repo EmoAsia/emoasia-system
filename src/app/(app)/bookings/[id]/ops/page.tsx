@@ -308,7 +308,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">
           <div className="min-w-0">
             <div className="text-xs text-muted-foreground">
-              Chi phí NCC{quotedBy && <> · vốn báo giá {money(quotedTotal)}</>}{showProfit && <> · giá bán {money(f.price)}</>}
+              Chi phí NCC{quotedBy && <> · vốn báo giá {money(quotedTotal)}</>} · giá bán {money(f.price)}
             </div>
             <div className="text-xl font-semibold tracking-tight tabular-nums">
               {money(f.cost)}

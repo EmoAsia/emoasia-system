@@ -30,7 +30,7 @@ export default async function BookingsPage() {
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
       const showProfit = canSeeProfit(user, b);
-      // Ops không xem lợi nhuận (DESIGN.md mục 3): không gửi giá bán / tiền thu xuống bảng — có chi phí thì trừ ra được lợi nhuận
+      // Ops thấy giá bán (người dùng chốt 12/2026); tiền thu / đợt cọc không có cột cho Ops nên không gửi xuống
       const money = <T,>(v: T, none: T): T => (showProfit ? v : none);
       // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice)
       const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid, today).filter((x) => x.state === "OVERDUE");
@@ -50,14 +50,14 @@ export default async function BookingsPage() {
         nationality: b.nationality ?? "",
         status: b.status,
         opsStatus: b.opsStatus,
-        price: money(f.price, 0),
+        price: f.price,
         // Các cột tiền quy VND (cộng tổng được); tiền tệ gốc + tỷ giá ở cột riêng
-        landTourVN: money(bookingToVnd(b, b.landTourVN), 0),
-        landTourIntl: money(bookingToVnd(b, b.landTourIntl), 0),
-        airfare: money(bookingToVnd(b, b.airfare), 0),
+        landTourVN: bookingToVnd(b, b.landTourVN),
+        landTourIntl: bookingToVnd(b, b.landTourIntl),
+        airfare: bookingToVnd(b, b.airfare),
         currency: b.currency ?? "VND",
         fxRate: b.currency === "USD" ? b.fxRate ?? 1 : 1,
-        priceOrig: money(sellingPriceRaw(b), 0),
+        priceOrig: sellingPriceRaw(b),
         opsOwnerId: b.opsOwnerId ?? "none",
         cutOffDate: b.cutOffDate ?? "",
         otherNotes: b.otherNotes ?? "",

@@ -260,6 +260,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
         <span>{ddmm(r.startDate)} → {fmtDate(r.endDate)} · {r.pax} khách</span>
         {r.status !== "CANCELLED" && until > 0 && <span className="shrink-0 text-muted-foreground">còn {until} ngày</span>}
       </div>
+      {!showFinance && <div className="text-muted-foreground tabular-nums">Giá bán {money(r.price)}</div>}
       {showFinance && r.status !== "CANCELLED" && (
         <div className="flex justify-between gap-3 tabular-nums">
           <span className={cn(r.overdue > 0 ? "font-medium text-rose-600" : r.receivable <= 0 && "text-muted-foreground")}>
@@ -464,8 +465,8 @@ export function BookingsTable({
       },
     );
   }
-  // Giá bán + các phần của giá bán: chỉ người xem được lợi nhuận (Ops thấy cả giá bán lẫn chi phí thì trừ ra được lợi nhuận) — số tiền quy VND
-  if (showFinance) columns.push(
+  // Giá bán + các phần của giá bán + chi phí: mọi người xem được danh sách, kể cả Ops (người dùng chốt 12/2026) — số tiền quy VND
+  columns.push(
     {
       accessorKey: "price",
       header: "Giá bán",
