@@ -287,11 +287,20 @@ Người dùng chọn cách A + C (bỏ cách "thuộc tính tự sinh tổ hợ
 5. Không nhập ngân hàng qua file; không tự ngưng dòng vắng mặt trong file.
 6. Chưa làm: allotment phòng / hạn release, giá theo từng thứ trong tuần, hoa hồng NCC, đọc thẳng Google Sheets qua API (có thể thêm sau GĐ3 — cùng parser, chỉ khác nguồn).
 
-## Quy ước dịch vụ / NCC / lựa chọn và màn chia tab (12/2026)
+## Hai cấp: NCC và dịch vụ (12/2026) — thay §5.2 phần dịch vụ và §8b
 
-- **Khách sạn, tàu ngủ đêm**: NCC = khách sạn / tàu; **dịch vụ = loại phòng / cabin**. Trên màn gọi là "Loại phòng" / "Loại cabin", không gọi là lựa chọn. Bảng nhóm theo tên khách sạn / tàu, mở ra mới thấy loại phòng, nên 10 khách sạn cùng có Deluxe không thành 10 dòng rời.
-- **Xe**: dịch vụ = tuyến, lựa chọn = loại xe (cột 7 / 16 / 29 / 35 / 45 chỗ). NCC là nhà xe; tài xế là thông tin phân công, không phải NCC của dịch vụ.
-- **Tour ghép**: dịch vụ = tour, lựa chọn = loại xe / hạng sao.
-- **Vé, bữa ăn, guide…**: một giá thì hiện giá luôn, không có ô chọn. "Guide cả ngày" là dịch vụ, người guide là NCC (danh bạ ở trang Guide & tài xế, không nằm trong tab NCC).
-- Một dịch vụ có thể có 0, 1 hoặc nhiều NCC.
-- **Dịch vụ & giá** `/catalog?tab=` hotels · cruises · transport · join · tickets · other · cities (`CATALOG_TABS`); số trên tab chỉ đếm dịch vụ đang dùng. **Nhà cung cấp** `/suppliers?tab=` hotels · cruises · transport · tours · other (`SUPPLIER_TABS`); NCC nhiều loại hiện ở mỗi tab. Cả hai nhận `&q=` để mở sẵn chữ tìm; tìm ở một tab báo "Cũng có ở" tab khác. Bảng: `src/app/(app)/catalog/rate-tables.tsx`, giá theo mùa `seasonPrices`.
+Bỏ cấp "lựa chọn". Người dùng chỉ thấy **nhà cung cấp** và **dịch vụ**; chỗ nào phần trên của tài liệu còn nói "lựa chọn" thì phần này đúng.
+
+- **Khách sạn, tàu ngủ đêm**: NCC = khách sạn / tàu, dịch vụ = hạng phòng / loại cabin. Sửa giá ở hồ sơ NCC › Dịch vụ & giá: lưới hạng phòng × khung giá theo năm, sửa trong ô, dán khối giá, hoặc dán cả tên + giá để thêm nhiều hạng (`options-grid.tsx`, `addRooms`). Tên, vùng, thành phố lấy theo NCC.
+- **Xe**: dịch vụ = tuyến. Loại xe là cột giá, tự chọn theo số khách. Trong DB vẫn có 1 dòng `product` / tuyến × loại xe do `app.sync_transport_catalog()` tự sinh, không ai nhập tay (docs/TRANSPORT.md).
+- **Tour ghép, vé, bữa ăn, guide…**: mỗi dịch vụ một dòng, tên đủ nghĩa ("Hạ Long 1 ngày · Tên tàu"). db/0159 đổi các lựa chọn cũ thành dịch vụ riêng. Dịch vụ có thể có 0, 1 hoặc nhiều NCC; tính theo chiếc ghi `per_pax`.
+- `groupProducts` (`quote-auto.ts`) chỉ còn gộp hai chỗ: hạng phòng theo NCC, loại xe theo tuyến.
+- Mã dịch vụ (`code`, `service_code`) app tự đặt, không hiện ở form.
+
+**Dịch vụ & giá** `/catalog?tab=` hotels · cruises · transport · join · tickets · other (`CATALOG_TABS`): khách sạn / tàu xem giá, *Sửa giá* sang hồ sơ NCC; Xe = đơn giá/km + tuyến (`transport/std-panel.tsx`); ba tab còn lại sửa giá ngay trong bảng, *Thêm dịch vụ* 6 ô (`flat-client.tsx`, `createService`, `setServicePrice`). Giá theo số khách / USD / nhiều mùa sửa ở trang dịch vụ.
+**Nhà cung cấp** `/suppliers?tab=` hotels · cruises · transport · tours · other (`SUPPLIER_TABS`); tab Nhà xe có biểu giá, so với định mức và cài đặt giá xe.
+**Thành phố** ở Thông số kinh doanh › Danh mục chọn (`settings/city-list.tsx`); *Tự gắn thành phố theo tên* chỉ hiện ở tab Khách sạn / Du thuyền khi còn chỗ chưa gắn.
+
+**Bảng tính giá** (`tick-grid.tsx`): mỗi nhóm có tiêu đề cột riêng (`COL_SECTIONS`), dính đầu bảng khi cuộn. Xe: Loại xe · Km · Số xe; khách sạn / tàu: ô tên + ô hạng phòng · Số đêm · Số phòng. Chọn khách sạn mà chưa chọn hạng phòng: dòng lưu với tên khách sạn, `productId` trống, giá 0, ô vàng. Đổi số đêm thì nối / bớt ngày; xoá trống ô số lượng là về số tự tính; đổi loại xe thì số xe tính lại nếu chưa sửa tay.
+
+**File nhập / xuất** (`catalog-simple.ts`): 3 sheet không mã *Phòng & cabin* · *Dịch vụ khác* · *Xe*, nhận ra theo tên (dịch vụ: tên + vùng), **ô trống = giữ nguyên, không xoá gì**. Hai sheet đầu dịch sang PRODUCTS / SUPPLIER_PRODUCTS / RATES rồi qua `planTemplateImport` như cũ; sheet Xe ghi bằng `writeRoutes` trong cùng transaction. SUPPLIERS · CONTACTS · CONTRACTS giữ nguyên theo mã NCC. Giá USD, giá theo số khách và giá riêng của từng NCC không có trong file, sửa trên app. File mẫu cũ theo mã vẫn đọc được.

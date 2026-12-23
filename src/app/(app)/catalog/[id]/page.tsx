@@ -18,8 +18,8 @@ import {
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canEditServiceOptions, canEditSupplierRates, canManageCatalog, canReviewOptions, canViewCatalog } from "@/lib/rbac";
-import { optionLabelOf, priceGrid, serviceBaseName, serviceOptions } from "@/lib/domain/catalog-grid";
-import { OptionsGrid } from "./options-grid";
+import { catalogTabOf, optionLabelOf, serviceBaseName } from "@/lib/domain/catalog-grid";
+import { serviceName } from "@/lib/domain/quote-auto";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
@@ -61,47 +61,37 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
   const supplierOptions: SupplierOption[] = rates && !p.supplierId
     ? d.suppliers.filter((s) => selectableSupplier(s) && !links.some((l) => l.supplierId === s.id)).map((s) => ({ id: s.id, name: s.name, code: s.code, types: supplierTypes(s), status: supplierStatus(s) }))
     : [];
-  // Dịch vụ → lựa chọn (CATALOG.md §8b): lưới các lựa chọn cùng mã dịch vụ × khung giá của năm
-  const options = serviceOptions(d.products, p);
-  const base = serviceBaseName(p.name, p.optionLabel);
-  const allYears = priceGrid(options.map((o) => o.id), d.productPrices).years;
-  const reqYear = Number(sp.year);
-  const gridYear = Number.isInteger(reqYear) && reqYear >= 2000 && reqYear <= 2100 ? reqYear : allYears.includes(thisYear) || allYears.length === 0 ? thisYear : allYears.filter((y) => y <= thisYear + 1).at(-1) ?? allYears[0];
-  const grid = priceGrid(options.map((o) => o.id), d.productPrices, gridYear);
-  const gridCells = Object.fromEntries([...grid.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, v]) => [k, v.cost]))]));
-  // Nhãn hiển thị: nhãn lựa chọn → phần tên sau "Tên dịch vụ —" (dữ liệu cũ) → loại xe → tên
-  const optLabel = (x: typeof p) => optionLabelOf(x, base) || x.name;
-  const editOptions = canEditServiceOptions(user, p);
+  const room = p.category === "HOTEL" || p.category === "CRUISE";
+  const base = room ? serviceBaseName(p.name, p.optionLabel) : serviceName(p);
+  const roomLabel = room ? optionLabelOf(p, base) || p.name : "";
   const priceText = (x: ProductPrice) => `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}`;
 
   return (
     <>
       <PageHeader
-        title={base}
-        crumbs={[{ href: "/catalog", label: "Dịch vụ & giá" }]}
-        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} optionCount={options.length} /> : undefined}
+        title={room ? `${base} · ${roomLabel}` : base}
+        crumbs={[{ href: `/catalog?tab=${catalogTabOf(p.category).key}`, label: "Dịch vụ & giá" }]}
+        actions={manage ? <ProductDialog p={p} suppliers={d.suppliers.map(({ id, name, active }) => ({ id, name, active }))} cities={cities} /> : undefined}
       />
       <PageBody>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {p.code && <span className="font-mono text-muted-foreground">{p.code}</span>}
-          {p.serviceCode && <span className="font-mono text-xs text-muted-foreground">· nhóm {p.serviceCode}</span>}
-          {(p.optionLabel || options.length > 1) && <ToneBadge t="gray">Lựa chọn: {optLabel(p)}</ToneBadge>}
           {p.needsReview && <ToneBadge t="amber">Cần rà — tạo nhanh từ báo giá</ToneBadge>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
           <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{UNIT_LABEL[p.unit]}</b></span>
           {p.vehicle && <span className="text-muted-foreground">· {p.vehicle}</span>}
           {p.km ? <span className="text-muted-foreground">· {p.km} km</span> : null}
-          {supplier && <span className="text-muted-foreground">· Thuộc NCC: <Link href={`/suppliers/${supplier.id}`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
+          {supplier && <span className="text-muted-foreground">· NCC: <Link href={`/suppliers/${supplier.id}?tab=services`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
           {!p.active && <ToneBadge t="gray">Ngưng dùng</ToneBadge>}
         </div>
         {(p.transportRouteId || p.transportFee) && (
           <Alert>
-            <AlertTitle>Tự tính từ biểu giá xe</AlertTitle>
+            <AlertTitle>{p.transportFee ? "Tự tính từ biểu giá nhà xe" : "Giá xe tự tính từ định mức"}</AlertTitle>
             <AlertDescription>
-              <div>Giá của dịch vụ này sinh từ biểu giá các nhà xe{p.transportRouteId ? " (tuyến × loại xe, cộng sẵn cao tốc / lưu đêm / miền núi, giá lễ tết)" : ""} — sửa ở đó, sửa tay tại đây sẽ bị ghi đè khi tính lại.</div>
+<div>{p.transportFee ? "Giá sinh từ phụ phí trong biểu giá nhà xe." : "Giá chuẩn = km × đơn giá của miền, hoặc giá trọn của tuyến. Sửa ở tab Xe; sửa tay tại đây sẽ bị ghi đè."}</div>
               <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                <Link href="/catalog?tab=transport" className="font-medium text-primary hover:underline">Tuyến & so giá</Link>
+                <Link href="/catalog?tab=transport" className="font-medium text-primary hover:underline">Mở tab Xe</Link>
                 {links.map((l) => {
                   const sup = d.suppliers.find((x) => x.id === l.supplierId);
                   return sup ? <Link key={l.id} href={tariffHref(sup.id)} className="font-medium text-primary hover:underline">Biểu giá {sup.name}{l.preferred ? " (ưu tiên)" : ""}</Link> : null;
@@ -122,29 +112,6 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             </AlertDescription>
           </Alert>
         )}
-
-        <Card className="gap-3">
-          <CardHeader>
-            <CardTitle>
-              {supplier ? `Lựa chọn × giá ${supplier.name}` : "Lựa chọn × giá chuẩn"} ({options.length})
-              <InfoTip>Mỗi dòng là một lựa chọn của dịch vụ (hạng phòng, loại xe, cabin, set menu…), mỗi cột là một khung giá. Gõ giá vào ô rồi Enter; xoá trắng ô = bỏ giá. Dán được một khối từ Excel / Google Sheet. Lựa chọn mới tự lấy nhóm, NCC, vùng, đơn vị, thành phố của dịch vụ.{supplier ? "" : " Giá riêng từng NCC ở thẻ “Nhà cung cấp”."}</InfoTip>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="px-0">
-            <OptionsGrid
-              currentId={p.id}
-              options={options.map((o) => ({ id: o.id, label: optLabel(o), code: o.code, active: o.active, needsReview: o.needsReview }))}
-              slots={grid.slots}
-              cells={gridCells}
-              years={allYears}
-              year={gridYear}
-              canEdit={editOptions}
-              canReview={canReviewOptions(user)}
-              allowUsd={!!supplier}
-              currentLabel={optLabel(p)}
-            />
-          </CardContent>
-        </Card>
 
         <Card>
           <CardHeader>
@@ -180,7 +147,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
 
         <Card>
           <CardHeader>
-            <CardTitle>{supplier ? `Bảng giá ${supplier.name}` : "Bảng giá chuẩn"} — {optLabel(p)} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
+            <CardTitle>{supplier ? "Bảng giá" : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
             {manage && (
               <CardAction className="flex gap-2">
                 {years.length > 0 && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
@@ -300,7 +267,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     : h.action === "price.create" ? <>Thêm giá {SEASON_LABEL[dt.season as Season] ?? ""} từ {fmtDate(String(dt.validFrom))}: <b>{money(Number(dt.cost))}</b></>
                     : h.action === "price.delete" ? <>Xoá giá {SEASON_LABEL[dt.season as Season] ?? ""} {fmtDate(String(dt.validFrom))} – {fmtDate(String(dt.validTo))} ({money(Number(dt.cost))})</>
                     : h.action === "price.copy_year" ? <>Chép giá {String(dt.from)} → {String(dt.to)} ({Number(dt.percent) >= 0 ? "+" : ""}{String(dt.percent)}%, {String(dt.rows)} dòng)</>
-                    : h.action === "create" ? <>Tạo lựa chọn</>
+                    : h.action === "create" ? <>Tạo dịch vụ</>
                     : <>Sửa thông tin</>;
                   return (
                     <li key={h.id}>

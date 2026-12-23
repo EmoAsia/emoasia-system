@@ -17,6 +17,16 @@ Giá 1 tuyến × loại xe theo 1 biểu giá (view `app.transport_quote`, hàm
 giá trọn nếu có; không thì km (riêng, không có → chuẩn) × đơn giá/km. Đơn giá/km chỉ áp cho tuyến cùng miền với biểu giá
 (biểu giá không ghi miền → mọi miền) hoặc tuyến nhà xe có km riêng.
 
+## Định mức báo giá (db/0158, 0159)
+
+Sales báo giá theo định mức như sheet tính giá, tách khỏi giá nhà xe (điều hành đặt xe):
+
+- `transport_std_rate`: đơn giá/km theo miền × loại xe. `transport_std_price`: riêng cho tuyến, là giá trọn **hoặc** đơn giá/km riêng.
+- Giá = giá trọn → km × đơn giá riêng → km × đơn giá miền (`stdIndex` trong `transport.ts`, cùng quy tắc với SQL). Tuyến có giá trọn thì loại xe không ghi giá là không có giá. Không cộng lễ Tết, cao tốc, miền núi.
+- Định mức ghi vào giá chuẩn của dịch vụ xe (`product_price.std_auto`). Loại xe chưa có định mức vẫn lấy theo nhà xe ưu tiên / rẻ nhất, trên màn có dấu *.
+- `transport_route.max_seats`: xe lớn hơn không chạy được (nội thị Sapa = 16), báo giá dùng xe lớn nhất được phép và tăng số xe.
+- Sửa ở Dịch vụ & giá › Xe (`saveTransportStd`). Số liệu định mức chỉ nằm trong DB, không ghi vào repo.
+
 ## Sinh danh mục
 
 `app.sync_transport_catalog()` (db/0148) chạy sau mỗi lần lưu tuyến / biểu giá (và nút *Tính lại giá danh mục*):
@@ -24,7 +34,7 @@ giá trọn nếu có; không thì km (riêng, không có → chuẩn) × đơn 
 - `product`: 1 dịch vụ / tuyến × loại xe có giá ở ít nhất 1 biểu giá (`transport_route_id`, `vehicle_type_id`, mã `TRN-<tuyến>-<loại xe>`,
   mã dịch vụ = mã tuyến, nhãn lựa chọn = tên loại xe). Không còn giá → Ngưng (không xoá).
 - `product_price` có `tariff_id` (xoá / sinh lại mỗi lần): giá NCC theo từng biểu giá (hiệu lực = hiệu lực biểu giá);
-  giá chuẩn = biểu giá ưu tiên của miền tuyến, không có thì giá thấp nhất.
+  giá chuẩn = định mức; loại xe chưa có định mức thì theo biểu giá ưu tiên của miền tuyến, không có nữa thì giá thấp nhất.
 - `supplier_product`: nhà xe có giá → cung cấp dịch vụ; nhà xe ưu tiên của miền → NCC ưu tiên.
 
 Báo giá, tour mẫu, phiếu điều tour dùng các dịch vụ / giá này như mọi dịch vụ khác — không sửa gì phía đó.
@@ -32,9 +42,10 @@ Báo giá, tour mẫu, phiếu điều tour dùng các dịch vụ / giá này n
 ## Màn hình
 
 Không có mục menu riêng (12/2026 gộp vào 2 chỗ quen thuộc; `/transport`, `/transport/tariffs/<id>` chỉ còn chuyển hướng):
-- **Dịch vụ & giá › tab Xe** (`/catalog?tab=transport&sub=…`, `catalog/transport/transport-panel.tsx`): Tuyến xe · Biểu giá nhà xe · So giá (tuyến × nhà xe theo miền + loại xe, ô rẻ nhất tô xanh) · Cao tốc · Ngày lễ · Loại xe. Không cho Sales (`canViewTransport`).
+- **Dịch vụ & giá › tab Xe** (`/catalog?tab=transport`, `catalog/transport/std-panel.tsx`): đơn giá/km theo miền + danh sách tuyến với giá định mức. Mặc định chỉ hiện tuyến có trong bảng tính giá, *Hiện thêm* mở phần còn lại.
+- **Nhà cung cấp › tab Nhà xe** (`/suppliers?tab=transport&sub=…`, `transport-panel.tsx`): Biểu giá nhà xe · So với định mức · Tuyến · Cao tốc · Ngày lễ · Loại xe. Không cho Sales (`canViewTransport`). Link cũ `/catalog?tab=transport&sub=…` tự chuyển sang đây.
 - **Hồ sơ nhà xe › tab Biểu giá xe** (`/suppliers/<id>?tab=transport&tariff=<id>`, `catalog/transport/tariff-panel.tsx`; hiện khi NCC loại Xe hoặc đã có biểu giá): chọn biểu giá, thông tin + lưới đơn giá/km, km riêng, giá trọn (ô trống hiện giá tính theo km). Link: `tariffHref`.
-- Dịch vụ xe tự sinh trong danh sách Sản phẩm có nhãn *Tự tính từ biểu giá xe*; trang dịch vụ có thông báo + link sang biểu giá các nhà xe (sửa tay giá ở đó bị ghi đè khi tính lại).
+- Trang dịch vụ của xe có thông báo giá tự tính + link về tab Xe (sửa tay giá ở đó bị ghi đè khi tính lại).
 
 Quyền: tuyến — Quản lý / Quản trị (`canManageCatalog`); biểu giá, cao tốc, ngày lễ — Ops Manager / Quản lý / Quản trị (`canEditSupplierRates`).
 

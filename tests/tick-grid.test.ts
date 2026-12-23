@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, splitRoom, type GridLine } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -100,5 +100,24 @@ describe("parseDayText", () => {
     expect(parseDayText("9", 6)).toBeNull();
     expect(parseDayText("abc", 6)).toBeNull();
     expect(parseDayText("", 6)).toBeNull();
+  });
+});
+
+describe("dòng nhập tay", () => {
+  const M = (o: Partial<GridLine>) => ({ key: "k", dayNo: 1, category: "HOTEL", name: "", unit: "ROOM_NIGHT", times: 1, ...o }) as GridLine;
+  it("khoá hàng không đổi khi gõ tên; dòng chưa có tên / đang trùng tên không gộp vào nhau", () => {
+    const at = (name: string) => gridRows([M({ key: "a", rowId: "x", name }), M({ key: "b", rowId: "x", dayNo: 5, name }), M({ key: "c", rowId: "y", dayNo: 3, name: "KS A" })], 6);
+    expect(at("").map((r) => [r.key, r.days])).toEqual([["r:x", [1, 5]], ["r:y", [3]]]);
+    expect(at("KS A").map((r) => r.key)).toEqual(["r:x", "r:y"]);
+    expect(gridRows([M({ key: "a" }), M({ key: "b", dayNo: 3 })], 6)).toHaveLength(2);
+    // tải lại từ DB (không có rowId): cùng tên thì cùng hàng
+    expect(gridRows([M({ key: "a", name: "KS A" }), M({ key: "b", dayNo: 3, name: "ks a" })], 6)).toHaveLength(1);
+  });
+  it("tên khách sạn + hạng phòng", () => {
+    expect(joinRoom("KS Mẫu", "Deluxe")).toBe("KS Mẫu – Deluxe");
+    expect(splitRoom("KS Mẫu – Deluxe")).toEqual({ hotel: "KS Mẫu", room: "Deluxe" });
+    expect(splitRoom(joinRoom("KS Mẫu – Sapa", ""))).toEqual({ hotel: "KS Mẫu - Sapa", room: "" });
+    expect(splitRoom(joinRoom("", "Deluxe"))).toEqual({ hotel: "", room: "Deluxe" });
+    expect(splitRoom(joinRoom("", "Deluxe").trim())).toEqual({ hotel: "", room: "Deluxe" });
   });
 });

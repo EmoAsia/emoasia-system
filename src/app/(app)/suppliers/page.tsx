@@ -19,7 +19,8 @@ import {
   bookingContact, contractState, currentContract, missingInfo, payBank, SUPPLIER_TABS, paymentTermsLabel, similarSupplier, supplierTabsOf, supplierKey, supplierStatus, supplierTypes,
 } from "@/lib/domain/suppliers";
 import { moneyShort } from "@/lib/format";
-import { canChangeSupplierCode, canEditSuppliers, canManageSupplierStatus, canViewSuppliers } from "@/lib/rbac";
+import { canChangeSupplierCode, canEditSuppliers, canManageSupplierStatus, canViewSuppliers, canViewTransport } from "@/lib/rbac";
+import { TransportPanel } from "../catalog/transport/transport-panel";
 import { requireUser } from "@/lib/session";
 import { FreeTextLinker, SupplierDialog, SuppliersTable, type FreeTextRow, type SupplierRow } from "./supplier-client";
 
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
 const dmy = (d: string) => d.split("-").reverse().join("/");
 
 /** Danh sách nhà cung cấp (D22): hồ sơ, liên hệ, hợp đồng, công nợ */
-export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string }> }) {
+export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; sub?: string }> }) {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
   const [d, ex, cities, counts] = await Promise.all([
@@ -133,8 +134,9 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
           <TabsList className="max-w-full justify-start overflow-x-auto">
             {SUPPLIER_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({byTab.get(t.key)!.filter((r) => r.status !== "INACTIVE").length})</TabsTrigger>)}
           </TabsList>
-          <TabsContent value={tab}>
+          <TabsContent value={tab} className="space-y-6">
             <SuppliersTable key={`${tab}-${sp.q ?? ""}`} tab={tab} rows={mine} others={others} initialQ={sp.q?.slice(0, 100)} cities={[...new Set(mine.map((r) => r.city).filter(Boolean))].sort()} />
+            {tab === "transport" && canViewTransport(user) && <section id="gia-xe" className="border-t pt-5"><TransportPanel user={user} sub={sp.sub} /></section>}
           </TabsContent>
         </UrlTabs>
       </PageBody>

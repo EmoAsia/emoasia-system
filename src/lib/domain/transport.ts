@@ -38,6 +38,34 @@ export interface TransportRoute {
   active: boolean;
   /** Tuyến miền núi: + % miền núi của nhà xe (giá theo km) */
   mountain?: boolean;
+  /** Số chỗ tối đa được chạy (nội thị Sapa 16) — báo giá dùng xe lớn nhất được phép và tăng số xe */
+  maxSeats?: number;
+}
+
+/** Định mức xe cho bảng tính giá (db/0158): đơn giá/km theo miền; tuyến riêng ghi giá trọn hoặc đơn giá/km khác */
+export interface StdRate { region: Region; vehicleTypeId: string; perKm: number }
+export interface StdPrice { routeId: string; vehicleTypeId: string; price?: number; perKm?: number }
+
+/**
+ * Giá định mức tuyến × loại xe — cùng quy tắc với app.sync_transport_catalog (db/0159):
+ * giá trọn của tuyến → km × đơn giá riêng của tuyến → km × đơn giá miền. Tuyến có giá trọn thì loại xe không ghi giá = không có giá.
+ */
+export function stdIndex(rates: StdRate[], prices: StdPrice[]) {
+  const rate = new Map(rates.map((r) => [`${r.region}|${r.vehicleTypeId}`, r.perKm]));
+  const own = new Map(prices.map((p) => [`${p.routeId}|${p.vehicleTypeId}`, p]));
+  const fixed = new Set(prices.filter((p) => p.price !== undefined).map((p) => p.routeId));
+  return {
+    isFixed: (routeId: string) => fixed.has(routeId),
+    own: (routeId: string, vehicleTypeId: string) => own.get(`${routeId}|${vehicleTypeId}`),
+    price(r: Pick<TransportRoute, "id" | "region" | "km" | "maxSeats">, v: Pick<VehicleType, "id" | "seats">): number | undefined {
+      if (r.maxSeats && v.seats > r.maxSeats) return undefined;
+      const o = own.get(`${r.id}|${v.id}`);
+      if (o?.price !== undefined) return o.price;
+      if (fixed.has(r.id)) return undefined;
+      const perKm = o?.perKm ?? (r.region ? rate.get(`${r.region}|${v.id}`) : undefined);
+      return perKm !== undefined && r.km !== undefined ? Math.round(r.km * perKm) : undefined;
+    },
+  };
 }
 
 /** Đoạn cao tốc: phí 1 chiều theo hạng xe (1: dưới 12 chỗ · 2: 12–30 · 3: từ 31) */

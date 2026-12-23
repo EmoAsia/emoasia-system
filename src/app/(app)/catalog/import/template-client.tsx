@@ -12,10 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { TEMPLATE_TAB_LABEL, TEMPLATE_TABS, type TemplateTab } from "@/lib/import/catalog-template";
+import { SIMPLE_NAMES } from "@/lib/import/catalog-simple";
+import { TEMPLATE_TAB_LABEL, TEMPLATE_TABS } from "@/lib/import/catalog-template";
 import { cn } from "@/lib/utils";
 
-const TAB_LABEL = TEMPLATE_TAB_LABEL;
+const TAB_LABEL: Record<string, string> = { ...TEMPLATE_TAB_LABEL, ...SIMPLE_NAMES, SUPPLIER_PRODUCTS: "NCC cung cấp" };
+const ALL_TABS = [...TEMPLATE_TABS, "ROOMS", "SERVICES", "ROUTES"] as const;
 const KIND = { create: ["green", "Tạo"], update: ["blue", "Sửa"], deactivate: ["amber", "Ngưng"] } as const;
 
 type RunResult = Awaited<ReturnType<typeof runTemplateImport>>;
@@ -26,7 +28,7 @@ export function TemplateImport() {
   const [preview, setPreview] = useState<TemplatePreview | null>(null);
   const [done, setDone] = useState<RunResult | null>(null);
   const [showWarn, setShowWarn] = useState(true);
-  const [open, setOpen] = useState<TemplateTab | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
   const run = (kind: "preview" | "import") =>
@@ -59,8 +61,8 @@ export function TemplateImport() {
         <CardTitle>
           Nhập file theo mẫu
           <InfoTip>
-            Google Sheets: <b>Tệp › Tải xuống › Microsoft Excel (.xlsx)</b>. Sửa theo mã; ô trống ở cột có trong file = xoá giá trị cũ, cột không có trong file = giữ nguyên.
-            Người liên hệ và giá: mỗi NCC / mỗi cặp (dịch vụ, NCC) có trong file được thay toàn bộ. File chỉ được đọc khi bấm nút, không lưu lại.
+            Google Sheets: <b>Tệp › Tải xuống › Microsoft Excel (.xlsx)</b>. Phòng & cabin, Dịch vụ khác, Xe: nhận ra theo tên, ô trống = giữ nguyên.
+            SUPPLIERS, CONTACTS, CONTRACTS: sửa theo mã NCC, ô trống = xoá giá trị cũ; người liên hệ của NCC có trong file được thay toàn bộ. File chỉ được đọc khi bấm nút, không lưu lại.
           </InfoTip>
         </CardTitle>
       </CardHeader>
@@ -96,8 +98,8 @@ export function TemplateImport() {
             <CheckCircle2 />
             <AlertTitle>Đã nhập xong</AlertTitle>
             <AlertDescription>
-              {TEMPLATE_TABS.filter((t) => done.summary[t]).map((t) => {
-                const x = done.summary[t]!;
+              {ALL_TABS.filter((t) => t in done.summary).map((t) => {
+                const x = done.summary[t as "ROUTES"]!;
                 return `${TAB_LABEL[t]}: tạo ${x.create}, sửa ${x.update}, ngưng ${x.deactivate}`;
               }).join(" · ")}
             </AlertDescription>
@@ -120,14 +122,14 @@ export function TemplateImport() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {TEMPLATE_TABS.filter((t) => preview.tabs[t] || preview.issues.some((i) => i.tab === t)).map((t) => {
+                  {ALL_TABS.filter((t) => preview.tabs[t] || preview.issues.some((i) => i.tab === t)).map((t) => {
                     const x = preview.tabs[t];
                     const err = errors.filter((i) => i.tab === t).length;
                     const hasChanges = !!x?.changes.length;
                     return (
                       <TableRow key={t} className={cn(hasChanges && "cursor-pointer", open === t && "bg-muted/50")} onClick={() => hasChanges && setOpen(open === t ? null : t)}>
                         <TableCell className="pl-4">
-                          <span className="font-medium">{TAB_LABEL[t]}</span> <span className="font-mono text-xs text-muted-foreground">{t}</span>
+                          <span className="font-medium">{TAB_LABEL[t]}</span>
                           {hasChanges && <span className="ml-2 text-xs text-primary">{open === t ? "ẩn" : "xem"} thay đổi</span>}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">{x?.create ?? 0}</TableCell>

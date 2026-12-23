@@ -62,9 +62,13 @@ import {
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
 import { money } from "@/lib/format";
+import { numText, parseNumText, selectAllProps } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
-type Line = QuoteLine & { key: string };
+type Line = QuoteLine & { key: string; rowId?: string };
+/** Dòng tự nhập chưa gõ gì thì chưa lưu; có giá mà chưa có tên thì lưu tên tạm (server bắt buộc có tên) */
+const savable = (ls: Line[]): Line[] =>
+  ls.filter((l) => l.name.trim() || l.unitCost > 0).map((l) => (l.name.trim() ? l : { ...l, name: `${PRODUCT_CATEGORY_LABEL[l.category]} chưa có tên` }));
 type PLine = ManualPriceLine & { key: string };
 type Tier = PaxTier & { key: string };
 type Header = Pick<
@@ -374,8 +378,9 @@ export function QuoteEditor({
     if (pr === undefined) toast.warning(`“${p.name}” chưa có giá cho ${date ? fmtDate(date) : "ngày này"} — nhập giá vốn tay`);
   };
   const addManual = (dayNo: number | null, category: ProductCategory = "SURCHARGE") => {
-    const unit: Unit = category === "HOTEL" ? "ROOM_NIGHT" : "ITEM";
-    edit<Line[]>((ls) => [...ls, { key: newKey(), dayNo, sort: ls.length, category, name: "", unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
+    const unit: Unit = category === "HOTEL" || category === "CRUISE" ? "ROOM_NIGHT" : "ITEM";
+    const key = newKey();
+    edit<Line[]>((ls) => [...ls, { key, rowId: key, dayNo, sort: ls.length, category, name: "", unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
   };
   /** Đổi sản phẩm của dòng (lựa chọn khác của cùng dịch vụ): lấy lại giá danh mục */
   const swapProduct = (key: string, p: Product) =>
@@ -388,7 +393,9 @@ export function QuoteEditor({
           // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
           const old = l.productId ? productsById.get(l.productId) : undefined;
           const perPax = (l.perPax ?? null) === (old?.perPax ?? null) ? p.perPax ?? null : l.perPax ?? null;
-          const quantity = perPax === (l.perPax ?? null) ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
+          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới
+          const keep = perPax === (l.perPax ?? null) && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
+          const quantity = keep ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
           return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
         }),
       setLines,
@@ -441,7 +448,7 @@ export function QuoteEditor({
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
   const grid = useMemo(() => {
     if (!tourMode) return [];
-    const tl = tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx);
+    const tl = tourLinesFromQuote(savable(lines).map(({ key: _k, rowId: _r, ...l }) => l), ctx);
     return tourPriceGrid(tl, days.length, {
       priceOf: (pid, _u, dayNo, n, nights) => { const pr = productsById.get(pid); return pr ? priceOf(pr, dayNo, nights, n) : undefined; },
       groupOf,
@@ -528,7 +535,7 @@ export function QuoteEditor({
       showPrice: h.showPrice ?? true,
       validUntil: h.validUntil ?? "",
       blocks: blocks.filter((b) => b.title.trim() && b.bodyEn.trim()).map(({ key: _k, id: _i, quoteId: _q, ...b }, i) => ({ ...b, sort: i })),
-      lines: lines.map(({ key: _k, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
+      lines: savable(lines).map(({ key: _k, rowId: _r, id: _i, quoteId: _q, ...l }, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
       priceLines: priceLines.map(({ key: _k, ...l }) => ({ ...l, label: l.label ?? "" })),
       paxTiers: tiers.filter((t) => t.pax >= 1).map(({ key: _k, ...t }) => ({ pax: t.pax, price: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, auto: !manual && !!t.auto })),
       coverageSkips: skips,
@@ -914,7 +921,7 @@ export function QuoteEditor({
         <SetFld label="Tỉ giá USD"><MoneyInput aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => setHeader({ usdRate: Math.max(1, v) })} className="h-9 w-28" /></SetFld>
         <SetFld label="Cọc">
           <span className="flex items-center gap-1">
-            <Input aria-label="% cọc" type="number" inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
+            <Input aria-label="% cọc" type="number" {...selectAllProps} inputMode="decimal" min={0} max={100} value={h.depositPercent ?? ""} placeholder={`${margins.depositPercent ?? 30}`} disabled={!editable}
               onChange={(e) => setHeader({ depositPercent: e.target.value === "" ? undefined : Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} className="h-9 w-16 tabular-nums" />%
           </span>
         </SetFld>
@@ -1462,7 +1469,7 @@ export function QuoteEditor({
                 <Fld label="% cọc" info="Hiện trên chương trình gửi khách và điền sẵn vào invoice khi chốt booking; vé máy bay cọc 100%. Để trống = theo Thông số kinh doanh.">
                   <Input
                     aria-label="% cọc"
-                    type="number"
+                    type="number" {...selectAllProps}
                     inputMode="decimal"
                     min={0}
                     max={100}
@@ -2299,6 +2306,7 @@ function DaysInput({ value, disabled, onCommit }: { value: number; disabled?: bo
       inputMode="numeric"
       value={text}
       disabled={disabled}
+      {...selectAllProps}
       onChange={(e) => setText(e.target.value.replace(/\D/g, ""))}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -2334,17 +2342,35 @@ function Fld({ label, hint, info, className, children }: { label: string; hint?:
   );
 }
 
+/** Ô số: giữ nguyên chữ đang gõ, áp dụng khi Enter / rời ô (xoá trống rồi gõ 10 không bị ép về 1); trống → số nhỏ nhất nếu là 0, còn lại giữ số cũ. ↑ ↓ tăng giảm. */
 function NumInput({ value, onChange, step = 1, min = 0, className, disabled, ariaLabel, "aria-label": al }: { value: number; onChange: (v: number) => void; step?: number; min?: number; className?: string; disabled?: boolean; ariaLabel?: string; "aria-label"?: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const cur = Number.isFinite(value) ? value : 0;
+  const commit = () => {
+    if (text === null) return;
+    const v = text.trim() ? parseNumText(text) : min === 0 ? 0 : null;
+    if (v !== null && Math.max(min, v) !== cur) onChange(Math.max(min, v));
+    setText(null);
+  };
   return (
     <Input
       aria-label={ariaLabel ?? al}
-      type="number"
       inputMode="decimal"
-      step={step}
-      min={min}
-      value={Number.isFinite(value) ? value : 0}
+      value={text ?? numText(cur)}
       disabled={disabled}
-      onChange={(e) => onChange(Math.max(min, Number(e.target.value) || 0))}
+      {...selectAllProps}
+      onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ""))}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === "Escape" && text !== null) { e.stopPropagation(); setText(null); }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          e.preventDefault();
+          const v = (text === null ? cur : parseNumText(text) ?? cur) + (e.key === "ArrowUp" ? step : -step);
+          setText(null);
+          onChange(Math.max(min, Math.round(v * 100) / 100));
+        }
+      }}
       className={cn("tabular-nums", className)}
     />
   );
@@ -2359,7 +2385,7 @@ function MoneyInput({ value, onChange, disabled, className, ariaLabel, "aria-lab
       aria-label={ariaLabel ?? al}
       disabled={disabled}
       value={text ?? (value ? value.toLocaleString("vi-VN") : "")}
-      onFocus={() => setText(value ? String(value) : "")}
+      {...selectAllProps}
       onChange={(e) => {
         setText(e.target.value);
         onChange(Number(e.target.value.replace(/[^\d]/g, "")) || 0);

@@ -170,7 +170,7 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
                   </td>
                   <td className="px-3 py-2">{g.city || <span className="text-amber-700 dark:text-amber-300">Chưa gắn</span>}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{g.from ? <span className="tabular-nums"><span className="text-xs text-muted-foreground">từ </span>{g.from}</span> : <span className="text-muted-foreground">chưa có giá</span>}</td>
-                  <td /><td className="px-3 py-2 text-right"><Link href={`/catalog/${g.id}`} className="text-xs font-medium text-primary hover:underline">Mở</Link></td>
+                  <td /><td className="px-3 py-2 text-right">{supplierHref && g.supplierId && <Link href={`/suppliers/${g.supplierId}?tab=services`} className="text-xs font-medium text-primary hover:underline">Sửa giá</Link>}</td>
                 </tr>,
                 ...(on ? rooms.map((r) => (
                   <tr key={r.id} className={cn("border-t", !r.active && "opacity-60")}>
@@ -192,66 +192,6 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
         </table>
       </div>
       {rows.length > limit && <div className="text-center"><Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE * 2)}>Hiện thêm ({rows.length - limit} {noun})</Button></div>}
-    </div>
-  );
-}
-
-// ---------------- Xe: mỗi tuyến 1 dòng, cột theo số chỗ ----------------
-
-export const SEAT_COLS = [7, 16, 29, 35, 45] as const;
-export interface RouteRateRow {
-  id: string;
-  name: string;
-  region: string;
-  km: number | null;
-  /** Giá theo SEAT_COLS */
-  s7: string; s16: string; s29: string; s35: string; s45: string;
-  /** Loại xe khác (limousine, 4 chỗ…) */
-  other: string;
-  per: string;
-  auto: boolean;
-}
-
-export function RouteRatesTable({ rows: packed, others, initialQ }: { rows: PackedRows<RouteRateRow>; others: TabNames[]; initialQ?: string }) {
-  const [q, setQ] = useState(initialQ ?? "");
-  const [region, setRegion] = useState("");
-  const [limit, setLimit] = useState(PAGE);
-  const all = useMemo(() => unpackRows(packed).map((r) => ({ ...r, text: foldText(`${r.name} ${r.region} ${r.other}`) })), [packed]);
-  const regions = useMemo(() => [...new Set(all.map((r) => r.region).filter(Boolean))], [all]);
-  const ts = terms(q);
-  const rows = all.filter((r) => (!region || r.region === region) && hit(r.text, ts));
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <SearchBox q={q} setQ={(v) => { setQ(v); setLimit(PAGE); }} placeholder="Tìm tuyến xe…" />
-        <Filter label="Vùng" value={region} onChange={setRegion} options={regions.map((r) => [r, r] as const)} />
-      </div>
-      <OtherTabs q={q} others={others} />
-      <p className="text-sm text-muted-foreground"><b className="font-semibold text-foreground">{rows.length}</b> tuyến</p>
-      <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[56rem] text-sm">
-          <thead className="border-b text-xs text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-left font-medium">Tuyến</th>
-              <th className="w-20 px-2 py-2 text-right font-medium">Km</th>
-              {SEAT_COLS.map((s) => <th key={s} className="w-28 px-2 py-2 text-right font-medium">{s} chỗ</th>)}
-              <th className="w-44 px-3 py-2 text-left font-medium">Loại khác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.slice(0, limit).map((r) => (
-              <tr key={r.id} className="border-t hover:bg-muted/40">
-                <td className="px-3 py-2"><Link href={`/catalog/${r.id}`} className="font-medium hover:underline">{r.name}</Link><div className="text-xs text-muted-foreground">{[r.region, r.per, r.auto ? "" : "giá nhập tay"].filter(Boolean).join(" · ")}</div></td>
-                <td className="px-2 py-2 text-right tabular-nums">{r.km ?? <span className="text-muted-foreground">—</span>}</td>
-                {[r.s7, r.s16, r.s29, r.s35, r.s45].map((v, i) => <td key={i} className="px-2 py-2 text-right whitespace-nowrap tabular-nums">{v || <span className="text-muted-foreground">—</span>}</td>)}
-                <td className="px-3 py-2 text-xs text-muted-foreground" title={r.other}><span className="line-clamp-2">{r.other}</span></td>
-              </tr>
-            ))}
-            {rows.length === 0 && <tr><td colSpan={8} className="px-3 py-10 text-center text-muted-foreground">Không có tuyến phù hợp</td></tr>}
-          </tbody>
-        </table>
-      </div>
-      {rows.length > limit && <div className="text-center"><Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE * 2)}>Hiện thêm ({rows.length - limit} tuyến)</Button></div>}
     </div>
   );
 }

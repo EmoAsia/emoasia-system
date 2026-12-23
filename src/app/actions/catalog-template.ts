@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { audit } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
-import { planHasErrors, planTemplateImport, type TabSummary, type TemplateIssue, type TemplateTab } from "@/lib/import/catalog-template";
-import { batchSummary, loadExisting, writeTemplatePlan } from "@/lib/import/catalog-template-write";
+import { transportData, transportStd } from "@/lib/data/transport";
+import { expandSimple, type SimpleIssue } from "@/lib/import/catalog-simple";
+import { planTemplateImport, type TabSummary, type TemplateIssue } from "@/lib/import/catalog-template";
+import { batchSummary, loadExisting, writeRoutes, writeTemplatePlan } from "@/lib/import/catalog-template-write";
 import { readTemplateXlsx } from "@/lib/import/xlsx";
 import { canImportCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -16,8 +18,8 @@ const MAX_BYTES = 10_000_000;
 export interface TemplatePreview {
   ok: true;
   fileName: string;
-  tabs: Partial<Record<TemplateTab, TabSummary>>;
-  issues: TemplateIssue[];
+  tabs: Record<string, TabSummary | undefined>;
+  issues: (TemplateIssue | SimpleIssue)[];
   ignoredSheets: string[];
   canImport: boolean;
 }
@@ -36,15 +38,27 @@ async function plan(form: FormData) {
   } catch (e) {
     throw new Error(e instanceof Error && /quá/.test(e.message) ? e.message : "Không đọc được file .xlsx");
   }
-  const ex = await loadExisting();
-  return { me, file: f, ex, ignored: read.ignored, p: planTemplateImport(read.book, ex, todayISO()) };
+  const [ex, td, std] = await Promise.all([loadExisting(), transportData(), transportStd()]);
+  const today = todayISO();
+  const x = expandSimple(read.simple, read.book, ex, { routes: td.routes, vehicles: td.vehicles, prices: std.prices }, today);
+  // Chỉ sửa giá / tuyến xe (hoặc không đổi gì) thì không có tab nào cho phần kiểm tra theo mã
+  const simple = Object.keys(read.simple).length > 0;
+  const p = planTemplateImport(x.book, ex, today);
+  if (simple && !Object.keys(x.book).length) p.issues = p.issues.filter((i) => i.tab !== "FILE");
+  const issues = [...x.issues, ...p.issues];
+  return { me, file: f, ex, ignored: read.ignored, p, issues, routes: x.routes, routeTab: x.routeTab, routeCodes: td.routes.map((r) => r.code), hasErrors: issues.some((i) => i.level === "error") };
 }
 
 /** Chạy thử: đọc + kiểm tra + so chênh lệch, KHÔNG ghi gì */
 export async function previewTemplateImport(form: FormData): Promise<TemplatePreview | Fail> {
   try {
-    const { file, ignored, p } = await plan(form);
-    return { ok: true, fileName: file.name, tabs: p.tabs, issues: p.issues.slice(0, 500), ignoredSheets: ignored, canImport: !planHasErrors(p) };
+    const { file, ignored, p, ex, issues, routeTab, hasErrors } = await plan(form);
+    // Người dùng nhìn theo tên, không theo mã
+    const nameOf = new Map([...ex.products.map((x) => [x.code, x.name] as const), ...p.ops.products.filter((x) => !x.id).map((x) => [x.code, String(x.values.name)] as const)]);
+    const named = (t: string) => t.replace(/[A-Z0-9]+(?:-[A-Z0-9]+)+/g, (c) => nameOf.get(c) ?? c);
+    const tabs: TemplatePreview["tabs"] = { ...p.tabs, ...(routeTab ? { ROUTES: routeTab } : {}) };
+    for (const k of ["PRODUCTS", "SUPPLIER_PRODUCTS", "RATES"]) if (tabs[k]) tabs[k] = { ...tabs[k]!, changes: tabs[k]!.changes.map((c) => ({ ...c, key: named(c.key) })) };
+    return { ok: true, fileName: file.name, tabs, issues: issues.slice(0, 500).map((i) => ({ ...i, message: named(i.message) })), ignoredSheets: ignored, canImport: !hasErrors };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Lỗi không xác định" };
   }
@@ -54,10 +68,10 @@ export async function previewTemplateImport(form: FormData): Promise<TemplatePre
 export async function runTemplateImport(form: FormData): Promise<{ ok: true; batchId: string; summary: ReturnType<typeof batchSummary> } | Fail> {
   try {
     if (form.get("confirm") !== "on") throw new Error("Tick xác nhận đã xem kết quả chạy thử");
-    const { me, file, ex, p } = await plan(form);
-    if (planHasErrors(p)) throw new Error("File còn lỗi — chạy thử lại để xem");
-    const { batchId } = await writeTemplatePlan(p, ex, { userId: me.id, fileName: file.name });
-    const summary = batchSummary(p);
+    const { me, file, ex, p, routes, routeTab, routeCodes, hasErrors } = await plan(form);
+    if (hasErrors) throw new Error("File còn lỗi — chạy thử lại để xem");
+    const { batchId } = await writeTemplatePlan(p, ex, { userId: me.id, fileName: file.name, extra: (q) => writeRoutes(q, routes, routeCodes), routeTab });
+    const summary = batchSummary(p, routeTab);
     await audit(me.id, "catalog", batchId, "import_template", { fileName: file.name, ...summary });
     revalidatePath("/", "layout");
     return { ok: true, batchId, summary };

@@ -50,4 +50,16 @@ describe("gom lựa chọn theo mã dịch vụ", () => {
     expect(suggestedOption(g[0], 2)?.product.id).toBe("b");
     expect(suggestedOption(g[0], 40)?.product.id).toBe("c");
   });
+  it("danh mục 2 cấp: tour ghép / vé mỗi dịch vụ một dòng; hạng phòng gộp theo NCC", () => {
+    const ps = [
+      prod({ id: "s1", category: "JOIN_TOUR", unit: "PAX", name: "Hạ Long 1 ngày — Tàu A", serviceCode: "HL", optionLabel: "Tàu A" }),
+      prod({ id: "s2", category: "JOIN_TOUR", unit: "PAX", name: "Hạ Long 1 ngày — Tàu B", serviceCode: "HL", optionLabel: "Tàu B" }),
+      prod({ id: "r1", category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "K", name: "KS Vịnh Xanh — Deluxe", optionLabel: "Deluxe", serviceCode: "K1" }),
+      prod({ id: "r2", category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "K", name: "KS Vịnh Xanh — Suite", optionLabel: "Suite", serviceCode: "K2" }),
+      prod({ id: "r3", category: "HOTEL", unit: "ROOM_NIGHT", supplierId: "M", name: "KS Khác — Deluxe", optionLabel: "Deluxe" }),
+    ];
+    const g = groupProducts(ps);
+    expect(g.map((x) => x.name)).toEqual(["Hạ Long 1 ngày · Tàu A", "Hạ Long 1 ngày · Tàu B", "KS Vịnh Xanh", "KS Khác"]);
+    expect(g[2].options.map((o) => o.label)).toEqual(["Deluxe", "Suite"]);
+  });
 });
