@@ -5,6 +5,8 @@ import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { openWork, openWorkText } from "@/lib/domain/open-work";
+import { todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
 import { ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
@@ -14,7 +16,7 @@ import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
 /** Ô số: nhận dấu nghìn ("26.000") và dấu phẩy thập phân ("17,5"); ô trống là lỗi, không phải 0 */
@@ -100,7 +102,9 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
   }
   revalidatePath("/admin/users");
-  return { ok: true };
+  // Vừa khoá người còn việc → nhắc chuyển cho người khác (việc không tự chuyển)
+  const left = userId && !data.active && d.users.find((u) => u.id === userId)?.active ? openWorkText(openWork(userId, d, todayISO())) : "";
+  return { ok: true, notice: left ? `${data.name} còn ${left} — chuyển cho người khác` : undefined };
 }
 
 const SettingsSchema = z.object({

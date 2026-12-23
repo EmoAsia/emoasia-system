@@ -26,6 +26,7 @@ import {
 import {
   canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
   canOperateBooking, canWriteOpsLog, isOpsTeam, isSalesTeam,
+  canReassignBookingSales,
 } from "@/lib/rbac";
 import { tourRevenue } from "@/lib/domain/finance/reports";
 import { notifyAllBooked, notifyFinance, notifyManagers, notifyOps, notifySales, sendNotice } from "@/lib/data/trip-notify";
@@ -81,6 +82,8 @@ const BookingSchema = z
     airfare: money,
     currency: z.enum(BOOKING_CURRENCIES).optional(),
     fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
+    /** Chuyển sales chính — chỉ người chia sales; không gửi lên = giữ */
+    salesId: opt,
     supportSalesId: opt,
     note: opt,
   })
@@ -113,13 +116,21 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if ((await db()).bookings.some((x) => x.id !== b.id && codeEq(x.code, v.code) && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
   }
   // Hoa hồng đã chốt lúc hoàn tất tour: đổi sales hỗ trợ sẽ chuyển / xoá phần đã chốt của người cũ
+  const mainId = v.salesId ?? b.salesId;
+  if (mainId !== b.salesId) {
+    if (!canReassignBookingSales(user)) return { fieldErrors: { salesId: "Chỉ người chia sales được chuyển sales chính" } };
+    if (b.opsStatus === "COMPLETED") return { fieldErrors: { salesId: "Tour đã hoàn tất, hoa hồng đã chốt — mở lại tour trước khi chuyển sales" } };
+    const to = (await db()).users.find((u) => u.id === mainId);
+    if (!to || !isSalesTeam(to)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+  }
+  v.salesId = mainId;
   if (b.opsStatus === "COMPLETED" && (v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined) !== (b.supportSalesId || undefined))
     return { fieldErrors: { supportSalesId: "Tour đã hoàn tất, hoa hồng đã chốt — mở lại tour trước khi đổi sales hỗ trợ" } };
   if (v.supportSalesId && v.supportSalesId !== b.salesId && v.supportSalesId !== b.supportSalesId) {
     const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
+  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
   // Hồ sơ khách (qua request của booking): SĐT / email / quốc tịch như sửa request; tên chỉ điền khi hồ sơ trống
   const d = await db();
   const customerId = b.requestId ? d.requests.find((x) => x.id === b.requestId)?.customerId : undefined;
@@ -137,6 +148,10 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
       for (const sv of d.services.filter((x) => x.bookingId === b.id && inTour(x, b))) await updateRow(tq, "ops_service", sv.id, shiftDates(sv as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta));
     }
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
+    if (mainId !== b.salesId) {
+      await sendNotice(tq, b, user.id, [mainId], `${user.name} chuyển booking ${v.code} (${v.customerName}) cho bạn phụ trách`, "BOOKING_CHANGED");
+      await sendNotice(tq, b, user.id, [b.salesId], `${user.name} chuyển booking ${v.code} (${v.customerName}) sang sales khác`, "BOOKING_CHANGED");
+    }
     // Thêm / đổi sales hỗ trợ → báo người mới
     const sup = patch.supportSalesId as string | null | undefined;
     if (sup && sup !== b.supportSalesId) await sendNotice(tq, b, user.id, [sup], `${user.name} thêm bạn làm sales hỗ trợ booking ${v.code}`, "BOOKING_CHANGED");

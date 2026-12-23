@@ -82,7 +82,7 @@ const CONVERT_FIELDS = [
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
-  req("adults"), f("children"), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("supportSalesId"), f("note"),
+  req("adults"), f("children"), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("note"),
 ];
 const TRAVELLER_FIELDS = [
   req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportExpiry", DATE), f("note"), f("room"),

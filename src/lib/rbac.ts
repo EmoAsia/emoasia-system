@@ -346,3 +346,6 @@ export function canReplyChat(user: User, r?: Lead, b?: Booking): boolean {
   if (user.role !== "SALES") return false;
   return (!!r && r.salesId === user.id) || (!!b && (b.salesId === user.id || b.supportSalesId === user.id));
 }
+
+/** Chuyển sales chính của booking (nghỉ việc, bàn giao): người chia sales sửa được mọi booking */
+export const canReassignBookingSales = (user: User) => can(user, "request.assign") && can(user, "booking.edit_any");

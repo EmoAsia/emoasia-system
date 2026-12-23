@@ -27,7 +27,7 @@ import { money } from "@/lib/format";
 import { pillCls, type PillTone } from "@/components/lean";
 import { cn } from "@/lib/utils";
 
-export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate }: { b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
+export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
   const lockHint = priceLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined;
   const [currency, setCurrency] = useState<BookingCurrency>(b.currency ?? "VND");
   const [fx, setFx] = useState(String(b.currency === "USD" ? b.fxRate ?? usdRate : usdRate));
@@ -48,7 +48,14 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate }
           <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
-          <Field label="Sales hỗ trợ" htmlFor="supportSalesId">
+          {canReassign && (
+            <Field label="Sales chính" htmlFor="salesId" error={e.salesId} info="Chuyển booking cho người khác phụ trách: hoa hồng và doanh thu KPI của booking tính cho người mới. Cả hai người được báo. Tour đã hoàn tất thì không chuyển được.">
+              <NativeSelect id="salesId" name="salesId" defaultValue={b.salesId}>
+                {sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </NativeSelect>
+            </Field>
+          )}
+          <Field label="Sales hỗ trợ" htmlFor="supportSalesId" error={e.supportSalesId}>
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue={b.supportSalesId ?? ""}>
               <option value="">— Không —</option>
               {sales.filter((s) => s.id !== b.salesId).map((s) => (

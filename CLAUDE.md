@@ -94,6 +94,7 @@ npm run typecheck
 - **Chuyển trang bị treo** là lỗi của Next 15.5, chặn bằng `NavNudge` (`src/components/nav-nudge.tsx`, layout gốc) — không gỡ khi chưa nâng Next và đo lại (docs/UX-PLAN.md).
 - **Lưu chống đè**: màn tự lưu (báo giá, tour mẫu) kiểm `updated_at` lại sau `SELECT … FOR UPDATE`; `app.setting` ghi qua `patchSettings` (khoá dòng rồi gộp); ghi chú / tin / email theo chuyến lấy đối tượng và quyền qua `tripTarget`.
 - **Server action mới** phải gọi `requireUser()` trước khi đọc dữ liệu (`tests/auth-session-db.test.ts` tự kiểm mọi action).
+- **Bàn giao**: chuyển sales chính của booking ở Sửa booking (`canReassignBookingSales`, không chuyển khi đã hoàn tất tour; hoa hồng + KPI tính cho người mới); khoá tài khoản còn việc → nhắc số việc (`src/lib/domain/open-work.ts`), không tự chuyển.
 - **DataTable** tắt `autoResetPageIndex` (thư viện gọi setState lúc render → lặp vô hạn khi tải trang với tab / bộ lọc khác mặc định).
 
 ## Việc còn chờ người dùng quyết (cập nhật khi xong)
