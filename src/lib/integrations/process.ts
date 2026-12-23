@@ -15,14 +15,14 @@ const REAL_EMAIL = (col: string) => `NULLIF(${col}, CASE WHEN ${col} ~* '^[0-9]+
  * Dựng hội thoại + tin nhắn từ sự kiện webhook chưa xử lý (app.chat_event).
  * Gọi ngay sau khi nhận webhook (1 sự kiện) và khi mở trang Lead (xử lý phần tồn).
  * Mỗi sự kiện xử lý 1 lần (processed_at); lỗi ghi vào `error`, không chặn sự kiện khác — sự kiện nhận trong 1 ngày
- * vẫn để chờ để lần sau xử lý lại (lỗi tạm thời không làm mất tin), quá 1 ngày thì thôi.
+ * vẫn để chờ để lần sau xử lý lại (lỗi tạm thời không làm mất tin), quá 1 ngày thì thôi. Sự kiện từng lỗi xếp sau để không chặn tin mới.
  */
 export async function processChatEvents(opts: { ids?: string[]; limit?: number } = {}): Promise<number> {
   const s = await sql();
   const events = await s.query<{ id: string; channel_id: string; payload: unknown }>(
     `SELECT e.id, e.channel_id, e.payload FROM app.chat_event e
       WHERE e.processed_at IS NULL ${opts.ids ? "AND e.id = ANY($1::uuid[])" : ""}
-      ORDER BY e.received_at LIMIT ${Math.min(opts.limit ?? 200, 1000)}`,
+      ORDER BY (e.error IS NOT NULL), e.received_at LIMIT ${Math.min(opts.limit ?? 200, 1000)}`,
     opts.ids ? [opts.ids] : [],
   );
   let n = 0;

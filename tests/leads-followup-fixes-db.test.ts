@@ -11,8 +11,9 @@ import { supplierRespond } from "@/app/actions/ops";
 import { addFollowUp, convertToBooking, createDirectBooking, linkRequestBooking, setRequestStatus } from "@/app/actions/requests";
 import { unreadCount } from "@/lib/data/notifications";
 import { db } from "@/lib/data/repo";
+import { resolveCustomer } from "@/lib/data/customers";
 import { insertRow } from "@/lib/data/rows";
-import { sql } from "@/lib/data/sql";
+import { sql, type Query } from "@/lib/data/sql";
 import { opsRecipients, sendNotice } from "@/lib/data/trip-notify";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import type { Booking, User } from "@/lib/domain/types";
@@ -197,5 +198,27 @@ describe("thông báo", () => {
     S.user = admin;
     expect(items.filter((x) => x.unread)).toHaveLength(await unreadCount(uid));
     expect(items.at(-1)?.head).toBe("cũ chưa đọc");
+  });
+});
+
+describe("khách mới lưu cùng lúc", () => {
+  it("hai request cùng SĐT, dữ liệu trang đọc trước khi người kia lưu → chung một hồ sơ; khác mã nước thì hai hồ sơ", async () => {
+    const d = await db(); // ảnh chụp cũ, cả hai lần đều chưa thấy khách mới
+    const make = async (phone: string) => (await sql()).tx((x: Query) => resolveCustomer(x, d.customers, { name: "Ms. Race", phone }));
+    const [a, b, c] = [await make("+61 477 100 200"), await make("0061 477 100 200"), await make("+44 477 100 200")];
+    expect([b.id === a.id, b.created, c.id === a.id]).toEqual([true, false, false]);
+  });
+});
+
+describe("hàng đợi webhook", () => {
+  it("sự kiện từng lỗi không chặn tin mới", async () => {
+    const add = (k: string, extra: Record<string, unknown>) => insert("chat_event", { channelId: ch, eventType: "messaging", dedupeKey: k, payload: { event_type: "x" }, ...extra });
+    await processChatEvents({ limit: 1000 });
+    const bad = await add("queue-bad", { error: "timeout", receivedAt: new Date(Date.now() - 60_000) });
+    const fresh = await add("queue-fresh", {});
+    await processChatEvents({ limit: 1 });
+    const left = (await q<{ id: string }>("SELECT id FROM app.chat_event WHERE processed_at IS NULL")).map((r) => r.id);
+    expect(left).toContain(bad);
+    expect(left).not.toContain(fresh);
   });
 });
