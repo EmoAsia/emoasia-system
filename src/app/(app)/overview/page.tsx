@@ -14,8 +14,9 @@ import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { followUpBySales, type FollowUpSalesRow } from "@/lib/domain/follow-up";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { changePct, monthFigures, requestFunnel, type Funnel } from "@/lib/domain/overview";
+import { changePct, monthFigures, requestFunnel, salesRowUsers, type Funnel } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
+import { isOpenRequest } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
@@ -96,7 +97,7 @@ function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
         {kpi.tier ? (
           <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
         ) : (
-          <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
+          revenue >= target ? <>Đạt KPI {moneyShort(target)}</> : <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
         )}
         {kpi.next && kpi.tier && <> · còn {moneyShort(kpi.next.minRevenue - revenue)} tới {kpi.next.name}</>}
       </div>
@@ -322,7 +323,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const seeReq = canViewRequests(user);
   const reqs = d.requests.filter((r) => canSeeRequest(user, r));
   const quoted = quotedRequestIds(d);
-  const salesUsers = d.users.filter((u) => (u.teams ?? []).includes("SALES"));
+  const salesUsers = salesRowUsers(d.users, [...closed, ...ending].map((v) => v.booking), reqs.filter((r) => r.receivedAt.startsWith(month) || isOpenRequest(r)));
   const toursHref = finOn ? `/finance/tours?m=${month}` : undefined;
 
   const rows = salesUsers

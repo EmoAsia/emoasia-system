@@ -18,6 +18,7 @@ import { normRegions, regionsOfLines, tourLinesFromQuote } from "@/lib/domain/to
 import { canEditBookingQuotes, canEditQuotes, canManageTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
+const STALE = "Tour vừa được người khác lưu. Tải lại trang để xem bản mới nhất.";
 const touch = () => revalidatePath("/", "layout");
 const httpUrl = z.string().trim().max(1000).refine((v) => v === "" || /^https:\/\//i.test(v), "Link ảnh phải bắt đầu bằng https://");
 
@@ -106,7 +107,7 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const t = (await toursData()).tours.find((x) => x.id === id);
   if (!t) return { error: "Không tìm thấy tour" };
-  if (p.data.updatedAt !== t.updatedAt) return { error: "Tour vừa được người khác lưu. Tải lại trang để xem bản mới nhất." };
+  if (p.data.updatedAt !== t.updatedAt) return { error: STALE };
   const v = p.data;
   const code = v.code || null;
   if (code && (await toursData()).tours.some((x) => x.id !== id && x.code?.toLowerCase() === code.toLowerCase())) return { error: `Mã "${code}" đã dùng cho tour khác` };
@@ -117,7 +118,10 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
-  await s.tx(async (q) => {
+  const saved = await s.tx(async (q) => {
+    // Kiểm lại mốc khi đã khoá dòng: hai người lưu cùng lúc thì cả hai đều qua được lần kiểm ở trên
+    const [cur] = await q<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.tour_product WHERE id = $1 FOR UPDATE`, [id]);
+    if (cur?.u !== v.updatedAt) return false;
     await updateRow(q, "tour_product", id, {
       code, name: v.name, durationDays: v.durationDays, regions: normRegions(v.regions), introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null,
       note: v.note || null, active: v.active, updatedAt: now,
@@ -136,7 +140,9 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
       productId: x.productId && productIds.has(x.productId) ? x.productId : null, quantity: x.quantity ?? null, times: x.times ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null,
     })));
     await insertMany(q, "tour_product_block", v.blocks.map((b, i) => ({ ...b, sort: i, tourProductId: id })));
+    return true;
   });
+  if (!saved) return { error: STALE };
   await audit(g.user.id, "tour_product", id, "update", { name: v.name, active: v.active });
   if (!opts?.quiet) touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.tour_product WHERE id = $1`, [id]);
@@ -189,7 +195,9 @@ export async function saveQuoteAsTour(quoteId: string, name: string) {
       name: title, durationDays: Math.max(1, days.length), regions, introEn: qt.introEn || null, coverImageUrl: qt.coverImageUrl || null,
       active: true, createdById: g.user.id,
     });
-    await insertMany(q, "tour_product_day", days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
+    // Bản itinerary link ngoài có thể chưa có ngày nào
+    if (days.length) await insertMany(q, "tour_product_day", days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
+    else await insertRow(q, "tour_product_day", { tourProductId: n, dayNo: 1 });
     await insertMany(q, "tour_product_line", tourLinesFromQuote(lines, ctx).map((x) => ({ ...x, tourProductId: n, note: x.note || null })));
     await insertMany(q, "tour_product_block", blocks.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, tourProductId: n })));
     return n;

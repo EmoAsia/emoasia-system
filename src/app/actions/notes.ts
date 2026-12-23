@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { db, getBooking, getRequest } from "@/lib/data/repo";
+import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { tripTarget } from "@/lib/data/trip-target";
 import { writeInternalNote } from "@/lib/data/trip-writes";
-import { canSeeTrip } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export type NoteState = { error?: string; ok?: boolean; at?: number; mentioned?: number };
@@ -19,13 +19,13 @@ export async function addInternalNote(target: { requestId?: string; bookingId?: 
   if (!body) return { error: "Nhập nội dung" };
   if (body.length > 5000) return { error: "Tối đa 5000 ký tự" };
 
-  const b = target.bookingId ? await getBooking(target.bookingId) : undefined;
-  const r = target.requestId ? await getRequest(target.requestId) : b?.requestId ? await getRequest(b.requestId) : undefined;
-  if (!b && !r) return { error: "Thiếu đối tượng" };
-  if (!canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
+  const t = await tripTarget(target);
+  if ("error" in t) return t;
+  const { r, b } = t;
+  if (!t.canOpen(user)) return { error: "Bạn không có quyền" };
 
   const d = await db();
-  const audience = d.users.filter((u) => canSeeTrip(u, r, b));
+  const audience = d.users.filter(t.canOpen);
   const s = await sql();
   const mentioned = await s.tx((q) => writeInternalNote(q, user, { r, b }, body, audience));
   revalidatePath("/", "layout");

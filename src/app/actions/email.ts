@@ -1,17 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { db, getBooking, getRequest } from "@/lib/data/repo";
+import { db, getBooking } from "@/lib/data/repo";
 import { recordMessage } from "@/lib/data/message-log";
 import { insertRow } from "@/lib/data/rows";
-import { sql } from "@/lib/data/sql";
+import { sql, type Query } from "@/lib/data/sql";
+import { tripTarget } from "@/lib/data/trip-target";
 import { todayISO } from "@/lib/domain/dates";
 import { MAX_RECIPIENTS, emailFooter, parseEmailList, withFooter } from "@/lib/domain/email";
 import type { User } from "@/lib/domain/types";
 import { canSendFrom, emailConfig } from "@/lib/email/config";
 import { deliverEmail, type EmailStatus } from "@/lib/email/send";
 import { emailSendEnabled } from "@/lib/features";
-import { canOperateBooking, canMessageCustomer, canSeeTrip, isAdmin } from "@/lib/rbac";
+import { canOperateBooking, canMessageCustomer, isAdmin } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
 
 /** Gửi email từ app (docs/EMAIL.md): tin khách / báo giá / invoice, yêu cầu đặt dịch vụ NCC, thư thử. */
@@ -19,7 +20,7 @@ import { impersonation, requireUser } from "@/lib/session";
 /** Số thư tối đa 1 người gửi trong 24 giờ (chống gửi nhầm hàng loạt) */
 const DAILY_LIMIT = 200;
 
-type Result = { ok?: boolean; error?: string; status?: EmailStatus };
+type Result = { ok?: boolean; error?: string; status?: EmailStatus; /** Thư đã đi nhưng có điều cần biết */ notice?: string };
 
 interface Draft {
   to: string;
@@ -53,22 +54,32 @@ async function prepare(user: User, input: Draft): Promise<{ error: string } | { 
   return { to: to.ok, cc: cc.ok.filter((x) => !to.ok.includes(x)), subject, body, footer: emailFooter(user, d.settings) };
 }
 
+/** Ghi nhật ký sau khi gửi. Thư đã đi mà ghi lỗi thì không được báo "lỗi gửi" — người dùng sẽ gửi lần hai */
+async function logSent(status: EmailStatus, write: (q: Query) => Promise<void>): Promise<Pick<Result, "notice">> {
+  try {
+    await (await sql()).tx(write);
+    return {};
+  } catch (e) {
+    console.error(`[email] ghi nhật ký lỗi (status=${status}): ${e instanceof Error ? e.message : String(e)}`);
+    return status === "FAILED" ? {} : { notice: "Thư đã gửi nhưng chưa ghi được vào Hoạt động — không cần gửi lại" };
+  }
+}
+
 const recipients = (to: string[], cc: string[]) => [to.join(", "), cc.length ? `CC ${cc.join(", ")}` : ""].filter(Boolean).join(" · ");
 
 /** Gửi email cho khách từ request / booking (tin mẫu, báo giá, invoice). Gửi xong ghi vào Hoạt động. */
 export async function sendTripEmail(input: Draft & { requestId?: string; bookingId?: string; templateId?: string }): Promise<Result> {
   const user = await requireUser();
-  const b = input.bookingId ? await getBooking(input.bookingId) : undefined;
-  const r = input.requestId ? await getRequest(input.requestId) : b?.requestId ? await getRequest(b.requestId) : undefined;
-  if (!r && !b) return { error: "Thiếu đối tượng" };
-  if (!canMessageCustomer(user) || !canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
+  const t = await tripTarget(input);
+  if ("error" in t) return t;
+  const { r, b } = t;
+  if (!canMessageCustomer(user) || !t.canOpen(user)) return { error: "Bạn không có quyền" };
   const p = await prepare(user, input);
   if ("error" in p) return { error: p.error };
   const text = withFooter(p.body, p.footer);
   const res = await deliverEmail({ from: { name: user.name, email: user.email }, to: p.to, cc: p.cc, subject: p.subject, text });
-  const tpl = input.templateId ? (await db()).messageTemplates.find((t) => t.id === input.templateId) : undefined;
-  const s = await sql();
-  await s.tx(async (q) => {
+  const tpl = input.templateId ? (await db()).messageTemplates.find((x) => x.id === input.templateId) : undefined;
+  const log = await logSent(res.status, async (q) => {
     const messageLogId =
       res.status === "FAILED"
         ? undefined
@@ -80,7 +91,7 @@ export async function sendTripEmail(input: Draft & { requestId?: string; booking
   });
   revalidatePath("/", "layout");
   if (res.status === "FAILED") return { error: res.error ?? "Gửi email lỗi", status: res.status };
-  return { ok: true, status: res.status };
+  return { ok: true, status: res.status, ...log };
 }
 
 /** Gửi email yêu cầu đặt dịch vụ cho NCC (sau khi tạo yêu cầu + link xác nhận). Ghi vào nhật ký điều hành. */
@@ -95,8 +106,7 @@ export async function sendSupplierEmail(input: Draft & { bookingId: string; supp
   if ("error" in p) return { error: p.error };
   const text = withFooter(p.body, p.footer);
   const res = await deliverEmail({ from: { name: user.name, email: user.email }, to: p.to, cc: p.cc, subject: p.subject, text });
-  const s = await sql();
-  await s.tx(async (q) => {
+  const log = await logSent(res.status, async (q) => {
     await insertRow(q, "email_log", {
       userId: user.id, kind: "SUPPLIER", bookingId: b.id, supplierRequestId: req.id, fromEmail: user.email,
       toEmails: JSON.stringify(p.to), ccEmails: JSON.stringify(p.cc), subject: p.subject, body: text, status: res.status, providerId: res.providerId, error: res.error,
@@ -108,7 +118,7 @@ export async function sendSupplierEmail(input: Draft & { bookingId: string; supp
   });
   revalidatePath("/", "layout");
   if (res.status === "FAILED") return { error: res.error ?? "Gửi email lỗi", status: res.status };
-  return { ok: true, status: res.status };
+  return { ok: true, status: res.status, ...log };
 }
 
 /** Quản trị › Tích hợp: gửi thư thử cho chính mình */

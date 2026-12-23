@@ -45,15 +45,16 @@ export function QuickActionsProvider({ perms, children }: { perms: QuickPerms; c
   const [noteOpen, setNoteOpen] = useState(false);
   const [fuOpen, setFuOpen] = useState(false);
 
+  // Mỗi lần mở tải lại: khung app không tải lại khi chuyển trang, giữ bản cũ sẽ thiếu booking mới / sai số còn phải thu
   const actions = useMemo(() => {
     const a: PaletteAction[] = [];
-    if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPayOpen(true); if (!pay) quickPayContext().then(setPay); } });
-    if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReqOpen(true); if (!req) quickRequestContext().then((x) => x && setReq(x)); } });
+    if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPay(null); setPayOpen(true); quickPayContext().then(setPay); } });
+    if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReq(null); setReqOpen(true); quickRequestContext().then((x) => x && setReq(x)); } });
     if (perms.request) a.push({ id: "followup", label: "Follow-up đến hạn", hint: "Ghi lần lượt từng request quá hạn / hôm nay", keywords: "follow up lien he nhac khach", run: () => setFuOpen(true) });
     if (perms.note) a.push({ id: "note", label: "Ghi chú nội bộ", hint: "Chọn request / booking → ghi chú, gọi @người", keywords: "ghi chu note nhac", run: () => setNoteOpen(true) });
     a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr") });
     return a;
-  }, [perms, pay, req, router]);
+  }, [perms, router]);
 
   // Phím tắt: T = Ghi tiền về, N = Ghi chú (khi không gõ trong ô nhập)
   useEffect(() => {
@@ -123,7 +124,7 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
   const [trips, setTrips] = useState<SearchItem[] | null>(null);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<SearchItem | null>(null);
-  useEffect(() => { if (open && !trips) searchIndex().then((x) => setTrips(x.trips)); }, [open, trips]);
+  useEffect(() => { if (open) searchIndex().then((x) => setTrips(x.trips)); }, [open]);
   useEffect(() => { if (!open) { setPick(null); setQ(""); } }, [open]);
   const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").toLowerCase();
   const list = (trips ?? []).filter((t) => !q || norm(`${t.title} ${t.hay}`).includes(norm(q))).slice(0, 20);

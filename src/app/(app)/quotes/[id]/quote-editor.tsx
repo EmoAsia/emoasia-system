@@ -48,7 +48,7 @@ import {
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, lineAmount, quoteTotals, MAX_QUOTE_DAYS,
+  type ItinerarySource, PRICE_GROUP_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, lineAmount, quoteTotals, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
@@ -286,8 +286,9 @@ export function QuoteEditor({
   );
   const setPriceLine = (key: string, patch: Partial<ManualPriceLine>) => edit<PLine[]>((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)), setPriceLines);
   // Bản của request: chỉ từ danh mục + soạn trong app (bản cũ đang là giá tay / link thì vẫn đổi qua lại được tới khi lưu cách khác)
-  const modeOptions: PricingMode[] = tourMode ? ["CATALOG", "MANUAL"] : allowedPricingModes(quote, quote.pricingMode);
-  const sourceOptions: ItinerarySource[] = tourMode ? [...ITINERARY_SOURCES] : allowedItinerarySources(quote, quote.itinerarySource);
+  // Tour mẫu: chỉ từ danh mục — tour không có chỗ lưu bảng giá tay / link ngoài, nhập xong báo "Đã lưu" mà mất
+  const modeOptions: PricingMode[] = tourMode ? ["CATALOG"] : allowedPricingModes(quote, quote.pricingMode);
+  const sourceOptions: ItinerarySource[] = tourMode ? ["BUILDER"] : allowedItinerarySources(quote, quote.itinerarySource);
   const setMode = (m: PricingMode) => {
     setHeader({ pricingMode: m });
     // Đổi cách tính: từ danh mục → app tự tính lại; giá tay → sales nhập lại giá từng cỡ nhóm
@@ -619,8 +620,9 @@ export function QuoteEditor({
   // Bản chụp nội dung (bỏ updatedAt) để biết có sửa thêm trong lúc đang lưu không
   const snapshot = useMemo(() => {
     const { updatedAt: _u, ...p } = payload();
-    return JSON.stringify(p);
-  }, [payload]);
+    // Tour mẫu: mã, miền, trạng thái, nhãn nằm ngoài payload — sửa lúc đang lưu cũng phải tính là còn thay đổi
+    return JSON.stringify(tourMode ? { p, tm } : p);
+  }, [payload, tourMode, tm]);
   const snapRef = useRef(snapshot);
   snapRef.current = snapshot;
   const payloadRef = useRef(payload);
@@ -2929,7 +2931,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   const [sel, setSel] = useState<DayTourData | null>(null);
   const close = (o: boolean) => { onOpenChange(o); if (!o) { setQ(""); setSel(null); } };
   const terms = fold(q).split(/\s+/).filter(Boolean);
-  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
+  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${t.tour.tags ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
   const n = sel ? tourDayCount(sel.tour.durationDays) : 0;
   const nBlocks = sel?.blocks?.length ?? 0;
   return (
@@ -2986,7 +2988,7 @@ function TourDaysDialog({ dayNo, tours, onInsert, compact }: { dayNo: number; to
   const [mode, setMode] = useState<"merge" | "after">("after");
   const reset = () => { setQ(""); setSel(null); setPick([]); setMode("after"); };
   const terms = fold(q).split(/\s+/).filter(Boolean);
-  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
+  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${t.tour.tags ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
   const tourDays = sel ? Array.from({ length: tourDayCount(sel.tour.durationDays) }, (_, i) => sel.days.find((d) => d.dayNo === i + 1) ?? { dayNo: i + 1 }) : [];
   const choose = (t: DayTourData) => {
     setSel(t);

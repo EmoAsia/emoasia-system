@@ -5,7 +5,7 @@ import { NoteComposer } from "@/components/internal-notes-client";
 import { NoteBody } from "@/components/note-body";
 import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
-import { fmtDate } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
@@ -133,7 +133,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
             <ActivityFilter counts={counts} total={logEv.length}>
               <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
                 {logEv.map((e, i) => {
-                  const dk = e.at.slice(0, 10);
+                  const dk = e.at.endsWith("T00:00:00.000Z") ? e.at.slice(0, 10) : todayISO(new Date(e.at)); // ngày theo giờ Việt Nam
                   const head = dk !== lastDay ? fmtDate(dk) : null;
                   lastDay = dk;
                   return (
@@ -225,7 +225,7 @@ function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = t
     case "request.chat.link": return <>Gắn chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.from ? <> — chuyển từ {String(dt.from)}</> : null}{dt.imported != null ? <> — tải {String(dt.imported)} tin từ Pancake</> : null}</>;
     case "request.chat.unlink": return <>Gỡ chat Pancake: <b>{String(dt.name ?? "khách")}</b> ({String(dt.channel ?? "")}){dt.to ? <> — chuyển sang {String(dt.to)}</> : null}</>;
     case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
-    case "request.update": return dt.code ? <>Đổi code: {String((dt.code as string[])[0])} → <b>{String((dt.code as string[])[1])}</b></> : "Cập nhật thông tin request";
+    case "request.update": return dt.code ? <>Đổi code: {(dt.code as string[])[0] ?? "—"} → <b>{(dt.code as string[])[1] ?? "—"}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : null}</>;
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>{showPrice && <>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>}</>;
     case "request.quote.chosen": return <>Đánh dấu <b>RV{String(dt.revision)}</b> khách chốt{dt.from ? <> (thay RV{String(dt.from)})</> : null}</>;

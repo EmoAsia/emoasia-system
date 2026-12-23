@@ -115,7 +115,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const canPay = ops || canManageFinance(user);
   const funds = canPay ? await fundOptions() : undefined;
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
-  const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
+  // Người đang phụ trách đã khoá / rời team vẫn hiện tên (không thì ô chọn hiện "Chưa phân công")
+  const operators = d.users.filter((u) => isOpsTeam(u) || u.id === b.opsOwnerId).map((u) => ({ id: u.id, name: isOpsTeam(u) ? u.name : `${u.name} (không còn trong team Ops)` }));
   const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, today });
   const passportSoon = passportExpiring(travellers, b.startDate);
   const daysToGo = diffDays(today, b.startDate);

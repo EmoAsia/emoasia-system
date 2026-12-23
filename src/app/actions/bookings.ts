@@ -633,10 +633,10 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
 const TravellerSchema = z.object({
   name: z.string().trim().min(2, "Nhập tên"),
   sex: opt,
-  dob: opt,
+  dob: optDate,
   passportNo: opt,
   nationality: nationalityField,
-  passportExpiry: opt,
+  passportExpiry: optDate,
   note: opt,
   room: opt,
   visaStatus: z.union([z.literal(""), z.enum(VISA_STATUSES)]).optional().transform((v) => (v ? v : undefined)),

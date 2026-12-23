@@ -64,6 +64,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
     id: x.id,
     name: x.name,
     code: x.code ?? "",
+    tags: x.tags ?? "",
     active: x.active,
     cities: citiesOf(x),
     duration: durationLabel(x.durationDays),
