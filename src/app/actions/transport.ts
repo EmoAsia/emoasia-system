@@ -6,7 +6,7 @@ import type { ActionState } from "@/components/action-dialog";
 import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { syncTransportCatalog, transportData, transportStd } from "@/lib/data/transport";
+import { syncTransportCatalog, transportCodeClash, transportData, transportStd } from "@/lib/data/transport";
 import { REGIONS } from "@/lib/domain/catalog";
 import { HOLIDAY_KINDS, ROUTE_CODE_RE, ROUTE_KINDS, stdIndex, suggestRouteCode, tariffHref } from "@/lib/domain/transport";
 import { canEditSupplierRates, canManageCatalog } from "@/lib/rbac";
@@ -64,6 +64,9 @@ export async function saveRoute(id: string | undefined, _: ActionState, form: Fo
   if (tolls.some((t) => !segments.some((s) => s.id === t.segmentId))) return { error: "Không tìm thấy đoạn cao tốc" };
   if (routes.some((r) => r.id !== id && r.code.toUpperCase() === v.code)) return { fieldErrors: { code: "Mã đã dùng cho tuyến khác" } };
   const s = await sql();
+  const keep = routes.some((r) => r.id === id && r.code.toUpperCase() === v.code); // không đổi mã → dịch vụ của tuyến giữ nguyên mã
+  const clash = keep ? undefined : await transportCodeClash(s.query, v.code);
+  if (clash) return { fieldErrors: { code: `Mã đang dùng cho dịch vụ “${clash}” — chọn mã khác` } };
   const rid = await s.tx(async (q) => {
     let rid = id;
     if (id) {

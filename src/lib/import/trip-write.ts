@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { recordTxn } from "../data/fin-txn";
 import { db } from "../data/repo";
 import { insertMany, insertRow, updateRow } from "../data/rows";
-import { sql } from "../data/sql";
+import { sql, type Query } from "../data/sql";
+import { isAwaitingConfirm, toPayments } from "../domain/finance/txn";
 import type { FinTxn } from "../domain/finance/types";
 import type { ExportCell, TabSummary } from "./catalog-template";
 import { isPlaceholder, TRIP_INTRO, TRIP_TABS, TRIP_XLSX_COLUMNS, tripRefLists, type TripExisting, type TripPlan, type TripTab } from "./trip-template";
@@ -11,15 +12,21 @@ import { buildSpecXlsx } from "./xlsx";
 
 /** Ghi kế hoạch import request / booking theo mẫu (docs/IMPORT.md) trong 1 transaction + lưu lần nhập + audit_log kèm batch_id */
 
+const tripBatchCount = async (q: Query) => Number((await q<{ n: string }>("SELECT count(*) AS n FROM app.import_batch WHERE kind = 'trips'"))[0].n);
+
 export async function loadTripExisting(): Promise<TripExisting> {
+  // Đọc trước dữ liệu: có lần nhập khác chen vào sau đó thì lúc ghi sẽ biết
+  const batches = await tripBatchCount((await sql()).query);
   const d = await db();
   return {
+    batches,
     users: d.users.map((u) => ({ id: u.id, name: u.name, email: u.email, salesCode: u.salesCode, active: u.active })),
     customers: d.customers,
     requests: d.requests,
     followUps: d.followUps,
     bookings: d.bookings,
     payments: d.payments,
+    pendingPayments: toPayments(d.finTxns.filter(isAwaitingConfirm).map((t) => ({ ...t, needsConfirm: false }))),
     services: d.services,
     suppliers: d.suppliers.map((s) => ({ id: s.id, code: s.code, name: s.name })),
     accounts: d.finAccounts.map((a) => ({ id: a.id, name: a.name, active: a.active })),
@@ -47,10 +54,13 @@ export function tripBatchSummary(plan: TripPlan): TripBatchSummary {
 
 const USER_FIELDS = ["salesId", "supportSalesId", "opsOwnerId", "byId"];
 
-export async function writeTripPlan(plan: TripPlan, opts: { userId: string; fileName?: string }): Promise<{ batchId: string }> {
+export async function writeTripPlan(plan: TripPlan, opts: { userId: string; fileName?: string; /** Số lần nhập lúc lập kế hoạch (`TripExisting.batches`) */ batches?: number }): Promise<{ batchId: string }> {
   const audits: Record<string, unknown>[] = [];
   let batchId = "";
   await (await sql()).tx(async (q) => {
+    // Bấm Nhập 2 lần / 2 người nhập cùng lúc: kế hoạch thứ hai lập trên dữ liệu cũ → tiền, booking mới bị ghi đôi
+    await q("SELECT pg_advisory_xact_lock(hashtext('import_trips'))");
+    if (opts.batches !== undefined && (await tripBatchCount(q)) !== opts.batches) throw new Error("Vừa có một lần nhập khác ghi xong — chạy thử lại file này trước khi nhập");
     batchId = await insertRow(q, "import_batch", { kind: "trips", fileName: opts.fileName?.slice(0, 200), createdById: opts.userId, summary: tripBatchSummary(plan) });
     const log = (entity: string, entityId: string, action: string, detail: Record<string, unknown> = {}) =>
       audits.push({ userId: opts.userId, entity, entityId, action, detail: { batchId, ...detail } });

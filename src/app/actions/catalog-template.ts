@@ -7,7 +7,8 @@ import { transportData, transportStd } from "@/lib/data/transport";
 import { expandSimple, type SimpleIssue } from "@/lib/import/catalog-simple";
 import { planTemplateImport, type TabSummary, type TemplateIssue } from "@/lib/import/catalog-template";
 import { batchSummary, loadExisting, writeRoutes, writeTemplatePlan } from "@/lib/import/catalog-template-write";
-import { readTemplateXlsx } from "@/lib/import/xlsx";
+import { topIssues } from "@/lib/import/parse";
+import { readTemplateXlsx, XlsxError } from "@/lib/import/xlsx";
 import { canImportCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -36,7 +37,7 @@ async function plan(form: FormData) {
   try {
     read = await readTemplateXlsx(await f.arrayBuffer());
   } catch (e) {
-    throw new Error(e instanceof Error && /quá/.test(e.message) ? e.message : "Không đọc được file .xlsx");
+    throw new Error(e instanceof XlsxError ? e.message : "Không đọc được file .xlsx");
   }
   const [ex, td, std] = await Promise.all([loadExisting(), transportData(), transportStd()]);
   const today = todayISO();
@@ -58,7 +59,7 @@ export async function previewTemplateImport(form: FormData): Promise<TemplatePre
     const named = (t: string) => t.replace(/[A-Z0-9]+(?:-[A-Z0-9]+)+/g, (c) => nameOf.get(c) ?? c);
     const tabs: TemplatePreview["tabs"] = { ...p.tabs, ...(routeTab ? { ROUTES: routeTab } : {}) };
     for (const k of ["PRODUCTS", "SUPPLIER_PRODUCTS", "RATES"]) if (tabs[k]) tabs[k] = { ...tabs[k]!, changes: tabs[k]!.changes.map((c) => ({ ...c, key: named(c.key) })) };
-    return { ok: true, fileName: file.name, tabs, issues: issues.slice(0, 500).map((i) => ({ ...i, message: named(i.message) })), ignoredSheets: ignored, canImport: !hasErrors };
+    return { ok: true, fileName: file.name, tabs, issues: topIssues(issues).map((i) => ({ ...i, message: named(i.message) })), ignoredSheets: ignored, canImport: !hasErrors };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Lỗi không xác định" };
   }

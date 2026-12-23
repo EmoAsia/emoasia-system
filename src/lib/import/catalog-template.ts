@@ -4,7 +4,7 @@
  */
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
 import {
-  DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, overlappingPrices, uncoveredRanges,
+  DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, isAutoPriced, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, overlappingPrices, uncoveredRanges,
   type Product, type ProductPrice, type Supplier, type SupplierProduct,
 } from "../domain/catalog";
 import type { City } from "../domain/city";
@@ -12,6 +12,7 @@ import { addDays } from "../domain/dates";
 import {
   CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_CODE_RE, SUPPLIER_STATUSES, SUPPLIER_TYPES, type SupplierContact, type SupplierContract,
 } from "../domain/suppliers";
+import { plainText } from "./parse";
 
 // ---------------- Định nghĩa mẫu (một nguồn cho đọc, Tải mẫu, Xuất) ----------------
 
@@ -172,7 +173,7 @@ export interface TemplatePlan {
 const up = (s: string) => s.trim().toUpperCase();
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (s: string) => DATE_RE.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
-const str = (v: unknown) => (v === undefined || v === null ? "" : Array.isArray(v) ? [...v].map(String).sort().join(",") : String(v));
+const str = (v: unknown) => (v === undefined || v === null ? "" : Array.isArray(v) ? [...v].map(String).sort().join(",") : plainText(v));
 
 class Ctx {
   issues: TemplateIssue[] = [];
@@ -204,7 +205,8 @@ function reader(r: TemplateRow, c: Ctx) {
     num(k: string, o: { int?: boolean; min?: number; max?: number } = {}): number | null {
       const raw = get(k).replace(/\s/g, "");
       if (!raw) return null;
-      const n = Number(raw);
+      // Chữ "850.000" / "1,500,000" là phân cách nghìn (ô số của Excel không ra dạng này — `numText`)
+      const n = Number(/^-?[1-9]\d{0,2}([.,]\d{3})+$/.test(raw) ? raw.replace(/[.,]/g, "") : raw);
       if (!Number.isFinite(n) || (o.int && !Number.isInteger(n)) || (o.min !== undefined && n < o.min) || (o.max !== undefined && n > o.max)) {
         c.err(`${k} “${get(k)}” không hợp lệ${o.min !== undefined || o.max !== undefined ? ` (${o.min ?? ""}–${o.max ?? ""})` : ""}`);
         return null;
@@ -296,6 +298,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
   if (book.SUPPLIERS) {
     const s = (tabs.SUPPLIERS = emptySummary());
     const seen = new Set<string>();
+    const newNames = new Map<string, string>();
     const colOf: Record<string, string> = { legalName: "legal_name", taxCode: "tax_code", cityId: "city_code", paymentMethod: "payment_method", paymentDays: "payment_days", depositPct: "deposit_pct", active: "status" };
     for (const r of rowsOf("SUPPLIERS")) {
       const c = new Ctx("SUPPLIERS", Number(r.__row));
@@ -323,6 +326,13 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       issues.push(...c.issues);
       if (!code || c.issues.some((i) => i.level === "error")) continue;
       const old = supByCode.get(code);
+      if (!old || plainText(old.name).toLowerCase() !== name.toLowerCase()) {
+        const same = ex.suppliers.find((x) => x.code.toUpperCase() !== code && plainText(x.name).toLowerCase() === name.toLowerCase())?.code ?? newNames.get(name.toLowerCase());
+        if (same) { issues.push({ level: "error", tab: "SUPPLIERS", row: c.row, message: `Tên “${name}” đã dùng cho NCC ${same}` }); continue; }
+        newNames.set(name.toLowerCase(), code);
+      }
+      // Vùng để trống + thành phố không đổi: NCC vốn chưa có vùng thì để nguyên (xuất → nhập không đổi gì)
+      if (old && !old.region && !f.get("region") && (old.cityId ?? null) === values.cityId) values.region = null;
       finalSup.set(code, { status });
       if (!old) {
         ops.suppliers.push({ code, values: { code, ...values } });
@@ -330,7 +340,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
         pushChange(s, { row: c.row, key: code, kind: "create" });
         continue;
       }
-      const next = onlyPresent(values, (col) => f.has(col) || (col === "region" && f.has("city_code")), colOf);
+      const next = onlyPresent(values, (col) => f.has(col) || (col === "region" && !!city?.region), colOf);
       const prev: Vals = { ...old, types: old.types ?? [], status: old.status ?? (old.active ? "ACTIVE" : "INACTIVE"), currency: old.currency ?? "VND" };
       const ch = diff(prev, next);
       if (!ch.length) { s.unchanged++; continue; }
@@ -461,7 +471,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
         pushChange(s, { row: c.row, key: code, kind: "create" });
         continue;
       }
-      const next = onlyPresent(values, (col) => f.has(col) || (col === "region" && f.has("city_codes")), colOf);
+      const next = onlyPresent(values, (col) => f.has(col) || (col === "region" && cities.some((x) => x?.region)), colOf);
       if (f.has("name_vi")) {
         const opt = f.has("option_label") ? option : old.optionLabel;
         // Tên cũ đã đúng (chỉ khác dấu nối) → giữ nguyên
@@ -560,7 +570,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       if (!f.get("cost")) c.err("Thiếu cost");
       const values: Vals = {
         season: f.oneOf("season", SEASONS, "NORMAL"), validFrom: from, validTo: to, dayType: f.oneOf("day_type", DAY_TYPES, "ALL"),
-        paxType: f.oneOf("pax_type", PAX_TYPES, "ALL"), minPax, maxPax, currency, cost,
+        paxType: f.oneOf("pax_type", PAX_TYPES, "ALL"), minPax, maxPax, currency, cost: cost === null ? null : Math.round(cost * 100) / 100,
         vatIncluded: f.bool("vat_included", null), note: f.opt("note"),
       };
       if (fc && from && to && (from < fc.from || to > fc.to)) c.warn(`Giá ngoài thời hạn hợp đồng ${contract} (${fc.from} – ${fc.to})`);
@@ -584,6 +594,7 @@ export function planTemplateImport(book: TemplateBook, ex: Existing, today: stri
       const b = g.rows.map((x) => sig(x.values, x.contractCode)).sort().join("\n");
       const label = `${g.productCode}${g.supplierCode ? ` · ${g.supplierCode}` : " · giá chuẩn"}`;
       if (a === b) { s.unchanged += g.rows.length; continue; }
+      if (p && isAutoPriced(p)) { issues.push({ level: "error", tab: "RATES", row: g.rows[0].row, message: `${g.productCode}: giá xe do định mức / biểu giá nhà xe sinh ra, không nhập được ở đây — sửa ở sheet Xe hoặc Dịch vụ & giá › Xe` }); continue; }
       ops.rates.push({ productCode: g.productCode, supplierCode: g.supplierCode, rows: g.rows.map(({ contractCode, values }) => ({ contractCode, values })) });
       if (prev.length) { s.update += g.rows.length; pushChange(s, { row: g.rows[0].row, key: label, kind: "update", fields: [{ field: "dòng giá", from: String(prev.length), to: String(g.rows.length) }] }); }
       else { s.create += g.rows.length; pushChange(s, { row: g.rows[0].row, key: label, kind: "create" }); }

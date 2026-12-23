@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { audit, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import type { TabSummary } from "@/lib/import/catalog-template";
-import { hasHeader, parseCsv } from "@/lib/import/parse";
+import { hasHeader, parseCsv, topIssues } from "@/lib/import/parse";
 import { LEGACY_SIGNATURES, buildImportPlan, reconcileDiff, type ImportFiles, type Issue, type ReconcileRow } from "@/lib/import/plan";
 import { legacyToTripRows, planTripImport, tripPlanHasErrors, TRIP_TABS, TRIP_XLSX_COLUMNS, type TripIssue, type TripTab } from "@/lib/import/trip-template";
 import { buildTripXlsx, loadTripExisting, tripBatchSummary, writeTripPlan, type TripBatchSummary } from "@/lib/import/trip-write";
-import { readRawXlsx, readSpecXlsx } from "@/lib/import/xlsx";
+import { readRawXlsx, readSpecXlsx, XlsxError } from "@/lib/import/xlsx";
 import { isAdmin } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
@@ -42,20 +42,20 @@ async function plan(form: FormData) {
   if (!/\.xlsx$/i.test(f.name)) throw new Error("Chỉ nhận file .xlsx theo mẫu (Google Sheets: Tệp › Tải xuống › Microsoft Excel)");
   let read;
   try {
-    read = await readSpecXlsx(await f.arrayBuffer(), { tabs: TRIP_TABS, columns: TRIP_XLSX_COLUMNS });
+    read = await readSpecXlsx(await f.arrayBuffer(), { tabs: TRIP_TABS, columns: TRIP_XLSX_COLUMNS, noMergedNumbers: true });
   } catch (e) {
-    throw new Error(e instanceof Error && /quá/.test(e.message) ? e.message : "Không đọc được file .xlsx");
+    throw new Error(e instanceof XlsxError ? e.message : "Không đọc được file .xlsx");
   }
   if (!Object.keys(read.book).length) throw new Error(`File không có tab nào của mẫu (${TRIP_TABS.join(", ")})`);
   const ex = await loadTripExisting();
-  return { me, file: f, ignored: read.ignored, p: planTripImport(read.book, ex, todayISO()) };
+  return { me, file: f, ignored: read.ignored, p: planTripImport(read.book, ex, todayISO()), batches: ex.batches };
 }
 
 /** Chạy thử: đọc + kiểm tra + so chênh lệch, KHÔNG ghi gì */
 export async function previewTripImport(form: FormData): Promise<TripPreview | Fail> {
   try {
     const { file, ignored, p } = await plan(form);
-    return { ok: true, fileName: file.name, tabs: p.tabs, issues: p.issues.slice(0, 500), ignoredSheets: ignored, placeholders: p.placeholders, canImport: !tripPlanHasErrors(p) };
+    return { ok: true, fileName: file.name, tabs: p.tabs, issues: topIssues(p.issues), ignoredSheets: ignored, placeholders: p.placeholders, canImport: !tripPlanHasErrors(p) };
   } catch (e) {
     return { error: msg(e) };
   }
@@ -65,9 +65,9 @@ export async function previewTripImport(form: FormData): Promise<TripPreview | F
 export async function runTripImport(form: FormData): Promise<{ ok: true; batchId: string; summary: TripBatchSummary } | Fail> {
   try {
     if (form.get("confirm") !== "on") throw new Error("Tick xác nhận đã xem kết quả chạy thử");
-    const { me, file, p } = await plan(form);
+    const { me, file, p, batches } = await plan(form);
     if (tripPlanHasErrors(p)) throw new Error("File còn lỗi — chạy thử lại để xem");
-    const { batchId } = await writeTripPlan(p, { userId: me.id, fileName: file.name });
+    const { batchId } = await writeTripPlan(p, { userId: me.id, fileName: file.name, batches });
     const summary = tripBatchSummary(p);
     await audit(me.id, "import", batchId, "import_trips", { fileName: file.name, ...summary });
     revalidatePath("/", "layout");
@@ -144,7 +144,7 @@ export async function convertLegacy(form: FormData): Promise<LegacyConvert | Fai
       counts: Object.fromEntries(TRIP_TABS.map((t) => [t, rows[t].length])) as Record<TripTab, number>,
       skipped: p.skipped,
       salesCodes: p.salesCodes.map(({ code, userName, requests, bookings }) => ({ code, userName, requests, bookings })),
-      issues: p.issues.slice(0, 1000),
+      issues: topIssues(p.issues, 1000),
       errors: p.issues.filter((i) => i.level === "error").length,
       warnings,
       reconcile: p.reconcile.map((r) => ({ ...r, diff: reconcileDiff(r) })),

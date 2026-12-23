@@ -13,6 +13,7 @@ import { type StdPrice, type TransportRoute, type VehicleType } from "../domain/
 import {
   TEMPLATE_COLUMNS, exportTemplateRows, type Existing, type ExportCell, type TabSummary, type TemplateBook, type TemplateColumn, type TemplateRow, type TemplateSheet, type TemplateTab,
 } from "./catalog-template";
+import { plainText } from "./parse";
 
 export const SIMPLE_TABS = ["ROOMS", "SERVICES", "ROUTES"] as const;
 export type SimpleTab = (typeof SIMPLE_TABS)[number];
@@ -63,6 +64,14 @@ function roomNames(products: Product[]): Map<string, string> {
 }
 /** Loại xe ứng với cột giá trọn: xe thường (tự chọn theo số khách) đúng số chỗ */
 const vehicleOf = (vs: VehicleType[], seats: number) => vs.find((v) => v.active && v.autoPick && v.seats === seats) ?? vs.find((v) => v.active && v.seats === seats);
+/**
+ * Dòng giá ứng với một cột giá phòng trong cùng khung ngày. Cột “thường”: có giá riêng ngày thường thì là dòng đó (giá đang áp dụng T2–T5), không thì giá mọi ngày.
+ * Xuất và nhập phải cùng chọn một dòng — trước đây xuất dòng sau cùng, nhập sửa dòng đầu tiên → file không sửa gì vẫn đổi giá.
+ */
+function slotPrice<T>(rows: T[], c: (typeof PRICE_COLS)[number], of: (x: T) => { season: unknown; dayType: unknown }): T | undefined {
+  const at = (d: DayType) => rows.find((x) => of(x).season === c.season && of(x).dayType === d);
+  return (c.key === "thường" ? at("WEEKDAY") : undefined) ?? at(c.dayType);
+}
 const plainPrice = (x: ProductPrice) => !x.supplierId && (x.paxType ?? "ALL") === "ALL" && x.minPax == null && x.maxPax == null && (x.currency ?? "VND") === "VND";
 
 function perText(p: Product) {
@@ -91,14 +100,12 @@ export function exportSimpleRows(ex: Existing, rc: RouteCtx, today: string): Rec
   const names = roomNames(ex.products);
   const vi = (a: string, b: string) => a.localeCompare(b, "vi");
   const ROOMS = ex.products.filter((p) => p.active && isRoom(p) && p.supplierId && sup.has(p.supplierId)).flatMap((p) => {
+    const groups = new Map<string, ProductPrice[]>();
+    for (const x of byProduct.get(p.id) ?? []) if (x.validTo >= today) { const k = `${x.validFrom}|${x.validTo}`; groups.set(k, [...(groups.get(k) ?? []), x]); }
     const spans = new Map<string, Record<string, ExportCell>>();
-    for (const x of byProduct.get(p.id) ?? []) {
-      const c = PRICE_COLS.find((c) => c.season === x.season && (c.dayType === x.dayType || (c.key === "thường" && x.dayType === "WEEKDAY")));
-      if (!c || x.validTo < today) continue;
-      const k = `${x.validFrom}|${x.validTo}`;
-      const r = spans.get(k) ?? { ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "từ ngày": x.validFrom, "đến ngày": x.validTo };
-      r[c.key] = Number(x.cost);
-      spans.set(k, r);
+    for (const [k, xs] of groups) {
+      const costs = PRICE_COLS.flatMap((c) => { const x = slotPrice(xs, c, (y) => y); return x ? [[c.key, Number(x.cost)] as const] : []; });
+      if (costs.length) spans.set(k, { ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "từ ngày": xs[0].validFrom, "đến ngày": xs[0].validTo, ...Object.fromEntries(costs) });
     }
     const y = today.slice(0, 4);
     return spans.size ? [...spans.values()].sort((a, b) => String(a["từ ngày"]).localeCompare(String(b["từ ngày"]))) : [{ ncc: sup.get(p.supplierId!)!, "loại phòng": names.get(p.id)!, "từ ngày": `${y}-01-01`, "đến ngày": `${y}-12-31` }];
@@ -134,10 +141,11 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
   };
   const fail = (tab: SimpleTab, r: TemplateRow, message: string) => { issues.push({ level: "error", tab, row: Number(r.__row), message }); return undefined; };
   /** Số ≥ min; trống → null; sai → undefined + lỗi */
-  const num = (tab: SimpleTab, r: TemplateRow, k: string, max = 1e12, zero = false): number | null | undefined => {
+  const num = (tab: SimpleTab, r: TemplateRow, k: string, max = 1e12, zero = false, digits = 2): number | null | undefined => {
     const t = (r[k] ?? "").trim();
     if (!t) return null;
-    const v = Number(/^\d{1,3}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g, "") : t.replace(/\s/g, ""));
+    const raw = Number(/^[1-9]\d{0,2}([.,]\d{3})+$/.test(t) ? t.replace(/[.,]/g, "") : t.replace(/\s/g, ""));
+    const v = Math.round(raw * 10 ** digits) / 10 ** digits; // làm tròn như cột trong DB
     return Number.isFinite(v) && (v > 0 || (zero && v === 0)) && v <= max ? v : fail(tab, r, `${k} “${t}” không phải số hợp lệ`);
   };
   const regionOf = (tab: SimpleTab, r: TemplateRow): Region | null | undefined => {
@@ -173,6 +181,9 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
 
   // ---- Phòng & cabin ----
   const rooms = new Map<string, { code: string }>();
+  // Tên trơn mà NCC có nhiều phòng đang dùng cùng tên (file xuất kèm [mã]) → không biết phòng nào, không được tạo thêm phòng nữa
+  const roomDup = new Map<string, number>();
+  for (const p of ex.products) if (p.active && isRoom(p) && p.supplierId) { const k = `${p.supplierId}|${key(roomLabel(p))}`; roomDup.set(k, (roomDup.get(k) ?? 0) + 1); }
   const names = roomNames(ex.products);
   const roomsBySup = new Map<string, Product[]>();
   for (const p of ex.products) if (isRoom(p) && p.supplierId) {
@@ -196,6 +207,7 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     if (seenRoom.has(`${rk}|${from}|${to}`)) { fail("ROOMS", r, `“${label}” lặp lại cùng giai đoạn`); continue; }
     seenRoom.add(`${rk}|${from}|${to}`);
     let room = rooms.get(rk);
+    if ((roomDup.get(rk) ?? 0) > 1) { fail("ROOMS", r, `Có ${roomDup.get(rk)} phòng tên “${label}” của NCC này — xuất lại file để có mã đi kèm tên`); continue; }
     if (!room) {
       const like = s.id ? roomsBySup.get(s.id)?.[0] : undefined;
       const types = ex.suppliers.find((x) => x.id === s.id)?.types ?? (base.SUPPLIERS?.rows.find((x) => x.code?.toUpperCase() === s.code)?.types ?? "").split(",");
@@ -215,7 +227,7 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     PRICE_COLS.forEach((c, i) => {
       const cost = costs[i];
       if (cost === null || cost === undefined) return;
-      const hit = list.find((x) => plain(x) && x.season === c.season && (x.day_type === c.dayType || (c.key === "thường" && x.day_type === "WEEKDAY")) && x.valid_from === from && x.valid_to === to);
+      const hit = slotPrice(list.filter((x) => plain(x) && x.valid_from === from && x.valid_to === to), c, (x) => ({ season: x.season, dayType: x.day_type }));
       if (hit) { if (Number(hit.cost) !== cost) { hit.cost = cost; hit.__row = r.__row; changed = true; } return; }
       list.push({ product_code: room!.code, season: c.season, valid_from: from, valid_to: to, day_type: c.dayType, pax_type: "ALL", min_pax: null, max_pax: null, currency: "VND", cost, __row: r.__row });
       changed = true;
@@ -232,10 +244,16 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
     const l = services.get(k) ?? [];
     if (p.active || !l.length) services.set(k, [...l, p]);
   }
-  const seenSvc = new Map<string, number>();
-  for (const r of rowsOf("SERVICES")) {
+  const usedSvc = new Set<Product>();
+  const seenSvc = new Set<string>();
+  const svcRows = new Map<string, number>();
+  const catOf = (t: string) => SERVICE_CATS.find((c) => c === t.toUpperCase() || key(PRODUCT_CATEGORY_LABEL[c]) === key(t));
+  const exact = (cat: string, name: string, region: string) => `${cat}|${name}|${key(region)}`;
+  const serviceRows = rowsOf("SERVICES");
+  for (const r of serviceRows) { const k = exact(catOf((r["loại"] ?? "").trim()) ?? "", (r["tên"] ?? "").trim(), (r["vùng"] ?? "").trim()); svcRows.set(k, (svcRows.get(k) ?? 0) + 1); }
+  for (const r of serviceRows) {
     const catText = (r["loại"] ?? "").trim(), name = (r["tên"] ?? "").trim();
-    const cat = SERVICE_CATS.find((c) => c === catText.toUpperCase() || key(PRODUCT_CATEGORY_LABEL[c]) === key(catText));
+    const cat = catOf(catText);
     if (!cat) fail("SERVICES", r, `Loại “${catText}” không có`);
     if (!name) fail("SERVICES", r, "Thiếu tên");
     const region = regionOf("SERVICES", r), cost = num("SERVICES", r, "giá vốn", 1e12, true); // 0 = miễn phí
@@ -249,10 +267,17 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
       if (sameName.length === 1) k = sameName[0];
       else if (region && services.has(svcKey(cat, name))) k = svcKey(cat, name);
     }
-    const nth = seenSvc.get(k) ?? 0;
-    if (nth >= Math.max(1, services.get(k)?.length ?? 0)) { fail("SERVICES", r, `“${name}” lặp lại trong sheet`); continue; }
-    seenSvc.set(k, nth + 1);
-    const p = services.get(k)?.[nth];
+    const group = services.get(k) ?? [];
+    const free = group.filter((x) => !usedSvc.has(x));
+    if (group.length ? !free.length : seenSvc.has(k)) { fail("SERVICES", r, `“${name}” lặp lại trong sheet`); continue; }
+    seenSvc.add(k);
+    // Vài dịch vụ gần trùng tên (khác hoa thường / dấu): lấy đúng dịch vụ mang tên y như file
+    const twins = free.filter((x) => plainText(serviceName(x)) === name);
+    // Trùng hẳn tên + vùng: ghép theo thứ tự xuất — chỉ đúng khi file còn đủ các dòng đó
+    const same = group.filter((x) => plainText(serviceName(x)) === name).length;
+    if (same > 1 && (svcRows.get(exact(cat, name, (r["vùng"] ?? "").trim())) ?? 0) !== same) { fail("SERVICES", r, `App có ${same} dịch vụ cùng tên “${name}”, file không đủ ${same} dòng nên không biết dòng nào — đổi tên trong app hoặc xuất lại file`); continue; }
+    const p = twins[0] ?? free[0];
+    if (p) usedSvc.add(p);
     const perRaw = (r["tính theo"] ?? "").trim();
     const per = !perRaw || (p && key(perRaw) === key(perText(p))) ? null : parsePer(perRaw, cat);
     if (per === undefined) { fail("SERVICES", r, `Tính theo “${perRaw}” không rõ (Khách · Cả đoàn · Ngày · 2 khách / chiếc)`); continue; }
@@ -273,7 +298,9 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
       // File ghi khung giá lúc xuất → so với đúng khung đó (nhập lại sau ngày đổi giá không ghi giá cũ lên khung mới)
       const own = p ? ex.prices.filter((x) => x.productId === p.id && plainPrice(x)) : [];
       const span = (r["giá từ ngày"] ?? "").trim();
-      const now = p ? listPrice(span ? own.filter((x) => x.validFrom === span) : own, p.unit, span || today) : undefined;
+      // Vài giá cùng ngày bắt đầu (khác ngày kết thúc / mùa): ưu tiên đúng dòng đang xuất hôm nay
+      const cur = p ? listPrice(own, p.unit, today) : undefined;
+      const now = !p || !span || cur?.validFrom === span ? cur : listPrice(own.filter((x) => x.validFrom === span), p.unit, span);
       if (p && span && !now && own.length) { fail("SERVICES", r, `“${name}”: khung giá từ ${span} không còn trong app — xuất lại file mới hoặc xoá ô “giá từ ngày” để sửa giá hiện tại`); continue; }
       if (now) {
         if (Number(now.cost) !== cost) {
@@ -303,13 +330,15 @@ export function expandSimple(simple: SimpleBook, base: TemplateBook, ex: Existin
   if (simple.ROUTES) {
     routeTab = { create: 0, update: 0, unchanged: 0, deactivate: 0, changes: [] };
     const byName = new Map<string, TransportRoute>();
-    for (const r of rc.routes) for (const n of [r.name, ...r.aliases]) if (!byName.has(key(n)) || r.active) byName.set(key(n), r);
-    for (const r of rc.routes) byName.set(key(r.name), byName.get(key(r.name))?.active ? byName.get(key(r.name))! : r);
+    // Thứ tự ưu tiên thấp → cao: tên khác, tên chính của tuyến ngưng, tên chính của tuyến đang dùng
+    for (const r of rc.routes) for (const n of r.aliases) if (!byName.has(key(n)) || r.active) byName.set(key(n), r);
+    for (const r of rc.routes) if (!r.active && !byName.get(key(r.name))?.active) byName.set(key(r.name), r);
+    for (const r of rc.routes) if (r.active) byName.set(key(r.name), r);
     const seen = new Set<string>();
     for (const r of rowsOf("ROUTES")) {
       const name = (r["tuyến"] ?? "").trim();
       if (!name) { fail("ROUTES", r, "Thiếu tên tuyến"); continue; }
-      const region = regionOf("ROUTES", r), km = num("ROUTES", r, "km", 100_000), max = num("ROUTES", r, "số chỗ tối đa", 100);
+      const region = regionOf("ROUTES", r), km = num("ROUTES", r, "km", 100_000, false, 1), max = num("ROUTES", r, "số chỗ tối đa", 100);
       const costs = FIXED_SEATS.map((s) => num("ROUTES", r, seatCol(s)));
       if (region === undefined || km === undefined || max === undefined || costs.includes(undefined)) continue;
       const was = byName.get(key(name));
