@@ -69,14 +69,14 @@ describe("phụ phí xe tính sẵn vào giá danh mục", () => {
   });
 
   it("dịch vụ phụ phí theo miền từ biểu giá (đón / tiễn đêm, lưu đêm lái xe)", async () => {
-    const fees = (await db.query<{ code: string; option_label: string; cost: string; preferred: boolean }>(
-      `SELECT p.code, p.option_label, pp.cost, sp.preferred FROM app.product p
+    const fees = (await db.query<{ code: string; name: string; service_code: string; cost: string; preferred: boolean }>(
+      `SELECT p.code, p.name, p.service_code, pp.cost, sp.preferred FROM app.product p
        JOIN app.product_price pp ON pp.product_id = p.id AND pp.supplier_id IS NULL
        LEFT JOIN app.supplier_product sp ON sp.product_id = p.id
        WHERE p.transport_fee IS NOT NULL AND p.active ORDER BY p.code`)).rows;
-    expect(fees.map((f) => [f.code, f.option_label, Number(f.cost), f.preferred])).toEqual([
-      ["TRN-FEE-NORTH-NIGHT", "Đón / tiễn đêm (1 lượt)", 200000, true],
-      ["TRN-FEE-NORTH-OVERNIGHT", "Lưu đêm lái xe (1 đêm)", 300000, true],
+    expect(fees.map((f) => [f.service_code, f.name, Number(f.cost), f.preferred])).toEqual([
+      ["TRN-FEE-NORTH-NIGHT", "Phụ phí đón / tiễn đêm (1 lượt) · miền Bắc", 200000, true],
+      ["TRN-FEE-NORTH-OVERNIGHT", "Phụ phí lưu đêm lái xe (1 đêm) · miền Bắc", 300000, true],
     ]);
   });
 });

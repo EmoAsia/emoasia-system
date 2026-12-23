@@ -15,12 +15,14 @@ import { CATALOG_TABS, catalogServices, catalogTabOf, foldText, optionLabelOf, s
 import { money } from "@/lib/format";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { canExportCatalog, canManageCatalog, canReviewOptions, canViewCatalog, canViewSuppliers, canViewTransport } from "@/lib/rbac";
-import { TransportPanel } from "./transport/transport-panel";
+import { StdPanel } from "./transport/std-panel";
+import { AddServiceDialog, FlatServices, type FlatRow } from "./flat-client";
+import { serviceName } from "@/lib/domain/quote-auto";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
-import { AutoTagCitiesButton, CityDialog, CopyYearButton, PriceLookupDialog, ProductDialog, ServicesTable, type ServiceRow } from "./catalog-client";
-import { RoomRatesTable, RouteRatesTable, type RoomGroup, type RoomRow, type RouteRateRow } from "./rate-tables";
+import { AutoTagCitiesButton, CopyYearButton, PriceLookupDialog } from "./catalog-client";
+import { RoomRatesTable, type RoomGroup, type RoomRow } from "./rate-tables";
 import { citiesData } from "@/lib/data/cities";
 import { packRows } from "@/lib/pack-rows";
 import { cn } from "@/lib/utils";
@@ -28,7 +30,7 @@ import { cn } from "@/lib/utils";
 export const metadata = { title: "Dịch vụ & giá" };
 export const dynamic = "force-dynamic";
 
-const TABS = [...CATALOG_TABS.map((t) => t.key), "cities"];
+const TABS = CATALOG_TABS.map((t) => t.key);
 
 export default async function CatalogPage({ searchParams }: { searchParams: Promise<{ tab?: string; sub?: string; q?: string }> }) {
   const user = await requireUser();
@@ -41,6 +43,9 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const rawTab = sp.tab;
   // Nhà cung cấp đã tách thành trang riêng (D22)
   if (rawTab === "suppliers") redirect("/suppliers");
+  if (rawTab === "cities") redirect("/settings?tab=lists");
+  // Biểu giá, so giá nhà xe chuyển sang Nhà cung cấp › Nhà xe
+  if (rawTab === "transport" && sp.sub && canViewTransport(user)) redirect(`/suppliers?tab=transport&sub=${encodeURIComponent(sp.sub)}`);
   const tab = pickTab(rawTab, TABS);
   const initialQ = sp.q?.slice(0, 100);
   const sup = new Map(d.suppliers.map((s) => [s.id, s.name]));
@@ -60,7 +65,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   };
   const inTab = new Map(CATALOG_TABS.map((t) => [t.key, services.filter((s) => catalogTabOf(s.main.category).key === t.key)]));
   const mine = inTab.get(tab) ?? [];
-  const others = CATALOG_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: tab === "cities" ? [] : inTab.get(t.key)!.filter((s) => s.active).map((s) => s.name) }));
+  const others = CATALOG_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: inTab.get(t.key)!.filter((s) => s.active).map((s) => s.name) }));
   const txt = (x?: ProductPrice) => (x ? `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}` : "");
   const byTab = tab === "hotels" || tab === "cruises";
   const roomGroups: RoomGroup[] = [];
@@ -91,44 +96,25 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       });
     }
   }
-  const routeRows: RouteRateRow[] = tab !== "transport" ? [] : mine.filter((s) => s.active).map((s) => {
-    const live = s.options.filter((o) => o.active);
-    const at = (n: number) => txt(live.filter((o) => o.vehicleSeats === n).map(priceToday).find(Boolean));
-    const rest = live.filter((o) => !o.vehicleSeats || ![7, 16, 29, 35, 45].includes(o.vehicleSeats));
-    return {
-      id: s.main.id, name: s.name, region: s.main.region ? REGION_LABEL[s.main.region] : "", km: s.main.km ?? null,
-      s7: at(7), s16: at(16), s29: at(29), s35: at(35), s45: at(45),
-      other: rest.map((o) => [optionLabelOf(o, s.name), txt(priceToday(o))].filter(Boolean).join(" ")).join(" · "),
-      per: s.main.unit === "VEHICLE_TRIP" ? "" : `/ ${UNIT_LABEL[s.main.unit].toLowerCase()}`, auto: !!(s.main.transportRouteId || s.main.transportFee),
-    };
-  }).sort((a, b) => a.region.localeCompare(b.region, "vi") || a.name.localeCompare(b.name, "vi"));
   // NCC cung cấp dịch vụ chung (tour ghép, vé…) nằm ở supplier_product
   const linked = new Map<string, string[]>();
   for (const x of d.supplierProducts) if (x.active) linked.set(x.productId, [...(linked.get(x.productId) ?? []), sup.get(x.supplierId) ?? ""]);
-  const rows: ServiceRow[] = byTab || tab === "transport" || tab === "cities" ? [] : mine.map((s) => {
-    // Dịch vụ ngưng hẳn vẫn hiện số liệu của các lựa chọn đã ngưng
-    const live = s.active ? s.options.filter((o) => o.active) : s.options;
-    const vnd = (x: ProductPrice) => priceVnd(x, d.settings.usdRate);
-    const prices = live.map(priceToday).filter((x): x is ProductPrice => !!x).sort((x, y) => vnd(x) - vnd(y));
-    const lo = prices[0];
-    const hi = prices.at(-1);
-    const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
-    const text = (x: ProductPrice) => `${money(x.cost)}${x.currency === "USD" ? " USD" : ""}`;
+  const flat = byTab ? [] : d.products.filter((p) => catalogTabOf(p.category).key === tab && !p.transportRouteId);
+  const rows: FlatRow[] = flat.map((p) => {
+    const ps = (byProduct.get(p.id) ?? []).filter((x) => x.validTo >= today);
+    const byPax = ps.some((x) => x.minPax != null || x.maxPax != null);
+    const now = priceToday(p);
+    const usd = now?.currency === "USD";
+    const paxText = byPax ? ps.filter((x) => x.season === "NORMAL" && x.validFrom <= today).sort((a, b) => (a.minPax ?? 9999) - (b.minPax ?? 9999)).map((x) => x.minPax == null && x.maxPax == null ? `còn lại ${money(x.cost)}` : `${x.maxPax == null ? `từ ${x.minPax ?? 1}` : x.minPax === x.maxPax || x.minPax == null ? x.maxPax : `${x.minPax}–${x.maxPax}`} khách ${money(x.cost)}`).join(" · ") : "";
     return {
-      id: s.main.id, name: s.name, category: s.main.category, region: s.main.region ?? "", unit: s.main.unit,
-      options: live.length, off: s.options.length - live.length,
-      labels: s.options.length > 1 ? live.map((o) => optionLabelOf(o, s.name) || "(chưa đặt tên)").join(" · ") : optionLabelOf(s.main, s.name),
-      cities: uniq(live.flatMap((o) => o.cityIds ?? []).map((id) => cityName.get(id))).join(", "),
-      supplier: uniq(live.flatMap((o) => [o.supplierId ? sup.get(o.supplierId) : undefined, ...(linked.get(o.id) ?? [])])).join(", "),
-      current: lo ? vnd(lo) : null, priceText: lo && hi ? (vnd(lo) === vnd(hi) ? text(lo) : `${text(lo)} – ${text(hi)}`) : "",
-      noPrice: live.length - prices.length,
-      warn: s.options.some((o) => o.active && o.needsReview) ? "Cần rà (tạo nhanh)" : "", active: s.active ? "yes" : "no",
-      auto: !!(s.main.transportRouteId || s.main.transportFee),
+      id: p.id, name: serviceName(p), category: p.category, region: p.region ?? "", supplier: [...new Set([p.supplierId ? sup.get(p.supplierId) : "", ...(linked.get(p.id) ?? [])])].filter(Boolean).join(", "),
+      per: p.perPax && p.perPax > 1 ? `${p.perPax} khách / ${p.unit === "ITEM" ? "chiếc" : UNIT_LABEL[p.unit].toLowerCase()}` : p.unit === "ITEM" ? "Cả đoàn / lần" : ["PAX", "TICKET", "MEAL"].includes(p.unit) ? "Khách" : UNIT_LABEL[p.unit],
+      cost: now ? now.cost : null, text: paxText || (now ? `${money(now.cost)}${usd ? " USD" : ""}` : ""), editable: manage && !byPax && !usd && !p.transportFee,
+      warn: !!p.needsReview, active: p.active ? "yes" : "no",
     };
-  });
+  }).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const review = d.products.filter((p) => p.needsReview && p.active);
-  // Dịch vụ còn lựa chọn chưa gắn thành phố (trừ dịch vụ chung không có vùng)
-  const untagged = services.filter((s) => s.options.some((p) => p.active && p.region && !p.cityIds?.length)).length;
+  const untagged = mine.filter((s) => s.options.some((p) => p.active && p.region && !p.cityIds?.length)).length;
   const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
   const lastYear = years.at(-1) ?? Number(today.slice(0, 4));
 
@@ -136,17 +122,17 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa dịch vụ và giá." : "Chỉ Quản lý hoặc Admin được sửa dịch vụ và giá."}</>}
         title="Dịch vụ & giá"
-        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /><ProductDialog suppliers={supplierOpts} cities={cities} /></>}</>}
+        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /></>}</>}
       />
       <PageBody>
         {canReviewOptions(user) && review.length > 0 && (
           <Alert>
             <ClipboardCheck />
-            <AlertTitle>{review.length} lựa chọn tạo nhanh từ báo giá cần rà<InfoTip>Sales tạo khi soạn báo giá (hạng phòng, loại xe… chưa có). Mở từng lựa chọn: sửa tên, bổ sung giá các mùa, rồi bấm “Cần rà ✓”. Trùng với lựa chọn có sẵn thì chuyển sang Ngưng dùng.</InfoTip></AlertTitle>
+            <AlertTitle>{review.length} dịch vụ tạo nhanh từ báo giá cần rà<InfoTip>Sales tạo khi soạn báo giá (hạng phòng, loại xe… chưa có). Mở từng dịch vụ: sửa tên, bổ sung giá các mùa, rồi bấm “Cần rà ✓”. Trùng với dịch vụ có sẵn thì chuyển sang Ngưng dùng.</InfoTip></AlertTitle>
             <AlertDescription>
               <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                 {review.slice(0, 12).map((p) => <li key={p.id}><Link href={`/catalog/${p.id}`} className="font-medium text-foreground hover:underline">{p.name}</Link></li>)}
-                {review.length > 12 && <li>… và {review.length - 12} lựa chọn khác (gõ “cần rà” vào ô tìm)</li>}
+                {review.length > 12 && <li>… và {review.length - 12} dịch vụ khác (gõ “cần rà” vào ô tìm)</li>}
               </ul>
             </AlertDescription>
           </Alert>
@@ -154,65 +140,27 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         <UrlTabs value={tab} first={TABS[0]} navigate>
           <TabsList className="max-w-full justify-start overflow-x-auto">
             {CATALOG_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({inTab.get(t.key)!.filter((s) => s.active).length})</TabsTrigger>)}
-            <TabsTrigger value="cities">Thành phố ({cities.length})</TabsTrigger>
           </TabsList>
           {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
           {byTab && (
-            <TabsContent value={tab}>
+            <TabsContent value={tab} className="space-y-3">
+              {manage && untagged > 0 && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span><b>{untagged}</b> {tab === "hotels" ? "khách sạn" : "tàu"} chưa gắn thành phố</span><AutoTagCitiesButton /></div>}
               <RoomRatesTable key={`${tab}-${initialQ ?? ""}`} groups={packRows(roomGroups)} rooms={packRows(roomRows)} noun={tab === "hotels" ? "khách sạn" : "tàu"} room={tab === "hotels" ? "loại phòng" : "loại cabin"}
                 others={others} initialQ={initialQ} supplierHref={canViewSuppliers(user)} />
             </TabsContent>
           )}
-          {tab === "transport" && (
-            <TabsContent value="transport">
-              {canViewTransport(user)
-                ? <TransportPanel user={user} sub={sp.sub} prices={<RouteRatesTable key={initialQ ?? ""} rows={packRows(routeRows)} others={others} initialQ={initialQ} />} />
-                : <RouteRatesTable key={initialQ ?? ""} rows={packRows(routeRows)} others={others} initialQ={initialQ} />}
+          {!byTab && (
+            <TabsContent value={tab} className="space-y-4">
+              {tab === "transport" && <StdPanel user={user} products={d.products} priceOf={(p) => { const x = priceToday(p); return x ? priceVnd(x, d.settings.usdRate) : undefined; }} others={others} initialQ={initialQ} />}
+              {(tab !== "transport" || rows.length > 0) && (
+                <>
+                  {tab === "transport" && <h2 className="pt-2 font-semibold">Dịch vụ xe khác, không theo tuyến</h2>}
+                  <FlatServices key={`${tab}-${initialQ ?? ""}`} tab={tab} cats={CATALOG_TABS.find((t) => t.key === tab)!.cats} packed={packRows(rows)} others={others} initialQ={tab === "transport" ? undefined : initialQ}
+                    add={manage && tab !== "transport" ? <AddServiceDialog cats={CATALOG_TABS.find((t) => t.key === tab)!.cats} suppliers={supplierOpts.filter((x) => x.active)} /> : undefined} />
+                </>
+              )}
             </TabsContent>
           )}
-          {["join", "tickets", "other"].includes(tab) && (
-            <TabsContent value={tab}>
-              <ServicesTable key={`${tab}-${initialQ ?? ""}`} tab={tab} one={tab !== "other"} supplierGap={tab === "join"} others={others} initialQ={initialQ}
-                packed={packRows(rows)} suppliers={[...new Set(rows.map((r) => r.supplier).filter(Boolean))].sort()} />
-            </TabsContent>
-          )}
-          <TabsContent value="cities" className="space-y-3">
-            {tab === "cities" && <>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                {untagged > 0 ? <>Còn <b>{untagged}</b> dịch vụ chưa gắn thành phố</> : "Mọi dịch vụ đã gắn thành phố"}
-                <InfoTip>Điểm đến dùng chung: mỗi ngày của báo giá / tour chọn 1 thành phố (nơi nghỉ đêm), dịch vụ lọc theo thành phố đó. Dịch vụ chưa gắn thành phố được lọc theo vùng; dịch vụ chung (không có vùng) luôn hiện.</InfoTip>
-              </p>
-              {manage && <div className="flex gap-2"><AutoTagCitiesButton /><CityDialog /></div>}
-            </div>
-            <Card className="py-0">
-              <CardContent className="overflow-x-auto p-0">
-                <Table className="min-w-[44rem]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="pl-4">Thành phố</TableHead>
-                      <TableHead>Vùng</TableHead>
-                      <TableHead>Cách viết khác</TableHead>
-                      <TableHead className="text-right">Dịch vụ</TableHead>
-                      <TableHead className="w-12 pr-4" />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {cities.map((c) => (
-                      <TableRow key={c.id} className={cn(!c.active && "opacity-50")}>
-                        <TableCell className="pl-4"><div className="font-medium">{c.nameEn}</div><div className="text-xs text-muted-foreground">{c.nameVi} · {c.code}</div></TableCell>
-                        <TableCell>{c.region ? REGION_LABEL[c.region] : "—"}</TableCell>
-                        <TableCell className="max-w-80 truncate text-sm text-muted-foreground" title={c.aliases.join(", ")}>{c.aliases.join(", ") || "—"}</TableCell>
-                        <TableCell className="text-right tabular-nums">{services.filter((s) => s.options.some((p) => p.cityIds?.includes(c.id))).length}</TableCell>
-                        <TableCell className="pr-4">{manage && <CityDialog c={c} />}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-            </>}
-          </TabsContent>
         </UrlTabs>
       </PageBody>
     </>

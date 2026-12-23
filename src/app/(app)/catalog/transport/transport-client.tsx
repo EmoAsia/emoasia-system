@@ -114,7 +114,7 @@ export function RouteDialog({ r, cities, segments, tolls = {} }: { r?: Transport
     <ActionDialog
       trigger={r ? <Button variant="ghost" size="icon" aria-label={`Sửa ${r.name}`}><Pencil /></Button> : <Button size="sm"><Plus /> Thêm tuyến</Button>}
       title={r ? `Sửa tuyến: ${r.name}` : "Thêm tuyến xe"}
-      info="Mỗi tuyến là 1 dịch vụ xe trong báo giá; các loại xe là lựa chọn. Km chuẩn dùng cho nhà xe tính theo km khi nhà xe không có km riêng cho tuyến. Tên khác giúp import tự ghép tuyến."
+      info="Mỗi tuyến là 1 dịch vụ xe; loại xe báo giá tự chọn theo số khách. Km dùng tính giá báo (km × đơn giá của miền) và cho nhà xe không ghi km riêng. Tên khác giúp import tự ghép tuyến."
       action={saveRoute.bind(null, r?.id)}
       formClassName="sm:grid-cols-2"
     >
@@ -134,8 +134,9 @@ export function RouteDialog({ r, cities, segments, tolls = {} }: { r?: Transport
               {ROUTE_KINDS.map((k) => <option key={k} value={k}>{ROUTE_KIND_LABEL[k]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Km chuẩn" htmlFor="km" error={e.km}><Input id="km" name="km" inputMode="decimal" defaultValue={r?.km ?? ""} /></Field>
+          <Field label="Km" htmlFor="km" error={e.km}><Input id="km" name="km" inputMode="decimal" defaultValue={r?.km ?? ""} /></Field>
           <Field label="Số ngày" htmlFor="days" error={e.days}><Input id="days" name="days" inputMode="decimal" defaultValue={r?.days ?? ""} /></Field>
+          <Field label="Số chỗ tối đa" htmlFor="maxSeats" error={e.maxSeats} info="Xe lớn hơn không chạy được tuyến này (nội thị Sapa: 16). Đoàn đông thì báo giá dùng xe lớn nhất được phép và tăng số xe."><Input id="maxSeats" name="maxSeats" inputMode="numeric" defaultValue={r?.maxSeats ?? ""} placeholder="Không giới hạn" /></Field>
           <Field label="Thành phố" className="sm:col-span-2">
             <div className="flex max-h-32 flex-wrap gap-x-4 gap-y-1.5 overflow-y-auto rounded-md border p-2">
               {cities.map((c) => (
@@ -393,6 +394,8 @@ export interface CompareData {
   routes: { id: string; name: string; code: string; region: string; km: number | null }[];
   tariffs: { id: string; supplierId: string; supplier: string; region: string; preferred: boolean }[];
   vehicles: Opt[];
+  /** `${routeId}|${vehicleId}` → giá định mức của bảng tính giá */
+  std?: Record<string, number>;
   /** `${routeId}|${vehicleId}|${tariffId}` → giá */
   prices: Record<string, { price: number; km?: number; how: string }>;
 }
@@ -433,6 +436,7 @@ export function CompareView({ data }: { data: CompareData }) {
             <thead className="bg-muted/50 text-xs text-muted-foreground">
               <tr>
                 <th className="sticky left-0 bg-muted/50 px-3 py-2 text-left font-medium">Tuyến</th>
+                <th className="px-3 py-2 text-right font-medium">Định mức<div className="font-normal">giá báo khách</div></th>
                 {tariffs.map((t) => (
                   <th key={t.id} className="px-3 py-2 text-right font-medium">
                     <Link href={tariffHref(t.supplierId, t.id)} className="hover:underline">{t.supplier}</Link>
@@ -451,11 +455,12 @@ export function CompareView({ data }: { data: CompareData }) {
                   <tr key={r.id} className="border-t">
                     <td className="sticky left-0 bg-card px-3 py-2">
                       <div className="min-w-56 font-medium">{r.name}</div>
-                      <div className="text-xs text-muted-foreground"><span className="font-mono">{r.code}</span>{r.km ? ` · ${r.km} km chuẩn` : ""}</div>
+                      <div className="text-xs text-muted-foreground"><span className="font-mono">{r.code}</span>{r.km ? ` · ${r.km} km` : ""}</div>
                     </td>
+                    <td className="bg-primary/5 px-3 py-2 text-right font-medium tabular-nums">{data.std?.[`${r.id}|${vehicle}`] !== undefined ? money(data.std[`${r.id}|${vehicle}`]) : <span className="font-normal text-muted-foreground">—</span>}</td>
                     {cells.map((c, i) => (
                       <td key={tariffs[i].id} title={c?.how} className={cn("px-3 py-2 text-right tabular-nums", c && vals.length > 1 && c.price === min && "bg-emerald-50 font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200")}>
-                        {c ? <>{money(c.price)}{c.km !== undefined && <div className="text-xs font-normal text-muted-foreground">{c.km} km</div>}</> : <span className="text-muted-foreground">—</span>}
+                        {c ? <>{money(c.price)}{(() => { const s = data.std?.[`${r.id}|${vehicle}`]; const df = s === undefined ? 0 : c.price - s; return df ? <div className={cn("text-xs font-normal", df > 0 ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300")}>{df > 0 ? "cao hơn" : "thấp hơn"} {money(Math.abs(df))}</div> : null; })()}</> : <span className="text-muted-foreground">—</span>}
                       </td>
                     ))}
                   </tr>

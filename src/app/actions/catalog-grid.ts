@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { citiesData } from "@/lib/data/cities";
 import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
@@ -45,7 +46,7 @@ export async function setGridPrices(entries: { productId: string; slot: PriceSlo
   const byId = new Map(d.products.map((p) => [p.id, p]));
   for (const e of parsed.data) {
     const p = byId.get(e.productId);
-    if (!p) return { error: "Không tìm thấy lựa chọn" };
+    if (!p) return { error: "Không tìm thấy dịch vụ" };
     if (!canEditServiceOptions(user, p)) return { error: p.supplierId ? "Chỉ Ops Manager / Quản lý được sửa giá NCC" : "Chỉ Quản lý hoặc Admin được sửa giá chuẩn" };
     if (e.slot.currency === "USD" && !p.supplierId) return { error: "Giá chuẩn ghi VND; USD chỉ dùng cho dịch vụ thuộc 1 NCC" };
   }
@@ -79,7 +80,7 @@ export async function setGridPrices(entries: { productId: string; slot: PriceSlo
   return { ok: true, changed: logs.length };
 }
 
-const LabelSchema = z.string().trim().min(1, "Nhập tên lựa chọn").max(100, "Tối đa 100 ký tự");
+const LabelSchema = z.string().trim().min(1, "Nhập tên").max(100, "Tối đa 100 ký tự");
 
 /**
  * Tạo lựa chọn mới trong dịch vụ của `from`: kế thừa nhóm, NCC, vùng, đơn vị, thành phố, mã dịch vụ, tên dịch vụ,
@@ -116,7 +117,7 @@ async function createOption(
   return { product: { ...v, id, region: from.region, supplierId: from.supplierId, km: from.km, vehicleSeats: seats, vehicle: v.vehicle ?? undefined, descriptionEn: from.descriptionEn } as Product, existing: false };
 }
 
-/** Trang dịch vụ: "+ Thêm lựa chọn" (tuỳ chọn chép bảng giá chuẩn của lựa chọn đang xem) */
+/** Thêm 1 hạng phòng / cabin chép giá từ hạng có sẵn (kết nối AI; giao diện dùng `addRooms`) */
 export async function addServiceOption(fromId: string, rawLabel: string, copyPrices: boolean): Promise<{ id?: string; error?: string }> {
   const user = await requireUser();
   const label = LabelSchema.safeParse(rawLabel);
@@ -124,7 +125,8 @@ export async function addServiceOption(fromId: string, rawLabel: string, copyPri
   const d = await dbWithCatalog();
   const from = d.products.find((x) => x.id === fromId);
   if (!from) return { error: "Không tìm thấy dịch vụ" };
-  if (!canEditServiceOptions(user, from)) return { error: "Chỉ Quản lý / Admin (hoặc Ops Manager với dịch vụ của NCC) được thêm lựa chọn" };
+  if (from.category !== "HOTEL" && from.category !== "CRUISE") return { error: "Chỉ khách sạn / tàu có nhiều hạng phòng; loại khác thì tạo dịch vụ mới" };
+  if (!canEditServiceOptions(user, from)) return { error: "Chỉ Quản lý / Admin (hoặc Ops Manager với dịch vụ của NCC) được thêm hạng phòng" };
   let out: { product: Product; existing: boolean } | undefined;
   let copied = 0;
   await (await sql()).tx(async (q) => {
@@ -139,10 +141,65 @@ export async function addServiceOption(fromId: string, rawLabel: string, copyPri
     }
   });
   if (!out) return { error: "Không tạo được" };
-  if (out.existing) return { error: `Đã có lựa chọn “${out.product.optionLabel ?? out.product.name}”` };
+  if (out.existing) return { error: `Đã có hạng phòng “${out.product.optionLabel ?? out.product.name}”` };
   await audit(user.id, "product", out.product.id, "create", { name: out.product.name, from: from.id, copiedPrices: copied });
   touch();
   return { id: out.product.id };
+}
+
+const RoomsSchema = z.object({
+  supplierId: z.string().uuid(),
+  category: z.enum(["HOTEL", "CRUISE"]),
+  slots: z.array(SlotSchema).min(1).max(60),
+  rows: z.array(z.object({ label: z.string().trim().min(1).max(100), costs: z.array(z.number().min(0).max(1e12).nullable()) })).min(1).max(100),
+});
+
+/**
+ * Hồ sơ NCC: thêm hạng phòng / cabin kèm giá (gõ hoặc dán từ Excel). Tên, vùng, thành phố lấy theo NCC; mã app tự đặt.
+ * Trùng tên hạng phòng đã có → cập nhật giá các cột có số.
+ */
+export async function addRooms(input: z.input<typeof RoomsSchema>): Promise<{ error?: string; added?: number; updated?: number }> {
+  const user = await requireUser();
+  const p = RoomsSchema.safeParse(input);
+  if (!p.success) return { error: "Dữ liệu không hợp lệ" };
+  const v = p.data;
+  if (!canEditServiceOptions(user, { supplierId: v.supplierId })) return { error: "Chỉ Ops Manager / Quản lý được sửa giá NCC" };
+  const [d, cities] = await Promise.all([dbWithCatalog(), citiesData()]);
+  const s = d.suppliers.find((x) => x.id === v.supplierId);
+  if (!s) return { error: "Không tìm thấy NCC" };
+  const rooms = d.products.filter((x) => x.supplierId === s.id && x.category === v.category);
+  const like = rooms.find((x) => x.active) ?? rooms[0];
+  const city = s.cityId ? cities.find((c) => c.id === s.cityId) : undefined;
+  const base = like ? serviceBaseName(like.name, like.optionLabel) : s.name;
+  const serviceCode = like?.serviceCode ?? suggestServiceCode(v.category, s.name, d.products.map((x) => x.serviceCode ?? ""));
+  const codes = d.products.map((x) => x.code ?? "");
+  const entries: { productId: string; slot: PriceSlot; cost: number | null }[] = [];
+  let added = 0, updated = 0;
+  await (await sql()).tx(async (q) => {
+    for (const r of v.rows) {
+      let id = rooms.find((x) => fold(x.optionLabel ?? "") === fold(r.label) || fold(x.name) === fold(optionName(base, r.label)))?.id;
+      const isNew = !id;
+      if (!id) {
+        const code = suggestProductCode(serviceCode, r.label, undefined, codes);
+        codes.push(code);
+        id = await insertRow(q, "product", {
+          category: v.category, region: like?.region ?? city?.region ?? null, unit: "ROOM_NIGHT", supplierId: s.id, cityIds: like?.cityIds?.length ? like.cityIds : city ? [city.id] : [],
+          serviceCode, code, name: optionName(base, r.label), optionLabel: r.label, active: true,
+        });
+        added++;
+      } else updated++;
+      for (const [i, cost] of r.costs.entries()) {
+        const slot = v.slots[i] as PriceSlot | undefined;
+        if (!slot || cost === null) continue;
+        if (isNew) await insertRow(q, "product_price", { productId: id, ...slot, minPax: slot.minPax ?? null, maxPax: slot.maxPax ?? null, cost, supplierId: null });
+        else entries.push({ productId: id, slot, cost });
+      }
+    }
+  });
+  await audit(user.id, "supplier", s.id, "rooms.add", { added, updated, category: v.category });
+  if (entries.length) { const r = await setGridPrices(entries); if (r.error) return { error: r.error }; }
+  touch();
+  return { added, updated };
 }
 
 /**
@@ -156,7 +213,7 @@ export async function quickCreateOption(
   date: string | null,
 ): Promise<{ product?: Product; price?: ProductPrice; existing?: boolean; error?: string }> {
   const user = await requireUser();
-  if (!canQuickCreateOption(user)) return { error: "Bạn không có quyền tạo lựa chọn mới" };
+  if (!canQuickCreateOption(user)) return { error: "Bạn không có quyền tạo hạng phòng mới" };
   const label = LabelSchema.safeParse(rawLabel);
   if (!label.success) return { error: label.error.issues[0].message };
   const c = z.number().min(0).max(1e12).nullable().safeParse(cost);

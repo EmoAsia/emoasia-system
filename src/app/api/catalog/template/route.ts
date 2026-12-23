@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { transportData, transportStd } from "@/lib/data/transport";
+import { exportSimpleRows } from "@/lib/import/catalog-simple";
 import { exportTemplateRows } from "@/lib/import/catalog-template";
 import { loadExisting } from "@/lib/import/catalog-template-write";
 import { buildTemplateXlsx } from "@/lib/import/xlsx";
@@ -15,7 +17,12 @@ export async function GET(req: NextRequest) {
   const withData = req.nextUrl.searchParams.get("data") === "1";
   if (!user || !(withData ? canExportCatalog(user) : canExportCatalog(user) || canImportCatalog(user))) return NextResponse.json({ error: "Không có quyền" }, { status: 403 });
   const ex = await loadExisting();
-  const file = await buildTemplateXlsx(ex.cities, withData ? exportTemplateRows(ex) : undefined);
+  let data: Parameters<typeof buildTemplateXlsx>[1];
+  if (withData) {
+    const [td, std] = await Promise.all([transportData(), transportStd()]);
+    data = { ...exportTemplateRows(ex), ...exportSimpleRows(ex, { routes: td.routes, vehicles: td.vehicles, prices: std.prices }, todayISO()) };
+  }
+  const file = await buildTemplateXlsx(ex.cities, data);
   const name = withData ? `emoasia-danh-muc-${todayISO()}.xlsx` : "emoasia-mau-import-danh-muc.xlsx";
   return new NextResponse(new Blob([new Uint8Array(file)]), {
     headers: {

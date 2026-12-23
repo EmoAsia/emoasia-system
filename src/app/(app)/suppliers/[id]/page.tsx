@@ -26,8 +26,10 @@ import {
 } from "@/lib/domain/suppliers";
 import { money, moneyShort } from "@/lib/format";
 import {
-  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
+  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canReviewOptions, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
 } from "@/lib/rbac";
+import { optionLabelOf, priceGrid, serviceBaseName } from "@/lib/domain/catalog-grid";
+import { OptionsGrid } from "../../catalog/[id]/options-grid";
 import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { bookingUrl } from "@/lib/trip-nav";
@@ -51,7 +53,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: s ? s.name : "Nhà cung cấp" };
 }
 
-export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; tariff?: string }> }) {
+export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; tariff?: string; year?: string }> }) {
   const user = await requireUser();
   if (!canViewSuppliers(user)) notFound();
   const { id } = await params;
@@ -84,7 +86,21 @@ export default async function SupplierPage({ params, searchParams }: { params: P
   const products = d.products
     .filter((p) => p.supplierId === s.id || linkOf.has(p.id))
     .sort((a, b) => Number(b.active) - Number(a.active) || (a.serviceCode ?? "").localeCompare(b.serviceCode ?? "") || a.name.localeCompare(b.name));
-  const priceRows = products.map((p) => {
+  // Khách sạn / tàu: mỗi hạng phòng / cabin là một dịch vụ — lưới giá theo khung mùa của năm
+  const roomGrids = (["HOTEL", "CRUISE"] as const).filter((c) => types.includes(c) || products.some((p) => p.category === c)).map((category) => {
+    const rooms = products.filter((p) => p.category === category && p.supplierId === s.id).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "vi"));
+    const ids = rooms.map((r) => r.id);
+    const thisYear = Number(today.slice(0, 4)), req = Number(sp.year);
+    const years = priceGrid(ids, d.productPrices).years;
+    const year = Number.isInteger(req) && req >= 2000 && req <= 2100 ? req : years.includes(thisYear) || !years.length ? thisYear : years.filter((y) => y <= thisYear + 1).at(-1) ?? years[0];
+    const g = priceGrid(ids, d.productPrices, year);
+    return {
+      category, noun: category === "HOTEL" ? "hạng phòng" : "loại cabin", years, year, slots: g.slots,
+      options: rooms.map((o) => ({ id: o.id, label: optionLabelOf(o, serviceBaseName(o.name, o.optionLabel)) || o.name, active: o.active, needsReview: o.needsReview })),
+      cells: Object.fromEntries([...g.cells].map(([pid, m]) => [pid, Object.fromEntries([...m].map(([k, x]) => [k, x.cost]))])),
+    };
+  });
+  const priceRows = products.filter((p) => !(p.supplierId === s.id && (p.category === "HOTEL" || p.category === "CRUISE"))).map((p) => {
     const own = p.supplierId === s.id;
     const ps = d.productPrices.filter((x) => x.productId === p.id && (own ? !x.supplierId : x.supplierId === s.id));
     const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
@@ -214,6 +230,13 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           </TabsContent>
 
           <TabsContent value="services" className="space-y-3">
+            {roomGrids.map((g) => (
+              <Card key={g.category} className="gap-3 pt-4 pb-0">
+                <CardHeader><CardTitle>{g.category === "HOTEL" ? "Hạng phòng" : "Loại cabin"} và giá ({g.options.filter((o) => o.active).length})<InfoTip>Mỗi dòng là một dịch vụ. Gõ giá vào ô rồi Enter; xoá trắng ô = bỏ giá. Dán được cả khối từ Excel. Cột là khung giá: mùa, khoảng ngày, ngày thường / cuối tuần.</InfoTip></CardTitle></CardHeader>
+                <CardContent className="px-0"><OptionsGrid supplierId={s.id} category={g.category} noun={g.noun} options={g.options} slots={g.slots} cells={g.cells} years={g.years} year={g.year} canEdit={rates} canReview={canReviewOptions(user)} allowUsd /></CardContent>
+              </Card>
+            ))}
+            {(priceRows.length > 0 || roomGrids.length === 0) && <>
             {rates && <div className="flex justify-end"><LinkSupplierDialog supplierId={s.id} products={linkable} /></div>}
             <Card className="py-0">
               <CardContent className="overflow-x-auto p-0">
@@ -256,11 +279,12 @@ export default async function SupplierPage({ params, searchParams }: { params: P
                         </TableRow>
                       );
                     })}
-                    {products.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
+                    {priceRows.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Chưa có dịch vụ nào gắn NCC này</TableCell></TableRow>}
                   </TableBody>
                 </Table>
               </CardContent>
             </Card>
+            </>}
           </TabsContent>
 
           <TabsContent value="contracts" className="space-y-3">

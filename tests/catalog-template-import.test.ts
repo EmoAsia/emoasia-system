@@ -172,26 +172,80 @@ describe("import danh mục theo mẫu (D22 GĐ3)", () => {
   });
 });
 
-describe("file .xlsx mẫu", () => {
-  it("Xuất ra xlsx → đọc lại → không đổi gì; mẫu có _REF + ô chọn", async () => {
+describe("file .xlsx mẫu (3 sheet không mã)", () => {
+  const vn: Existing = { ...ex, prices: [
+    { id: "r1", productId: "p1", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 1_000_000, currency: "VND", paxType: "ALL" },
+    { id: "r9", productId: "p1", season: "TET", validFrom: "2027-02-01", validTo: "2027-02-15", dayType: "ALL", cost: 1_900_000, currency: "VND", paxType: "ALL" },
+    { id: "r5", productId: "p5", season: "NORMAL", validFrom: "2027-01-01", validTo: "2027-12-31", dayType: "ALL", cost: 250_000, currency: "VND", paxType: "ALL" },
+  ], products: [...products, { id: "p5", code: "TKT-A", serviceCode: "TKT-A", category: "TICKET", name: "Vé A · Người lớn", unit: "TICKET", region: "NORTH", active: true },
+    { id: "p6", code: "TKT-A-2", serviceCode: "TKT-A-2", category: "TICKET", name: "Vé A · Người lớn", unit: "TICKET", region: "CENTRAL", active: true }] };
+  const rc = {
+    routes: [{ id: "rt1", code: "HN-HL", name: "Hà Nội – Hạ Long", aliases: [], region: "NORTH", kind: "DAY", km: 170, active: true }] as unknown as import("@/lib/domain/transport").TransportRoute[],
+    vehicles: [7, 16, 29, 35, 45].map((n) => ({ id: `v${n}`, name: `${n} chỗ`, seats: n, active: true, autoPick: true })) as unknown as import("@/lib/domain/transport").VehicleType[],
+    prices: [],
+  };
+  const roundTrip = async () => {
     vi.mock("server-only", () => ({}));
     const { buildTemplateXlsx, readTemplateXlsx } = await import("@/lib/import/xlsx");
-    const buf = await buildTemplateXlsx(cities, exportTemplateRows(ex));
+    const { exportSimpleRows } = await import("@/lib/import/catalog-simple");
+    const buf = await buildTemplateXlsx(cities, { ...exportTemplateRows(vn), ...exportSimpleRows(vn, rc, TODAY) });
     const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-    const { book, ignored } = await readTemplateXlsx(ab);
-    expect(ignored).toEqual([]);
-    expect(book.RATES!.rows[0].valid_from).toBe("2027-01-01");
-    const p = planTemplateImport(book, ex, TODAY);
-    expect(p.issues.filter((i) => i.level === "error")).toEqual([]);
-    expect(Object.values(p.ops).every((x) => x.length === 0)).toBe(true);
+    return { ab, ...(await readTemplateXlsx(ab)) };
+  };
+  const plan = async (r: Awaited<ReturnType<typeof roundTrip>>) => {
+    const { expandSimple } = await import("@/lib/import/catalog-simple");
+    const x = expandSimple(r.simple, r.book, vn, rc, TODAY);
+    return { x, p: planTemplateImport(x.book, vn, TODAY) };
+  };
+
+  it("xuất → đọc lại → không đổi gì; không có mã dịch vụ, có ô chọn", async () => {
+    const r = await roundTrip();
+    expect(r.ignored).toEqual([]);
+    expect(r.simple.ROOMS!.rows.map((x) => [x.ncc, x["loại phòng"], x["thường"], x["tết"]])).toEqual([["Khách sạn Mẫu A", "Deluxe", "1000000", ""], ["Khách sạn Mẫu A", "Deluxe", "", "1900000"]]);
+    const { x, p } = await plan(r);
+    expect([...x.issues, ...p.issues].filter((i) => i.level === "error")).toEqual([]);
+    expect(x.routes).toEqual([]);
+    expect(Object.values(p.ops).every((o) => o.length === 0)).toBe(true);
     const ExcelJS = (await import("exceljs")).default;
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(ab);
-    expect(wb.getWorksheet("_REF")!.getCell("A2").value).toBe("HANOI");
+    await wb.xlsx.load(r.ab);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["HUONG_DAN", "_REF", "Phòng & cabin", "Dịch vụ khác", "Xe", "SUPPLIERS", "CONTACTS", "CONTRACTS"]);
     const dv = (wb.getWorksheet("SUPPLIERS") as unknown as { dataValidations: { model: Record<string, { formulae: string[] }> } }).dataValidations.model;
     expect(Object.values(dv).some((v) => v.formulae[0].startsWith("_REF!"))).toBe(true);
-    // Mẫu trống
-    const empty = await readTemplateXlsx((await buildTemplateXlsx(cities)).buffer as ArrayBuffer);
-    expect(empty.book.PRODUCTS!.rows).toEqual([]);
+  });
+
+  it("sửa giá giữ các dòng giá khác; thêm phòng, dịch vụ, tuyến mới", async () => {
+    const r = await roundTrip();
+    r.simple.ROOMS!.rows[0]["thường"] = "1.100.000";
+    r.simple.ROOMS!.rows.push({ __row: "9", ncc: "khach san mau a", "loại phòng": "Suite", "thường": "2000000", "cuối tuần": "2200000", "từ ngày": "2027-01-01", "đến ngày": "2027-12-31" } as TemplateRow);
+    r.simple.SERVICES!.rows.find((x) => x["vùng"] === "Miền Bắc")!["giá vốn"] = "260000";
+    r.simple.SERVICES!.rows.push({ __row: "9", "loại": "Vé thắng cảnh", "tên": "Thuyền mẫu", "vùng": "", "tính theo": "2 khách / chiếc", "giá vốn": "500000", ncc: "Xe Demo" } as TemplateRow);
+    r.simple.ROUTES!.rows[0].km = "175";
+    r.simple.ROUTES!.rows.push({ __row: "9", "tuyến": "Sapa – Bản mẫu", "vùng": "Miền Bắc", "số chỗ tối đa": "16", "giá trọn 7 chỗ": "250000", "giá trọn 16 chỗ": "400000" } as TemplateRow);
+    const { x, p } = await plan(r);
+    expect([...x.issues, ...p.issues].filter((i) => i.level === "error")).toEqual([]);
+    const rate = (c: string) => p.ops.rates.find((g) => g.productCode === c)!.rows.map((v) => Number(v.values.cost)).sort((a, b) => a - b);
+    expect(rate("HTL-HANOI-SAMPLEA-DLX")).toEqual([1_100_000, 1_900_000]);
+    expect(rate("TKT-A")).toEqual([260_000]);
+    expect(p.ops.products.map((o) => [o.id, o.values.name, o.values.unit, o.values.perPax])).toEqual([[undefined, "Khách sạn Mẫu A — Suite", "ROOM_NIGHT", null], [undefined, "Thuyền mẫu", "ITEM", 2]]);
+    expect(p.ops.links).toHaveLength(1);
+    expect(x.routes).toEqual([{ id: "rt1", name: "Hà Nội – Hạ Long", km: 175, prices: [] }, { id: undefined, name: "Sapa – Bản mẫu", region: "NORTH", maxSeats: 16, prices: [{ vehicleTypeId: "v7", price: 250_000 }, { vehicleTypeId: "v16", price: 400_000 }] }]);
+  });
+
+  it("NCC có 2 phòng trùng tên → xuất kèm mã, nhập lại không đổi gì", async () => {
+    const { expandSimple, exportSimpleRows } = await import("@/lib/import/catalog-simple");
+    const dup: Existing = { ...vn, products: [...vn.products, { ...products[0], id: "p1b", code: "HTL-HANOI-SAMPLEA-DLX-2" }] };
+    const rows = exportSimpleRows(dup, rc, TODAY).ROOMS.map((x, i) => ({ __row: String(i + 2), ...Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v === null ? "" : String(v)])) }) as TemplateRow);
+    const x = expandSimple({ ROOMS: { headers: ["ncc", "loại phòng", "từ ngày", "đến ngày"], rows } }, {}, dup, rc, TODAY);
+    expect(x.issues).toEqual([]);
+    expect(x.book).toEqual({});
+  });
+
+  it("NCC không có, ngày sai, số sai → báo lỗi đúng sheet, dòng", async () => {
+    const { expandSimple } = await import("@/lib/import/catalog-simple");
+    const r = await roundTrip();
+    r.simple.ROOMS!.rows = [{ __row: "5", ncc: "Không có", "loại phòng": "X", "thường": "abc", "từ ngày": "2027-13-01", "đến ngày": "2027-12-31" } as TemplateRow];
+    const x = expandSimple(r.simple, r.book, vn, rc, TODAY);
+    expect(x.issues.filter((i) => i.level === "error" && i.tab === "ROOMS" && i.row === 5)).toHaveLength(3);
   });
 });

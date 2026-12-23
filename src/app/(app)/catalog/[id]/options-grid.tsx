@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { addServiceOption, markOptionReviewed, setGridPrices } from "@/app/actions/catalog-grid";
+import { addRooms, markOptionReviewed, setGridPrices } from "@/app/actions/catalog-grid";
 import { Field, NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -31,13 +31,16 @@ const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const SEASON_DOT: Record<Season, string> = { NORMAL: "bg-sky-400/70", PEAK: "bg-amber-500", TET: "bg-rose-500" };
 
 /**
- * Lưới lựa chọn × giá chuẩn (CATALOG.md §8b): sửa trong ô (Enter / rời ô để lưu, xoá trắng = bỏ giá),
- * dán khối từ Excel / Sheet, thêm lựa chọn (chép giá), thêm khung giá.
+ * Hồ sơ NCC khách sạn / tàu: lưới hạng phòng × khung giá — sửa trong ô (Enter / rời ô để lưu, xoá trắng = bỏ giá),
+ * dán khối giá, hoặc dán cả tên hạng phòng + giá để thêm nhiều hạng một lần.
  */
 export function OptionsGrid({
-  currentId, options, slots, cells, years, year, canEdit, canReview, allowUsd, currentLabel,
+  supplierId, category, noun, options, slots, cells, years, year, canEdit, canReview, allowUsd,
 }: {
-  currentId: string;
+  supplierId: string;
+  category: "HOTEL" | "CRUISE";
+  /** "hạng phòng" / "loại cabin" */
+  noun: string;
   options: GridOption[];
   slots: Slot[];
   /** productId → khoá khung → giá */
@@ -47,7 +50,6 @@ export function OptionsGrid({
   canEdit: boolean;
   canReview: boolean;
   allowUsd: boolean;
-  currentLabel: string;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -97,7 +99,7 @@ export function OptionsGrid({
           {[...new Set([...years, year])].sort().map((y) => (
             <Link
               key={y}
-              href={`?year=${y}`}
+              href={`?tab=services&year=${y}`}
               scroll={false}
               aria-current={y === year ? "page" : undefined}
               className={cn("inline-flex h-7 items-center rounded-full border px-3 text-xs", y === year ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}
@@ -112,7 +114,7 @@ export function OptionsGrid({
         <table ref={tableRef} className="w-full min-w-max border-collapse text-sm">
           <thead>
             <tr className="border-y bg-muted/40 text-xs text-muted-foreground">
-              <th className="sticky left-0 z-10 bg-muted/60 py-2 pr-3 pl-6 text-left font-medium">Lựa chọn</th>
+              <th className="sticky left-0 z-10 bg-muted/60 py-2 pr-3 pl-6 text-left font-medium">{noun[0].toUpperCase() + noun.slice(1)}</th>
               {cols.map((s) => (
                 <th key={s.key} className="px-2 py-2 text-right font-medium whitespace-nowrap">
                   <div className="inline-flex items-center gap-1"><span className={cn("size-2 rounded-sm", SEASON_DOT[s.season])} />{SEASON_LABEL[s.season]}</div>
@@ -127,16 +129,15 @@ export function OptionsGrid({
           </thead>
           <tbody>
             {options.map((o, i) => (
-              <tr key={o.id} className={cn("border-b", o.id === currentId && "bg-primary/5", !o.active && "text-muted-foreground")}>
-                <th scope="row" className={cn("sticky left-0 z-10 py-1.5 pr-3 pl-6 text-left font-normal", o.id === currentId ? "bg-[color-mix(in_oklab,var(--primary)_5%,var(--card))]" : "bg-card")}>
+              <tr key={o.id} className={cn("border-b", !o.active && "text-muted-foreground")}>
+                <th scope="row" className={cn("sticky left-0 z-10 py-1.5 pr-3 pl-6 text-left font-normal", "bg-card")}>
                   <div className="flex items-center gap-2">
-                    {o.id === currentId ? <span className="font-medium">{o.label}</span> : <Link href={`/catalog/${o.id}?year=${year}`} className="hover:underline">{o.label}</Link>}
+                    <Link href={`/catalog/${o.id}`} className="font-medium hover:underline">{o.label}</Link>
                     {!o.active && <ToneBadge t="gray">Ngưng</ToneBadge>}
                     {o.needsReview && (canReview
                       ? <button type="button" disabled={pending} onClick={() => start(async () => { const r = await markOptionReviewed(o.id); if (r.error) toast.error(r.error); else { toast.success("Đã rà"); router.refresh(); } })} title="Bấm khi đã kiểm tra tên + giá" className="rounded-full"><ToneBadge t="amber">Cần rà ✓</ToneBadge></button>
                       : <ToneBadge t="amber">Cần rà</ToneBadge>)}
                   </div>
-                  {o.code && <div className="font-mono text-[11px] text-muted-foreground">{o.code}</div>}
                 </th>
                 {cols.map((s, j) => {
                   const v = cells[o.id]?.[s.key];
@@ -164,7 +165,7 @@ export function OptionsGrid({
           </tbody>
         </table>
       </div>
-      {canEdit && <AddOptionRow fromId={currentId} currentLabel={currentLabel} onDone={() => router.refresh()} />}
+      {canEdit && <AddRooms supplierId={supplierId} category={category} noun={noun} year={year} cols={cols} onDone={() => { setExtra([]); router.refresh(); }} />}
     </div>
   );
 }
@@ -209,29 +210,28 @@ function CellInput({ value, currency, label, disabled, onCommit, onPaste }: {
   );
 }
 
-function AddOptionRow({ fromId, currentLabel, onDone }: { fromId: string; currentLabel: string; onDone: () => void }) {
-  const [label, setLabel] = useState("");
-  const [copy, setCopy] = useState(false);
+/** Thêm 1 hạng phòng, hoặc dán nhiều dòng từ Excel: tên hạng phòng + giá theo đúng thứ tự cột đang hiện */
+function AddRooms({ supplierId, category, noun, year, cols, onDone }: { supplierId: string; category: "HOTEL" | "CRUISE"; noun: string; year: number; cols: Slot[]; onDone: () => void }) {
+  const [text, setText] = useState("");
   const [pending, start] = useTransition();
-  const add = () => {
-    if (!label.trim()) return;
-    start(async () => {
-      const r = await addServiceOption(fromId, label, copy);
-      if (r.error) { toast.error(r.error); return; }
-      toast.success(`Đã thêm “${label.trim()}”${copy ? " (chép giá)" : ""}`);
-      setLabel("");
-      setCopy(false);
-      onDone();
-    });
-  };
+  const slots: PriceSlot[] = cols.length ? cols.map(stripKey) : [{ season: "NORMAL", validFrom: `${year}-01-01`, validTo: `${year}-12-31`, dayType: "ALL", paxType: "ALL", currency: "VND" }];
+  const rows = parsePasted(text).map((r) => ({ label: r[0]?.trim() ?? "", costs: slots.map((s, i) => parseMoney(r[i + 1] ?? "", s.currency)) })).filter((r) => r.label);
+  const bad = rows.reduce((t, r) => t + r.costs.filter((c) => c === undefined).length, 0);
+  const add = () => start(async () => {
+    const r = await addRooms({ supplierId, category, slots, rows: rows.map((x) => ({ label: x.label, costs: x.costs.map((c) => c ?? null) })) });
+    if (r.error) { toast.error(r.error); return; }
+    toast.success(`Thêm ${r.added} ${noun}${r.updated ? `, cập nhật ${r.updated}` : ""}`);
+    setText("");
+    onDone();
+  });
   return (
-    <form className="flex flex-wrap items-center gap-2 px-6" onSubmit={(e) => { e.preventDefault(); add(); }}>
-      <Input aria-label="Tên lựa chọn mới" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Lựa chọn mới: Suite · 45 chỗ · Set menu C…" className="h-8 w-72" disabled={pending} />
-      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <input type="checkbox" className="size-4" checked={copy} onChange={(e) => setCopy(e.target.checked)} />
-        Chép giá từ {currentLabel}
-      </label>
-      <Button type="submit" size="sm" variant="outline" disabled={pending || !label.trim()}><Plus /> Thêm lựa chọn</Button>
+    <form className="grid gap-2 px-6 pb-4" onSubmit={(e) => { e.preventDefault(); if (rows.length) add(); }}>
+      <label htmlFor="add-rooms" className="text-sm text-muted-foreground">Thêm {noun}: gõ tên, hoặc dán từ Excel ({noun}, {slots.map((s) => `${SEASON_LABEL[s.season].toLowerCase()}${s.dayType !== "ALL" ? ` ${DAY_TYPE_LABEL[s.dayType].toLowerCase()}` : ""}`).join(", ")})</label>
+      <textarea id="add-rooms" value={text} onChange={(e) => setText(e.target.value)} disabled={pending} rows={Math.min(8, Math.max(2, text.split("\n").length))} placeholder={"Deluxe\t1.350.000"} className="w-full rounded-md border bg-card p-2 font-mono text-sm" />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="sm" disabled={pending || !rows.length}><Plus /> {rows.length > 1 ? `Thêm ${rows.length} dòng` : `Thêm ${noun}`}</Button>
+        {bad > 0 && <span className="text-xs text-amber-700 dark:text-amber-300">{bad} ô không phải số, sẽ bỏ qua</span>}
+      </div>
     </form>
   );
 }
