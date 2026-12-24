@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setCatalogCostFromQuote } from "@/app/actions/catalog-grid";
-import { AlertTriangle, Check, ChevronDown, Maximize2, Minimize2, Pencil, Send, Settings2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Maximize2, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +49,8 @@ export interface GridBooking {
 /** Số liệu thanh tổng dưới bảng */
 export interface GridSummary {
   cost: number;
+  /** Khách ở phòng đơn: nửa phòng còn lại (đã nằm trong `cost`) */
+  single?: { guests: number; cost: number };
   pax: number;
   perPax: number;
   perPaxUsd: number;
@@ -119,7 +121,8 @@ export function TickGrid({
   /** Sửa danh sách dòng (đánh dấu nháp đã đổi) */
   setLines: (fn: (ls: Line[]) => Line[]) => void;
   onAdd: (p: Product, dayNo: number | null) => void;
-  onAddManual: (c: ProductCategory) => void;
+  /** Thêm dòng tự nhập; trả về `rowId` của dòng */
+  onAddManual: (c: ProductCategory, name?: string) => string;
   onSwap: (key: string, p: Product) => void;
   full: boolean;
   onFull: (v: boolean) => void;
@@ -167,7 +170,20 @@ export function TickGrid({
   const [curDay, setCurDay] = useState(1);
   const onlyGaps = dayView === "gaps";
   const [closed, setClosed] = useState<Set<string>>(new Set());
-  const [q, setQ] = useState("");
+  const [q, setQText] = useState("");
+  /** Dòng tự nhập thêm trong lúc tìm: vẫn hiện dù đổi tên khác chữ đang tìm */
+  const [addedRows, setAddedRows] = useState<Set<string>>(new Set());
+  /** Nhóm chọn cho dòng tự nhập khi đang tìm; trống = tự đoán theo kết quả tìm */
+  const [manualSec, setManualSec] = useState("");
+  const setQ = (v: string) => { setQText(v); setAddedRows(new Set()); setManualSec(""); };
+  // Thêm khi đang tìm: cuộn tới dòng mới, con trỏ vào ô Đơn giá (tên đã có sẵn)
+  const lastAdded = [...addedRows].at(-1);
+  useEffect(() => {
+    if (!lastAdded) return;
+    const tr = document.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(lastAdded)}"]`);
+    tr?.scrollIntoView({ block: "center" });
+    tr?.querySelector<HTMLInputElement>('input[aria-label^="Giá vốn"]')?.focus({ preventScroll: true });
+  }, [lastAdded]);
   const [gapOpen, setGapOpen] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [setOpen, setSetOpen] = useState(false);
@@ -612,6 +628,18 @@ export function TickGrid({
     </tr>
   );
 
+  /** Đang tìm: nhóm có kết quả khớp → đoán nhóm cho dòng tự nhập (chỉ khớp 1 nhóm thì lấy nhóm đó, không thì phụ thu) */
+  const foundSecs = searching
+    ? COL_SECTIONS.filter((s) => groups.some((g) => s.cats.includes(g.category) && hit(g)) || rows.some((r) => s.cats.includes(r.lines[0].category) && matchSearch(q, r.lines[0].name)))
+    : [];
+  const manualTo = COL_SECTIONS.find((s) => s.key === (manualSec || (foundSecs.length === 1 ? foundSecs[0].key : "misc")))!;
+  const addSearched = () => {
+    const id = onAddManual(manualTo.add, q.trim().slice(0, 140));
+    setManualSec(manualTo.key);
+    setClosed((s) => new Set([...s].filter((k) => k !== manualTo.key)));
+    setAddedRows((s) => new Set(s).add(id));
+  };
+
   const byCategory = (
     <table className="w-full min-w-[64rem] table-fixed border-separate border-spacing-0 text-sm">
       <colgroup><col className="w-9" /><col /><col className="w-56" /><col className="w-36" /><col className="w-24" /><col className="w-24" /><col className="w-32" /><col className="w-32" /></colgroup>
@@ -632,14 +660,14 @@ export function TickGrid({
           const hotelRows = isHotel ? secRows.filter((r) => r.lines[0].category === "HOTEL") : [];
           const cityOfRow = (r: GridRow<Line>) => rowCity(r.days, dayCity);
           const slots = isHotel ? nightCities.map((c) => ({ c, rows: hotelRows.filter((r) => cityOfRow(r) === c) })) : [];
-          const loose = isHotel ? secRows.filter((r) => !hotelRows.includes(r) || !nightCities.includes(cityOfRow(r) ?? "")) : secRows;
+          const loose = isHotel && !searching ? secRows.filter((r) => !hotelRows.includes(r) || !nightCities.includes(cityOfRow(r) ?? "")) : secRows;
           const pool = isHotel ? [] : groups.filter((g) => sec.cats.includes(g.category) && g.category !== "CRUISE" && !usedGroups.has(g.key));
           // Gõ tìm: mọi miền, kể cả dịch vụ không hiện sẵn; không gõ: miền đang bật
           const inView = searching ? pool.filter(hit) : all ? pool.filter((g) => !g.region || regionOn(g.region)) : [];
           const others = inView.filter((g) => searching || !isHidden(g) || moreOpen.has(`${sec.key}|${areaOf(g).key}`));
           const hasGap = covOf.some((c) => c === "gap");
           if (!all && secRows.length === 0 && !hasGap && !(isHotel && slots.length)) return null;
-          const shown = searching ? loose.filter((r) => matchSearch(q, r.lines[0].name)) : loose;
+          const shown = searching ? loose.filter((r) => matchSearch(q, r.lines[0].name) || addedRows.has(r.lines[0].rowId ?? "")) : loose;
           if (searching && !shown.length && !others.length) return null;
           const total = secRows.reduce((t, r) => t + r.lines.reduce((s, l) => s + lineAmount(l), 0), 0);
           const isOpen = !closed.has(sec.key);
@@ -651,7 +679,7 @@ export function TickGrid({
             ...shown.map((r) => {
               const g = groupOf(r);
               const cruise = r.lines[0].category === "CRUISE" && !!g;
-              if (isHotel && g) return { area: areaOf(g), sort: LAST, node: chosen(r, sec, "Chưa rõ thành phố", { options: hotels }) };
+              if (isHotel && g) return { area: areaOf(g), sort: LAST, node: chosen(r, sec, cityName(cityOfRow(r) ?? "") ?? "Chưa rõ thành phố", { options: hotels }) };
               return { area: areaOf(g), sort: (g && quoteSortOf(g.options)) ?? LAST, node: cruise ? chosen(r, sec, undefined, { options: cruises }) : chosen(r, sec) };
             }),
             ...others.map((g) => ({ area: areaOf(g), sort: quoteSortOf(g.options) ?? LAST, node: unchosen(g, sec) })),
@@ -725,11 +753,11 @@ export function TickGrid({
               {isOpen && (showAreas
                 ? areas.flatMap((a) => [areaRow(a.label, `${sec.key}-${a.key}`), ...items.filter((x) => x.area.key === a.key).map((x) => x.node), moreRow(sec.key, a.key, hiddenIn(a.key))])
                 : [...items.map((x) => x.node), ...areas.map((a) => moreRow(sec.key, a.key, hiddenIn(a.key)))])}
-              {isOpen && editable && (
+              {isOpen && editable && !searching && (
                 <tr>
                   <td colSpan={totalCols} className="border-b py-1 pl-3">
                     <span className="inline-block">
-                      <button type="button" className="text-xs font-medium text-primary underline underline-offset-2" onClick={() => onAddManual(sec.add)}>+ {sec.addLabel}</button>
+                      <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => onAddManual(sec.add)}><Plus /> {sec.addLabel}</Button>
                     </span>
                   </td>
                 </tr>
@@ -737,11 +765,31 @@ export function TickGrid({
             </SectionRows>
           );
         })}
+        {searching && editable && (
+          <tr>
+            <td colSpan={totalCols} className="border-b px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {!foundSecs.length && <span className="text-muted-foreground">Không có dịch vụ nào khớp “{q.trim()}”.</span>}
+                <span className="font-medium">Tự nhập vào nhóm</span>
+                <select aria-label="Nhóm của dòng tự nhập" value={manualTo.key} onChange={(e) => setManualSec(e.target.value)} className="h-8 rounded-md border bg-transparent px-2 text-sm">
+                  {COL_SECTIONS.map((x) => <option key={x.key} value={x.key}>{x.title}</option>)}
+                </select>
+                <Button type="button" variant="outline" size="sm" className="max-w-full" onClick={addSearched}><Plus /> <span className="truncate">Thêm “{q.trim()}”</span></Button>
+              </div>
+            </td>
+          </tr>
+        )}
       </tbody>
       <tfoot>
+        {summary?.single && (
+          <tr className="text-sm text-muted-foreground">
+            <td colSpan={totalCols - 1} className="border-b py-2 pl-3">Phòng đơn × {summary.single.guests} (nửa phòng còn lại)</td>
+            <td className="border-b py-2 pr-3 text-right tabular-nums">{money(summary.single.cost)}</td>
+          </tr>
+        )}
         <tr>
           <td colSpan={totalCols - 1} className="bg-card py-3 pl-3 font-semibold">Tổng vốn · {ctx.pax} khách</td>
-          <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(lines.reduce((t, l) => t + lineAmount(l), 0))}</td>
+          <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(lines.reduce((t, l) => t + lineAmount(l), summary?.single?.cost ?? 0))}</td>
         </tr>
       </tfoot>
     </table>
@@ -1138,8 +1186,8 @@ interface SectionCols { key: string; title: string; cats: ProductCategory[]; add
 const secOf = (key: string) => GRID_SECTIONS.find((s) => s.key === key)!;
 const COL_SECTIONS: SectionCols[] = [
   { ...secOf("transport"), title: "Xe", cats: ["TRANSPORT"], type: "Loại xe", mid: "Km", qty: "Số xe" },
-  { key: "join", title: "Tour ghép", cats: ["JOIN_TOUR"], add: "JOIN_TOUR", addLabel: "Tour khác", qty: "Số khách" },
-  { key: "cruise", title: "Tàu ngủ đêm", cats: ["CRUISE"], add: "CRUISE", addLabel: "Tàu khác", type: "Loại cabin", mid: "Số đêm", qty: "Số cabin" },
+  { key: "join", title: "Tour ghép", cats: ["JOIN_TOUR"], add: "JOIN_TOUR", addLabel: "Tự nhập tour ghép", qty: "Số khách" },
+  { key: "cruise", title: "Tàu ngủ đêm", cats: ["CRUISE"], add: "CRUISE", addLabel: "Tự nhập tàu", type: "Loại cabin", mid: "Số đêm", qty: "Số cabin" },
   { ...secOf("hotel"), type: "Hạng phòng", mid: "Số đêm", qty: "Số phòng" },
   { ...secOf("guide"), mid: "Số ngày", qty: "Số guide" },
   { ...secOf("meal"), mid: "Số ngày", qty: "Số suất" },
@@ -1230,7 +1278,7 @@ function ChosenRow({
   const nights = nightly && p && priceOf && l.dayNo ? Array.from({ length: Math.max(1, Math.round(l.times || 1)) }, (_, i) => priceOf(p, l.dayNo! + i)) : [];
   const mixed = same("unitCost") && nights.length > 1 && nights.some((c) => c !== nights[0]) && l.unitCost === priceOf?.(p!, l.dayNo, l.times);
   return (
-    <tr>
+    <tr data-row={l.rowId}>
       <td className="border-b py-2 pl-3 text-center align-top"><input type="checkbox" checked disabled={!editable} onChange={onRemove} aria-label={`Bỏ ${l.name || "dòng"}`} className={cn("size-4", label ? "mt-5" : "mt-1")} /></td>
       <td colSpan={col.type ? 1 : 2} className="border-b py-2 pr-3 pl-1 align-top">
         {label && <span className="block text-xs text-muted-foreground">{label}</span>}

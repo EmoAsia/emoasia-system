@@ -2,9 +2,9 @@ import { BedDouble, Mail, MessageCircle } from "lucide-react";
 import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, vnDay, type BlockKind } from "@/lib/domain/program";
-import { itineraryLink, toUsd, type Quote } from "@/lib/domain/quote";
+import { itineraryLink, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
-import { catalogCurrency, fmtMoney, manualRate, type PriceRow } from "@/lib/domain/quote-price";
+import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from "@/lib/domain/quote-price";
 import { messageVars, waDigits } from "@/lib/domain/message";
 import { lineDays } from "@/lib/domain/tick-grid";
 import { cn } from "@/lib/utils";
@@ -107,17 +107,17 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
 
   // ---- Giá ----
   const priceRows = programPriceTable(q, lines);
+  const single = singleRow(q);
   const catalogVnd = catalogCurrency(q) === "VND";
   const showPrice = q.showPrice !== false && priceRows.length > 0;
   const tierCount = cleanTiers(q.paxTiers ?? [], Math.max(1, pax)).filter((t) => t.price > 0).length + 1;
   const daysLeft = validUntil ? diffDays(validUntil, today) : undefined;
   const price: PriceData = {
     ...splitPrice(priceRows, tierCount, Math.max(1, pax)),
-    single: q.singleSupplement
-      ? `+ ${manual && (q.currency ?? "USD") !== "USD" && manualRate(q) > 0 ? fmtMoney(q.singleSupplement / manualRate(q), q.currency ?? "USD") : !manual && catalogVnd ? fmtMoney(q.singleSupplement, "VND") : usd(toUsd(q.singleSupplement, q.usdRate, q.rounding))}`
-      : undefined,
+    // Có khách ở phòng đơn: đã là 1 dòng cộng vào tổng; không có thì ghi mức phụ thu để tham khảo
+    single: single || !singleUnit(q) ? undefined : `+ ${fmtMoney(singleUnit(q), q.currency ?? "USD")}`,
     // Báo khách bằng USD: kèm số VND tương đương; báo VND thì không cần
-    equivalent: !manual && !catalogVnd && q.pricePerPax ? `≈ ${vnd(q.pricePerPax)} / person` : undefined,
+    equivalent: !manual && !catalogVnd && q.pricePerPax ? (single ? `≈ ${vnd(q.totalPrice)}` : `≈ ${vnd(q.pricePerPax)} / person`) : undefined,
     notes: [
       hasFlight
         ? `Deposit ${depositPct}% of land tour + 100% of airfare to confirm · balance on arrival`

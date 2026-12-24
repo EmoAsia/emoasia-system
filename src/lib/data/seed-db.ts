@@ -118,7 +118,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     }
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
-    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
+    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), singleGuests: x.singleGuests ?? 0, pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
     for (const b of seed.bookings.filter((x) => x.acceptedQuoteId)) {
