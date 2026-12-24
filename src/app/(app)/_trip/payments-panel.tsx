@@ -12,6 +12,7 @@ import type { CoreDB as DB } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { fmtDate } from "@/lib/domain/dates";
 import type { BookingFinance } from "@/lib/domain/finance";
+import { coveredDues } from "@/lib/domain/schedule";
 import { DOC_MODE_LABEL, INVOICE_STATUS_LABEL, fmtInv, priceGap, toVnd } from "@/lib/domain/invoice";
 import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking } from "@/lib/domain/types";
@@ -24,18 +25,17 @@ import { DUE_TONE, installmentBadge } from "@/lib/invoice-labels";
 const money = (n?: number) => Math.round(n ?? 0).toLocaleString("vi-VN");
 
 /**
- * Tài chính của booking — tab Invoice (`part = "invoices"`): các invoice (mỗi invoice: đợt thanh toán + trạng thái, ghi tiền từ đợt);
- * tab Thu (`part = "receipts"`): các khoản khách đã trả. Lịch thu (nhắc trên Hôm nay, công nợ) sinh từ các đợt trong invoice.
+ * Tài chính › Thu của booking: số tổng → tiền khách đã trả (kể cả khoản sales ghi đang chờ Kế toán) → các invoice
+ * (đợt thanh toán + trạng thái, ghi tiền từ đợt). Lịch thu (nhắc trên Hôm nay, công nợ) sinh từ các đợt trong invoice.
  */
 export function PaymentsPanel({
-  d, b, finance, today, canPay, part,
+  d, b, finance, today, canPay,
 }: {
   d: DB;
   b: Booking;
   finance: BookingFinance;
   today: string;
   canPay: boolean;
-  part: "invoices" | "receipts";
 }) {
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today);
   const active = views.filter((x) => x.inv.status !== "VOID");
@@ -56,80 +56,10 @@ export function PaymentsPanel({
     <AddPaymentDialog id={b.id} methods={d.settings.paymentMethods} usdRate={b.currency === "USD" && b.fxRate ? b.fxRate : d.settings.usdRate} today={today} invoices={invOptions} funds={fundOptionsOf(d)} {...extra} />
   );
 
-  if (part === "invoices") return (
-    <div className="space-y-4">
-      <PriceDriftBanner b={b} />
-      <Card>
-        <CardHeader>
-          <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Hạn các đợt nhắc trên trang Hôm nay.</InfoTip></CardTitle>
-          {canPay && <CardAction><NewInvoiceButton bookingId={b.id} /></CardAction>}
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {active.length === 0 && (
-            <p className="text-sm text-muted-foreground">Chưa có invoice. {canPay && "Bấm “Tạo invoice”: giá lấy từ booking, lịch mặc định cọc + phần còn lại vào ngày đến."}</p>
-          )}
-          {active.map(({ inv, calc }) => {
-            const f = (n: number) => fmtInv(inv.currency, n);
-            const href = `/bookings/${b.id}/invoices/${inv.id}`;
-            const last = inv.versions.at(-1);
-            return (
-              <section key={inv.id} className="rounded-lg border">
-                <header className="flex flex-wrap items-start justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link href={href} className="font-mono text-sm font-semibold hover:underline">{inv.invoiceNo}</Link>
-                      <ToneBadge t={inv.status === "SENT" ? "green" : "gray"}>
-                        {inv.status === "SENT" && last ? `Đã gửi ${DOC_MODE_LABEL[last.mode].toLowerCase()} v${last.n}` : INVOICE_STATUS_LABEL[inv.status]}
-                      </ToneBadge>
-                      {inv.viewCount > 0 && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" /> {inv.viewCount}</span>}
-                      <span className="text-xs text-muted-foreground">{inv.currency}</span>
-                    </div>
-                    {(inv.title || inv.billTo?.name) && <p className="truncate text-xs text-muted-foreground">{[inv.title, inv.billTo?.name && `Người trả: ${inv.billTo.name}`].filter(Boolean).join(" · ")}</p>}
-                    <p className="text-xs tabular-nums text-muted-foreground">
-                      Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} · còn <b className={cn(calc.balanceDue > 0.5 ? "text-amber-700" : "text-foreground")}>{f(Math.max(0, calc.balanceDue))}</b>
-                      {calc.overpaid > 0.5 && <span className="text-amber-700"> · trả thừa {f(calc.overpaid)}</span>}
-                    </p>
-                  </div>
-                  <Button asChild size="sm" variant="ghost"><Link href={href}>{canPay ? "Sửa / gửi" : "Xem"} →</Link></Button>
-                </header>
-                <ul className="divide-y text-sm">
-                  {calc.installments.filter((x) => x.amount > 0).map((x) => (
-                    <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:px-4">
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate font-medium">{x.label}</div>
-                        <div className="text-xs text-muted-foreground">Hạn {fmtDate(x.dueDate)}{x.dueDate === b.startDate ? " (ngày đến)" : ""}</div>
-                      </div>
-                      <span className="tabular-nums">{f(x.amount)}</span>
-                      <ToneBadge t={DUE_TONE[x.state]}>{installmentBadge(x, f)}</ToneBadge>
-                      {canAdd && x.state !== "PAID" && payDialog({
-                        preset: { kind: x.part === "DEPOSIT" ? "DEPOSIT" : "BALANCE", currency: inv.currency, amount: x.remaining, invoiceId: inv.id, note: `${x.label} · ${inv.invoiceNo}` },
-                        trigger: <Button size="sm" variant="outline" className="h-7"><Banknote /> Ghi tiền</Button>,
-                      })}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            );
-          })}
-          {gap !== undefined && (
-            <p className="flex items-start gap-1.5 text-xs text-amber-700">
-              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
-              Tổng các invoice ≈ {money(finance.price + gap)}đ, giá bán booking {money(finance.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ) — kiểm tra lại giá / tỉ giá.
-            </p>
-          )}
-          {voided.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              Đã huỷ: {voided.map((x, i) => <span key={x.inv.id}>{i > 0 && ", "}<Link href={`/bookings/${b.id}/invoices/${x.inv.id}`} className="font-mono hover:underline">{x.inv.invoiceNo}</Link></span>)}
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <div className="@container space-y-4">
+      <PriceDriftBanner b={b} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
         <StatCard label="Giá bán" value={money(finance.price)} hint={priceHint(b)} />
         <StatCard label="Đã thu" value={money(finance.paid)} />
         <StatCard label="Còn phải thu" value={money(finance.receivable)} tone={finance.receivable > 0 ? "warn" : "good"} />
@@ -181,6 +111,76 @@ export function PaymentsPanel({
               </li>
             ))}
           </ul>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Hạn các đợt nhắc trên trang Hôm nay.</InfoTip></CardTitle>
+          {canPay && <CardAction><NewInvoiceButton bookingId={b.id} /></CardAction>}
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {active.length === 0 && (
+            <p className="text-sm text-muted-foreground">Chưa có invoice. {canPay && "Bấm “Tạo invoice”: giá lấy từ booking, lịch mặc định cọc + phần còn lại vào ngày đến."}</p>
+          )}
+          {active.map(({ inv, calc }) => {
+            const f = (n: number) => fmtInv(inv.currency, n);
+            const href = `/bookings/${b.id}/invoices/${inv.id}`;
+            const last = inv.versions.at(-1);
+            // Đợt đã có khoản sales ghi, đang chờ Kế toán xác nhận: không báo quá hạn, không mời ghi lại lần nữa
+            const waitingFor = coveredDues(
+              calc.installments.filter((x) => x.amount > 0 && x.state !== "PAID").map((x) => ({ id: x.id, remaining: toVnd(inv, x.remaining) })),
+              awaiting.filter((t) => t.kind === "CUSTOMER_IN" && !t.flagNote && (t.invoiceId ? t.invoiceId === inv.id : active.length === 1)).reduce((t, x) => t + x.amount, 0),
+            );
+            return (
+              <section key={inv.id} className="rounded-lg border">
+                <header className="flex flex-wrap items-start justify-between gap-2 border-b px-3 py-2.5 sm:px-4">
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={href} className="font-mono text-sm font-semibold hover:underline">{inv.invoiceNo}</Link>
+                      <ToneBadge t={inv.status === "SENT" ? "green" : "gray"}>
+                        {inv.status === "SENT" && last ? `Đã gửi ${DOC_MODE_LABEL[last.mode].toLowerCase()} v${last.n}` : INVOICE_STATUS_LABEL[inv.status]}
+                      </ToneBadge>
+                      {inv.viewCount > 0 && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Eye className="size-3.5" /> {inv.viewCount}</span>}
+                      <span className="text-xs text-muted-foreground">{inv.currency}</span>
+                    </div>
+                    {(inv.title || inv.billTo?.name) && <p className="truncate text-xs text-muted-foreground">{[inv.title, inv.billTo?.name && `Người trả: ${inv.billTo.name}`].filter(Boolean).join(" · ")}</p>}
+                    <p className="text-xs tabular-nums text-muted-foreground">
+                      Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} · còn <b className={cn(calc.balanceDue > 0.5 ? "text-amber-700" : "text-foreground")}>{f(Math.max(0, calc.balanceDue))}</b>
+                      {calc.overpaid > 0.5 && <span className="text-amber-700"> · trả thừa {f(calc.overpaid)}</span>}
+                    </p>
+                  </div>
+                  <Button asChild size="sm" variant="ghost"><Link href={href}>{canPay ? "Sửa / gửi" : "Xem"} →</Link></Button>
+                </header>
+                <ul className="divide-y text-sm">
+                  {calc.installments.filter((x) => x.amount > 0).map((x) => (
+                    <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:px-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-medium">{x.label}</div>
+                        <div className="text-xs text-muted-foreground">Hạn {fmtDate(x.dueDate)}{x.dueDate === b.startDate ? " (ngày đến)" : ""}</div>
+                      </div>
+                      <span className="tabular-nums">{f(x.amount)}</span>
+                      {waitingFor.has(x.id) ? <ToneBadge t="amber">Chờ kế toán xác nhận</ToneBadge> : <ToneBadge t={DUE_TONE[x.state]}>{installmentBadge(x, f)}</ToneBadge>}
+                      {canAdd && x.state !== "PAID" && !waitingFor.has(x.id) && payDialog({
+                        preset: { kind: x.part === "DEPOSIT" ? "DEPOSIT" : "BALANCE", currency: inv.currency, amount: x.remaining, invoiceId: inv.id, note: `${x.label} · ${inv.invoiceNo}` },
+                        trigger: <Button size="sm" variant="outline" className="h-7"><Banknote /> Ghi tiền</Button>,
+                      })}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+          {gap !== undefined && (
+            <p className="flex items-start gap-1.5 text-xs text-amber-700">
+              <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+              Tổng các invoice ≈ {money(finance.price + gap)}đ, giá bán booking {money(finance.price)}đ (lệch {gap > 0 ? "+" : ""}{money(gap)}đ) — kiểm tra lại giá / tỉ giá.
+            </p>
+          )}
+          {voided.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Đã huỷ: {voided.map((x, i) => <span key={x.inv.id}>{i > 0 && ", "}<Link href={`/bookings/${b.id}/invoices/${x.inv.id}`} className="font-mono hover:underline">{x.inv.invoiceNo}</Link></span>)}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

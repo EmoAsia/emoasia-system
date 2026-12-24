@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { Check, ChevronDown, Pencil } from "lucide-react";
+import { Check, ChevronDown, List, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { renameQuote } from "@/app/actions/quotes";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ export interface RevisionOption {
 }
 
 /** Chọn revision ở đầu Itinerary & Pricing: luôn là menu thả xuống, kèm Đổi tên bản đang mở */
-export function RevisionPicker({ options, canRename }: { options: RevisionOption[]; canRename?: boolean }) {
+export function RevisionPicker({ options, canRename, listHref }: { options: RevisionOption[]; canRename?: boolean; /** Trang danh sách revision (tạo bản mới, xoá…) */ listHref: string }) {
   const cur = options.find((o) => o.current);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -68,9 +68,10 @@ export function RevisionPicker({ options, canRename }: { options: RevisionOption
               </Link>
             </DropdownMenuItem>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem asChild><Link href={listHref}><List /> Danh sách revision{canRename && " · Tạo mới"}</Link></DropdownMenuItem>
           {canRename && cur && (
             <>
-              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => { setName(cur.name ?? ""); setOpen(true); }}><Pencil /> Đổi tên RV{cur.revision}</DropdownMenuItem>
             </>
           )}

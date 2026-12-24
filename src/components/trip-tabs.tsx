@@ -2,7 +2,8 @@
 
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { activeNav, type TripNavItem, type TripNavKey } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,8 @@ function Count({ n }: { n?: number }) {
 }
 
 /**
- * Hàng mục của chuyến đi: mục nào không vừa chiều ngang thì vào menu "Thêm ▾" (mục đang mở luôn hiện).
+ * Hàng mục của chuyến đi. Màn rộng (≥ 768px): nằm trên dòng tiêu đề trang (dính khi cuộn, như ListTabs); điện thoại: dưới tên khách.
+ * Mục nào không vừa chiều ngang thì vào menu "Thêm ▾" (mục đang mở luôn hiện).
  * Trước khi đo (SSR) hiện đủ mục, cuộn ngang được.
  */
 export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active: TripNavKey }) {
@@ -35,6 +37,18 @@ export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active
   const measureRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState<TripNavKey[] | null>(null);
   const sig = items.map((x) => `${x.key}:${x.count ?? ""}`).join("|");
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+    const mq = window.matchMedia("(min-width: 768px)");
+    const pick = () => setSlot(mq.matches ? document.querySelector<HTMLElement>("[data-header-tabs]") : null);
+    pick();
+    mq.addEventListener("change", pick);
+    return () => mq.removeEventListener("change", pick);
+  }, []);
+  const inHeader = !!slot;
+  const cls = cn(tabCls, inHeader && "mb-0 py-0");
 
   useLayoutEffect(() => {
     const nav = navRef.current;
@@ -62,20 +76,21 @@ export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active
     const ro = new ResizeObserver(calc);
     ro.observe(nav);
     return () => ro.disconnect();
-  }, [sig, active]);
+  }, [sig, active, slot]);
 
   const shown = hidden ? items.filter((x) => !hidden.includes(x.key)) : items;
   const more = hidden ? items.filter((x) => hidden.includes(x.key)) : [];
 
-  return (
-    <div className="relative overflow-hidden">
-      <nav ref={navRef} aria-label="Mục của chuyến đi" className={cn("flex border-b", hidden ? "overflow-hidden" : "overflow-x-auto")}>
+  const el = (
+    // Trước khi biết chỗ đặt: ẩn trên màn rộng để tab không nhảy từ thân trang lên đầu trang
+    <div className={cn("relative overflow-hidden", inHeader && "min-w-0 flex-1", !mounted && "md:hidden")}>
+      <nav ref={navRef} aria-label="Mục của chuyến đi" className={cn("flex", inHeader ? "h-full items-stretch" : "border-b", hidden ? "overflow-hidden" : "overflow-x-auto")}>
         {shown.map((it) => (
           <Link
             key={it.key}
             href={it.href}
             aria-current={it.key === active ? "page" : undefined}
-            className={cn(tabCls, it.key === active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
+            className={cn(cls, it.key === active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}
           >
             <Label it={it} />
             <Count n={it.count} />
@@ -83,7 +98,7 @@ export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active
         ))}
         {more.length > 0 && (
           <DropdownMenu>
-            <DropdownMenuTrigger className={cn(tabCls, "border-transparent text-muted-foreground hover:text-foreground")}>
+            <DropdownMenuTrigger className={cn(cls, "border-transparent text-muted-foreground hover:text-foreground")}>
               Thêm <ChevronDown className="ml-1 size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -111,6 +126,7 @@ export function TripTabs({ items, active: leaf }: { items: TripNavItem[]; active
       </div>
     </div>
   );
+  return slot ? createPortal(el, slot) : el;
 }
 
 /** Hàng mục con của nhóm đang mở (vd. Danh sách khách · Rooming) */
@@ -118,7 +134,7 @@ export function TripSubTabs({ items, active }: { items: TripNavItem[]; active: T
   const { sub } = activeNav(items, active);
   if (!sub || sub.length < 2) return null;
   return (
-    <nav aria-label="Mục con" className="-mt-1 flex flex-wrap gap-1.5">
+    <nav aria-label="Mục con" className="flex flex-wrap gap-1.5">
       {sub.map((it) => (
         <Link
           key={it.key}

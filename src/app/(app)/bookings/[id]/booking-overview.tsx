@@ -11,7 +11,7 @@ import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, DocumentKind, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
 import { priceHint } from "@/lib/domain/finance";
-import { isSmallRest } from "@/lib/domain/schedule";
+import { coveredDues, isSmallRest } from "@/lib/domain/schedule";
 import { money, pct } from "@/lib/format";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
@@ -48,9 +48,15 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const dues = views
     .flatMap(({ inv, calc }) => calc.installments.filter((x) => x.amount > 0 && x.state !== "PAID" && !isSmallRest(toVnd(inv, x.amount), toVnd(inv, x.remaining))).map((x) => ({ ...x, inv })))
     .sort((a, z) => a.dueDate.localeCompare(z.dueDate));
-  const overdueVnd = Math.min(f.receivable, dues.filter((x) => x.state === "OVERDUE").reduce((t, x) => t + toVnd(x.inv, x.remaining), 0));
   const awaiting = d.finTxns.filter((t) => t.bookingId === b.id && t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t));
-  const awaitingSum = awaiting.reduce((t, x) => t + x.amount, 0);
+  const waitingSum = awaiting.filter((x) => !x.flagNote).reduce((t, x) => t + x.amount, 0);
+  const flaggedSum = awaiting.filter((x) => x.flagNote).reduce((t, x) => t + x.amount, 0);
+  // Đợt đã được khoản đang chờ Kế toán xác nhận phủ hết → không báo quá hạn
+  const waitingFor = new Set(views.flatMap(({ inv }) => [...coveredDues(
+    dues.filter((x) => x.inv.id === inv.id).map((x) => ({ id: `${inv.id}-${x.id}`, remaining: toVnd(inv, x.remaining) })),
+    awaiting.filter((t) => !t.flagNote && (t.invoiceId ? t.invoiceId === inv.id : views.length === 1)).reduce((t, x) => t + x.amount, 0),
+  )]));
+  const overdueVnd = Math.min(f.receivable, dues.filter((x) => x.state === "OVERDUE" && !waitingFor.has(`${x.inv.id}-${x.id}`)).reduce((t, x) => t + toVnd(x.inv, x.remaining), 0));
   const invOptions = views.map((x) => ({ id: x.inv.id, label: `${x.inv.invoiceNo}${x.inv.title ? ` · ${x.inv.title}` : ""}${x.inv.billTo?.name ? ` · ${x.inv.billTo.name}` : ""}` }));
   const firstDue = dues[0];
 
@@ -118,12 +124,13 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             {dues.slice(0, 3).map((x) => {
               const fm = (n: number) => fmtInv(x.inv.currency, n);
               return (
-                <span key={`${x.inv.id}-${x.id}`} className={cn("inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current", x.state === "OVERDUE" ? "text-rose-700" : x.state === "DUE_SOON" && "text-amber-700")}>
-                  {x.label} {fm(x.remaining)} {x.state === "OVERDUE" ? `quá hạn ${diffDays(x.dueDate, today)} ngày` : `hạn ${ddmm(x.dueDate)}`}
+                <span key={`${x.inv.id}-${x.id}`} className={cn("inline-flex items-center gap-1.5 before:size-1.5 before:rounded-full before:bg-current", waitingFor.has(`${x.inv.id}-${x.id}`) ? "text-amber-700" : x.state === "OVERDUE" ? "text-rose-700" : x.state === "DUE_SOON" && "text-amber-700")}>
+                  {x.label} {fm(x.remaining)} {waitingFor.has(`${x.inv.id}-${x.id}`) ? "chờ kế toán xác nhận" : x.state === "OVERDUE" ? `quá hạn ${diffDays(x.dueDate, today)} ngày` : `hạn ${ddmm(x.dueDate)}`}
                 </span>
               );
             })}
-            {awaitingSum > 0 && <span className="text-amber-700">Chờ kế toán xác nhận {money(awaitingSum)}</span>}
+            {waitingSum > 0 && waitingFor.size === 0 && <span className="text-amber-700">Chờ kế toán xác nhận {money(waitingSum)}</span>}
+            {flaggedSum > 0 && <span className="text-rose-700">Kế toán chưa thấy tiền {money(flaggedSum)}</span>}
             {views.length === 0 && f.price > 0 && <span>Chưa có invoice</span>}
             {views.length === 1 ? (
               <Link href={`/bookings/${b.id}/invoices/${views[0].inv.id}`} className="font-medium text-primary hover:underline">Invoice {views[0].inv.invoiceNo} →</Link>
@@ -209,7 +216,7 @@ function Num({ label, value, hint, cls }: { label: string; value: React.ReactNod
     <div className="min-w-0">
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className={cn("text-xl font-semibold tracking-tight whitespace-nowrap tabular-nums 2xl:text-2xl", cls)}>{value}</div>
-      {hint && <div className="w-0 min-w-full truncate text-xs text-muted-foreground" title={hint}>{hint}</div>}
+      {hint && <div className="text-xs whitespace-nowrap text-muted-foreground max-sm:whitespace-normal">{hint}</div>}
     </div>
   );
 }

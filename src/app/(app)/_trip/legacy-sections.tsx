@@ -19,8 +19,8 @@ import { CostsPanel } from "./costs-panel";
 
 /**
  * Các mục của booking cũ không có request (trang chuyến đi không dùng được vì thiếu request).
- * /bookings/<id>/(payments|receipts|costs) không có request (trang chuyến đi không dùng được vì thiếu request) */
-export async function LegacyPaymentsPage({ id, section }: { id: string; section: "payments" | "receipts" | "costs" }) {
+ * /bookings/<id>/(payments|costs) không có request (trang chuyến đi không dùng được vì thiếu request) */
+export async function LegacyPaymentsPage({ id, section }: { id: string; section: "payments" | "costs" }) {
   const user = await requireUser();
   const b = await getBooking(id);
   if (!b || !canSeeBooking(user, b)) notFound();
@@ -31,7 +31,7 @@ export async function LegacyPaymentsPage({ id, section }: { id: string; section:
     <>
         {section === "costs"
           ? <CostsPanel d={d} b={b} user={user} finance={finance} today={today} />
-          : <PaymentsPanel part={section === "payments" ? "invoices" : "receipts"} d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />}
+          : <PaymentsPanel d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />}
     </>
   );
 }

@@ -7,7 +7,7 @@ import { quotesEnabled } from "@/lib/features";
 import { canLinkChat, canViewBookingQuotes, canViewChat, canViewQuotes } from "@/lib/rbac";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { chatCountForRequest } from "@/lib/integrations/chat";
-import { bookingNavItems, bookingUrl, leadUrl, requestNavItems, type TripNavKey } from "@/lib/trip-nav";
+import { bookingNavItems, bookingUrl, leadUrl, openRevision, requestNavItems, type TripNavKey } from "@/lib/trip-nav";
 import { bookingStage, tripStage } from "@/lib/domain/trip";
 import { todayISO } from "@/lib/domain/dates";
 
@@ -35,6 +35,7 @@ export async function tripBarProps(user: User, b: Booking, active: TripNavKey): 
       sentToOps: b.opsStatus !== "NOT_SENT",
       showQuotes: quotesEnabled(d.settings) && canViewBookingQuotes(user, b),
       quotesCount: d.quotes.filter((q) => q.bookingId === b.id).length,
+      quoteRevision: openRevision(d.quotes.filter((q) => q.bookingId === b.id), b.acceptedQuoteId),
       travellersCount: d.travellers.filter((t) => t.bookingId === b.id).length,
       servicesCount: d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED").length,
       chatCount: r && canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
@@ -63,6 +64,7 @@ export async function requestTripBarProps(user: User, r: Lead, active: TripNavKe
       requestId: r.id,
       showQuotes: quotesEnabled(d.settings) && canViewQuotes(user, r, b),
       quotesCount: d.quotes.filter((q) => q.requestId === r.id).length,
+      quoteRevision: openRevision(d.quotes.filter((q) => q.requestId === r.id && !q.bookingId)),
       followUpCount: d.followUps.filter((f) => f.requestId === r.id).length,
       docsCount: d.documents.filter((x) => x.requestId === r.id).length,
       chatCount: canViewChat(user, r, b) ? await chatCountForRequest(r.id) : 0,
