@@ -94,6 +94,12 @@ export async function sendFormVersion(
       detail: it.detail, quantity: it.quantity, note: it.note, status: "PENDING", unitPrice: l?.unitCost ?? 0, productId: l?.productId ?? undefined, quoteLineId: it.quoteLineId,
     };
   }));
+  // Đổi revision chính: dịch vụ không đổi cũng trỏ sang dòng của bản mới, không thì phiếu ghi "ngoài BG" và mất vốn báo giá
+  await q(
+    `UPDATE app.ops_service o SET quote_line_id = f.quote_line_id FROM app.booking_form_item f
+     WHERE f.id = o.form_item_id AND o.booking_id = $1 AND NOT f.removed AND f.quote_line_id IS NOT NULL AND o.quote_line_id IS DISTINCT FROM f.quote_line_id`,
+    [b.id],
+  );
   await q("DELETE FROM app.booking_form_item WHERE booking_id = $1 AND removed", [b.id]);
   return { version, diff };
 }
