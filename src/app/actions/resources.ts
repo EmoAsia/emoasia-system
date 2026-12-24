@@ -153,7 +153,7 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
   return { ok: true };
 }
 
-/** Popup ở Lịch tour (docs/UX-PLAN.md 2.2): lưu trú, xe, guide / tài xế, tình trạng đặt + dữ liệu để phân công tại chỗ */
+/** Popup ở Bookings › Calendar (docs/UX-PLAN.md 2.2): lưu trú, xe, guide / tài xế, tình trạng đặt + dữ liệu để phân công tại chỗ */
 export async function calendarTour(bookingId: string) {
   const user = await requireUser();
   const b = await getBooking(bookingId);

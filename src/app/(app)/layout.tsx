@@ -41,13 +41,10 @@ async function navFor(user: User): Promise<NavGroup[]> {
   // Dashboard (trang chủ, khối theo vai trò) — dòng đầu menu, không có tiêu đề nhóm
   const home: NavGroup = { label: "", items: [{ href: "/", label: "Dashboard", icon: "dashboard" }] };
   const sales: NavGroup = { label: "Bán hàng & Điều hành", items: [] };
-  if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   if (chatBadge !== null) sales.items.push({ href: "/leads", label: "Pancake Leads", icon: "message", badge: chatBadge });
   if (canViewCustomers(user)) sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (can(user, "booking.view")) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
-  if (can(user, "ops.view") && user.role !== "SALES") sales.items.push({ href: "/operations", label: "Phiếu điều tour", icon: "ops" });
-  if (can(user, "ops.view")) sales.items.push({ href: "/operations/calendar", label: "Lịch tour", icon: "calendar" });
 
   // Kế toán
   const acc: NavGroup = { label: "Kế toán", items: [] };
@@ -94,6 +91,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
     hr.items.push({ href: "/hr/payroll", label: "Bảng lương", icon: "payroll" });
   }
 
+  // Pipeline, Phiếu điều tour (danh sách) và Lịch tour đã gộp vào view Board / Calendar của Requests, Bookings (12/2026)
   // Trang Hôm nay (/today) và Điều hành hôm nay (/operations/board) đã gỡ 12/2026. Thông báo ở chuông header
   // D26: menu gọn theo phạm vi release (cờ releaseMenu) — Quản trị luôn thấy đủ
   if (releaseMenuEnabled(d.settings) && !isAdmin(user)) {
@@ -119,8 +117,8 @@ function shellNav(groups: NavGroup[]) {
   });
   const sections = [
     pick("", ["/"]),
-    pick("Bán hàng", ["/pipeline", "/leads", "/requests", "/customers"]),
-    pick("Điều hành", ["/bookings", "/operations", "/operations/calendar", "/operations/resources"]),
+    pick("Bán hàng", ["/leads", "/requests", "/customers"]),
+    pick("Điều hành", ["/bookings", "/operations/resources"]),
     pick("Kế toán", ["/cash", "/operations/payables", "/finance"]),
     pick("Danh mục", ["/tours", "/suppliers", "/catalog", "/templates"]),
     pick("Báo cáo", ["/overview", "/reports/commission"]),

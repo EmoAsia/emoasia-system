@@ -711,7 +711,7 @@ export async function addTravellers(bookingId: string, input: unknown): Promise<
   return { added: add.length, skipped };
 }
 
-/** Việc còn lại của tour — ghi ở đầu phiếu điều tour, hiện ở danh sách Phiếu điều tour và trang chủ */
+/** Việc còn lại của tour — ghi ở đầu phiếu điều tour, hiện ở Việc cần làm trên Dashboard */
 export async function saveOpsTodo(bookingId: string, text: string): Promise<{ error?: string }> {
   const { user, b } = await load(bookingId);
   if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };

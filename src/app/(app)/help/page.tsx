@@ -10,7 +10,7 @@ type Step = { title: string; body: React.ReactNode };
 const SALES: Step[] = [
   { title: "Đăng nhập", body: <>Vào <b>tms.emoasiatravel.com</b>, bấm <b>Đăng nhập bằng Google</b> (email công ty) hoặc dùng email + mật khẩu quản trị cấp. Lần đầu dùng mật khẩu tạm sẽ phải đổi mật khẩu.</> },
   { title: "Mỗi sáng mở trang Hôm nay", body: <>Trang <Link href="/" className="underline">Hôm nay</Link> gom việc cần làm: request mới, follow-up đến hạn, khách cần thu cọc, booking chưa gửi điều hành. Làm từ trên xuống (Gấp → Trong hôm nay → Sắp tới).</> },
-  { title: "Nhận và chăm sóc request", body: <>Request mới vào <Link href="/requests" className="underline">Requests</Link> / <Link href="/pipeline" className="underline">Pipeline</Link>. Mở request → tab <b>Follow-up</b>: ghi lại sau mỗi lần liên hệ (feedback của khách + ngày hẹn lần sau). Gửi báo giá xong, app tự hẹn follow-up sau 3 ngày.</> },
+  { title: "Nhận và chăm sóc request", body: <>Request mới vào <Link href="/requests" className="underline">Requests</Link> (xem dạng List hoặc <Link href="/requests?view=board" className="underline">Board</Link>). Mở request → tab <b>Follow-up</b>: ghi lại sau mỗi lần liên hệ (feedback của khách + ngày hẹn lần sau). Gửi báo giá xong, app tự hẹn follow-up sau 3 ngày.</> },
   { title: "Itinerary & Pricing", body: <>Trong chuyến đi, tab <b>Itinerary &amp; Pricing</b> có 2 phần: Itinerary (lịch trình, nội dung gửi khách) và Pricing (tính giá). Soạn giá theo danh mục hoặc giá tay, gửi link chương trình cho khách. App báo khi khách mở hoặc xác nhận.</> },
   { title: "Chốt booking", body: <>Khách đồng ý → bấm <b>Chuyển thành booking</b> (hoặc chốt từ báo giá). Khách quen / B2B không có request: vào <Link href="/bookings" className="underline">Bookings</Link> → <b>Tạo booking</b>, chọn nguồn.</> },
   { title: "Thu tiền & invoice", body: <>Tab <b>Thanh toán</b>: ghi cọc / thanh toán khi nhận tiền. Gửi invoice cho khách bằng <b>Invoice</b> → tạo link → gửi WhatsApp / email.</> },
@@ -23,10 +23,10 @@ const SALES: Step[] = [
 ];
 
 const OPS: Step[] = [
-  { title: "Nhận booking", body: <>Sales gửi điều hành và chọn bạn → bạn nhận thông báo. Danh sách ở <Link href="/operations" className="underline">Phiếu điều tour</Link>.</> },
+  { title: "Nhận booking", body: <>Sales gửi điều hành và chọn bạn → bạn nhận thông báo. Danh sách ở <Link href="/bookings" className="underline">Bookings</Link>, lọc Của tôi; mở booking → <b>Phiếu điều tour</b>.</> },
   { title: "Phiếu điều tour", body: <>Thêm dịch vụ (khách sạn, xe, guide, vé…) theo <b>Chương trình đã chốt</b>, gửi yêu cầu cho NCC, cập nhật trạng thái xác nhận, nhập <b>ngày cut-off</b>. Danh sách khách, chuyến bay, visa do sales nhập ở tab <b>Danh sách khách</b>; dịch vụ cần đặt sales ghi ở <b>Booking form › Dịch vụ</b> (hiện luôn trong phiếu) — bạn cũng sửa được, sales được báo. Trang Hôm nay nhắc <b>đón / tiễn bay</b> hôm nay và ngày mai.</> },
   { title: "Khi có thay đổi", body: <>Sales sửa ngày / số khách / danh sách khách, gửi chương trình mới, huỷ booking → bạn nhận thông báo và dòng trong Operation notes. Cần hỏi khách thì nhờ sales (gõ <b>@tên</b> ở Hoạt động) — điều hành không liên hệ khách trực tiếp.</> },
-  { title: "Theo dõi", body: <><Link href="/operations" className="underline">Phiếu điều tour</Link> (hàng Cần xử lý: chưa phân công, dịch vụ chưa xác nhận, quá cut-off…) và <Link href="/operations/calendar" className="underline">Lịch tour</Link>.</> },
+  { title: "Theo dõi", body: <><Link href="/bookings" className="underline">Bookings</Link> (Cần xử lý: chưa giao điều hành, quá cut-off…), dạng <Link href="/bookings?view=calendar" className="underline">Calendar</Link> và <Link href="/bookings?view=board" className="underline">Board</Link>.</> },
   { title: "Kết thúc tour", body: <>Nhập đủ chi phí thực tế, trả NCC → điều hành phụ trách (hoặc Ops Manager / Quản lý) bấm <b>Hoàn tất tour</b> ở Phiếu điều tour; mở lại: cùng những người đó, ghi lý do.</> },
 ];
 

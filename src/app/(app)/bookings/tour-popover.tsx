@@ -8,7 +8,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { fmtDate } from "@/lib/domain/dates";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
-import { AssignDialog } from "../resources-client";
+import { AssignDialog } from "../operations/resources-client";
 
 type Data = NonNullable<Awaited<ReturnType<typeof calendarTour>>>;
 const TONE: Partial<Record<ServiceStatus, PillTone>> = { BOOKED: "green", ON_HOLD: "amber", REQUESTED: "amber", DECLINED: "red" };
@@ -18,7 +18,7 @@ const dm = (d?: string) => (d ? fmtDate(d).slice(0, 5) : "");
 const inDialog = (e: Event) => !!(e.target as HTMLElement | null)?.closest?.("[role=dialog],[data-radix-popper-content-wrapper]");
 
 /**
- * Lịch tour, giao diện mới (docs/UX-PLAN.md 2.2): bấm thanh tour → popup tóm tắt lưu trú / xe / guide / tình trạng đặt,
+ * Bookings › Calendar (docs/UX-PLAN.md 2.2): bấm thanh tour → popup tóm tắt lưu trú / xe / guide / tình trạng đặt,
  * phân công guide / tài xế ngay tại chỗ. Ctrl / Cmd bấm vẫn mở phiếu điều tour.
  */
 export function TourBar({ bookingId, href, className, style, title, children }: {
