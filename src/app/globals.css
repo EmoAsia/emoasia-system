@@ -5,9 +5,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    /* Màn lớn: wide 1720px = đủ chỗ cho bảng dịch vụ (~1200px) + cột phụ 400px; ultra 2304px = cột phụ chia đôi */
+    /* Màn lớn: wide 1720px = đủ chỗ cho bảng dịch vụ (~1200px) + cột phụ 400px */
     --breakpoint-wide: 107.5rem;
-    --breakpoint-ultra: 144rem;
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
     --font-serif: var(--font-sans);
