@@ -285,11 +285,19 @@ export function invoiceDues(
 
 // ---------- Tạo mới ----------
 
+/** Phụ thu phòng đơn đã nằm trong giá land của booking: số khách + mức / khách */
+export interface InvoiceSingle {
+  guests: number;
+  vnd: number;
+  usd: number;
+}
+
 /** Dòng mặc định từ booking (giá theo tiền tệ booking → tiền tệ invoice); sales sửa lại mô tả / tách dòng trước khi gửi */
 export function defaultInvoiceLines(
   b: Pick<Booking, "adults" | "children" | "startDate" | "endDate" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">,
   fxRate: number,
   currency: InvoiceCurrency = "USD",
+  single?: InvoiceSingle,
 ): InvoiceLine[] {
   const pax = Math.max(1, (b.adults || 0) + (b.children || 0));
   const days = Math.round((Date.parse(b.endDate) - Date.parse(b.startDate)) / 86_400_000) + 1;
@@ -299,7 +307,14 @@ export function defaultInvoiceLines(
   // USD giữ đúng số booking: giá / khách lẻ thì để 2 số thập phân (1.000 / 3 = 333,33 → tổng vẫn 1.000), không làm tròn chẵn đô
   const per = (n: number) => (currency === "USD" && from === "USD" ? Math.round((n / pax) * 100) / 100 : round(conv(n) / pax));
   const lines: InvoiceLine[] = [];
-  if (b.landTourVN > 0) lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: per(b.landTourVN) });
+  // Giá land của booking gồm cả phụ thu phòng đơn → tách dòng riêng, phần còn lại chia đều theo khách (tổng giữ nguyên)
+  const unit = single ? (currency === "USD" ? single.usd : Math.round(single.vnd)) : 0;
+  const extra = single ? unit * single.guests : 0;
+  if (extra > 0 && conv(b.landTourVN) > extra) {
+    const land = (conv(b.landTourVN) - extra) / pax;
+    lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: currency === "USD" && from === "USD" ? Math.round(land * 100) / 100 : round(land) });
+    lines.push({ group: "PACKAGE", description: "Single supplement", pax: single!.guests, unitPrice: unit });
+  } else if (b.landTourVN > 0) lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: per(b.landTourVN) });
   if (b.landTourIntl > 0) lines.push({ group: "PACKAGE", description: "Land tour (international)", pax, unitPrice: per(b.landTourIntl) });
   if (b.airfare > 0) lines.push({ group: "OTHER", description: "International flight", pax, unitPrice: per(b.airfare) });
   return lines;

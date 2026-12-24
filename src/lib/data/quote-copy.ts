@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Quote, QuoteLine } from "@/lib/domain/quote";
+import { singleGuestsOf, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import type { City } from "@/lib/domain/city";
 import type { DB } from "./repo";
@@ -53,5 +53,6 @@ export function opsServicesForQuote(
     new Map(d.suppliers.map((x) => [x.id, x])),
     { links: d.supplierProducts, prices: d.productPrices, usdRate: quote.usdRate || d.settings.usdRate, pax },
     dayCities,
+    { pax: Math.max(1, quote.adults + quote.children), rooms: quote.rooms, singles: singleGuestsOf(quote) },
   );
 }

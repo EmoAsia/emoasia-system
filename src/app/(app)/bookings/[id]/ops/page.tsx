@@ -1,3 +1,4 @@
+import { linesWithSingles } from "@/lib/domain/quote";
 import { Fragment } from "react";
 import { InfoTip } from "@/components/info-tip";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
@@ -131,7 +132,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const unsure = liveServices.filter((s) => s.status !== "BOOKED" && !s.selfBooked && s.category !== "CANCELLATION").length;
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
-  const quotedBy = acceptedQuote ? quotedCostByService(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), services) : undefined;
+  const quotedBy = acceptedQuote ? quotedCostByService(linesWithSingles(acceptedQuote, d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id)), services) : undefined;
   const quotedTotal = quotedBy ? [...quotedBy.values()].reduce((t, x) => t + x, 0) : 0;
   const linkedActual = quotedBy ? liveServices.filter((s) => quotedBy.has(s.id)).reduce((t, s) => t + serviceAmount(s), 0) : 0;
   const canPick = ops && !canManageFinance(user) && b.opsStatus !== "NOT_SENT";
@@ -635,7 +636,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
 
         {acceptedQuote && (
           <CostComparisonCard
-            c={compareCosts(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), services)}
+            c={compareCosts(linesWithSingles(acceptedQuote, d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id)), services)}
             revision={acceptedQuote.revision}
             quoteId={acceptedQuote.id}
           />

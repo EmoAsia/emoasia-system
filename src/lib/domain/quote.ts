@@ -33,7 +33,10 @@ export interface Quote {
   marginFlight: number;
   marginOverseas: number;
   usdRate: number;
+  /** Phụ thu phòng đơn / khách (VND, giá bán) */
   singleSupplement?: number;
+  /** Số khách ở phòng đơn: > 0 thì phụ thu cộng vào tổng đoàn (db/0163) */
+  singleGuests?: number;
   note?: string;
   totalCost: number;
   totalPrice: number;
@@ -165,6 +168,9 @@ export interface QuoteTotals {
   pax: number;
   cost: Record<PriceGroup, number>;
   price: Record<PriceGroup, number>;
+  /** Phụ thu phòng đơn của cả đoàn (0 khi không có khách ở phòng đơn) */
+  singleCost: number;
+  singlePrice: number;
   totalCost: number;
   /** Tổng bán (đã làm tròn theo giá/người) */
   totalPrice: number;
@@ -180,8 +186,46 @@ export interface QuoteTotals {
   warnings: string[];
 }
 
+/**
+ * Giá vốn phụ thu phòng đơn / khách (như sheet): khách sạn / du thuyền tính theo phòng/đêm — giá phòng ÷ 2 × số đêm;
+ * du thuyền tính theo khách (giá / khách ở cabin đôi) — khách đi 1 mình trả thêm đúng 1 suất: giá / khách × số đêm (giá theo cabin: chia số khách / cabin).
+ */
+export function singleSupplementCost(lines: Pick<QuoteLine, "category" | "unit" | "unitCost" | "times" | "perPax">[]): number {
+  return lines.reduce((t, l) => {
+    const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
+    const cabin = l.category === "CRUISE" && l.unit === "PAX";
+    return room ? t + ((l.unitCost || 0) / 2) * (l.times || 0) : cabin ? t + ((l.unitCost || 0) / Math.max(1, l.perPax || 1)) * (l.times || 0) : t;
+  }, 0);
+}
+
+/** Giá bán phụ thu phòng đơn / khách: cùng % lợi nhuận land (trên giá bán), làm tròn đến đồng như sheet */
+export function singleSupplementSell(cost: number, marginLand: number, _rounding?: QuoteRounding): number {
+  if (!(cost > 0)) return 0;
+  const sell = marginLand < 100 ? cost / (1 - marginLand / 100) : cost;
+  return Math.round(sell);
+}
+
+/** Số khách ở phòng đơn được tính tiền (không quá số khách của đoàn) */
+export function singleGuestsOf(q: Pick<Quote, "adults" | "children" | "singleGuests">): number {
+  return Math.min(Math.max(0, Math.round(q.singleGuests ?? 0)), Math.max(1, q.adults + q.children));
+}
+
+/**
+ * Dòng dịch vụ kể cả nửa phòng của khách ở phòng đơn — để so vốn báo giá với phiếu điều tour (phiếu đặt đủ phòng).
+ * Tổng tăng thêm = `singleCost` của `quoteTotals`.
+ */
+export function linesWithSingles<L extends QuoteLine>(q: Pick<Quote, "adults" | "children" | "singleSupplement" | "singleGuests">, lines: L[]): L[] {
+  const guests = (q.singleSupplement ?? 0) > 0 ? singleGuestsOf(q) : 0;
+  if (!guests) return lines;
+  return lines.map((l) => {
+    const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
+    const cabin = l.category === "CRUISE" && l.unit === "PAX";
+    return room ? { ...l, quantity: l.quantity + guests / 2 } : cabin ? { ...l, quantity: l.quantity + guests / Math.max(1, l.perPax || 1) } : l;
+  });
+}
+
 export function quoteTotals(
-  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">,
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding" | "singleSupplement" | "singleGuests">,
   lines: QuoteLine[],
   minMargin?: number,
 ): QuoteTotals {
@@ -200,19 +244,24 @@ export function quoteTotals(
     OVERSEAS: sell(cost.OVERSEAS, q.marginOverseas),
   };
   const raw = price.LAND + price.FLIGHT + price.OVERSEAS;
-  const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS;
+  // Khách ở phòng đơn trả thêm phụ thu: vào tổng đoàn, không vào giá / khách (giá ghép đôi)
+  const guests = singleGuestsOf(q);
+  const supplement = guests ? q.singleSupplement ?? 0 : 0;
+  const singleCost = supplement > 0 ? singleSupplementCost(lines) * guests : 0;
+  const singlePrice = Math.round(supplement * guests);
+  const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS + singleCost;
   // Như sheet cho mọi báo giá (xem QUOTE_ROUNDINGS)
   const sheet = true;
   const pricePerPax = raw > 0 ? (sheet ? Math.round(raw / pax) : ceilTo(raw / pax, 10_000)) : 0;
-  const totalPrice = sheet ? Math.round(raw) : pricePerPax * pax;
+  const totalPrice = (sheet ? Math.round(raw) : pricePerPax * pax) + singlePrice;
   const pricePerPaxUsd = toUsd(sheet ? raw / pax : pricePerPax, q.usdRate, q.rounding);
-  const totalUsd = sheet ? toUsd(raw, q.usdRate, "SHEET") : pricePerPaxUsd * pax;
+  const totalUsd = (sheet ? toUsd(raw, q.usdRate, "SHEET") : pricePerPaxUsd * pax) + toUsd(supplement, q.usdRate) * guests;
   const profit = totalPrice - totalCost;
   const marginPct = totalPrice > 0 ? (profit / totalPrice) * 100 : null;
   const warnings: string[] = [];
   if (minMargin !== undefined && cost.LAND > 0 && q.marginLand < minMargin) warnings.push(`Lợi nhuận land ${q.marginLand}% thấp hơn mức tối thiểu ${minMargin}% cho ${pax} khách`);
   if (lines.some((l) => !l.unitCost)) warnings.push(`${lines.filter((l) => !l.unitCost).length} dòng chưa có giá vốn`);
-  return { pax, cost, price, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, totalUsd, byDay, warnings };
+  return { pax, cost, price, singleCost, singlePrice, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, totalUsd, byDay, warnings };
 }
 
 /** Bỏ 1 ngày: dồn số ngày phía sau lên, xoá dịch vụ của ngày đó */
@@ -268,10 +317,10 @@ export function markupFromMargin(marginPct: number): number | null {
 
 /**
  * Giá bán chia theo nhóm để tạo booking từ báo giá (D4).
- * Tổng = giá/khách đã làm tròn × số khách; phần chênh do làm tròn cộng vào land tour VN.
+ * Tổng = giá/khách đã làm tròn × số khách; phần chênh do làm tròn và phụ thu phòng đơn cộng vào land tour VN.
  */
 export function bookingPricesFromQuote(
-  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">,
+  q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding" | "singleSupplement" | "singleGuests">,
   lines: QuoteLine[],
 ): { landTourVN: number; landTourIntl: number; airfare: number; total: number } {
   const t = quoteTotals(q, lines);
