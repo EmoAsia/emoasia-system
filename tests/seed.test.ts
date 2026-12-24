@@ -65,3 +65,14 @@ describe("seed — dữ liệu nối đúng", () => {
     for (const s of d.services) expect(Number.isFinite(s.unitPrice * s.quantity)).toBe(true);
   });
 });
+
+describe("seed — chạy ngày nào cũng đủ giá", () => {
+  it.each(["2027-01-02", "2027-02-06", "2027-07-15", "2027-12-31", "2028-02-29", "2030-06-01"])("hôm nay = %s", (day) => {
+    const x = createSeed(day);
+    expect(x.bookings[0].customerName).toBe("Ms. Emma Carter");
+    // Mọi dịch vụ có giá vốn (trừ khách tự đặt), báo giá không có dòng 0 đồng
+    expect(x.services.filter((s) => !s.selfBooked && !(s.unitPrice > 0)).map((s) => s.description)).toEqual([]);
+    expect(x.quoteLines.filter((l) => !(l.unitCost > 0)).map((l) => l.name)).toEqual([]);
+    for (const b of x.bookings.filter((y) => y.opsStatus === "COMPLETED")) expect(b.closeSnapshot && b.commissionSnapshot, b.customerName).toBeTruthy();
+  });
+});

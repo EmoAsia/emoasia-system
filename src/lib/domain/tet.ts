@@ -7,6 +7,9 @@ const TET: Record<number, ISODate> = {
   2029: "2029-02-13", 2030: "2030-02-02", 2031: "2031-01-23", 2032: "2032-02-11", 2033: "2033-01-31", 2034: "2034-02-19", 2035: "2035-02-08",
 };
 
+/** Mùng 1 Tết của năm (undefined khi hết bảng) */
+export const tetDay = (year: number): ISODate | undefined => TET[year];
+
 const yearOf = (d: ISODate) => Number(d.slice(0, 4));
 /** Số ngày so với Mùng 1 của năm đó (−1 = 30 Tết) */
 const offset = (d: ISODate): number | undefined => (TET[yearOf(d)] ? diffDays(TET[yearOf(d)], d) : undefined);

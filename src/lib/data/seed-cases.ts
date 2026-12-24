@@ -4,7 +4,7 @@
  * thanh toán USD / VND, trả NCC (một phần / đủ / trả gộp), sổ guide, thu chi công ty, khoá sổ — rải nhiều tháng
  * để báo cáo, hoa hồng & KPI có số. Booking mẫu Emma (seed.ts) giữ nguyên, đứng đầu danh sách.
  */
-import { PRODUCT_TO_SERVICE, priceFor, type Product, type Region } from "../domain/catalog";
+import { PRODUCT_TO_SERVICE, catalogCost, type Product, type Region } from "../domain/catalog";
 import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
@@ -13,9 +13,18 @@ import { quoteTotals, type Quote, type QuoteLine } from "../domain/quote";
 import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
 import type { Booking, BookingStatus, ID, ISODate, Lead, OpsService, OpsStatus, Payment, ServiceStatus, User } from "../domain/types";
 import type { FinAccount, FinTxn } from "../domain/finance/types";
+import { retiredEmail } from "../domain/account-handover";
+import { bookingCommission } from "../domain/commission";
+import { bookingFinance } from "../domain/finance";
+import { tourRevenue } from "../domain/finance/reports";
+import { bookingExtras } from "../domain/finance/txn";
+import { tetDay } from "../domain/tet";
 import { demoItinerary } from "./seed-quotes";
 import { DEMO_USERS } from "./seed-users";
 import type { DB } from "./seed";
+
+/** Booking có bản Booking form v2 (seed-latest.ts) */
+export const FORM_V2_CUSTOMER = "Mr. Pieter de Vries";
 
 type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 
@@ -132,7 +141,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
       const p = findProd(step.n, step.region, pax)!;
       const sup = supplierOf(p);
       const d = addDays(start, step.day - 1);
-      const cost = priceFor(db.productPrices.filter((x) => x.productId === p.id), p.unit, d, pax)?.cost ?? 0;
+      const cost = catalogCost(db.productPrices.filter((x) => x.productId === p.id), p.unit, d, { usdRate: rate, pax, nights: step.nights }) ?? 0;
       const status = s.svcStatus?.[k] ?? "BOOKED";
       return {
         id: id("svc"), bookingId: "", category: PRODUCT_TO_SERVICE[p.category], region: p.region === "CENTRAL" ? "Đà Nẵng" : "Hà Nội",
@@ -462,7 +471,74 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     txn({ kind: "GUIDE_RETURN", date: addDays(lastDone.endDate, 1), amount: 4_000_000, accountId: cash, bookingId: lastDone.id, resourceId: guides[1].id, note: "Hoàn ứng" });
   }
 
+  // =====================================================================
+  // G. Tính năng 12/2026: giá cũ / Tết, chương trình làm ngoài, guide nhận tiền, khách tự đặt, tài khoản đã nhường email
+  // =====================================================================
+  // G1. Báo giá nháp đi năm sau: khách sạn + tàu mới có giá năm nay → nhãn "giá <năm>"
+  const swapLine = (q: Quote, from: string, to: string, times?: number) => {
+    const l = db.quoteLines.find((x) => x.quoteId === q.id && x.name.startsWith(from)), p = db.products.find((x) => x.name === to);
+    if (!l || !p) throw new Error(`Seed: thiếu ${from} / ${to}`);
+    const pax = q.adults + q.children;
+    const cost = catalogCost(db.productPrices.filter((x) => x.productId === p.id), p.unit, addDays(q.startDate!, Math.max(0, (l.dayNo ?? 1) - 1)), { usdRate: q.usdRate, pax, nights: times ?? l.times }) ?? 0;
+    const cabins = p.category === "CRUISE" && p.unit === "PAX" ? 2 : undefined; // giá / cabin đôi
+    Object.assign(l, { productId: p.id, name: p.name, unit: p.unit, unitCost: cost, perPax: cabins, quantity: cabins ? Math.ceil(pax / cabins) : l.quantity, times: times ?? l.times });
+  };
+  const draftQuote = (r: Lead, swaps: [string, string, number?][]) => {
+    const q = mkCatalogQuote(r, 1, { status: "DRAFT", sentAt: undefined, viewCount: 0, createdAt: at(T(-1)), updatedAt: at(T(-1)) });
+    for (const x of swaps) swapLine(q, ...x);
+    const t = quoteTotals(q, db.quoteLines.filter((l) => l.quoteId === q.id));
+    Object.assign(q, { totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd });
+  };
+  const g1 = req({ customerName: "Ms. Clara Jensen", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-2), source: "Website", pax: 2, days: 4, travelStart: `${ty + 1}-03-10`, nextFollowUpAt: T(1), star: "3*", customerNotes: "Asking early for next year" }, { email: "clara.jensen@example.com", nationality: "Denmark" });
+  draftQuote(g1, [["Khách sạn Hoa Sen Hà Nội", "Phố Cổ Boutique – Deluxe"], ["Du thuyền Ngọc Trai", "Du thuyền Hải Âu – 2N1Đ – Deluxe Double", 1]]);
+  // G2. Đi đúng Tết: khách sạn chưa có giá Tết → cảnh báo khi gửi
+  const tet = [ty, ty + 1].map(tetDay).find((d) => d && d > T(14));
+  if (tet) {
+    const g2 = req({ customerName: "Mr. Marco Bianchi", status: "CONTACTED", salesId: U.sales3.id, receivedAt: T(-3), source: "FB Ads", pax: 4, days: 4, travelStart: tet, nextFollowUpAt: T(2), star: "4*", customerNotes: "Want to be in Hanoi for Lunar New Year" }, { phone: "+39 320 555 0101", nationality: "Italy" });
+    draftQuote(g2, [["Khách sạn Hoa Sen Hà Nội", "Phố Cổ Boutique – Deluxe"]]);
+  }
+  // G3. Tài khoản đã nhường email cho người mới: khoá, còn 1 request đang mở cần người theo tiếp
+  db.users.push({ ...U.sales3, id: "u_s4_old", name: "Trịnh Hoài Nam", email: retiredEmail("sales_4_cu", "sales4@emoasia.demo", new Set()), codeTag: undefined, salesCode: "sales_4_cu", kpiTarget: 0, active: false });
+  req({ customerName: "Ms. Ingrid Olsen", status: "FOLLOW_UP", salesId: "u_s4_old", receivedAt: T(-9), source: "Whatsapp", pax: 2, days: 9, travelDateText: "November", nextFollowUpAt: T(-1) }, { phone: "+47 412 34 567", nationality: "Norway" });
+  // G4. Sắp đi, điều hành đang làm: khách tự đặt 1 khách sạn, guide trong danh bạ nhận tiền, ghi chú dịch vụ, Việc còn lại.
+  //     seed-db gửi thêm bản Booking form v2 cho booking này (1 dòng cần đổi, 1 dòng cần huỷ, 1 dòng mới)
+  {
+    const { b, services } = mkTrip({ name: FORM_V2_CUSTOMER, nationality: "Netherlands", phone: "+31 6 1234 5678", email: "devries@example.com", sales: U.sales2, ops: U.ops1, source: "Tripadvisor", received: -32, closed: -22, start: 8, adults: 2, plan: NORTH_7, margin: 0.21, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
+    const { inv, deposit } = mkInvoice(b, T(-22));
+    usd(b, inv.id, T(-20), deposit, "DEPOSIT", "Wise", "Wise");
+    const by = (n: string) => services.find((s) => s.description.startsWith(n))!;
+    Object.assign(by("Mây Núi"), { selfBooked: true, unitPrice: 0, supplierId: undefined, supplierName: undefined, note: "Khách tự đặt qua Booking.com, chỉ cần xe đón" });
+    Object.assign(by("Guide"), { supplierId: undefined, supplierName: guides[1].name, resourceId: guides[1].id, contactInfo: guides[1].phone });
+    Object.assign(by("Khách sạn Hoa Sen"), { detail: "1 phòng đôi, tầng cao", note: "Khách kỷ niệm ngày cưới — xin trang trí phòng" });
+    Object.assign(b, { opsTodo: "Gọi lại Mây Núi xác nhận giờ check-in sớm\nIn phiếu guide", formNote: "Khách lớn tuổi, đi chậm" });
+    assign(b, guides[1].id, drivers[1].id);
+    db.travellers.filter((t) => t.bookingId === b.id).forEach((t, i) => { t.passportNo = `X000000${i + 1}`; t.passportExpiry = i ? addDays(b.startDate, 900) : addDays(b.startDate, 60); });
+  }
+  // G5. Chương trình làm ngoài app: bản giá tay + Itinerary là link, kèm link ở Tài liệu
+  {
+    const { b } = mkTrip({ name: "Mr. David Cohen", nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "PENDING", opsStatus: "IN_PROGRESS" });
+    mkInvoice(b, T(-13));
+    const url = "https://docs.google.com/document/d/demo-program";
+    const q: Quote = {
+      id: id("quo"), bookingId: b.id, revision: 1, status: "SENT", title: "5D Da Nang – Hoi An – Hue", startDate: b.startDate, adults: 4, children: 0, rooms: 2, marginLand: 20, marginFlight: 8, marginOverseas: 10, usdRate: rate,
+      pricingMode: "MANUAL", currency: "USD", itinerarySource: "LINK", itineraryUrl: url, totalCost: 0, totalPrice: b.landTourVN, pricePerPax: Math.round(b.landTourVN / 4), pricePerPaxUsd: Math.round(b.landTourVN / 4 / rate),
+      priceLines: [{ category: "LAND_VN", label: "Private tour — 4 pax", price: Math.round(b.landTourVN / 4 / rate), per: "PAX", quantity: 4 }], createdById: b.salesId, createdAt: at(b.closedAt), updatedAt: at(b.closedAt), sentAt: at(b.closedAt),
+    };
+    db.quotes.push(q);
+    b.acceptedQuoteId = q.id;
+    db.documents.push({ id: id("doc"), bookingId: b.id, kind: "PROGRAM", label: "Program (Google Docs)", url, createdAt: b.closedAt });
+  }
+
   // Thông báo cho các vai trò
   const firstOpen = db.bookings.find((b) => b.opsOwnerId === U.ops1.id && b.opsStatus === "IN_PROGRESS");
   if (firstOpen) db.seedNotifications!.push({ id: id("ntf"), userId: U.ops1.id, actorId: firstOpen.salesId, kind: "OPS_ASSIGNED", bookingId: firstOpen.id, requestId: firstOpen.requestId, text: `Booking mới gửi điều hành: ${firstOpen.code}`, createdAt: at(firstOpen.sentToOpsAt ?? T(-1), "03:00") });
+
+  // Tour đã hoàn tất: chụp doanh thu / chi phí / hoa hồng như lúc bấm Hoàn tất tour (completeOps)
+  const users = new Map(db.users.map((u) => [u.id, u]));
+  for (const b of db.bookings.filter((x) => x.opsStatus === "COMPLETED")) {
+    const f = bookingFinance(b, db.services.filter((s) => s.bookingId === b.id), db.payments.filter((p) => p.bookingId === b.id), db.supplierPayments, db.settings, today, bookingExtras(db.finTxns, b.id));
+    const c = bookingCommission(b, f, users), day = b.opsCompletedAt ?? b.endDate, revenue = tourRevenue(b, f);
+    b.commissionSnapshot = { finalizedAt: day, profit: c.profit, mainRate: c.main.rate, mainAmount: c.main.amount, supportRate: c.support?.rate ?? 0, supportAmount: c.support?.amount ?? 0 };
+    b.closeSnapshot = { closedAt: at(day), revenue, cost: f.cost, profit: revenue - f.cost, paid: f.paid, supplierPaid: f.supplierPaid };
+  }
 }
