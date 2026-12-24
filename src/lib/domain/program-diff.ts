@@ -7,11 +7,11 @@ import type { QuoteDay, QuoteLine } from "./quote";
 import { lineDays } from "./tick-grid";
 
 type DiffLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times">;
-type DiffDay = Pick<QuoteDay, "dayNo" | "title" | "route" | "descriptionEn" | "meals" | "cityId">;
+type DiffDay = Pick<QuoteDay, "dayNo" | "title" | "descriptionEn" | "meals" | "cityId">;
 export interface DayChange {
   dayNo: number;
   kind: "new" | "changed" | "removed";
-  /** Trường đã sửa (tiêu đề, lộ trình, nội dung, bữa, nơi nghỉ) */
+  /** Trường đã sửa (tiêu đề, nội dung, bữa, nơi nghỉ) */
   fields: string[];
   added: string[];
   removed: string[];
@@ -19,7 +19,7 @@ export interface DayChange {
   hotel?: { from: string; to: string; inText: boolean };
 }
 
-const FIELD_LABEL: Record<string, string> = { title: "tiêu đề", route: "lộ trình", descriptionEn: "nội dung", meals: "bữa", cityId: "nơi nghỉ" };
+const FIELD_LABEL: Record<string, string> = { title: "tiêu đề", descriptionEn: "nội dung", meals: "bữa", cityId: "nơi nghỉ" };
 const norm = (s?: string | null) => (s ?? "").trim().replace(/\s+/g, " ");
 export const shortName = (n: string) => n.split(/\s+[–—-]\s+/)[0].trim();
 
@@ -42,7 +42,7 @@ export function programChanges(
       out.push({ dayNo: d.dayNo, kind: "new", fields: [], added: nowNames, removed: [] });
       continue;
     }
-    const fields = (["title", "route", "descriptionEn", "meals", "cityId"] as const).filter((k) => norm(b[k]) !== norm(d[k])).map((k) => FIELD_LABEL[k]);
+    const fields = (["title", "descriptionEn", "meals", "cityId"] as const).filter((k) => norm(b[k]) !== norm(d[k])).map((k) => FIELD_LABEL[k]);
     const before = namesOn(base.lines, nb, d.dayNo);
     const added = nowNames.filter((x) => !before.includes(x));
     const removed = before.filter((x) => !nowNames.includes(x));

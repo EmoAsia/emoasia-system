@@ -114,8 +114,6 @@ export interface QuoteDay {
   /** Destinations: các thành phố đi trong ngày (chọn nhiều) — lọc dịch vụ theo các thành phố này + Overnight */
   destCityIds?: string[];
   descriptionEn?: string;
-  /** "Hanoi → Sapa · 5h by limousine" */
-  route?: string;
   imageUrl?: string;
 }
 

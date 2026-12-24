@@ -6,7 +6,7 @@ const HN = "hn", HL = "hl", NB = "nb";
 const days: AutoDay[] = [
   { dayNo: 1, cityId: HN },
   { dayNo: 2, cityId: HN, title: "Hanoi City Tour" },
-  { dayNo: 3, cityId: HL, route: "Hanoi → Ha Long" },
+  { dayNo: 3, cityId: HL },
   { dayNo: 4, cityId: HN, destCityIds: [NB], title: "Trang An boat trip" },
   { dayNo: 5, cityId: HN },
 ];

@@ -589,7 +589,7 @@ export function QuoteEditor({
       itineraryUrl: h.itineraryUrl ?? "",
       note: h.note ?? "",
       days: days.map((d) => ({
-        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, destCityIds: d.destCityIds ?? [], descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
+        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, destCityIds: d.destCityIds ?? [], descriptionEn: d.descriptionEn ?? "", imageUrl: d.imageUrl ?? "",
       })),
       introEn: h.introEn ?? "",
       coverImageUrl: h.coverImageUrl ?? "",
@@ -1062,7 +1062,7 @@ export function QuoteEditor({
       hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
       onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c ? c.nameEn : undefined })} />
   );
-  /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · lộ trình · nội dung) */
+  /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · nội dung) */
   const dayCompact = (d: QuoteDay) => (
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_13rem_auto]">
@@ -1070,7 +1070,6 @@ export function QuoteEditor({
         {overnightField(d)}
         <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
       </div>
-      <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Lộ trình, vd: Hanoi → Sapa · 5h by limousine" />
       {dayContent(d, 4)}
     </div>
   );
@@ -1085,7 +1084,6 @@ export function QuoteEditor({
                   <details className="group rounded-md border bg-muted/20 px-3 py-2" open={!!d.descriptionEn}>
                     <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
                     <div className="mt-2 grid gap-2">
-                      <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Tuyến, vd: Hanoi → Sapa · 5h by limousine" />
                       {dayContent(d, 5)}
                     </div>
                   </details>
@@ -1128,9 +1126,6 @@ export function QuoteEditor({
           </SetFld>
           <SetFld label="Bữa">
             <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
-          </SetFld>
-          <SetFld label="Lộ trình" className="sm:col-span-2">
-            <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="vd: Hanoi → Sapa · 5h by limousine" />
           </SetFld>
         </div>
         <SetFld label="Nội dung">{dayContent(d)}</SetFld>
@@ -1772,7 +1767,7 @@ export function QuoteEditor({
               headerExtra={tourUseButton}
               extraSide={tourUsageCard}
               commonSummary={studioSide}
-              onAddDay={editable ? () => { const r = addDayAfter(days.length); setStudioDay(r.days.length); } : undefined}
+              onAddDay={editable ? (after) => { addDayAfter(after); setStudioDay(after + 1); } : undefined}
               onMoveDay={editable ? (from, to) => { if (moveDay(from, to)) setStudioDay(to); } : undefined}
               cityName={(id) => cityById.get(id)?.nameVi ?? cityById.get(id)?.nameEn}
               full={studioFull}
@@ -1802,7 +1797,7 @@ export function QuoteEditor({
             const date = dayDate(h.startDate, d.dayNo);
             const ls = dayLines(d.dayNo);
             // Ngày còn trống: trên điện thoại chỉ hiện 1 dòng + nút soạn (đỡ dài trang)
-            const compact = editable && !openDays.has(d.dayNo) && !d.title && !d.descriptionEn && !d.route && !d.cityId && !d.meals && ls.length === 0;
+            const compact = editable && !openDays.has(d.dayNo) && !d.title && !d.descriptionEn && !d.cityId && !d.meals && ls.length === 0;
             if (tourMode && !tourOpenDays.has(d.dayNo)) {
               const city = d.cityId ? cityById.get(d.cityId)?.nameEn : undefined;
               return (

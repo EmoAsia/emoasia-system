@@ -197,7 +197,6 @@ const DaySchema = z.object({
   cityId: z.string().uuid().nullable().optional(),
   destCityIds: z.array(z.string().uuid()).max(12).optional(),
   descriptionEn: z.string().max(10_000).optional(),
-  route: z.string().max(300).optional(),
   imageUrl: z.string().max(4000).optional(),
 });
 const BlockSchema = z.object({
@@ -321,7 +320,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     await tx("DELETE FROM app.quote_day WHERE quote_id = $1", [id]);
     await insertMany(tx, "quote_day", v.days.map((x) => ({
       ...x, quoteId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById), descriptionEn: x.descriptionEn || null,
-      route: x.route || null, imageUrl: cleanDayImages(x.imageUrl),
+      imageUrl: cleanDayImages(x.imageUrl),
     })));
     if (v.blocks) {
       await tx("DELETE FROM app.quote_block WHERE quote_id = $1", [id]);

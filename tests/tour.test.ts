@@ -68,12 +68,12 @@ describe("chèn tour ngày", () => {
     const r = insertDayTour(
       { dayNo: 2, title: "", meals: "B", descriptionEn: "Morning free." },
       { name: "Hanoi City Tour" },
-      [{ dayNo: 1, title: "Hanoi City Tour", meals: "L", descriptionEn: "8:00 pick up…", route: "Hanoi" }],
+      [{ dayNo: 1, title: "Hanoi City Tour", meals: "L", descriptionEn: "8:00 pick up…" }],
       [T({ dayNo: 1, name: "Vé Văn Miếu" }), T({ dayNo: null, name: "Nước", category: "WATER", unit: "DAY" })],
       5,
       { pax: 2, rooms: 1 },
     );
-    expect(r.day).toMatchObject({ dayNo: 2, title: "Hanoi City Tour", meals: "B/L", route: "Hanoi", descriptionEn: "Morning free.\n\n8:00 pick up…" });
+    expect(r.day).toMatchObject({ dayNo: 2, title: "Hanoi City Tour", meals: "B/L", descriptionEn: "Morning free.\n\n8:00 pick up…" });
     expect(r.lines.map((l) => [l.name, l.dayNo, l.quantity])).toEqual([["Vé Văn Miếu", 2, 2], ["Nước", 2, 2]]);
   });
   it("giữ tiêu đề đã có", () => {

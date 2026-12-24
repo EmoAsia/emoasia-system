@@ -44,7 +44,6 @@ const DaySchema = z.object({
   cityId: z.string().uuid().nullable().optional(),
   destCityIds: z.array(z.string().uuid()).max(12).optional(),
   descriptionEn: z.string().max(10_000).optional(),
-  route: z.string().max(300).optional(),
   imageUrl: z.string().max(4000).optional(),
 });
 const BlockSchema = z.object({
@@ -132,7 +131,7 @@ export async function saveTour(id: string, input: SaveTourInput, opts?: { quiet?
     await q("DELETE FROM app.tour_product_line WHERE tour_product_id = $1", [id]);
     await q("DELETE FROM app.tour_product_block WHERE tour_product_id = $1", [id]);
     await insertMany(q, "tour_product_day", v.days.map((x) => ({
-      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById), route: x.route || null,
+      ...x, tourProductId: id, title: x.title || null, meals: x.meals || null, ...dayCity(x, cityById),
       descriptionEn: x.descriptionEn || null, imageUrl: cleanDayImages(x.imageUrl),
     })));
     await insertMany(q, "tour_product_line", v.lines.map((x, i) => ({

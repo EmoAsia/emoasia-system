@@ -277,10 +277,9 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
                         <div className="min-w-0 flex-1">
                           {date && <div className="text-xs text-muted-foreground">{dLong(date)}</div>}
                           <h3 className="text-base font-semibold">{day.title || `Day ${day.dayNo}`}</h3>
-                          {(day.route || mealText) && (
+                          {mealText && (
                             <div className="my-2 flex flex-wrap gap-1.5 text-xs font-medium">
-                              {day.route && <span className="max-w-full rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-700">{day.route}</span>}
-                              {mealText && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{mealText}</span>}
+                              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-700">{mealText}</span>
                             </div>
                           )}
                           {text.map((b, i) => b.kind === "ul" ? (
