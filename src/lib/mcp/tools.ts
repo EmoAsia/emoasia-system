@@ -1,5 +1,6 @@
 import { receivables } from "../domain/cashflow";
-import { findBookingByRef } from "../domain/code";
+import { findBookingByRef, findRequestByRef } from "../domain/code";
+import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
 import { FLIGHT_DIRECTION_LABEL } from "../domain/flights";
 import { bookingFinance, sellingPriceRaw, type BookingFinance } from "../domain/finance";
@@ -12,7 +13,7 @@ import { scheduleStatus, DUE_STATE_LABEL } from "../domain/schedule";
 import type { Booking, BookingStatus, ISODate, Lead, RequestStatus, User } from "../domain/types";
 import type { DB } from "../data/seed";
 import { quotesEnabled } from "../features";
-import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, canViewRequests } from "../rbac";
+import { can, canSeeBooking, canSeeProfit, canSeeRequest, canViewBookingQuotes, canViewQuotes, canViewRequests } from "../rbac";
 import { TASK_KIND_LABEL, todayTasks } from "../today";
 import { bookingUrl, leadUrl } from "../trip-nav";
 
@@ -60,11 +61,22 @@ function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
   );
 }
 
-/** Tìm theo id (uuid) hoặc mã (không phân biệt hoa thường) */
-const byIdOrCode = <T extends { id: string; code?: string }>(xs: T[], key: string) => {
-  const k = key.trim().toLowerCase();
-  return xs.find((x) => x.id === key.trim()) ?? xs.find((x) => x.code?.toLowerCase() === k);
-};
+/** Từ khoá là SĐT ("+84 912 345 678") → 9 số cuối, để khớp số lưu ở dạng khác ("0912 345 678") */
+const phoneQuery = (q?: string) => (q && /^\s*\+?[\d\s.()-]{7,}$/.test(q) && !/\d{4}-\d{2}-\d{2}/.test(q) ? phoneKey(q) ?? q : q);
+
+/** Request theo id / code / số booking trong số request người dùng xem được; code trùng nhiều request → báo lỗi, không chọn bừa */
+export function requestByRef(c: ToolCtx, key: string, visible: (r: Lead) => boolean = (r) => canSeeRequest(c.user, r)): Lead | undefined {
+  const r = findRequestByRef(c.d.requests.filter(visible), c.d.bookings, key.trim());
+  if (r === "AMBIGUOUS") throw new ToolError(`Code "${key}" trùng nhiều request — dùng id request (search_requests) hoặc số booking (EA26-0142)`);
+  return r;
+}
+
+/** Booking theo id / số booking / code tour; code trùng nhiều booking → báo lỗi */
+export function bookingByRef(c: ToolCtx, key: string): Booking | undefined {
+  const b = c.d.bookings.find((x) => x.id === key.trim()) ?? findBookingByRef(c.d.bookings, key);
+  if (b === "AMBIGUOUS") throw new ToolError(`Code "${key}" trùng nhiều booking — dùng số booking (EA26-0142) hoặc id`);
+  return b;
+}
 
 // ---------------------------------------------------------------- whoami
 
@@ -125,7 +137,7 @@ export function searchRequests(c: ToolCtx, a: SearchRequestsArgs) {
       (!a.receivedFrom || r.receivedAt >= a.receivedFrom) &&
       (!a.receivedTo || r.receivedAt <= a.receivedTo) &&
       // Email / điện thoại chỉ để tìm, không trả về
-      matches(a.query, r.customerName, r.code, r.email, r.phone?.replace(/\D/g, ""), r.refPackage, r.nationality),
+      matches(phoneQuery(a.query), r.customerName, r.code, r.email, r.phone?.replace(/\D/g, ""), r.refPackage, r.nationality),
   );
   const n = lim(a.limit);
   return { total: rows.length, shown: Math.min(n, rows.length), results: rows.slice(0, n).map((r) => requestSummary(c, r)) };
@@ -133,11 +145,12 @@ export function searchRequests(c: ToolCtx, a: SearchRequestsArgs) {
 
 export function getRequest(c: ToolCtx, key: string) {
   assertRequests(c);
-  const r = byIdOrCode(c.d.requests, key);
-  if (!r || !canSeeRequest(c.user, r)) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không có quyền xem)`);
-  const followUps = c.d.followUps.filter((f) => f.requestId === r.id).sort((x, y) => (x.date < y.date ? 1 : -1));
+  const r = requestByRef(c, key);
+  if (!r) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không có quyền xem)`);
+  // db() xếp theo ngày rồi giờ ghi: đảo lại để cùng ngày thì lần ghi sau đứng trước
+  const followUps = c.d.followUps.filter((f) => f.requestId === r.id).reverse().sort((x, y) => y.date.localeCompare(x.date));
   const notes = c.d.internalNotes.filter((x) => x.requestId === r.id).sort((x, y) => (x.createdAt < y.createdAt ? 1 : -1));
-  const quotes = quotesEnabled(c.d.settings) ? c.d.quotes.filter((q) => q.requestId === r.id) : [];
+  const quotes = quotesEnabled(c.d.settings) && canViewQuotes(c.user, r) ? c.d.quotes.filter((q) => q.requestId === r.id) : [];
   return {
     ...requestSummary(c, r),
     starRating: r.star ?? null,
@@ -169,7 +182,7 @@ export function followUpsDue(c: ToolCtx) {
   const last = new Map<string, { date: string; feedback: string }>();
   for (const f of c.d.followUps) {
     const cur = last.get(f.requestId);
-    if (!cur || cur.date < f.date) last.set(f.requestId, f);
+    if (!cur || cur.date <= f.date) last.set(f.requestId, f);
   }
   const open = c.d.requests.filter((r) => canSeeRequest(c.user, r) && r.status !== "WON" && r.status !== "LOST");
   const due = open.filter((r) => r.nextFollowUpAt && r.nextFollowUpAt <= c.today).sort((a, b) => (a.nextFollowUpAt! < b.nextFollowUpAt! ? -1 : 1));
@@ -228,7 +241,7 @@ export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
       (!a.status?.length || a.status.includes(b.status)) &&
       (!a.startFrom || b.startDate >= a.startFrom) &&
       (!a.startTo || b.startDate <= a.startTo) &&
-      matches(a.query, b.customerName, b.bookingNo, b.code, b.email, b.phone?.replace(/\D/g, ""), b.nationality),
+      matches(phoneQuery(a.query), b.customerName, b.bookingNo, b.code, b.email, b.phone?.replace(/\D/g, ""), b.nationality),
   );
   const n = lim(a.limit);
   return { total: rows.length, shown: Math.min(n, rows.length), results: rows.slice(0, n).map((b) => bookingSummary(c, b)) };
@@ -236,9 +249,7 @@ export function searchBookings(c: ToolCtx, a: SearchBookingsArgs) {
 
 export function getBooking(c: ToolCtx, key: string) {
   assertBookings(c);
-  const hit = c.d.bookings.find((x) => x.id === key.trim()) ?? findBookingByRef(c.d.bookings, key);
-  if (hit === "AMBIGUOUS") throw new ToolError(`Code "${key}" trùng nhiều booking — dùng số booking (EA26-0142) hoặc id`);
-  const b = hit;
+  const b = bookingByRef(c, key);
   if (!b || !canSeeBooking(c.user, b)) throw new ToolError(`Không tìm thấy booking "${key}" (hoặc bạn không có quyền xem)`);
   const services = seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id) : [];
   const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
@@ -294,6 +305,9 @@ export function getBooking(c: ToolCtx, key: string) {
 
 // ---------------------------------------------------------------- hôm nay / công nợ
 
+/** Mỗi loại việc trả tối đa bấy nhiêu dòng: nhiều follow-up tồn thì cả danh sách tới hàng trăm KB, tràn ngữ cảnh của AI và che mất loại việc khác */
+const TASKS_PER_KIND = 12;
+
 export function todayTaskList(c: ToolCtx) {
   const d = c.d;
   const tasks = todayTasks({
@@ -310,10 +324,18 @@ export function todayTaskList(c: ToolCtx) {
     followUps: d.followUps,
   });
   const URGENCY = ["Gấp", "Hôm nay", "Sắp tới"] as const;
+  const byKind = new Map<string, number>();
+  const shown = tasks.filter((t) => {
+    const n = (byKind.get(t.kind) ?? 0) + 1;
+    byKind.set(t.kind, n);
+    return n <= TASKS_PER_KIND;
+  });
   return {
     today: c.today,
     count: tasks.length,
-    tasks: tasks.map((t) => ({ kind: TASK_KIND_LABEL[t.kind], urgency: URGENCY[t.urgency], title: t.title, detail: t.detail, due: t.due ?? null, url: link(c, t.href) })),
+    shown: shown.length,
+    countByKind: Object.fromEntries([...byKind].map(([k, n]) => [TASK_KIND_LABEL[k as keyof typeof TASK_KIND_LABEL], n])),
+    tasks: shown.map((t) => ({ kind: TASK_KIND_LABEL[t.kind], urgency: URGENCY[t.urgency], title: t.title, detail: t.detail, due: t.due ?? null, url: link(c, t.href) })),
   };
 }
 
@@ -367,7 +389,8 @@ export function upcomingDepartures(c: ToolCtx, a: { days?: number }) {
     from: c.today,
     to,
     count: rows.length,
-    results: rows.map((b) => ({
+    shown: Math.min(rows.length, MAX_LIMIT),
+    results: rows.slice(0, MAX_LIMIT).map((b) => ({
       ...bookingSummary(c, b),
       pendingServices: seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id && s.status !== "BOOKED" && s.status !== "CANCELLED").length : null,
     })),

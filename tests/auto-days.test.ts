@@ -151,3 +151,15 @@ describe("chèn / xoá ngày giữa chương trình", () => {
     expect(nights(r.lines, "ks")).toEqual([[1, 1]]);
   });
 });
+
+describe("chèn cả đoạn tour mẫu", () => {
+  it("vé đặt tay giữ ngày đã dời; guide tự gán tính lại theo chương trình mới", async () => {
+    const { realignAfterInsert } = await import("@/lib/domain/auto-days");
+    const products: Record<string, AutoProduct> = { v: { category: "TICKET", unit: "TICKET", name: "Vé múa rối", cityIds: [HN] } as AutoProduct };
+    const base = { productId: "v", category: "TICKET", name: "Vé múa rối", unit: "TICKET", times: 1 };
+    const lines = [{ ...base, key: "a", dayNo: 4 }] as never[];
+    const after = [{ dayNo: 1, cityId: "sg" }, ...days.map((d) => ({ ...d, dayNo: d.dayNo + 1 }))];
+    const out = realignAfterInsert(days, lines, after, [{ ...base, key: "a", dayNo: 5 }] as never[], (id) => products[id], (b, dayNo) => ({ ...(b as object), dayNo }) as never);
+    expect(out.map((l) => (l as { dayNo: number }).dayNo)).toEqual([5]);
+  });
+});

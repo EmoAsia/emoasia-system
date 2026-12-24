@@ -3,6 +3,7 @@
  * Phần thuần: định nghĩa mẫu, đọc các tab đã chuyển thành chữ, kiểm tra, so với dữ liệu hiện có và lập kế hoạch ghi.
  * Không đụng DB (writer ở trip-write.ts). Nguyên tắc: tạo mới hoặc sửa theo mã, KHÔNG xoá gì.
  */
+import { foldText } from "../domain/catalog-grid";
 import { findCustomer, phoneKey } from "../domain/customer";
 import type { DocumentLink, Booking, Customer, FollowUp, Lead, OpsService, Payment } from "../domain/types";
 import {
@@ -11,7 +12,7 @@ import {
 import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
 import type { ExportCell, FieldChange, TabSummary, TemplateRow, TemplateSheet } from "./catalog-template";
 import { codeEq, normalizeBookingNo } from "../domain/code";
-import { codeKey, parseBool, parseDate, parseMoney } from "./parse";
+import { codeKey, parseBoolStrict, parseDate, parseMoney, numText, plainText as text } from "./parse";
 import type { ImportPlan } from "./plan";
 
 // ---------------- Định nghĩa mẫu ----------------
@@ -178,6 +179,10 @@ export interface TripExisting {
   bookings: Booking[];
   /** Tiền khách còn hiệu lực (không gồm khoản đã huỷ) */
   payments: Payment[];
+  /** Tiền khách sales đã ghi, chờ Kế toán xác nhận — chưa tính vào đã thu nhưng không được ghi trùng */
+  pendingPayments?: Payment[];
+  /** Số lần nhập đã có lúc đọc dữ liệu (chống 2 lần nhập chồng nhau) */
+  batches?: number;
   services: OpsService[];
   suppliers: { id: string; code: string; name: string }[];
   accounts: { id: string; name: string; active: boolean }[];
@@ -234,7 +239,18 @@ const pushChange = (s: TabSummary, ch: TabSummary["changes"][number]) => { if (s
 
 export const userCode = (u: Pick<TripUser, "salesCode" | "email">) => u.salesCode || u.email;
 const num = (v: unknown) => (v === undefined || v === null || v === "" ? "" : String(Math.round(Number(v) * 100) / 100));
-const text = (v: unknown) => (v === undefined || v === null ? "" : String(v).trim());
+/** So feedback / mô tả / ghi chú: không phân biệt hoa thường, kiểu xuống dòng */
+const same = (a: unknown, b: unknown) => text(a).toLowerCase() === text(b).toLowerCase();
+/** Tỷ giá USD dưới mức này chắc chắn là gõ sai (25.400 ở Excel tiếng Anh thành 25,4) */
+const MIN_USD_RATE = 1000;
+/** Mã trong file (id rút gọn) khớp bản ghi: đủ 8 ký tự hoặc đúng cả id — ngắn hơn dễ khớp bừa */
+const refHits = (id: string, ref: string) => id.toLowerCase() === ref.toLowerCase() || (ref.length >= 8 && id.toLowerCase().startsWith(ref.toLowerCase()));
+/** Hai tên không có chữ nào chung → có thể là 2 người dùng chung SĐT / email */
+const otherPerson = (a: string, b: string) => {
+  const words = (s: string) => foldText(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !/^(mr|mrs|ms|miss|dr)$/.test(w));
+  const bs = new Set(words(b));
+  return !words(a).some((w) => bs.has(w));
+};
 
 class Ctx {
   constructor(public issues: TripIssue[], public tab: TripTab, public row: number) {}
@@ -246,7 +262,7 @@ interface Users { byKey: Map<string, TripUser>; byId: Map<string, TripUser>; pla
 
 /** Ô trong file → chữ chuẩn (để so) + giá trị ghi DB. undefined = lỗi (đã báo) */
 function readCell(col: TripColumn, raw: string, c: Ctx, users: Users): { s: string; v: unknown } | undefined {
-  const t = raw.trim();
+  const t = text(raw);
   if (!t) return { s: "", v: null };
   switch (col.kind) {
     case "date": {
@@ -266,8 +282,11 @@ function readCell(col: TripColumn, raw: string, c: Ctx, users: Users): { s: stri
       if (!col.list!.includes(u)) { c.err(`${col.key} "${t}" không hợp lệ (${col.list!.join(" · ")})`); return undefined; }
       return { s: u, v: u };
     }
-    case "bool":
-      return { s: parseBool(t) ? "TRUE" : "FALSE", v: parseBool(t) };
+    case "bool": {
+      const b = parseBoolStrict(t);
+      if (b === null) { c.err(`${col.key} "${t}" phải là TRUE / FALSE`); return undefined; }
+      return { s: b ? "TRUE" : "FALSE", v: b };
+    }
     case "user": {
       const u = users.byKey.get(t.toLowerCase());
       if (u) return { s: userCode(u), v: u.id };
@@ -423,8 +442,22 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
   const bookingKnown = new Map<string, { id?: string; requestId?: string; status?: string }>();
   const reqAlias = new Map<string, string>();
   const bkAlias = new Map<string, string>();
+  /**
+   * Ghi code → key. Hai bản ghi đã có, không đổi code, vốn trùng code trong app (booking huỷ + đặt lại, request trùng code):
+   * không phải lỗi của file → để trống, tham chiếu theo code thì tra như trong app. Trường hợp khác trùng → false.
+   */
+  const setAlias = (alias: Map<string, string>, ck: string, k: string, unchanged: boolean): boolean => {
+    const cur = alias.get(ck);
+    if (cur === undefined) { alias.set(ck, k); if (unchanged) asIs.add(k); return true; }
+    if (cur === k) return true;
+    if (!unchanged || (cur && !asIs.has(cur))) return false;
+    asIs.add(k);
+    alias.set(ck, "");
+    return true;
+  };
+  const asIs = new Set<string>();
   const findRequestById = (ref: string): Lead | "AMBIGUOUS" | undefined => {
-    const hits = ex.requests.filter((x) => x.id.toLowerCase().startsWith(ref.toLowerCase()));
+    const hits = ex.requests.filter((x) => refHits(x.id, ref));
     return hits.length === 1 ? hits[0] : hits.length ? "AMBIGUOUS" : undefined;
   };
   const bookingByNo = new Map(ex.bookings.map((b) => [b.bookingNo, b]));
@@ -455,16 +488,15 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const k = prev ? `r:${prev.id}` : `c:${codeKey(code)}`;
       if (reqKnown.has(k)) { c.err(prev ? "Request này đã có ở dòng khác trong file" : `Trùng code "${code}" trong file`); continue; }
       const ck = code ? codeKey(code) : "";
-      if (ck && reqAlias.has(ck) && reqAlias.get(ck) !== k) { c.err(`Trùng code "${code}" trong file`); continue; }
-      if (ck) reqAlias.set(ck, k);
+      if (ck && !setAlias(reqAlias, ck, k, !!prev && codeEq(code, prev.code))) { c.err(`Trùng code "${code}" trong file`); continue; }
       const read = readFields("REQUESTS", r, c, users, present, !prev);
       reqKnown.set(k, { id: prev?.id, bookingId: prev?.bookingId });
       const natRaw = present.has("nationality") ? (r.nationality ?? "").trim() : undefined;
-      const note = present.has("internal_note") ? (r.internal_note ?? "").trim() : "";
+      const note = present.has("internal_note") ? text(r.internal_note).slice(0, 5000) : "";
       if (!read) continue;
       if (read.vals.status === "WON" && !prev?.bookingId) wonUnlinked.push({ k, row: c.row });
       if (read.vals.status === "LOST" && present.has("lost_reason") && !(r.lost_reason ?? "").trim()) c.warn("LOST nhưng chưa có lost_reason");
-      const noteNew = note && !ex.notes.some((n) => n.requestId === prev?.id && n.body.trim() === note) ? note : undefined;
+      const noteNew = note && !ex.notes.some((n) => n.requestId === prev?.id && text(n.body) === note) ? note : undefined;
       if (!prev) {
         // Khách: ghép theo SĐT / email với khách đã có hoặc khách mới trong file
         const phone = read.vals.phone as string | undefined;
@@ -473,11 +505,14 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
         let customer: { id?: string; key?: string };
         if (hit) {
           customer = { id: hit.id };
+          if (otherPerson(String(read.vals.customerName), hit.name)) c.warn(`Trùng SĐT / email với khách "${hit.name}" — request sẽ gắn vào khách này; khác người thì sửa SĐT / email trong file`);
           if (natRaw && !hit.nationality) ops.customerPatches.push({ id: hit.id, values: { nationality: natRaw } });
         } else {
           const nk = findCustomer(newCustomers, { phone: phone ?? undefined, email: email ?? undefined });
-          if (nk) customer = { key: nk.key };
-          else {
+          if (nk) {
+            customer = { key: nk.key };
+            if (otherPerson(String(read.vals.customerName), nk.name)) c.warn(`Trùng SĐT / email với khách "${nk.name}" ở dòng trên — 2 request sẽ chung một khách`);
+          } else {
             const key = `c${newCustomers.length + 1}`;
             newCustomers.push({ id: key, key, name: String(read.vals.customerName), phone: phone ?? undefined, email: email ?? undefined, phoneKey: phoneKey(phone ?? undefined) });
             ops.customers.push({ key, values: { name: read.vals.customerName, phone: phone ?? undefined, email: email ?? undefined, phoneKey: phoneKey(phone ?? undefined), nationality: natRaw || undefined } });
@@ -496,7 +531,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
         if (ex.requests.some((x) => x.id !== prev!.id && codeEq(x.code, code))) c.warn(`Code "${code}" trùng request khác trong app`);
       }
       const cus = prev.customerId ? customerById.get(prev.customerId) : undefined;
-      if (natRaw !== undefined && cus && natRaw && natRaw !== (cus.nationality ?? "")) {
+      if (natRaw !== undefined && cus && natRaw && natRaw !== text(cus.nationality ?? prev.nationality)) {
         ops.customerPatches.push({ id: cus.id, values: { nationality: natRaw } });
         fields.push({ field: "nationality", from: cus.nationality ?? "", to: natRaw });
       }
@@ -544,7 +579,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const key = `${req.k}|${read.vals.date}|${String(read.vals.feedback).trim().toLowerCase()}`;
       const dupInFile = seen.get(key) ?? 0;
       seen.set(key, dupInFile + 1);
-      const existing = req.id ? ex.followUps.filter((f) => f.requestId === req.id && f.date === read.vals.date && f.feedback.trim().toLowerCase() === String(read.vals.feedback).trim().toLowerCase()).length : 0;
+      const existing = req.id ? ex.followUps.filter((f) => f.requestId === req.id && f.date === read.vals.date && same(f.feedback, read.vals.feedback)).length : 0;
       if (dupInFile < existing) { sum.unchanged++; continue; }
       ops.followUps.push({ requestKey: req.k, values: read.vals });
       sum.create++;
@@ -577,13 +612,20 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const k = prev ? `b:${prev.id}` : `c:${codeKey(code)}`;
       if (bookingKnown.has(k)) { c.err(prev ? `Booking ${prev.bookingNo} đã có ở dòng khác trong file` : `Trùng code "${code}" trong file`); continue; }
       const ck = codeKey(code);
-      if (bkAlias.has(ck) && bkAlias.get(ck) !== k) { c.err(`Trùng code "${code}" trong file`); continue; }
-      bkAlias.set(ck, k);
-      if ((!prev || !codeEq(prev.code, code)) && ex.bookings.some((x) => x.id !== prev?.id && x.status !== "CANCELLED" && codeEq(x.code, code))) {
+      if (!setAlias(bkAlias, ck, k, !!prev && codeEq(code, prev.code))) { c.err(`Trùng code "${code}" trong file`); continue; }
+      const revive = prev?.status === "CANCELLED" && !["", "CANCELLED"].includes(cellOf(r, present, "status").toUpperCase());
+      if ((!prev || revive || !codeEq(prev.code, code)) && ex.bookings.some((x) => x.id !== prev?.id && x.status !== "CANCELLED" && codeEq(x.code, code))) {
         c.err(`Code "${code}" đã dùng cho booking khác trong app`); bookingKnown.set(k, { id: prev?.id }); continue;
       }
       const read = readFields("BOOKINGS", r, c, users, present, !prev);
       if (!read) { bookingKnown.set(k, { id: prev?.id }); continue; }
+      // Đổi tiền tệ mà tỷ giá để nguyên 1 thì lấy tỷ giá mặc định ở dưới
+      const usd = ((read.vals.currency as string | undefined) ?? prev?.currency) === "USD";
+      const fx = read.vals.fxRate as number | undefined;
+      if (usd && fx !== undefined && fx < MIN_USD_RATE && !(prev && prev.currency !== "USD" && fx === 1)) {
+        c.err(`fx_rate ${fx} không hợp lệ (VND / 1 USD, vd 25400)`); bookingKnown.set(k, { id: prev?.id }); continue;
+      }
+      if (!usd) delete read.vals.fxRate; // VND: tỷ giá luôn là 1
       const start = (read.vals.startDate as string | undefined) ?? prev?.startDate;
       const end = (read.vals.endDate as string | undefined) ?? prev?.endDate;
       if (start && end && end < start) { c.err(`end_date ${end} trước start_date ${start}`); bookingKnown.set(k, { id: prev?.id }); continue; }
@@ -601,6 +643,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           c.warn(`Đổi code ${prev.code} → ${code} (file cũ sẽ ghi đè code đã đổi trong app)`);
         }
         if (values.status === "CANCELLED") c.warn("Booking sẽ chuyển sang Huỷ");
+        if (values.startDate && ex.services.some((s) => s.bookingId === prev!.id && s.date)) c.warn(`Đổi ngày đến ${prev.startDate} → ${values.startDate}: ngày dịch vụ ở Booking form / Phiếu điều tour không dời theo — cần dời theo thì đổi ngày trong app`);
       }
       // Tiền tệ giá bán (db/0150): VND → tỷ giá 1; USD chưa có tỷ giá → theo Thông số kinh doanh
       const cur = (values.currency as string | undefined) ?? prev?.currency ?? "VND";
@@ -632,7 +675,10 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       }
       // Chốt hoa hồng (tour cũ)
       if (commCols.length) {
+        const snap = prev?.commissionSnapshot;
+        const kept: Record<string, number | undefined> = { commission_profit: snap?.profit, commission_main: snap?.mainAmount, commission_support: snap?.supportAmount };
         const cell = (x: string) => {
+          if (!present.has(x)) return kept[x] ?? null; // cột không có trong file = giữ nguyên
           const raw = (r[x] ?? "").trim();
           if (!raw) return null;
           const n = parseMoney(raw);
@@ -640,9 +686,9 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           return n;
         };
         const [p, m, s] = ["commission_profit", "commission_main", "commission_support"].map(cell);
-        const snap = prev?.commissionSnapshot;
+        const blank = commCols.every((x) => !(r[x] ?? "").trim());
         const from = snap ? `${num(snap.profit)} / ${num(snap.mainAmount)} / ${num(snap.supportAmount)}` : "";
-        if (p === null && m === null && s === null) {
+        if (blank) {
           if (snap && commCols.length === 3) {
             values.commissionSnapshot = null;
             fields.push({ field: "commission", from, to: "" });
@@ -729,14 +775,15 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       if (!date || !amount || !cur || !fx || !kind) continue;
       if (!date.v) { c.err("Thiếu date"); continue; }
       if (!kind.v) { c.err("Thiếu kind"); continue; }
-      const amt = amount.v as number | null;
-      if (!amt || amt <= 0) { c.err("amount phải lớn hơn 0 (hoàn tiền: kind REFUND)"); continue; }
       const currency = (cur.v as "VND" | "USD" | null) ?? "VND";
+      // Làm tròn như lúc lưu (VND: đồng, USD: 2 số lẻ) → nhập lại cùng file nhận ra khoản đã ghi
+      const amt = Math.round(((amount.v as number | null) ?? 0) * (currency === "USD" ? 100 : 1)) / (currency === "USD" ? 100 : 1);
+      if (!amt || amt <= 0) { c.err("amount phải lớn hơn 0 (hoàn tiền: kind REFUND)"); continue; }
       let rate = 1;
       if (currency === "USD") {
         rate = (fx.v as number | null) ?? ex.usdRate;
         if (!fx.v) c.warn(`USD không có fx_rate — dùng tỉ giá ${ex.usdRate}`);
-        if (!(rate > 0)) { c.err("fx_rate không hợp lệ"); continue; }
+        if (!(rate >= MIN_USD_RATE)) { c.err(`fx_rate ${rate} không hợp lệ (VND / 1 USD, vd 25400)`); continue; }
       }
       const accName = present.has("account") ? (r.account ?? "").trim() : "";
       const acc = accName ? accountByName.get(accName.toLowerCase()) : undefined;
@@ -746,11 +793,16 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const key = `${b.k}|${date.v}|${refund ? "OUT" : "IN"}|${currency}|${num(amt)}`;
       const dupInFile = seen.get(key) ?? 0;
       seen.set(key, dupInFile + 1);
-      const existing = b.id
-        ? ex.payments.filter((p) => p.bookingId === b.id && p.date === date.v && (p.kind === "REFUND") === refund && (p.currency ?? "VND") === currency &&
-            num(currency === "USD" ? p.originalAmount : p.amount) === num(amt)).length
+      const count = (xs: Payment[]) => b.id
+        ? xs.filter((p) => p.bookingId === b.id && p.date === date.v && (p.kind === "REFUND") === refund && (p.currency ?? "VND") === currency &&
+            num(currency === "USD" ? p.originalAmount : Math.round(p.amount)) === num(amt)).length
         : 0;
-      if (dupInFile < existing) { sum.unchanged++; continue; }
+      const confirmed = count(ex.payments);
+      if (dupInFile < confirmed + count(ex.pendingPayments ?? [])) {
+        if (dupInFile >= confirmed) c.warn("Khoản này sales đã ghi, đang chờ Kế toán xác nhận tiền về (Thu chi) — không ghi thêm");
+        sum.unchanged++;
+        continue;
+      }
       const vnd = Math.round(amt * rate);
       ops.payments.push({
         bookingKey: b.k,
@@ -782,14 +834,14 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       if (!b) { c.err(`Không có booking "${bc}" (trong app hoặc tab BOOKINGS)`); continue; }
       const mine = b.id ? ex.services.filter((s) => s.bookingId === b.id) : [];
       const lineId = present.has("line_id") ? (r.line_id ?? "").trim().toLowerCase() : "";
-      const desc = (r.description ?? "").trim();
+      const desc = text(r.description);
       let prev: OpsService | undefined;
       if (lineId) {
-        const hits = mine.filter((s) => s.id.toLowerCase().startsWith(lineId));
+        const hits = mine.filter((s) => refHits(s.id, lineId));
         if (hits.length !== 1) { c.err(`line_id "${lineId}" không khớp dòng chi phí nào của booking ${bc}`); continue; }
         prev = hits[0];
       } else if (desc) {
-        const hits = mine.filter((s) => s.description.trim().toLowerCase() === desc.toLowerCase());
+        const hits = mine.filter((s) => same(s.description, desc));
         if (hits.length > 1) { c.err(`Booking ${bc} có ${hits.length} dòng chi phí "${desc}" — điền line_id`); continue; }
         prev = hits[0];
         const dk = `${b.k}|${desc.toLowerCase()}`;
@@ -808,7 +860,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
         if (sc && !s) { c.err(`Không có NCC "${sc}"`); continue; }
         const from = prev?.supplierId ? ex.suppliers.find((x) => x.id === prev!.supplierId)?.code ?? "" : "";
         if ((s?.code ?? "") !== from) {
-          supplier = { supplierId: s?.id ?? null, supplierName: s?.name ?? null };
+          supplier = { supplierId: s?.id ?? null, supplierName: s?.name ?? null, ...(prev?.resourceId ? { resourceId: null } : {}) };
           supField = { field: "supplier_code", from, to: s?.code ?? "" };
         }
       }
@@ -966,7 +1018,7 @@ export function rowsToBook(rows: Partial<Record<TripTab, Record<string, ExportCe
       headers: TRIP_COLUMNS[tab].map((c) => c.key),
       rows: rs.map((r, i) => {
         const o = { __row: String(i + 2) } as TemplateRow;
-        for (const c of TRIP_COLUMNS[tab]) o[c.key] = r[c.key] === null || r[c.key] === undefined ? "" : String(r[c.key]);
+        for (const c of TRIP_COLUMNS[tab]) o[c.key] = r[c.key] === null || r[c.key] === undefined ? "" : typeof r[c.key] === "number" ? numText(r[c.key] as number) : String(r[c.key]);
         return o;
       }),
     };

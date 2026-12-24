@@ -49,9 +49,9 @@ export default async function FundsPage() {
                         <TableCell className={cn("pl-6", !isTotal && "font-medium", !r.holder && "text-muted-foreground")}>{isTotal ? "Tổng" : r.holder ?? "Chưa gán người giữ"}</TableCell>
                         {byHolder.columns.map((c) => {
                           const v = r.cells[`${c.kind}|${c.currency}`];
-                          return <TableCell key={`${c.kind}|${c.currency}`} className={cn("text-right tabular-nums", v !== undefined && v < 0 && "text-rose-600")}>{v === undefined ? "" : money(v)}</TableCell>;
+                          return <TableCell key={`${c.kind}|${c.currency}`} className={cn("text-right tabular-nums", v !== undefined && v < 0 && "text-rose-700")}>{v === undefined ? "" : money(v)}</TableCell>;
                         })}
-                        <TableCell className={cn("pr-6 text-right font-medium tabular-nums", r.totalVnd < 0 && "text-rose-600")}>{money(r.totalVnd)}</TableCell>
+                        <TableCell className={cn("pr-6 text-right font-medium tabular-nums", r.totalVnd < 0 && "text-rose-700")}>{money(r.totalVnd)}</TableCell>
                       </TableRow>
                     );
                   })}

@@ -32,8 +32,8 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const balances = fundBalances(d.finAccounts.filter((a) => a.active || d.finTxns.some((t) => t.accountId === a.id)), d.finTxns, d.settings.usdRate);
   const vndTotal = balances.filter((b) => b.account.currency === "VND").reduce((t, b) => t + b.balance, 0);
   const usdTotal = balances.filter((b) => b.account.currency === "USD").reduce((t, b) => t + b.balance, 0);
-  const inSum = rows.filter((r) => !r.voided && r.signed > 0).reduce((t, r) => t + r.amount, 0);
-  const outSum = rows.filter((r) => !r.voided && r.signed < 0).reduce((t, r) => t + r.amount, 0);
+  const inSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed > 0).reduce((t, r) => t + r.amount, 0);
+  const outSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed < 0).reduce((t, r) => t + r.amount, 0);
   const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && (f.month === "all" || t.date.startsWith(f.month))).length;
 
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
@@ -83,7 +83,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
                 {!b.account.active && <span>ngưng dùng</span>}
               </div>
               <div className="font-medium">{b.account.name}</div>
-              <div className={cn("text-lg font-semibold tabular-nums", b.balance < 0 && "text-rose-600")}>{money(b.balance)} {b.account.currency === "USD" ? "USD" : "đ"}</div>
+              <div className={cn("text-lg font-semibold tabular-nums", b.balance < 0 && "text-rose-700")}>{money(b.balance)} {b.account.currency === "USD" ? "USD" : "đ"}</div>
               <div className="text-xs text-muted-foreground">Đầu kỳ {money(b.opening)}{b.account.openingDate && <> ngày {fmtDate(b.account.openingDate)}</>} · thu {money(b.inflow)} · chi {money(b.outflow)}</div>
             </Link>
           ))}

@@ -11,7 +11,8 @@ import { forbidWhileImpersonating, impersonation, requireUser } from "@/lib/sess
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 
-export const demoLoginEnabled = async () => process.env.DEMO_LOGIN === "1" || !process.env.DATABASE_URL;
+/** Production không bao giờ bật, kể cả khi còn sót DEMO_LOGIN */
+export const demoLoginEnabled = async () => process.env.VERCEL_ENV !== "production" && (process.env.DEMO_LOGIN === "1" || !process.env.DATABASE_URL);
 
 /** Chọn nhanh vai trò — CHỈ khi bật DEMO_LOGIN=1 (hoặc chạy local không có DB thật) */
 export async function signInAs(userId: string) {
@@ -29,8 +30,6 @@ interface AuthRow {
   active: boolean;
   login_methods: string[];
   password_hash: string | null;
-  failed_logins: number;
-  locked_until: string | null;
   must_change_password: boolean;
 }
 
@@ -42,7 +41,7 @@ export async function signInWithPassword(_: LoginState, form: FormData): Promise
   if (!email || !password) return { error: "Nhập email và mật khẩu" };
   const s = await sql();
   const [u] = await s.query<AuthRow>(
-    `SELECT id, active, login_methods, password_hash, failed_logins, locked_until::text AS locked_until, must_change_password
+    `SELECT id, active, login_methods, password_hash, must_change_password
      FROM app.app_user WHERE lower(email) = $1`,
     [email],
   );
@@ -51,18 +50,21 @@ export async function signInWithPassword(_: LoginState, form: FormData): Promise
     await verifyPassword(password, "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAA"); // cân bằng thời gian
     return { error: GENERIC };
   }
-  if (u.locked_until && new Date(u.locked_until) > new Date()) {
+  // Đếm lượt thử trước khi so mật khẩu, trong 1 câu lệnh: thử dồn dập cùng lúc vẫn bị đếm đủ. Đúng thì createSession xoá bộ đếm.
+  const [t] = await s.query<{ failed_logins: number; locked: boolean | null }>(
+    `UPDATE app.app_user
+        SET locked_until = CASE WHEN failed_logins + 1 >= $2 THEN now() + make_interval(mins => $3) END,
+            failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END
+      WHERE id = $1 AND (locked_until IS NULL OR locked_until <= now())
+      RETURNING failed_logins, locked_until IS NOT NULL AS locked`,
+    [u.id, MAX_FAILED, LOCK_MINUTES],
+  );
+  if (!t) {
     return { error: `Tài khoản tạm khoá do nhập sai nhiều lần. Thử lại sau ${LOCK_MINUTES} phút hoặc liên hệ quản trị.` };
   }
   if (!(await verifyPassword(password, u.password_hash))) {
-    const failed = u.failed_logins + 1;
-    const lock = failed >= MAX_FAILED;
-    await s.query(`UPDATE app.app_user SET failed_logins = $2, locked_until = $3 WHERE id = $1`, [
-      u.id,
-      lock ? 0 : failed,
-      lock ? new Date(Date.now() + LOCK_MINUTES * 60_000).toISOString() : null,
-    ]);
-    await audit(u.id, "auth", u.id, lock ? "locked" : "login_failed", { failed });
+    const lock = !!t.locked;
+    await audit(u.id, "auth", u.id, lock ? "locked" : "login_failed", { failed: lock ? MAX_FAILED : t.failed_logins });
     return { error: lock ? `Sai mật khẩu ${MAX_FAILED} lần — tài khoản bị khoá ${LOCK_MINUTES} phút.` : GENERIC };
   }
   await createSession(u.id, "password");

@@ -1,7 +1,7 @@
 "use server";
 
 import { tourBlocksData } from "@/lib/data/tours";
-import { can, canViewRequests, canViewTours } from "@/lib/rbac";
+import { canViewTours } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { DayTourData } from "@/app/(app)/quotes/[id]/quote-editor";
 
@@ -11,7 +11,7 @@ import type { DayTourData } from "@/app/(app)/quotes/[id]/quote-editor";
  */
 export async function loadDayTours(excludeTourId?: string): Promise<DayTourData[]> {
   const user = await requireUser();
-  if (!canViewTours(user) && !canViewRequests(user) && !can(user, "booking.view")) return [];
+  if (!canViewTours(user)) return []; // có giá vốn — Marketing không xem
   const all = await tourBlocksData();
   return excludeTourId ? all.filter((x) => x.tour.id !== excludeTourId) : all;
 }

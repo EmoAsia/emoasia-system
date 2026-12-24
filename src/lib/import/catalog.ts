@@ -341,7 +341,7 @@ export function buildCatalogPlan(
         used.add(ex.id);
       } else plan.suppliers.keepManual.push(it);
     }
-    plan.suppliers.deactivate = existing.suppliers.filter((s) => s.importTag === CATALOG_IMPORT_TAG && !used.has(s.id)).map((s) => s.id);
+    if (items.length) plan.suppliers.deactivate = existing.suppliers.filter((s) => s.importTag === CATALOG_IMPORT_TAG && !used.has(s.id)).map((s) => s.id);
   }
   if (input.tickets) {
     const { items, issues: is } = parseTickets(input.tickets);
@@ -356,7 +356,7 @@ export function buildCatalogPlan(
         used.add(ex.id);
       } else plan.tickets.insert.push(it);
     }
-    plan.tickets.deactivate = tagged.filter((p) => !used.has(p.id)).map((p) => p.id);
+    if (items.length) plan.tickets.deactivate = tagged.filter((p) => !used.has(p.id)).map((p) => p.id);
   }
   if (input.guides) {
     const { items, issues: is, strippedPersonal } = parseGuides(input.guides);
@@ -376,7 +376,8 @@ export function buildCatalogPlan(
         used.add(e.id);
       } else plan.guides.keepManual.push(it);
     }
-    plan.guides.deactivate = existing.guides.filter((g) => g.importTag === CATALOG_IMPORT_TAG && !used.has(g.id)).map((g) => g.id);
+    // File không đọc được dòng nào (sai tab, thiếu tiêu đề) → không coi là đã bỏ hết guide cũ
+    if (items.length) plan.guides.deactivate = existing.guides.filter((g) => g.importTag === CATALOG_IMPORT_TAG && !used.has(g.id)).map((g) => g.id);
   }
   return plan;
 }

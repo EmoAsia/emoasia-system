@@ -115,6 +115,8 @@ export interface OpsSyncPlan {
   remove: ID[];
   /** Dòng đã gửi NCC / đặt / trả tiền bị đổi → Cần đổi */
   change: { id: ID; detail: PendingDetail }[];
+  /** Đang Cần đổi nhưng bản mới quay về đúng giá trị đã đặt → bỏ nhãn */
+  settled: ID[];
   /** Dòng đã gửi NCC / đặt / trả tiền bị bỏ → Cần huỷ */
   cancel: ID[];
 }
@@ -129,21 +131,30 @@ const stripAuto = (n?: string) => (n ?? "").replace(/(^| · )Giá NCC [\d.,]+ US
  * `services` = dòng Phiếu điều tour của booking. Dòng có `paid` (đã trả tiền NCC) coi như đã đặt.
  */
 export function planOpsSync(next: FormSnap[], prev: FormSnap[] | undefined, services: OpsService[], version: number, paid: Set<ID> = new Set()): OpsSyncPlan {
-  const plan: OpsSyncPlan = { update: [], insert: [], remove: [], change: [], cancel: [] };
+  const plan: OpsSyncPlan = { update: [], insert: [], remove: [], change: [], settled: [], cancel: [] };
   const byItem = new Map(services.filter((s) => s.formItemId && s.category !== "CANCELLATION" && s.status !== "CANCELLED").map((s) => [s.formItemId!, s]));
   const before = new Map((prev ?? []).map((x) => [x.id, x]));
   const booked = (s: OpsService) => s.status !== "PENDING" || paid.has(s.id);
   for (const item of next) {
     const s = byItem.get(item.id);
     if (!s) {
-      plan.insert.push(item);
+      // Điều hành đã huỷ / xoá dòng này: chỉ thêm lại khi sales thực sự đổi nó ở bản mới (không thì mỗi lần gửi lại mọc ra)
+      const old = before.get(item.id);
+      if (!old || changedFields(old, item).length) plan.insert.push(item);
       continue;
     }
     const base: Partial<FormValues> = before.get(item.id) ?? { ...pick(s), note: stripAuto(s.note) };
     const fields = changedFields(base, prev ? item : { ...item, note: stripAuto(item.note) });
     if (fields.length === 0) continue;
     const patch = Object.fromEntries(fields.map((k) => [k, item[k]])) as Partial<FormValues>;
-    if (booked(s)) plan.change.push({ id: s.id, detail: { ...patch, version } });
+    if (booked(s)) {
+      // Bản trước còn "Cần đổi" chưa xử lý: gộp thay đổi cũ + mới (không thì mất phần của bản trước); trùng giá trị đang đặt thì bỏ
+      const waiting = s.pendingAction === "CHANGE" ? ((s.pendingDetail ?? {}) as Partial<FormValues>) : {};
+      const all = { ...pick(s), ...Object.fromEntries(FORM_FIELDS.filter((k) => k in waiting).map((k) => [k, waiting[k]])), ...patch };
+      const left = s.pendingAction === "CHANGE" ? changedFields(pick(s), all) : fields;
+      if (left.length) plan.change.push({ id: s.id, detail: { ...Object.fromEntries(left.map((k) => [k, all[k]])), version } as PendingDetail });
+      else plan.settled.push(s.id);
+    }
     else plan.update.push({ id: s.id, patch });
   }
   const ids = new Set(next.map((x) => x.id));

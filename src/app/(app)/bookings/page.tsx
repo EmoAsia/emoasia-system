@@ -30,6 +30,8 @@ export default async function BookingsPage() {
     .filter((v) => canSeeBooking(user, v.booking))
     .map(({ booking: b, finance: f, commission: c }) => {
       const showProfit = canSeeProfit(user, b);
+      // Ops thấy giá bán (người dùng chốt 12/2026); tiền thu / đợt cọc không có cột cho Ops nên không gửi xuống
+      const money = <T,>(v: T, none: T): T => (showProfit ? v : none);
       // Đợt thanh toán đã quá hạn mà chưa thu đủ (theo invoice)
       const late = b.status === "CANCELLED" ? [] : scheduleStatus(duesBy.get(b.id) ?? [], f.paid, today).filter((x) => x.state === "OVERDUE");
       return {
@@ -65,16 +67,16 @@ export default async function BookingsPage() {
         // Chưa có chi phí → chưa tính được margin (tránh hiện 100%)
         margin: showProfit && f.cost > 0 ? f.marginPct : null,
         marginFlag: showProfit && f.cost > 0 ? f.marginFlag : null,
-        paid: f.paid,
-        receivable: f.receivable,
-        overdue: late.reduce((t, x) => t + x.remaining, 0),
+        paid: money(f.paid, 0),
+        receivable: money(f.receivable, 0),
+        overdue: money(late.reduce((t, x) => t + x.remaining, 0), 0),
         overdueSince: late[0]?.dueDate ?? "",
         // Đợt sớm nhất của invoice = đợt cọc (orderedInstallments) — hạn cọc khi chưa cọc
         depositDue: [...(duesBy.get(b.id) ?? [])].sort((x, y) => x.dueDate.localeCompare(y.dueDate))[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
-        deposit: payPart(paysBy.get(b.id) ?? [], "DEPOSIT"),
-        balance: payPart(paysBy.get(b.id) ?? [], "BALANCE"),
+        deposit: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "DEPOSIT"),
+        balance: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "BALANCE"),
         // Hoa hồng = sales chính + sales hỗ trợ (ẩn khi không được xem lợi nhuận)
         commission: showProfit && c.state !== "NONE" ? c.main.amount + (c.support?.amount ?? 0) : null,
         commissionMonth: c.month,
@@ -119,7 +121,7 @@ export default async function BookingsPage() {
           opsOwnerOptions={opsOwnerOptions}
           today={today}
           showSales={can(user, "booking.view_all")}
-          showFinance={user.role !== "OPERATOR"}
+          showFinance={can(user, "finance.view_all") || user.role === "SALES"}
           assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
         />
       </PageBody>

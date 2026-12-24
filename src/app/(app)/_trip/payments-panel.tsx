@@ -175,7 +175,7 @@ export function PaymentsPanel({
                   <div className="truncate text-xs text-muted-foreground">{[p.currency === "USD" && `${p.originalAmount} USD × ${money(p.fxRate)}`, p.method, p.note].filter(Boolean).join(" · ")}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <span className={cn("tabular-nums", p.kind === "REFUND" && "text-rose-600")}>{p.kind === "REFUND" ? "−" : ""}{money(p.amount)}</span>
+                  <span className={cn("tabular-nums", p.kind === "REFUND" && "text-rose-700")}>{p.kind === "REFUND" ? "−" : ""}{money(p.amount)}</span>
                   {canPay && <DeletePaymentButton bookingId={b.id} paymentId={p.id} />}
                 </div>
               </li>

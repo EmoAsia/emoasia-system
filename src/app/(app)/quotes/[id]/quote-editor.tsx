@@ -22,8 +22,8 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
-import { insertProgramDay, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
+import { tripNights, coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { insertProgramDay, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -42,13 +42,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
-  catalogCost, priceVnd,
+  PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
+  catalogCostInfo, priceVnd,
 } from "@/lib/domain/catalog";
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import {
-  ITINERARY_SOURCES, type ItinerarySource, PRICE_GROUP_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, lineAmount, quoteTotals, MAX_QUOTE_DAYS,
+  type ItinerarySource, PRICE_GROUP_LABEL, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, lineAmount, quoteTotals, MAX_QUOTE_DAYS,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
@@ -57,7 +57,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
+  autoCtx, autoQty, cabinPerPaxFor, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -135,7 +135,7 @@ export function QuoteEditor({
   /** Thư viện đoạn nội dung mẫu */
   library: ContentBlock[];
   /** Thông số kinh doanh: margin tối thiểu + quy tắc chọn xe */
-  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number };
+  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number; oldPricePct?: number };
   tripHref: string;
   /** Tên khách — gợi ý lời mở đầu */
   customerName?: string;
@@ -219,7 +219,8 @@ export function QuoteEditor({
     initialLines.map((l) => ({ ...l, key: l.id ?? newKey(), km: l.km ?? (l.productId ? products.find((p) => p.id === l.productId)?.km : undefined) ?? null })),
   );
   const [dirty, setDirty] = useState(false);
-  const [updatedAt, setUpdatedAt] = useState(quote.updatedAt);
+  // Ref chứ không phải state: bấm Back lúc đang tự lưu thì lượt lưu cuối chạy sau khi màn đã đóng, vẫn phải có mốc mới
+  const updatedAt = useRef(quote.updatedAt);
   const [pending, start] = useTransition();
 
   const pricesBy = useMemo(() => {
@@ -239,13 +240,23 @@ export function QuoteEditor({
   const groupIndex = useMemo(() => new Map(groups.flatMap((g) => g.options.map((o) => [o.product.id, g] as const))), [groups]);
   const groupOf = useCallback((id: string) => groupIndex.get(id), [groupIndex]);
   /** Giá vốn danh mục (VND) của 1 sản phẩm theo ngày của dòng (trống = ngày đến), số đêm và số khách */
-  const priceOf = useCallback(
+  const costOf = useCallback(
     (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights: number = 1, n: number = pax) => {
       const date = dayNo ? dayDate(h.startDate, dayNo) : h.startDate;
-      return date ? catalogCost(pricesBy.get(p.id) ?? [], p.unit, date, { usdRate: h.usdRate, pax: n, nights }) : undefined;
+      return date ? catalogCostInfo(pricesBy.get(p.id) ?? [], p.unit, date, { usdRate: h.usdRate, pax: n, nights, oldPct: margins.oldPricePct }) : undefined;
     },
-    [h.startDate, h.usdRate, pricesBy, pax],
+    [h.startDate, h.usdRate, pricesBy, pax, margins.oldPricePct],
   );
+  const priceOf = useCallback((...a: Parameters<typeof costOf>) => costOf(...a)?.cost, [costOf]);
+  /** Dòng đang tính theo giá năm cũ / ngày Tết chưa có giá Tết (giá sửa tay khác danh mục thì không tính) */
+  const priceNote = useCallback((l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km" | "unitCost">) => {
+    const p = l.productId ? productsById.get(l.productId) : undefined;
+    const c = p ? costOf(p, l.dayNo, l.times) : undefined;
+    if (!c || kmCost(c.cost, p!.km, l.km) !== l.unitCost) return undefined;
+    // Vé, tour ghép… thường không có giá Tết riêng → không nhắc
+    const noTet = c.noTet && ["HOTEL", "CRUISE", "TRANSPORT", "GUIDE"].includes(p!.category);
+    return c.oldYear || noTet ? { oldYear: c.oldYear, noTet } : undefined;
+  }, [productsById, costOf]);
   const catalogOf = useCallback(
     (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => {
       const p = l.productId ? productsById.get(l.productId) : undefined;
@@ -285,8 +296,9 @@ export function QuoteEditor({
   );
   const setPriceLine = (key: string, patch: Partial<ManualPriceLine>) => edit<PLine[]>((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)), setPriceLines);
   // Bản của request: chỉ từ danh mục + soạn trong app (bản cũ đang là giá tay / link thì vẫn đổi qua lại được tới khi lưu cách khác)
-  const modeOptions: PricingMode[] = tourMode ? ["CATALOG", "MANUAL"] : allowedPricingModes(quote, quote.pricingMode);
-  const sourceOptions: ItinerarySource[] = tourMode ? [...ITINERARY_SOURCES] : allowedItinerarySources(quote, quote.itinerarySource);
+  // Tour mẫu: chỉ từ danh mục — tour không có chỗ lưu bảng giá tay / link ngoài, nhập xong báo "Đã lưu" mà mất
+  const modeOptions: PricingMode[] = tourMode ? ["CATALOG"] : allowedPricingModes(quote, quote.pricingMode);
+  const sourceOptions: ItinerarySource[] = tourMode ? ["BUILDER"] : allowedItinerarySources(quote, quote.itinerarySource);
   const setMode = (m: PricingMode) => {
     setHeader({ pricingMode: m });
     // Đổi cách tính: từ danh mục → app tự tính lại; giá tay → sales nhập lại giá từng cỡ nhóm
@@ -327,6 +339,7 @@ export function QuoteEditor({
   const autoMake = (base: Line, dayNo: number | null, times?: number): Line => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times });
   const addDayAfter = (after: number) => {
     const r = insertProgramDay(days, lines, after, (id) => productsById.get(id), autoMake);
+    daysRef.current = r.days; // dòng tự gán đã tính lại ở trên — không để effect bên dưới tính lần nữa theo ngày cũ
     setDays(r.days); setLines(r.lines); setDirty(true);
     return r;
   };
@@ -335,6 +348,7 @@ export function QuoteEditor({
     const r = removeProgramDay(days, lines, dayNo, (id) => productsById.get(id), autoMake);
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ của ngày đó`, r.trimmed > 0 && `bớt 1 đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Xoá ngày ${dayNo} sẽ ${lost}. Tiếp tục?`)) return false;
+    daysRef.current = r.days;
     setDays(r.days); setLines(r.lines); setDirty(true);
     return true;
   };
@@ -344,6 +358,7 @@ export function QuoteEditor({
     if (r.days.length === days.length) return true;
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
+    // Không đụng daysRef: `resizeProgram` để dòng tự gán cho effect syncAutoDays tính lại theo số ngày mới
     setDays(r.days);
     setLines(r.lines);
     setDirty(true);
@@ -392,11 +407,12 @@ export function QuoteEditor({
           const km = p.km ? l.km ?? p.km : null;
           // Dịch vụ mới tính "1 đơn vị / N khách" khác dịch vụ cũ → số lượng tính lại
           const old = l.productId ? productsById.get(l.productId) : undefined;
-          const perPax = (l.perPax ?? null) === (old?.perPax ?? null) ? p.perPax ?? null : l.perPax ?? null;
-          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới
-          const keep = perPax === (l.perPax ?? null) && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
+          const perPax = (l.perPax ?? null) === (old?.perPax ?? null) || (p.category === "CRUISE" && !l.perPax) ? p.perPax ?? null : l.perPax ?? null;
+          // Đổi loại xe: số xe đang tự tính thì tính lại theo xe mới. Khác đơn vị (tàu tự nhập theo phòng → cabin giá / khách) → tính lại, không thì đoàn 2 khách chỉ tính 1 suất
+          const keep = perPax === (l.perPax ?? null) && p.unit === l.unit && !(p.category === "TRANSPORT" && l.quantity === autoQty(l, ctx).quantity);
           const quantity = keep ? l.quantity : autoQty({ ...p, name: lineName(p), perPax }, ctx).quantity;
-          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, unitCost: kmCost(priceOf(p, l.dayNo, l.times), p.km, km) ?? l.unitCost };
+          const times = tripNights({ ...p, name: lineName(p) }) ? 1 : l.times; // tàu giá trọn chuyến: không nhân số đêm
+          return { ...l, productId: p.id, name: lineName(p), unit: p.unit, category: p.category, km, perPax, quantity, times, unitCost: kmCost(priceOf(p, l.dayNo, times), p.km, km) ?? l.unitCost };
         }),
       setLines,
     );
@@ -430,14 +446,17 @@ export function QuoteEditor({
         missing++;
         return l;
       }
-      if (c !== l.unitCost) changed++;
-      return { ...l, unitCost: c };
+      const cabin = cabinPerPaxFor(l, productsById.get(l.productId), ctx.pax);
+      if (c !== l.unitCost || cabin) changed++;
+      return { ...l, unitCost: c, ...(cabin ? { perPax: cabin, quantity: autoQty({ ...l, perPax: cabin }, ctx).quantity } : {}) };
     });
     setLines(next);
     if (changed) setDirty(true);
     toast.success(`Đã cập nhật ${changed} dòng theo giá danh mục${missing ? ` · ${missing} dòng không có giá cho ngày đó` : ""}`);
   };
   const stale = useMemo(() => (manual ? [] : staleLines(lines, catalogOf)), [manual, lines, catalogOf]);
+  /** Cabin đang nhân theo khách trong khi danh mục là giá / cabin (bản soạn trước 12/2026) */
+  const cabinOld = manual ? [] : lines.filter((l) => l.productId && cabinPerPaxFor(l, productsById.get(l.productId), ctx.pax));
   const nightsWarning = manual ? null : hotelNightsWarning(lines, days.length);
   const vehicleWarns = manual ? [] : vehicleWarnings(lines, ctx.pax, ctx.vehicles);
   /** Phụ thu phòng đơn gợi ý từ các dòng khách sạn */
@@ -459,13 +478,19 @@ export function QuoteEditor({
   }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
   const dayCities = days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined }));
+  const noted = useMemo(() => (manual ? [] : lines.flatMap((l) => { const c = priceNote(l); return c ? [{ name: l.name, ...c }] : []; })), [manual, lines, priceNote]);
+  const olds = noted.filter((x) => x.oldYear);
+  const noTets = tourMode ? [] : [...new Set(noted.filter((x) => x.noTet).map((x) => x.name))];
   const extraWarnings = [
+    ...(noTets.length ? [`Chuyến rơi vào Tết mà chưa có giá Tết: ${noTets.slice(0, 3).join(", ")}${noTets.length > 3 ? ` và ${noTets.length - 3} dịch vụ khác` : ""} — hỏi NCC, giá thật thường cao hơn`] : []),
+    ...(olds.length ? [`${olds.length} dòng đang tính theo giá cũ (${[...new Set(olds.map((x) => `giá ${x.oldYear}`))].sort().join(", ")}), chưa có giá mới`] : []),
     ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
     ...(nightsWarning ? [nightsWarning] : []),
     ...(!manual && !tourMode && !h.singleSupplement && lines.some((l) => l.unit === "ROOM_NIGHT" && (l.quantity || 0) % 1 !== 0)
       ? ["Đoàn lẻ khách: giá phòng đang tính ở ghép đôi, chưa có phụ thu phòng đơn nên nửa phòng còn lại chưa có ai trả"] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
     ...(manual ? [] : overnightWarnings(days, lines)),
+    ...(cabinOld.length ? [`${[...new Set(cabinOld.map((l) => l.name))].join(", ")}: giá danh mục là giá cả cabin nhưng đang nhân theo số khách (vốn dư) — bấm “Cập nhật giá danh mục”`] : []),
     ...(stale.length ? [`${stale.length} dòng có giá vốn khác giá danh mục hiện tại — bấm “Cập nhật giá danh mục” hoặc giá gợi ý ở từng dòng`] : []),
     ...(!manual && !tourMode && titleDaysWarning(h.title, days.length) ? [titleDaysWarning(h.title, days.length)!] : []),
   ];
@@ -519,7 +544,7 @@ export function QuoteEditor({
 
   const payload = useCallback(
     () => ({
-      updatedAt,
+      updatedAt: updatedAt.current,
       ...h,
       title: h.title ?? "",
       startDate: h.startDate ?? "",
@@ -540,7 +565,7 @@ export function QuoteEditor({
       paxTiers: tiers.filter((t) => t.pax >= 1).map(({ key: _k, ...t }) => ({ pax: t.pax, price: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, auto: !manual && !!t.auto })),
       coverageSkips: skips,
     }),
-    [updatedAt, h, days, lines, blocks, priceLines, tiers, tierCalc, manual, skips],
+    [h, days, lines, blocks, priceLines, tiers, tierCalc, manual, skips],
   );
 
   // --- Chế độ tour mẫu ---
@@ -555,11 +580,11 @@ export function QuoteEditor({
   const tourPayload = () => {
     const p = payload();
     return {
-      updatedAt, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
+      updatedAt: updatedAt.current, code: tm.code, name: h.title?.trim() || "", durationDays: days.length === 1 && tm.half ? 0.5 : days.length,
       regions: tm.regions, introEn: p.introEn, coverImageUrl: p.coverImageUrl, note: h.note ?? "", active: tm.active,
       seasonNote: tm.seasonNote, tags: tm.tags, pricesChecked: pricesChecked.current,
       days: p.days, blocks: p.blocks,
-      lines: tourLinesFromQuote(lines.map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
+      lines: tourLinesFromQuote(savable(lines).map(({ key: _k, ...l }) => l), ctx).map((l, i) => ({ ...l, sort: i, dayNo: l.dayNo ?? null, productId: l.productId ?? null, note: l.note ?? "" })),
     };
   };
   /** Chèn ngày từ tour mẫu: gộp 1 ngày vào ngày này, hoặc chèn các ngày đã chọn thành ngày mới sau ngày này */
@@ -581,8 +606,11 @@ export function QuoteEditor({
     }
     if (days.length + pick.length > MAX_QUOTE_DAYS) return void toast.error(`Tối đa ${MAX_QUOTE_DAYS} ngày`);
     const r = insertTourDaysAfter(days, lines, dayNo, t.days, t.lines, pick, o);
+    const old = r.lines.filter((l): l is Line => "key" in l);
+    const added = r.lines.filter((l) => !("key" in l)).map((l, i) => ({ ...(l as QuoteLine), key: newKey(), sort: lines.length + i }));
+    daysRef.current = r.days as QuoteDay[];
     setDays(r.days as QuoteDay[]);
-    setLines(r.lines.map((l, i) => ("key" in l ? (l as Line) : { ...(l as QuoteLine), key: newKey(), sort: lines.length + i })));
+    setLines([...realignAfterInsert(days, lines, r.days as QuoteDay[], old, (id) => productsById.get(id), autoMake), ...added]);
     setDirty(true);
     toast.success(`Đã chèn ${r.added} ngày của “${t.tour.name}” sau ngày ${dayNo}`);
   };
@@ -595,6 +623,7 @@ export function QuoteEditor({
       groupOf,
       vehicleRules: ctx.vehicles,
     });
+    daysRef.current = r.days;
     setDays(r.days);
     setLines(r.lines.map((l, i) => ({ ...l, key: newKey(), sort: i })));
     if (r.blocks.length) setBlocks(r.blocks.map((b) => ({ ...b, key: newKey() })));
@@ -611,8 +640,9 @@ export function QuoteEditor({
   // Bản chụp nội dung (bỏ updatedAt) để biết có sửa thêm trong lúc đang lưu không
   const snapshot = useMemo(() => {
     const { updatedAt: _u, ...p } = payload();
-    return JSON.stringify(p);
-  }, [payload]);
+    // Tour mẫu: mã, miền, trạng thái, nhãn nằm ngoài payload — sửa lúc đang lưu cũng phải tính là còn thay đổi
+    return JSON.stringify(tourMode ? { p, tm } : p);
+  }, [payload, tourMode, tm]);
   const snapRef = useRef(snapshot);
   snapRef.current = snapshot;
   const payloadRef = useRef(payload);
@@ -637,7 +667,7 @@ export function QuoteEditor({
         if (quiet) autoOff.current = true;
         return false;
       }
-      if (r.updatedAt) setUpdatedAt(r.updatedAt);
+      if (r.updatedAt) updatedAt.current = r.updatedAt;
       if (tourMode && pricesChecked.current) { pricesChecked.current = false; setCheckedAt(new Date().toISOString()); }
       // Booking: tính lại thay đổi so với bản đã gửi điều hành theo bản vừa lưu
       if (bookingCtx && !tourMode) void quoteOpsChanges(quote.id).then((c) => c && setOpsChanges(c));
@@ -1558,6 +1588,7 @@ export function QuoteEditor({
               ctx={ctx}
               editable={editable}
               priceOf={priceOf}
+              priceNote={priceNote}
               catalogCost={catalogEdit && (catalogEdit.all || catalogEdit.supplier) ? {
                 canEdit: (p) => catalogEdit.all || (!!p.supplierId && catalogEdit.supplier),
                 dateOf: (dayNo) => (dayNo ? dayDate(h.startDate, dayNo) : h.startDate) || undefined,
@@ -1576,7 +1607,7 @@ export function QuoteEditor({
               dayPicker={(dn) => {
                 const day = days.find((x) => x.dayNo === dn);
                 return (
-                  <ProductPicker products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} {...dayPickCities(day)} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
+                  <ProductPicker oldPct={margins.oldPricePct} products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} {...dayPickCities(day)} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
                     trigger={<Button variant="link" size="sm" className="h-7 px-0"><Plus /> Dịch vụ</Button>} />
                 );
               }}
@@ -1785,7 +1816,7 @@ export function QuoteEditor({
                     <LinesTable lines={ls} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
-                        <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} {...dayPickCities(d)} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
+                        <ProductPicker oldPct={margins.oldPricePct} products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} {...dayPickCities(d)} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
                         {hasDayTours && <TourDaysDialog dayNo={d.dayNo} tours={tourList} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => addManual(d.dayNo)}><Plus /> Dòng</Button>
                       </div>
@@ -1804,7 +1835,7 @@ export function QuoteEditor({
               <LinesTable lines={dayLines(null)} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
               {editable && (
                 <div className="flex flex-wrap gap-2 px-6 pt-2">
-                  <ProductPicker products={products} pricesBy={pricesBy} date={h.startDate} pax={pax} defaultRegion={regionOf(null)} onPick={(p) => addProduct(p, null)} />
+                  <ProductPicker oldPct={margins.oldPricePct} products={products} pricesBy={pricesBy} date={h.startDate} pax={pax} defaultRegion={regionOf(null)} onPick={(p) => addProduct(p, null)} />
                   <Button variant="ghost" size="sm" onClick={() => addManual(null)}><Plus /> Dòng</Button>
                 </div>
               )}
@@ -2500,8 +2531,10 @@ function LinesTable({
 }
 
 function ProductPicker({
-  products, pricesBy, date, pax, defaultRegion, city, alsoCities = [], cityRegion, onPick, trigger,
+  products, pricesBy, date, pax, defaultRegion, city, alsoCities = [], cityRegion, onPick, trigger, oldPct,
 }: {
+  /** % cộng thêm mỗi năm khi phải dùng giá cũ */
+  oldPct?: number;
   products: Product[];
   pricesBy: Map<string, ProductPrice[]>;
   date?: string;
@@ -2574,7 +2607,7 @@ function ProductPicker({
               return (
                 <CommandGroup key={c} heading={PRODUCT_CATEGORY_LABEL[c]}>
                   {ps.map((p) => {
-                    const pr = date ? priceFor(pricesBy.get(p.id) ?? [], p.unit, date, pax) : undefined;
+                    const pr = date ? effectivePrice(pricesBy.get(p.id) ?? [], p.unit, date, pax, { oldPct }) : undefined;
                     return (
                       <CommandItem
                         key={p.id}
@@ -2589,7 +2622,7 @@ function ProductPicker({
                           <div className="truncate">{p.name}{p.vehicle && <span className="text-muted-foreground"> · {p.vehicle}</span>}{p.supplierStar ? <span className="text-muted-foreground"> · {p.supplierStar} sao</span> : null}</div>
                           <div className="text-xs text-muted-foreground">{p.region ? REGION_LABEL[p.region] : ""} · /{UNIT_LABEL[p.unit]}</div>
                         </div>
-                        <span className="shrink-0 text-xs tabular-nums">{pr ? <>{money(pr.cost)}{pr.season !== "NORMAL" && <span className="ml-1 text-amber-700 dark:text-amber-300">{SEASON_LABEL[pr.season]}</span>}</> : <span className="text-muted-foreground">chưa có giá</span>}</span>
+                        <span className="shrink-0 text-xs tabular-nums">{pr ? <>{money(pr.cost)}{pr.season !== "NORMAL" && <span className="ml-1 text-amber-700 dark:text-amber-300">{SEASON_LABEL[pr.season]}</span>}{pr.oldYear && <span className="ml-1 text-amber-700 dark:text-amber-300">giá {pr.oldYear}</span>}</> : <span className="text-muted-foreground">chưa có giá</span>}</span>
                       </CommandItem>
                     );
                   })}
@@ -2921,7 +2954,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
   const [sel, setSel] = useState<DayTourData | null>(null);
   const close = (o: boolean) => { onOpenChange(o); if (!o) { setQ(""); setSel(null); } };
   const terms = fold(q).split(/\s+/).filter(Boolean);
-  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
+  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${t.tour.tags ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
   const n = sel ? tourDayCount(sel.tour.durationDays) : 0;
   const nBlocks = sel?.blocks?.length ?? 0;
   return (
@@ -2978,7 +3011,7 @@ function TourDaysDialog({ dayNo, tours, onInsert, compact }: { dayNo: number; to
   const [mode, setMode] = useState<"merge" | "after">("after");
   const reset = () => { setQ(""); setSel(null); setPick([]); setMode("after"); };
   const terms = fold(q).split(/\s+/).filter(Boolean);
-  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
+  const list = tours.filter((t) => terms.every((x) => fold(`${t.tour.name} ${t.tour.code ?? ""} ${t.tour.tags ?? ""} ${regionsLabel(t.tour.regions, false)}`).includes(x)));
   const tourDays = sel ? Array.from({ length: tourDayCount(sel.tour.durationDays) }, (_, i) => sel.days.find((d) => d.dayNo === i + 1) ?? { dayNo: i + 1 }) : [];
   const choose = (t: DayTourData) => {
     setSel(t);
@@ -3111,7 +3144,7 @@ function QtyCell({ l, ctx, editable, onChange }: { l: Line; ctx: AutoCtx; editab
           else if (v === "fixed") onChange({ perPax: null });
           else {
             const n = Number(v.slice(1));
-            onChange({ perPax: n, quantity: Math.ceil(ctx.pax / n) });
+            onChange({ perPax: n, quantity: autoQty({ ...l, perPax: n }, ctx).quantity });
           }
         }}
         className="h-6 w-full rounded border bg-transparent px-0.5 text-[11px] text-muted-foreground"

@@ -1,4 +1,5 @@
 import { addDays } from "./dates";
+import { isTet, nearTet, sameDayYearsAgo } from "./tet";
 import type { ISODate } from "./types";
 
 /** Danh mục sản phẩm / dịch vụ dùng để báo giá (D13) */
@@ -111,6 +112,10 @@ export interface Product {
   quoteSort?: number;
   /** 1 đơn vị giá cho N khách (thuyền 2 khách / chiếc) — số lượng = khách / N làm tròn lên */
   perPax?: number;
+  /** perPax suy từ ghi chú giá (cabin du thuyền), chưa ai chọn */
+  perPaxAuto?: boolean;
+  /** Cabin chưa rõ giá / cabin hay giá / khách (đang tính theo khách) */
+  perPaxUnclear?: boolean;
   /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
   needsReview?: boolean;
   /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */
@@ -183,7 +188,11 @@ export function priceFor(
   /** Mặc định: giá chuẩn (bỏ giá NCC), giá mọi khách / người lớn */
   opts: { supplierId?: string; paxType?: PaxType } = {},
 ): ProductPrice | undefined {
-  const weekend = isWeekend(date, unit);
+  return pickPrice(prices, isWeekend(date, unit), date, pax, opts);
+}
+
+/** `weekend` tách khỏi ngày: lấy giá năm trước thì ngày trong tuần vẫn theo ngày khách đi */
+function pickPrice(prices: ProductPrice[], weekend: boolean, date: ISODate, pax: number | undefined, opts: { supplierId?: string; paxType?: PaxType }): ProductPrice | undefined {
   const wantPax = opts.paxType ?? "ALL";
   const ok = prices.filter(
     (p) =>
@@ -195,7 +204,82 @@ export function priceFor(
       (pax === undefined || ((p.minPax ?? 0) <= pax && pax <= (p.maxPax ?? Infinity))),
   );
   const score = (p: ProductPrice) => SEASON_RANK[p.season] * 4 + (p.dayType !== "ALL" ? 2 : 0) + (p.minPax !== undefined || p.maxPax !== undefined ? 1 : 0);
-  return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom))[0];
+  return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom) || dearer(a, b))[0];
+}
+
+/** Giá áp dụng cho một ngày; `oldYear` = chưa có giá cho ngày đó, đang lấy giá của năm này */
+export type EffectivePrice = ProductPrice & { oldYear?: number };
+export interface PriceOpts { supplierId?: string; paxType?: PaxType; /** % cộng thêm mỗi năm khi phải dùng giá cũ (Thông số kinh doanh) */ oldPct?: number }
+
+/**
+ * Giá vốn để báo giá: có giá cho ngày đó thì dùng; chưa có thì tự lấy giá CÙNG NGÀY năm trước, năm trước nữa… (đúng mùa; quanh Tết theo ngày Tết),
+ * vẫn không có thì giá gần nhất đã hết hạn. Không ghi gì vào DB — nhập giá mới là tự dùng giá mới.
+ * Không lấy giá cũ khi bảng giá của ngày đó có rồi mà chỉ thiếu cỡ đoàn này. `priceFor` là bản chính xác (sửa giá, nhập / xuất file).
+ */
+export function effectivePrice(prices: ProductPrice[], unit: Unit, date: ISODate, pax?: number, opts: PriceOpts = {}): EffectivePrice | undefined {
+  const exact = priceFor(prices, unit, date, pax, opts);
+  if (exact) return exact;
+  const own = prices.filter((x) => (x.supplierId ?? undefined) === opts.supplierId);
+  if (!own.length || (pax !== undefined && pickPrice(own, isWeekend(date, unit), date, undefined, opts))) return undefined;
+  const weekend = isWeekend(date, unit), year = Number(date.slice(0, 4));
+  const old = (p: ProductPrice, from: number): EffectivePrice => {
+    const cost = p.cost * (1 + (opts.oldPct ?? 0) / 100) ** Math.max(1, year - from);
+    return { ...p, cost: !opts.oldPct ? p.cost : p.currency === "USD" ? Math.round(cost * 100) / 100 : Math.round(cost / 1000) * 1000, oldYear: from };
+  };
+  const first = own.reduce((m, x) => Math.min(m, Number(x.validFrom.slice(0, 4))), year);
+  const tet = nearTet(date);
+  for (let n = 1; year - n >= first; n++) {
+    const ref = sameDayYearsAgo(date, n);
+    // Ngày thường rơi đúng dịp Tết của năm cũ → bỏ giá Tết năm đó
+    const hit = pickPrice(!tet && nearTet(ref) ? own.filter((x) => x.season !== "TET") : own, weekend, ref, pax, opts);
+    if (hit) return old(hit, Number(ref.slice(0, 4)));
+  }
+  const ended = own.filter((x) => x.season !== "TET" && x.validTo < date).sort((a, b) => b.validTo.localeCompare(a.validTo));
+  for (const d of new Set(ended.map((x) => x.validTo))) {
+    const hit = pickPrice(ended, weekend, d, pax, opts);
+    if (hit) return old(hit, Number(d.slice(0, 4)));
+  }
+  return undefined;
+}
+
+/** Hai giá cùng mùa, cùng ngày bắt đầu mà khác tiền (vd. giá giường phụ nhập lẫn giá cabin) → lấy giá cao hơn: không báo giá dưới vốn, lần nào cũng ra một số */
+const roughVnd = (x: { cost: number; currency?: string }) => (x.currency === "USD" ? x.cost * 25_500 : x.cost); // chỉ để so hai giá khác tiền tệ, máy chủ và trình duyệt ra cùng kết quả
+type Priced = Pick<ProductPrice, "cost" | "id" | "currency">;
+export const dearer = (a: Priced, b: Priced) => roughVnd(b) - roughVnd(a) || (a.id ?? "").localeCompare(b.id ?? "");
+
+/** Dịch vụ có hai giá chuẩn cùng mùa, cùng loại ngày / khách / cỡ đoàn, cùng ngày bắt đầu mà khác tiền, còn hạn → cần người rà */
+export function hasPriceClash(prices: ProductPrice[], today: ISODate): boolean {
+  const live = prices.filter((x) => !x.supplierId && x.validTo >= today);
+  return live.length > 1 && overlappingPrices(live).some(([a, b]) => a.validFrom === b.validFrom && (a.cost !== b.cost || (a.currency ?? "VND") !== (b.currency ?? "VND")));
+}
+
+/** Ngày cuối còn giá chuẩn liền mạch kể từ dòng `from` (kỳ sau đã nhập / đã chép thì tính tiếp) */
+export function pricedUntil(prices: ProductPrice[], from: ProductPrice): ISODate {
+  const xs = prices.filter((x) => !x.supplierId);
+  let end = from.validTo;
+  for (let i = 0; i <= xs.length; i++) {
+    const next = addDays(end, 1);
+    const more = xs.reduce((m, x) => (x.validFrom <= next && x.validTo > m ? x.validTo : m), end);
+    if (more === end) break;
+    end = more;
+  }
+  return end;
+}
+
+/** Xe theo tuyến + phụ phí xe: giá do app.sync_transport_catalog() sinh từ định mức / biểu giá, không sửa tay giá chuẩn */
+export const isAutoPriced = (p: Pick<Product, "transportRouteId" | "transportFee">) => !!(p.transportRouteId || p.transportFee);
+
+/**
+ * "Giá vốn" hiện ở danh sách dịch vụ và cột giá vốn của file xuất: giá Thường, không phân cỡ nhóm / cuối tuần, đang hiệu lực.
+ * Không có dòng như vậy thì mới lấy dòng đang áp dụng ngày đó. Hiển thị, sửa tại chỗ, xuất / nhập đều phải qua hàm này
+ * (trước đây mỗi nơi tự chọn: ngày cao điểm / cuối tuần hiện một dòng mà sửa dòng khác).
+ */
+export function listPrice(prices: ProductPrice[], unit: Unit, date: ISODate): ProductPrice | undefined {
+  const general = prices.filter((x) => x.season === "NORMAL" && x.minPax == null && x.maxPax == null && x.dayType !== "WEEKEND");
+  // Ưu tiên dòng "mọi ngày" → chọn như nhau dù mở app vào thứ mấy
+  const all = general.filter((x) => !x.supplierId && ["ALL", "ADULT"].includes(x.paxType ?? "ALL") && x.validFrom <= date && date <= x.validTo);
+  const best = all.sort((a, b) => Number(b.dayType === "ALL") - Number(a.dayType === "ALL") || b.validFrom.localeCompare(a.validFrom) || dearer(a, b))[0];
+  return best ?? priceFor(prices, unit, date);
 }
 
 /** Cảnh báo: 2 dòng giá trùng mùa + loại ngày + khoảng khách và chồng ngày hiệu lực (không biết dùng dòng nào) */
@@ -244,8 +328,9 @@ export function supplierPriceFor(
   supplierId: string,
   date: ISODate,
   pax?: number,
-): ProductPrice | undefined {
-  if (product.supplierId === supplierId) return priceFor(prices, product.unit, date, pax);
+  oldPct?: number,
+): EffectivePrice | undefined {
+  if (product.supplierId === supplierId) return effectivePrice(prices, product.unit, date, pax, { oldPct });
   return priceFor(prices, product.unit, date, pax, { supplierId });
 }
 
@@ -255,21 +340,30 @@ export function priceVnd(p: Pick<ProductPrice, "cost" | "currency">, usdRate: nu
 }
 
 /** Giá từng đêm (phòng/đêm: `nights` đêm từ `date`; đơn vị khác: 1 lần); thiếu giá đêm nào → undefined ở đêm đó */
-export function nightlyPrices(prices: ProductPrice[], unit: Unit, date: ISODate, pax?: number, nights = 1): (ProductPrice | undefined)[] {
+export function nightlyPrices(prices: ProductPrice[], unit: Unit, date: ISODate, pax?: number, nights = 1, oldPct?: number): (EffectivePrice | undefined)[] {
   const n = unit === "ROOM_NIGHT" ? Math.max(1, Math.round(nights || 1)) : 1;
-  return Array.from({ length: n }, (_, i) => priceFor(prices, unit, i ? addDays(date, i) : date, pax));
+  return Array.from({ length: n }, (_, i) => effectivePrice(prices, unit, i ? addDays(date, i) : date, pax, { oldPct }));
 }
+
+export interface CostOpts { usdRate: number; pax?: number; nights?: number; oldPct?: number }
 
 /**
  * Giá vốn danh mục của 1 dòng báo giá, VND (giá USD × tỉ giá). Ở nhiều đêm có giá khác nhau (cuối tuần, giao mùa)
- * → bình quân / đêm, để đơn giá × số đêm đúng tổng các đêm. Có đêm chưa có giá → undefined (không đoán).
+ * → bình quân / đêm, để đơn giá × số đêm đúng tổng các đêm. Dịch vụ chưa từng có giá → undefined (không đoán).
+ * `oldYear`: có đêm phải lấy giá cũ (năm cũ nhất đang dùng); `noTet`: có đêm Tết mà giá đang dùng không phải giá Tết.
  */
-export function catalogCost(prices: ProductPrice[], unit: Unit, date: ISODate, o: { usdRate: number; pax?: number; nights?: number }): number | undefined {
-  const ps = nightlyPrices(prices, unit, date, o.pax, o.nights);
+export function catalogCostInfo(prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): { cost: number; oldYear?: number; noTet?: boolean } | undefined {
+  const ps = nightlyPrices(prices, unit, date, o.pax, o.nights, o.oldPct);
   if (ps.some((p) => !p)) return undefined;
   const costs = ps.map((p) => priceVnd(p!, o.usdRate));
-  return costs.every((c) => c === costs[0]) ? costs[0] : Math.round(costs.reduce((t, c) => t + c, 0) / costs.length);
+  const years = ps.flatMap((p) => (p!.oldYear ? [p!.oldYear] : []));
+  return {
+    cost: costs.every((c) => c === costs[0]) ? costs[0] : Math.round(costs.reduce((t, c) => t + c, 0) / costs.length),
+    ...(years.length ? { oldYear: Math.min(...years) } : {}),
+    ...(ps.some((p, i) => p!.season !== "TET" && isTet(i ? addDays(date, i) : date)) ? { noTet: true } : {}),
+  };
 }
+export const catalogCost = (prices: ProductPrice[], unit: Unit, date: ISODate, o: CostOpts): number | undefined => catalogCostInfo(prices, unit, date, o)?.cost;
 
 /**
  * NCC mặc định cho dịch vụ: NCC sở hữu (khách sạn / du thuyền…) → NCC ưu tiên → NCC duy nhất đang cung cấp.

@@ -82,7 +82,7 @@ export function ConfirmBox({ token, confirmedAt, confirmedName, disabledReason }
     return (
       <div className="rounded-lg bg-emerald-50 p-3.5 text-emerald-900">
         <p className="font-semibold">✓ Thank you{confirmedName ? `, ${confirmedName}` : ""}!</p>
-        <p className="mt-1 text-[13px]">Your confirmation has been received{confirmedAt ? ` on ${new Date(confirmedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}. Your travel consultant will contact you shortly with the booking and deposit details.</p>
+        <p className="mt-1 text-[13px]">Your confirmation has been received{confirmedAt ? ` on ${new Date(confirmedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" })}` : ""}. Your travel consultant will contact you shortly with the booking and deposit details.</p>
       </div>
     );
   }
@@ -107,7 +107,7 @@ export function ConfirmBox({ token, confirmedAt, confirmedName, disabledReason }
     >
       <label className="block text-sm font-medium">
         Your name
-        <input required minLength={2} value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-lg border bg-card px-3 py-2 text-base" autoComplete="name" />
+        <input required minLength={2} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="mt-1 w-full rounded-lg border bg-card px-3 py-2 text-base" autoComplete="name" />
       </label>
       <label className="block text-sm font-medium">
         Message (optional)

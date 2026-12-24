@@ -69,7 +69,7 @@ export default async function DebtsPage() {
                 {ap.map((r) => (
                   <TableRow key={r.key}>
                     <TableCell className="pl-6">{r.supplierId ? <Link href={`/suppliers/${r.supplierId}`} className="hover:underline">{r.name}</Link> : r.name}</TableCell>
-                    {cell(r.notDue)}{cell(r.d1_30, "text-amber-700")}{cell(r.d31_60, "text-rose-600")}{cell(r.d60, "font-medium text-rose-700")}
+                    {cell(r.notDue)}{cell(r.d1_30, "text-amber-700")}{cell(r.d31_60, "text-rose-700")}{cell(r.d60, "font-medium text-rose-700")}
                     <TableCell className="pr-6 text-right font-medium tabular-nums">{money(r.total)}</TableCell>
                   </TableRow>
                 ))}

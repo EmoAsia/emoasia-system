@@ -19,7 +19,7 @@ import {
   bookingContact, contractState, currentContract, missingInfo, payBank, SUPPLIER_TABS, paymentTermsLabel, similarSupplier, supplierTabsOf, supplierKey, supplierStatus, supplierTypes,
 } from "@/lib/domain/suppliers";
 import { moneyShort } from "@/lib/format";
-import { canChangeSupplierCode, canEditSuppliers, canManageSupplierStatus, canViewSuppliers, canViewTransport } from "@/lib/rbac";
+import { can, canChangeSupplierCode, canEditOps, canEditSuppliers, canManageSupplierStatus, canViewSuppliers, canViewTransport } from "@/lib/rbac";
 import { TransportPanel } from "../catalog/transport/transport-panel";
 import { requireUser } from "@/lib/session";
 import { FreeTextLinker, SupplierDialog, SuppliersTable, type FreeTextRow, type SupplierRow } from "./supplier-client";
@@ -42,7 +42,9 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
   const cityById = new Map(cities.map((c) => [c.id, c]));
   const supById = new Map(d.suppliers.map((s) => [s.id, s]));
   const productCount = new Map(counts.map((r) => [r.supplier_id, Number(r.n)]));
-  const owed = new Map(outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id)).filter((g) => g.supplierId).map((g) => [g.supplierId!, g]));
+  // Công nợ NCC toàn công ty: điều hành + tài chính (như thẻ rê chuột); sales chỉ xem hồ sơ
+  const seeDebt = canEditOps(user) || can(user, "finance.view_all");
+  const owed = new Map((seeDebt ? outstandingBySupplier(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id)) : []).filter((g) => g.supplierId).map((g) => [g.supplierId!, g]));
 
   const rows: SupplierRow[] = d.suppliers.map((s) => {
     const contacts = ex.contactsOf.get(s.id) ?? [];
@@ -115,7 +117,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
           <StatCard label="Đang dùng" value={active} hint={`${rows.length} hồ sơ`} />
           <StatCard label="Nháp cần hoàn thiện" value={drafts} tone={drafts ? "warn" : "good"} />
           <StatCard label="Hợp đồng sắp hết hạn" value={expiring} tone={expiring ? "warn" : "good"} info="Hết hạn trong 60 ngày tới" />
-          <StatCard label="Công nợ quá hạn" value={moneyShort(overdue)} tone={overdue ? "bad" : "good"} hint={unverified ? `${unverified} NCC còn nợ chưa có TK đã xác minh` : undefined} />
+          {seeDebt && <StatCard label="Công nợ quá hạn" value={moneyShort(overdue)} tone={overdue ? "bad" : "good"} hint={unverified ? `${unverified} NCC còn nợ chưa có TK đã xác minh` : undefined} />}
         </div>
         {freeRows.length > 0 && edit && (
           <Card>
@@ -135,7 +137,7 @@ export default async function SuppliersPage({ searchParams }: { searchParams: Pr
             {SUPPLIER_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({byTab.get(t.key)!.filter((r) => r.status !== "INACTIVE").length})</TabsTrigger>)}
           </TabsList>
           <TabsContent value={tab} className="space-y-6">
-            <SuppliersTable key={`${tab}-${sp.q ?? ""}`} tab={tab} rows={mine} others={others} initialQ={sp.q?.slice(0, 100)} cities={[...new Set(mine.map((r) => r.city).filter(Boolean))].sort()} />
+            <SuppliersTable key={`${tab}-${sp.q ?? ""}`} tab={tab} showDebt={seeDebt} rows={mine} others={others} initialQ={sp.q?.slice(0, 100)} cities={[...new Set(mine.map((r) => r.city).filter(Boolean))].sort()} />
             {tab === "transport" && canViewTransport(user) && <section id="gia-xe" className="border-t pt-5"><TransportPanel user={user} sub={sp.sub} /></section>}
           </TabsContent>
         </UrlTabs>

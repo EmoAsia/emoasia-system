@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { db } from "@/lib/data/repo";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { canApproveLeave, canManageHR, isLeaveApprover } from "@/lib/hr/access";
-import { DEPARTMENT_LABEL, LEAVE_STATUS_LABEL, LEAVE_TYPE_LABEL, isWorkday, leaveBalance, type Leave } from "@/lib/hr/domain";
+import { DEPARTMENT_LABEL, LEAVE_STATUS_LABEL, LEAVE_TYPE_LABEL, isWorkday, leaveBalance, leaveDaysInMonth, leaveDaysInYear, type Leave } from "@/lib/hr/domain";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -65,7 +65,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
         <Card>
           <CardHeader>
             <CardTitle>Chờ duyệt ({pending.length})</CardTitle>
-            <CardDescription>{manage ? "Toàn công ty" : "Phòng Sales"} · không tự duyệt đơn của chính mình</CardDescription>
+            <CardDescription>{manage ? "Toàn công ty" : `Phòng ${DEPARTMENT_LABEL[dept]}`} · không tự duyệt đơn của chính mình</CardDescription>
           </CardHeader>
           <CardContent>
             {pending.length === 0 ? (
@@ -99,7 +99,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                         <TableCell className="whitespace-nowrap">
                           {leavePeriod(l)}
                           {clash.length > 0 && (
-                            <div className="text-xs text-amber-600">Cùng nghỉ: {clash.map((o) => emp.get(o.employeeId)?.fullName).join(", ")}</div>
+                            <div className="text-xs text-amber-700">Cùng nghỉ: {clash.map((o) => emp.get(o.employeeId)?.fullName).join(", ")}</div>
                           )}
                         </TableCell>
                         <TableCell>{LEAVE_TYPE_LABEL[l.type]}</TableCell>
@@ -108,7 +108,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                           <div className="truncate" title={l.reason}>{l.reason}</div>
                           {l.handover && <div className="truncate text-xs text-muted-foreground" title={l.handover}>Bàn giao: {l.handover}</div>}
                         </TableCell>
-                        <TableCell className={cn("text-right tabular-nums", l.type === "ANNUAL" && l.days > b.yearEnd && "text-rose-600")}>{b.yearEnd}</TableCell>
+                        <TableCell className={cn("text-right tabular-nums", l.type === "ANNUAL" && leaveDaysInYear(l, b.year) > b.yearEnd && "text-rose-700")}>{b.yearEnd}</TableCell>
                         <TableCell>{canApproveLeave(user, e) ? <LeaveDecisionButtons leaveId={l.id} /> : <span className="text-xs text-muted-foreground">Người khác duyệt</span>}</TableCell>
                       </TableRow>
                     );
@@ -145,7 +145,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
               </thead>
               <tbody>
                 {rows.map((e) => {
-                  const total = inMonth.filter((l) => l.employeeId === e.id).reduce((t, l) => t + l.days, 0);
+                  const total = inMonth.filter((l) => l.employeeId === e.id).reduce((t, l) => t + leaveDaysInMonth(l, month), 0);
                   return (
                     <tr key={e.id}>
                       <td className="sticky left-0 max-w-40 truncate bg-card py-0.5 pr-2">{e.fullName}</td>

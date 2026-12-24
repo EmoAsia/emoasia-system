@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FinTxn } from "../domain/finance/types";
 import { insertRow } from "./rows";
+import { DEFAULT_USD_RATE } from "../domain/finance/types";
 import type { Query } from "./sql";
 
 /**
@@ -38,6 +39,15 @@ export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
   const err = txnError(t);
   if (err) throw new Error(err);
   const id = t.id ?? randomUUID();
+  // Tiền VND vào / ra quỹ USD: chốt tỉ giá lúc ghi — không thì số dư quỹ USD tự đổi mỗi khi sửa tỉ giá ở Thông số
+  if (!t.fxRate && (t.currency ?? "VND") === "VND" && (t.accountId || t.toAccountId)) {
+    const [r] = await q<{ rate: number | null }>(
+      `SELECT COALESCE((SELECT (value->>'usdRate')::numeric FROM app.setting WHERE id = 1), $2::numeric) AS rate
+        FROM app.fin_account WHERE id = ANY($1::uuid[]) AND currency = 'USD' LIMIT 1`,
+      [[t.accountId, t.toAccountId].filter(Boolean), DEFAULT_USD_RATE],
+    );
+    if (r?.rate) t = { ...t, fxRate: Number(r.rate) };
+  }
   await insertRow(q, "fin_txn", { ...t, id, currency: t.currency ?? "VND", amount: Math.round(t.amount * 100) / 100 });
   return id;
 }

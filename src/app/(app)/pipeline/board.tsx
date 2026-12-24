@@ -49,10 +49,11 @@ async function setStatus(id: string, status: RequestStatus, extra: Record<string
  * Bảng Pipeline. Giao diện mới (docs/UX-PLAN.md 2.3): kéo thẻ request giữa Lead ↔ Báo giá để đổi trạng thái (có Hoàn tác),
  * thả vào Chốt mở hộp thoại chốt booking của request, thả vào "Không chốt" hỏi lý do. Thẻ đã thành booking tự chuyển cột, không kéo.
  */
-export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
+export function PipelineBoard({ stages, cols, totals, showSales, dnd }: {
   stages: readonly TripStage[];
   cols: Record<string, CardData[]>;
-  limit: number;
+  /** Số thẻ + tổng tiền của cả cột (`cols` chỉ gồm các thẻ đầu) */
+  totals: Record<string, { n: number; value: number }>;
   showSales: boolean;
   dnd: boolean;
 }) {
@@ -97,7 +98,11 @@ export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
         <div className="grid min-w-max auto-cols-[17rem] grid-flow-col gap-3">
           {stages.map((st) => {
             const list = view[st];
-            const total = list.reduce((t, c) => t + (c.value ?? 0), 0);
+            // Thẻ vừa kéo sang / đi → cộng trừ vào số của cả cột
+            const sum = (xs: CardData[]) => xs.reduce((t, c) => t + (c.value ?? 0), 0);
+            const sent = cols[st] ?? [];
+            const count = (totals[st]?.n ?? 0) + list.length - sent.length;
+            const total = (totals[st]?.value ?? 0) + sum(list) - sum(sent);
             const target = dnd && canDrop(st);
             return (
               <section
@@ -116,13 +121,13 @@ export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
                 <header className="flex items-center gap-2 border-b px-3 py-2.5">
                   <span className={cn("size-2 rounded-full", COL_ACCENT[st])} />
                   <h2 className="text-sm font-semibold">{TRIP_STAGE_LABEL[st]}</h2>
-                  <span className="rounded-full bg-card px-1.5 text-xs text-muted-foreground">{list.length}</span>
+                  <span className="rounded-full bg-card px-1.5 text-xs text-muted-foreground">{count}</span>
                   {total > 0 && <span className="ml-auto text-xs text-muted-foreground">{moneyShort(total)}</span>}
                 </header>
                 <ol className="flex-1 space-y-2 overflow-y-auto p-2">
                   {target && DROP[st] === "CONVERT" && <li className="rounded-lg border border-dashed border-violet-400 p-3 text-center text-xs text-violet-700">Thả vào đây để chốt booking</li>}
                   {list.length === 0 && !target && <li className="py-6 text-center text-xs text-muted-foreground">Trống</li>}
-                  {list.slice(0, limit).map((c) => (
+                  {list.map((c) => (
                     <li
                       key={c.id}
                       draggable={dnd && !!c.drag}
@@ -133,9 +138,9 @@ export function PipelineBoard({ stages, cols, limit, showSales, dnd }: {
                       <Card c={c} showSales={showSales} />
                     </li>
                   ))}
-                  {list.length > limit && (
+                  {count > list.length && (
                     <li className="px-1 py-2 text-center text-xs text-muted-foreground">
-                      + {list.length - limit} chuyến nữa ·{" "}
+                      + {count - list.length} chuyến nữa ·{" "}
                       <Link href={st === "LEAD" || st === "QUOTE" ? "/requests" : "/bookings"} className="underline">xem tất cả</Link>
                     </li>
                   )}
@@ -216,7 +221,7 @@ function Card({ c, showSales }: { c: CardData; showSales: boolean }) {
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         {c.when && <span>✈ {c.when}</span>}
         {c.pax ? <span className="inline-flex items-center gap-1"><Users className="size-3" />{c.pax}</span> : null}
-        {showSales && <span className={cn(!c.sales && "text-amber-600")}>{c.sales ?? "Chưa chia"}</span>}
+        {showSales && <span className={cn(!c.sales && "text-amber-700")}>{c.sales ?? "Chưa chia"}</span>}
       </div>
       {c.quote && (
         <div className="mt-2">

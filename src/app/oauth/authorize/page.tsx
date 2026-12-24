@@ -49,7 +49,8 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
   const origin = await requestOrigin();
   const check = await checkAuthorize((await sql()).query, p, origin);
   if (check.kind === "fatal") return <Problem message={check.message} />;
-  if (check.kind === "redirect") redirect(check.url);
+  // Ai cũng đăng ký được ứng dụng → không tự chuyển sang redirect_uri khi người dùng chưa bấm gì
+  if (check.kind === "redirect") return <Problem message={`Yêu cầu kết nối không hợp lệ: ${new URL(check.url).searchParams.get("error_description")}`} />;
 
   const user = await currentUser();
   if (!user) {

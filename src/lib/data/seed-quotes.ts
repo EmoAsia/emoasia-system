@@ -1,4 +1,4 @@
-import { priceFor, type Product } from "../domain/catalog";
+import { catalogCost, type Product } from "../domain/catalog";
 import { addDays } from "../domain/dates";
 import { defaultMargins, defaultQuantity, type QuoteDay, type QuoteLine } from "../domain/quote";
 import type { DB } from "./seed";
@@ -33,10 +33,10 @@ export function demoItinerary(db: DB, start: string, pax: number) {
     .map(([day, , p, times], k) => {
       const prod = p!;
       const date = addDays(start, Math.max(0, day - 1));
-      const pr = priceFor(db.productPrices.filter((x) => x.productId === prod.id), prod.unit, date, pax);
+      const cost = catalogCost(db.productPrices.filter((x) => x.productId === prod.id), prod.unit, date, { usdRate: head.usdRate, pax, nights: times ?? 1 });
       return {
         dayNo: day || null, sort: k, productId: prod.id, category: prod.category, name: prod.vehicle ? `${prod.name} · ${prod.vehicle}` : prod.name,
-        unit: prod.unit, unitCost: pr?.cost ?? 0, quantity: defaultQuantity(prod.unit, head), times: times ?? 1,
+        unit: prod.unit, unitCost: cost ?? 0, quantity: prod.category === "WATER" ? pax : defaultQuantity(prod.unit, head), times: times ?? 1,
       };
     });
   return { head, days, lines };

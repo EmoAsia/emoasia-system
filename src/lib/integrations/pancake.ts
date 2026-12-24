@@ -374,15 +374,27 @@ export function parseTagsResponse(body: unknown): PancakeTag[] | null {
   return [...out.values()];
 }
 
-/** Số ngày từ tag dạng "7D6N" / "7d 6n" / "7N6Đ" (ngày + đêm); không khớp → undefined */
+/**
+ * Số ngày từ tag chương trình. Tag thật kèm điểm đến: "7D6N - NC", "5D4N - ĐN", "VIP - 10D"; cũng nhận "7D6N" / "7d 6n" / "7N6Đ".
+ * Tag follow-up ("FO5", "FO30-Last") và chữ thường không khớp → undefined.
+ */
 export function daysFromTag(text: string): number | undefined {
-  const m = text.trim().match(/^(\d{1,2})\s*[DNĐ]\s*(\d{1,2})\s*[DNĐ]$/i);
-  if (!m) return undefined;
+  const m = text.trim().match(/^(\d{1,2})\s*[DNĐ]\s*(\d{1,2})\s*[DNĐ](?![\p{L}\p{N}])/iu);
+  if (!m) {
+    const only = text.trim().match(/(?:^|[\s-])(\d{1,2})\s*D$/i);
+    return only && Number(only[1]) > 0 ? Number(only[1]) : undefined;
+  }
   const a = Number(m[1]);
   const b = Number(m[2]);
   // Ngày = đêm + 1 (hoặc bằng nhau với tour về đêm)
   const days = Math.max(a, b);
   return days > 0 && Math.abs(a - b) <= 1 ? days : undefined;
+}
+
+/** Tag chương trình → chữ điền sẵn ô Ref package ("7d6n -  NC" → "7D6N - NC"); nhiều tag khác nhau thì không đoán */
+export function refFromTags(texts: string[]): string | undefined {
+  const refs = new Set(texts.filter((t) => daysFromTag(t)).map((t) => t.trim().toUpperCase().replace(/\s+/g, " ").replace(/(\d)\s*([DNĐ])\s*(\d+)\s*([DNĐ])/, "$1$2$3$4")));
+  return refs.size === 1 ? [...refs][0] : undefined;
 }
 
 // ---------------- Quảng cáo (tên quảng cáo / chiến dịch theo ad_id) ----------------

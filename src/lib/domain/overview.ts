@@ -72,3 +72,16 @@ export function changePct(cur: number, prev: number): number | null {
   if (!prev) return null;
   return ((cur - prev) / Math.abs(prev)) * 100;
 }
+
+/**
+ * Người có trong bảng "theo sales": team Sales + ai đã rời team / đổi vai trò mà trong kỳ còn booking (chính, hỗ trợ) hoặc request —
+ * bỏ họ ra thì dòng Tổng thiếu so với số cả công ty.
+ */
+export function salesRowUsers<U extends { id: string; teams?: string[] }>(
+  users: U[],
+  bookings: { salesId?: string; supportSalesId?: string }[],
+  requests: { salesId?: string }[] = [],
+): U[] {
+  const ids = new Set([...bookings.flatMap((b) => [b.salesId, b.supportSalesId]), ...requests.map((r) => r.salesId)]);
+  return users.filter((u) => (u.teams ?? []).includes("SALES") || ids.has(u.id));
+}

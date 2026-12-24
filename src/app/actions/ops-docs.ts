@@ -7,11 +7,12 @@ import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { recordTxn } from "@/lib/data/fin-txn";
+import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
-import { canEditOps, canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
+import { canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -73,7 +74,8 @@ const BatchSchema = z.object({
  */
 export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   const user = await requireUser();
-  if (!(canEditOps(user) || canManageFinance(user))) return { error: "Chỉ điều hành / kế toán được ghi thanh toán NCC" };
+  // D26: người không có quyền tài chính gửi Đề nghị thanh toán, không ghi trả NCC trực tiếp
+  if (!canManageFinance(user)) return { error: "Chỉ Kế toán / Quản lý ghi trả NCC — gửi Đề nghị thanh toán" };
   const p = BatchSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
@@ -84,8 +86,6 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   for (const it of p.data.items) {
     const sv = d.services.find((x) => x.id === it.serviceId);
     if (!sv) return { error: "Có dịch vụ không tồn tại" };
-    const svb = d.bookings.find((x) => x.id === sv.bookingId);
-    if (!canManageFinance(user) && !(svb && canOperateBooking(user, svb))) return { error: "Có dịch vụ thuộc booking bạn không phụ trách" };
     if (missingPayee(sv)) return { error: `Gắn “${sv.supplierName || sv.description}” vào NCC / guide trong danh sách trước khi trả` };
     const due = serviceAmount(sv) - (paid.get(sv.id) ?? 0);
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
@@ -96,13 +96,15 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   const batchId = randomUUID();
   const total = p.data.items.reduce((t, x) => t + x.amount, 0);
   const s = await sql();
-  await s.tx(async (q) => {
+  const res = await txOrError(s, async (q) => {
+    await assertPayable(q, p.data.items);
     for (const it of p.data.items) {
       const sv = d.services.find((x) => x.id === it.serviceId)!;
       await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id });
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${Math.round(it.amount).toLocaleString("vi-VN")}đ${method ? ` (${method})` : ""}`, byId: user.id });
     }
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "supplier_payment", undefined, "batch", { batchId, count: p.data.items.length, total, date: p.data.date, method: p.data.method, ...(unverified.length ? { unverifiedBank: unverified } : {}) });
   if (unverified.length) {
     const b = d.bookings.find((x) => x.id === services[0].bookingId);

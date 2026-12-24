@@ -40,7 +40,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
     if (lines.length === 0) return undefined;
     const [hi, lo] = tourPriceGrid(lines, tourDayCount(x.durationDays), {
       paxList: [2, 10],
-      priceOf: (pid, unit, dayNo, n, nights) => catalogCost(pricesBy.get(pid) ?? [], unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: n, nights }),
+      priceOf: (pid, unit, dayNo, n, nights) => catalogCost(pricesBy.get(pid) ?? [], unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: n, nights, oldPct: d.settings.oldPricePct }),
       groupOf: (pid) => groupIndex.get(pid),
       margins: (n) => defaultMargins(n, d.settings),
       usdRate: d.settings.usdRate,
@@ -64,6 +64,7 @@ export default async function ToursPage({ searchParams }: { searchParams: Promis
     id: x.id,
     name: x.name,
     code: x.code ?? "",
+    tags: x.tags ?? "",
     active: x.active,
     cities: citiesOf(x),
     duration: durationLabel(x.durationDays),

@@ -10,7 +10,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { REGION_LABEL, UNIT_LABEL, priceFor, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { effectivePrice, hasPriceClash, listPrice, pricedUntil, REGION_LABEL, UNIT_LABEL, priceVnd, standardPrices, type Product, type EffectivePrice, type ProductPrice } from "@/lib/domain/catalog";
 import { CATALOG_TABS, catalogServices, catalogTabOf, foldText, optionLabelOf, seasonPrices } from "@/lib/domain/catalog-grid";
 import { money } from "@/lib/format";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
@@ -21,7 +21,7 @@ import { serviceName } from "@/lib/domain/quote-auto";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
-import { AutoTagCitiesButton, CopyYearButton, PriceLookupDialog } from "./catalog-client";
+import { AutoTagCitiesButton, CopyPricesButton, PriceLookupDialog } from "./catalog-client";
 import { RoomRatesTable, type RoomGroup, type RoomRow } from "./rate-tables";
 import { citiesData } from "@/lib/data/cities";
 import { packRows } from "@/lib/pack-rows";
@@ -58,11 +58,8 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   }
 
   const services = catalogServices(d.products);
-  const priceToday = (p: Product) => {
-    const ps = byProduct.get(p.id) ?? [];
-    const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
-    return priceFor(general.length ? general : ps, p.unit, today);
-  };
+  const oldPct = d.settings.oldPricePct;
+  const priceToday = (p: Product): EffectivePrice | undefined => listPrice(byProduct.get(p.id) ?? [], p.unit, today) ?? effectivePrice(byProduct.get(p.id) ?? [], p.unit, today, undefined, { oldPct });
   const inTab = new Map(CATALOG_TABS.map((t) => [t.key, services.filter((s) => catalogTabOf(s.main.category).key === t.key)]));
   const mine = inTab.get(tab) ?? [];
   const others = CATALOG_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: inTab.get(t.key)!.filter((s) => s.active).map((s) => s.name) }));
@@ -77,13 +74,16 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
       let low: ProductPrice | undefined;
       for (const o of s.options) {
         const x = seasonPrices(byProduct.get(o.id) ?? [], today);
-        const n = x.NORMAL.main;
+        const live = x.NORMAL.main ?? x.PEAK.main ?? x.TET.main;
+        // Hết giá mọi mùa → giá cũ mà báo giá đang dùng
+        const old = live ? undefined : effectivePrice(byProduct.get(o.id) ?? [], o.unit, today, undefined, { oldPct });
+        const n: ProductPrice | undefined = x.NORMAL.main ?? (old?.season === "NORMAL" ? old : undefined);
         if (o.active && n && n.cost > 0 && (!low || priceVnd(n, d.settings.usdRate) < priceVnd(low, d.settings.usdRate))) low = n;
         const kept = x.NORMAL.main ?? x.PEAK.main ?? x.TET.main;
         roomRows.push({
-          id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main), tet: txt(x.TET.main),
-          period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(kept.validTo)}` : (byProduct.get(o.id)?.length ? "giá hết hạn" : "chưa có giá"),
-          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, active: o.active,
+          id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main ?? (old?.season === "PEAK" ? old : undefined)), tet: txt(x.TET.main),
+          period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(pricedUntil(byProduct.get(o.id) ?? [], kept))}` : (old ? `đang dùng giá ${old.oldYear}` : "chưa có giá"),
+          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, old: !!old, unclear: !!o.perPaxUnclear, clash: o.active && hasPriceClash(byProduct.get(o.id) ?? [], today), active: o.active,
         });
       }
       const m = s.main;
@@ -109,20 +109,19 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
     return {
       id: p.id, name: serviceName(p), category: p.category, region: p.region ?? "", supplier: [...new Set([p.supplierId ? sup.get(p.supplierId) : "", ...(linked.get(p.id) ?? [])])].filter(Boolean).join(", "),
       per: p.perPax && p.perPax > 1 ? `${p.perPax} khách / ${p.unit === "ITEM" ? "chiếc" : UNIT_LABEL[p.unit].toLowerCase()}` : p.unit === "ITEM" ? "Cả đoàn / lần" : ["PAX", "TICKET", "MEAL"].includes(p.unit) ? "Khách" : UNIT_LABEL[p.unit],
-      cost: now ? now.cost : null, text: paxText || (now ? `${money(now.cost)}${usd ? " USD" : ""}` : ""), editable: manage && !byPax && !usd && !p.transportFee,
+      cost: now ? now.cost : null, text: paxText || (now ? `${money(now.cost)}${usd ? " USD" : ""}${now.oldYear ? ` (giá ${now.oldYear})` : ""}` : ""), editable: manage && !byPax && !usd && !now?.oldYear && !p.transportFee,
       warn: !!p.needsReview, active: p.active ? "yes" : "no",
     };
   }).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const review = d.products.filter((p) => p.needsReview && p.active);
   const untagged = mine.filter((s) => s.options.some((p) => p.active && p.region && !p.cityIds?.length)).length;
-  const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
-  const lastYear = years.at(-1) ?? Number(today.slice(0, 4));
+  const curTab = CATALOG_TABS.find((t) => t.key === tab)!;
 
   return (
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa dịch vụ và giá." : "Chỉ Quản lý hoặc Admin được sửa dịch vụ và giá."}</>}
         title="Dịch vụ & giá"
-        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /></>}</>}
+        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && tab !== "transport" && <CopyPricesButton scope={{ cats: [...curTab.cats] }} what={`cả tab ${curTab.label}`} year={Number(today.slice(0, 4))} />}</>}
       />
       <PageBody>
         {canReviewOptions(user) && review.length > 0 && (
@@ -146,7 +145,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
             <TabsContent value={tab} className="space-y-3">
               {manage && untagged > 0 && <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><span><b>{untagged}</b> {tab === "hotels" ? "khách sạn" : "tàu"} chưa gắn thành phố</span><AutoTagCitiesButton /></div>}
               <RoomRatesTable key={`${tab}-${initialQ ?? ""}`} groups={packRows(roomGroups)} rooms={packRows(roomRows)} noun={tab === "hotels" ? "khách sạn" : "tàu"} room={tab === "hotels" ? "loại phòng" : "loại cabin"}
-                others={others} initialQ={initialQ} supplierHref={canViewSuppliers(user)} />
+                others={others} initialQ={initialQ} supplierHref={canViewSuppliers(user)} copyYear={manage ? Number(today.slice(0, 4)) : undefined} />
             </TabsContent>
           )}
           {!byTab && (

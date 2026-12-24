@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "../data/sql";
-import { phoneKey } from "../domain/customer";
+import { phoneKey, samePhone } from "../domain/customer";
 import { realEmail } from "./pancake";
 
 /** 1 hội thoại trong ô chọn "Gắn chat Pancake" */
@@ -80,7 +80,8 @@ export async function findLinkableChats(f: { q?: string; phones?: (string | unde
     requestId: str(r.request_id),
     requestCode: str(r.request_code),
     requestName: str(r.request_name),
-    matched: !!r.matched,
+    // SQL so 9 số cuối; bỏ số khác mã nước (samePhone)
+    matched: !!r.matched && (emails.includes(String(r.email ?? "").toLowerCase()) || !!f.phones?.some((p) => samePhone(p, str(r.phone)))),
   }));
 }
 
@@ -96,13 +97,15 @@ export interface ChatPrefill {
   customerNotes: string;
   /** Ngày khách nhắn đầu tiên (giờ VN) */
   receivedAt?: string;
+  /** Quảng cáo gần nhất khách bấm để nhắn */
+  adId?: string;
   status: LinkableChat["status"];
 }
 
 export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
   const s = await sql();
   const [c] = await s.query(
-    `SELECT c.id, c.customer_name, c.phone, c.email, c.status, ch.platform, ch.name AS channel_name,
+    `SELECT c.id, c.customer_name, c.phone, c.email, c.status, c.ad_id, ch.platform, ch.name AS channel_name,
             (SELECT to_char(min(m.sent_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') FROM app.chat_message m WHERE m.conversation_id = c.id AND m.from_customer) AS first_day
        FROM app.chat_conversation c JOIN app.integration_channel ch ON ch.id = c.channel_id WHERE c.id = $1::uuid`,
     [id],
@@ -121,6 +124,7 @@ export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
     channelName: String(c.channel_name),
     customerNotes: msgs.map((m) => m.body).join("\n").slice(0, 1500),
     receivedAt: str(c.first_day),
+    adId: str(c.ad_id),
     status: c.status as LinkableChat["status"],
   };
 }

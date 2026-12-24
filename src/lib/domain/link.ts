@@ -2,7 +2,7 @@
  * Gợi ý nối booking ↔ request khi dữ liệu cũ chưa nối (code khác nhau, import thiếu…).
  * Hàm thuần, có test (tests/link.test.ts).
  */
-import { emailKey, phoneKey } from "./customer";
+import { emailKey, samePhone } from "./customer";
 import { addDays } from "./dates";
 import type { Booking, Lead } from "./types";
 
@@ -33,8 +33,7 @@ export function matchScore(b: B, r: R): LinkMatch | null {
   const reasons: string[] = [];
   let score = 0;
   if (b.code && r.code && b.code.toUpperCase() === r.code.toUpperCase()) { score += 100; reasons.push("cùng code"); }
-  const pb = phoneKey(b.phone);
-  if (pb && pb === phoneKey(r.phone)) { score += 60; reasons.push("cùng SĐT"); }
+  if (samePhone(b.phone, r.phone)) { score += 60; reasons.push("cùng SĐT"); }
   const eb = emailKey(b.email);
   if (eb && eb === emailKey(r.email)) { score += 60; reasons.push("cùng email"); }
   const nb = nameKey(b.customerName);

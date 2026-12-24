@@ -3,7 +3,7 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { computeView, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { customerKindOf } from "@/lib/domain/customer";
-import { canSeeBooking, canSeeRequest, canViewRequests } from "@/lib/rbac";
+import { canSeeBooking, canSeeRequest, canViewCustomers } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { CustomersTable, type CustomerRow } from "./customers-table";
 import { packRows } from "@/lib/pack-rows";
@@ -12,7 +12,7 @@ export const metadata = { title: "Khách hàng" };
 
 export default async function CustomersPage() {
   const user = await requireUser();
-  if (!canViewRequests(user)) notFound();
+  if (!canViewCustomers(user)) notFound();
   const d = await db();
   const today = todayISO();
   const rows: CustomerRow[] = [];

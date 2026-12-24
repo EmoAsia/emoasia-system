@@ -35,7 +35,9 @@ export function InvoiceDocument({
   const row = cur === "VND"
     ? "grid grid-cols-[minmax(0,1fr)_2.5rem_5.5rem_6.5rem] gap-1.5 @2xl:grid-cols-[1fr_5rem_8rem_9rem] @2xl:gap-2"
     : "grid grid-cols-[minmax(0,1fr)_2.5rem_4.5rem_5rem] gap-1.5 @2xl:grid-cols-[1fr_5rem_7rem_8rem] @2xl:gap-2";
-  const schedule = t.installments.filter((x) => x.amount > 0);
+  // Invoice đã huỷ: không mời khách trả tiền (hạn, "Overdue", số còn phải trả, thông tin chuyển khoản)
+  const isVoid = data.status === "VOID";
+  const schedule = isVoid ? [] : t.installments.filter((x) => x.amount > 0);
   const totals: [string, number, boolean][] = [
     ["Total Cost (1) + (2)", t.subtotal, false],
     [`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false],
@@ -47,8 +49,8 @@ export function InvoiceDocument({
   ];
   return (
     <div className="@container">
-    <article className="relative mx-auto w-full max-w-3xl space-y-6 bg-white p-6 text-[13px] text-[#1d2a2b] @2xl:p-10 print:p-0">
-      {data.status === "VOID" && (
+    <article className="relative mx-auto [overflow-wrap:anywhere] [print-color-adjust:exact] w-full max-w-3xl space-y-6 bg-white p-6 text-[13px] text-[#1d2a2b] @2xl:p-10 print:p-0">
+      {isVoid && (
         <p className="rounded-md border border-[#b42318] px-3 py-2 text-center font-semibold tracking-widest text-[#b42318]">CANCELLED — this invoice is no longer valid</p>
       )}
       <header className="space-y-0.5">
@@ -118,12 +120,12 @@ export function InvoiceDocument({
       </section>
 
       <div className="grid gap-6 @2xl:grid-cols-[1fr_20rem]">
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div>
             <h3 className="text-xs font-semibold tracking-[0.2em] text-[#11656d]">NOTES</h3>
             <p className="whitespace-pre-line">{data.notes || "—"}</p>
           </div>
-          {settings.invoicePaymentInfo && (
+          {!isVoid && settings.invoicePaymentInfo && (
             <div>
               <h3 className="text-xs font-semibold tracking-[0.2em] text-[#11656d]">PAYMENT</h3>
               <p className="whitespace-pre-line">{settings.invoicePaymentInfo}</p>
@@ -134,7 +136,7 @@ export function InvoiceDocument({
           {totals.map(([k, v, strong], i) => (
             <div key={i} className={`flex justify-between gap-3 ${strong ? "border-t pt-1 font-bold" : ""}`}>
               <dt className={strong ? "" : "text-[#5b6b6c]"}>{k}</dt>
-              <dd className="tabular-nums">{f(v)}</dd>
+              <dd className="shrink-0 whitespace-nowrap tabular-nums">{f(v)}</dd>
             </div>
           ))}
         </dl>
@@ -180,13 +182,13 @@ export function InvoiceDocument({
           )}
           <dl className="ml-auto max-w-80 space-y-1 pt-2">
             <div className="flex justify-between gap-3"><dt className="text-[#5b6b6c]">Amount received</dt><dd className="tabular-nums">{f(t.received)}</dd></div>
-            <div className="flex justify-between gap-3 border-t pt-1 font-bold">
+            {!isVoid && <div className="flex justify-between gap-3 border-t pt-1 font-bold">
               <dt>{t.balanceDue <= 0.5 ? "PAID IN FULL" : "BALANCE DUE"}</dt>
               <dd className="tabular-nums">{f(Math.max(0, t.balanceDue))}</dd>
-            </div>
+            </div>}
             {t.overpaid > 0.5 && <div className="flex justify-between gap-3 text-[#5b6b6c]"><dt>Credit</dt><dd className="tabular-nums">{f(t.overpaid)}</dd></div>}
           </dl>
-          {receipt && <p className="pt-2 text-center text-[#5b6b6c]">Thank you for your payment.</p>}
+          {receipt && t.received > 0 && <p className="pt-2 text-center text-[#5b6b6c]">Thank you for your payment.</p>}
         </section>
       )}
     </article>

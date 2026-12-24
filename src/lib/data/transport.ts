@@ -66,8 +66,21 @@ export async function tariffDetail(tariffId?: string) {
   };
 }
 
+/** Dịch vụ không phải do tuyến xe sinh ra đang giữ mã mà tuyến `routeCode` sẽ dùng (TRN-<mã tuyến>-<mã loại xe>) */
+export async function transportCodeClash(q: Query, routeCode: string): Promise<string | undefined> {
+  const r = await q<{ name: string }>(
+    `SELECT p.name FROM app.product p JOIN app.vehicle_type v ON upper(p.code) = 'TRN-' || upper($1) || '-' || upper(v.code) WHERE p.transport_route_id IS NULL LIMIT 1`, [routeCode]);
+  return r[0]?.name;
+}
+
 /** Sinh lại dịch vụ xe + giá từ biểu giá (db/0148) */
 export async function syncTransportCatalog(q: Query) {
+  // Tuyến đổi mã thì dịch vụ của nó vẫn giữ mã cũ; tuyến khác lấy lại mã cũ đó sẽ trùng product.code → trả mã về theo mã tuyến hiện tại
+  await q(`UPDATE app.product p
+    SET code = o.code || CASE WHEN EXISTS (SELECT 1 FROM app.product y WHERE upper(y.code) = o.code) THEN '-' || upper(left(p.id::text, 8)) ELSE '' END
+    FROM (SELECT r.id AS route_id, v.id AS vehicle_type_id, 'TRN-' || upper(r.code) || '-' || upper(v.code) AS code FROM app.transport_route r CROSS JOIN app.vehicle_type v) o
+    WHERE p.transport_route_id = o.route_id AND p.vehicle_type_id = o.vehicle_type_id AND upper(p.code) <> o.code
+      AND EXISTS (SELECT 1 FROM app.transport_route r2 WHERE r2.id <> p.transport_route_id AND upper(p.code) = 'TRN-' || upper(r2.code) || '-' || (SELECT upper(v.code) FROM app.vehicle_type v WHERE v.id = p.vehicle_type_id))`);
   const r = await q<{ r: { products: number; inactive: number; prices: number } }>("SELECT app.sync_transport_catalog() AS r");
   return r[0]?.r;
 }

@@ -1,6 +1,6 @@
 import type { Query } from "./sql";
-import { insertRow, updateRow } from "./rows";
-import { customerKindOf, customerPatch, findCustomer, phoneKey, withoutContactConflicts, type CustomerFields, type CustomerKind } from "../domain/customer";
+import { fromRow, insertRow, updateRow } from "./rows";
+import { customerKindOf, customerPatch, emailKey, findCustomer, phoneKey, withoutContactConflicts, type CustomerFields, type CustomerKind } from "../domain/customer";
 import type { Customer, Lead, User } from "../domain/types";
 import { can, canSeeRequest } from "../rbac";
 
@@ -39,6 +39,18 @@ export function visibleCustomerIds(user: User, requests: Lead[]): Set<string> | 
 }
 
 /**
+ * Khách cùng SĐT / email vừa được người khác tạo sau khi trang đọc dữ liệu. Khoá tới hết transaction:
+ * hai người lưu cùng một khách mới cùng lúc thì người sau thấy hồ sơ của người trước, không tạo hai hồ sơ.
+ */
+async function justCreated(q: Query, input: CustomerFields): Promise<Customer | undefined> {
+  const pk = phoneKey(input.phone), email = emailKey(input.email);
+  if (!pk && !email) return undefined;
+  await q("SELECT pg_advisory_xact_lock(hashtext('customer_create'))");
+  const rows = await q("SELECT id, name, phone, phone_key, email, nationality FROM app.customer WHERE phone_key = $1 OR lower(email) = $2", [pk ?? null, email ?? null]);
+  return findCustomer(rows.map((r) => fromRow<Customer>(r)), input);
+}
+
+/**
  * Gắn khách cho request / booking mới:
  * - `customerId` (người dùng chọn khách có sẵn) → dùng khách đó, ô có nhập mà khác hồ sơ thì cập nhật hồ sơ;
  * - `forceNew` (người dùng bấm "Khách mới") → luôn tạo khách mới;
@@ -53,7 +65,7 @@ export async function resolveCustomer(
   forceNew = false,
 ): Promise<{ id: string; matched: boolean; created: boolean; updated: string[]; conflicts?: { field: "phone" | "email"; owner: string }[] }> {
   const picked = customerId ? customers.find((c) => c.id === customerId) : undefined;
-  const existing = picked ?? (forceNew ? undefined : findCustomer(customers, { phone: input.phone, email: input.email }));
+  const existing = picked ?? (forceNew ? undefined : findCustomer(customers, input) ?? (await justCreated(q, input)));
   if (!existing) {
     const id = await insertRow(q, "customer", { name: input.name, email: input.email, phone: input.phone, phoneKey: phoneKey(input.phone), nationality: input.nationality });
     return { id, matched: false, created: true, updated: [] };

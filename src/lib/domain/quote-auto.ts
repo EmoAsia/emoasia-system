@@ -125,6 +125,8 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
   // "1 đơn vị / N khách": số lượng theo số khách, số lần vẫn theo quy tắc của nhóm (nước, tips)
   if (l.perPax && l.perPax >= 1) {
     const base = l.category === "WATER" || l.category === "TIPS" ? autoQty({ ...l, perPax: null }, c).times : undefined;
+    // Cabin đôi, đoàn lẻ: nửa cabin như khách sạn (costRooms) — khách ở một mình trả nửa còn lại bằng phụ thu phòng đơn
+    if (l.category === "CRUISE" && l.perPax === 2) return { quantity: costRooms(c.pax, Math.ceil(c.pax / 2)) };
     return { quantity: Math.ceil(c.pax / l.perPax), times: base };
   }
   switch (l.category) {
@@ -329,6 +331,14 @@ export function vehicleWarnings<L extends Pick<QuoteLine, "category" | "unit" | 
     out.push({ line: l, text: `${pax} khách đang chọn ${fmt(count, seats)}, quy tắc gợi ý ${fmt(want.count, want.seats)}` });
   }
   return out;
+}
+
+/**
+ * Dòng du thuyền soạn trước khi app biết giá cabin (12/2026): đang nhân theo số khách mà danh mục giờ là 1 giá / N khách → số khách / cabin cần áp.
+ * undefined = không phải trường hợp đó (đã đúng, hoặc số lượng người dùng tự sửa).
+ */
+export function cabinPerPaxFor(l: Pick<QuoteLine, "category" | "unit" | "quantity" | "perPax">, p: Pick<Product, "category" | "unit" | "perPax"> | undefined, pax: number): number | undefined {
+  return p && l.category === "CRUISE" && l.unit === "PAX" && p.unit === "PAX" && !l.perPax && p.perPax && p.perPax > 1 && l.quantity === pax ? p.perPax : undefined;
 }
 
 /** Dòng lấy từ danh mục có giá vốn khác giá danh mục hiện tại (theo ngày + số khách) */

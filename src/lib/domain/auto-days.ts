@@ -213,6 +213,18 @@ function reapplyAuto<L extends GridLine>(lines: L[], auto: Set<string>, days: Au
 }
 
 /**
+ * Chèn cả đoạn ngày của tour mẫu: `shifted` = dòng cũ đã dời số ngày. Hàng đang tự gán (theo chương trình cũ) tính lại
+ * theo chương trình mới, hàng đặt tay giữ đúng ngày đã dời.
+ */
+export function realignAfterInsert<D extends AutoDay, L extends GridLine>(
+  before: D[], lines: L[], after: D[], shifted: L[],
+  productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
+): L[] {
+  const sorted = [...before].sort((a, b) => a.dayNo - b.dayNo);
+  return reapplyAuto(shifted, autoLineKeys(lines, sorted, productOf), after, productOf, make);
+}
+
+/**
  * Chèn 1 ngày sau ngày `after` (tab Chương trình):
  * - ngày phía sau dời số, dịch vụ dời theo;
  * - chèn giữa 2 ngày cùng Overnight → ngày mới cùng Overnight, khách sạn / du thuyền đang ở qua đêm đó thêm 1 đêm;

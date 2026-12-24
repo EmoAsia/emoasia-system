@@ -1,4 +1,4 @@
-import { addDays } from "../domain/dates";
+import { addDays, todayISO } from "../domain/dates";
 import { phoneKey } from "../domain/customer";
 import { mentionedIds } from "../domain/mention";
 import type { Booking, FollowUpChannel, ISODate, Lead, User } from "../domain/types";
@@ -15,11 +15,13 @@ export async function writeFollowUp(
   user: Pick<User, "id">,
   r: Pick<Lead, "id" | "status">,
   v: { date: ISODate; feedback: string; nextFollowUpAt?: ISODate; channel?: FollowUpChannel; noReply?: boolean },
+  today: ISODate = todayISO(),
 ) {
   await insertRow(q, "follow_up", { requestId: r.id, date: v.date, feedback: v.feedback, byId: user.id, channel: v.channel, noReply: v.noReply ?? false });
   await updateRow(q, "request", r.id, {
     status: ["NEW", "CONTACTED", "QUOTED"].includes(r.status) ? "FOLLOW_UP" : undefined,
-    nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date, 3),
+    // Ghi bù cho ngày đã qua: hẹn lần sau vẫn tính từ hôm nay (không hẹn vào quá khứ)
+    nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date > today ? v.date : today, 3),
   });
 }
 

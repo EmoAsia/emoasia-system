@@ -87,6 +87,11 @@ export function canViewRequests(user: User): boolean {
   return can(user, "request.view_all") || user.role === "SALES";
 }
 
+/** Hồ sơ khách hàng (SĐT, email, doanh thu các chuyến): ai xem được request, trừ Marketing (không xem tiền — DESIGN.md mục 3) */
+export function canViewCustomers(user: User): boolean {
+  return canViewRequests(user) && user.role !== "MARKETING";
+}
+
 export function canSeeRequest(user: User, r: Lead): boolean {
   return can(user, "request.view_all") || r.salesId === user.id;
 }
@@ -289,6 +294,11 @@ export function canViewBookingQuotes(user: User, b: Booking): boolean {
   return user.role !== "MARKETING" && canSeeBooking(user, b);
 }
 
+/** Liên hệ khách từ app (soạn tin, gửi email): sales / quản lý — điều hành và Marketing không liên hệ khách (D20) */
+export function canMessageCustomer(user: User): boolean {
+  return user.active && user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING" && user.role !== "USER";
+}
+
 /** Nối tay request ↔ booking (dữ liệu cũ chưa nối): quản lý bán hàng / quản lý / quản trị */
 export function canLinkTrips(user: User): boolean {
   return can(user, "request.assign") && can(user, "booking.edit_any");
@@ -336,3 +346,6 @@ export function canReplyChat(user: User, r?: Lead, b?: Booking): boolean {
   if (user.role !== "SALES") return false;
   return (!!r && r.salesId === user.id) || (!!b && (b.salesId === user.id || b.supportSalesId === user.id));
 }
+
+/** Chuyển sales chính của booking (nghỉ việc, bàn giao): người chia sales sửa được mọi booking */
+export const canReassignBookingSales = (user: User) => can(user, "request.assign") && can(user, "booking.edit_any");

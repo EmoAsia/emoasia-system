@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { audit, db, getBooking, getRequest } from "@/lib/data/repo";
+import { audit, db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { recordMessage } from "@/lib/data/message-log";
-import { canManageTemplates, canSeeTrip } from "@/lib/rbac";
+import { tripTarget } from "@/lib/data/trip-target";
+import { canManageTemplates, canMessageCustomer } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import type { ActionState } from "@/components/action-dialog";
 
@@ -19,10 +20,10 @@ export async function logMessage(input: { requestId?: string; bookingId?: string
   const body = input.body.trim().slice(0, 10_000);
   if (!body) return { error: "Tin trống" };
   if (!["WHATSAPP", "EMAIL", "COPY"].includes(input.channel)) return { error: "Kênh không hợp lệ" };
-  const b = input.bookingId ? await getBooking(input.bookingId) : undefined;
-  const r = input.requestId ? await getRequest(input.requestId) : b?.requestId ? await getRequest(b.requestId) : undefined;
-  if (!r && !b) return { error: "Thiếu đối tượng" };
-  if (!canSeeTrip(user, r, b)) return { error: "Bạn không có quyền" };
+  const t = await tripTarget(input);
+  if ("error" in t) return t;
+  const { r, b } = t;
+  if (!canMessageCustomer(user) || !t.canOpen(user)) return { error: "Bạn không có quyền" };
   const tpl = input.templateId ? (await db()).messageTemplates.find((t) => t.id === input.templateId) : undefined;
 
   const s = await sql();

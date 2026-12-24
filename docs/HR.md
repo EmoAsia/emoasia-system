@@ -34,6 +34,8 @@ Thay cho: Google Form **Leave System** (đơn nghỉ) và folder **Payslips** (m
   - "Còn dùng được" = đã tích luỹ + điều chỉnh − đã dùng.
   - "Cuối năm" = cả năm + điều chỉnh − đã dùng.
   - Xin phép năm vượt mức cuối năm sẽ bị chặn; phần dư phải chọn loại "Không lương".
+  - Đơn vắt qua năm mới: mỗi năm trừ phần ngày của năm đó.
+- **Nửa ngày**: nghỉ sáng và nghỉ chiều cùng ngày là 2 đơn không trùng nhau. Số ngày sửa tay không lớn hơn số ngày làm việc trong khoảng.
 - **Nghỉ trừ lương**: Không lương + Nghỉ ốm (BHXH chi trả), chia theo tháng nếu đơn kéo qua 2 tháng.
 - **Lương thực tế** = Lương cơ bản × Mức hưởng × (Công định mức − ngày nghỉ trừ lương) / Công định mức.
 - **Gross** = lương thực tế + phụ cấp + thưởng KPI + hoa hồng + review MXH + thưởng cuối năm + điều chỉnh khác.
@@ -45,6 +47,8 @@ Thay cho: Google Form **Leave System** (đơn nghỉ) và folder **Payslips** (m
   - thưởng KPI: chỉ cho nhân viên bật **"Được thưởng KPI"** trong hồ sơ (có gắn tài khoản). Doanh thu KPI = land tour VN + quốc tế (không tính vé máy bay) của booking chốt trong tháng mà người đó là sales chính; sales hỗ trợ chỉ chia hoa hồng, không chia doanh thu KPI. Thưởng vào lương chính của tháng chốt booking.
 
   Nếu số liệu thay đổi khi bảng lương còn là nháp, xoá nháp rồi tạo lại.
+
+- **Trạng thái bảng lương** chỉ đi từng bước Nháp ↔ Đã chốt ↔ Đã trả; sửa phiếu / xoá bảng kiểm tra lại trạng thái trong transaction (`lockPayroll`), xin nghỉ khoá hồ sơ rồi đọc lại đơn (`lockLeaves`).
 
 ## Quyền
 

@@ -81,8 +81,9 @@ export function workingDays(start: ISODate, end: ISODate, startHalf = false, end
   if (end < start) return 0;
   let n = 0;
   for (let d = start; d <= end; d = nextDay(d)) if (isWorkday(d)) n++;
+  if (start === end) return n > 0 && (startHalf || endHalf) ? 0.5 : n; // 1 ngày: tick ô nào cũng là nửa ngày
   if (startHalf && isWorkday(start)) n -= 0.5;
-  if (endHalf && isWorkday(end) && end !== start) n -= 0.5;
+  if (endHalf && isWorkday(end)) n -= 0.5;
   return Math.max(0, n);
 }
 
@@ -95,19 +96,40 @@ export function normDays(month: string): number {
   return n;
 }
 
-/** Phần ngày nghỉ của 1 đơn rơi vào 1 tháng (đơn kéo qua 2 tháng thì chia theo ngày công) */
-export function leaveDaysInMonth(l: Pick<Leave, "startDate" | "endDate" | "startHalf" | "endHalf" | "days">, month: string): number {
-  const first = `${month}-01`;
-  const [y, m] = month.split("-").map(Number);
-  const last = iso(new Date(Date.UTC(y, m, 0)));
-  if (l.endDate < first || l.startDate > last) return 0;
-  const s = l.startDate < first ? first : l.startDate;
-  const e = l.endDate > last ? last : l.endDate;
+type LeaveRange = Pick<Leave, "startDate" | "endDate" | "startHalf" | "endHalf">;
+type LeaveSpan = LeaveRange & Pick<Leave, "days">;
+
+/** Số ngày của đơn tính từ đầu đơn đến hết ngày `d` */
+function leaveDaysUpTo(l: LeaveSpan, d: ISODate): number {
+  if (d < l.startDate) return 0;
+  if (d >= l.endDate) return l.days;
   const full = workingDays(l.startDate, l.endDate, l.startHalf, l.endHalf);
-  const part = workingDays(s, e, s === l.startDate && l.startHalf, e === l.endDate && l.endHalf);
   // Số ngày đã nhập tay trên đơn có thể khác cách tính (vd. ngày lễ) → chia theo tỉ lệ
-  return full > 0 ? Math.round(((l.days * part) / full) * 2) / 2 : 0;
+  return full > 0 ? Math.round(((l.days * workingDays(l.startDate, d, l.startHalf)) / full) * 2) / 2 : 0;
 }
+
+/** Phần ngày nghỉ rơi vào [first, last]. Tính bằng hiệu hai số cộng dồn để tổng các tháng luôn đúng bằng số ngày trên đơn */
+const leaveDaysBetween = (l: LeaveSpan, first: ISODate, last: ISODate) => leaveDaysUpTo(l, last) - leaveDaysUpTo(l, iso(new Date(utc(first).getTime() - 86_400_000)));
+
+/** Phần ngày nghỉ của 1 đơn rơi vào 1 tháng (đơn kéo qua 2 tháng thì chia theo ngày công) */
+export function leaveDaysInMonth(l: LeaveSpan, month: string): number {
+  const [y, m] = month.split("-").map(Number);
+  return leaveDaysBetween(l, `${month}-01`, iso(new Date(Date.UTC(y, m, 0))));
+}
+
+/** Phần ngày nghỉ rơi vào 1 năm (đơn vắt qua năm mới: mỗi năm trừ phép của năm đó) */
+export const leaveDaysInYear = (l: LeaveSpan, year: number) => leaveDaysBetween(l, `${year}-01-01`, `${year}-12-31`);
+
+/** Hai đơn trùng giờ nghỉ, xét theo buổi: nghỉ sáng và nghỉ chiều cùng ngày không trùng */
+export function leavesOverlap(a: LeaveRange, b: LeaveRange): boolean {
+  const from = (l: LeaveRange) => `${l.startDate}${l.startHalf ? "C" : "A"}`; // A = sáng, C = chiều
+  const to = (l: LeaveRange) => `${l.endDate}${l.endHalf && !(l.startHalf && l.startDate === l.endDate) ? "A" : "C"}`;
+  return from(a) <= to(b) && from(b) <= to(a);
+}
+
+/** Tài khoản chọn được ở hồ sơ: đang hoạt động + tài khoản đã khoá nhưng đang gắn hồ sơ (thiếu thì lưu hồ sơ sẽ gỡ mất liên kết) */
+export const accountOptions = <U extends { id: string; active: boolean }>(users: U[], employees: Pick<Employee, "userId">[]) =>
+  users.filter((u) => u.active || employees.some((e) => e.userId === u.id));
 
 /**
  * Số dư phép năm tại ngày `asOf`: phép được hưởng cộng dồn theo tháng (12 ngày/năm → 1 ngày/tháng làm việc),
@@ -118,11 +140,11 @@ export function leaveBalance(e: Pick<Employee, "id" | "startDate" | "annualLeave
   const from = e.startDate && e.startDate > `${year}-01-01` ? e.startDate : `${year}-01-01`;
   const monthsWorked = from > asOf ? 0 : (Number(asOf.slice(5, 7)) - Number(from.slice(5, 7)) + 1) - (Number(from.slice(8, 10)) > 15 ? 1 : 0);
   const accrued = Math.max(0, Math.round(((e.annualLeaveDays * monthsWorked) / 12) * 2) / 2);
-  const fullYearMonths = 12 - (Number(from.slice(5, 7)) - 1) - (Number(from.slice(8, 10)) > 15 ? 1 : 0);
+  const fullYearMonths = from > `${year}-12-31` ? 0 : 12 - (Number(from.slice(5, 7)) - 1) - (Number(from.slice(8, 10)) > 15 ? 1 : 0);
   const entitlement = Math.max(0, Math.round(((e.annualLeaveDays * Math.max(0, fullYearMonths)) / 12) * 2) / 2);
   const adjust = adjustments.filter((a) => a.employeeId === e.id && a.year === year).reduce((t, a) => t + a.days, 0);
-  const used = leaves.filter((l) => l.employeeId === e.id && l.type === "ANNUAL" && l.status === "APPROVED" && l.startDate.startsWith(String(year))).reduce((t, l) => t + l.days, 0);
-  const pending = leaves.filter((l) => l.employeeId === e.id && l.type === "ANNUAL" && l.status === "PENDING" && l.startDate.startsWith(String(year))).reduce((t, l) => t + l.days, 0);
+  const used = leaves.filter((l) => l.employeeId === e.id && l.type === "ANNUAL" && l.status === "APPROVED").reduce((t, l) => t + leaveDaysInYear(l, year), 0);
+  const pending = leaves.filter((l) => l.employeeId === e.id && l.type === "ANNUAL" && l.status === "PENDING").reduce((t, l) => t + leaveDaysInYear(l, year), 0);
   return { year, accrued, entitlement, adjust, used, pending, available: accrued + adjust - used, yearEnd: entitlement + adjust - used };
 }
 

@@ -4,7 +4,7 @@ import type { FinanceTab } from "./context";
 
 const TAB: Record<FinanceTab, { href: string; label: string }> = {
   overview: { href: "/finance", label: "Tổng quan" },
-  txns: { href: "/finance/txns", label: "Thu chi" },
+  txns: { href: "/finance/txns", label: "Sổ thu chi" },
   debts: { href: "/finance/debts", label: "Công nợ" },
   tours: { href: "/finance/tours", label: "Lãi tour" },
   monthly: { href: "/finance/monthly", label: "Báo cáo tháng" },

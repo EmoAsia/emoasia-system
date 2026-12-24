@@ -14,7 +14,11 @@ function basicAuth(h: string | null): { id?: string; secret?: string } {
   if (!m) return {};
   const raw = Buffer.from(m[1], "base64").toString("utf8");
   const i = raw.indexOf(":");
-  return i < 0 ? {} : { id: decodeURIComponent(raw.slice(0, i)), secret: decodeURIComponent(raw.slice(i + 1)) };
+  try {
+    return i < 0 ? {} : { id: decodeURIComponent(raw.slice(0, i)), secret: decodeURIComponent(raw.slice(i + 1)) };
+  } catch {
+    return { id: "" }; // mã hoá hỏng → invalid_client
+  }
 }
 
 export async function POST(req: Request) {

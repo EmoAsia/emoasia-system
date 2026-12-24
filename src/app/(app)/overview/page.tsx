@@ -14,8 +14,9 @@ import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { followUpBySales, type FollowUpSalesRow } from "@/lib/domain/follow-up";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { changePct, monthFigures, requestFunnel, type Funnel } from "@/lib/domain/overview";
+import { changePct, monthFigures, requestFunnel, salesRowUsers, type Funnel } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
+import { isOpenRequest } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
@@ -60,9 +61,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 /* ---------- dùng chung ---------- */
 
 const enc = encodeURIComponent;
-/** Link sang danh sách lọc sẵn theo tháng (DataTable đọc ?per=&pf=&quick=&f.<cột>=) */
+/** Link sang danh sách lọc sẵn theo tháng (DataTable đọc ?per=&pf=&quick=&f.<cột>=). Mở tab Tất cả: số tháng gồm cả request đã chốt / mất */
 const listHref = (path: string, month: string, field: string, extra: Record<string, string> = {}) =>
-  `${path}?per=${enc(monthPeriodKey(month))}&pf=${field}${Object.entries(extra).map(([k, v]) => `&${k}=${enc(v)}`).join("")}`;
+  `${path}?per=${enc(monthPeriodKey(month))}&pf=${field}${Object.entries({ tab: "all", ...extra }).map(([k, v]) => `&${k}=${enc(v)}`).join("")}`;
 const monthShort = (month: string) => `T${Number(month.slice(5))}`;
 
 /** ▲ / ▼ % so với tháng trước */
@@ -73,7 +74,7 @@ function Delta({ cur, prev, month }: { cur: number; prev: number; month: string 
   if (Math.abs(p) < 0.5) return <span>= {label}</span>;
   const up = p > 0;
   return (
-    <span className={up ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}>
+    <span className={up ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}>
       {up ? "▲" : "▼"} {Math.abs(p).toFixed(0)}% {label}
     </span>
   );
@@ -91,12 +92,12 @@ function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
   const target = user.kpiTarget || 120_000_000;
   return (
     <StatCard label="KPI của tôi (theo ngày chốt)" value={moneyShort(revenue)} tone={revenue >= target ? "good" : undefined}>
-      <Progress value={Math.min(100, (revenue / target) * 100)} />
+      <Progress aria-label="Tiến độ KPI tháng" value={Math.min(100, (revenue / target) * 100)} />
       <div>
         {kpi.tier ? (
           <>Đạt <b>{kpi.tier.name}</b> · thưởng {money(kpi.bonus)}đ</>
         ) : (
-          <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
+          revenue >= target ? <>Đạt KPI {moneyShort(target)}</> : <>Còn {moneyShort(target - revenue)} để đạt KPI {moneyShort(target)}</>
         )}
         {kpi.next && kpi.tier && <> · còn {moneyShort(kpi.next.minRevenue - revenue)} tới {kpi.next.name}</>}
       </div>
@@ -133,7 +134,7 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
             const body = (
               <>
                 <div className="text-xs text-muted-foreground">{s.label}</div>
-                <div className={`text-xl font-semibold tabular-nums ${s.good ? "text-emerald-600 dark:text-emerald-400" : ""}`}>{s.n}</div>
+                <div className={`text-xl font-semibold tabular-nums ${s.good ? "text-emerald-700 dark:text-emerald-400" : ""}`}>{s.n}</div>
                 <div className="mt-1 h-1.5 rounded-full bg-muted">
                   <div className={`h-1.5 rounded-full ${s.good ? "bg-emerald-500" : "bg-primary/70"}`} style={{ width: `${rate(s.n)}%` }} />
                 </div>
@@ -283,7 +284,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
                 {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP"] as const).map((s) => (
                   <TableRow key={s}>
                     <TableCell className="px-6">
-                      <Link href={`/requests?f.status=${s}`} className="hover:underline">{REQUEST_STATUS_LABEL[s]}</Link>
+                      <Link href={`/requests?tab=all&f.status=${s}`} className="hover:underline">{REQUEST_STATUS_LABEL[s]}</Link>
                     </TableCell>
                     <TableCell className="pr-6 text-right tabular-nums">{open.filter((r) => r.status === s).length}</TableCell>
                   </TableRow>
@@ -322,7 +323,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const seeReq = canViewRequests(user);
   const reqs = d.requests.filter((r) => canSeeRequest(user, r));
   const quoted = quotedRequestIds(d);
-  const salesUsers = d.users.filter((u) => (u.teams ?? []).includes("SALES"));
+  const salesUsers = salesRowUsers(d.users, [...closed, ...ending].map((v) => v.booking), reqs.filter((r) => r.receivedAt.startsWith(month) || isOpenRequest(r)));
   const toursHref = finOn ? `/finance/tours?m=${month}` : undefined;
 
   const rows = salesUsers
@@ -350,7 +351,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           label="Doanh thu chốt trong tháng"
           value={moneyShort(cur.revenueClosed)}
           hint={<>{cur.closedCount} booking chốt<Dot /><Delta cur={cur.revenueClosed} prev={last.revenueClosed} month={month} /></>}
-          href={listHref("/bookings", month, "closedAt")}
+          href={listHref("/bookings", month, "closedAt", { quick: "live" })}
         />
         <StatCard
           label="Doanh thu tour kết thúc"
@@ -365,7 +366,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           hint={
             <>
               Margin {pct(cur.revenueEnding ? (cur.profitEnding / cur.revenueEnding) * 100 : null)}
-              {notCompleted > 0 && <><Dot /><span className="text-amber-600">{notCompleted} tour chưa chốt</span></>}
+              {notCompleted > 0 && <><Dot /><span className="text-amber-700">{notCompleted} tour chưa chốt</span></>}
               <br />
               <Delta cur={cur.profitEnding} prev={last.profitEnding} month={month} />
             </>
@@ -544,7 +545,7 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
         <StatCard
           label="Booking đang điều"
           value={inProgress.length}
-          hint={unassigned > 0 ? <span className="text-amber-600">{unassigned} tour chưa phân công</span> : undefined}
+          hint={unassigned > 0 ? <span className="text-amber-700">{unassigned} tour chưa phân công</span> : undefined}
           href={unassigned > 0 ? "/operations?quick=noowner" : "/operations"}
         />
         <StatCard

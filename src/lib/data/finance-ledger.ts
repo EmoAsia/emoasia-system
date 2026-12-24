@@ -77,6 +77,7 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
     if (t.method) bits.push(t.method);
     if (t.note) bits.push(t.note);
     if (t.ref) bits.push(`Ref ${t.ref}`);
+    if (r.awaiting) bits.push("CHỜ XÁC NHẬN TIỀN VỀ");
     if (r.voided) bits.push(`ĐÃ HUỶ${t.voidReason ? `: ${t.voidReason}` : ""}`);
     return {
       ...r,

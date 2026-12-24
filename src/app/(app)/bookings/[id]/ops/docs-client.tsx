@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 /** Một dòng link (xác nhận cuối cho khách / phiếu guide): tạo, chép, mở, tắt */
-export function BookingLinkRow({ bookingId, kind, token, title, hint, canEdit }: { bookingId: string; kind: "voucher" | "guide"; token?: string; title: string; hint: string; canEdit: boolean }) {
+export function BookingLinkRow({ bookingId, kind, token, title, hint, warn, canEdit }: { /** Điều cần biết trước khi gửi */ warn?: string; bookingId: string; kind: "voucher" | "guide"; token?: string; title: string; hint: string; canEdit: boolean }) {
   const [t, setT] = useState(token);
   const [pending, start] = useTransition();
   const [copied, setCopied] = useState(false);
@@ -23,6 +23,7 @@ export function BookingLinkRow({ bookingId, kind, token, title, hint, canEdit }:
     <div className="flex flex-wrap items-center gap-2 py-2">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1 font-medium">{title}<InfoTip>{hint}</InfoTip></div>
+        {warn && <div className="text-xs text-amber-700 dark:text-amber-300">{warn}</div>}
       </div>
       {t ? (
         <>
@@ -59,7 +60,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
     <Dialog open={open} onOpenChange={setOpen}>
       {openProp === undefined && <DialogTrigger asChild>
         <Button variant="ghost" size="icon" className="size-7" aria-label="Hoá đơn NCC" title={receivedAt ? `HĐ ${invoiceNo ?? ""}` : "Ghi hoá đơn NCC"}>
-          <FileCheck2 className={receivedAt ? "size-3.5 text-emerald-600" : "size-3.5"} />
+          <FileCheck2 className={receivedAt ? "size-3.5 text-emerald-700" : "size-3.5"} />
         </Button>
       </DialogTrigger>}
       <DialogContent className="sm:max-w-sm">
@@ -83,6 +84,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
 /** Xếp phòng cho cả đoàn */
 export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: string; travellers: { id: string; name: string; room?: string }[]; canEdit: boolean }) {
   const [rooms, setRooms] = useState<Record<string, string>>(Object.fromEntries(travellers.map((t) => [t.id, t.room ?? ""])));
+  const [saved, setSaved] = useState(rooms);
   const [pending, start] = useTransition();
   return (
     <div className="space-y-2">
@@ -91,12 +93,18 @@ export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: stri
           <label key={t.id} className="flex items-center gap-2 text-sm">
             <span className="w-6 text-right text-muted-foreground">{i + 1}.</span>
             <span className="min-w-0 flex-1 truncate">{t.name}</span>
-            <Input aria-label={`Phòng của ${t.name}`} value={rooms[t.id]} disabled={!canEdit} onChange={(e) => setRooms((r) => ({ ...r, [t.id]: e.target.value }))} className="h-8 w-28" placeholder="R1 DBL" />
+            <Input aria-label={`Phòng của ${t.name}`} value={rooms[t.id] ?? ""} disabled={!canEdit} onChange={(e) => setRooms((r) => ({ ...r, [t.id]: e.target.value }))} className="h-8 w-28" placeholder="R1 DBL" />
           </label>
         ))}
       </div>
       {canEdit && (
-        <Button size="sm" disabled={pending} onClick={() => start(async () => { const r = await saveRooms(bookingId, rooms); if (r.error) toast.error(r.error); else toast.success("Đã lưu xếp phòng"); })}>
+        <Button size="sm" disabled={pending} onClick={() => start(async () => {
+          // Chỉ gửi ô đã sửa: gửi cả bảng sẽ ghi đè phòng người khác vừa xếp
+          const r = await saveRooms(bookingId, Object.fromEntries(Object.entries(rooms).filter(([id, v]) => v !== saved[id])));
+          if (r.error) return void toast.error(r.error);
+          setSaved(rooms);
+          toast.success("Đã lưu xếp phòng");
+        })}>
           <Save /> Lưu
         </Button>
       )}

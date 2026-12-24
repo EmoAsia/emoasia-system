@@ -35,7 +35,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
   const line = (label: React.ReactNode, v: number, opts: { sign?: "-" | "+"; strong?: boolean; sub?: boolean; key?: string } = {}) => (
     <TableRow key={opts.key} className={cn(opts.strong && "font-semibold")}>
       <TableCell className={cn("pl-6", opts.sub && "pl-10 text-muted-foreground")}>{label}</TableCell>
-      <TableCell className={cn("pr-6 text-right tabular-nums", opts.strong && v < 0 && "text-rose-600", opts.sub && "text-muted-foreground")}>{opts.sign === "-" && v ? "−" : ""}{money(v)}</TableCell>
+      <TableCell className={cn("pr-6 text-right tabular-nums", opts.strong && v < 0 && "text-rose-700", opts.sub && "text-muted-foreground")}>{opts.sign === "-" && v ? "−" : ""}{money(v)}</TableCell>
     </TableRow>
   );
   return (
@@ -120,7 +120,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
                     <TableCell className="text-right tabular-nums">{moneyShort(x.expenseTotal)}</TableCell>
                     <TableCell className={cn("text-right tabular-nums", x.payrollStatus === "MISSING" && "text-amber-700")}>{x.payrollStatus === "MISSING" ? "—" : moneyShort(x.payroll)}</TableCell>
                     <TableCell className="text-right tabular-nums">{moneyShort(x.incomeTotal)}</TableCell>
-                    <TableCell className={cn("text-right font-medium tabular-nums", x.net < 0 && "text-rose-600")}>{moneyShort(x.net)}</TableCell>
+                    <TableCell className={cn("text-right font-medium tabular-nums", x.net < 0 && "text-rose-700")}>{moneyShort(x.net)}</TableCell>
                     <TableCell className="pr-6 text-right tabular-nums">{moneyShort(x.cash.closing)}</TableCell>
                   </TableRow>
                 ))}

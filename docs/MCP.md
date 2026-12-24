@@ -29,6 +29,8 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
 - Danh mục + tham số: `src/lib/mcp/action-specs.ts` (`ACTION_SPECS`, ~60 thao tác: request, booking, khách & bay, điều hành, báo giá & tour mẫu,
   danh mục & giá, NCC / guide, chat & mẫu tin). Thao tác sửa có `prefill`: lấy giá trị hiện tại rồi ghép trường AI gửi → AI chỉ gửi trường cần đổi,
   trường khác giữ nguyên (form giao diện luôn gửi đủ ô). `checkArgs` chặn tham số thiếu / sai kiểu / trường lạ.
+  Trường `auto` (tiền tệ, số lượng…) không có giá trị thì không gửi để action lấy mặc định; `defaultOn` = form tạo mới tick sẵn; `marker` = ô ẩn form gửi kèm.
+  `create_lead_from_chat` điền sẵn SĐT / email / nguồn / Ads ID từ hội thoại như form (AI không thấy SĐT / email). Test chạy action thật: `tests/mcp-run-action-db.test.ts`.
 - **Không có trong danh mục** (Quản trị chọn loại trừ): quản trị hệ thống (người dùng, đăng nhập thay, token, tích hợp, tính năng, cài đặt, import),
   **tiền** (thu / chi, sổ quỹ, trả NCC, tài khoản ngân hàng NCC, invoice, quyết toán), **xoá / huỷ** (kể cả đổi trạng thái sang Huỷ — `deny`),
   **nhân sự & lương**; thêm: trả lời khách qua Pancake (gửi ra ngoài) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
@@ -54,7 +56,7 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   lúc này app mới sinh token `emo_…` và **hiện 1 lần** cho chính người đó (kèm cấu hình Claude điền sẵn). Quản trị không bao giờ thấy token;
   DB chỉ lưu SHA-256 + vài ký tự đầu để nhận diện. Chưa nhận sau 30 ngày → hết hạn (`issueApiToken`, `claimApiToken` trong `src/lib/auth/api-token.ts`).
 - Mỗi người tối đa **5 token còn hiệu lực** (kể cả chờ nhận); mỗi máy / ứng dụng nên dùng 1 token riêng.
-- Token chạy dưới quyền **hiện tại** của người nhận: đổi vai trò là phạm vi đổi theo; tài khoản ngưng hoạt động → token hết dùng được.
+- Token chạy dưới quyền **hiện tại** của người nhận: đổi vai trò là phạm vi đổi theo; khoá tài khoản → mọi token / kết nối AI bị thu hồi (mở lại phải kết nối lại).
 - Không cấp / nhận được token khi đang "đăng nhập thay" (Quản trị đăng nhập thay không lấy được token của người dùng).
 - **Thu hồi**: người dùng thu hồi token của mình; Quản trị thấy và thu hồi được token của mọi người, kể cả token chờ nhận. Có hiệu lực ngay.
 - Nhật ký (`audit_log`): `entity = 'api_token'` (issue / claim / revoke); mỗi lần AI gọi tool: `entity = 'mcp'`, `entity_id` = id token,
@@ -80,7 +82,7 @@ Không cần token, không cài gì trên máy; connector gắn với tài kho�
   3. `POST /api/oauth/register` — đăng ký client động (RFC 7591), bảng `app.oauth_client`. Mặc định client công khai (PKCE);
      xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` phải https (hoặc http://localhost).
   4. `GET /oauth/authorize` (`src/app/oauth/authorize/page.tsx`, server action `answerOAuth`): kiểm client + redirect_uri khớp đã đăng ký
-     (sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
+     (yêu cầu sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
      Cho phép → mã dùng 1 lần, 10 phút (`app.oauth_code`). Từ chối → `error=access_denied`.
   5. `POST /api/oauth/token`: `authorization_code` (kiểm code_verifier, redirect_uri, client) và `refresh_token`.
 - Quay lại sau đăng nhập: `/api/oauth/login?next=…` lưu cookie `emo_return` 15 phút; đăng nhập mật khẩu / Google / demo / đổi mật khẩu
@@ -127,7 +129,7 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `search_bookings` | Tìm booking; lọc trạng thái, ngày khởi hành; giá / đã thu / còn thu nếu được xem tài chính booking đó | Ai xem được booking |
 | `get_booking` | Chi tiết booking: người phụ trách, ghi chú điều hành, chuyến bay, dịch vụ + trạng thái NCC (`ops.view`), tài chính + lịch thu (`canSeeProfit`) | như trên |
 | `upcoming_departures` | Booking khởi hành trong N ngày tới (mặc định 14) + số dịch vụ chưa xác nhận | như trên |
-| `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`) | Mọi người |
+| `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`); tối đa 12 dòng mỗi loại + `countByKind` | Mọi người |
 | `receivables` | Công nợ phải thu theo booking, quá hạn (cùng logic trang Tài chính, `receivables()`) | `finance.view_all`: toàn công ty; Sales: booking của mình |
 | `create_request` (ghi) | Tạo request mới: tên khách, liên hệ, quốc tịch, ngày đi, số khách / ngày, nguồn (phải có trong danh sách), yêu cầu; sales phụ trách (mặc định mình) | `request.create`; giao cho người khác cần `request.assign` |
 | `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |

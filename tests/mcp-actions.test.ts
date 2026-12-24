@@ -40,7 +40,7 @@ describe("buildForm", () => {
   const r = d.requests[0];
   it("sửa 1 phần: giữ giá trị hiện tại, ghép trường AI gửi; ô trống gửi rỗng như form", () => {
     const s = spec("update_request");
-    const fd = buildForm(s, s.prefill!(d, { requestId: r.id }), { pax: 7, customerNotes: null });
+    const fd = buildForm(s, s.prefill!(d, { requestId: r.id }, {}), { pax: 7, customerNotes: null });
     expect(fd.get("customerName")).toBe(r.customerName);
     expect(fd.get("pax")).toBe("7");
     expect(fd.get("customerNotes")).toBe("");

@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
+import { salesRowUsers } from "@/lib/domain/overview";
 import { money, moneyShort, pct } from "@/lib/format";
 import { can, canManageBusinessSettings } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -27,9 +28,12 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const current = today.slice(0, 7);
   const month = (await searchParams).m ?? current;
   const d = await db();
-  const salesUsers = d.users.filter((u) => ((u.teams ?? []).includes("SALES") && all) || u.id === user.id);
+  const allViews = await allBookingViews(today);
+  const live = allViews.filter((v) => v.booking.status !== "CANCELLED" && (v.commission.month === month || v.booking.closedAt.startsWith(month)));
+  const team = all ? new Set(salesRowUsers(d.users, live.map((v) => v.booking)).map((u) => u.id)) : new Set<string>();
+  const salesUsers = d.users.filter((u) => team.has(u.id) || u.id === user.id);
   const ids = new Set(salesUsers.map((u) => u.id));
-  const views = (await allBookingViews(today)).filter(
+  const views = allViews.filter(
     (v) => v.commission.month === month && v.commission.state !== "NONE" && (ids.has(v.booking.salesId) || ids.has(v.booking.supportSalesId ?? "")),
   );
 
@@ -142,7 +146,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
                     <TableCell className="text-right tabular-nums">{money(f.price)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(f.cost)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(c.profit)}</TableCell>
-                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-600", f.marginFlag === "LOW" && "text-rose-600")}>{pct(f.marginPct)}</TableCell>
+                    <TableCell className={cn("text-right tabular-nums", f.marginFlag === "HIGH" && "text-amber-700", f.marginFlag === "LOW" && "text-rose-700")}>{pct(f.marginPct)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(c.main.amount)}</TableCell>
                     <TableCell className="text-right tabular-nums">{c.support ? money(c.support.amount) : "—"}</TableCell>
                     <TableCell><OpsStatusBadge s={b.opsStatus} /></TableCell>

@@ -1,10 +1,11 @@
 import "server-only";
 import { citiesData } from "../data/cities";
+import { chosenPerPax } from "../domain/cabin-price";
 import { dbWithCatalog } from "../data/repo";
 import { insertMany, insertRow, updateRow } from "../data/rows";
 import { sql, type Query } from "../data/sql";
 import { supplierExtras } from "../data/suppliers";
-import { syncTransportCatalog } from "../data/transport";
+import { syncTransportCatalog, transportCodeClash } from "../data/transport";
 import { suggestRouteCode } from "../domain/transport";
 import type { RouteOp } from "./catalog-simple";
 import type { Existing, TabSummary, TemplatePlan, TemplateTab } from "./catalog-template";
@@ -13,7 +14,8 @@ import type { Existing, TabSummary, TemplatePlan, TemplateTab } from "./catalog-
 
 export async function loadExisting(): Promise<Existing> {
   const [d, ex, cities] = await Promise.all([dbWithCatalog(), supplierExtras(), citiesData()]);
-  return { suppliers: d.suppliers, contacts: ex.contacts, contracts: ex.contracts, products: d.products, links: d.supplierProducts, prices: d.productPrices, cities };
+  // products: số khách / cabin tự nhận (perPaxAuto) coi như trống — không ghi vào DB qua file
+  return { suppliers: d.suppliers, contacts: ex.contacts, contracts: ex.contracts, products: d.products.map((p) => (p.perPaxAuto ? { ...p, perPax: chosenPerPax(p) } : p)), links: d.supplierProducts, prices: d.productPrices, cities };
 }
 
 export type BatchSummary = Partial<Record<TemplateTab | "ROUTES", Omit<TabSummary, "changes">>> & { warnings: number };
@@ -117,7 +119,7 @@ export async function writeRoutes(q: Query, routes: RouteOp[], codes: string[]) 
     else {
       const base = suggestRouteCode(r.name) || "TUYEN";
       let code = base;
-      for (let i = 2; taken.has(code); i++) code = `${base.slice(0, 36)}-${i}`;
+      for (let i = 2; taken.has(code) || (await transportCodeClash(q, code)); i++) code = `${base.slice(0, 36)}-${i}`;
       taken.add(code);
       id = await insertRow(q, "transport_route", { code, name: r.name, kind: "DAY", active: true, ...v });
       created.push(id);

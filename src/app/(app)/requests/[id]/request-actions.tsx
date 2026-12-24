@@ -112,7 +112,8 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           <Field label="Nguồn" htmlFor="source">
             <NativeSelect id="source" name="source" value={source} onChange={(ev) => setSource(ev.target.value)}>
               <option value="">—</option>
-              {sources.map((x) => (
+              {/* Nguồn đã đổi tên / bỏ khỏi danh mục: vẫn giữ, không thì lưu form sẽ xoá mất */}
+              {(r.source && !sources.includes(r.source) ? [r.source, ...sources] : sources).map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </NativeSelect>

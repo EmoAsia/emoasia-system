@@ -122,6 +122,11 @@ export async function countActiveTokens(q: Query, userId: string): Promise<numbe
   return r?.n ?? 0;
 }
 
+/** Khoá tài khoản: thu hồi mọi token / kết nối AI (cả chờ nhận) — mở khoá lại không tự sống lại */
+export async function revokeUserApiTokens(q: Query, userId: string, byId: string): Promise<void> {
+  await q("UPDATE app.api_token SET revoked_at = now(), revoked_by_id = $2, refresh_hash = NULL WHERE user_id = $1 AND revoked_at IS NULL", [userId, byId]);
+}
+
 /** Thu hồi; onlyUserId: chỉ thu hồi nếu token thuộc người này. Trả về token đã thu hồi (null nếu không có / đã thu hồi) */
 export async function revokeApiToken(q: Query, id: string, byId: string, onlyUserId?: string): Promise<ApiTokenRow | null> {
   const [row] = await q<ApiTokenRow>(

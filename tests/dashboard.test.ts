@@ -46,13 +46,20 @@ describe("dashboard", () => {
     expect(f).toEqual({ departing: 1, departingPending: 2, running: 1, cutoffLate: 1, toComplete: 1 });
   });
 
+  const M = 1_000_000;
   it("đợt thu quá hạn", () => {
-    const views = [v({ id: "x", receivable: 80, paid: 20 }), v({ id: "y", receivable: 50 })];
+    const views = [v({ id: "x", receivable: 80 * M, paid: 20 * M }), v({ id: "y", receivable: 50 * M })];
     const dues = [
-      { id: "1", bookingId: "x", label: "Cọc", dueDate: "2026-12-01", amount: 50 },
-      { id: "2", bookingId: "x", label: "Còn lại", dueDate: "2027-01-01", amount: 50 },
-      { id: "3", bookingId: "y", label: "Cọc", dueDate: "2026-12-30", amount: 50 },
+      { id: "1", bookingId: "x", label: "Cọc", dueDate: "2026-12-01", amount: 50 * M },
+      { id: "2", bookingId: "x", label: "Còn lại", dueDate: "2027-01-01", amount: 50 * M },
+      { id: "3", bookingId: "y", label: "Cọc", dueDate: "2026-12-30", amount: 50 * M },
     ];
-    expect(overdueDues(views, dues, "2026-12-15")).toEqual({ count: 1, amount: 30 });
+    expect(overdueDues(views, dues, "2026-12-15")).toEqual({ count: 1, amount: 30 * M });
+  });
+
+  it("đợt đã thu chỉ còn thiếu vài nghìn (làm tròn USD ↔ VND) không báo quá hạn; chưa thu đồng nào thì vẫn báo", () => {
+    const due = (bookingId: string, amount: number) => ({ id: bookingId, bookingId, label: "Cọc", dueDate: "2026-08-01", amount });
+    const views = [v({ id: "x", receivable: 4_000, paid: 9_996_000 }), v({ id: "y", receivable: 15_000, paid: 9_985_000 }), v({ id: "z", receivable: 5_000, paid: 0 })];
+    expect(overdueDues(views, [due("x", 10 * M), due("y", 10 * M), due("z", 5_000)], "2026-12-15")).toEqual({ count: 2, amount: 20_000 });
   });
 });

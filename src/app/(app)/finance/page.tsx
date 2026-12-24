@@ -110,8 +110,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                         </TableCell>
                         <TableCell className="text-right tabular-nums text-emerald-700 dark:text-emerald-400">{moneyShort(w.inflow)}</TableCell>
                         <TableCell className="text-right tabular-nums text-rose-700 dark:text-rose-400">{moneyShort(w.outflow)}</TableCell>
-                        <TableCell className={cn("text-right tabular-nums", w.net < 0 && "text-rose-600")}>{moneyShort(w.net)}</TableCell>
-                        <TableCell className={cn("pr-6 text-right font-medium tabular-nums", w.cumulative < 0 && "text-rose-600")}>{moneyShort(w.cumulative)}</TableCell>
+                        <TableCell className={cn("text-right tabular-nums", w.net < 0 && "text-rose-700")}>{moneyShort(w.net)}</TableCell>
+                        <TableCell className={cn("pr-6 text-right font-medium tabular-nums", w.cumulative < 0 && "text-rose-700")}>{moneyShort(w.cumulative)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

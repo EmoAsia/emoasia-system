@@ -16,6 +16,9 @@ import { Label } from "@/components/ui/label";
 import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
 import { ROLES, TEAMS, type User } from "@/lib/domain/types";
 
+/** 0.07 → "7" (không ra 7.000000000000001) */
+const pctText = (r: number) => String(Number((r * 100).toFixed(4)));
+
 export function UserDialog({ u }: { u?: User }) {
   return (
     <ActionDialog
@@ -30,7 +33,7 @@ export function UserDialog({ u }: { u?: User }) {
         <>
           <Field label="Họ tên *" htmlFor="name" error={e.name}><Input id="name" name="name" defaultValue={u?.name} /></Field>
           <Field label="Email *" htmlFor="email" error={e.email}><Input id="email" name="email" type="email" defaultValue={u?.email} /></Field>
-          <Field label="Vai trò" htmlFor="role">
+          <Field label="Vai trò" htmlFor="role" error={e.role}>
             <NativeSelect id="role" name="role" defaultValue={u?.role ?? "USER"}>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </NativeSelect>
@@ -49,12 +52,12 @@ export function UserDialog({ u }: { u?: User }) {
             <Field label="Ký hiệu code" htmlFor="codeTag"><Input id="codeTag" name="codeTag" defaultValue={u?.codeTag} placeholder="S10" /></Field>
           </div>
           <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-            <Field label="HH solo (%)" htmlFor="rateSolo"><Input id="rateSolo" name="rateSolo" inputMode="decimal" defaultValue={((u?.rateSolo ?? 0.08) * 100).toString()} /></Field>
-            <Field label="Cặp — chính (%)" htmlFor="ratePairMain"><Input id="ratePairMain" name="ratePairMain" inputMode="decimal" defaultValue={((u?.ratePairMain ?? 0.05) * 100).toString()} /></Field>
-            <Field label="Cặp — phụ (%)" htmlFor="ratePairSub"><Input id="ratePairSub" name="ratePairSub" inputMode="decimal" defaultValue={((u?.ratePairSub ?? 0.03) * 100).toString()} /></Field>
+            <Field label="HH solo (%)" htmlFor="rateSolo" error={e.rateSolo}><Input id="rateSolo" name="rateSolo" inputMode="decimal" defaultValue={pctText(u?.rateSolo ?? 0.08)} /></Field>
+            <Field label="Cặp — chính (%)" htmlFor="ratePairMain" error={e.ratePairMain}><Input id="ratePairMain" name="ratePairMain" inputMode="decimal" defaultValue={pctText(u?.ratePairMain ?? 0.05)} /></Field>
+            <Field label="Cặp — phụ (%)" htmlFor="ratePairSub" error={e.ratePairSub}><Input id="ratePairSub" name="ratePairSub" inputMode="decimal" defaultValue={pctText(u?.ratePairSub ?? 0.03)} /></Field>
           </div>
           <Field label="WhatsApp" htmlFor="whatsapp"><Input id="whatsapp" name="whatsapp" defaultValue={u?.whatsapp} placeholder="+84 9xx xxx xxx" /></Field>
-          <Field label="KPI doanh thu / tháng" htmlFor="kpiTarget"><Input id="kpiTarget" name="kpiTarget" inputMode="numeric" defaultValue={u?.kpiTarget ?? 120000000} /></Field>
+          <Field label="KPI doanh thu / tháng" htmlFor="kpiTarget" error={e.kpiTarget}><Input id="kpiTarget" name="kpiTarget" inputMode="numeric" defaultValue={u?.kpiTarget ?? 120000000} /></Field>
           <Field label="Cách đăng nhập" error={e.google}>
             <div className="flex flex-wrap gap-4 pt-2 text-sm">
               <Label className="font-normal"><input type="checkbox" name="google" defaultChecked={u ? u.loginMethods.includes("google") : true} /> Google Workspace</Label>

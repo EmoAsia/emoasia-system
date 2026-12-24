@@ -38,7 +38,7 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
               {AGING_BUCKETS.map((k) => (
                 <div key={k} className="rounded-lg border p-3">
                   <div className="text-xs text-muted-foreground">{AGING_LABEL[k]}</div>
-                  <div className={cn("text-lg font-semibold tabular-nums", k !== "CURRENT" && byBucket.get(k)! > 0 && "text-rose-600")}>{money(byBucket.get(k))}</div>
+                  <div className={cn("text-lg font-semibold tabular-nums", k !== "CURRENT" && byBucket.get(k)! > 0 && "text-rose-700")}>{money(byBucket.get(k))}</div>
                   <div className="mt-1 h-1.5 rounded bg-muted"><div className={cn("h-full rounded", k === "CURRENT" ? "bg-muted-foreground/40" : "bg-rose-500")} style={{ width: `${total ? (byBucket.get(k)! / total) * 100 : 0}%` }} /></div>
                 </div>
               ))}

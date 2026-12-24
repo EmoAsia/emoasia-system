@@ -9,7 +9,7 @@ import { ROLE_LABEL } from "@/lib/domain/labels";
 import type { User } from "@/lib/domain/types";
 import { chatLeadScope } from "@/lib/rbac";
 import { countNewChatLeads, hasChatChannels } from "@/lib/integrations/leads";
-import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
+import { can, canManageBusinessSettings, canManageContentBlocks, canManageTemplates, canViewCatalog, canViewCustomers, canViewRequests, canViewSuppliers, canViewTours, isAdmin } from "@/lib/rbac";
 import { emailSendEnabled, mcpEnabled, quotesEnabled, releaseMenuEnabled } from "@/lib/features";
 import { ShellB4, type ShellSection } from "@/components/shell-b4";
 import { impersonation, requireUser } from "@/lib/session";
@@ -43,7 +43,7 @@ async function navFor(user: User): Promise<NavGroup[]> {
   const sales: NavGroup = { label: "Bán hàng & Điều hành", items: [] };
   if (canViewRequests(user)) sales.items.push({ href: "/pipeline", label: "Pipeline", icon: "kanban" });
   if (chatBadge !== null) sales.items.push({ href: "/leads", label: "Pancake Leads", icon: "message", badge: chatBadge });
-  if (canViewRequests(user) && user.role !== "MARKETING") sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
+  if (canViewCustomers(user)) sales.items.push({ href: "/customers", label: "Khách hàng", icon: "users" });
   if (canViewRequests(user)) sales.items.push({ href: "/requests", label: "Requests", icon: "inbox" });
   if (can(user, "booking.view")) sales.items.push({ href: "/bookings", label: "Bookings", icon: "booking" });
   if (can(user, "ops.view") && user.role !== "SALES") sales.items.push({ href: "/operations", label: "Phiếu điều tour", icon: "ops" });

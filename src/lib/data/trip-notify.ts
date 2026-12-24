@@ -6,12 +6,19 @@ import { rolesWith } from "@/lib/rbac";
 type Query = Parameters<typeof insertRow>[0];
 type Kind = "BOOKING_CHANGED" | "SUPPLIER_REPLY" | "OPS_ASSIGNED";
 
+/** Lọc người dùng đang hoạt động, giữ thứ tự */
+async function activeUsers(q: Query, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const on = new Set((await q<{ id: string }>("SELECT id FROM app.app_user WHERE active AND id = ANY($1::uuid[])", [ids])).map((r) => r.id));
+  return ids.filter((x) => on.has(x));
+}
+
 /**
  * Thông báo phối hợp sales ↔ điều hành (dùng lại các loại thông báo có sẵn, chữ nằm ở `text`).
- * Người gây ra thay đổi không tự nhận thông báo.
+ * Người gây ra thay đổi không tự nhận thông báo; tài khoản đã khoá không nhận.
  */
 export async function sendNotice(q: Query, b: Booking, actorId: string | undefined, to: string[], text: string, kind: Kind, group?: string, once?: boolean) {
-  for (const uid of [...new Set(to)].filter((x) => x && x !== actorId)) {
+  for (const uid of await activeUsers(q, [...new Set(to)].filter((x) => x && x !== actorId))) {
     // once: người nhận còn tin giống hệt chưa đọc của booking này → không gửi lại
     if (once && (await q(`SELECT 1 FROM app.notification WHERE user_id = $1 AND booking_id = $2 AND kind = $3 AND text = $4 AND read_at IS NULL LIMIT 1`, [uid, b.id, kind, text])).length) continue;
     if (group) {
@@ -35,11 +42,11 @@ export async function sendNotice(q: Query, b: Booking, actorId: string | undefin
 }
 
 /**
- * Người điều hành nhận tin của booking: người phụ trách, chưa phân công thì team Ops có vai trò xem mọi booking (Ops Manager, Quản lý, Admin).
+ * Người điều hành nhận tin của booking: người phụ trách; chưa phân công (hoặc tài khoản người phụ trách đã khoá) thì team Ops có vai trò xem mọi booking (Ops Manager, Quản lý, Admin).
  * Truy vấn qua `q` (không dùng db()): hàm hay được gọi trong transaction, mở kết nối khác sẽ treo trên PGlite.
  */
 export async function opsRecipients(q: Query, b: Booking): Promise<string[]> {
-  if (b.opsOwnerId) return [b.opsOwnerId];
+  if (b.opsOwnerId && (await activeUsers(q, [b.opsOwnerId])).length) return [b.opsOwnerId];
   // Team Ops chỉ là phân nhóm; chưa ai phụ trách thì báo người phân công được (role có ops.edit_all)
   const roles = rolesWith("ops.edit_all");
   const rows = await q<{ id: string }>(`SELECT id FROM app.app_user WHERE active AND 'OPS' = ANY(teams) AND role = ANY($1)`, [roles]);

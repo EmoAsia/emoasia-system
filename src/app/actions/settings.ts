@@ -5,17 +5,32 @@ import { z } from "zod";
 import { audit, db, getUser } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
+import { openWork, openWorkText } from "@/lib/domain/open-work";
+import { todayISO } from "@/lib/domain/dates";
+import { stripThousands } from "@/lib/domain/money-text";
 import { ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
 import { canManageBusinessSettings, isAdmin } from "@/lib/rbac";
+import { revokeUserApiTokens } from "@/lib/auth/api-token";
 import { generateTempPassword, hashPassword } from "@/lib/auth/password";
 import { revokeUserSessions } from "@/lib/auth/session";
 import { forbidWhileImpersonating, requireUser } from "@/lib/session";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
+export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; notice?: string };
 
 const opt = z.string().trim().optional().transform((v) => (v ? v : undefined));
-const pct = z.coerce.number().min(0).max(100);
+/** Ô số: nhận dấu nghìn ("26.000") và dấu phẩy thập phân ("17,5"); ô trống là lỗi, không phải 0 */
+const numIn = (msg: string, min: number, max: number, { int = false, thousands = true } = {}) =>
+  z.preprocess(
+    (v) => {
+      if (typeof v !== "string") return v;
+      const s = String(thousands ? stripThousands(v) : v).trim().replace(",", ".");
+      return s === "" ? NaN : Number(s);
+    },
+    z.number({ invalid_type_error: msg }).min(min, msg).max(max, msg).refine((v) => !int || Number.isInteger(v), msg),
+  );
+/** % không có dấu nghìn: "12.345" là 12,345 */
+const pct = numIn("Nhập số từ 0 đến 100", 0, 100, { thousands: false });
 
 function fe(e: z.ZodError) {
   const out: Record<string, string> = {};
@@ -34,7 +49,7 @@ const UserSchema = z
     rateSolo: pct,
     ratePairMain: pct,
     ratePairSub: pct,
-    kpiTarget: z.coerce.number().min(0),
+    kpiTarget: numIn("Nhập số không âm", 0, 1e13),
     google: z.string().optional(),
     password: z.string().optional(),
     active: z.string().optional(),
@@ -70,28 +85,41 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
     const u = await getUser(userId);
     if (!u) return { error: "Không tìm thấy" };
     if (u.id === me.id && !data.active) return { error: "Không thể tự khoá tài khoản của mình" };
-    await updateRow((await sql()).query, "app_user", u.id, nullify(data, ["salesCode", "codeTag", "whatsapp"]));
+    // Quản trị duy nhất tự đổi vai trò → không còn ai vào được Quản trị để đặt lại
+    if (u.id === me.id && data.role !== "ADMIN" && !d.users.some((x) => x.id !== me.id && x.active && x.role === "ADMIN"))
+      return { fieldErrors: { role: "Bạn là Quản trị duy nhất — đặt người khác làm Quản trị trước" }, error: "Không thể tự bỏ quyền Quản trị duy nhất" };
+    const query = (await sql()).query;
+    await updateRow(query, "app_user", u.id, nullify(data, ["salesCode", "codeTag", "whatsapp"]));
     await audit(me.id, "app_user", u.id, "update", { role: data.role, teams: data.teams, active: data.active, loginMethods: data.loginMethods });
-    if (!data.active) await revokeUserSessions(u.id); // khoá → mất quyền ngay
+    if (!data.active) {
+      // khoá → mất quyền ngay
+      await revokeUserSessions(u.id);
+      await revokeUserApiTokens(query, u.id, me.id);
+    } else if (u.email.toLowerCase() !== data.email || u.loginMethods.some((m) => !data.loginMethods.includes(m))) {
+      await revokeUserSessions(u.id, u.id === me.id); // đổi email / bỏ cách đăng nhập → phiên mở theo cách cũ hết dùng
+    }
   } else {
     const id = await insertRow((await sql()).query, "app_user", data);
     await audit(me.id, "app_user", id, "create", { email: data.email, role: data.role });
   }
   revalidatePath("/admin/users");
-  return { ok: true };
+  // Vừa khoá người còn việc → nhắc chuyển cho người khác (việc không tự chuyển)
+  const left = userId && !data.active && d.users.find((u) => u.id === userId)?.active ? openWorkText(openWork(userId, d, todayISO())) : "";
+  return { ok: true, notice: left ? `${data.name} còn ${left} — chuyển cho người khác` : undefined };
 }
 
 const SettingsSchema = z.object({
-  usdRate: z.coerce.number().positive(),
+  usdRate: numIn("Tỉ giá VND / 1 USD, vd. 26000", 1000, 1_000_000),
   highMarginThreshold: pct,
   minMarginB2C: pct,
   minMarginGroup10: pct,
   minMarginGroup20: pct,
+  oldPricePct: pct.optional(),
   requestSources: z.string(),
   paymentMethods: z.string(),
   fundHolders: z.string(),
-  depositPercent: z.coerce.number().min(0).max(100).optional(),
-  quoteValidDays: z.coerce.number().int().min(1).max(365).optional(),
+  depositPercent: pct.optional(),
+  quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, { int: true }).optional(),
   quoteRounding: z.enum(["UP", "SHEET"]).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
   companyEmail: z.string().trim().max(200).optional(),
@@ -103,12 +131,14 @@ const SettingsSchema = z.object({
   invoicePaymentInfo: z.string().trim().max(2000).optional(),
 }).partial();
 
-/** Đọc thông số đang lưu (gộp khi ghi để không mất phần không có trên form) */
-async function currentSettings(): Promise<Record<string, unknown>> {
-  return (await (await sql()).query<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1"))[0]?.value ?? {};
-}
-async function writeSettings(value: Record<string, unknown>) {
-  await (await sql()).query("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify(value)]);
+/** Ghi một phần thông số, giữ các phần khác; khoá dòng để hai người lưu cùng lúc không đè mất phần của nhau. Trả về giá trị cũ */
+async function patchSettings(patch: (old: Record<string, unknown>) => Record<string, unknown>): Promise<Record<string, unknown>> {
+  return (await sql()).tx(async (q) => {
+    const row = (await q<{ value: Record<string, unknown> }>("SELECT value FROM app.setting WHERE id = 1 FOR UPDATE"))[0];
+    const old = row?.value ?? {};
+    await q("INSERT INTO app.setting (id, value) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET value = EXCLUDED.value", [JSON.stringify({ ...old, ...patch(old) })]);
+    return old;
+  });
 }
 
 /** Thông số kinh doanh (Quản trị + Quản lý) — không đụng feature flag */
@@ -125,10 +155,7 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const patch: Record<string, unknown> = {};
   for (const [k, val] of Object.entries(parsed.data)) if (k in raw) patch[k] = k === "requestSources" || k === "paymentMethods" || k === "fundHolders" ? list(String(val)) : val;
   if (!Object.keys(patch).length) return { error: "Không có thông số nào để lưu" };
-  // Gộp với giá trị cũ để không mất các thông số không có trên form (gồm features)
-  const old = await currentSettings();
-  const value = { ...old, ...patch, features: old.features };
-  await writeSettings(value);
+  const old = await patchSettings(() => patch);
   await audit(me.id, "setting", undefined, "update", { from: Object.fromEntries(Object.keys(patch).map((k) => [k, old[k] ?? null])), to: patch });
   revalidatePath("/", "layout");
   return { ok: true };
@@ -155,8 +182,7 @@ export async function saveVehicleRules(_: FormState, form: FormData): Promise<Fo
   const err = vehicleRulesError(parsed.data);
   if (err) return { fieldErrors: { vehicleRules: err } };
   const rules: VehicleRule[] = normVehicleRules(parsed.data);
-  const old = await currentSettings();
-  await writeSettings({ ...old, vehicleRules: rules });
+  const old = await patchSettings(() => ({ vehicleRules: rules }));
   await audit(me.id, "setting", undefined, "vehicle_rules", { from: old.vehicleRules ?? null, to: rules });
   revalidatePath("/", "layout");
   return { ok: true };
@@ -168,10 +194,11 @@ export async function saveFeatures(_: FormState, form: FormData): Promise<FormSt
   if (!isAdmin(me)) return { error: "Chỉ Quản trị được bật / tắt tính năng" };
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
-  const old = await currentSettings();
+  const flags = { quotes: !!form.get("featureQuotes"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp"), finance: !!form.get("featureFinance"), releaseMenu: !!form.get("featureReleaseMenu"), emailSend: !!form.get("featureEmailSend") };
+  const merge = (o: Record<string, unknown>) => ({ ...((o.features ?? {}) as Record<string, unknown>), ...flags });
+  const old = await patchSettings((o) => ({ features: merge(o) }));
   const oldFeatures = (old.features ?? {}) as Record<string, unknown>;
-  const features = { ...oldFeatures, quotes: !!form.get("featureQuotes"), chatReply: !!form.get("featureChatReply"), mcp: !!form.get("featureMcp"), finance: !!form.get("featureFinance"), releaseMenu: !!form.get("featureReleaseMenu"), emailSend: !!form.get("featureEmailSend") };
-  await writeSettings({ ...old, features });
+  const features = merge(old);
   await audit(me.id, "setting", undefined, "features", { from: oldFeatures, to: features });
   revalidatePath("/", "layout");
   return { ok: true };
@@ -183,14 +210,13 @@ export async function saveAiAccess(_: FormState, form: FormData): Promise<FormSt
   if (!isAdmin(me)) return { error: "Chỉ Quản trị được đặt quyền AI" };
   const blocked = await forbidWhileImpersonating();
   if (blocked) return { error: blocked };
-  const old = await currentSettings();
   const mcpAccess = Object.fromEntries(
     ROLES.map((r) => {
       const read = !!form.get(`ai:${r}:read`);
       return [r, { read, write: read && !!form.get(`ai:${r}:write`) }];
     }),
   );
-  await writeSettings({ ...old, mcpAccess });
+  const old = await patchSettings(() => ({ mcpAccess }));
   await audit(me.id, "setting", undefined, "ai_access", { from: old.mcpAccess ?? null, to: mcpAccess });
   revalidatePath("/", "layout");
   return { ok: true };

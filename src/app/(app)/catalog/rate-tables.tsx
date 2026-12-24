@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Search } from "lucide-react";
+import { CopyPricesButton } from "./catalog-client";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,10 +80,16 @@ export interface RoomRow {
   period: string;
   more: number;
   warn: boolean;
+  /** Hai giá khác nhau cho cùng mùa, cùng ngày bắt đầu */
+  clash: boolean;
+  /** Hết giá, báo giá đang tự lấy giá năm cũ */
+  old: boolean;
+  /** Cabin chưa rõ giá / cabin hay giá / khách */
+  unclear: boolean;
   active: boolean;
 }
 
-export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, initialQ, supplierHref }: {
+export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, initialQ, supplierHref, copyYear }: {
   groups: PackedRows<RoomGroup>;
   rooms: PackedRows<RoomRow>;
   /** "khách sạn" / "tàu" */
@@ -92,6 +99,8 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
   others: TabNames[];
   initialQ?: string;
   supplierHref?: boolean;
+  /** Năm hiện tại — có = được chép giá cho từng nơi */
+  copyYear?: number;
 }) {
   const [q, setQ] = useState(initialQ ?? "");
   const [city, setCity] = useState("");
@@ -113,9 +122,9 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
     return data.map((g, i) => ({ g, i })).flatMap(({ g, i }) => {
       if (city && (city === "_" ? g.city : g.city !== city)) return [];
       if (star && g.star !== star) return [];
-      const live = g.rooms.filter((r) => (status === "" ? true : status === "off" ? !r.active : r.active));
+      const live = g.rooms.filter((r) => (status === "old" ? r.old && r.active : status === "clash" ? r.clash : status === "unclear" ? r.unclear : status === "" ? true : status === "off" ? !r.active : r.active));
       if (!live.length) return [];
-      if (!ts.length) return [{ g, i, rooms: live, byRoom: false }];
+      if (!ts.length) return [{ g, i, rooms: live, byRoom: ["clash", "unclear", "old"].includes(status) }];
       // Từ khớp tên khách sạn → hiện hết phòng; còn từ khớp loại phòng → chỉ phòng khớp, tự mở nhóm
       const rest = ts.filter((t) => !g.text.includes(t));
       if (!rest.length) return [{ g, i, rooms: live, byRoom: false }];
@@ -123,6 +132,9 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
       return found.length ? [{ g, i, rooms: found, byRoom: true }] : [];
     });
   }, [data, q, city, star, status]);
+  const clashes = useMemo(() => data.reduce((t, g) => t + g.rooms.filter((r) => r.clash).length, 0), [data]);
+  const olds = useMemo(() => data.reduce((t, g) => t + g.rooms.filter((r) => r.old && r.active).length, 0), [data]);
+  const unclear = useMemo(() => data.reduce((t, g) => t + g.rooms.filter((r) => r.unclear).length, 0), [data]);
   const roomCount = rows.reduce((t, r) => t + r.rooms.length, 0);
   const isOpen = (i: number, byRoom: boolean) => (allOpen || byRoom ? !closed.has(i) : open.has(i));
   const flip = (i: number, byRoom: boolean) => {
@@ -137,7 +149,7 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
         <SearchBox q={q} setQ={search} placeholder={`Tìm ${noun}, ${room}…`} />
         <Filter label="Thành phố" value={city} onChange={setCity} options={[...cities.map((c) => [c, c] as const), ["_", "Chưa gắn thành phố"]]} />
         {stars.length > 0 && <Filter label="Hạng sao" value={star} onChange={setStar} options={stars.map((x) => [x, `${x} sao`] as const)} />}
-        <Filter label="Trạng thái" value={status} onChange={setStatus} options={[["on", "Đang dùng"], ["off", "Ngưng"]]} />
+        <Filter label="Trạng thái" value={status} onChange={setStatus} options={[["on", "Đang dùng"], ["off", "Ngưng"], ...(olds ? [["old", `Đang dùng giá cũ (${olds})`] as const] : []), ...(clashes ? [["clash", `Trùng giá, cần rà (${clashes})`] as const] : []), ...(unclear ? [["unclear", `Chưa rõ giá cabin / khách (${unclear})`] as const] : [])]} />
         <Button variant="outline" size="sm" className="ml-auto h-9" onClick={() => { setAllOpen(!allOpen); setOpen(new Set()); setClosed(new Set()); }}>{allOpen ? "Thu hết" : "Mở hết"}</Button>
       </div>
       <OtherTabs q={q} others={others} />
@@ -170,7 +182,7 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
                   </td>
                   <td className="px-3 py-2">{g.city || <span className="text-amber-700 dark:text-amber-300">Chưa gắn</span>}</td>
                   <td className="px-3 py-2 text-right whitespace-nowrap">{g.from ? <span className="tabular-nums"><span className="text-xs text-muted-foreground">từ </span>{g.from}</span> : <span className="text-muted-foreground">chưa có giá</span>}</td>
-                  <td /><td className="px-3 py-2 text-right">{supplierHref && g.supplierId && <Link href={`/suppliers/${g.supplierId}?tab=services`} className="text-xs font-medium text-primary hover:underline">Sửa giá</Link>}</td>
+                  <td /><td className="px-3 py-2 text-right">{supplierHref && g.supplierId && <Link href={`/suppliers/${g.supplierId}?tab=services`} className="text-xs font-medium text-primary hover:underline">Sửa giá</Link>}{copyYear && g.supplierId && <div><CopyPricesButton link scope={{ supplierId: g.supplierId }} what={g.name} year={copyYear} label="Chép giá" /></div>}</td>
                 </tr>,
                 ...(on ? rooms.map((r) => (
                   <tr key={r.id} className={cn("border-t", !r.active && "opacity-60")}>
@@ -178,8 +190,10 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
                       <Link href={`/catalog/${r.id}`} className="hover:underline">{r.label || g.name}</Link>
                       {!r.active && <ToneBadge t="gray" className="ml-2">Ngưng</ToneBadge>}
                       {r.warn && <ToneBadge t="amber" className="ml-2">Cần rà</ToneBadge>}
+                      {r.unclear && <ToneBadge t="amber" className="ml-2">Giá cabin hay khách?</ToneBadge>}
+                      {r.clash && <ToneBadge t="amber" className="ml-2">Trùng giá</ToneBadge>}
                     </td>
-                    <td className="px-3 py-1.5 text-xs text-muted-foreground">{r.period}{r.more > 0 && <span title="Kỳ sau có giá khác, mở loại phòng để xem"> · còn {r.more} mức</span>}</td>
+                    <td className={cn("px-3 py-1.5 text-xs", r.old ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{r.period}{r.more > 0 && <span title="Kỳ sau có giá khác, mở loại phòng để xem"> · còn {r.more} mức</span>}</td>
                     <td className="px-3 py-1.5 text-right">{price(r.normal)}{r.weekend && <div className="text-[11px] text-muted-foreground tabular-nums">cuối tuần {r.weekend}</div>}</td>
                     <td className="px-3 py-1.5 text-right">{price(r.peak)}</td>
                     <td className="px-3 py-1.5 text-right">{price(r.tet)}</td>

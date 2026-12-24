@@ -50,7 +50,7 @@ export function ServiceRowMenu({ bookingId, bookingNo, serviceId, label, today, 
           {pay && <DropdownMenuItem onSelect={() => setOpen("pay")}><Wallet /> Thanh toán NCC</DropdownMenuItem>}
           {invoice && (
             <DropdownMenuItem onSelect={() => setOpen("inv")}>
-              <FileCheck2 className={invoice.receivedAt ? "text-emerald-600" : undefined} /> {invoice.receivedAt ? `Hoá đơn NCC · ${invoice.invoiceNo || "đã nhận"}` : "Ghi hoá đơn NCC"}
+              <FileCheck2 className={invoice.receivedAt ? "text-emerald-700" : undefined} /> {invoice.receivedAt ? `Hoá đơn NCC · ${invoice.invoiceNo || "đã nhận"}` : "Ghi hoá đơn NCC"}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

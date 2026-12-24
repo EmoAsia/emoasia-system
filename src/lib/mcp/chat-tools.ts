@@ -2,7 +2,7 @@ import type { ChatConversationView } from "../integrations/chat";
 import type { ChatLead, ChatLeadStatus } from "../integrations/leads";
 import { canManageChatLeads, canViewChat, chatLeadScope } from "../rbac";
 import { leadUrl } from "../trip-nav";
-import { ToolError, plain, type ToolCtx } from "./tools";
+import { ToolError, plain, requestByRef, type ToolCtx } from "./tools";
 
 /**
  * Tool MCP đọc chat Pancake (docs/MCP.md): `list_leads` + `get_chat`.
@@ -13,6 +13,8 @@ import { ToolError, plain, type ToolCtx } from "./tools";
 export interface ChatLoaders {
   leads: (f: { status: ChatLeadStatus | "ALL" | "DONE"; assignedTo?: string; limit: number }) => Promise<ChatLead[]>;
   conversations: (f: { ids?: string[]; requestId?: string }) => Promise<ChatConversationView[]>;
+  /** Số hội thoại theo trạng thái (như số trên tab trang Pancake chat) */
+  counts?: (assignedTo?: string) => Promise<Record<ChatLeadStatus, number>>;
   /** Hội thoại đang gán cho người dùng này trên Pancake */
   assignedTo: (conversationId: string, userId: string) => Promise<boolean>;
 }
@@ -50,15 +52,19 @@ export async function listLeads(c: ToolCtx, L: ChatLoaders, a: { status?: (typeo
   const status = a.status ?? "NEW";
   const words = plain(a.query ?? "").split(/\s+/).filter(Boolean);
   // Tìm theo chữ → nạp rộng hơn rồi lọc
-  const all = await L.leads({ status, assignedTo: scope === "MINE" ? c.user.id : undefined, limit: words.length ? 500 : limit });
+  const mine = scope === "MINE" ? c.user.id : undefined;
+  const all = await L.leads({ status, assignedTo: mine, limit: words.length ? 500 : limit });
   const hits = all.filter((l) => {
     if (!words.length) return true;
     const hay = plain([l.customerName, l.requestCode, l.adName, ...l.assignees.map((x) => x.name), ...l.messages.map((m) => m.body)].filter(Boolean).join(" "));
     return words.every((w) => hay.includes(w));
   });
+  // Không tìm chữ: `all` đã cắt theo limit → tổng lấy từ số đếm
+  const n = words.length ? undefined : await L.counts?.(mine);
+  const total = n ? (status === "DONE" ? n.LEAD + n.LINKED : status === "ALL" ? n.NEW + n.LEAD + n.LINKED + n.IGNORED : n[status]) : hits.length;
   return {
     scope: scope === "ALL" ? "mọi hội thoại" : "hội thoại Pancake đang gán cho bạn",
-    total: hits.length,
+    total,
     shown: Math.min(hits.length, limit),
     results: hits.slice(0, limit).map((l) => {
       const last = l.messages.at(-1);
@@ -119,9 +125,8 @@ export async function getChat(c: ToolCtx, L: ChatLoaders, a: { conversationId?: 
   };
   if (a.requestIdOrCode) {
     const key = a.requestIdOrCode.trim();
-    const r = c.d.requests.find((x) => x.id === key) ?? c.d.requests.find((x) => x.code?.toLowerCase() === key.toLowerCase());
-    const { b } = tripOf(r?.id);
-    if (!r || !(canViewChat(c.user, r, b) || canManageChatLeads(c.user))) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không xem được chat của request này)`);
+    const r = requestByRef(c, key, (x) => canViewChat(c.user, x, tripOf(x.id).b) || canManageChatLeads(c.user));
+    if (!r) throw new ToolError(`Không tìm thấy request "${key}" (hoặc bạn không xem được chat của request này)`);
     const convs = await L.conversations({ requestId: r.id });
     return { request: { id: r.id, code: r.code, url: link(c, leadUrl(r)) }, conversations: convs.map((v) => view(c, v, max)) };
   }

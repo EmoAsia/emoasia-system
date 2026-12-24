@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { recordTxn } from "@/lib/data/fin-txn";
+import { assertPayable, PayError, txOrError } from "@/lib/data/pay-guard";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { audit, db } from "@/lib/data/repo";
 import { insertMany, insertRow } from "@/lib/data/rows";
@@ -56,7 +57,8 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
   const first = rows[0].sv;
   const total = rows.reduce((t, r) => t + r.amount, 0);
   const s = await sql();
-  const id = await s.tx(async (q) => {
+  const res = await txOrError(s, async (q) => {
+    await assertPayable(q, rows.map((r) => ({ serviceId: r.sv.id, amount: r.amount })), { withRequested: true });
     const rid = await insertRow(q, "payment_request", {
       supplierId: first.supplierId, resourceId: first.resourceId, supplierName: first.supplierName ?? d.suppliers.find((x) => x.id === first.supplierId)?.name, kind: p.data.kind, amount: total,
       dueDate: p.data.dueDate || undefined, note: p.data.note || undefined, attachments: JSON.stringify(p.data.attachment ? [p.data.attachment] : []), requestedById: user.id,
@@ -68,6 +70,8 @@ export async function createPaymentRequest(input: z.input<typeof CreateSchema>):
     await notifyFinance(q, rows[0].b, user, `${user.name} đề nghị thanh toán ${first.supplierName ?? "NCC"} ${money(total)} — chờ lập lệnh`);
     return rid;
   });
+  if ("error" in res) return { error: res.error };
+  const id = res.value;
   await audit(user.id, "payment_request", id, "create", { total, count: rows.length, kind: p.data.kind });
   revalidatePath("/", "layout");
   return { id };
@@ -123,9 +127,22 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>)
   if (p.data.accountId && !d.finAccounts.some((a) => a.id === p.data.accountId && a.active)) return { error: "Quỹ không hợp lệ" };
   const accountId = p.data.accountId || undefined;
   const s = await sql();
-  await s.tx(async (q) => {
-    for (const req of picked) {
+  const res = await txOrError(s, async (q) => {
+    // Khoá mọi dịch vụ một lần, theo thứ tự id như các đường trả tiền khác — khoá dần từng đề nghị có thể khoá chéo nhau
+    const all = lines.filter((l) => l.opsServiceId && picked.some((r) => r.id === l.requestId)).map((l) => l.opsServiceId!);
+    if (all.length) await q("SELECT id FROM app.ops_service WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE", [all]);
+    for (const req of [...picked].sort((a, b) => a.id.localeCompare(b.id))) {
       const ls = lines.filter((l) => l.requestId === req.id);
+      // Giành đề nghị trước khi ghi tiền: hai người cùng bấm thì chỉ một lần chi
+      const claimed = await q(
+        "UPDATE app.payment_request SET status = 'PAID', paid_by_id = $2, paid_at = now(), paid_date = $3, paid_account_id = $4, ordered_at = COALESCE(ordered_at, now()), ordered_by_id = COALESCE(ordered_by_id, $2) WHERE id = $1 AND status IN ('PENDING', 'ORDERED') RETURNING id",
+        [req.id, user.id, p.data.date, accountId ?? null],
+      );
+      if (!claimed.length) throw new PayError(`Đề nghị của ${req.supplierName ?? "NCC"} vừa được người khác xử lý — tải lại trang`);
+      if (req.kind !== "ADVANCE") {
+        if (ls.some((l) => !l.opsServiceId)) throw new PayError("Có dịch vụ đã bị xoá khỏi phiếu điều tour — từ chối đề nghị này");
+        await assertPayable(q, ls.map((l) => ({ serviceId: l.opsServiceId!, amount: l.amount })));
+      }
       for (const l of ls) {
         if (req.kind === "ADVANCE") {
           await recordTxn(q, { kind: "GUIDE_ADVANCE", date: p.data.date, amount: l.amount, resourceId: req.resourceId, bookingId: l.bookingId, accountId, note: req.note, batchId: req.id, paymentRequestId: req.id, createdById: user.id });
@@ -133,10 +150,10 @@ export async function markPaid(ids: string[], input: z.input<typeof PaidSchema>)
           await recordTxn(q, { kind: "SUPPLIER_PAY", date: p.data.date, amount: l.amount, opsServiceId: l.opsServiceId, bookingId: l.bookingId, accountId, note: req.note, batchId: req.id, paymentRequestId: req.id, createdById: user.id });
         }
       }
-      await q("UPDATE app.payment_request SET status = 'PAID', paid_by_id = $2, paid_at = now(), paid_date = $3, paid_account_id = $4, ordered_at = COALESCE(ordered_at, now()), ordered_by_id = COALESCE(ordered_by_id, $2) WHERE id = $1", [req.id, user.id, p.data.date, accountId ?? null]);
       await tellOps(q, d, ls, user, `Kế toán đã chi ${req.supplierName ?? ""} ${money(req.amount)}`, req.requestedById);
     }
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "payment_request", picked[0].id, "paid", { ids: picked.map((x) => x.id), date: p.data.date, accountId });
   revalidatePath("/", "layout");
   return { count: picked.length };
@@ -149,10 +166,12 @@ export async function rejectRequests(ids: string[], reason: string): Promise<{ e
   if ("error" in r) return { error: r.error };
   const { user, picked, lines, d } = r;
   const s = await sql();
-  await s.tx(async (q) => {
-    await q("UPDATE app.payment_request SET status = 'REJECTED', reject_reason = $2, rejected_by_id = $3, rejected_at = now() WHERE id = ANY($1::uuid[])", [picked.map((x) => x.id), why, user.id]);
+  const res = await txOrError(s, async (q) => {
+    const done = await q("UPDATE app.payment_request SET status = 'REJECTED', reject_reason = $2, rejected_by_id = $3, rejected_at = now() WHERE id = ANY($1::uuid[]) AND status IN ('PENDING', 'ORDERED') RETURNING id", [picked.map((x) => x.id), why, user.id]);
+    if (done.length !== picked.length) throw new PayError("Có đề nghị vừa được người khác xử lý — tải lại trang");
     for (const req of picked) await tellOps(q, d, lines.filter((l) => l.requestId === req.id), user, `Kế toán từ chối đề nghị thanh toán ${req.supplierName ?? ""} ${money(req.amount)}: ${why}`, req.requestedById);
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "payment_request", picked[0].id, "rejected", { ids: picked.map((x) => x.id), reason: why });
   revalidatePath("/", "layout");
   return { count: picked.length };

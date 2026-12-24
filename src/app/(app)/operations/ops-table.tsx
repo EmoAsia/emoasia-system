@@ -61,7 +61,7 @@ function quickFilters(meId: string): QuickFilter<OpsRow>[] {
     { key: "cutoff", label: "Quá cut-off", test: lateCutoff },
     { key: "hold", label: "Hạn giữ chỗ / cọc NCC", test: (r) => dueSoon(r).length > 0 },
     { key: "roster", label: "Thiếu danh sách đoàn", test: (r) => r.travellers < r.pax && r.phase !== "ENDED" },
-    { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase === "UPCOMING" && r.daysToStart <= 7 },
+    { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => r.phase !== "ENDED" && r.daysToStart >= 0 && r.daysToStart <= 7 },
     { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => r.phase === "ENDED" && r.opsStatus !== "COMPLETED" },
     { key: "due", label: "Còn trả NCC", test: (r) => r.supplierDue > 0 },
     { key: "mine", label: "Của tôi", test: (r) => r.ownerId === meId },
@@ -121,7 +121,7 @@ function CutOffCell({ r }: { r: OpsRow }) {
   if (!r.cutOffDate) return <span className="text-muted-foreground">—</span>;
   const left = diffDays(r.today, r.cutOffDate);
   if (r.phase === "ENDED" || r.opsStatus === "COMPLETED") return <span className="text-muted-foreground tabular-nums">{ddmm(r.cutOffDate)}</span>;
-  if (left < 0) return <span className={cn("whitespace-nowrap", r.pending > 0 ? "font-medium text-rose-600" : "text-muted-foreground")} title={fmtDate(r.cutOffDate)}>{r.pending > 0 ? `quá ${-left} ngày` : ddmm(r.cutOffDate)}</span>;
+  if (left < 0) return <span className={cn("whitespace-nowrap", r.pending > 0 ? "font-medium text-rose-700" : "text-muted-foreground")} title={fmtDate(r.cutOffDate)}>{r.pending > 0 ? `quá ${-left} ngày` : ddmm(r.cutOffDate)}</span>;
   return (
     <span className={cn("whitespace-nowrap tabular-nums", left <= 7 && "font-medium text-amber-700")} title={fmtDate(r.cutOffDate)}>
       {ddmm(r.cutOffDate)}{left <= 7 && ` · ${left === 0 ? "hôm nay" : `còn ${left} ngày`}`}
@@ -136,7 +136,7 @@ function DeadlineCell({ r }: { r: OpsRow }) {
   const left = diffDays(r.today, x.date);
   return (
     <div className="max-w-48 whitespace-nowrap" title={r.deadlines.map((y) => `${y.kind === "HOLD" ? "Giữ chỗ tới" : "Hạn cọc"} ${fmtDate(y.date)} · ${y.label}`).join("\n")}>
-      <span className={cn("tabular-nums", left <= 0 ? "font-medium text-rose-600" : left <= DUE_SOON_DAYS && "font-medium text-amber-700")}>
+      <span className={cn("tabular-nums", left <= 0 ? "font-medium text-rose-700" : left <= DUE_SOON_DAYS && "font-medium text-amber-700")}>
         {x.kind === "HOLD" ? "Giữ chỗ" : "Cọc"} {ddmm(x.date)}{left < 0 ? ` · quá ${-left} ngày` : left === 0 ? " · hôm nay" : left <= DUE_SOON_DAYS ? ` · còn ${left} ngày` : ""}
       </span>
       <div className="truncate text-xs text-muted-foreground">{r.deadlines.length > 1 && `+${r.deadlines.length - 1} · `}{x.label}</div>
@@ -271,7 +271,7 @@ export function OpsTable({ rows, owners, today, meId }: { rows: OpsRow[]; owners
     },
     // Ẩn mặc định — cho bộ lọc / Cột
     { accessorKey: "opsStatus", header: "Điều hành", meta: { label: "Trạng thái (gốc)" }, cell: ({ row }) => OPS_STATUS_LABEL[row.original.opsStatus] },
-    { accessorKey: "ownerId", header: "Phụ trách", meta: { label: "Điều hành phụ trách" }, cell: ({ row }) => row.original.ownerName || <span className="text-amber-600">Chưa phân công</span> },
+    { accessorKey: "ownerId", header: "Phụ trách", meta: { label: "Điều hành phụ trách" }, cell: ({ row }) => row.original.ownerName || <span className="text-amber-700">Chưa phân công</span> },
     { accessorKey: "supplierDue", header: "Còn trả NCC", meta: { label: "Còn trả NCC", align: "right", total: (r) => money(r.reduce((t, x) => t + x.supplierDue, 0)) }, cell: ({ getValue }) => money(getValue() as number) },
     { accessorKey: "bkk", header: "BKK", meta: { label: "BKK" } },
   ];

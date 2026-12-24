@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogCost, nightlyPrices, type ProductPrice } from "@/lib/domain/catalog";
+import { catalogCost, catalogCostInfo, nightlyPrices, type ProductPrice } from "@/lib/domain/catalog";
 import { repriceNights } from "@/lib/domain/tick-grid";
 import { linesFromTour } from "@/lib/domain/tour";
 
@@ -20,8 +20,10 @@ describe("giá vốn danh mục theo từng đêm", () => {
     expect(catalogCost(ps, "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })).toBe(1_500_000);
     expect(catalogCost(ps, "ROOM_NIGHT", "2027-04-10", { usdRate: 25_000, nights: 3 })).toBe(1_000_000);
   });
-  it("có đêm chưa có giá → không đoán", () => {
-    expect(catalogCost([price({ validTo: "2027-04-30" })], "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })).toBeUndefined();
+  it("đêm chưa có giá mới → giá gần nhất, ghi rõ năm; chưa từng có giá → không đoán", () => {
+    expect(catalogCost([price({ validTo: "2027-04-30" })], "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })).toBe(1_000_000);
+    expect(catalogCostInfo([price({ validTo: "2027-04-30" })], "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })?.oldYear).toBe(2027);
+    expect(catalogCost([], "ROOM_NIGHT", "2027-04-30", { usdRate: 25_000, nights: 2 })).toBeUndefined();
   });
   it("giá USD đổi ra VND", () => {
     expect(catalogCost([price({ cost: 100, currency: "USD" })], "ROOM_NIGHT", THU, { usdRate: 25_500, nights: 2 })).toBe(2_550_000);

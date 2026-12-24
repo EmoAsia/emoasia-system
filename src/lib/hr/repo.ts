@@ -68,6 +68,21 @@ export async function hrUpdate(q: Query, table: HrTable, id: string, patch: Reco
 
 const ISO = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${c}`;
 
+const LEAVE_COLS = `id, employee_id, type, start_date, end_date, start_half, end_half, days, reason, handover, status, approver_id, decision_note, ${ISO("decided_at")}, ${ISO("created_at")}`;
+
+/** Khoá hồ sơ nhân viên rồi đọc lại đơn nghỉ + điều chỉnh phép — gọi trong transaction trước khi ghi đơn mới (hai đơn gửi cùng lúc) */
+export async function lockLeaves(q: Query, employeeId: string) {
+  await q("SELECT id FROM app.hr_employee WHERE id = $1 FOR UPDATE", [employeeId]);
+  const leaves = (await q(`SELECT ${LEAVE_COLS} FROM app.hr_leave WHERE employee_id = $1`, [employeeId])).map((x) => fromRow<Leave>(x));
+  const adjustments = (await q("SELECT * FROM app.hr_leave_adjustment WHERE employee_id = $1", [employeeId])).map((x) => fromRow<LeaveAdjustment>(x));
+  return { leaves, adjustments };
+}
+
+/** Khoá bảng lương trong transaction, trả trạng thái thật lúc ghi (trang đang mở có thể đã cũ) */
+export async function lockPayroll(q: Query, payrollId: string): Promise<Payroll["status"] | undefined> {
+  return (await q<{ status: Payroll["status"] }>("SELECT status FROM app.hr_payroll WHERE id = $1 FOR UPDATE", [payrollId]))[0]?.status;
+}
+
 type SeedState = { hrSeeded?: Promise<unknown> };
 
 /** Dữ liệu HR — đọc riêng, chỉ khi vào trang HR */
@@ -82,7 +97,7 @@ export const hrData = cache(async () => {
     s.query("SELECT * FROM app.hr_employee ORDER BY department, full_name").then((r) => r.map((x) => fromRow<Employee>(x))),
     s
       .query(
-        `SELECT id, employee_id, type, start_date, end_date, start_half, end_half, days, reason, handover, status, approver_id, decision_note, ${ISO("decided_at")}, ${ISO("created_at")} FROM app.hr_leave ORDER BY start_date DESC`,
+        `SELECT ${LEAVE_COLS} FROM app.hr_leave ORDER BY start_date DESC`,
       )
       .then((r) => r.map((x) => fromRow<Leave>(x))),
     s.query("SELECT * FROM app.hr_leave_adjustment ORDER BY year").then((r) => r.map((x) => fromRow<LeaveAdjustment>(x))),

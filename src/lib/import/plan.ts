@@ -197,10 +197,11 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const endDate = parseDate(r.get("Thời gian đi")) ?? startDate;
       if (!code) { err("Thiếu code"); skipped.bookings++; continue; }
       if (!startDate || !endDate) { err(`Ngày đến/đi không đọc được ("${r.get("Thời gian đến")}" / "${r.get("Thời gian đi")}")`); skipped.bookings++; continue; }
+      if (r.get("Thời gian đi") && !parseDate(r.get("Thời gian đi"))) warn(`Ngày đi không đọc được "${r.get("Thời gian đi")}" — tạm lấy ngày đến`);
       let closedAt = parseDate(r.get("Ngày chốt booking"));
       const inScope = endDate >= opt.from || (closedAt ?? startDate) >= opt.from;
       if (!inScope) { skipped.bookings++; continue; }
-      if (!closedAt) { warn("Thiếu ngày chốt booking — tạm lấy ngày đến"); closedAt = startDate; }
+      if (!closedAt) { warn(r.get("Ngày chốt booking") ? `Ngày chốt booking không đọc được "${r.get("Ngày chốt booking")}" — tạm lấy ngày đến` : "Thiếu ngày chốt booking — tạm lấy ngày đến"); closedAt = startDate; }
       else if (closedAt > endDate) warn(`Ngày chốt ${closedAt} sau ngày kết thúc tour ${endDate} — có thể gõ nhầm năm (ảnh hưởng tháng tính KPI)`);
       const salesCode = r.get("Sales");
       if (!salesCode) { err("Thiếu sales"); skipped.bookings++; continue; }
@@ -230,6 +231,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const deposit = money("Deposit Amount");
       const payments: PlanBooking["payments"] = [];
       if (deposit > 0) {
+        if (r.get("Deposit Date") && !parseDate(r.get("Deposit Date"))) warn(`Ngày cọc không đọc được "${r.get("Deposit Date")}" — tạm lấy ngày chốt`);
         payments.push({ date: parseDate(r.get("Deposit Date")) ?? closedAt, amount: deposit, kind: "DEPOSIT", method: r.get("Deposit By") || undefined, note: "Import từ sheet" });
       }
       const price = landTourVN + intl + air;

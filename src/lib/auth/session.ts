@@ -32,13 +32,9 @@ export async function createSession(userId: string, method: "password" | "google
   );
   await s.query(`UPDATE app.app_user SET last_login_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1`, [userId]);
   await audit(userId, "auth", userId, "login", { method, ip: meta.ip });
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires,
-  });
+  const jar = await cookies();
+  jar.set(SESSION_COOKIE, token, cookieOpts(expires));
+  jar.delete(ADMIN_COOKIE); // còn sót từ lần đăng nhập thay trước trên trình duyệt này
 }
 
 export interface SessionInfo {
@@ -132,8 +128,9 @@ export async function endImpersonationSession(): Promise<boolean> {
 
 export async function destroySession() {
   const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)?.value;
-  if (token) await (await sql()).query(`DELETE FROM app.session WHERE token_hash = $1`, [sha256(token)]);
+  // Gồm cả phiên quản trị đang cất (đăng nhập thay)
+  const tokens = [SESSION_COOKIE, ADMIN_COOKIE].flatMap((k) => jar.get(k)?.value ?? []);
+  if (tokens.length) await (await sql()).query(`DELETE FROM app.session WHERE token_hash = ANY($1::text[])`, [tokens.map(sha256)]);
   jar.delete(SESSION_COOKIE);
   jar.delete(ADMIN_COOKIE);
 }

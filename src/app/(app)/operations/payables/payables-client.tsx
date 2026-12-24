@@ -75,7 +75,7 @@ export function PayablesBoard({ groups, aging, today, canPay, direct, openKey, f
               <div className="font-medium">{g.name}</div>
               <div className="text-xs text-muted-foreground">
                 {g.items.length} khoản · hạn sớm nhất {fmtDate(g.items[0]?.dueDate)}
-                {g.items[0]?.dueDate && g.items[0].dueDate < today && <span className="ml-1 font-medium text-rose-600">· có khoản quá hạn</span>}
+                {g.items[0]?.dueDate && g.items[0].dueDate < today && <span className="ml-1 font-medium text-rose-700">· có khoản quá hạn</span>}
                 {g.terms && <> · {g.terms}</>}
                 {g.bankUnverified && <span className="ml-1 font-medium text-amber-700">· TK chưa xác minh</span>}
               </div>
@@ -125,7 +125,7 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
                   </td>
-                  <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-600")}>{fmtDate(i.dueDate)}</td>
+                  <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-700")}>{fmtDate(i.dueDate)}</td>
                   <td className="text-xs">{i.invoiceReceivedAt ? <span className="text-emerald-700">✓ {i.invoiceNo || "đã nhận"}</span> : <span className="text-muted-foreground">chưa</span>}</td>
                   <td className="text-right tabular-nums">{money(i.amount)}</td>
                   <td className="text-right tabular-nums text-muted-foreground">{money(i.paid)}</td>
@@ -202,7 +202,7 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
                   </td>
-                  <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-600")}>{fmtDate(i.dueDate)}</td>
+                  <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-700")}>{fmtDate(i.dueDate)}</td>
                   <td className="text-right tabular-nums">{money(i.due)}</td>
                   <td className="text-right tabular-nums text-muted-foreground">{i.requested ? money(i.requested) : "—"}</td>
                   <td className="pr-4 text-right">
@@ -259,7 +259,7 @@ function AgingTable({ rows, onPick }: { rows: AgingRow[]; onPick: (key: string) 
             {rows.map((r) => (
               <tr key={r.key} className="border-b last:border-0">
                 <td className="px-4 py-1.5"><button type="button" onClick={() => onPick(r.key)} className="text-left hover:underline">{r.name}</button></td>
-                {cell(r.notDue)}{cell(r.d1_30, "text-amber-700")}{cell(r.d31_60, "text-rose-600")}{cell(r.d60, "font-medium text-rose-700")}
+                {cell(r.notDue)}{cell(r.d1_30, "text-amber-700")}{cell(r.d31_60, "text-rose-700")}{cell(r.d60, "font-medium text-rose-700")}
                 <td className="px-4 text-right font-medium tabular-nums">{money(r.total)}</td>
               </tr>
             ))}

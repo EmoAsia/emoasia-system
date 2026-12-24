@@ -1,15 +1,25 @@
 import { suggestProductCode, suggestServiceCode, type DayType, type Product, type ProductCategory, type ProductPrice, type Region, type Season, type Supplier, type SupplierProduct, type Unit } from "../domain/catalog";
+import { addDays } from "../domain/dates";
+import { tetDay } from "../domain/tet";
 
 /** Danh mục GIẢ cho demo: tên nhà cung cấp / sản phẩm là hư cấu */
-type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number; perPax?: number; hidden?: boolean }?];
+type Def = [ProductCategory, Region, string, Unit, number, { vehicle?: string; km?: number; rule?: string; desc?: string; peak?: number; tet?: number; weekend?: number; small?: number; perPax?: number; hidden?: boolean;
+  /** Năm có giá, so với năm nay (mặc định [-1, 1]) — [-1, 0] = chưa có giá năm sau, [-1, -1] = đã hết giá */
+  span?: [number, number]; usd?: boolean; note?: string;
+  /** Dòng giá thứ hai cùng kỳ, khác tiền (nhập trùng, cần rà) */
+  clash?: number }?];
 
 const SUPPLIERS: Omit<Supplier, "id">[] = [
   { code: "TRN-HANOI-MINHPHAT", types: ["TRANSPORT"], paymentMethod: "MONTHLY", paymentDays: 10, name: "Xe Minh Phát", category: "TRANSPORT", region: "NORTH", contactName: "Anh Tuấn", phone: "0900 000 123", paymentTerms: "Thanh toán sau tour 7 ngày", active: true },
   { code: "TRN-DA_NANG-SONGHAN", types: ["TRANSPORT"], paymentMethod: "PREPAY", depositPct: 30, name: "Vận tải Sông Hàn", category: "TRANSPORT", region: "CENTRAL", contactName: "Chị Lan", phone: "0900 000 456", paymentTerms: "Cọc 30% khi đặt", active: true },
-  { code: "HTL-HANOI-HOASEN", types: ["HOTEL", "RESTAURANT"], paymentMethod: "AFTER_SERVICE", paymentDays: 15, depositPct: 30, address: "1 Phố Ví Dụ, Hoàn Kiếm", name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
-  { code: "HTL-SAPA-MAYNUI", types: ["HOTEL"], paymentMethod: "ON_SERVICE", name: "Mây Núi Sapa Lodge", category: "HOTEL", region: "NORTH", phone: "0900 000 789", paymentTerms: "Trả khi check-in", active: true },
+  { code: "HTL-HANOI-HOASEN", types: ["HOTEL", "RESTAURANT"], paymentMethod: "AFTER_SERVICE", paymentDays: 15, depositPct: 30, star: 4, address: "1 Phố Ví Dụ, Hoàn Kiếm", name: "Khách sạn Hoa Sen Hà Nội", category: "HOTEL", region: "NORTH", contactName: "Sales Desk", email: "sales@hoasen.example", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "HTL-SAPA-MAYNUI", types: ["HOTEL"], paymentMethod: "ON_SERVICE", star: 3, name: "Mây Núi Sapa Lodge", category: "HOTEL", region: "NORTH", phone: "0900 000 789", paymentTerms: "Trả khi check-in", active: true },
   { code: "CRU-LAN_HA-NGOCTRAI", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, name: "Du thuyền Ngọc Trai", category: "CRUISE", region: "NORTH", email: "booking@ngoctrai.example", paymentTerms: "Cọc 50%, còn lại trước 7 ngày", active: true },
-  { code: "HTL-HOI_AN-RIVERSIDE", types: ["HOTEL"], paymentMethod: "PREPAY", name: "Hội An Riverside Retreat", category: "HOTEL", region: "CENTRAL", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "HTL-HOI_AN-RIVERSIDE", types: ["HOTEL"], paymentMethod: "PREPAY", star: 4, name: "Hội An Riverside Retreat", category: "HOTEL", region: "CENTRAL", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "TRN-HANOI-BACHA", types: ["TRANSPORT"], paymentMethod: "AFTER_SERVICE", paymentDays: 7, name: "Xe Bắc Hà", category: "TRANSPORT", region: "NORTH", contactName: "Anh Dũng", phone: "0900 000 124", active: true },
+  { code: "HTL-HANOI-PHOCO", types: ["HOTEL"], paymentMethod: "PREPAY", star: 3, name: "Phố Cổ Boutique", category: "HOTEL", region: "NORTH", email: "res@phoco.example", paymentTerms: "Trả trước 3 ngày", active: true },
+  { code: "HTL-HO_CHI_MINH-BENTHUYEN", types: ["HOTEL"], paymentMethod: "PREPAY", star: 5, name: "Bến Thuyền Saigon Hotel", category: "HOTEL", region: "SOUTH", email: "sales@benthuyen.example", active: true },
+  { code: "CRU-HA_LONG-HAIAU", types: ["CRUISE"], paymentMethod: "PREPAY", depositPct: 50, name: "Du thuyền Hải Âu", category: "CRUISE", region: "NORTH", email: "sales@haiau.example", paymentTerms: "Cọc 50%", active: true },
   { code: "GDE-NORTH-TUDO", types: ["GUIDE"], paymentMethod: "ON_SERVICE", name: "Guide tự do", category: "GUIDE", note: "Danh sách guide cộng tác", active: true },
   { code: "ATT-ALL-TAICHO", types: ["ATTRACTION"], paymentMethod: "ON_SERVICE", name: "Vé thắng cảnh (mua tại chỗ)", category: "TICKET", active: true },
 ];
@@ -17,8 +27,8 @@ const SUPPLIERS: Omit<Supplier, "id">[] = [
 const PRODUCTS: Def[] = [
   ["TRANSPORT", "NORTH", "Đón/tiễn sân bay Nội Bài", "VEHICLE_TRIP", 450_000, { vehicle: "7 chỗ", km: 30 }],
   ["TRANSPORT", "NORTH", "Đón/tiễn sân bay Nội Bài", "VEHICLE_TRIP", 650_000, { vehicle: "16 chỗ", km: 30 }],
-  ["TRANSPORT", "NORTH", "Hà Nội – Hạ Long 1 chiều", "VEHICLE_TRIP", 1_600_000, { vehicle: "7 chỗ", km: 170, peak: 1_800_000 }],
-  ["TRANSPORT", "NORTH", "Hà Nội – Sapa 1 chiều", "VEHICLE_TRIP", 3_200_000, { vehicle: "16 chỗ", km: 320, rule: "Sapa chỉ đi xe ≤ 16 chỗ", peak: 3_500_000, tet: 4_200_000 }],
+  ["TRANSPORT", "NORTH", "Hà Nội – Hạ Long 1 chiều", "VEHICLE_TRIP", 1_600_000, { vehicle: "7 chỗ", km: 170 }],
+  ["TRANSPORT", "NORTH", "Hà Nội – Sapa 1 chiều", "VEHICLE_TRIP", 3_200_000, { vehicle: "16 chỗ", km: 320, rule: "Sapa chỉ đi xe ≤ 16 chỗ" }],
   ["TRANSPORT", "NORTH", "Hà Nội city tour cả ngày", "VEHICLE_TRIP", 1_200_000, { vehicle: "7 chỗ" }],
   ["TRANSPORT", "CENTRAL", "Đà Nẵng – Hội An 1 chiều", "VEHICLE_TRIP", 400_000, { vehicle: "7 chỗ", km: 30 }],
   ["TRANSPORT", "CENTRAL", "Đà Nẵng – Huế qua đèo Hải Vân", "VEHICLE_TRIP", 1_900_000, { vehicle: "7 chỗ", km: 110, hidden: true }],
@@ -38,6 +48,14 @@ const PRODUCTS: Def[] = [
   ["WATER", "NORTH", "Nước uống trên xe", "DAY", 20_000],
   ["EVISA", "NORTH", "eVisa Việt Nam 30 ngày", "PAX", 650_000],
   ["SURCHARGE", "NORTH", "Phụ thu phòng đơn (tham khảo)", "ROOM_NIGHT", 600_000],
+  // Các ca khó của danh mục (12/2026): nhiều nơi cùng có phòng Deluxe, giá cũ, trùng giá, cabin, tàu trọn chuyến, giá USD
+  ["HOTEL", "NORTH", "Phố Cổ Boutique – Deluxe", "ROOM_NIGHT", 950_000, { weekend: 1_050_000, peak: 1_150_000, span: [-1, 0] }],
+  ["HOTEL", "NORTH", "Phố Cổ Boutique – Family Suite", "ROOM_NIGHT", 1_700_000, { span: [-1, -1] }],
+  ["HOTEL", "NORTH", "Khách sạn Hoa Sen Hà Nội – Suite", "ROOM_NIGHT", 2_400_000, { peak: 2_800_000, tet: 3_600_000 }],
+  ["HOTEL", "SOUTH", "Bến Thuyền Saigon Hotel – Deluxe", "ROOM_NIGHT", 95, { peak: 115, usd: true }],
+  ["CRUISE", "NORTH", "Du thuyền Hải Âu – 2N1Đ – Deluxe Double", "PAX", 5_200_000, { peak: 6_000_000, note: "giá / cabin", span: [-1, 0] }],
+  ["CRUISE", "NORTH", "Du thuyền Hải Âu – 3N2Đ – Deluxe Double", "PAX", 9_600_000, { note: "giá / cabin" }],
+  ["CRUISE", "NORTH", "Du thuyền Hải Âu – 2N1Đ – Suite Balcony", "PAX", 7_400_000, { clash: 2_100_000 }],
 ];
 
 const SUPPLIER_OF: Partial<Record<string, string>> = {
@@ -68,24 +86,27 @@ export function seedCatalog(id: (p: string) => string, year: number): { supplier
       ruleNote: o.rule, descriptionEn: o.desc, active: true, quoteSort: o.hidden ? undefined : (i + 1) * 10, perPax: o.perPax,
     };
     products.push(p);
+    const span = o.span ?? [-1, 1];
+    const years = Array.from({ length: span[1] - span[0] + 1 }, (_, k) => year + span[0] + k);
     const gid = generic ? byName.get(generic) : undefined;
     if (gid && !owner) {
       supplierProducts.push({ id: id("spr"), supplierId: gid, productId: p.id, preferred: true, active: true });
-      for (const y of [year, year + 1]) {
-        productPrices.push({ id: id("prc"), productId: p.id, supplierId: gid, season: "NORMAL", validFrom: `${y}-01-01`, validTo: `${y}-12-31`, dayType: "ALL", cost: Math.round((cost * SUPPLIER_DISCOUNT) / 1000) * 1000 });
+      for (const y of category === "TRANSPORT" ? [] : years) {
+        productPrices.push({ id: id("prc"), productId: p.id, supplierId: gid, season: "NORMAL", validFrom: `${y}-01-01`, validTo: `${y}-12-31`, dayType: "ALL", currency: "VND", cost: Math.round((cost * SUPPLIER_DISCOUNT) / 1000) * 1000 });
       }
     }
     const add = (season: Season, from: string, to: string, c: number, dayType: DayType = "ALL", pax?: [number, number]) =>
-      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1] });
-    for (const y of [year, year + 1]) {
+      productPrices.push({ id: id("prc"), productId: p.id, season, validFrom: from, validTo: to, dayType, cost: c, minPax: pax?.[0], maxPax: pax?.[1], currency: o.usd ? "USD" : "VND", ...(o.note ? { note: o.note } : {}) });
+    for (const y of years) {
       add("NORMAL", `${y}-01-01`, `${y}-12-31`, cost);
       if (o.weekend) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.weekend, "WEEKEND");
       if (o.small) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.small, "ALL", [1, 2]);
       if (o.peak) add("PEAK", `${y}-07-01`, `${y}-08-31`, o.peak);
       if (o.peak) add("PEAK", `${y}-12-20`, `${y}-12-31`, o.peak);
+      if (o.clash) add("NORMAL", `${y}-01-01`, `${y}-12-31`, o.clash);
+      const tet = tetDay(y);
+      if (o.tet && tet) add("TET", addDays(tet, -2), addDays(tet, 5), o.tet);
     }
-    // Tết Nguyên đán (khoảng ngày cố định cho demo)
-    if (o.tet) add("TET", `${year + 1}-02-03`, `${year + 1}-02-12`, o.tet);
   }
   // Mã dịch vụ / mã lựa chọn (D22): cùng loại + vùng + tên = một dịch vụ, mỗi xe / hạng phòng một lựa chọn
   const svcOf = new Map<string, string>();

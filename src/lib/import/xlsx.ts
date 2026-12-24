@@ -3,28 +3,42 @@ import ExcelJS from "exceljs";
 import type { City } from "../domain/city";
 import { REF_LISTS, TEMPLATE_COLUMNS, TEMPLATE_TABS, type ExportCell, type RefList, type TemplateBook, type TemplateRow, type TemplateSheet } from "./catalog-template";
 import { SIMPLE_COLUMNS, SIMPLE_LISTS, SIMPLE_NAMES, SIMPLE_TABS, type SimpleBook } from "./catalog-simple";
+import { numText, plainText } from "./parse";
 
 /** Đọc / ghi file .xlsx theo mẫu (danh mục — D22 GĐ3; request / booking — docs/IMPORT.md) */
 
 const MAX_ROWS = 20_000;
 
-function cellText(v: ExcelJS.CellValue, dateCol: boolean): string {
+/** Lỗi của file mà người dùng tự sửa được (báo nguyên văn) */
+export class XlsxError extends Error {}
+
+/** Ô lỗi (#REF!, #N/A…) hoặc ô định dạng ngày mà giá trị không phải ngày → chữ lỗi */
+function cellError(v: ExcelJS.CellValue): string | undefined {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? "#VALUE!" : undefined;
+  if (!v || typeof v !== "object") return undefined;
+  if ("error" in v) return String(v.error);
+  return "result" in v ? cellError(v.result as ExcelJS.CellValue) : undefined;
+}
+
+function cellText(v: ExcelJS.CellValue, type?: "date" | "number"): string {
   if (v === null || v === undefined) return "";
+  const err = cellError(v);
+  if (err) return err;
   if (v instanceof Date) return v.toISOString().slice(0, 10);
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
   if (typeof v === "number") {
     // Ô ngày không định dạng ngày → số serial Excel
-    if (dateCol && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86_400_000)).toISOString().slice(0, 10);
-    return String(v);
+    if (type === "date" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86_400_000)).toISOString().slice(0, 10);
+    return type === "number" ? numText(v) : String(v);
   }
-  if (typeof v === "string") return v.trim();
+  if (typeof v === "string") return plainText(v);
   if (typeof v === "object") {
-    if ("richText" in v) return v.richText.map((x) => x.text).join("").trim();
-    if ("result" in v) return cellText(v.result as ExcelJS.CellValue, dateCol);
-    if ("text" in v) return String(v.text).trim();
-    if ("error" in v) return "";
+    if ("richText" in v) return plainText(v.richText.map((x) => x.text).join(""));
+    if ("result" in v) return cellText(v.result as ExcelJS.CellValue, type);
+    if ("text" in v) return cellText(v.text as ExcelJS.CellValue, type); // link: chữ có thể là richText
+    if ("formula" in v || "sharedFormula" in v) return ""; // công thức ra chữ rỗng
   }
-  return String(v).trim();
+  return plainText(v);
 }
 
 /** Một mẫu .xlsx: tên tab + cột cố định (dùng chung cho mẫu danh mục và mẫu request / booking) */
@@ -38,14 +52,17 @@ export interface XlsxSpec {
   lists: [string, readonly string[]][];
   /** Tên sheet hiện trong file (mặc định = mã tab) */
   names?: Record<string, string>;
+  /** Không nhận cột số nằm trong ô gộp nhiều dòng (tiền sẽ bị tính nhiều lần) */
+  noMergedNumbers?: boolean;
 }
 
 /** File .xlsx → các tab theo mẫu (tab khác bị bỏ qua) */
-export async function readSpecXlsx(buf: ArrayBuffer, spec: Pick<XlsxSpec, "tabs" | "columns" | "names">): Promise<{ book: Record<string, TemplateSheet>; ignored: string[] }> {
+export async function readSpecXlsx(buf: ArrayBuffer, spec: Pick<XlsxSpec, "tabs" | "columns" | "names" | "noMergedNumbers">): Promise<{ book: Record<string, TemplateSheet>; ignored: string[] }> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   const book: Record<string, TemplateSheet> = {};
   const ignored: string[] = [];
+  const bad: string[] = [];
   for (const ws of wb.worksheets) {
     const name = ws.name.trim().toUpperCase();
     const tab = spec.tabs.find((t) => t === name || spec.names?.[t]?.toUpperCase() === name);
@@ -53,26 +70,40 @@ export async function readSpecXlsx(buf: ArrayBuffer, spec: Pick<XlsxSpec, "tabs"
       if (!name.startsWith("_") && name !== "HUONG_DAN") ignored.push(ws.name);
       continue;
     }
+    if (book[tab]) throw new XlsxError(`File có 2 sheet cùng loại “${ws.name}” — chỉ để lại 1`);
     const headers: string[] = [];
-    ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { headers[i - 1] = cellText(c.value, false).toLowerCase(); });
-    const dateCols = new Set(spec.columns[tab].filter((c) => c.type === "date").map((c) => c.key));
+    ws.getRow(1).eachCell({ includeEmpty: true }, (c, i) => { headers[i - 1] = cellText(c.value).toLowerCase(); });
+    const cols = new Map(spec.columns[tab].map((c) => [c.key, c]));
+    const dup = headers.find((h, i) => cols.has(h) && headers.indexOf(h) !== i);
+    if (dup) throw new XlsxError(`Tab ${ws.name} có 2 cột “${dup}” — xoá hoặc đổi tên 1 cột`);
     const rows: TemplateRow[] = [];
-    const last = Math.min(ws.actualRowCount + 50, ws.rowCount, MAX_ROWS + 1);
-    for (let r = 2; r <= last; r++) {
-      const row = ws.getRow(r);
+    for (let r = 2; r <= ws.rowCount; r++) {
+      const row = ws.findRow(r);
+      if (!row) continue;
       const o = { __row: String(r) } as TemplateRow;
       let any = false;
       headers.forEach((h, i) => {
         if (!h) return;
-        const v = cellText(row.getCell(i + 1).value, dateCols.has(h));
+        const cell = row.getCell(i + 1);
+        const col = cols.get(h);
+        let v = cellText(cell.value, col?.type);
+        // Ô định dạng %: Excel lưu 30% là 0.3
+        if (col?.type === "number" && /%/.test(cell.numFmt ?? "") && v && !Number.isNaN(Number(v))) v = numText(Math.round(Number(v) * 1e8) / 1e6);
+        if (col && v) {
+          const err = cellError(cell.value);
+          if (err) bad.push(`${ws.name}!${cell.address} lỗi công thức ${err}`);
+          // Ô gộp dọc: các dòng dưới đọc ra cùng giá trị — với số tiền là tính nhiều lần
+          else if (spec.noMergedNumbers && col.type === "number" && cell.isMerged && cell.master.row !== cell.row) bad.push(`${ws.name}!${cell.address} nằm trong ô gộp (cột ${h}) — bỏ gộp, ghi số ở từng dòng`);
+        }
         if (v) any = true;
         o[h] = v;
       });
       if (any) rows.push(o);
     }
-    if (ws.rowCount > MAX_ROWS + 1) throw new Error(`Tab ${tab} quá ${MAX_ROWS} dòng`);
+    if (rows.length > MAX_ROWS) throw new XlsxError(`Tab ${ws.name} quá ${MAX_ROWS} dòng`);
     book[tab] = { headers: headers.filter(Boolean), rows };
   }
+  if (bad.length) throw new XlsxError(`Sửa các ô sau rồi chọn lại file: ${bad.slice(0, 10).join("; ")}${bad.length > 10 ? `… (${bad.length} ô)` : ""}`);
   return { book, ignored };
 }
 
@@ -81,13 +112,13 @@ export async function readRawXlsx(buf: ArrayBuffer): Promise<{ name: string; row
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf);
   return wb.worksheets.map((ws) => {
-    if (ws.actualRowCount > MAX_ROWS + 50) throw new Error(`Tab ${ws.name} quá ${MAX_ROWS} dòng`);
+    if (ws.actualRowCount > MAX_ROWS + 50) throw new XlsxError(`Tab ${ws.name} quá ${MAX_ROWS} dòng`);
     const rows: string[][] = [];
     const cols = Math.min(ws.columnCount, 200);
-    for (let r = 1; r <= ws.rowCount && r <= MAX_ROWS + 50; r++) {
-      const row = ws.getRow(r);
+    for (let r = 1; r <= ws.rowCount; r++) {
+      const row = ws.findRow(r);
       const out: string[] = [];
-      for (let c = 1; c <= cols; c++) out.push(cellText(row.getCell(c).value, false));
+      for (let c = 1; row && c <= cols; c++) out.push(cellText(row.getCell(c).value, "number"));
       rows.push(out);
     }
     while (rows.length && rows[rows.length - 1].every((c) => !c)) rows.pop();

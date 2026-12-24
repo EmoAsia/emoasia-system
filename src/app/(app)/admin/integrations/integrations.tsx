@@ -100,7 +100,7 @@ function CheckButton({ id }: { id: string }) {
 function DeleteButton({ c }: { c: IntegrationChannel }) {
   const [pending, start] = useTransition();
   return (
-    <Button variant="ghost" size="icon" className="size-8 text-rose-600" aria-label={`Xoá ${c.name}`} disabled={pending}
+    <Button variant="ghost" size="icon" className="size-8 text-rose-700" aria-label={`Xoá ${c.name}`} disabled={pending}
       onClick={() => confirm(`Xoá trang ${c.name}? Token và sự kiện webhook đã nhận của trang này sẽ bị xoá; nhớ tắt webhook trên Pancake.`) && start(async () => {
         const r = await deleteChannel(c.id);
         if (r.error) toast.error(r.error);
@@ -138,7 +138,7 @@ export function IntegrationsPanel({ channels, canStoreToken }: { channels: Integ
               <div className="flex gap-2"><dt className="text-muted-foreground">Token:</dt><dd>{c.hasToken ? <span className="font-mono">••••{c.tokenHint}</span> : <span className="text-amber-700">chưa có</span>}</dd></div>
               <div className="flex gap-2">
                 <dt className="text-muted-foreground">Kiểm tra:</dt>
-                <dd>{c.lastCheckAt ? <>{c.lastCheckOk ? <span className="text-emerald-700">OK</span> : <span className="text-rose-600" title={c.lastCheckError}>Lỗi</span>} · {fmt(c.lastCheckAt)}</> : "chưa kiểm tra"}</dd>
+                <dd>{c.lastCheckAt ? <>{c.lastCheckOk ? <span className="text-emerald-700">OK</span> : <span className="text-rose-700" title={c.lastCheckError}>Lỗi</span>} · {fmt(c.lastCheckAt)}</> : "chưa kiểm tra"}</dd>
               </div>
               <div className="flex gap-2"><dt className="text-muted-foreground">Webhook:</dt><dd>{c.hasWebhook ? "đã tạo URL" : <span className="text-amber-700">chưa tạo</span>}</dd></div>
               <div className="flex gap-2">
@@ -146,7 +146,7 @@ export function IntegrationsPanel({ channels, canStoreToken }: { channels: Integ
                 <dd className={stale ? "text-amber-700" : undefined}>{c.eventsToday} hôm nay · lần cuối {fmt(c.lastEventAt)}{stale && " — lâu không nhận, kiểm tra webhook trên Pancake"}</dd>
               </div>
             </dl>
-            {c.lastCheckOk === false && c.lastCheckError && <p className="mt-1 text-xs break-all text-rose-600">{c.lastCheckError}</p>}
+            {c.lastCheckOk === false && c.lastCheckError && <p className="mt-1 text-xs break-all text-rose-700">{c.lastCheckError}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               {c.hasToken && <CheckButton id={c.id} />}
               <WebhookButton c={c} />

@@ -1,0 +1,294 @@
+import ExcelJS from "exceljs";
+import { describe, expect, it, vi } from "vitest";
+
+/** Lỗi import tìm được khi rà 12/2026 (docs/IMPORT.md, docs/CATALOG.md) — dữ liệu GIẢ */
+vi.mock("server-only", () => ({}));
+import type { Product, ProductPrice, Supplier } from "@/lib/domain/catalog";
+import type { TransportRoute } from "@/lib/domain/transport";
+import type { Booking, Lead, OpsService, Payment } from "@/lib/domain/types";
+import { buildCatalogPlan } from "@/lib/import/catalog";
+import { SIMPLE_COLUMNS, exportSimpleRows, expandSimple, type SimpleTab } from "@/lib/import/catalog-simple";
+import { planTemplateImport, type Existing, type ExportCell, type TemplateRow } from "@/lib/import/catalog-template";
+import { parseDate, parseMoney } from "@/lib/import/parse";
+import { buildImportPlan } from "@/lib/import/plan";
+import { exportTripRows, planTripImport, rowsToBook, TRIP_TABS, TRIP_XLSX_COLUMNS, type TripBook, type TripExisting } from "@/lib/import/trip-template";
+import { readRawXlsx, readSpecXlsx } from "@/lib/import/xlsx";
+
+const TODAY = "2026-12-11";
+const ab = async (wb: ExcelJS.Workbook) => { const b = Buffer.from(await wb.xlsx.writeBuffer()); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+const SPEC = { tabs: TRIP_TABS, columns: TRIP_XLSX_COLUMNS, noMergedNumbers: true };
+const HEAD = ["booking_code", "date", "amount", "currency", "kind", "note"];
+async function payments(fill: (ws: ExcelJS.Worksheet) => void, head = HEAD) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("PAYMENTS");
+  ws.addRow(head);
+  fill(ws);
+  return readSpecXlsx(await ab(wb), SPEC);
+}
+const sheet = (rows: Record<string, string>[], headers?: string[]) => ({ headers: headers ?? [...new Set(rows.flatMap((r) => Object.keys(r)))], rows: rows.map((r, i) => ({ __row: String(i + 2), ...r }) as TemplateRow) });
+const errs = (p: { issues: { level: string; message: string }[] }) => p.issues.filter((i) => i.level === "error").map((i) => i.message);
+const warns = (p: { issues: { level: string; message: string }[] }) => p.issues.filter((i) => i.level === "warning").map((i) => i.message).join("\n");
+
+const BK: Booking = {
+  id: "b1", bookingNo: "EA26-0007", code: "101226-S5-BOB-6D-4P", salesId: "u5", customerName: "Bob Stone", adults: 4, children: 0, closedAt: "2026-11-05", startDate: "2026-12-10", endDate: "2026-12-15",
+  status: "RECEIVED", landTourVN: 30_000_000, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", currency: "VND", fxRate: 1,
+};
+const REQ: Lead = { id: "aaaaaaaa-0000", code: "NA0127-S2-ALICE-5D-2P", salesId: "u5", customerId: "c1", customerName: "Alice Walker", phone: "+63 917 000 1111", receivedAt: "2026-11-20", status: "CONTACTED" };
+const existing = (over: Partial<TripExisting> = {}): TripExisting => ({
+  users: [{ id: "u5", name: "Sales Năm", email: "s5@example.com", salesCode: "sales_5", active: true }],
+  customers: [{ id: "c1", name: "Alice Walker", phone: "+63 917 000 1111", phoneKey: "170001111" }],
+  requests: [], followUps: [], bookings: [BK], payments: [], services: [], suppliers: [{ id: "s1", code: "HTL-A", name: "Khách sạn A" }], accounts: [], documents: [], notes: [],
+  usdRate: 25_000, requestSources: [], paymentMethods: [], ...over,
+});
+
+describe("số", () => {
+  it("nhóm nghìn sai → không đoán; số lẻ dài / bắt đầu bằng 0 là thập phân", () => {
+    expect(parseMoney("1.234.567")).toBe(1_234_567);
+    expect(parseMoney("4.830.000,00")).toBe(4_830_000);
+    expect(parseMoney("1,234,567.50")).toBe(1_234_567.5);
+    expect(parseMoney("333333.3333333333")).toBeCloseTo(333_333.33, 2);
+    expect(parseMoney("0.125")).toBe(0.125);
+    expect(parseMoney("0,125")).toBe(0.125);
+    for (const bad of ["1.23.456", "1.2.3", "10000.000", "1,2345,678"]) expect(parseMoney(bad), bad).toBeNull();
+  });
+  it("ô số lẻ của Excel (công thức chia, tỉ giá 3 số lẻ) đọc đúng, không thành số nghìn lần", async () => {
+    const { book } = await payments((ws) => {
+      ws.addRow([BK.code, "2026-11-06", 1_000_000 / 3, "", "DEPOSIT"]);
+      ws.addRow([BK.code, "2026-11-07", 1234.567, "USD", "BALANCE"]);
+      ws.addRow([BK.code, "2026-11-08", { formula: "1000000/3", result: 1_000_000 / 3 } as ExcelJS.CellValue, "", "BALANCE"]);
+    });
+    const p = planTripImport(book as TripBook, existing(), TODAY);
+    expect(errs(p)).toEqual([]);
+    expect(p.ops.payments.map((x) => x.values.originalAmount ?? x.values.amount)).toEqual([333_333, 1234.57, 333_333]);
+  });
+  it("đọc thô sheet cũ: số lẻ + ô lỗi công thức", async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet("x").addRow([1234.567, { error: "#REF!" } as ExcelJS.CellValue, 5]);
+    const [{ rows }] = await readRawXlsx(await ab(wb));
+    expect(rows[0].map(parseMoney)).toEqual([1234.567, null, 5]);
+  });
+  it("mẫu danh mục cũ (RATES): chữ “850.000” là 850 nghìn, không phải 850", () => {
+    const p = planTemplateImport({ RATES: sheet([{ product_code: "TKT-A", valid_from: "2026-01-01", valid_to: "2026-12-31", cost: "850.000" }]) }, cat(), TODAY);
+    expect(errs(p)).toEqual([]);
+    expect(p.ops.rates[0].rows[0].values.cost).toBe(850_000);
+  });
+  it("ngày: số thừa ở cuối / serial ngoài khoảng → lỗi", () => {
+    expect(parseDate("2026-01-155")).toBeNull();
+    expect(parseDate("12345")).toBeNull();
+    expect(parseDate("46217")).toBe("2026-07-14");
+  });
+});
+
+describe("đọc .xlsx", () => {
+  it("dòng dữ liệu sau quãng trống dài không bị bỏ", async () => {
+    const { book } = await payments((ws) => { ws.getRow(300).values = [BK.code, "2026-11-06", 5, "", "DEPOSIT"]; });
+    expect(book.PAYMENTS.rows.map((r) => r.__row)).toEqual(["300"]);
+  });
+  it("ô lỗi công thức → báo ô nào, không coi là ô trống", async () => {
+    await expect(payments((ws) => { ws.addRow([BK.code, "2026-11-06", { formula: "A1/0", result: { error: "#DIV/0!" } } as ExcelJS.CellValue, "", "DEPOSIT"]); })).rejects.toThrow(/PAYMENTS!C2.*#DIV\/0!/);
+  });
+  it("số tiền ở ô gộp nhiều dòng → lỗi (không nhân đôi khoản tiền); code gộp thì vẫn hiểu", async () => {
+    const two = (ws: ExcelJS.Worksheet) => { ws.addRow([BK.code, "2026-11-06", 5_000_000, "", "DEPOSIT", "a"]); ws.addRow([null, "2026-11-07", 1_000_000, "", "BALANCE", "b"]); };
+    const ok = await payments((ws) => { two(ws); ws.mergeCells("A2:A3"); });
+    expect(ok.book.PAYMENTS.rows.map((r) => r.booking_code)).toEqual([BK.code, BK.code]);
+    await expect(payments((ws) => { two(ws); ws.mergeCells("C2:C3"); })).rejects.toThrow(/C3.*gộp/);
+  });
+  it("hai cột cùng tên → lỗi, không lấy bừa cột sau", async () => {
+    await expect(payments((ws) => { ws.addRow([BK.code, "2026-11-06", 5, "", "DEPOSIT", 0]); }, ["booking_code", "date", "amount", "currency", "kind", "amount"])).rejects.toThrow(/amount/);
+  });
+  it("link có chữ định dạng, công thức chưa có kết quả → chữ thường, không thành [object Object]", async () => {
+    const { book } = await payments((ws) => {
+      ws.addRow([BK.code, "2026-11-06", 5, "", "DEPOSIT", { text: { richText: [{ text: "a@" }, { text: "b.com" }] }, hyperlink: "mailto:a@b.com" } as unknown as ExcelJS.CellValue]);
+      ws.addRow([BK.code, "2026-11-06", 5, "", "DEPOSIT", { formula: 'IF(1=1,"","x")' } as ExcelJS.CellValue]);
+    });
+    expect(book.PAYMENTS.rows.map((r) => r.note)).toEqual(["a@b.com", ""]);
+  });
+  it("cột % gõ 30% → 30", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("SUPPLIERS");
+    ws.addRow(["code", "deposit_pct"]);
+    ws.addRow(["A", 0.3]).getCell(2).numFmt = "0%";
+    const { book } = await readSpecXlsx(await ab(wb), { tabs: ["SUPPLIERS"], columns: { SUPPLIERS: [{ key: "code" }, { key: "deposit_pct", type: "number" }] } });
+    expect(book.SUPPLIERS.rows[0].deposit_pct).toBe("30");
+  });
+});
+
+describe("request / booking: nhập lại, ghép, tiền tệ", () => {
+  it("khoản VND lẻ: nhập lại cùng file không ghi thêm lần nữa", () => {
+    const file = { PAYMENTS: sheet([{ booking_code: BK.code, date: "2026-11-06", amount: "333333,33", kind: "DEPOSIT" }]) };
+    const a = planTripImport(file, existing(), TODAY).ops.payments[0].values;
+    const again = planTripImport(file, existing({ payments: [{ id: "p", bookingId: "b1", kind: "DEPOSIT", date: a.date, amount: a.amount, currency: "VND" } as Payment] }), TODAY);
+    expect(again.tabs.PAYMENTS).toMatchObject({ create: 0, unchanged: 1 });
+  });
+  it("khoản sales đã ghi, chờ Kế toán xác nhận: không ghi trùng", () => {
+    const p = planTripImport({ PAYMENTS: sheet([{ booking_code: BK.code, date: "2026-11-06", amount: "5000000", kind: "DEPOSIT" }]) },
+      existing({ pendingPayments: [{ id: "p", bookingId: "b1", kind: "DEPOSIT", date: "2026-11-06", amount: 5_000_000, currency: "VND" }] }), TODAY);
+    expect(p.tabs.PAYMENTS).toMatchObject({ create: 0, unchanged: 1 });
+    expect(warns(p)).toMatch(/chờ Kế toán/);
+  });
+  it("chữ nhiều dòng lưu dạng CRLF: xuất → nhập không tạo follow-up trùng, không báo sửa", () => {
+    const ex = existing({
+      requests: [{ ...REQ, customerNotes: "a\r\nb" }], followUps: [{ id: "f1", requestId: REQ.id, date: "2026-11-22", feedback: "gọi lại\r\nchờ vé" }],
+      notes: [{ requestId: REQ.id, body: "x\r\ny" }],
+    });
+    const lf = Object.fromEntries(Object.entries(exportTripRows(ex)).map(([k, rs]) => [k, rs.map((r) => Object.fromEntries(Object.entries(r).map(([c, v]) => [c, typeof v === "string" ? v.replace(/\r\n/g, "\n") : v])))]));
+    lf.REQUESTS[0].internal_note = "x\ny";
+    const p = planTripImport(rowsToBook(lf), ex, TODAY);
+    expect([p.ops.requests, p.ops.followUps]).toEqual([[], []]);
+  });
+  it("app có request trùng code / booking huỷ cùng code với booking đang chạy: xuất → nhập không lỗi", () => {
+    const ex = existing({
+      requests: [REQ, { ...REQ, id: "bbbbbbbb-0000" }],
+      bookings: [{ ...BK, id: "b0", bookingNo: "EA26-0001", status: "CANCELLED" }, BK],
+      payments: [{ id: "p", bookingId: "b1", date: "2026-11-06", amount: 1, currency: "VND", kind: "DEPOSIT" } as Payment],
+    });
+    const p = planTripImport(rowsToBook(exportTripRows(ex)), ex, TODAY);
+    expect(errs(p)).toEqual([]);
+    for (const t of TRIP_TABS) expect(p.tabs[t], t).toMatchObject({ create: 0, update: 0 });
+    // Tham chiếu theo code: booking → bản đang chạy; request → phải ghi mã
+    const q = planTripImport({
+      ...rowsToBook({ REQUESTS: exportTripRows(ex).REQUESTS, BOOKINGS: exportTripRows(ex).BOOKINGS }),
+      PAYMENTS: sheet([{ booking_code: BK.code, date: "2026-11-09", amount: "5", kind: "DEPOSIT" }]),
+      FOLLOW_UPS: sheet([{ request_code: REQ.code!, date: "2026-11-09", feedback: "x" }]),
+    }, ex, TODAY);
+    expect(q.ops.payments[0].bookingKey).toBe("b:b1");
+    expect(errs(q)).toEqual([expect.stringMatching(/khớp nhiều request/)]);
+  });
+  it("dòng mới trùng code với dòng khác trong file vẫn lỗi", () => {
+    const p = planTripImport({ REQUESTS: sheet([{ code: "X-1", received_at: "2026-11-01", customer_name: "A" }, { code: "x-1", received_at: "2026-11-01", customer_name: "B" }]) }, existing(), TODAY);
+    expect(errs(p)).toHaveLength(1);
+  });
+  it("chỉ có cột commission_main: giữ lợi nhuận và phần sales hỗ trợ đã chốt", () => {
+    const prev = { ...BK, commissionSnapshot: { finalizedAt: "2026-12-15", profit: 10_000_000, mainRate: 0.05, mainAmount: 500_000, supportRate: 0.03, supportAmount: 300_000 } };
+    const p = planTripImport({ BOOKINGS: sheet([{ booking_no: BK.bookingNo, code: BK.code, commission_main: "600000" }]) }, existing({ bookings: [prev] }), TODAY);
+    expect(p.ops.bookings[0].values.commissionSnapshot).toMatchObject({ profit: 10_000_000, mainAmount: 600_000, supportAmount: 300_000 });
+  });
+  it("booking VND có fx_rate trong file → tỷ giá vẫn 1; USD với tỷ giá 25,4 (mất phần nghìn) → lỗi", () => {
+    const p = planTripImport({ BOOKINGS: sheet([{ code: BK.code, currency: "VND", fx_rate: "25400" }]) }, existing(), TODAY);
+    expect(p.ops.bookings).toEqual([]);
+    expect(errs(planTripImport({ BOOKINGS: sheet([{ code: BK.code, currency: "USD", fx_rate: "25.4" }]) }, existing(), TODAY))).toEqual([expect.stringMatching(/fx_rate/)]);
+    expect(errs(planTripImport({ PAYMENTS: sheet([{ booking_code: BK.code, date: "2026-11-06", amount: "100", currency: "USD", fx_rate: "25.4", kind: "DEPOSIT" }]) }, existing(), TODAY))).toEqual([expect.stringMatching(/fx_rate/)]);
+  });
+  it("đúng / sai không nhận ra → lỗi, không lặng lẽ thành FALSE", () => {
+    const f = (v: string) => planTripImport({ FOLLOW_UPS: sheet([{ request_id: REQ.id, date: "2026-11-09", feedback: "x", no_reply: v }]) }, existing({ requests: [REQ] }), TODAY);
+    expect(errs(f("có lẽ"))).toHaveLength(1);
+    expect(f("TRUE").ops.followUps[0].values.noReply).toBe(true);
+    expect(f("FALSE").ops.followUps[0].values.noReply).toBe(false);
+  });
+  it("mã quá ngắn không ghép bừa vào request / dòng chi phí", () => {
+    const ex = existing({ requests: [REQ], services: [{ id: "cccccccc-1", bookingId: "b1", category: "HOTEL", description: "H", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService] });
+    expect(errs(planTripImport({ REQUESTS: sheet([{ request_id: "a", code: "Z" }]), COSTS: sheet([{ booking_code: BK.code, line_id: "c", description: "H", unit_price: "2" }]) }, ex, TODAY))).toHaveLength(2);
+  });
+  it("cùng SĐT nhưng tên khác hẳn → vẫn ghép, có cảnh báo để kiểm", () => {
+    const row = { code: "N-1", received_at: "2026-11-01", customer_name: "Zed Khác", phone: "+63 917 000 1111" };
+    const p = planTripImport({ REQUESTS: sheet([row, { ...row, code: "N-2", customer_name: "Alice W." }]) }, existing(), TODAY);
+    expect(p.issues.filter((i) => /Alice Walker/.test(i.message)).map((i) => i.row)).toEqual([2]);
+  });
+  it("9 số cuối trùng nhưng khác mã nước → khách khác, không ghép", () => {
+    const p = planTripImport({ REQUESTS: sheet([{ code: "N-1", received_at: "2026-11-01", customer_name: "Zed Khác", phone: "+84 917 000 1111" }]) }, existing(), TODAY);
+    expect(p.ops.customers).toHaveLength(1);
+  });
+  it("đổi ngày đến → nhắc dịch vụ không dời theo", () => {
+    const svc = { id: "cccccccc-1", bookingId: "b1", category: "HOTEL", description: "H", date: "2026-12-10", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;
+    expect(warns(planTripImport({ BOOKINGS: sheet([{ code: BK.code, start_date: "2026-12-11" }]) }, existing({ services: [svc] }), TODAY))).toMatch(/không dời/);
+  });
+  it("khôi phục booking huỷ khi code đã cấp cho booking khác → lỗi ở chạy thử", () => {
+    const old = { ...BK, id: "b0", bookingNo: "EA26-0001", status: "CANCELLED" as const };
+    expect(errs(planTripImport({ BOOKINGS: sheet([{ booking_no: "EA26-0001", code: BK.code, status: "RECEIVED" }]) }, existing({ bookings: [old, BK] }), TODAY))).toEqual([expect.stringMatching(/đã dùng/)]);
+  });
+  it("chi phí đang trả guide, file ghi NCC → bỏ guide (không để 2 người nhận tiền)", () => {
+    const svc = { id: "cccccccc-1", bookingId: "b1", category: "GUIDE", description: "G", resourceId: "g1", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;
+    const p = planTripImport({ COSTS: sheet([{ booking_code: BK.code, line_id: "cccccccc", description: "G", unit_price: "1", supplier_code: "HTL-A" }]) }, existing({ services: [svc] }), TODAY);
+    expect(p.ops.costs[0].values).toMatchObject({ supplierId: "s1", resourceId: null });
+  });
+  it("sheet cũ: ngày về / ngày cọc không đọc được phải báo", () => {
+    const csv = "Code,Tên khách,Sales,Số lượng khách,Ngày chốt booking,Thời gian đến,Thời gian đi,Tổng giá bán,Deposit Amount,Deposit Date,Status\nA-1,Bob,s,2,01/11/2026,10/12/2026,15/13/2026,1000000,500000,hôm qua,Booked\n";
+    const m = buildImportPlan({ bookings: csv }, { from: "2026-01-01", today: TODAY, users: [] }).issues.map((i) => i.message).join("\n");
+    expect(m).toMatch(/15\/13\/2026/);
+    expect(m).toMatch(/hôm qua/);
+  });
+  it("file GUIDE sai tab (không đọc được dòng nào) → không ngưng toàn bộ guide cũ", () => {
+    const p = buildCatalogPlan({ guides: [["a", "b"], ["1", "2"]] }, { suppliers: [], products: [], guides: [{ id: "g1", name: "Guide A", importTag: "SHEET-NCC" }] });
+    expect(p.guides.deactivate).toEqual([]);
+  });
+});
+
+// ---------------- Danh mục ----------------
+
+const HOTEL: Supplier = { id: "s1", code: "HTL-A", name: "Khách sạn A", types: ["HOTEL"], status: "ACTIVE", active: true } as Supplier;
+const room = (id: string, label: string, over: Partial<Product> = {}): Product => ({ id, code: `HTL-A-${id.toUpperCase()}`, serviceCode: "HTL-A", category: "HOTEL", name: `Khách sạn A — ${label}`, optionLabel: label, unit: "ROOM_NIGHT", supplierId: "s1", active: true, ...over }) as Product;
+const svc = (id: string, name: string, over: Partial<Product> = {}): Product => ({ id, code: `TKT-${id.toUpperCase()}`, serviceCode: `TKT-${id.toUpperCase()}`, category: "TICKET", name, unit: "TICKET", region: "NORTH", active: true, ...over }) as Product;
+const price = (id: string, productId: string, over: Partial<ProductPrice> = {}): ProductPrice => ({ id, productId, season: "NORMAL", validFrom: "2026-01-01", validTo: "2026-12-31", dayType: "ALL", cost: 100_000, currency: "VND", paxType: "ALL", ...over }) as ProductPrice;
+function cat(over: Partial<Existing> = {}): Existing {
+  return { suppliers: [HOTEL], contacts: [], contracts: [], products: [svc("a", "Vé A")], links: [], prices: [], cities: [], ...over };
+}
+const RC = { routes: [] as TransportRoute[], vehicles: [], prices: [] };
+const simple = (rows: Partial<Record<SimpleTab, Record<string, ExportCell>[]>>) => Object.fromEntries((Object.keys(rows) as SimpleTab[]).map((t) => [t, sheet(rows[t]!.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v === null || v === undefined ? "" : String(v)]))), SIMPLE_COLUMNS[t].map((c) => c.key))]));
+const again = (e: Existing, edit: (r: Record<SimpleTab, Record<string, ExportCell>[]>) => void = () => {}, rc: Parameters<typeof expandSimple>[3] = RC) => { const r = exportSimpleRows(e, rc, TODAY); edit(r); return expandSimple(simple(r), {}, e, rc, TODAY); };
+
+describe("danh mục 3 sheet gọn", () => {
+  it("cùng khung có giá mọi ngày + giá ngày thường: xuất → nhập không đổi giá, sửa đúng dòng ngày thường", () => {
+    for (const order of [["ALL", "WEEKDAY"], ["WEEKDAY", "ALL"]] as const) {
+      const e = cat({ products: [room("dlx", "Deluxe")], prices: order.map((d) => price(d, "dlx", { dayType: d, cost: d === "ALL" ? 1_000_000 : 800_000 })) });
+      expect(exportSimpleRows(e, RC, TODAY).ROOMS[0]["thường"]).toBe(800_000);
+      expect(again(e).book.RATES).toBeUndefined();
+      const x = again(e, (r) => { r.ROOMS[0]["thường"] = 850_000; });
+      expect(Object.fromEntries(x.book.RATES!.rows.map((r) => [r.day_type, r.cost]))).toEqual({ ALL: "1000000", WEEKDAY: "850000" });
+    }
+  });
+  it("hai phòng đang dùng cùng tên, ghi tên trơn → lỗi, không tạo phòng thứ ba", () => {
+    const e = cat({ products: [room("d1", "Deluxe"), room("d2", "Deluxe")] });
+    expect(again(e).issues).toEqual([]);
+    const x = again(e, (r) => { r.ROOMS = [{ ...r.ROOMS[0], "loại phòng": "Deluxe", thường: 5 }]; });
+    expect(x.issues.map((i) => i.message)).toEqual([expect.stringMatching(/2 phòng/)]);
+    expect(x.book.PRODUCTS).toBeUndefined();
+  });
+  it("hai dịch vụ chỉ khác hoa thường / dấu: mỗi dòng về đúng dịch vụ", () => {
+    const e = cat({ products: [svc("z", "Vé tháp B"), svc("y", "Ve thap B")], prices: [price("1", "z", { cost: 111 }), price("2", "y", { cost: 222 })] });
+    expect(again(e).book.RATES).toBeUndefined();
+    expect(again(e, (r) => { r.SERVICES.reverse(); }).book.RATES).toBeUndefined();
+  });
+  it("hai dịch vụ trùng hẳn tên: bỏ bớt 1 dòng trong file → lỗi, không ghi nhầm giá", () => {
+    const e = cat({ products: [svc("z", "Vé B"), svc("y", "Vé B")], prices: [price("1", "z", { cost: 111 }), price("2", "y", { cost: 222 })] });
+    expect(again(e).issues).toEqual([]);
+    const x = again(e, (r) => { r.SERVICES.shift(); });
+    expect(x.issues.map((i) => i.message)).toEqual([expect.stringMatching(/2 dịch vụ/)]);
+    expect(x.book.RATES).toBeUndefined();
+  });
+  it("hai giá cùng ngày bắt đầu, khác ngày kết thúc: nhập lại so đúng giá đã xuất", () => {
+    const e = cat({ prices: [price("1", "a", { validTo: "2026-06-30", cost: 100 }), price("2", "a", { cost: 200 })] });
+    expect(exportSimpleRows(e, RC, TODAY).SERVICES[0]["giá vốn"]).toBe(200);
+    expect(again(e).book.RATES).toBeUndefined();
+  });
+  it("giá lẻ (công thức) làm tròn như DB: nhập lại không báo đổi", () => {
+    const e = cat({ prices: [price("1", "a", { cost: 333_333.33 })] });
+    expect(again(e, (r) => { r.SERVICES[0]["giá vốn"] = 1_000_000 / 3; }).book.RATES).toBeUndefined();
+  });
+  it("tên tuyến trùng tên khác của tuyến kia: ghi vào đúng tuyến mang tên đó", () => {
+    const rt = (id: string, name: string, aliases: string[]) => ({ id, code: id.toUpperCase(), name, aliases, active: true, region: "NORTH", km: 10 }) as unknown as TransportRoute;
+    const rc = { ...RC, routes: [rt("r1", "Hà Nội – Sapa", []), rt("r2", "Hà Nội – Lào Cai", ["Hà Nội - Sapa"])] };
+    const x = again(cat(), (r) => { r.ROUTES = [{ tuyến: "Hà Nội – Sapa", km: 320 }]; }, rc);
+    expect(x.routes.map((r) => [r.id, r.km])).toEqual([["r1", 320]]);
+  });
+});
+
+describe("danh mục theo mã", () => {
+  it("ghi chú nhiều dòng CRLF, khoảng trắng thừa trong DB: xuất → nhập không đổi", () => {
+    const s = { ...HOTEL, note: "a\r\nb ", region: undefined, cityId: "c1" } as Supplier;
+    const e = cat({ suppliers: [s], cities: [{ id: "c1", code: "HANOI", nameEn: "Hanoi", nameVi: "Hà Nội", region: "NORTH", aliases: [], sort: 1, active: true }], contacts: [{ id: "k", supplierId: "s1", name: "Demo ", role: "SALES", note: "x\r\ny", isPrimary: false }] });
+    const p = planTemplateImport({
+      SUPPLIERS: sheet([{ code: "HTL-A", name: s.name, types: "HOTEL", note: "a\nb", city_code: "HANOI", region: "" }]),
+      CONTACTS: sheet([{ supplier_code: "HTL-A", name: "Demo", role: "SALES", note: "x\ny", is_primary: "FALSE" }]),
+    }, e, TODAY);
+    expect([p.ops.suppliers, p.ops.contacts]).toEqual([[], []]);
+  });
+  it("NCC mới trùng tên NCC khác → lỗi ở chạy thử", () => {
+    expect(errs(planTemplateImport({ SUPPLIERS: sheet([{ code: "HTL-B", name: "khách sạn a", types: "HOTEL" }]) }, cat(), TODAY))).toEqual([expect.stringMatching(/HTL-A/)]);
+  });
+  it("giá xe do định mức sinh: file cũ (RATES) không ghi đè", () => {
+    const e = cat({ products: [svc("a", "Xe", { category: "TRANSPORT", unit: "VEHICLE_TRIP", transportRouteId: "r1" })], prices: [price("1", "a")] });
+    const f = (cost: string) => planTemplateImport({ RATES: sheet([{ product_code: "TKT-A", valid_from: "2026-01-01", valid_to: "2026-12-31", cost }]) }, e, TODAY);
+    expect(errs(f("100000"))).toEqual([]);
+    expect(errs(f("90000"))).toEqual([expect.stringMatching(/định mức/)]);
+  });
+});

@@ -99,7 +99,7 @@ const round = (n: number) => Math.round(n);
 export const lineCharged = (l: Pick<InvoiceLine, "pax" | "foc">) => Math.max(0, (l.pax || 0) - (l.foc || 0));
 export const lineTotal = (l: Pick<InvoiceLine, "pax" | "foc" | "unitPrice">) => round(lineCharged(l) * (l.unitPrice || 0));
 
-export const fmtUsd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US")}`;
+export const fmtUsd = (n: number) => `${n < 0 ? "-" : ""}$${Math.abs(n).toLocaleString("en-US", Number.isInteger(n) ? undefined : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fmtVnd = (n: number) => `${n < 0 ? "-" : ""}${Math.abs(Math.round(n)).toLocaleString("en-US")} VND`;
 export const fmtInv = (cur: InvoiceCurrency, n: number) => (cur === "VND" ? fmtVnd(n) : fmtUsd(n));
 
@@ -234,7 +234,7 @@ export function computeInvoice(
   let depSum = 0;
   for (const x of orderedInstallments(list)) {
     const auto = x.amount === null || x.amount === undefined || Number.isNaN(x.amount);
-    const planned = auto ? Math.max(0, x.part === "DEPOSIT" ? t.totalDeposit - depSum : t.total - cum) : round(x.amount as number);
+    const planned = auto ? Math.max(0, x.part === "DEPOSIT" ? Math.min(t.totalDeposit, t.total) - depSum : t.total - cum) : round(x.amount as number);
     const available = Math.max(0, received - cum);
     const covered0 = Math.min(planned, available);
     const settled = !!x.settle && covered0 > 0.5 && covered0 < planned - 0.5;
@@ -296,7 +296,8 @@ export function defaultInvoiceLines(
   const from = b.currency ?? "VND";
   // Cùng tiền tệ: giữ nguyên; khác: qua VND (tỷ giá booking để ra VND, tỷ giá invoice để ra USD)
   const conv = (n: number) => (from === currency ? n : currency === "VND" ? bookingToVnd(b, n) : n / (fxRate || 1));
-  const per = (n: number) => round(conv(n) / pax);
+  // USD giữ đúng số booking: giá / khách lẻ thì để 2 số thập phân (1.000 / 3 = 333,33 → tổng vẫn 1.000), không làm tròn chẵn đô
+  const per = (n: number) => (currency === "USD" && from === "USD" ? Math.round((n / pax) * 100) / 100 : round(conv(n) / pax));
   const lines: InvoiceLine[] = [];
   if (b.landTourVN > 0) lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: per(b.landTourVN) });
   if (b.landTourIntl > 0) lines.push({ group: "PACKAGE", description: "Land tour (international)", pax, unitPrice: per(b.landTourIntl) });

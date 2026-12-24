@@ -23,6 +23,9 @@ const FIELD_LABEL: Record<string, string> = { title: "tiêu đề", route: "lộ
 const norm = (s?: string | null) => (s ?? "").trim().replace(/\s+/g, " ");
 export const shortName = (n: string) => n.split(/\s+[–—-]\s+/)[0].trim();
 
+/** Nội dung còn nhắc tên cũ (tên mới chứa tên cũ — "Lotus" → "Lotus Grand" — thì không tính chỗ đã ghi tên mới) */
+const mentionsOld = (text: string, from: string, to: string) => text.toLowerCase().replaceAll(to.toLowerCase(), "").includes(from.toLowerCase());
+
 export function programChanges(
   base: { days: DiffDay[]; lines: DiffLine[] },
   cur: { days: DiffDay[]; lines: DiffLine[] },
@@ -46,7 +49,7 @@ export function programChanges(
     const h0 = hotelOn(base.lines, nb, d.dayNo);
     const h1 = hotelOn(cur.lines, nc, d.dayNo);
     const hotel = h0 && h1 && shortName(h0) !== shortName(h1)
-      ? { from: shortName(h0), to: shortName(h1), inText: norm(d.descriptionEn).toLowerCase().includes(shortName(h0).toLowerCase()) }
+      ? { from: shortName(h0), to: shortName(h1), inText: mentionsOld(norm(d.descriptionEn), shortName(h0), shortName(h1)) }
       : undefined;
     if (!fields.length && !added.length && !removed.length) continue;
     const kind = fields.length || hotel || (added.length && removed.length) ? "changed" : added.length ? "new" : "removed";

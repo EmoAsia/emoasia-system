@@ -144,3 +144,9 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | Gọn đầu bảng (phương án J) | ✅ | Mockup `docs/mockups/topnav/list-toolbar.html`. Cả 2 giao diện: tab lên dòng tiêu đề (`ListTabs` → ô `data-header-tabs` của `PageHeader`, điện thoại giữ trong trang); dòng lọc: tìm · ô lọc · cụm [Lọc thêm \| Bộ lọc] · nút xổ *Cần xử lý* bên phải (`DataTable` prop `todo`, thay hàng chip); dòng 3: Nhóm theo + số dòng / phân trang. Giao diện mới: chọn cột ở tiêu đề cột ⋯; giao diện cũ: icon cột trong cụm lọc |
 | 3.6 Bỏ giao diện cũ | ✅ | Gỡ cờ `uxShell`, `app-sidebar.tsx`, `ui/sidebar.tsx`, `shell-context.tsx`, `use-mobile.ts`; mọi nhánh `shell === "b4"` thành mặc định; ô bật / tắt cờ ở Quản trị › Tính năng đã bỏ |
 | GĐ3 còn lại | ⏳ | Cần quyết định thêm |
+
+## Lỗi chuyển trang của Next 15.5 (12/2026)
+
+Trang đích đã tải trước thì có lúc React (bản đi kèm Next) mất tín hiệu, lượt chuyển trang chờ mãi: bấm link không ăn, form lưu xong đứng ở "Đang lưu…". Đo bản build local: 20–45% lần bấm đầu sau khi tải trang. `src/components/nav-nudge.tsx` cập nhật vài lần sau mỗi lần bấm để React dựng lại: còn 0/135. Khi nâng lên Next 16: bỏ thành phần này và đo lại (bấm dòng đầu ở /requests, /bookings ngay sau khi tải trang, lặp 40 lần).
+
+**Đã thử nâng Next 16.5.3 + React 19.3.1 trên bản sao (24/12/2026)**, đã bỏ `NavNudge`: treo 0/170 lần. Typecheck, build, toàn bộ test và quét trang (Quản trị 1440px, Sales 390px) đều qua, không phải sửa code; chỉ có cảnh báo đổi tên `middleware` → `proxy`. Chưa thử trên Vercel. Khi nâng: PR riêng, thử preview trước, xong thì gỡ `NavNudge`.

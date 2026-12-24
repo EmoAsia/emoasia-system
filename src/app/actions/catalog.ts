@@ -4,15 +4,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { audit, dbWithCatalog } from "@/lib/data/repo";
+import { chosenPerPax } from "@/lib/domain/cabin-price";
+import { copyPlan } from "@/lib/domain/price-expiry";
+import { audit, dbWithCatalog, pricesByProduct } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData } from "@/lib/data/cities";
 import { foldText, optionName, serviceBaseName, serviceOptions } from "@/lib/domain/catalog-grid";
 import { todayISO } from "@/lib/domain/dates";
 import { suggestProductCities } from "@/lib/domain/city";
-import {
-  priceFor,
+import { listPrice, isAutoPriced,
+  
   DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, PRODUCT_CODE_RE, REGIONS, SEASONS, UNITS, suggestProductCode, suggestServiceCode, type Product,
 } from "@/lib/domain/catalog";
 import { canEditSupplierRates, canManageCatalog, canManageContentBlocks } from "@/lib/rbac";
@@ -69,7 +71,7 @@ export async function saveProduct(id: string | undefined, _: ActionState, form: 
   const was = id ? d.products.find((x) => x.id === id) : undefined;
   if (was) {
     const v = p.data as Record<string, unknown>;
-    for (const k of ["code", "serviceCode", "optionLabel", "nameEn", "vehicleSeats", "quoteSort", "perPax"] as const) if (!form.has(k)) v[k] = was[k] ?? (k === "code" || k === "serviceCode" ? "" : null);
+    for (const k of ["code", "serviceCode", "optionLabel", "nameEn", "vehicleSeats", "quoteSort", "perPax"] as const) if (!form.has(k)) v[k] = (k === "perPax" ? chosenPerPax(was) : was[k]) ?? (k === "code" || k === "serviceCode" ? "" : null);
     for (const k of ["vehicle", "km"] as const) if (!form.has(k)) v[k] = was[k] ?? null;
   }
   if (p.data.supplierId && !d.suppliers.some((s) => s.id === p.data.supplierId)) return { fieldErrors: { supplierId: "Nhà cung cấp không hợp lệ" } };
@@ -163,8 +165,9 @@ export async function setServicePrice(productId: string, cost: number): Promise<
   if (!p) return { error: "Không tìm thấy dịch vụ" };
   const err = priceEditError(user, p, null);
   if (err) return { error: err };
-  if (p.transportRouteId) return { error: "Giá xe sửa ở tab Xe" };
-  const row = priceFor(d.productPrices.filter((x) => x.productId === p.id && x.season === "NORMAL"), p.unit, todayISO());
+  if (isAutoPriced(p)) return { error: "Giá xe sửa ở tab Xe" };
+  // Cùng cách chọn dòng với bảng danh sách → sửa đúng số đang thấy
+  const row = listPrice(d.productPrices.filter((x) => x.productId === p.id), p.unit, todayISO());
   const q = (await sql()).query;
   if (row) {
     if (row.currency === "USD") return { error: "Dòng giá ghi USD, sửa ở trang dịch vụ" };
@@ -215,9 +218,10 @@ export async function savePrice(productId: string, id: string | undefined, _: Ac
   const sid = old ? old.supplierId ?? null : supplierId || null;
   const err = priceEditError(user, product, sid);
   if (err) return { error: err };
+  if (!sid && isAutoPriced(product!)) return { error: "Giá xe sinh tự động từ định mức / biểu giá — sửa ở Dịch vụ & giá › Xe hoặc biểu giá nhà xe" };
   if (sid && !d.suppliers.some((x) => x.id === sid)) return { error: "Nhà cung cấp không hợp lệ" };
   const raw = Object.fromEntries(form);
-  const p = PriceSchema.safeParse({ ...raw, cost: String(raw.cost ?? "").replace(sid && raw.currency === "USD" ? /[,\s]/g : /[.,\s]/g, "") });
+  const p = PriceSchema.safeParse({ ...raw, cost: String(raw.cost ?? "").replace(raw.currency === "USD" ? /[,\s]/g : /[.,\s]/g, "") });
   if (!p.success) return errors(p.error);
   // Giá chuẩn dùng để báo giá (VND); USD chỉ cho giá NCC — báo giá / điều tour quy đổi theo tỉ giá
   if (!sid && !product!.supplierId && p.data.currency === "USD") return { fieldErrors: { currency: "Giá chuẩn ghi VND; USD chỉ dùng cho giá NCC" } };
@@ -247,36 +251,39 @@ export async function deletePrice(productId: string, id: string) {
   return { ok: true };
 }
 
+const CopySchema = z.object({
+  /** Cả tab (loại dịch vụ), một NCC, hoặc một dịch vụ */
+  scope: z.union([z.object({ cats: z.array(z.string()).min(1) }), z.object({ supplierId: z.string().uuid() }), z.object({ productId: z.string().uuid() })]),
+  percent: z.number().min(-50, "Nhập % từ −50 đến 100").max(100, "Nhập % từ −50 đến 100"),
+  untilYear: z.number().int(),
+});
+
 /**
- * Sao chép bảng giá năm `from` sang năm sau, tăng `percent`% (làm tròn nghìn).
- * Chỉ chép những dòng chưa có ở năm đích (cùng sản phẩm, mùa, loại ngày, khoảng khách, ngày bắt đầu).
+ * Chép giá sang kỳ sau thành dòng giá thật (NCC đã xác nhận giữ giá / tăng đều) — chỉ điền ngày chưa có giá tới hết `untilYear`.
+ * Không bấm thì báo giá vẫn tự lấy giá cũ (`effectivePrice`). Dòng chép ghi chú "Tạm chép từ kỳ trước" để lọc lại.
  */
-export async function copyPricesToNextYear(from: number, percent: number, productId?: string) {
+export async function copyPrices(input: z.input<typeof CopySchema>): Promise<{ error?: string; count?: number; services?: number }> {
   const user = await requireUser();
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
-  if (!Number.isInteger(from) || from < 2000 || from > 2100 || !Number.isFinite(percent) || percent < -50 || percent > 100) return { error: "Thông số không hợp lệ" };
+  const p = CopySchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Thông số không hợp lệ" };
+  const { scope, percent, untilYear } = p.data;
+  const today = todayISO(), year = Number(today.slice(0, 4));
+  if (untilYear < year || untilYear > year + 3) return { error: `Chọn năm từ ${year} đến ${year + 3}` };
   const d = await dbWithCatalog();
-  const shift = (iso: string) => {
-    const y = Number(iso.slice(0, 4)) + 1;
-    const md = iso.slice(5) === "02-29" ? "02-28" : iso.slice(5);
-    return `${y}-${md}`;
-  };
-  const key = (x: { productId: string; season: string; dayType: string; minPax?: number | null; maxPax?: number | null; validFrom: string; supplierId?: string | null; paxType?: string | null }) =>
-    [x.productId, x.supplierId ?? "", x.paxType ?? "ALL", x.season, x.dayType, x.minPax ?? "", x.maxPax ?? "", x.validFrom].join("|");
-  const existing = new Set(d.productPrices.map(key));
-  const rows = d.productPrices
-    .filter((x) => x.validFrom.startsWith(String(from)) && (!productId || x.productId === productId))
-    .map((x) => ({
-      productId: x.productId, season: x.season, dayType: x.dayType, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, note: x.note ?? null,
-      supplierId: x.supplierId ?? null, currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, contractId: x.contractId ?? null,
-      validFrom: shift(x.validFrom), validTo: shift(x.validTo),
-      cost: x.currency === "USD" ? Math.round(x.cost * (1 + percent / 100) * 100) / 100 : Math.round((x.cost * (1 + percent / 100)) / 1000) * 1000,
-    }))
-    .filter((x) => !existing.has(key(x)));
-  if (rows.length) await insertMany((await sql()).query, "product_price", rows);
-  await audit(user.id, "product", productId, "price.copy_year", { from, to: from + 1, percent, rows: rows.length });
+  const inScope = "cats" in scope ? d.products.filter((x) => scope.cats.includes(x.category)) : "supplierId" in scope ? d.products.filter((x) => x.supplierId === scope.supplierId) : d.products.filter((x) => x.id === scope.productId);
+  if ("productId" in scope && inScope[0] && isAutoPriced(inScope[0])) return { error: "Giá xe sinh tự động từ định mức / biểu giá — không cần chép" };
+  const { rows, services } = copyPlan(inScope, pricesByProduct(d.productPrices), { today, untilYear, percent, recentOnly: "cats" in scope });
+  if (!rows.length) return { error: `Không có ngày nào còn trống giá tới hết ${untilYear} (hoặc dịch vụ chưa từng có giá)` };
+  const label = `Tạm chép từ kỳ trước${percent ? ` ${percent > 0 ? "+" : ""}${percent}%` : ""}`;
+  await (await sql()).tx((q) => insertMany(q, "product_price", rows.map((x) => ({
+    productId: x.productId, season: x.season, dayType: x.dayType, validFrom: x.validFrom, validTo: x.validTo, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost: x.cost,
+    currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, supplierId: x.supplierId ?? null,
+    note: [x.note?.replace(/ · Tạm chép từ kỳ trước.*$|^Tạm chép từ kỳ trước.*$/, ""), label].filter(Boolean).join(" · "),
+  }))));
+  await audit(user.id, "product", "productId" in scope ? scope.productId : undefined, "price.copy", { scope, percent, untilYear, rows: rows.length, services });
   touch();
-  return { ok: true, count: rows.length };
+  return { count: rows.length, services };
 }
 
 const BlockSchema = z.object({
