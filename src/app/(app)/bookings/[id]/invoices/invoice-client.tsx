@@ -183,7 +183,7 @@ export function InvoiceEditor({
             <CardTitle className="font-mono text-base">{inv.invoiceNo}<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ. Giá theo tiền tệ của invoice; tiền khách trả (USD / VND) tự quy đổi.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid gap-1.5"><Label htmlFor="inv-title">Tiêu đề (tuỳ chọn, khách thấy)</Label><Input id="inv-title" value={d.title ?? ""} disabled={!editable} placeholder="Land tour / Airfare – Mr. B…" onChange={(e) => set({ title: e.target.value })} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="inv-title">Tiêu đề</Label><Input id="inv-title" value={d.title ?? ""} disabled={!editable} placeholder="Land tour / Airfare – Mr. B…" onChange={(e) => set({ title: e.target.value })} /></div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="grid gap-1.5"><Label htmlFor="inv-date">Ngày xuất</Label><Input id="inv-date" type="date" value={d.issuedDate} disabled={!editable} onChange={(e) => set({ issuedDate: e.target.value })} /></div>
               <div className="grid gap-1.5">
@@ -327,7 +327,7 @@ export function InvoiceEditor({
 
         <Card>
           <CardContent className="space-y-3 pt-6">
-            <div className="grid gap-1.5"><Label htmlFor="inv-notes">Notes (tiếng Anh, khách đọc)</Label><Textarea id="inv-notes" rows={3} value={d.notes ?? ""} disabled={!editable} onChange={(e) => set({ notes: e.target.value })} /></div>
+            <div className="grid gap-1.5"><Label htmlFor="inv-notes">Notes (tiếng Anh)</Label><Textarea id="inv-notes" rows={3} value={d.notes ?? ""} disabled={!editable} onChange={(e) => set({ notes: e.target.value })} /></div>
             {gap !== undefined && (
               <p className="flex items-start gap-1.5 text-xs text-amber-700">
                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />

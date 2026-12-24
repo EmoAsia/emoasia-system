@@ -537,25 +537,27 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
   const seeMoney = can(user, "finance.view_all");
   const cur = monthFigures(all, month);
   const last = monthFigures(all, shiftMonth(month, -1));
+  // Ops: số chỉ tính tour mình phụ trách → danh sách mở ra cũng lọc theo mình
+  const mineQ = mineOnly ? `&f.opsOwnerId=${user.id}` : "";
   const toursHref = financeEnabled(d.settings) && seeMoney ? `/finance/tours?m=${month}` : undefined;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Tour đang chạy" value={running.length} href={mineOnly ? "/operations?quick=mine" : "/operations"} />
+        <StatCard label="Tour đang chạy" value={running.length} href={mineOnly ? `/bookings?view=calendar&o=${user.id}` : "/bookings?view=calendar"} />
         <StatCard
           label="Booking đang điều"
           value={inProgress.length}
           hint={unassigned > 0 ? <span className="text-amber-700">{unassigned} tour chưa phân công</span> : undefined}
-          href={unassigned > 0 ? "/operations?quick=noowner" : "/operations"}
+          href={unassigned > 0 ? "/bookings?tab=active&quick=noops" : `/bookings?tab=all&f.opsStatus=IN_PROGRESS${mineQ}`}
         />
         <StatCard
           label="Dịch vụ chưa xác nhận"
           value={pending}
           tone={pending ? "warn" : undefined}
           hint={pendingTours ? `${pendingTours} tour` : undefined}
-          href="/operations?quick=pending"
+          href={`/bookings?tab=all&quick=pending${mineQ}`}
         />
-        <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} href="/operations?quick=due" />
+        <StatCard label="Còn phải trả nhà cung cấp" value={moneyShort(supplierDue)} href={`/bookings?tab=all&quick=supplierdue${mineQ}`} />
       </div>
       {seeMoney && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

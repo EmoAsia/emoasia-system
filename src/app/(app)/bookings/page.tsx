@@ -2,20 +2,30 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
 import { allBookingViews, db, usersMap } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { scheduleStatus, type PaymentDue } from "@/lib/domain/schedule";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
-import { payPart } from "@/lib/domain/booking-list";
+import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
+import { BookingsBoard } from "./bookings-board";
+import { BookingsCalendar } from "./bookings-calendar";
+import type { BoardCard } from "@/components/board";
+import { ParamFilter } from "@/components/param-filter";
+import { ViewSwitch } from "@/components/view-switch";
+import { boardCols, mapCols, pickView } from "@/lib/list-view";
 
 export const metadata = { title: "Bookings" };
 
-export default async function BookingsPage() {
+const VIEWS = ["list", "calendar", "board"] as const;
+
+export default async function BookingsPage({ searchParams }: { searchParams: Promise<{ view?: string; s?: string; o?: string; m?: string }> }) {
   const user = await requireUser();
   if (!can(user, "booking.view")) notFound();
+  const { s = "", o = "", m, ...sp } = await searchParams;
+  const view = pickView(sp.view, VIEWS);
   const today = todayISO();
   const users = await usersMap();
   const d0 = await db();
@@ -42,6 +52,7 @@ export default async function BookingsPage() {
         customerName: b.customerName,
         salesId: b.salesId,
         salesName: users.get(b.salesId)?.name ?? "",
+        supportSalesId: b.supportSalesId ?? "",
         supportName: b.supportSalesId ? users.get(b.supportSalesId)?.name ?? "" : "",
         closedAt: b.closedAt,
         startDate: b.startDate,
@@ -60,6 +71,7 @@ export default async function BookingsPage() {
         priceOrig: sellingPriceRaw(b),
         opsOwnerId: b.opsOwnerId ?? "none",
         cutOffDate: b.cutOffDate ?? "",
+        note: b.note ?? "",
         otherNotes: b.otherNotes ?? "",
         opsOwnerName: b.opsOwnerId ? users.get(b.opsOwnerId)?.name ?? "" : "",
         cost: f.cost,
@@ -75,6 +87,7 @@ export default async function BookingsPage() {
         depositDue: [...(duesBy.get(b.id) ?? [])].sort((x, y) => x.dueDate.localeCompare(y.dueDate))[0]?.dueDate ?? "",
         servicesTotal: svcTotal.get(b.id) ?? 0,
         servicesPending: f.pendingServices,
+        supplierDue: f.supplierDue,
         deposit: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "DEPOSIT"),
         balance: payPart(showProfit ? paysBy.get(b.id) ?? [] : [], "BALANCE"),
         // Hoa hồng = sales chính + sales hỗ trợ (ẩn khi không được xem lợi nhuận)
@@ -93,12 +106,26 @@ export default async function BookingsPage() {
     { value: "none", label: "Chưa giao" },
   ];
 
+  const showSales = can(user, "booking.view_all");
+  const showFinance = can(user, "finance.view_all") || user.role === "SALES";
+  // Calendar / Board: lọc theo người ngay ở server (List có bộ lọc riêng của bảng)
+  const by = (want: string, ids: (string | undefined)[]) => !want || (want === "none" ? !ids[0] || ids[0] === "none" : ids.includes(want));
+  const picked = view === "list" || !showSales ? rows : rows.filter((r) => by(s, [r.salesId, r.supportSalesId]) && by(o, [r.opsOwnerId]));
+  const filters = showSales ? (
+    <>
+      <ParamFilter param="s" label="Lọc theo sales" all="Tất cả sales" none="Chưa có sales" options={salesOptions} value={s} />
+      <ParamFilter param="o" label="Lọc theo điều hành" all="Tất cả điều hành" none="Chưa giao" options={opsOwnerOptions.filter((x) => x.value !== "none")} value={o} />
+    </>
+  ) : null;
+
   return (
     <>
       <PageHeader
         title="Bookings"
         actions={
-          can(user, "request.create") && user.role !== "MARKETING" ? (
+          <>
+          <ViewSwitch path="/bookings" views={VIEWS} value={view} keep={{ s, o }} />
+          {can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               usdRate={(await db()).settings.usdRate}
               sources={(await db()).settings.requestSources}
@@ -108,11 +135,14 @@ export default async function BookingsPage() {
               canAssign={can(user, "request.assign")}
               today={today}
             />
-          ) : undefined
+          ) : null}
+          </>
         }
       />
       <PageBody>
-        <BookingsTable
+        {view === "calendar" && <BookingsCalendar rows={picked} today={today} month={m} filters={filters} />}
+        {view === "board" && <BoardView rows={picked} today={today} filters={filters} showFinance={showFinance} showSales={showSales} listQuery={showSales ? `${s && s !== "none" ? `&f.salesId=${encodeURIComponent(s)}` : ""}${o ? `&f.opsOwnerId=${encodeURIComponent(o)}` : ""}` : ""} />}
+        {view === "list" && <BookingsTable
           rows={rows}
           meId={user.id}
           salesOptions={salesOptions}
@@ -120,11 +150,41 @@ export default async function BookingsPage() {
           closedMonths={closedMonths}
           opsOwnerOptions={opsOwnerOptions}
           today={today}
-          showSales={can(user, "booking.view_all")}
-          showFinance={can(user, "finance.view_all") || user.role === "SALES"}
+          showSales={showSales}
+          showFinance={showFinance}
           assignOps={can(user, "ops.edit_all") ? (await db()).users.filter((u) => u.active && isOpsTeam(u)).map((u) => ({ value: u.id, label: u.name })) : undefined}
-        />
+        />}
       </PageBody>
+    </>
+  );
+}
+
+/** View Board: mỗi cột một chặng; chỉ gửi các thẻ đầu + số đếm / tổng tiền cả cột */
+function BoardView({ rows, today, filters, showFinance, showSales, listQuery }: { listQuery: string; rows: BookingRow[]; today: string; filters: React.ReactNode; showFinance: boolean; showSales: boolean }) {
+  const { cols, totals } = boardCols(
+    rows,
+    BOOKING_COLUMNS,
+    (r) => bookingColumn(r, today),
+    // Đã về / hoàn tất: mới về trước; còn lại: đi sớm trước
+    (a, b, col) => (col === "ENDED" || col === "COMPLETED" ? b.endDate.localeCompare(a.endDate) : a.startDate.localeCompare(b.startDate)),
+    (r) => r.price,
+  );
+  const card = (r: BookingRow): BoardCard => {
+    const flags: BoardCard["flags"] = [];
+    const open = r.opsStatus !== "COMPLETED";
+    if (showFinance && r.overdue > 0) flags.push({ icon: "pay", text: "Quá hạn thu", tone: "red" });
+    if (open && r.opsStatus === "IN_PROGRESS" && r.servicesPending > 0)
+      flags.push({ icon: "ops", text: `${r.servicesPending}/${r.servicesTotal} DV chưa XN`, tone: r.cutOffDate && r.cutOffDate < today ? "red" : "amber" });
+    if (open && r.opsStatus !== "NOT_SENT" && r.opsOwnerId === "none") flags.push({ icon: "warn", text: "Chưa giao điều hành", tone: "amber" });
+    return {
+      id: r.id, href: r.href, name: r.customerName, code: `${r.bookingNo} · ${r.code}`, when: `${fmtDate(r.startDate).slice(0, 5)} → ${fmtDate(r.endDate)}`,
+      pax: r.pax, who: showSales ? r.salesName || "Chưa có sales" : undefined, whoMissing: !r.salesName, value: r.price, flags,
+    };
+  };
+  return (
+    <>
+      {filters && <div className="flex flex-wrap items-center gap-2">{filters}</div>}
+      <BookingsBoard cols={mapCols(cols, card)} totals={totals} listQuery={listQuery} />
     </>
   );
 }

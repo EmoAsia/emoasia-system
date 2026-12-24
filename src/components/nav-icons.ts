@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
-  BadgePercent, Banknote, Bell, BookOpenCheck, BookText, CalendarOff, CalendarRange, ChartColumnBig, ClipboardList, FileText, Handshake, IdCard, Inbox,
-  KanbanSquare, Landmark, LayoutDashboard, LayoutTemplate, LineChart, Map as MapIcon, MessageSquareText, Package, PhoneCall, Plug, Receipt, Scale, Settings,
+  BadgePercent, Banknote, Bell, BookOpenCheck, BookText, CalendarOff, ChartColumnBig, FileText, Handshake, IdCard, Inbox,
+  Landmark, LayoutDashboard, LayoutTemplate, LineChart, Map as MapIcon, MessageSquareText, Package, PhoneCall, Plug, Receipt, Scale, Settings,
   ShieldCheck, SlidersHorizontal, Sun, ToggleRight, Upload, UserRound, Users, Wallet,
 } from "lucide-react";
 
@@ -23,8 +23,6 @@ export const ICONS = {
   inbox: Inbox,
   phone: PhoneCall,
   booking: BookOpenCheck,
-  ops: ClipboardList,
-  calendar: CalendarRange,
   percent: BadgePercent,
   users: Users,
   settings: Settings,
@@ -32,7 +30,6 @@ export const ICONS = {
   map: MapIcon,
   today: Sun,
   bell: Bell,
-  kanban: KanbanSquare,
   message: MessageSquareText,
   wallet: Wallet,
   idcard: IdCard,

@@ -1,17 +1,11 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { MonthPicker } from "@/components/month-picker";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { OpsStatusBadge } from "@/components/status-badge";
-import { CutOff } from "../../bookings/bookings-table";
-import { allBookingViews, usersMap } from "@/lib/data/repo";
-import { TourBar } from "./tour-popover";
-import { diffDays, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { can, canSeeBooking } from "@/lib/rbac";
-import { requireUser } from "@/lib/session";
+import { diffDays } from "@/lib/domain/dates";
 import { cn } from "@/lib/utils";
-
-export const metadata = { title: "Lịch tour" };
+import { CutOffDate } from "./cut-off-date";
+import type { BookingRow } from "./bookings-table";
+import { TourBar } from "./tour-popover";
 
 const DOW = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 const BAR = {
@@ -20,30 +14,25 @@ const BAR = {
   COMPLETED: "bg-primary/85 text-primary-foreground",
 } as const;
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ m?: string }> }) {
-  const user = await requireUser();
-  if (!can(user, "ops.view")) notFound();
-  const today = todayISO();
+/** Bookings · view Calendar: lịch tháng, mỗi tour một thanh (trước là trang Lịch tour) */
+export function BookingsCalendar({ rows, today, month: picked, filters }: { rows: BookingRow[]; today: string; month?: string; filters: React.ReactNode }) {
   const current = today.slice(0, 7);
-  const month = (await searchParams).m ?? current;
+  const month = picked && /^\d{4}-(0[1-9]|1[0-2])$/.test(picked) ? picked : current;
   const [y, m] = month.split("-").map(Number);
   const nDays = new Date(y, m, 0).getDate();
   const first = `${month}-01`;
   const last = `${month}-${String(nDays).padStart(2, "0")}`;
-  const users = await usersMap();
-  const views = (await allBookingViews(today))
-    .filter((v) => canSeeBooking(user, v.booking) && v.booking.status !== "CANCELLED")
-    .filter((v) => v.booking.startDate <= last && v.booking.endDate >= first)
-    .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1));
+  const views = rows
+    .filter((r) => r.status !== "CANCELLED" && r.startDate <= last && r.endDate >= first)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
   const days = Array.from({ length: nDays }, (_, i) => i + 1);
   const todayCol = today.startsWith(month) ? Number(today.slice(8)) : null;
-  const paxToday = views.filter((v) => v.booking.startDate <= today && v.booking.endDate >= today).reduce((t, v) => t + v.booking.adults + v.booking.children, 0);
+  const paxToday = views.filter((r) => r.startDate <= today && r.endDate >= today).reduce((t, r) => t + r.pax, 0);
 
   return (
     <>
-      <PageHeader title={`Lịch tour · ${fmtMonth(month)}`} actions={<MonthPicker value={month} current={current} />} />
-      <PageBody>
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2"><MonthPicker value={month} current={current} />{filters}</div>
           <span><b className="text-foreground">{views.length}</b> tour trong tháng</span>
           {todayCol && <span><b className="text-foreground">{paxToday}</b> khách đang đi tour hôm nay</span>}
           <span className="flex items-center gap-1.5"><i className={cn("size-3 rounded-sm", BAR.COMPLETED)} /> Đã chốt</span>
@@ -62,7 +51,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 </div>
               );
             })}
-            {views.map(({ booking: b }) => {
+            {views.map((b) => {
               const s = Math.max(1, diffDays(first, b.startDate) + 1);
               const e = Math.min(nDays, diffDays(first, b.endDate) + 1);
               return (
@@ -70,10 +59,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   <div className="sticky left-0 z-10 flex items-center justify-between gap-2 border-b bg-card px-3 py-1.5">
                     <div className="min-w-0">
                       <Link href={`/bookings/${b.id}/ops`} className="block truncate font-mono font-medium hover:underline">{b.code}</Link>
-                      <div className="truncate text-muted-foreground">{b.customerName} · {users.get(b.salesId)?.name}</div>
+                      <div className="truncate text-muted-foreground">{b.customerName} · {b.salesName}</div>
                       {b.cutOffDate && (
                         <div className="text-muted-foreground">
-                          Cut-off <CutOff date={b.cutOffDate} done={b.opsStatus === "COMPLETED"} today={today} />
+                          Cut-off <CutOffDate date={b.cutOffDate} done={b.opsStatus === "COMPLETED"} today={today} />
                         </div>
                       )}
                       {b.otherNotes && (
@@ -93,9 +82,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                         href: `/bookings/${b.id}/ops`,
                         className: cn("absolute top-1.5 bottom-1.5 flex items-center overflow-hidden rounded px-2 whitespace-nowrap", BAR[b.opsStatus]),
                         style: { left: `calc(${((s - 1) / nDays) * 100}% + 2px)`, width: `calc(${((e - s + 1) / nDays) * 100}% - 4px)` },
-                        title: [`${b.code} · ${b.adults + b.children} khách`, b.cutOffDate && `Cut-off: ${b.cutOffDate.split("-").reverse().join("/")}`, b.otherNotes && `Lưu ý khác: ${b.otherNotes}`].filter(Boolean).join("\n"),
+                        title: [`${b.code} · ${b.pax} khách`, b.cutOffDate && `Cut-off: ${b.cutOffDate.split("-").reverse().join("/")}`, b.otherNotes && `Lưu ý khác: ${b.otherNotes}`].filter(Boolean).join("\n"),
                       };
-                      const label = <>{b.adults + b.children} khách · {b.note ?? ""}</>;
+                      const label = <>{b.pax} khách{b.note && ` · ${b.note}`}</>;
                       return <TourBar bookingId={b.id} {...bar}>{label}</TourBar>;
                     })()}
                   </div>
@@ -105,7 +94,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             {views.length === 0 && <div className="col-span-full p-6 text-center text-muted-foreground">Không có tour nào trong tháng.</div>}
           </div>
         </div>
-      </PageBody>
     </>
   );
 }

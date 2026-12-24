@@ -210,7 +210,7 @@ export async function TripView({ id, section, scope, content, title }: {
             <ListBox>
               {[...quotes].sort((a, c) => c.revision - a.revision).slice(0, 3).map((x) => (
                 <Link key={x.id} href={qUrl(x.revision)} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t px-4 py-2.5 text-sm first:border-t-0 hover:bg-muted/40">
-                  <b className="font-semibold">RV{x.revision}</b>
+                  <b className="font-semibold">RV{x.revision}{x.revName && ` · ${x.revName}`}</b>
                   <Pill tone={x.status === "ACCEPTED" || x.customerConfirmedAt ? "green" : x.status === "SENT" ? "blue" : "gray"}>{x.customerConfirmedAt ? "Khách đã xác nhận" : QUOTE_STATUS_LABEL[x.status]}</Pill>
                   {x.sentAt && <span className="text-muted-foreground">gửi {fmtDate(x.sentAt.slice(0, 10))}</span>}
                   {x.status !== "DRAFT" && x.shareToken && (

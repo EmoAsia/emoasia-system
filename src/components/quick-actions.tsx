@@ -101,7 +101,7 @@ export function CreateMenu() {
         <Button size="sm" className="h-9 shrink-0 max-sm:w-9 max-sm:px-0" aria-label="Tạo nhanh"><Plus /><span className="max-sm:hidden">Tạo</span></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Tạo nhanh — mở ngay tại trang đang xem</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">Tạo nhanh</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {actions.map((a) => {
           const Icon = ICON[a.id as keyof typeof ICON] ?? Plus;

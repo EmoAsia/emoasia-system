@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
-import { todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
@@ -16,13 +16,24 @@ import { requireUser } from "@/lib/session";
 import { NewRequestDialog } from "./new-request-dialog";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { RequestsTable, type RequestRow } from "./requests-table";
+import { RequestsBoard, type RequestCardData } from "./requests-board";
+import { ParamFilter } from "@/components/param-filter";
+import { ViewSwitch } from "@/components/view-switch";
+import { boardCols, mapCols, pickView } from "@/lib/list-view";
+import type { User } from "@/lib/domain/types";
+import { InfoTip } from "@/components/info-tip";
+import { isOpenRequest as OPEN, REQUEST_BOARD_COLUMNS } from "@/lib/domain/request-list";
 import { packRows } from "@/lib/pack-rows";
 
 export const metadata = { title: "Requests" };
 
-export default async function RequestsPage() {
+const VIEWS = ["list", "board"] as const;
+
+export default async function RequestsPage({ searchParams }: { searchParams: Promise<{ view?: string; s?: string }> }) {
   const user = await requireUser();
   if (!canViewRequests(user)) notFound();
+  const sp = await searchParams;
+  const view = pickView(sp.view, VIEWS);
   const today = todayISO();
   const users = await usersMap();
   const d = await db();
@@ -96,6 +107,7 @@ export default async function RequestsPage() {
         title="Requests"
         actions={
           <>
+          <ViewSwitch path="/requests" views={VIEWS} value={view} />
           {canLinkTrips(user) && (
             <Button asChild size="sm" variant="outline"><Link href="/requests/link"><Link2 /> Nối booking</Link></Button>
           )}
@@ -114,8 +126,58 @@ export default async function RequestsPage() {
         }
       />
       <PageBody>
+        {view === "board" ? <BoardView user={user} rows={rows} today={today} s={sp.s ?? ""} salesOptions={salesOptions} /> : (
         <RequestsTable packed={packRows(rows)} today={today} meId={user.id} salesOptions={salesOptions} sources={d.settings.requestSources} showSales={can(user, "request.view_all")} showQuotes={quotesOn} assignSales={can(user, "request.assign") ? salesOptions : undefined} />
+        )}
       </PageBody>
+    </>
+  );
+}
+
+/** View Board: chỉ gửi các thẻ đầu mỗi cột + số đếm cả cột (cột Mới có thể vài nghìn thẻ) */
+async function BoardView({ user, rows, today, s, salesOptions }: { user: User; rows: Omit<RequestRow, "href">[]; today: string; s: string; salesOptions: { value: string; label: string }[] }) {
+  const d = await db();
+  const showSales = can(user, "request.view_all");
+  const mine = showSales && s ? rows.filter((r) => (s === "none" ? !r.salesId : r.salesId === s)) : rows;
+  const due = (r: (typeof rows)[number]) => OPEN(r) && !!r.nextFollowUpAt && r.nextFollowUpAt <= today;
+  const rank = (r: (typeof rows)[number]) => `${due(r) ? 0 : 1}${r.nextFollowUpAt || "9"}${r.receivedAt}`;
+  const { cols, totals } = boardCols(
+    mine,
+    REQUEST_BOARD_COLUMNS,
+    (r) => (r.status === "LOST" ? null : r.status),
+    // Đã chốt: mới nhất trước; còn mở: follow-up đến hạn trước
+    (a, b, col) => (col === "WON" ? b.receivedAt.localeCompare(a.receivedAt) : rank(a).localeCompare(rank(b))),
+  );
+  const lost = mine.filter((r) => r.status === "LOST").length;
+  const quotesOf = new Map<string, typeof d.quotes>();
+  for (const q of d.quotes) if (q.requestId) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
+  const card = (r: (typeof rows)[number]): RequestCardData => {
+    const quote = r.quoteState !== "NONE" ? quoteBadge(quotesOf.get(r.id) ?? []) : null;
+    const open = OPEN(r);
+    return {
+      id: r.id,
+      // Đang báo giá: mở thẳng Itinerary & Pricing
+      href: leadUrl(r, open && quote ? "quotes" : undefined),
+      name: r.customerName,
+      code: r.bookingNo || r.code || undefined,
+      when: r.travel ? (r.travelIsDate ? fmtDate(r.travel) : r.travel) : undefined,
+      pax: r.pax ?? undefined,
+      who: showSales ? r.salesName : undefined,
+      whoMissing: !r.salesId,
+      quote,
+      flags: due(r) ? [{ icon: "fu", text: r.nextFollowUpAt < today ? "FU quá hạn" : "FU hôm nay", tone: r.nextFollowUpAt < today ? "red" : "amber" }] : [],
+      // canFollowUp = còn mở + người xem sửa được request
+      drag: r.canFollowUp && !r.bookingId && user.role !== "MARKETING" ? { status: r.status, fu: r.nextFollowUpAt || undefined } : undefined,
+    };
+  };
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+        {showSales && <ParamFilter param="s" label="Lọc theo sales" all="Tất cả sales" none="Chưa chia" options={salesOptions} value={s} />}
+        {lost > 0 && <Link href="/requests?tab=lost" className="hover:underline">{lost} request không chốt</Link>}
+        <InfoTip>Kéo thẻ sang cột khác để đổi trạng thái; thả vào Đã chốt để tạo booking.</InfoTip>
+      </div>
+      <RequestsBoard cols={mapCols(cols, card)} totals={totals} listQuery={!showSales || !s ? "" : s === "none" ? "&quick=unassigned" : `&f.salesId=${encodeURIComponent(s)}`} />
     </>
   );
 }

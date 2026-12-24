@@ -121,7 +121,7 @@ export function ChatLinkDialog({ requestId, variant = "outline" }: { requestId: 
           </ul>
         )}
         <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3">
-          <div className="flex items-center"><Label htmlFor="chat-ref">Không thấy? Dán link hoặc mã hội thoại Pancake</Label><InfoTip>Dùng cho chat cũ trước khi nối webhook: app tải tin từ Pancake (trang phải đã nối ở Quản trị › Tích hợp).</InfoTip></div>
+          <div className="flex items-center"><Label htmlFor="chat-ref">Link hoặc mã hội thoại Pancake</Label><InfoTip>Dùng cho chat cũ trước khi nối webhook: app tải tin từ Pancake (trang phải đã nối ở Quản trị › Tích hợp).</InfoTip></div>
           <div className="flex gap-2">
             <Input id="chat-ref" placeholder="https://pancake.vn/<page>?c_id=…" value={ref} onChange={(e) => setRef(e.target.value)} />
             <Button type="button" variant="outline" disabled={pending || !ref.trim()} onClick={importRef}><Download /> Tải &amp; gắn</Button>

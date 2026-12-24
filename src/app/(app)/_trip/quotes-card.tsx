@@ -47,6 +47,7 @@ export function QuotesCard({ quotes, mainId, title, info, action, empty, href }:
                 <TableRow key={x.id}>
                   <TableCell className="pl-6">
                     <Link href={href(x.revision)} className="font-mono font-semibold hover:underline">RV{x.revision}</Link>
+                    {x.revName && <span className="ml-1.5 font-medium">{x.revName}</span>}
                     {x.id === mainId && <ToneBadge t="green" className="ml-1.5">Revision chính</ToneBadge>}
                     {x.pricingMode === "MANUAL" && <ToneBadge t="gray" className="ml-1.5">Giá tay</ToneBadge>}
                     {x.title && <div className="max-w-64 truncate text-xs text-muted-foreground">{x.title}</div>}

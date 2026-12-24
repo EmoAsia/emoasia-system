@@ -317,7 +317,7 @@ export function LeadsInbox({
       <aside aria-label="Xử lý hội thoại" className="hidden min-h-0 flex-col border-l bg-card xl:flex">
         {panel ?? (
           <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-muted-foreground">
-            <span><Inbox className="mx-auto mb-2 size-8 text-muted-foreground/60" />Thông tin khách và nút tạo request hiện ở đây.</span>
+            <span><Inbox className="mx-auto mb-2 size-8 text-muted-foreground/60" />Chưa chọn hội thoại</span>
           </div>
         )}
       </aside>

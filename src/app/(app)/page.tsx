@@ -105,7 +105,7 @@ export default async function HomePage() {
         return { all, f: opsFigures(scope, today, 7), unassigned, tasks };
       })()
     : null;
-  const opsQ = ops && !ops.all ? { "f.ownerId": user.id } : {};
+  const opsQ = ops && !ops.all ? { "f.opsOwnerId": user.id } : {};
 
   // ── Kế toán ──
   const cash = canManageFinance(user)
@@ -218,12 +218,12 @@ export default async function HomePage() {
         {ops && (
           <Section title={ops.all ? "Điều hành" : "Điều hành · chuyến tôi phụ trách"}>
             <MetricRow>
-              <Metric href={list("/operations", { quick: "soon", ...opsQ })} label="Khởi hành 7 ngày tới" value={ops.f.departing}
+              <Metric href={list("/bookings", { tab: "active", quick: "soon", ...opsQ })} label="Khởi hành 7 ngày tới" value={ops.f.departing}
                 hint={ops.f.departingPending ? <span className="text-amber-700">{ops.f.departingPending} dịch vụ chưa xác nhận</span> : undefined} />
-              <Metric href="/operations/calendar" label="Đang đi" value={ops.f.running} />
-              <Metric href={list("/operations", { quick: "cutoff", ...opsQ })} label="Quá cut-off, còn dịch vụ chưa XN" value={ops.f.cutoffLate} tone={ops.f.cutoffLate ? "bad" : undefined} />
-              <Metric href={list("/operations", { tab: "ENDED", quick: "unclosed", ...opsQ })} label="Đã về, chưa hoàn tất tour" value={ops.f.toComplete} tone={ops.f.toComplete ? "warn" : undefined} />
-              {ops.unassigned !== null && <Metric href={list("/operations", { quick: "noowner" })} label="Chưa phân công điều hành" value={ops.unassigned} tone={ops.unassigned ? "warn" : undefined} />}
+              <Metric href={list("/bookings", { view: "calendar", o: ops.all ? undefined : user.id })} label="Đang đi" value={ops.f.running} />
+              <Metric href={list("/bookings", { tab: "active", quick: "cutoffsvc", ...opsQ })} label="Quá cut-off, còn dịch vụ chưa XN" value={ops.f.cutoffLate} tone={ops.f.cutoffLate ? "bad" : undefined} />
+              <Metric href={list("/bookings", { tab: "all", quick: "unclosed", ...opsQ })} label="Đã về, chưa hoàn tất tour" value={ops.f.toComplete} tone={ops.f.toComplete ? "warn" : undefined} />
+              {ops.unassigned !== null && <Metric href={list("/bookings", { tab: "active", quick: "noops" })} label="Chưa phân công điều hành" value={ops.unassigned} tone={ops.unassigned ? "warn" : undefined} />}
             </MetricRow>
             {ops.tasks.length > 0 && (
               <div className="mt-3 space-y-2">
