@@ -6,10 +6,13 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { isRetiredEmail, seatWork } from "@/lib/domain/account-handover";
+import { todayISO } from "@/lib/domain/dates";
 import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
 import { money, pct } from "@/lib/format";
-import { isAdmin } from "@/lib/rbac";
+import { isAdmin, isSalesTeam } from "@/lib/rbac";
 import { impersonation, requireUser } from "@/lib/session";
+import { HandoverDialog } from "./handover-dialog";
 import { ImpersonateButton, TempPasswordButton, UserDialog } from "./user-forms";
 
 export const metadata = { title: "Người dùng & phân quyền" };
@@ -22,6 +25,9 @@ export default async function AdminUsersPage() {
   const canImpersonate = !(await impersonation());
   const impLog = canImpersonate ? await impersonationLog() : [];
   const nameOf = (id: string) => d.users.find((u) => u.id === id)?.name ?? "—";
+  const staff = await (await sql()).query<{ name: string; userId: string }>(`SELECT name, user_id AS "userId" FROM app.pancake_staff WHERE user_id IS NOT NULL ORDER BY name`);
+  const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name }));
+  const today = todayISO();
   return (
     <>
       <PageHeader title="Người dùng & phân quyền" crumbs={[{ href: "/admin/users", label: "Quản trị" }]} />
@@ -67,6 +73,15 @@ export default async function AdminUsersPage() {
                     <TableCell className="pr-6 text-right whitespace-nowrap">
                       {canImpersonate && u.active && u.role !== "ADMIN" && u.id !== user.id && <ImpersonateButton userId={u.id} name={u.name} />}
                       <TempPasswordButton userId={u.id} name={u.name} />
+                      {canImpersonate && u.role !== "ADMIN" && u.id !== user.id && (
+                        <HandoverDialog
+                          u={{ id: u.id, name: u.name, email: u.email, salesCode: u.salesCode }}
+                          retired={isRetiredEmail(u.email)}
+                          work={seatWork(u.id, d, today)}
+                          staff={staff.filter((s) => s.userId === u.id).map((s) => s.name)}
+                          sales={salesList}
+                        />
+                      )}
                       <UserDialog u={u} />
                     </TableCell>
                   </TableRow>
