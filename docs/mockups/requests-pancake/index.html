@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Requests theo tag Pancake</title>
+<meta name="claude:search" content="Mockup bấm được của màn Requests: request và ngày hẹn tự sinh từ tag Pancake, nhóm theo khách chờ trả lời, hôm nay, quá hạn. Có khung mô phỏng Pancake để đổi tag, gửi tin và xem dòng tự chuyển nhóm. Xem được vai trò sales, quản lý, máy tính và điện thoại. Dữ liệu mẫu.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:oklch(.955 .008 262);--card:#fff;--ink:oklch(.23 .03 262);--mut:oklch(.47 .028 262);--line:oklch(.885 .012 262);--soft:oklch(.94 .01 262);--pri:oklch(.33 .085 262);--gold:oklch(.78 .12 80);--ok:#047857;--warn:#b45309;--bad:#be123c;--dk:oklch(.25 .06 262)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--dk);color:var(--ink);font:14px/1.45 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden}
+button,select{font:inherit;color:inherit;cursor:pointer}button{background:none;border:0;text-align:left}
+:is(button,select):focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.bar{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;padding:8px 14px;color:#eef}.bar b{font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.seg button,.sim :is(button,select){padding:6px 11px;border-radius:7px;background:oklch(.34 .06 262);color:#eef;border:0}.seg [aria-pressed=true]{background:var(--gold);color:#1b2036;font-weight:600}
+.sim{border-top:1px solid oklch(.38 .05 262)}#log{color:oklch(.86 .02 262)}
+#stage{flex:1;overflow:hidden;position:relative}
+#app{position:absolute;top:0;transform-origin:0 0;background:var(--bg);display:grid;grid-template:48px minmax(0,1fr)/56px minmax(0,1fr);container:app/inline-size}
+.top{grid-column:1/-1;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:600}
+.logo{width:24px;height:24px;border-radius:6px;background:var(--pri);color:#fff;display:grid;place-items:center;font-size:12px}
+.find{margin:0 auto;width:min(560px,45%);border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:5px 12px;color:var(--mut);font-weight:400;font-size:13px;white-space:nowrap;overflow:hidden}
+.av{width:28px;height:28px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font-size:11px}
+.side{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:12px;color:var(--mut)}
+.side span{width:36px;height:32px;display:grid;place-items:center;border-radius:8px}.side .on{background:var(--soft);color:var(--pri)}
+main{overflow:auto}
+.head{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;padding:0 20px;min-height:52px}
+.head h1{font-size:15px;margin:0 8px 0 0}.head .t{padding:16px 12px;color:var(--mut);white-space:nowrap}.head .on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--pri)}
+.n{background:var(--soft);border-radius:9px;padding:0 6px;font-size:12px;font-variant-numeric:tabular-nums}
+.sp{margin-left:auto}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mut{color:var(--mut)}.sm{font-size:12px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;font-size:13px;font-weight:500;white-space:nowrap}.btn.p{background:var(--pri);color:#fff;border-color:var(--pri)}.btn svg{width:14px;height:14px}
+.body{padding:16px 20px 40px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;font-size:13px;padding:9px 10px;white-space:nowrap}td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:middle}
+th:first-child,td:first-child{padding-left:14px}.sub{display:block;font-size:12px;color:var(--mut)}.nw{white-space:nowrap}
+.g td{padding:0;background:var(--soft)}.g button{width:100%;padding:7px 14px;font-size:12px;font-weight:600;display:flex;gap:7px;align-items:center}.g svg{width:13px;height:13px;transition:transform .15s}.g [aria-expanded=true] svg{transform:rotate(90deg)}
+.red td{background:#fff1f2}.red button{color:var(--bad)}.blue td{background:#eff6ff}.blue button{color:#1d4ed8}.amb td{background:#fffbeb}.amb button{color:var(--warn)}
+.tag{display:inline-block;border-radius:5px;padding:1px 7px;font-size:12px;font-weight:500;background:#ede9fe;color:#5b21b6;white-space:nowrap}.tag.s{background:#fef3c7;color:#92400e}.tag.b{background:#d1fae5;color:#065f46}.tag.l{background:#e5e7eb;color:#374151}.tag.o{background:none;border:1px solid var(--line);color:var(--mut)}
+.msg{max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.bad{color:var(--bad)}.warn{color:var(--warn)}.b6{font-weight:600}tr.hit td{animation:hit 1.6s}@keyframes hit{0%,55%{background:#fef08a}}
+.cards{display:none;flex-direction:column;gap:8px}.c{padding:12px}.c+.c{margin-top:8px}.gh{display:flex;gap:7px;align-items:center;font-size:12px;font-weight:600;padding:8px 2px}
+@container app (max-width:760px){.side,.desk,.find,.hd{display:none!important}.cards{display:flex}.body{padding:12px 14px 40px}.head{padding:0 14px}.head .t{padding:12px 8px}.head .tabs{order:3;width:100%;display:flex;overflow-x:auto}.top{padding:0 12px}.av{margin-left:auto}}
+@container app (min-width:761px){.head .tabs{display:flex}}
+@media(prefers-reduced-motion:reduce){tr.hit td{animation:none}.g svg{transition:none}}
+</style></head><body>
+<div class="bar"><span class="seg" id="role"></span><span class="seg" id="dev"></span><span class="sm" style="margin-left:auto;opacity:.8">Dữ liệu mẫu · giả định FO3 = ngày thứ 3 sau báo giá</span></div>
+<div id="stage"><div id="app">
+<div class="top"><span class="logo">E</span>EmoAsia<span class="find">Tìm booking, request, khách, mã EA26-…</span><span class="av" id="av"></span></div>
+<div class="side" id="side"></div>
+<main><div class="head" id="head"></div><div class="body" id="body"></div></main>
+</div></div>
+<div class="bar sim"><b>Thử trên Pancake</b><select id="who" aria-label="Khách"></select><button id="kn">Khách nhắn</button><button id="sr">Sales trả lời</button><select id="tg" aria-label="Đổi tag"></select><span id="log" class="sm" role="status"></span></div>
+<script>{
+const $=i=>document.getElementById(i),I={grid:'<path d="M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z"/>',chat:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',inbox:'<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',users:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9"/>',right:'<path d="m9 18 6-6-6-6"/>',ext:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',plus:'<path d="M5 12h14M12 5v14"/>',phone:'<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>'};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+const TAGS=['Chờ báo giá','Đã gửi báo giá','FO3','FO5','FO7','FO10','FO15','FO30','Booked','Lost - NoReply'];
+// d: số ngày từ tin cuối · k: khách nhắn cuối · x: ngoài Pancake
+const R=[
+{n:'Olivia Bennett',c:'5D4N - SP',p:'',t:'Đã gửi báo giá',d:0,k:1,m:'Can we add one night in Halong?',s:'Hà'},
+{n:'Lucas Meyer',c:'7D6N - NC',p:'',t:'FO3',d:0,k:1,m:'Is the hotel close to the Old Quarter?',s:'Long'},
+{n:'Amelia Rossi',c:'6D5N - NOR',p:'2 khách · 20/01',t:'Booked',d:0,m:'Thank you, we received your deposit',s:'Hà'},
+{n:'Daniel Kim',c:'4D3N - ĐN',p:'',t:'Đã gửi báo giá',d:3,m:'Here is your 4-day program in Da Nang',s:'Hà'},
+{n:'Hannah Clarke',c:'7D6N - NC',p:'',t:'FO5',d:2,m:'Just checking if you had time to review',s:'Hà'},
+{n:'Family Tan',c:'5D4N - SP',p:'',t:'Chờ báo giá',d:1,m:'I will send the quotation tomorrow',s:'Long'},
+{n:'Noah Fischer',c:'5D4N - SP',p:'',t:'Đã gửi báo giá',d:5,m:'Please find the program here',s:'Hà'},
+{n:'Priya Nair',c:'6D5N - NOR',p:'',t:'FO7',d:6,m:'We can hold the cruise until Friday',s:'Hà'},
+{n:'Chloe Martin',c:'8 ngày',p:'2 khách · 11/02',t:'Đã gửi báo giá',d:6,m:'Báo giá gửi qua email',s:'Long',x:'Tripadvisor'},
+{n:'Ethan Wright',c:'4D3N - SP',p:'',t:'FO10',d:19,m:'Any update on your travel dates?',s:'Hà'},
+{n:'Mia Johansson',c:'7D6N - NC',p:'',t:'Đã gửi báo giá',d:16,m:'Here is your program',s:''},
+{n:'Oscar Novak',c:'5D4N - ĐN',p:'',t:'FO3',d:1,m:'Let me know if you have questions',s:'Hà'},
+{n:'Grace Turner',c:'6D5N - NOR',p:'',t:'FO15',d:4,m:'Low season rates are now open',s:'Long'}];
+const GAP={'Chờ báo giá':1,'Đã gửi báo giá':3,FO3:2,FO5:2,FO7:3,FO10:5,FO15:15,FO30:7,Booked:0},NEXT={'Chờ báo giá':'Gửi báo giá','Đã gửi báo giá':'Follow-up FO3',FO3:'Follow-up FO5',FO5:'Follow-up FO7',FO7:'Follow-up FO10',FO10:'Follow-up FO15',FO15:'Follow-up FO30',FO30:'Đóng request',Booked:'Tạo booking'};
+const G=[['wait','Khách chờ trả lời','blue',1],['today','Hôm nay','amb',1],['late','Quá hạn','red',1],['cold','Quá hạn hơn 7 ngày','',0],['next','Sắp tới','',0]],MORE={wait:3,today:11,late:52,cold:118,next:87};
+let role='Sales',dev=1440,last='',shut={},hit='';
+const due=r=>r.k?0:GAP[r.t]-r.d,grp=r=>r.t.startsWith('Lost')?'lost':r.k?'wait':(e=>e==0||r.t=='Booked'?'today':e>0?'next':e>=-7?'late':'cold')(due(r));
+const act=r=>{if(r.k)return['Trả lời khách','khách nhắn '+ago(r.d),'warn'];const e=due(r);return[NEXT[r.t],r.t=='Booked'||e==0?'hôm nay':e<0?`quá ${-e} ngày`:`còn ${e} ngày`,e<0&&r.t!='Booked'?'bad':e==0?'warn':'']};
+const ago=d=>d?d+' ngày trước':'hôm nay',tag=r=>`<span class="tag ${r.x?'o':r.t=='Booked'?'b':r.t.startsWith('Lost')?'l':r.t.startsWith('FO')?'':'s'}">${r.t}</span>`;
+const go=r=>r.x?`<button class="btn">${ic('phone')}Ghi</button>`:r.t=='Booked'&&!r.k?`<button class="btn p">Tạo booking</button>`:`<button class="btn">${ic('ext')}Chat</button>`;
+const mine=()=>R.filter(r=>role!='Sales'||r.s=='Hà');
+const draw=()=>{const M=role!='Sales',L=mine(),open=L.filter(r=>grp(r)!='lost'),k=M?3:1,cnt=g=>open.filter(r=>grp(r)==g).length+MORE[g]*k,tot=G.reduce((a,g)=>a+cnt(g[0]),0),lost=L.length-open.length;
+$('role').innerHTML=['Sales','Quản lý'].map(x=>`<button data-r="${x}" aria-pressed="${x==role}">${x}</button>`).join('');
+$('dev').innerHTML=[[1440,'Máy tính'],[390,'Điện thoại']].map(x=>`<button data-v="${x[0]}" aria-pressed="${x[0]==dev}">${x[1]}</button>`).join('');
+$('av').textContent=M?'QL':'HÀ';$('side').innerHTML=['grid',...(M?['chat']:[]),'inbox','book','users'].map(n=>`<span class="${n=='inbox'?'on':''}">${ic(n)}</span>`).join('');
+$('head').innerHTML=`<h1>Requests</h1><div class="tabs"><span class="t on">Đang mở <span class="n">${tot}</span></span><span class="t">Đã chốt <span class="n">${12*k}</span></span><span class="t">Mất <span class="n">${41*k+lost}</span></span><span class="t">Tất cả</span></div><span class="sp row"><span class="btn hd">List | Board</span><span class="btn p">${ic('plus')}Request mới</span></span>`;
+const rows=g=>open.filter(r=>grp(r)==g).sort((a,b)=>a.k?0:due(b)-due(a)),isOpen=g=>(g[0]in shut)?!shut[g[0]]:!!g[3],w=M?6:5;
+const gh=(g,t)=>`<button data-g="${g[0]}" aria-expanded="${isOpen(g)}">${ic('right')}${g[1]} · ${cnt(g[0])}</button>`;
+$('body').innerHTML=`<div class="row"><span class="btn mut" style="font-weight:400">Tìm tên, phone, email…</span><span class="btn hd">Tag: tất cả</span>${M?'<span class="btn hd">Sales: tất cả</span><span class="btn sp" style="color:var(--bad);border-color:#fecdd3;background:#fff1f2">Chưa có sales · 109</span>':''}</div>
+<div class="card desk"><table><thead><tr><th>Khách</th><th>Việc tiếp</th><th>Tin cuối</th><th>Tag Pancake</th>${M?'<th>Sales</th>':''}<th></th></tr></thead><tbody>${G.map(g=>`<tr class="g ${g[2]}"><td colspan="${w}">${gh(g)}</td></tr>`+(isOpen(g)?rows(g[0]).map(r=>{const a=act(r);return`<tr class="${r.n==hit?'hit':''}"><td><span class="b6">${r.n}</span><span class="sub">${r.c}${r.p?' · '+r.p:''}</span></td><td class="nw"><span class="b6">${a[0]}</span><span class="sub ${a[2]}">${a[1]}</span></td><td><span class="msg">${r.m}</span><span class="sub">${r.x?'Email':r.k?'Khách':'Sales'} · ${ago(r.d)}</span></td><td>${tag(r)}${r.x?`<span class="sub">${r.x}, không có chat</span>`:''}</td>${M?`<td>${r.s||'<span class="bad">Chưa có</span>'}</td>`:''}<td class="nw" style="text-align:right">${go(r)}</td></tr>`}).join('')+`<tr><td colspan="${w}" class="mut sm">+ ${MORE[g[0]]*k} khách khác</td></tr>`:'')).join('')}</tbody></table></div>
+<div class="cards">${G.map(g=>`<div><div class="g ${g[2]}"><button class="gh" style="${g[2]=='red'?'color:var(--bad)':g[2]=='blue'?'color:#1d4ed8':g[2]=='amb'?'color:var(--warn)':''}" data-g="${g[0]}" aria-expanded="${isOpen(g)}">${ic('right')}${g[1]} · ${cnt(g[0])}</button></div>${isOpen(g)?rows(g[0]).map(r=>{const a=act(r);return`<div class="card c"><div class="row"><span class="b6">${r.n}</span><span class="sp">${tag(r)}</span></div><div class="row" style="margin:5px 0"><span><span class="b6">${a[0]}</span> <span class="${a[2]||'mut'}">· ${a[1]}</span></span><span class="sp">${go(r)}</span></div><span class="msg mut">${r.m}</span><div class="sm mut">${r.c}${r.p?' · '+r.p:''}</div></div>`}).join(''):''}</div>`).join('')}</div>`;
+const cur=$('who').value;$('who').innerHTML=L.filter(r=>!r.x).map(r=>`<option ${r.n==cur?'selected':''}>${r.n}</option>`).join('');const me=R.find(r=>r.n==$('who').value);$('tg').innerHTML=TAGS.map(t=>`<option ${me&&t==me.t?'selected':''}>${t}</option>`).join('');$('log').textContent=last;fit()};
+const fit=()=>{const st=$('stage'),k=Math.min(1,st.clientWidth/dev);$('app').style.cssText=`width:${dev}px;height:${st.clientHeight/k}px;transform:scale(${k});left:${Math.max(0,(st.clientWidth-dev*k)/2)}px;${dev<760?'grid-template-columns:minmax(0,1fr)':''}`};
+const ch=f=>{const r=R.find(x=>x.n==$('who').value),was=grp(r);f(r);const now=grp(r),nm=g=>g=='lost'?'tab Mất':(G.find(x=>x[0]==g)||[])[1];if(now!='lost')shut[now]=false;hit=r.n;last=`${r.n}: ${was==now?'vẫn ở '+nm(now):nm(was)+' → '+nm(now)}${now=='lost'?'':' · '+act(r).slice(0,2).join(', ')}`;draw();hit=''};
+$('kn').onclick=()=>ch(r=>{r.k=1;r.d=0;r.m='Hi, any news for me?'});$('sr').onclick=()=>ch(r=>{r.k=0;r.d=0;r.m='Hi! Just following up on your trip'});
+$('tg').onchange=e=>ch(r=>{r.t=e.target.value;if(r.t!='Booked'&&!r.t.startsWith('Lost')){r.k=0;r.d=0}});$('who').onchange=draw;
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.r)role=d.r;else if(d.v)dev=+d.v;else if(d.g){const g=G.find(x=>x[0]==d.g);shut[d.g]=b.getAttribute('aria-expanded')=='true'}else return;draw()});
+const ro=new ResizeObserver(fit);ro.observe($('stage'));draw();
+}</script></body></html>
