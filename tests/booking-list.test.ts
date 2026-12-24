@@ -57,3 +57,34 @@ describe("tiền tệ booking (db/0150)", () => {
     expect(defaultInvoiceLines({ ...b, ...vnd, currency: undefined, fxRate: undefined }, 25_000, "USD")[0].unitPrice).toBe(500);
   });
 });
+
+import { bookingColumn, BOOKING_COLUMNS } from "@/lib/domain/booking-list";
+import { BOARD_LIMIT, boardCols, pickView } from "@/lib/list-view";
+describe("view Board", () => {
+  const row = (o: Partial<Parameters<typeof bookingColumn>[0]> = {}) => ({ status: "RECEIVED" as const, opsStatus: "IN_PROGRESS" as const, startDate: "2027-01-10", endDate: "2027-01-15", ...o });
+  it("mỗi booking đúng một cột theo chặng", () => {
+    expect(bookingColumn(row({ status: "PENDING", opsStatus: "NOT_SENT" }), T)).toBe("UNPAID");
+    expect(bookingColumn(row({ status: "PENDING" }), T)).toBe("UNPAID");
+    expect(bookingColumn(row({ opsStatus: "NOT_SENT" }), T)).toBe("NOT_SENT");
+    expect(bookingColumn(row(), T)).toBe("OPERATING");
+    // Đang đi / đã về xét trước tiền cọc
+    expect(bookingColumn(row({ status: "PENDING", startDate: T, endDate: "2026-12-20" }), T)).toBe("TRAVELING");
+    expect(bookingColumn(row({ startDate: "2026-12-10", endDate: T }), T)).toBe("TRAVELING");
+    expect(bookingColumn(row({ startDate: "2026-12-10", endDate: "2026-12-17" }), T)).toBe("ENDED");
+    expect(bookingColumn(row({ startDate: "2026-12-10", endDate: "2026-12-17", opsStatus: "COMPLETED" }), T)).toBe("COMPLETED");
+    expect(bookingColumn(row({ status: "CANCELLED", opsStatus: "COMPLETED" }), T)).toBeNull();
+  });
+  it("cột dài chỉ gửi các thẻ đầu, số đếm / tổng vẫn của cả cột", () => {
+    const rows = Array.from({ length: BOARD_LIMIT + 5 }, (_, i) => ({ ...row(), i, price: 2 }));
+    const { cols, totals } = boardCols([...rows, { ...row({ status: "CANCELLED" }), i: -1, price: 9 }], BOOKING_COLUMNS, (r) => bookingColumn(r, T), (a, b) => b.i - a.i, (r) => r.price);
+    expect(cols.OPERATING).toHaveLength(BOARD_LIMIT);
+    expect(cols.OPERATING[0].i).toBe(BOARD_LIMIT + 4);
+    expect(totals.OPERATING).toEqual({ n: BOARD_LIMIT + 5, value: (BOARD_LIMIT + 5) * 2 });
+    expect(cols.UNPAID).toEqual([]);
+  });
+  it("?view lạ → List", () => {
+    expect(pickView("board", ["list", "board"])).toBe("board");
+    expect(pickView("calendar", ["list", "board"])).toBe("list");
+    expect(pickView(undefined, ["list", "board"])).toBe("list");
+  });
+});

@@ -1,5 +1,5 @@
 import { diffDays } from "./dates";
-import type { BookingStatus, ISODate } from "./types";
+import type { BookingStatus, ISODate, OpsStatus } from "./types";
 
 /** Nhóm dòng danh sách Bookings theo thời gian đi — theo thứ tự hiện */
 export const TIME_GROUPS = ["ONGOING", "WEEK", "MONTH", "LATER", "ENDED", "CANCELLED"] as const;
@@ -38,4 +38,25 @@ export function payPart(payments: { date: ISODate; amount: number; method?: stri
     last: list[list.length - 1]?.date ?? "",
     methods: [...new Set(list.map((p) => p.method?.trim()).filter((m): m is string => !!m))],
   };
+}
+
+/** Cột của view Board ở Bookings — chặng hiện tại của booking (booking huỷ không có cột) */
+export const BOOKING_COLUMNS = ["UNPAID", "NOT_SENT", "OPERATING", "TRAVELING", "ENDED", "COMPLETED"] as const;
+export type BookingColumn = (typeof BOOKING_COLUMNS)[number];
+export const BOOKING_COLUMN_LABEL: Record<BookingColumn, string> = {
+  UNPAID: "Chưa cọc",
+  NOT_SENT: "Chưa gửi điều hành",
+  OPERATING: "Đang điều",
+  TRAVELING: "Đang đi",
+  ENDED: "Đã về, chưa hoàn tất",
+  COMPLETED: "Hoàn tất",
+};
+
+export function bookingColumn(b: { status: BookingStatus; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
+  if (b.status === "CANCELLED") return null;
+  if (b.opsStatus === "COMPLETED") return "COMPLETED";
+  if (b.endDate < today) return "ENDED";
+  if (b.startDate <= today) return "TRAVELING";
+  if (b.status === "PENDING") return "UNPAID";
+  return b.opsStatus === "NOT_SENT" ? "NOT_SENT" : "OPERATING";
 }
