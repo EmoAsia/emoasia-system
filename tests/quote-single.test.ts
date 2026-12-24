@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultInvoiceLines, invoiceTotals } from "@/lib/domain/invoice";
-import { bookingPricesFromQuote, quoteTotals, toUsd, type QuoteLine } from "@/lib/domain/quote";
+import { bookingPricesFromQuote, lineAmount, linesWithSingles, quoteTotals, toUsd, type QuoteLine } from "@/lib/domain/quote";
 import { autoCtx, autoQty, costRooms } from "@/lib/domain/quote-auto";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
 import { bookingPricesFromManual, manualTotals, programPriceRows, type ManualPriceLine } from "@/lib/domain/quote-price";
@@ -23,6 +23,12 @@ describe("khách ở phòng đơn", () => {
     expect(quoteTotals(s, lines).marginPct).toBeCloseTo(20);
     expect(bookingPricesFromQuote(s, lines)).toMatchObject({ landTourVN: 27_500_000, total: 27_500_000 });
     expect(mainSplit({ ...s, pricePerPaxUsd: 200 }, lines).landPerPax).toBe(200);
+  });
+  it("vốn so với phiếu điều tour gồm nửa phòng của khách phòng đơn", () => {
+    const boat: QuoteLine = { id: "c", sort: 2, dayNo: 5, category: "CRUISE", name: "Tàu", unit: "PAX", unitCost: 4_000_000, quantity: 2.5, times: 1, perPax: 2 };
+    const all = [...lines, boat], s = { ...q, singleGuests: 1 };
+    expect(linesWithSingles(s, all).reduce((t, l) => t + lineAmount(l), 0)).toBe(quoteTotals(s, all).totalCost);
+    expect(linesWithSingles(q, all)).toBe(all);
   });
   it("không quá số khách", () => expect(quoteTotals({ ...q, singleGuests: 99 }, lines).singlePrice).toBe(12_500_000));
   it("trang khách: dòng riêng + tổng đoàn, USD / VND / nhiều cỡ nhóm", () => {
