@@ -19,7 +19,7 @@ Mục tiêu: người dùng làm việc nhỏ **không phải rời trang đang 
 
 | Loại màn | Panel | Nội dung |
 |---|---|---|
-| Trang chi tiết: booking, request, phiếu điều tour | **Không có** (đã gỡ 12/2026) | Panel phải 340px ở booking đã bỏ — nội dung dùng hết chiều ngang; Ghi chú · Nhật ký ở cột Hoạt động của Tổng quan / ngăn Hoạt động, Chat ở mục Chat |
+| Trang chi tiết: booking, request, phiếu điều tour | **Phải**, đóng / mở (làm lại 12/2026) | Bản 340px trước đó đã gỡ vì chiếm chiều ngang và lặp thông tin; bản mới đóng thành thanh icon, mặc định đóng dưới 1720px. Booking: Việc cần làm · Hoạt động · Khách & lưu ý (+ NCC · Giấy tờ · Guide ở Phiếu điều tour); request: Hoạt động · Khách & nhu cầu. Mockup: `docs/mockups/booking-panel` |
 | Danh sách để chọn rồi xem | Bên trái | Báo giá: danh mục dịch vụ · Pancake Leads: hội thoại · Thu chi: hàng chờ |
 | Bảng danh sách (Bookings, Requests, Khách hàng…) | **Không có** | Bảng dùng hết chiều ngang; bấm dòng → mở trang chi tiết |
 | Ngăn tạm (thông báo, soạn invoice) | Trượt từ phải | Đè lên nội dung, đóng là xong |
@@ -128,7 +128,7 @@ Cỡ: S ≈ ½–1 ngày · M ≈ 1–3 ngày · L ≈ 3–5 ngày (ước lư�
 | 1.2 Ngăn thông báo | ✅ | Mở / Trả lời / Đã đọc + nút việc tiếp theo theo loại tin (Ghi follow-up, Chốt booking, Xem Booking form, Chat khách, Invoice). Chưa làm luôn trong ngăn (Đánh dấu đã đặt cần biết dòng dịch vụ — tin chưa lưu) |
 | 1.3 Thao tác nhanh | ✅ một phần | Ghi tiền về, Request mới, Follow-up đến hạn, Ghi chú nội bộ, Xin nghỉ phép (link); menu ⋯ cuối dòng `DataTable` (Mở trang · Mở tab mới). Thiếu: Đề nghị TT NCC, Gửi tin |
 | 1.4 Xem nhanh dòng | ❌ Đã gỡ | Người dùng quyết (12/2026): ngăn chỉ để xem vài thông tin thì không cần — bấm dòng đi thẳng trang chi tiết; `peek-drawer.tsx` đã xoá |
-| 1.5 Panel phải trang booking | ❌ Đã gỡ | Người dùng quyết bỏ (12/2026): trang booking giống giao diện cũ — cột Hoạt động ở Tổng quan, nút Hoạt động ở các mục khác |
+| 1.5 Panel phải trang booking / request | ✅ Làm lại | `src/components/side-panel.tsx` — thay cột Hoạt động ở Tổng quan và ngăn Hoạt động ở các mục khác (từ 1024px) |
 | 1.6 Chat trong panel | ❌ Đã gỡ | Bỏ cùng panel phải; Chat dùng mục Chat của booking |
 | 1.7 Xử lý liên tục | ✅ | Thu chi › Tiền về chờ xác nhận; Follow-up đến hạn (nút Tạo / Ctrl K) |
 | 2.5 Màn thành công sau chốt | ✅ | Đầu Tổng quan booking mới: Invoice & đợt thu · Danh sách khách · Booking form |

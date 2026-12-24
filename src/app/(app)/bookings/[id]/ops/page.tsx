@@ -15,9 +15,9 @@ import { NoteCell, NumberCell, StatusCell, DateCell, OpsTodo, PayeeCell, RefCell
 import { AddServiceMenu, PaySelectAll, PaySelectBar, PaySelectBox, PaySelectProvider, type PayPick } from "./pay-select";
 import { ServiceRowMenu } from "./row-menu";
 import { OpsStatusBadge } from "@/components/status-badge";
-import { Meter, Pill, type PillTone } from "@/components/lean";
+import { Meter, Pill } from "@/components/lean";
+import { SVC_TONE } from "./service-tone";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
-import type { ServiceStatus } from "@/lib/domain/types";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { bookingView, db, getBooking, usersMap } from "@/lib/data/repo";
@@ -49,6 +49,7 @@ import {
 import { AddServiceButton, ServiceDialog } from "./service-form";
 import { SupplierTxnsCard } from "./supplier-txns-card";
 import { PageActions } from "../booking-shell";
+import { PanelSlot } from "@/components/side-panel";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { PAY_REQ_STATUS_LABEL, requestedByService, serviceRequestState } from "@/lib/domain/payment-request";
 import { FORM_FIELDS, type FormField, type PendingDetail } from "@/lib/domain/booking-form";
@@ -56,13 +57,18 @@ import { hotelRooms, requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
 import { ResolveCancelButton, ResolveChangeButton } from "./pending-client";
 
-const SVC_TONE: Record<ServiceStatus, PillTone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
-/** Lưới 2 cột của màn rộng — dùng chung cho hàng tổng và phần thân để hai cột thẳng nhau */
-const WIDE_GRID = "wide:grid wide:grid-cols-[minmax(0,1fr)_clamp(25rem,20vw,32rem)] wide:gap-4";
-
 const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
+/**
+ * Bảng dịch vụ co theo bề rộng khung (mở panel thì hẹp lại): hẹp thì Thanh toán xuống dưới Tình trạng và ẩn Vốn báo giá
+ * (chênh lệch vẫn hiện dưới Giá đặt); hẹp nữa thì NCC xuống dưới tên dịch vụ. Bản in luôn đủ cột.
+ */
+const FULL_COL = "@max-[68rem]/svc:hidden print:table-cell!";
+const FULL_SUB = "hidden @max-[68rem]/svc:block print:hidden!";
+const NCC_COL = "@max-[62rem]/svc:hidden print:table-cell!";
+const NCC_SUB = "hidden @max-[62rem]/svc:block print:hidden!";
+
 /** Giá trị cũ → mới của 1 trường Cần đổi */
 function fmtField(k: FormField, s: OpsService, det: PendingDetail): string {
   const v = (x: Partial<OpsService>) => {
@@ -127,6 +133,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const daysToGo = diffDays(today, b.startDate);
   const groups = groupBySupplier(services);
   const requests = d.supplierRequests.filter((r) => r.bookingId === b.id);
+  // Số trên thanh icon của panel: NCC còn dịch vụ chưa gửi yêu cầu · phân công trùng lịch đoàn khác
+  const toRequest = groups.filter((g) => g.services.some((x) => x.status === "PENDING" || x.status === "DECLINED")).length;
+  const clashCount = myAssignments.filter((a) => conflictsFor(a, activeAssignments(d)).some((x) => x.bookingId !== b.id)).length;
   const showProfit = canSeeProfit(user, b);
   // Bảng dịch vụ chia theo loại như sheet điều tour, trong loại xếp theo ngày (chưa có ngày xuống cuối)
   const sortedServices = [...services].sort((x, y) => SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
@@ -157,6 +166,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   }));
   const addProps = { bookingId: b.id, catalog, nextDate, importCost: importCost ? importCost.unitPrice * importCost.quantity : undefined };
   const shownCategories = SERVICE_CATEGORIES.filter((c) => services.some((s) => s.category === c) || (editable && c !== "CANCELLATION"));
+  const emptyCategories = shownCategories.filter((c) => !services.some((s) => s.category === c));
   // Ô tick: đổi tình trạng nhiều dòng (phiếu đang mở) hoặc đề nghị thanh toán
   const showPick = editable || canPick;
   const payable = new Set(payPicks.map((p) => p.serviceId));
@@ -234,6 +244,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
       ),
+      hasPay: paid > 0 || (!!st && st.status !== "PAID"),
       pay: (
         <>
           {paid > 0 && (paid >= amt ? <div className="text-emerald-700" title={`Đã chi ${money(paid)}`}>✓ Đã chi</div> : <div>Đã chi {money(paid)}</div>)}
@@ -312,9 +323,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </section>
         )}
 
-        {/* Màn rộng (`wide` trong globals.css): bảng dịch vụ + phần tra cứu bên trái, việc cần làm bên phải.
-            Dưới mốc đó và khi in, các khung bọc là `contents` nên thứ tự 1 cột giữ nguyên. */}
-        <div className={cn("contents wide:items-stretch", WIDE_GRID)}>
         {/* Thanh chi phí: tổng chi phí NCC (+ lãi) · đã chi / chờ kế toán / còn phải trả */}
         <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">
           <div className="min-w-0">
@@ -341,11 +349,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </div>
         </div>
 
-        {b.opsStatus !== "NOT_SENT" && <OpsTodo bookingId={b.id} value={b.opsTodo} editable={editable} />}
-        </div>
+        {/* Từ 1024px: Việc còn lại, checklist, lưu ý nằm ở panel phải (booking-panel.tsx) */}
+        {b.opsStatus !== "NOT_SENT" && <div className="lg:hidden print:block"><OpsTodo bookingId={b.id} value={b.opsTodo} editable={editable} /></div>}
 
-        <div className={cn("contents wide:grid-rows-[auto_1fr] wide:items-start", WIDE_GRID)}>
-        <div className="contents wide:block wide:min-w-0">
         <PaySelectProvider items={payPicks} rows={rowPicks}>
           <section className="space-y-2" aria-labelledby="ops-services">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -396,30 +402,29 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                 })}
                 <div className="flex justify-between rounded-xl border bg-card px-3 py-2 text-sm font-semibold tabular-nums"><span>Tổng</span><span>{money(liveTotal)}</span></div>
               </div>
-              <div className="overflow-hidden rounded-xl border bg-card max-md:hidden print:block! print:overflow-visible print:rounded-none">
-                <Table containerClassName="print:overflow-visible" className="print:text-[10px] print:[&_*]:text-[length:inherit] print:[&_td]:p-1 print:[&_td]:whitespace-normal print:[&_th]:h-7 print:[&_th]:px-1 print:[&_tr]:break-inside-avoid">
+              <div className="@container/svc overflow-hidden rounded-xl border bg-card max-md:hidden print:block! print:overflow-visible print:rounded-none">
+                <Table containerClassName="print:overflow-visible" className="@max-[54rem]/svc:[&_td]:px-1.5 @max-[54rem]/svc:[&_th]:px-1.5 print:text-[10px] print:[&_*]:text-[length:inherit] print:[&_td]:p-1 print:[&_td]:whitespace-normal print:[&_th]:h-7 print:[&_th]:px-1 print:[&_tr]:break-inside-avoid">
                   <TableHeader>
                     <TableRow>
                       {showPick && <TableHead className="w-8 pl-3 print:hidden"><PaySelectAll /></TableHead>}
                       <TableHead className={cn(!showPick && "pl-3")}>Ngày</TableHead>
                       <TableHead>Dịch vụ</TableHead>
-                      <TableHead>NCC</TableHead>
+                      <TableHead className={NCC_COL}>NCC</TableHead>
                       <TableHead className="text-right">SL</TableHead>
                       <TableHead className="text-right">Giá đặt</TableHead>
-                      {quotedBy && <TableHead className="text-right print:hidden">Vốn báo giá<InfoTip>Giá vốn của dòng này trong báo giá RV{acceptedQuote!.revision} (bản chính). Dưới Giá đặt: chênh so với vốn báo — đỏ là đắt hơn, xanh là rẻ hơn. Trống: dịch vụ thêm ngoài báo giá.</InfoTip></TableHead>}
+                      {quotedBy && <TableHead className="text-right @max-[68rem]/svc:hidden print:hidden">Vốn báo giá<InfoTip>Giá vốn của dòng này trong báo giá RV{acceptedQuote!.revision} (bản chính). Dưới Giá đặt: chênh so với vốn báo — đỏ là đắt hơn, xanh là rẻ hơn. Trống: dịch vụ thêm ngoài báo giá.</InfoTip></TableHead>}
                       <TableHead>Tình trạng</TableHead>
-                      <TableHead>Thanh toán</TableHead>
+                      <TableHead className={FULL_COL}>Thanh toán</TableHead>
                       <TableHead className="print:hidden"><span className="sr-only">Thao tác</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {shownCategories.map((cat) => {
+                    {shownCategories.filter((c) => sortedServices.some((x) => x.category === c)).map((cat) => {
                       const rows = sortedServices.filter((x) => x.category === cat);
                       const live = rows.filter((x) => x.status !== "CANCELLED");
                       return (
                     <Fragment key={cat}>
-                    {/* Loại chưa có dòng chỉ hiện khi sửa được phiếu (để thêm ngay tại chỗ), không in */}
-                    <TableRow className={cn("bg-muted/60 hover:bg-muted/60", rows.length === 0 && "print:hidden")}>
+                    <TableRow className="bg-muted/60 hover:bg-muted/60">
                       <TableCell colSpan={(showPick ? 1 : 0) + 8 + (quotedBy ? 1 : 0)} className="py-1 pl-3 text-xs text-muted-foreground tabular-nums">
                         <span className="inline-flex min-h-7 items-center gap-2">
                           <span><span className={cn("font-semibold", rows.length > 0 && "text-foreground")}>{SERVICE_CATEGORY_LABEL[cat]}</span>{rows.length > 0 && ` · ${live.length} dòng · ${money(live.reduce((t, x) => t + serviceAmount(x), 0))}`}</span>
@@ -433,37 +438,50 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                         <TableRow key={s.id} className={cn("group/row", s.status === "CANCELLED" && "text-muted-foreground line-through")}>
                           {showPick && <TableCell className="pl-3 print:hidden"><PaySelectBox id={s.id} label={s.description} /></TableCell>}
                           <TableCell className={cn("whitespace-nowrap tabular-nums print:whitespace-nowrap!", !showPick && "pl-3")}>{c.date}</TableCell>
-                          <TableCell className="min-w-48 whitespace-normal print:min-w-0">{c.name}</TableCell>
-                          <TableCell className="max-w-52 text-sm whitespace-normal">{c.payee}</TableCell>
+                          <TableCell className="min-w-48 whitespace-normal print:min-w-0">{c.name}<div className={cn("mt-0.5 text-xs", NCC_SUB)}>{c.payee}</div></TableCell>
+                          <TableCell className={cn("max-w-52 text-sm whitespace-normal", NCC_COL)}>{c.payee}</TableCell>
                           <TableCell className="text-right tabular-nums">{c.qty}</TableCell>
                           <TableCell className="text-right tabular-nums">{c.price}</TableCell>
                           {quotedBy && (
-                            <TableCell className="text-right text-muted-foreground tabular-nums print:hidden">
+                            <TableCell className="text-right text-muted-foreground tabular-nums @max-[68rem]/svc:hidden print:hidden">
                               {quotedBy.has(s.id) ? (quotedBy.get(s.id) ? money(quotedBy.get(s.id)!) : "—") : <span className="text-xs">ngoài BG</span>}
                             </TableCell>
                           )}
-                          <TableCell className="max-w-48 min-w-32 whitespace-normal">{c.status}</TableCell>
-                          <TableCell className="text-sm whitespace-nowrap tabular-nums">{c.pay}</TableCell>
-                          <TableCell className="whitespace-nowrap text-right print:hidden">{c.actions}</TableCell>
+                          <TableCell className="max-w-48 min-w-32 whitespace-normal">{c.status}{c.hasPay && <div className={cn("mt-0.5 text-xs tabular-nums", FULL_SUB)}>{c.pay}</div>}</TableCell>
+                          <TableCell className={cn("text-sm whitespace-nowrap tabular-nums", FULL_COL)}>{c.pay}</TableCell>
+                          <TableCell className="whitespace-nowrap text-right @max-[54rem]/svc:w-12 @max-[54rem]/svc:px-1 @max-[54rem]/svc:whitespace-normal print:hidden">{c.actions}</TableCell>
                         </TableRow>
                       );
                     })}
                     </Fragment>
                       );
                     })}
+                    {/* Loại chưa có dòng: gom 1 hàng để thêm ngay tại chỗ, không in */}
+                    {emptyCategories.length > 0 && (
+                      <TableRow className="bg-muted/60 hover:bg-muted/60 print:hidden">
+                        <TableCell colSpan={(showPick ? 1 : 0) + 8 + (quotedBy ? 1 : 0)} className="py-1 pl-3 text-xs whitespace-normal text-muted-foreground">
+                          {sortedServices.length > 0 && <span className="mr-1">Thêm loại khác:</span>}
+                          {emptyCategories.map((c) => <AddServiceButton key={c} category={c} {...addProps} named />)}
+                        </TableCell>
+                      </TableRow>
+                    )}
                   </TableBody>
                   <TableFooter>
                     <TableRow>
                       {showPick && <TableCell className="print:hidden" />}
-                      <TableCell colSpan={4} className="pl-3">Tổng</TableCell>
+                      <TableCell colSpan={2} className="pl-3">Tổng</TableCell>
+                      <TableCell className={NCC_COL} />
+                      <TableCell />
                       <TableCell className="text-right font-semibold tabular-nums">{money(liveTotal)}</TableCell>
                       {quotedBy && (
-                        <TableCell className="text-right tabular-nums print:hidden">
+                        <TableCell className="text-right tabular-nums @max-[68rem]/svc:hidden print:hidden">
                           <div className="text-muted-foreground">{money(quotedTotal)}</div>
                           {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-700" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
                         </TableCell>
                       )}
-                      <TableCell colSpan={3} />
+                      <TableCell />
+                      <TableCell className={FULL_COL} />
+                      <TableCell className="print:hidden" />
                     </TableRow>
                   </TableFooter>
                 </Table>
@@ -473,11 +491,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <PaySelectBar bookingId={b.id} canStatus={editable} canRequest={canPick} bookingNo={b.bookingNo} today={today} />
           </section>
         </PaySelectProvider>
-        </div>
 
-        <div className="contents wide:col-start-2 wide:row-span-2 wide:row-start-1 wide:flex wide:min-w-0 wide:flex-col wide:gap-4">
-        <div className="grid gap-4 lg:grid-cols-2 wide:grid-cols-1 print:hidden">
-          <Card className="gap-3">
+          <Card className="gap-3 lg:hidden print:hidden">
             <CardHeader>
               <CardTitle>Trước khởi hành {daysToGo >= 0 && <span className="text-sm font-normal text-muted-foreground">· còn {daysToGo} ngày</span>}</CardTitle>
               <CardDescription className="flex flex-wrap items-center gap-2">
@@ -498,6 +513,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </ul>
             </CardContent>
           </Card>
+          <PanelSlot id="ncc" icon="supplier" label="Nhà cung cấp" count={toRequest} tone="warn">
           <Card className="gap-3">
             <CardHeader>
               <CardTitle>Nhà cung cấp<InfoTip>Gửi 1 yêu cầu cho mỗi NCC kèm link để NCC tự xác nhận và nhập mã đặt chỗ</InfoTip></CardTitle>
@@ -526,8 +542,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               })}
             </CardContent>
           </Card>
-        </div>
+          </PanelSlot>
 
+        <PanelSlot id="docs" icon="doc" label="Giấy tờ">
         <Card className="gap-1 print:hidden">
           <CardHeader>
             <CardTitle>Giấy tờ<InfoTip>Rooming list gửi khách sạn · xác nhận cuối cho khách · phiếu cho guide / tài xế (link riêng, không cần đăng nhập, không có giá vốn)</InfoTip></CardTitle>
@@ -545,6 +562,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </CardContent>
         </Card>
 
+        </PanelSlot>
+
+        <PanelSlot id="guide" icon="guide" label="Guide & tài xế" count={clashCount} tone="bad">
         <Card className="gap-3 print:hidden">
           <CardHeader>
             <CardTitle>Guide & tài xế<InfoTip>Phân công theo ngày; người bị xếp trùng ngày với đoàn khác được đánh dấu đỏ</InfoTip></CardTitle>
@@ -575,7 +595,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 lg:grid-cols-3 wide:grid-cols-1">
+        </PanelSlot>
+
+        <div className="grid gap-4 lg:hidden print:grid">
           <Card>
             <CardHeader>
               <CardTitle>Thông tin điều hành</CardTitle>
@@ -591,7 +613,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <p><span className="text-muted-foreground">BKK: </span>{b.bkkStatus ?? "—"} · <span className="text-muted-foreground">Cut-off: </span>{fmtDate(b.cutOffDate) || "—"}</p>
             </CardContent>
           </Card>
-          <Card className="lg:col-span-2 wide:col-span-1">
+          <Card>
             <CardHeader>
               <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
               {/* Sửa ở Booking form › Danh sách khách (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
@@ -614,9 +636,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
-        </div>
-
-        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-4">
         {programDocOf(b, d.documents, d.quotes) && <ProgramDocCard doc={programDocOf(b, d.documents, d.quotes)!} />}
 
         <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
@@ -704,8 +723,6 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
-        </div>
-        </div>
     </>
   );
 }

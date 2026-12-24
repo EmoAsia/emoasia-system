@@ -5,8 +5,6 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    /* Màn lớn: wide 1720px = đủ chỗ cho bảng dịch vụ (~1200px) + cột phụ 400px */
-    --breakpoint-wide: 107.5rem;
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
     --font-serif: var(--font-sans);
@@ -161,4 +159,24 @@
   .program h2 { break-after: avoid; }
   .program section > ol > li:first-child { break-before: avoid; }
   .program { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Panel phải của booking / request — src/components/side-panel.tsx. Chỉ trên màn hình (bản in không có). */
+.side-aside, .side-rail { display: none; }
+@media screen and (min-width: 64rem) {
+  .side-frame { --side-w: 0px; }
+  .side-main { padding-right: calc(3rem + var(--side-w)); }
+  .side-rail { display: flex; }
+  .side-aside { right: 3rem; }
+}
+@media screen and (min-width: 64rem) and (max-width: 74.99rem) {
+  .side-frame[data-peek] .side-aside { display: flex; width: 21.25rem; box-shadow: -14px 0 30px -16px rgb(0 0 0 / 0.3); }
+}
+@media screen and (min-width: 75rem) {
+  .side-frame[data-side="open"] { --side-w: 21.25rem; }
+  .side-frame[data-side="open"] .side-aside { display: flex; width: var(--side-w); }
+}
+@media screen and (min-width: 107.5rem) {
+  .side-frame:is([data-side="open"], [data-side="auto"]) { --side-w: clamp(25rem, 20vw, 32rem); }
+  .side-frame[data-side="auto"] .side-aside { display: flex; width: var(--side-w); }
 }

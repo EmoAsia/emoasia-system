@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { ChevronDown, MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
 import { patchServices } from "@/app/actions/bookings";
@@ -237,13 +237,15 @@ export function RefCell({ value, ...ref }: Ref & { value?: string }) {
 /** Việc còn lại của tour — tự lưu khi rời ô */
 export function OpsTodo({ bookingId, value, editable }: { bookingId: string; value?: string; editable: boolean }) {
   const [pending, start] = useTransition();
+  // Có thể hiện 2 nơi (trang ở màn nhỏ + panel)
+  const id = useId();
   if (!editable && !value) return null;
   return (
-    <div className="rounded-xl border bg-card px-4 py-3">
-      <label htmlFor="ops-todo" className="text-sm font-semibold">Việc còn lại</label>
+    <div data-slot="card" className="rounded-xl border bg-card px-4 py-3">
+      <label htmlFor={id} className="text-sm font-semibold">Việc còn lại</label>
       {editable ? (
         <textarea
-          id="ops-todo" key={value ?? ""} rows={Math.min(6, Math.max(1, (value ?? "").split("\n").length))} defaultValue={value} maxLength={2000} disabled={pending} placeholder="Chờ KS Sapa gửi code, xin số hộ chiếu…"
+          id={id} key={value ?? ""} rows={Math.min(6, Math.max(1, (value ?? "").split("\n").length))} defaultValue={value} maxLength={2000} disabled={pending} placeholder="Chờ KS Sapa gửi code, xin số hộ chiếu…"
           className="mt-1 block w-full resize-y rounded-md border border-input bg-transparent px-2 py-1.5 text-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 disabled:opacity-60"
           onBlur={(e) => {
             const v = e.target.value;

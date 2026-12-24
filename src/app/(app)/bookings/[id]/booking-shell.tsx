@@ -1,6 +1,9 @@
 import { Lock, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ActivitySheetButton, BookingSectionTitle } from "@/components/booking-nav";
+import { cookies } from "next/headers";
+import { BookingSectionTitle } from "@/components/booking-nav";
+import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
+import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { SendMessageDialog } from "@/components/send-message-dialog";
@@ -18,7 +21,7 @@ import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingS
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
-import { TripActivity } from "../../_trip/activity";
+import { bookingPanel } from "./booking-panel";
 import { BookingStatusPill, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 import type { PillTone } from "@/components/lean";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
@@ -27,13 +30,12 @@ import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
  * đầu trang (Bookings › khách › mục đang mở + Gửi tin · Gửi điều hành · Trạng thái · Sửa · Hoạt động)
  * → thanh chuyến đi (số booking, code, khách, ngày, người phụ trách, giai đoạn) → hàng mục / mục con
- * → nội dung mục. Cột Hoạt động chỉ ở Tổng quan; các mục khác mở ngăn Hoạt động.
+ * → nội dung mục. Việc cần làm · Hoạt động · Khách & lưu ý ở panel phải (SidePanelFrame), có ở mọi mục.
  * Thao tác riêng của từng mục (In, Hoàn tất tour…) nằm ở hàng PageActions đầu nội dung.
  */
 export async function BookingShell({ user, b, children }: { user: User; b: Booking; children: React.ReactNode }) {
   const d = await db();
   const today = todayISO();
-  // Giao diện mới: panel phải (Tổng quan · Ghi chú · Nhật ký) ở mọi mục — docs/UX-PLAN.md 1.5
   const r = b.requestId ? d.requests.find((x) => x.id === b.requestId) : undefined;
   await markTripRead(user.id, { requestId: r?.id, bookingId: b.id });
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -85,8 +87,10 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     : { tone: live.length && booked === live.length ? "green" : "amber", label: live.length ? `Đang điều · ${booked}/${live.length} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
   const pillTitle = `Booking: ${BOOKING_STATUS_LABEL[b.status]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
 
+  const panel = await bookingPanel({ user, b, r, paid: f.paid, noteCount, today });
+
   return (
-    <>
+    <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
       <PageHeader
         title={<BookingSectionTitle />}
         crumbs={[{ href: "/bookings", label: "Bookings" }, { href: bookingUrl(b), label: b.customerName }]}
@@ -100,9 +104,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           active={undefined}
           actions={
             <>
-              <ActivitySheetButton count={noteCount}>
-                <TripActivity user={user} r={r} b={b} sticky={false} />
-              </ActivitySheetButton>
+              <PanelSheetButton count={noteCount} />
               {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
               {canMessage && templates.length > 0 && (
@@ -129,7 +131,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
 
         {children}
       </PageBody>
-    </>
+    </SidePanelFrame>
   );
 }
 
