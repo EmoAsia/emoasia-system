@@ -41,7 +41,7 @@ export const dayFlag = (d: Pick<QuoteDay, "title" | "descriptionEn">) =>
 /**
  * Tab Chương trình (mockup Program Studio): trái = các ngày (✓ / ngắn / trống) + Phần chung; giữa = soạn ngày đang chọn
  * và thẻ Phần chung bên dưới (chọn "Phần chung" thì soạn phần chung); phải = thanh hẹp "DV" (dịch vụ của ngày) /
- * "gợi ý" (chỗ chương trình cần mà chưa có dịch vụ). Kéo thả ngày ở cột trái để đổi thứ tự (điện thoại: menu ⋯ của ngày). Toàn màn hình: Esc thu nhỏ, Alt + ↑ / ↓ chuyển ngày.
+ * "thiếu" (chỗ chương trình cần mà chưa có dịch vụ). Kéo thả ngày ở cột trái để đổi thứ tự (điện thoại: menu ⋯ của ngày). Toàn màn hình: Esc thu nhỏ, Alt + ↑ / ↓ chuyển ngày.
  */
 export function ProgramStudio({
   days, startDate, lines, cov, selected, onSelect, renderDay, common, commonSummary, dayActions, onAddDay, onMoveDay, cityName, full, onFull, tourMode,
@@ -233,8 +233,8 @@ export function ProgramStudio({
   ) : (
     <section aria-label="Phần chung" className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {!all && <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(Math.min(lastDay.current, n))}>‹ Về các ngày</Button>}
-        <h3 className="font-semibold">Phần chung của cả tour</h3>
+        {!all && <Button variant="outline" size="sm" className="h-8" onClick={() => onSelect(Math.min(lastDay.current, n))}>‹ Quay lại</Button>}
+        <h3 className="font-semibold">Phần chung</h3>
       </div>
       {common}
     </section>
@@ -252,7 +252,7 @@ export function ProgramStudio({
   const railEl = day && !noServices && (
     <aside aria-label="Dịch vụ của ngày" className="relative flex gap-2 xl:sticky xl:top-32 xl:flex-col xl:self-start">
       {railBtn("dv", dl.length, "DV")}
-      {railBtn("gap", dg.length, "gợi ý", dg.length > 0)}
+      {railBtn("gap", dg.length, "thiếu", dg.length > 0)}
       {rail && (
         <div className="absolute top-full right-0 z-30 mt-2 w-72 rounded-lg border bg-popover p-3 text-sm shadow-lg xl:top-0 xl:right-full xl:mt-0 xl:mr-2">
           {rail === "dv" ? (
@@ -271,8 +271,8 @@ export function ProgramStudio({
             </>
           ) : (
             <>
-              <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Chương trình cần, chưa có dịch vụ</p>
-              <p className="mt-1">{dg.length ? dg.map((s) => SECTION_SHORT[s.key]).join(", ") : "Ngày này đủ dịch vụ"}</p>
+              <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Thiếu dịch vụ</p>
+              <p className="mt-1">{dg.length ? dg.map((s) => SECTION_SHORT[s.key]).join(", ") : "Không thiếu"}</p>
             </>
           )}
         </div>

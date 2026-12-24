@@ -826,7 +826,7 @@ function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: strin
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Cần xử lý — bấm để lọc bảng</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Cần xử lý</DropdownMenuLabel>
           {items.map((i) => (
             <DropdownMenuItem key={i.key} onSelect={() => onPick(i.key)} className={cn("justify-between gap-3", i.key === active && "bg-accent font-medium")}>
               <span className="min-w-0">

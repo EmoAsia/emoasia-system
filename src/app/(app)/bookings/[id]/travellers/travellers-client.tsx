@@ -119,7 +119,7 @@ export function FlightDialog({ bookingId, travellers, f }: { bookingId: string; 
           </Field>
           <Field label="Mã đặt chỗ (PNR)" htmlFor="pnr"><Input id="pnr" name="pnr" defaultValue={f?.pnr} autoComplete="off" className="font-mono uppercase" /></Field>
           <fieldset className="grid gap-1.5 sm:col-span-2">
-            <legend className="mb-1 text-sm font-medium">Khách bay chuyến này</legend>
+            <legend className="mb-1 text-sm font-medium">Hành khách</legend>
             {travellers.length === 0 ? (
               <p className="text-sm text-muted-foreground">Cả đoàn (chưa có danh sách khách — khách thêm sau tự tính vào chuyến này).</p>
             ) : (

@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { QuoteSourceDialog } from "./quote-source-dialog";
 
 /**
- * Tạo báo giá mới: mở popup chọn nguồn (bản cũ của khách này · tour mẫu · báo giá của khách khác · bản trống).
+ * Tạo báo giá mới: mở popup chọn nguồn (revision trước · tour mẫu · báo giá khác · bản trống).
  * Booking có thêm Giá tay (nhập booking chốt ngoài app) — tạo thẳng, chép từ bản mới nhất nếu có.
  */
 export function NewQuoteButton({ owner, label, variant = "default" }: { owner: { requestId: string } | { bookingId: string }; label: string; variant?: "default" | "outline" | "ghost" }) {

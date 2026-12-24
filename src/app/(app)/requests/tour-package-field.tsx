@@ -39,7 +39,7 @@ export function TourPackageField({
   const label = (t: TourOption) => `${t.code ? `${t.code} · ` : ""}${t.name} (${durationLabel(t.durationDays)})${t.active ? "" : " — ngưng dùng"}`;
   return (
     <div className="grid gap-1.5 sm:col-span-2">
-      <div className="flex items-center"><label htmlFor={`${idPrefix}tourProductId`} className="text-sm font-medium">Ref package — tour / chương trình mẫu</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>
+      <div className="flex items-center"><label htmlFor={`${idPrefix}tourProductId`} className="text-sm font-medium">Ref package</label><InfoTip>Chọn tour thì báo giá đầu tiên chép sẵn lịch trình, nội dung và dịch vụ của tour. Ô bên phải là chữ tự do như cũ (vd. 5D4N).</InfoTip></div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <select
           id={`${idPrefix}tourProductId`}

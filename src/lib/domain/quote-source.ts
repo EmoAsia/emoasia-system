@@ -55,7 +55,7 @@ export function mentionsName(text: string | undefined | null, customerName: stri
   return foldText(customerName).split(/[^a-z0-9]+/).some((w) => w.length >= 4 && !TITLES.has(w) && words.has(w));
 }
 
-// ---------------- Popup "Tạo báo giá từ đâu?" ----------------
+// ---------------- Popup Tạo báo giá ----------------
 
 export type QuoteSource = { kind: "rev" | "tour" | "other"; id: string } | { kind: "blank" };
 

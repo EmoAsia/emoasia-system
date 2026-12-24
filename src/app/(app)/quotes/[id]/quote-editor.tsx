@@ -907,7 +907,7 @@ export function QuoteEditor({
     : undefined;
   const tourUsageCard = tourMode?.usage && (
     <div className="rounded-xl border bg-card p-4 text-sm">
-      <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Đang dùng tour này</p>
+      <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Đang sử dụng</p>
       <p className="mt-1">{tourMode.usage.requests} request · {tourMode.usage.bookings} booking đã chép tour lúc tạo báo giá.</p>
       <p className="mt-1 font-medium">Sửa tour mẫu không tự đổi các bản đó.</p>
       {tourMode.usage.drafts > 0 && <p className="mt-1 text-xs text-muted-foreground">{tourMode.usage.drafts} request còn bản nháp</p>}
@@ -1082,7 +1082,7 @@ export function QuoteEditor({
                     {overnightField(d)}
                   </div>
                   <details className="group rounded-md border bg-muted/20 px-3 py-2" open={!!d.descriptionEn}>
-                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
+                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
                     <div className="mt-2 grid gap-2">
                       {dayContent(d, 5)}
                     </div>
@@ -1643,7 +1643,6 @@ export function QuoteEditor({
                     trigger={<Button variant="link" size="sm" className="h-7 px-0"><Plus /> Dịch vụ</Button>} />
                 );
               }}
-              onEditDay={tourMode ? undefined : (dn) => { setStudioDay(dn); setPart("itinerary"); }}
               tiers={tourMode ? <PriceGridCard rows={grid} startDate={h.startDate} /> : studio ? tiersCompare : tiersCard}
               title={tourMode ? `Tour mẫu · ${h.title || "chưa có tên"}` : [customerName, `RV${quote.revision}`].filter(Boolean).join(" · ")}
               skips={tourMode ? undefined : skips}

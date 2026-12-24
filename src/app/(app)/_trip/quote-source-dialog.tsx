@@ -6,17 +6,22 @@ import { toast } from "sonner";
 import { createQuoteFrom, findOtherQuotes, loadQuoteSources, previewQuoteSource } from "@/app/actions/quotes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { InfoTip } from "@/components/info-tip";
 import { Input } from "@/components/ui/input";
 import { foldText } from "@/lib/domain/catalog-grid";
 import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
 import { cn } from "@/lib/utils";
 
 type Kind = "rev" | "tour" | "other";
-const LABEL: Record<Kind, string> = { rev: "Bản cũ của khách này", tour: "Tour mẫu", other: "Báo giá của khách khác" };
-const GO: Record<Kind, string> = { rev: "bản này", tour: "tour này", other: "báo giá này" };
+const LABEL: Record<Kind, string> = { rev: "Revision trước", tour: "Tour mẫu", other: "Báo giá khác" };
+const INFO: Record<Kind, string> = {
+  rev: "Chép toàn bộ, gồm ngày đi, số khách và % lãi. Bản cũ giữ nguyên.",
+  tour: "Lấy chương trình, ảnh, dịch vụ. Số phòng, loại xe và giá tính theo chuyến này.",
+  other: "Lấy chương trình, ảnh, dịch vụ, % lãi. Số phòng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ.",
+};
 const FAILED = "Không tải được, thử lại";
 
-/** Popup "Tạo báo giá từ đâu?": bản cũ của khách này · tour mẫu · báo giá của khách khác · bản trống */
+/** Popup Tạo báo giá, chọn nguồn: revision trước · tour mẫu · báo giá khác (request khác) · bản trống */
 export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requestId: string } | { bookingId: string }; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [src, setSrc] = useState<QuoteSources | null>(null);
   const [error, setError] = useState<string>();
@@ -98,7 +103,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <DialogContent className="flex max-h-[92svh] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl">
         <DialogHeader className="px-5 pt-5 pb-3 text-left">
-          <DialogTitle>Tạo báo giá từ đâu?</DialogTitle>
+          <DialogTitle>Tạo báo giá</DialogTitle>
           <DialogDescription>{tripText || "Đang tải…"}</DialogDescription>
         </DialogHeader>
         {error ? (
@@ -126,7 +131,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
                     {!!src.days && (
                       <label className="flex min-h-8 items-center gap-2 text-sm">
                         <input type="checkbox" className="size-4 accent-primary" checked={sameDays} onChange={(e) => { setSameDays(e.target.checked); setPicked(undefined); }} />
-                        Chỉ hiện chương trình {src.days} ngày
+                        Cùng số ngày ({src.days})
                       </label>
                     )}
                   </>
@@ -136,7 +141,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
                 ) : items.length === 0 ? (
                   <p className="py-2 text-sm text-muted-foreground">
                     {kind === "tour" ? "Không có tour khớp." : "Không có báo giá khớp."}
-                    {days ? <> <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => setSameDays(false)}>Hiện mọi số ngày</button></> : null}
+                    {days ? <> <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => setSameDays(false)}>Bỏ lọc số ngày</button></> : null}
                   </p>
                 ) : (
                   <ul className="max-h-[34svh] space-y-1.5 overflow-y-auto md:max-h-[44svh]">
@@ -150,7 +155,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
                     ))}
                   </ul>
                 )}
-                {kind === "other" && others?.more && <p className="text-xs text-muted-foreground">Đang hiện 30 bản mới nhất, gõ tên khách để tìm thêm.</p>}
+                {kind === "other" && others?.more && <p className="text-xs text-muted-foreground">30 bản mới nhất</p>}
               </div>
               {sel && (
                 <section aria-label="Xem trước" aria-busy={!view} className="min-w-0 self-start rounded-lg border bg-card p-4 text-sm">
@@ -165,9 +170,9 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
               )}
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
-              <Button variant="ghost" disabled={pending} onClick={() => create({ kind: "blank" })}>Bắt đầu từ bản trống</Button>
+              <Button variant="ghost" disabled={pending} onClick={() => create({ kind: "blank" })}>Bản trống</Button>
               <Button className="ml-auto" disabled={pending || !sel} onClick={() => sel && create({ kind, id: sel.id })}>
-                {pending ? "Đang tạo…" : `Tạo RV${src.nextRevision} từ ${GO[kind]}`}
+                {pending ? "Đang tạo…" : `Tạo RV${src.nextRevision}`}
               </Button>
             </div>
           </>
@@ -180,7 +185,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
 function Preview({ kind, p, askedDays, pax, hasStart }: { kind: Kind; p: SourcePreview; askedDays?: number; pax: number; hasStart: boolean }) {
   const kept = [...new Set(p.kept)];
   const warns = [
-    askedDays && p.days.length !== askedDays ? `Bản này ${p.days.length} ngày, chuyến này ${askedDays} ngày` : "",
+    askedDays && p.days.length !== askedDays ? `Khác số ngày: bản ${p.days.length} ngày, chuyến ${askedDays} ngày` : "",
     p.services === 0 ? "Chưa có dịch vụ, chỉ lấy được chương trình" : "",
     kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đi nên chưa lấy được giá theo ngày" : "",
     // Chưa có ngày đi thì mọi dòng đều giữ giá cũ — đã báo ở dòng trên
@@ -189,28 +194,21 @@ function Preview({ kind, p, askedDays, pax, hasStart }: { kind: Kind; p: SourceP
   ].filter(Boolean);
   return (
     <>
-      <h3 className="text-base font-semibold">{p.title}</h3>
+      <h3 className="flex items-center gap-1 text-base font-semibold">{p.title}<InfoTip>{INFO[kind]}</InfoTip></h3>
       <p className="mt-0.5 text-muted-foreground">
         {p.price ? <><b className="text-foreground">{p.price}</b> / khách{kind === "rev" ? "" : ` cho đoàn ${pax} khách`}</> : "Chưa có giá"}
-        {p.quoted && <> · đã báo khách cũ {p.quoted}</>}
+        {p.quoted && <> · giá gốc {p.quoted}</>}
       </p>
-      <ol className="my-3 divide-y border-y">
+      <ol className="mt-3 divide-y border-y">
         {p.days.map((d) => (
           <li key={d.dayNo} className="flex gap-3 py-1.5"><span className="w-14 shrink-0 text-muted-foreground">Ngày {d.dayNo}</span><span className="min-w-0">{d.title || "—"}</span></li>
         ))}
       </ol>
       {warns.length > 0 && (
-        <ul className="mb-3 space-y-1">
+        <ul className="mt-3 space-y-1">
           {warns.map((w) => <li key={w} className="flex gap-2 text-amber-800 dark:text-amber-200"><AlertTriangle className="mt-0.5 size-4 shrink-0" />{w}</li>)}
         </ul>
       )}
-      <p className="text-muted-foreground">
-        {kind === "rev"
-          ? "Chép toàn bộ, gồm ngày đi, số khách và % lãi. Bản cũ giữ nguyên."
-          : kind === "tour"
-            ? "Lấy chương trình, ảnh, dịch vụ. Số phòng, loại xe và giá tính theo chuyến này."
-            : "Lấy chương trình, ảnh, dịch vụ, % lãi. Số phòng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ."}
-      </p>
     </>
   );
 }
