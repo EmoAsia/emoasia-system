@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Booking: panel chung đóng mở</title>
+<meta name="claude:search" content="Mockup bấm được của trang booking: chuyển tab, panel phải đóng mở dùng chung cho mọi tab, trang Tổng quan mới không có cột Hoạt động. Đổi cỡ màn từ 1024 đến 2560px. Dữ liệu mẫu.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:oklch(.955 .008 262);--card:#fff;--ink:oklch(.23 .03 262);--mut:oklch(.47 .028 262);--line:oklch(.885 .012 262);--soft:oklch(.94 .01 262);--pri:oklch(.33 .085 262);--gold:oklch(.78 .12 80);--ok:#047857;--warn:#b45309;--bad:#be123c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:oklch(.25 .06 262);color:var(--ink);font:14px/1.45 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#bar{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:8px 14px;color:#eef}
+#bar b{font-weight:600}.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{padding:6px 11px;border-radius:7px;background:oklch(.34 .06 262)}.seg button[aria-pressed=true]{background:var(--gold);color:#1b2036;font-weight:600}
+#info{margin-left:auto;color:oklch(.86 .02 262);font-variant-numeric:tabular-nums}
+#stage{flex:1;overflow:hidden;position:relative}
+#app{position:absolute;top:0;transform-origin:0 0;background:var(--bg);display:grid;grid-template:48px minmax(0,1fr)/56px minmax(0,1fr) auto 48px;container:app/inline-size}
+.top{grid-column:1/-1;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:600}
+.logo{width:24px;height:24px;border-radius:6px;background:var(--pri);color:#fff;display:grid;place-items:center;font-size:12px}
+.find{margin:0 auto;width:min(560px,45%);border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:5px 12px;color:var(--mut);font-weight:400;font-size:13px}
+.av{width:28px;height:28px;border-radius:50%;background:var(--gold);display:grid;place-items:center;font-size:11px}
+.side{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:12px;color:var(--mut)}
+.side span{width:36px;height:32px;display:grid;place-items:center;border-radius:8px}.side .on{background:var(--soft);color:var(--pri)}
+main{overflow:auto;padding:18px 20px 40px;display:flex;flex-direction:column;gap:14px;container:main/inline-size}
+h1{font-size:21px;margin:0;font-weight:600}h2{font-size:15px;margin:0;font-weight:600}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.sp{margin-left:auto}.mut{color:var(--mut)}.sm{font-size:12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}.tabs button{padding:7px 12px;white-space:nowrap;color:var(--mut)}.tabs .on{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px var(--pri)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;font-size:13px;font-weight:500;white-space:nowrap}.btn.p{background:var(--pri);color:#fff;border-color:var(--pri)}.btn svg{width:14px;height:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;flex:none}
+.cost{display:flex;gap:28px;padding:12px 16px;align-items:center}.cost .n{font-size:20px;font-weight:600}.meter{flex:1}.meter i{display:block;height:6px;border-radius:9px;background:linear-gradient(90deg,#10b981 35%,oklch(.86 .02 262) 35%);margin-bottom:7px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:500;padding:9px 8px;font-size:13px;white-space:nowrap}td{padding:8px;border-top:1px solid var(--line);vertical-align:middle}
+.r{text-align:right}.sub{display:block;font-size:12px;color:var(--mut);font-weight:400}.nw{white-space:nowrap}
+th:first-child,td:first-child{padding-left:14px}th:last-child,td:last-child{padding-right:14px}
+.grp td{background:var(--soft);font-size:12px;padding-block:6px}.add{color:var(--pri);font-weight:500;padding:2px 6px;border-radius:6px;font-size:12px}.add:hover{background:var(--line)}
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:500;white-space:nowrap}.pill:before{content:"";width:6px;height:6px;border-radius:9px;background:currentColor}
+.g{color:var(--ok);background:#ecfdf5}.v{color:#6d28d9;background:#f5f3ff}.b{color:#0369a1;background:#f0f9ff}.a{color:var(--warn);background:#fffbeb}
+.act{display:inline-flex;gap:12px;color:var(--mut)}.only{display:none}
+@container main (max-width:1090px){.full{display:none}.only{display:block}.act svg:not(:last-child){display:none}}
+.tight{display:none}@container main (max-width:930px){.ncc{display:none}.tight{display:block}.reg{display:none}}
+.box{padding:12px 16px}.box table{margin-top:4px}.box td:first-child,.box th:first-child{padding-left:0}
+aside{width:340px;background:var(--card);border-left:1px solid var(--line);overflow:auto;transition:width .16s}
+@container app (min-width:1720px){aside{width:400px}}
+@container app (min-width:2300px){aside{width:512px}}
+#view{display:flex;flex-direction:column;gap:14px;flex:none}
+.two{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}@container main (max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.nums{display:flex;flex-wrap:wrap;gap:10px 30px;align-items:center}.nums div>b{display:block;font-size:21px;font-weight:600;white-space:nowrap}
+.st{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.st button{text-align:left;padding:12px 16px;border-left:1px solid var(--line)}.st button:first-child{border:0}.st button:hover{background:var(--soft)}.st b{display:block;font-weight:600;margin:1px 0}
+.dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:7px 12px;margin:8px 0 0}.dl dt{color:var(--mut)}.dl dd{margin:0}
+.svcs{display:flex;flex-wrap:wrap;gap:5px}.chip{border:1px solid var(--line);border-radius:8px;padding:5px 10px;display:inline-flex;gap:6px;align-items:center;font-size:13px}
+.bub{max-width:62%;padding:9px 13px;border-radius:12px;background:var(--card);border:1px solid var(--line)}.bub.me{margin-left:auto;background:var(--pri);color:#fff}
+.pg{padding:9px 16px;background:var(--soft);font-size:12px;font-weight:600;color:var(--mut);border-bottom:1px solid var(--line)}
+#app.shut aside{width:0;border:0;overflow:hidden;visibility:hidden}
+@container app (max-width:1199px){aside{position:absolute;right:48px;top:48px;bottom:0;z-index:3;box-shadow:-14px 0 30px -14px #0004}}
+.in{width:339px}@container app (min-width:1720px){.in{width:399px}}@container app (min-width:2300px){.in{width:511px}}
+section{padding:14px 16px;border-bottom:1px solid var(--line)}section h2{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.li{display:flex;gap:8px;align-items:center;padding:7px 0}.li+.li{border-top:1px solid var(--line)}.li>div{flex:1}.ck{padding:3px 0;border:0!important}
+textarea{width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px;resize:vertical;min-height:58px;color:inherit;background:var(--card)}
+nav.rail{grid-column:4;background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding-top:8px;position:relative;z-index:4}
+.rail button{position:relative;width:38px;height:38px;border-radius:9px;display:grid;place-items:center;color:var(--mut)}.rail button:hover{background:var(--soft)}.rail button.on{background:var(--soft);color:var(--pri)}
+.rail svg{width:18px;height:18px}.rail hr{width:24px;border:0;border-top:1px solid var(--line);margin:4px}
+.rail em{position:absolute;top:1px;right:0;min-width:16px;padding:0 4px;border-radius:9px;font:600 10px/16px "Be Vietnam Pro",sans-serif;color:#fff;background:var(--warn)}.rail em.red{background:#e11d48}
+.rail button:after{content:attr(aria-label);position:absolute;right:44px;top:7px;background:var(--ink);color:#fff;font-size:12px;border-radius:6px;padding:3px 9px;white-space:nowrap;opacity:0;pointer-events:none}.rail button:hover:after,.rail button:focus-visible:after{opacity:1}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
+</style></head><body>
+<div id="bar"><b>Cỡ màn</b><div class="seg" id="ws"></div><span id="info"></span></div>
+<div id="stage"><div id="app">
+<div class="top"><span class="logo">E</span>EmoAsia<span class="find">Tìm booking, request, khách, mã EA26-…</span><span class="av">AE</span></div>
+<div class="side" id="side"></div>
+<main id="main">
+<div><div class="row"><h1>Ms. Emma Carter</h1><span class="pill a">Đang điều · 4/7 xác nhận</span><span class="sp row"><span class="btn">[[pencil]]Sửa</span><span class="btn p">Tin nhắn mẫu</span></span></div>
+<div class="mut">EA27-0001 · 03/01/2027 → 06/01/2027 · 4 khách · Hanoi - Ninh Binh - Lan Ha Bay</div></div>
+<div class="tabs" id="tabs"></div>
+<div id="view"></div>
+
+<div class="sm mut">Dữ liệu mẫu</div></main>
+<aside id="panel" aria-label="Việc cần làm và thông tin đoàn"><div class="in" id="in"></div></aside>
+<nav class="rail" id="rail" aria-label="Panel phải"></nav>
+</div></div>
+<template id="t-ops"><div class="card cost"><div><div class="sm mut">Chi phí NCC · giá bán 21.564.103</div><div class="nw"><span class="n">16.820.000</span> <span class="mut">lãi 22%</span></div></div><div class="meter"><i></i><span class="sm mut">Đã chi <b>5.850.000</b> &nbsp; Còn phải trả <b style="color:var(--warn)">10.970.000</b></span></div></div>
+<div class="row"><h2>Dịch vụ</h2><span class="mut">7 dòng · <span style="color:var(--warn)">3 chưa xác nhận</span> · 16.820.000</span><span class="sp row"><span class="btn">[[printer]]In</span><span class="btn">Hoàn tất tour</span><span class="btn p">[[plus]]Thêm dịch vụ</span></span></div>
+<div class="card" style="overflow:hidden;margin-top:-4px"><table><thead><tr><th>Ngày</th><th>Dịch vụ</th><th class="ncc">NCC</th><th class="r">SL</th><th class="r">Giá đặt</th><th class="r full">Vốn báo giá</th><th>Tình trạng</th><th class="full">Thanh toán</th><th></th></tr></thead><tbody id="svc"></tbody></table></div>
+<div id="rest" style="display:contents"></div></template>
+<script>{
+const I={"layout-dashboard":"<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>","square-kanban":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 7v7\"/><path d=\"M12 7v4\"/><path d=\"M16 7v9\"/>","inbox":"<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>","book-open-check":"<path d=\"M12 5v16\"/><path d=\"m16 12 2 2 4-4\"/><path d=\"M22 6V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2h4.001A2 2 0 0022 17v-1.344\"/>","clipboard-list":"<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/><path d=\"M12 11h4\"/><path d=\"M12 16h4\"/><path d=\"M8 11h.01\"/><path d=\"M8 16h.01\"/>","calendar-days":"<path d=\"M8 2v3\"/><path d=\"M16 2v3\"/><rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M8 13h.01\"/><path d=\"M12 13h.01\"/><path d=\"M16 13h.01\"/><path d=\"M8 17h.01\"/><path d=\"M12 17h.01\"/><path d=\"M16 17h.01\"/>","wallet":"<path d=\"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1\"/><path d=\"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4\"/>","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>","trash-2":"<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>","plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","printer":"<path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\"/><path d=\"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6\"/><rect x=\"6\" y=\"14\" width=\"12\" height=\"8\" rx=\"1\"/>","message-square":"<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\"/>","list-checks":"<path d=\"M13 5h8\"/><path d=\"M13 12h8\"/><path d=\"M13 19h8\"/><path d=\"m3 17 2 2 4-4\"/><path d=\"m3 7 2 2 4-4\"/>","handshake":"<path d=\"m11 17 2 2a1 1 0 1 0 3-3\"/><path d=\"m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4\"/><path d=\"m21 3 1 11h-2\"/><path d=\"M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3\"/><path d=\"M3 4h8\"/>","id-card":"<path d=\"M13 19a4 4 0 00-8 0\"/><path d=\"M16 10h2\"/><path d=\"M16 14h2\"/><circle cx=\"9\" cy=\"12\" r=\"3\"/><rect x=\"2\" y=\"5\" width=\"20\" height=\"14\" rx=\"2\"/>","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"M10 9H8\"/><path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/>","panel-right":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M15 3v18\"/>"};
+const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`,$=i=>document.getElementById(i);
+const ex=h=>h.replace(/\[\[([\w-]+)\]\]/g,(_,n)=>ic(n));$('app').innerHTML=ex($('app').innerHTML);
+$('side').innerHTML=['layout-dashboard','square-kanban','inbox','book-open-check','clipboard-list','calendar-days','wallet'].map((n,i)=>`<span class="${i==3?'on':''}">${ic(n)}</span>`).join('');
+const S=[['Khách sạn / Tàu ngủ đêm','13.200.000',[['03/01 → 05/01','2 đêm','Khách sạn Hoa Sen Hà Nội – Deluxe','Khách sạn Hoa Sen Hà Nội','2','phòng × 2 đêm','5.400.000','1.350.000 / đêm','g','Đã xác nhận',1],['05/01 → 06/01','1 đêm','Du thuyền Ngọc Trai 2N1Đ – Cabin Deluxe','Du thuyền Ngọc Trai','2','phòng × 1 đêm','7.800.000','3.900.000 / đêm','v','Giữ chỗ tới 25/12']]],
+['Tour riêng / Xe riêng','2.500.000',[['03/01','CN · ngày 1','Đón sân bay Nội Bài · 7 chỗ','Vận tải Sao Bắc','1','','450.000','','g','Đã xác nhận',1],['05/01','T3 · ngày 3','Hà Nội – Hạ Long 1 chiều · 7 chỗ','Vận tải Sao Bắc','1','','1.600.000','','b','Đã gửi yêu cầu'],['06/01','T4 · ngày 4','Tiễn sân bay Nội Bài · 7 chỗ','Vận tải Sao Bắc','1','','450.000','','g','Đã xác nhận']]],
+['Guide','800.000',[['04/01','T2 · ngày 2','Guide tiếng Anh cả ngày','Nguyễn Văn Bình','1','','800.000','','a','Chưa đặt']]],
+['Dịch vụ khác','320.000',[['03/01','CN · ngày 1','Nước uống trên xe','Vận tải Sao Bắc','16','','320.000','20.000 / đv','g','Đã xác nhận']]]];
+const plus=t=>`<button class="add">+ ${t}</button>`;
+const tbl=(t,h,rs,x='')=>`<div class="card box"><div class="row"><h2>${t}</h2>${x}</div><table><thead><tr>${h.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>${rs.map(r=>`<tr>${r.map(k=>`<td>${k}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const ops=()=>{$('view').innerHTML=ex($('t-ops').innerHTML);$('svc').innerHTML=S.map(([c,t,rs])=>`<tr class="grp"><td colspan="9"><b>${c}</b> · ${rs.length} dòng · ${t} ${plus('Thêm')}</td></tr>`+rs.map(r=>`<tr><td class="nw">${r[0]}<span class="sub">${r[1]}</span></td><td><b style="font-weight:500">${r[2]}</b><span class="sub reg">Hà Nội</span><span class="sub tight">${r[3]} · 030127-AD-EMMA</span></td><td class="ncc">${r[3]}<span class="sub nw">030127-AD-EMMA</span></td><td class="r nw">${r[4]}<span class="sub">${r[5]}</span></td><td class="r nw"><b style="font-weight:500">${r[6]}</b><span class="sub">${r[7]}</span></td><td class="r mut full">${r[6]}</td><td><span class="pill ${r[8]}">${r[9]}</span>${r[10]?'<span class="sub only" style="color:var(--ok)">✓ Đã chi</span>':''}</td><td class="full nw">${r[10]?'<span style="color:var(--ok)">✓ Đã chi</span>':'<span class="mut">—</span>'}</td><td class="r"><span class="act">${ic('pencil')}${ic('trash-2')}${ic('ellipsis')}</span></td></tr>`).join('')).join('')+
+`<tr class="grp"><td colspan="9"><span class="mut">Thêm loại khác:</span> ${['Tour ghép / Xe ghép','Bữa ăn','Vé thắng cảnh','Vé máy bay / Tàu','Visa / Fast track'].map(plus).join('')}</td></tr>`;
+$('rest').innerHTML=tbl('Chương trình chính · RV2',['Ngày','Lịch trình','Bữa ăn','Nghỉ đêm'],[['N1 · 03/01','Hanoi Arrival – Old Quarter','D','Hanoi'],['N2 · 04/01','Hanoi – Ninh Binh day trip','B/L','Hanoi'],['N3 · 05/01','Hanoi – Lan Ha Bay overnight cruise','B/L/D','Lan Ha Bay'],['N4 · 06/01','Cruise – Hanoi – Departure','B/L','']])+
+tbl('Chuyến bay (2)',['Loại','Chuyến','Cất cánh','Hạ cánh'],[['Đến Việt Nam','VN782','SYD 23:55 · 02/01','HAN 06:55 · 03/01'],['Rời Việt Nam','VN783','HAN 21:35 · 06/01','SYD 09:45 · 07/01']])+
+tbl('Lịch sử trả NCC & tạm ứng guide',['Ngày','Loại','Dịch vụ / guide','Số tiền'],[['24/12/2026','Tạm ứng guide','Nguyễn Văn Bình','2.000.000'],['23/12/2026','Trả NCC','Khách sạn Hoa Sen Hà Nội','2.700.000'],['15/12/2026','Trả NCC','Khách sạn Hoa Sen Hà Nội · cọc 50%','2.700.000']]);};
+const li=(a,b,c='')=>`<div class="li"><div>${a}<span class="sub">${b}</span></div>${c}</div>`,bt=(t,p)=>`<button class="btn ${p?'p':''}">${t}</button>`;
+const ck=(ok,t)=>`<div class="li ck"><span style="color:var(--${ok?'ok':'warn'})">${ok?'✓':'○'}</span><div class="${ok?'mut':''}">${t}</div></div>`;
+const ALL=['ov','price','form','ops','fin','chat'];
+const act=`<textarea id="msg" aria-label="Ghi chú nội bộ" placeholder="Nhắn đồng nghiệp… gõ @ để nhắc tên"></textarea><div class="row" style="margin:6px 0 4px"><span class="sm mut">Ghi chú 2 · Nhật ký 9</span><span class="sp">${bt('Gửi',1)}</span></div>`+li('Khách đổi giờ đón sang 7h30, đã báo nhà xe','Trần Thu Hà · hôm nay 10:12')+li('Du thuyền giữ 2 cabin tới 25/12, cần cọc 30%','Admin EmoAsia · hôm qua 16:00')+li('<span class="mut">Gửi yêu cầu cho 2 nhà cung cấp</span>','Nhật ký · 22/12 16:00');
+const P=[['todo','list-checks','Việc cần làm',4,'',`<textarea id="note" aria-label="Việc còn lại" placeholder="Việc còn lại: chờ KS gửi code, xin số hộ chiếu…"></textarea><div style="height:8px"></div>`+[[0,'Mọi dịch vụ đã được NCC xác nhận (còn 3)'],[0,'Không có giữ chỗ / hạn cọc NCC sắp hết'],[0,'Đã nhận cọc của khách'],[0,'Sales đã gửi xác nhận cuối cho khách'],[1,'Đủ danh sách khách (4/4)'],[1,'Đủ số hộ chiếu'],[1,'Rõ visa từng khách'],[1,'Có chuyến bay đến / về']].map(x=>ck(...x)).join('')],
+['act','message-square','Hoạt động',2,'',act],
+['pax','users','Khách & lưu ý',0,'',li('+61 412 555 018','Ms. Emma Carter · WhatsApp')+li('1 khách ăn chay (con gái 12 tuổi)','Chế độ ăn uống')+li('Sinh nhật chồng khách ngày 3, chuẩn bị bánh kem trên du thuyền','Lưu ý khác')+li('VN782 tới HAN 06:55 · 03/01','Bay về VN783 21:35 · 06/01')],
+['ncc','handshake','Nhà cung cấp',2,'',li('Nguyễn Văn Bình (guide)','chưa gửi',bt('Gửi yêu cầu',1))+li('Vận tải Sao Bắc','3/4 xác nhận · NCC đã mở link',bt('Gửi lại'))+li('Du thuyền Ngọc Trai','giữ chỗ tới 25/12 · NCC đã trả lời')+li('Khách sạn Hoa Sen Hà Nội','1/1 đã xác nhận')],
+['guide','id-card','Guide & tài xế',1,'red',li('Nguyễn Văn Bình','Guide · 0900 111 001 · 03/01 – 06/01')+li('Đỗ Văn Nam','Tài xế · 0900 222 002 · Innova 7 chỗ<br><b style="color:var(--bad);font-weight:500">⚠ trùng lịch với đoàn khác</b>')+`<div style="margin-top:6px">${bt('Phân công',1)}</div>`],
+['doc','file-text','Giấy tờ',0,'',li('Rooming list','4/4 khách đã xếp phòng',bt('Mở'))+li('Xác nhận cuối cho khách','<span style="color:var(--warn)">còn 3 dịch vụ chưa xác nhận</span>',bt('Tạo link',1))+li('Phiếu guide / tài xế','link riêng, không có giá',bt('Tạo link',1))]];
+const OPS=['ncc','guide','doc'],has=(k,t)=>OPS.includes(k)?t=='ops':k=='pax'?t!='ov':true;
+const pan=()=>{const L=P.filter(p=>has(p[0],tab)),sep=(p,h)=>p[0]=='ncc'?h:'';
+$('in').innerHTML=L.map(p=>sep(p,'<div class="pg">Riêng của Phiếu điều tour</div>')+`<section id="s-${p[0]}"><h2>${ic(p[1])}${p[2]}${p[3]&&p[0]!='act'?`<span class="pill ${p[4]?'':'a'}" style="${p[4]?'color:var(--bad);background:#fff1f2':''}">${p[3]}</span>`:''}</h2>${p[5]}</section>`).join('');
+$('rail').innerHTML=`<button data-x aria-label="Đóng / mở panel ( ] )">${ic('panel-right')}</button><hr>`+L.map(p=>sep(p,'<hr>')+`<button data-s="${p[0]}" aria-label="${p[2]}">${ic(p[1])}${p[3]?`<em class="${p[4]}">${p[3]}</em>`:''}</button>`).join('')};
+const pl=(c,t)=>`<span class="pill ${c}">${t}</span>`,dl=a=>`<dl class="dl">${a.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const V={ops,
+ov:()=>{$('view').innerHTML=ex(`<div class="card box"><div class="nums"><div><span class="sm mut">Giá bán</span><b>21.564.103</b></div><div><span class="sm mut">Đã thu</span><b>0</b></div><div><span class="sm mut">Còn phải thu</span><b style="color:var(--bad)">21.564.103</b></div><div><span class="sm mut">Lợi nhuận tạm tính</span><b>4.744.103 <span class="mut" style="font-size:14px;font-weight:400">22%</span></b></div><button class="btn p sp">Ghi tiền về</button></div><div class="sm" style="margin-top:10px;color:var(--bad)">● Deposit 6.451.500 quá hạn 9 ngày <span style="color:var(--pri);margin-left:14px;font-weight:500">Invoice EA27-0001-INV1 →</span></div></div>
+<div class="card st" style="overflow:hidden">${[['price','Chương trình','RV2','g','Khách đã xác nhận'],['form','Booking form','v1','g','Đã gửi điều hành'],['form','Danh sách khách','4/4','g','Đủ hộ chiếu'],['ops','Dịch vụ NCC','4/7','a','3 chưa xác nhận']].map(x=>`<button data-t="${x[0]}"><span class="sm mut">${x[1]}</span><b>${x[2]}</b>${pl(x[3],x[4])}</button>`).join('')}</div>
+<div class="card" style="overflow:hidden"><div class="row" style="padding:12px 16px 4px"><h2>Lịch chuyến đi</h2><span class="mut">4 ngày · 3 đêm</span></div><table><thead><tr><th>Ngày</th><th>Chương trình</th><th>Nghỉ đêm</th><th>Dịch vụ</th></tr></thead><tbody>${[['CN 03/01','ngày 1','Hanoi Arrival – Old Quarter','Bữa tối','KS Hoa Sen',[['g','Khách sạn'],['g','Đón sân bay'],['g','Nước uống']]],['T2 04/01','ngày 2','Hanoi – Ninh Binh day trip','Sáng, trưa','KS Hoa Sen',[['g','Khách sạn'],['a','Guide: chưa đặt']]],['T3 05/01','ngày 3','Hanoi – Lan Ha Bay overnight cruise','Sáng, trưa, tối','Du thuyền Ngọc Trai',[['v','Du thuyền: giữ chỗ tới 25/12'],['b','Xe: chờ NCC']]],['T4 06/01','ngày 4','Cruise – Hanoi – Departure','Sáng, trưa','—',[['g','Tiễn sân bay']]]].map(x=>`<tr><td class="nw">${x[0]}<span class="sub">${x[1]}</span></td><td><b style="font-weight:500">${x[2]}</b><span class="sub">${x[3]}</span></td><td>${x[4]}</td><td><span class="svcs">${x[5].map(y=>pl(...y)).join('')}</span></td></tr>`).join('')}</tbody></table></div>
+<div class="two"><div class="card box"><div class="row"><h2>Khách</h2><span class="sp sm" style="color:var(--pri)">Hồ sơ →</span></div>${dl([['Phone','+61 412 555 018 · WhatsApp'],['Email','emma.carter@example.com'],['Quốc tịch','Australia'],['Ăn uống','1 khách ăn chay (con gái 12 tuổi)'],['Lưu ý','<span style="color:var(--warn)">Sinh nhật chồng khách ngày 3, chuẩn bị bánh kem trên du thuyền</span>']])}</div>
+<div class="card box"><h2>Chuyến đi</h2>${dl([['Khách','4 người'],['Bay đến','VN782 SYD→HAN · 03/01 06:55'],['Bay về','VN783 HAN→SYD · 06/01 21:35'],['Sales','Admin EmoAsia'],['Điều hành','Admin EmoAsia'],['Ngày chốt','12/12/2026']])}</div></div>
+<div class="card box"><h2>Tài liệu</h2><div class="svcs" style="margin-top:8px">${['Chương trình RV2','EA27-0001-INV1','Vé máy bay','+ Thêm link'].map(x=>`<span class="chip">${ic('file-text')}${x}</span>`).join('')}</div></div>`)},
+price:()=>{$('view').innerHTML=tbl('Tính giá · RV2',['Dịch vụ','Ngày','SL','Đơn giá','Thành tiền'],S.flatMap(g=>g[2].map(x=>[x[2],x[0],x[4],x[7]||x[6],x[6]])))},
+form:()=>{$('view').innerHTML=tbl('Dịch vụ · đã gửi v1',['Dịch vụ','Ngày','Số lượng','Đặt NCC'],S.flatMap(g=>g[2].map(x=>[x[2],x[0],x[4]+' '+x[5],pl(x[8],x[9])])))},
+fin:()=>{$('view').innerHTML=tbl('Invoice EA27-0001-INV1',['Đợt','Hạn','Số tiền','Tình trạng'],[['Deposit','15/12/2026','6.451.500',pl('a','Quá hạn 9 ngày')],['Remaining balance','27/12/2026','15.112.603',pl('b','Chưa tới hạn')]])},
+chat:()=>{$('view').innerHTML='<div class="bub">Hi! Can we be picked up a bit later on day 2?</div><div class="bub me">Of course, 7:30 works. I will let the driver know.</div><div class="bub">Perfect, thank you!</div>'}};
+const T=[['ov','Tổng quan'],['price','Itinerary & Pricing'],['form','Booking form'],['ops','Phiếu điều tour'],['fin','Tài chính'],['chat','Chat']];let tab='ov',keep=false;
+const show=t=>{if(tab!='price')keep=open;tab=t;open=t=='price'?false:keep;$('tabs').innerHTML=T.map(x=>`<button data-t="${x[0]}" class="${x[0]==t?'on':''}">${x[1]}</button>`).join('');V[t]();if(!has(cur,t))cur='todo';pan();$('main').scrollTop=0;paint()};
+const app=$('app'),W=[1024,1280,1366,1440,1536,1720,1920,2560];let w=1440,open=false,cur='todo';
+const paint=()=>{const st=$('stage'),k=Math.min(1,st.clientWidth/w);app.style.cssText=`width:${w}px;height:${st.clientHeight/k}px;transform:scale(${k});left:${Math.max(0,(st.clientWidth-w*k)/2)}px`;app.classList.toggle('shut',!open);
+$('ws').innerHTML=W.map(x=>`<button data-w="${x}" aria-pressed="${x==w}">${x}</button>`).join('');
+for(const b of $('rail').querySelectorAll('[data-s]'))b.classList.toggle('on',open&&b.dataset.s==cur);
+const p=open?(w>=2300?512:w>=1720?400:340):0;$('info').textContent=`Panel ${open?'mở':'đóng'} · cột chính ${w-104-(w<1200?0:p)}px · hiển thị ${Math.round(k*100)}%`};
+const go=s=>{cur=s;const a=$('panel');a.scrollTo({top:$('s-'+s).offsetTop-a.firstChild.offsetTop})};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.t)return show(d.t);if(d.w){w=+d.w;keep=w>=1720;open=tab!='price'&&keep}else if('x'in d)open=!open;else if(d.s){if(open&&cur==d.s)open=false;else{open=true;paint();go(d.s)}}else return;paint()});
+addEventListener('keydown',e=>{if(e.key==']'&&!/TEXTAREA|INPUT/.test(e.target.tagName)){open=!open;paint()}});
+const ro=new ResizeObserver(paint);ro.observe($('stage'));show('ov');
+}</script></body></html>

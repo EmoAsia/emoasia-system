@@ -17,7 +17,7 @@ import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
 import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
-import { TripActivity } from "../../_trip/activity";
+import { TripOverviewDays, TripParts } from "./trip-parts";
 import { PriceDriftBanner } from "../../_trip/price-drift";
 import { AddDocumentForm, ChangeCustomerDialog } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog } from "./booking-actions";
@@ -28,7 +28,8 @@ const ddmm = (x?: string) => fmtDate(x).slice(0, 5);
 
 /**
  * Tổng quan booking (mọi booking, có hay không có request gốc): khối tiền (giá bán · đã thu · còn phải thu · lợi nhuận,
- * thanh tiến độ, đợt quá hạn / sắp tới, Ghi tiền về) → Khách · Chuyến đi → Tài liệu (chip) ‖ cột Hoạt động.
+ * thanh tiến độ, đợt quá hạn / sắp tới, Ghi tiền về) → tình trạng từng phần (bấm sang mục) → lịch chuyến đi
+ * theo ngày → Khách · Chuyến đi → Tài liệu (chip). Hoạt động nằm ở panel phải của khung booking.
  */
 export async function BookingOverview({ user, b, today }: { user: User; b: Booking; today: string }) {
   const d = await db();
@@ -69,8 +70,8 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const tag = (s: string) => <span className="rounded bg-muted px-1.5 text-[11px] font-medium text-muted-foreground">{s}</span>;
 
   return (
-    <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0 space-y-7">
+    <div className="@container min-w-0">
+      <div className="space-y-5">
         <PriceDriftBanner b={b} />
         {/* Khối tiền */}
         <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
@@ -132,8 +133,11 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
           </div>
         </div>
 
+        <TripParts user={user} b={b} />
+        <TripOverviewDays b={b} />
+
         {/* Khách · Chuyến đi */}
-        <div className="grid gap-x-10 gap-y-7 md:grid-cols-2">
+        <div className="grid gap-x-10 gap-y-7 pt-1 @2xl:grid-cols-2">
           <Section
             title={<span className="flex items-center gap-2">Khách {otherTrips > 0 && <Pill tone="green" title={`${otherTrips} chuyến khác`}>Khách quay lại</Pill>}</span>}
             action={
@@ -194,9 +198,6 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
           </div>
         </Section>
       </div>
-
-      {/* Giao diện mới: Ghi chú · Nhật ký nằm ở panel phải của khung booking */}
-      <TripActivity user={user} r={r} b={b} className="rounded-none border-0 bg-transparent py-0 shadow-none ring-0 [--card-spacing:0px] max-xl:border-t max-xl:pt-5" />
     </div>
   );
 }
