@@ -56,6 +56,10 @@ describe("khách ở phòng đơn", () => {
     expect(Math.abs(invoiceTotals(inv).total - (b.landTourVN + b.landTourIntl + b.airfare))).toBeLessThan(0.05);
     expect(d2.quotes.find((x) => x.id === b.acceptedQuoteId)).toMatchObject({ singleGuests: 1 });
     const hotel = d2.services.find((s) => s.bookingId === b.id && s.category === "HOTEL");
-    if (hotel) expect(hotel.quantity % 1).toBe(0);
+    expect(hotel!.quantity % 1).toBe(0);
+    // Giá NCC ưu tiên lấy đúng dịch vụ: chi phí dự kiến sát vốn báo giá (đã gồm nửa phòng của phụ thu)
+    const cost = d2.services.filter((s) => s.bookingId === b.id).reduce((t, s) => t + s.unitPrice * s.quantity, 0);
+    expect(cost / saved.totalCost).toBeGreaterThan(0.85);
+    expect(cost / saved.totalCost).toBeLessThan(1.15);
   });
 });

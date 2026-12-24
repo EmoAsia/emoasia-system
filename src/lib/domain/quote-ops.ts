@@ -30,6 +30,13 @@ export function opsServicesFromQuote(
   /** Khách ở phòng đơn: báo giá thu nửa phòng còn lại bằng phụ thu → phiếu điều tour cộng lại cho đủ phòng */
   stay?: { pax: number; rooms: number; singles: number },
 ): Omit<OpsService, "id" | "bookingId">[] {
+  // Giá theo từng dịch vụ: bảng giá truyền vào là của cả danh mục, không lọc thì lấy nhầm giá dịch vụ khác của cùng NCC
+  const pricesOf = new Map<string, ProductPrice[]>();
+  for (const x of rates?.prices ?? []) {
+    const xs = pricesOf.get(x.productId);
+    if (xs) xs.push(x);
+    else pricesOf.set(x.productId, [x]);
+  }
   return lines
     .filter((l) => lineAmount(l) > 0 || l.unitCost > 0)
     .map((l) => {
@@ -42,7 +49,7 @@ export function opsServicesFromQuote(
       const date = l.dayNo ? addDays(start, l.dayNo - 1) : start;
       const nights = l.unit === "ROOM_NIGHT" ? l.times : 0;
       // Dịch vụ chung có giá riêng của NCC → dùng giá NCC (USD đổi VND); dịch vụ của chính NCC → giá báo đã là giá NCC
-      const sp = p && sup && rates && !p.supplierId ? supplierPriceFor(rates.prices, p, sup.id, date, rates.pax) : undefined;
+      const sp = p && sup && rates && !p.supplierId ? supplierPriceFor(pricesOf.get(p.id) ?? [], p, sup.id, date, rates.pax) : undefined;
       const unitPrice = sp ? kmCost(priceVnd(sp, rates!.usdRate), p?.km, l.km)! : l.unitCost; // xe đi khác km gốc: theo km của dòng như lúc báo giá
       const usdNote = sp?.currency === "USD" ? `Giá NCC ${sp.cost} USD` : undefined;
       return {
