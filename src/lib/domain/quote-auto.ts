@@ -1,4 +1,4 @@
-import type { Product, ProductCategory, Region } from "./catalog";
+import type { Product, ProductCategory, Region, Unit } from "./catalog";
 import { serviceBaseName } from "./catalog-grid";
 import type { QuoteLine } from "./quote";
 
@@ -122,6 +122,12 @@ export function costRooms(pax: number, rooms: number, singles = 0): number {
   const r = Math.max(1, rooms);
   if (singles > 0 && pax > 1 && r !== Math.ceil(pax / 2)) return Math.max(0.5, r - singles / 2);
   return pax > 1 && pax % 2 === 1 && r === Math.ceil(pax / 2) ? pax / 2 : r;
+}
+
+/** Đơn vị của dòng tự nhập: phòng / đêm; vé máy bay, tour ghép, tour nước ngoài theo khách (đổi số khách / cỡ nhóm thì tính lại); còn lại 1 lần */
+export function manualUnit(category: ProductCategory): Unit {
+  if (category === "HOTEL" || category === "CRUISE") return "ROOM_NIGHT";
+  return category === "FLIGHT" || category === "JOIN_TOUR" || category === "OVERSEAS_TOUR" ? "PAX" : "ITEM";
 }
 
 /** Số lượng (và số lần, nếu có quy tắc) tự tính cho 1 dòng */

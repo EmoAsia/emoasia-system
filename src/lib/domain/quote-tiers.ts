@@ -15,6 +15,8 @@ export interface PaxTier {
   price: number;
   /** Từ danh mục: app tự tính lúc lưu. false = sales nhập tay */
   auto?: boolean;
+  /** Phần tour nước ngoài / khách (USD) đã nằm trong `price` — chụp lúc lưu, chỉ có ở cỡ nhóm tự tính */
+  overseas?: number;
 }
 
 export const MAX_TIERS = 8;
@@ -27,6 +29,8 @@ export interface CatalogTierResult {
   pricePerPaxUsd: number;
   /** Land tour (gồm tour nước ngoài) / khách, USD */
   landPerPaxUsd: number;
+  /** Phần tour nước ngoài / khách (nằm trong landPerPaxUsd), USD */
+  overseasPerPaxUsd: number;
   /** Vé máy bay / khách, USD */
   flightPerPaxUsd: number;
   /** % lợi nhuận trên giá bán (để sales thấy cỡ nhóm nào lãi thấp) */
@@ -71,6 +75,7 @@ export function catalogTier(
     pax: n,
     pricePerPaxUsd: t.pricePerPaxUsd,
     landPerPaxUsd: Math.max(0, t.pricePerPaxUsd - flightPerPaxUsd),
+    overseasPerPaxUsd: t.price.OVERSEAS > 0 ? ceilUsd(t.price.OVERSEAS, n, q.usdRate, q.rounding) : 0,
     flightPerPaxUsd,
     marginPct: t.marginPct,
     marginLand,
@@ -95,7 +100,7 @@ export function cleanTiers(tiers: PaxTier[], mainPax: number): PaxTier[] {
     const pax = Math.round(t.pax);
     if (!(pax >= 1 && pax <= 500) || seen.has(pax)) continue;
     seen.add(pax);
-    out.push({ pax, price: Math.max(0, t.price || 0), ...(t.auto ? { auto: true } : {}) });
+    out.push({ pax, price: Math.max(0, t.price || 0), ...(t.auto ? { auto: true } : {}), ...(t.auto && t.overseas !== undefined ? { overseas: t.overseas } : {}) });
   }
   return out.sort((a, b) => a.pax - b.pax).slice(0, MAX_TIERS);
 }
@@ -109,6 +114,8 @@ export interface MainSplit {
   currency: QuoteCurrency;
   /** Land tour (gồm tour nước ngoài, khác) / khách — đơn vị hiển thị */
   landPerPax: number;
+  /** Phần tour nước ngoài / khách (nằm trong landPerPax) — đơn vị hiển thị */
+  overseasPerPax: number;
   /** Vé máy bay / khách — đơn vị hiển thị */
   flightPerPax: number;
 }
@@ -119,15 +126,15 @@ export function mainSplit(q: AnyQuote, catalogLines: QuoteLine[]): MainSplit {
   if (q.pricingMode === "MANUAL") {
     const t = manualTotals(q, q.priceLines ?? []);
     const flightPerPax = t.byCategory.FLIGHT / pax;
-    return { pax, currency: t.currency, landPerPax: t.perPax - flightPerPax, flightPerPax };
+    return { pax, currency: t.currency, landPerPax: t.perPax - flightPerPax, overseasPerPax: t.byCategory.LAND_INTL / pax, flightPerPax };
   }
   const t = quoteTotals(q, catalogLines);
   if (catalogCurrency(q) === "VND") {
     const flightV = t.price.FLIGHT > 0 ? catalogVndPerPax(t.price.FLIGHT, pax, q.rounding) : 0;
-    return { pax, currency: "VND", landPerPax: Math.max(0, t.pricePerPax - flightV), flightPerPax: flightV };
+    return { pax, currency: "VND", landPerPax: Math.max(0, t.pricePerPax - flightV), overseasPerPax: t.price.OVERSEAS > 0 ? catalogVndPerPax(t.price.OVERSEAS, pax, q.rounding) : 0, flightPerPax: flightV };
   }
   const flightPerPax = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, pax, q.usdRate, q.rounding) : 0;
-  return { pax, currency: "USD", landPerPax: Math.max(0, q.pricePerPaxUsd - flightPerPax), flightPerPax };
+  return { pax, currency: "USD", landPerPax: Math.max(0, q.pricePerPaxUsd - flightPerPax), overseasPerPax: t.price.OVERSEAS > 0 ? ceilUsd(t.price.OVERSEAS, pax, q.usdRate, q.rounding) : 0, flightPerPax };
 }
 
 // ---------------- Chốt booking theo cỡ nhóm ----------------
@@ -168,10 +175,14 @@ export function tierBookingPrices(
 
 // ---------------- Bảng giá trên chương trình ----------------
 
+/** Tên dòng cỡ nhóm khi giá đã gồm tour nước ngoài mà không tách riêng được */
+export const LAND_INCL_OVERSEAS = "Land tour incl. overseas";
+
 /**
  * Bảng giá gửi khách. Không có cỡ nhóm khác → như programPriceRows.
  * Có cỡ nhóm khác → mỗi cỡ nhóm 1 dòng land tour / khách (nhóm đang báo tô đậm), vé máy bay 1 dòng (không đổi theo cỡ nhóm),
- * dòng Total cho nhóm đang báo.
+ * dòng Total cho nhóm đang báo. Có tour nước ngoài: tách 1 dòng riêng khi mọi cỡ nhóm cùng giá phần này (thường gặp: giá theo khách);
+ * không tách được (giá khác theo cỡ, cỡ nhóm sửa tay / giá tay) thì giữ gộp và ghi rõ "incl. overseas".
  */
 export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalogLines: QuoteLine[]): PriceRow[] {
   const pax = Math.max(1, q.adults + q.children);
@@ -182,12 +193,16 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   const cur = m.currency;
   // Cỡ nhóm của báo giá từ danh mục lưu USD → báo khách VND thì quy theo tỷ giá báo giá (làm tròn như sheet)
   const tierPrice = (p: number) => (q.pricingMode !== "MANUAL" && cur === "VND" ? catalogVndPerPax(p * (q.usdRate || 0), 1, q.rounding) : p);
-  const all = [...tiers.map((t) => ({ pax: t.pax, price: tierPrice(t.price), main: false })), { pax: m.pax, price: m.landPerPax, main: true }].sort((a, b) => a.pax - b.pax);
+  const osUsd = cur === "USD" ? m.overseasPerPax : toUsd(m.overseasPerPax, q.usdRate, q.rounding);
+  const os = q.pricingMode !== "MANUAL" && osUsd > 0 && m.landPerPax > m.overseasPerPax && tiers.every((t) => t.overseas !== undefined && Math.abs(t.overseas - osUsd) <= 1 && t.price > osUsd) ? m.overseasPerPax : 0;
+  const name = m.overseasPerPax > 0 && !os ? LAND_INCL_OVERSEAS : "Land tour";
+  const all = [...tiers.map((t) => ({ pax: t.pax, price: tierPrice(t.price - (os ? osUsd : 0)), main: false })), { pax: m.pax, price: m.landPerPax - os, main: true }].sort((a, b) => a.pax - b.pax);
   const rows: PriceRow[] = all.map((t) => ({
-    label: `Land tour – group of ${t.pax}`,
+    label: `${name} – group of ${t.pax}`,
     value: `${fmtMoney(t.price, cur)} / person`,
     ...(t.main ? { highlight: true, sub: "your group" } : {}),
   }));
+  if (os) rows.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(os, cur)} / person` });
   let flight = 0;
   if (q.pricingMode === "MANUAL") {
     for (const l of (q.priceLines ?? []).filter((x) => x.category === "FLIGHT" && x.price > 0)) {
@@ -201,7 +216,7 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
   const single = singleRow(q);
   if (single) {
     rows.push(single, { label: `Total package – group of ${pax}`, value: fmtMoney((m.landPerPax + flight) * pax + singleUnit(q) * singleGuestsOf(q), cur), sub: `for ${pax} pax`, total: true });
-  } else if (flight > 0) {
+  } else if (flight > 0 || os) {
     const per = m.landPerPax + flight;
     rows.push({ label: `Total package – group of ${pax}`, value: `${fmtMoney(per, cur)} / person`, sub: `${fmtMoney(per * pax, cur)} for ${pax} pax`, total: true });
   } else {

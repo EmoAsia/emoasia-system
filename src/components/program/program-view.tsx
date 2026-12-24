@@ -3,7 +3,7 @@ import type { CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, isExpired, parseDayImages, quoteValidUntil, richBlocks, richInline, stays, vnDay, type BlockKind } from "@/lib/domain/program";
 import { itineraryLink, type Quote } from "@/lib/domain/quote";
-import { cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
+import { LAND_INCL_OVERSEAS, cleanTiers, programPriceTable } from "@/lib/domain/quote-tiers";
 import { catalogCurrency, fmtMoney, singleRow, singleUnit, type PriceRow } from "@/lib/domain/quote-price";
 import { messageVars, waDigits } from "@/lib/domain/message";
 import { lineDays } from "@/lib/domain/tick-grid";
@@ -36,6 +36,8 @@ function dateRange(start: string, end: string) {
 /** Dữ liệu khối giá (cột phải / bản in / thanh đáy mobile) */
 interface PriceData {
   tiers: TierRow[];
+  /** Giá cỡ nhóm đã gồm tour nước ngoài (không tách riêng được) */
+  tiersInclOverseas?: boolean;
   extras: { label: string; value: string; sub?: string }[];
   total?: { label: string; value: string; perPerson: boolean; sub?: string };
   single?: string;
@@ -114,6 +116,7 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
   const daysLeft = validUntil ? diffDays(validUntil, today) : undefined;
   const price: PriceData = {
     ...splitPrice(priceRows, tierCount, Math.max(1, pax)),
+    tiersInclOverseas: priceRows.some((r) => r.label.startsWith(LAND_INCL_OVERSEAS)),
     // Có khách ở phòng đơn: đã là 1 dòng cộng vào tổng; không có thì ghi mức phụ thu để tham khảo
     single: single || !singleUnit(q) ? undefined : `+ ${fmtMoney(singleUnit(q), q.currency ?? "USD")}`,
     // Báo khách bằng USD: kèm số VND tương đương; báo VND thì không cần
@@ -425,7 +428,7 @@ function PriceBlock({ price, printAll }: { price: PriceData; printAll?: boolean 
   const { tiers, extras, total, single, equivalent, notes, valid } = price;
   return (
     <div>
-      <div className="text-xs text-muted-foreground">Your price{tiers.length > 0 && " · land tour"}</div>
+      <div className="text-xs text-muted-foreground">Your price{tiers.length > 0 && (price.tiersInclOverseas ? " · land tour incl. overseas" : " · land tour")}</div>
       {valid && (
         <div className={cn("mt-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium", valid.expired ? "bg-red-50 text-destructive" : "bg-amber-50 text-amber-700")}>
           {valid.text}
