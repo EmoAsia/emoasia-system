@@ -287,7 +287,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       groupOf: (pid) => groupIndex.get(pid),
       vehicleRules: d.settings.vehicleRules,
     });
-    return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
+    return { pax: tier.pax, price: r.landPerPaxUsd, auto: true, overseas: r.overseasPerPaxUsd };
   });
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();

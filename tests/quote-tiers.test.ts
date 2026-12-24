@@ -89,7 +89,7 @@ describe("cỡ nhóm — từ danh mục trên chương trình", () => {
   it("land / khách các cỡ + vé máy bay + Total nhóm đang báo", () => {
     const t = quoteTotals(q4, lines);
     const rows = programPriceTable({ ...q4, pricePerPaxUsd: t.pricePerPaxUsd, paxTiers: [{ pax: 8, price: 300, auto: true }] }, lines);
-    expect(rows.map((r) => r.label)).toEqual(["Land tour – group of 4", "Land tour – group of 8", "International airfares", "Total package – group of 4"]);
+    expect(rows.map((r) => r.label)).toEqual(["Land tour – group of 4", "Land tour – group of 8", "Airfares", "Total package – group of 4"]);
     expect(rows.at(-1)?.value).toBe(`${t.pricePerPaxUsd} USD / person`);
   });
 });

@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
-import { autoQty, defaultOption, kmCost, lineName, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
+import { autoQty, defaultOption, kmCost, lineName, manualUnit, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
 import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
 import {
   GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
@@ -58,6 +58,9 @@ export interface GridSummary {
   minMargin: number;
   /** Land tour / khách (USD, không gồm vé máy bay) */
   landUsd: number;
+  /** Phần tour nước ngoài / khách (nằm trong landUsd) và vé máy bay / khách, USD */
+  overseasUsd: number;
+  flightUsd: number;
   /** % lãi land đang đặt */
   marginLand: number;
   /** Giá land / khách (USD) theo các cỡ nhóm khác; manual = sửa tay */
@@ -306,7 +309,7 @@ export function TickGrid({
 
   /** Dòng tự nhập (chưa có trong danh mục): khách sạn phủ các đêm còn trống ở thành phố; dịch vụ khác ở 1 ngày */
   const manualLine = (category: ProductCategory, dayNo: number | null, times = 1, sort = 0, name = "", rowId?: string): Line => {
-    const unit: Unit = category === "HOTEL" || category === "CRUISE" ? "ROOM_NIGHT" : "ITEM";
+    const unit = manualUnit(category);
     const key = makeKey();
     return { key, rowId: rowId ?? key, dayNo, sort, category, name, unit, unitCost: 0, quantity: autoQty({ category, unit, name: "" }, ctx).quantity, times };
   };
@@ -1093,7 +1096,9 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
         </span>
       )}
       {!bk && !sum.fromPrices && <span><span className="block text-[10px] uppercase opacity-70">Tổng vốn · {sum.pax} khách</span><b className="tabular-nums">{money(sum.cost)}</b></span>}
-      {!sum.fromPrices && <><span title={`Giá / khách cả vé máy bay: USD ${sum.perPaxUsd.toLocaleString("en-US")} · ${money(sum.perPax)}đ`}><span className="block text-[10px] uppercase opacity-70">Land / khách</span><b className="tabular-nums">USD {sum.landUsd.toLocaleString("en-US")}</b></span>
+      {!sum.fromPrices && <><span title={`Giá / khách cả vé máy bay: USD ${sum.perPaxUsd.toLocaleString("en-US")} · ${money(sum.perPax)}đ`}><span className="flex flex-wrap gap-x-5 gap-y-1">
+          {priceParts(sum).map(([label, v]) => <span key={label}><span className="block text-[10px] uppercase opacity-70">{label}</span><b className="tabular-nums">USD {Math.round(v).toLocaleString("en-US")}</b></span>)}
+        </span></span>
       <span title={sum.marginPct === null ? undefined : `Lãi thực tế trên giá bán: ${sum.marginPct.toFixed(1)}%`}>
         <span className="block text-[10px] uppercase opacity-70">Lãi land</span>
         <b className={cn("tabular-nums", sum.marginLand < sum.minMargin && "text-amber-300")}>{sum.marginLand}%</b>
@@ -1164,6 +1169,13 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
       {footerBar}
     </div>
   );
+}
+
+/** Giá / khách tách theo phần khách thấy trên chương trình; chỉ có land thì 1 ô như cũ */
+function priceParts(s: GridSummary): [string, number][] {
+  if (!(s.overseasUsd > 0) && !(s.flightUsd > 0)) return [["Land / khách", s.landUsd]];
+  const parts: [string, number][] = [["Land VN", s.landUsd - s.overseasUsd], ["Tour nước ngoài", s.overseasUsd], ["Vé máy bay", s.flightUsd]];
+  return [...parts.filter(([, v]) => v > 0), ["Tổng / khách", s.perPaxUsd]];
 }
 
 /** "20,5%": % cộng trên vốn (cách tính của sheet) ứng với % lãi trên giá bán */

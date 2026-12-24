@@ -61,7 +61,7 @@ describe("bảng giá trên chương trình", () => {
     ];
     const t = quoteTotals(base, lines);
     const rows = programPriceRows({ ...base, pricePerPaxUsd: t.pricePerPaxUsd }, lines);
-    expect(rows.map((r) => r.label)).toEqual(["Land tour package", "International airfares", "Total package"]);
+    expect(rows.map((r) => r.label)).toEqual(["Land tour package", "Airfares", "Total package"]);
     const num = (v: string) => Number(v.replace(/[^\d]/g, ""));
     expect(num(rows[0].value) + num(rows[1].value)).toBe(t.pricePerPaxUsd);
   });
