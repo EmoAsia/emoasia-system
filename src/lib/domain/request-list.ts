@@ -60,3 +60,7 @@ export function dueGroup(r: RequestDueInput, today: ISODate): DueGroup | null {
   if (r.status === "NEW") return r.receivedAt < today ? "OVERDUE" : "TODAY";
   return "UNSCHEDULED";
 }
+
+/** Cột của view Board ở Requests = trạng thái request; Không chốt không có cột (xem ở List › Mất) */
+export const REQUEST_BOARD_COLUMNS = ["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", "WON"] as const satisfies readonly RequestStatus[];
+export type RequestBoardColumn = (typeof REQUEST_BOARD_COLUMNS)[number];

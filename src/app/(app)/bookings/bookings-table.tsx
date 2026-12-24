@@ -10,7 +10,7 @@ import { DataTable, type QuickFilter, type RowGroup, type TodoItem } from "@/com
 import { Meter, Pill, Seg, type PillTone } from "@/components/lean";
 import { ListTabs, useListTab } from "@/components/list-tabs";
 import { InfoTip } from "@/components/info-tip";
-import { TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
+import { bookingColumn, TIME_GROUP_LABEL, TIME_GROUPS, timeGroup, type PayPart } from "@/lib/domain/booking-list";
 import { BookingStatusBadge, OpsStatusBadge, ToneBadge } from "@/components/status-badge";
 import type { CommissionState } from "@/lib/domain/commission";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
@@ -29,6 +29,7 @@ export interface BookingRow {
   customerName: string;
   salesId: string;
   salesName: string;
+  supportSalesId: string;
   supportName: string;
   closedAt: string;
   startDate: string;
@@ -51,6 +52,8 @@ export interface BookingRow {
   opsOwnerName: string;
   /** Hạn chốt dịch vụ (cut-off), "" nếu chưa có */
   cutOffDate: string;
+  /** Ghi chú booking — hiện trên thanh tour ở Calendar */
+  note: string;
   /** Lưu ý khác của điều hành */
   otherNotes: string;
   cost: number;
@@ -66,6 +69,8 @@ export interface BookingRow {
   /** Số dịch vụ trên phiếu điều tour (không tính huỷ) / còn chờ xác nhận */
   servicesTotal: number;
   servicesPending: number;
+  /** Còn phải trả NCC */
+  supplierDue: number;
   commissionMonth: string;
   commissionState: CommissionState;
   /** Tiền khách đã thu theo loại (Cọc / Thanh toán còn lại) */
@@ -110,18 +115,6 @@ function inTab(r: BookingRow, tab: TabId, today: string): boolean {
   }
 }
 
-/** Hạn cut-off: đỏ khi đã qua mà chưa chốt, cam khi còn ≤ 7 ngày */
-export function CutOff({ date, done, today }: { date: string; done: boolean; today: string }) {
-  if (!date) return null;
-  const left = Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
-  const tone = done ? "text-muted-foreground" : left < 0 ? "font-medium text-rose-700" : left <= 7 ? "font-medium text-amber-700" : "";
-  return (
-    <span className={cn("whitespace-nowrap tabular-nums", tone)} title={done ? "Đã chốt" : left < 0 ? `Quá cut-off ${-left} ngày` : `Còn ${left} ngày`}>
-      {fmtDate(date)}
-    </span>
-  );
-}
-
 const live = (r: BookingRow) => r.status !== "CANCELLED";
 function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
   return [
@@ -133,6 +126,11 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     // Link từ Dashboard / Tổng quan (?quick=receivable) — không có chip riêng
     { key: "receivable", label: "Còn phải thu", test: (r) => r.receivable > 0 },
     { key: "live", label: "Không tính huỷ", test: live },
+    { key: "soon", label: "Khởi hành 7 ngày tới", test: (r) => live(r) && r.startDate >= today && diffDays(today, r.startDate) <= 7 },
+    { key: "cutoffsvc", label: "Quá cut-off, còn DV chưa xác nhận", test: (r) => live(r) && !!r.cutOffDate && r.cutOffDate < today && r.endDate > today && r.servicesPending > 0 },
+    { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => live(r) && r.endDate <= today && r.opsStatus !== "COMPLETED" },
+    { key: "pending", label: "Dịch vụ chưa xác nhận", test: (r) => live(r) && r.servicesPending > 0 },
+    { key: "supplierdue", label: "Còn trả NCC", test: (r) => live(r) && r.supplierDue > 0 },
     { key: "notsent", label: "Chưa gửi điều hành", test: (r) => live(r) && r.opsStatus === "NOT_SENT" && r.endDate >= today },
   ];
 }
@@ -158,14 +156,15 @@ function todoItems({ rows, today, showFinance, meId, cancelled }: { rows: Bookin
 
 /** Giai đoạn: gộp trạng thái booking + điều hành + ngày đi thành 1 nhãn */
 function stage(r: BookingRow, today: string): { label: string; tone: PillTone; rank: number } {
-  if (r.status === "CANCELLED") return { label: "Đã huỷ", tone: "gray", rank: 9 };
-  if (r.opsStatus === "COMPLETED") return { label: "Hoàn tất", tone: "green", rank: 8 };
-  if (r.endDate < today) return { label: "Đã kết thúc", tone: "gray", rank: 7 };
-  if (r.startDate <= today) return { label: "Đang đi", tone: "violet", rank: 6 };
+  const col = bookingColumn(r, today);
+  if (!col) return { label: "Đã huỷ", tone: "gray", rank: 9 };
+  if (col === "COMPLETED") return { label: "Hoàn tất", tone: "green", rank: 8 };
+  if (col === "ENDED") return { label: "Đã kết thúc", tone: "gray", rank: 7 };
+  if (col === "TRAVELING") return { label: "Đang đi", tone: "violet", rank: 6 };
   const late = !!r.cutOffDate && r.cutOffDate < today;
   if (r.opsStatus === "IN_PROGRESS" && r.servicesPending > 0 && late) return { label: `${r.servicesPending} DV chưa xác nhận`, tone: "red", rank: 0 };
-  if (r.status === "PENDING") return { label: "Chưa cọc", tone: "amber", rank: 1 };
-  if (r.opsStatus === "NOT_SENT") return { label: "Chưa gửi điều hành", tone: "gray", rank: 2 };
+  if (col === "UNPAID") return { label: "Chưa cọc", tone: "amber", rank: 1 };
+  if (col === "NOT_SENT") return { label: "Chưa gửi điều hành", tone: "gray", rank: 2 };
   if (r.servicesTotal > 0) {
     const ok = r.servicesTotal - r.servicesPending;
     return { label: `Đang điều · ${ok}/${r.servicesTotal}`, tone: ok >= r.servicesTotal ? "blue" : "amber", rank: ok >= r.servicesTotal ? 4 : 3 };

@@ -18,7 +18,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Hôm nay", url: "/" },
-      { name: "Pipeline", url: "/pipeline" },
+      { name: "Bookings", url: "/bookings" },
       { name: "Requests", url: "/requests" },
     ],
   };

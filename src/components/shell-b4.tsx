@@ -59,16 +59,16 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
   const nav = all.map((i) => ({ href: i.href, label: i.label }));
   const router = useRouter();
   const [railOpen, setRailOpen] = useState(false);
-  // Phím: [ mở / đóng menu dọc; g rồi chữ cái nhảy trang (g d Dashboard, g r Requests, g b Bookings, g o Phiếu điều tour, g c Lịch tour, g t Thu chi)
+  // Phím: [ mở / đóng menu dọc; g rồi chữ cái nhảy trang (g d Dashboard, g r Requests, g b Bookings, g p Requests dạng Board, g c Bookings dạng Calendar, g t Thu chi)
   useEffect(() => {
-    const G: Record<string, string> = { d: "/", r: "/requests", b: "/bookings", o: "/operations", c: "/operations/calendar", t: "/cash", l: "/leads", p: "/pipeline" };
+    const G: Record<string, string> = { d: "/", r: "/requests", b: "/bookings", c: "/bookings?view=calendar", t: "/cash", l: "/leads", p: "/requests?view=board" };
     let gAt = 0;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest("input,textarea,select,[contenteditable=true],[role=dialog],[role=menu]")) return;
       if (e.key === "[") { e.preventDefault(); setRailOpen((x) => !x); return; }
       if (e.key === "Escape") setRailOpen(false);
       if (e.key === "g") { gAt = Date.now(); return; }
-      if (gAt && Date.now() - gAt < 1200 && G[e.key] && all.some((i) => i.href === G[e.key])) { e.preventDefault(); gAt = 0; router.push(G[e.key]); }
+      if (gAt && Date.now() - gAt < 1200 && G[e.key] && all.some((i) => i.href === G[e.key].split("?")[0])) { e.preventDefault(); gAt = 0; router.push(G[e.key]); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

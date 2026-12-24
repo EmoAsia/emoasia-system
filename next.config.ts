@@ -14,6 +14,12 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
+  // Trang đã gộp vào view của Requests / Bookings (12/2026) — giữ link cũ
+  redirects: async () => [
+    { source: "/pipeline", destination: "/requests?view=board", permanent: false },
+    { source: "/operations/calendar", destination: "/bookings?view=calendar", permanent: false },
+    { source: "/operations", destination: "/bookings", permanent: false },
+  ],
   experimental: { serverActions: { bodySizeLimit: "10mb" } },
 };
 
