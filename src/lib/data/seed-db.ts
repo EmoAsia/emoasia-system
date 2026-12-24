@@ -2,6 +2,7 @@ import { FORM_BACKFILL_SQL } from "./booking-form-backfill";
 import { randomUUID } from "node:crypto";
 import { fromRow, insertMany } from "./rows";
 import { suggestProductCities, type City } from "../domain/city";
+import { seedLatest } from "./seed-latest";
 import { seedTours } from "./seed-tours";
 import { createSeed } from "./seed";
 import type { Query, Sql } from "./sql";
@@ -117,7 +118,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     }
     await insertMany(q, "resource", seed.resources.map(remap));
     await insertMany(q, "resource_assignment", seed.assignments.map(remap));
-    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), pricingMode: x.pricingMode ?? "CATALOG", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
+    await insertMany(q, "quote", seed.quotes.map((x) => ({ ...remap({ ...x, viewCount: x.viewCount ?? 0, showPrice: x.showPrice ?? true }), pricingMode: x.pricingMode ?? "CATALOG", itinerarySource: x.itinerarySource ?? "BUILDER", currency: x.currency ?? "USD", priceLines: JSON.stringify(x.priceLines ?? []), paxTiers: JSON.stringify(x.paxTiers ?? []) })));
     await insertMany(q, "quote_day", seed.quoteDays.map(remap));
     await insertMany(q, "quote_line", seed.quoteLines.map((l) => ({ ...remap(l), dayNo: l.dayNo ?? null })));
     for (const b of seed.bookings.filter((x) => x.acceptedQuoteId)) {
@@ -150,7 +151,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     })));
     await insertMany(q, "traveller", seed.travellers.map(remap));
     await insertMany(q, "booking_flight", seed.flights.map((f) => ({ ...remap(f), travellerIds: JSON.stringify(f.travellerIds.map(uuid)) })));
-    await insertMany(q, "ops_service", seed.services.map(remap));
+    await insertMany(q, "ops_service", seed.services.map((x) => ({ ...remap(x), selfBooked: !!x.selfBooked })));
     // D24: Booking form của dữ liệu mẫu = dòng Phiếu điều tour; booking đã gửi điều hành có bản v1
     for (const stmt of FORM_BACKFILL_SQL) await q(stmt);
     // D22: dịch vụ mẫu gắn hồ sơ NCC theo tên; NCC mẫu lấy thành phố từ mã ({LOẠI}-{THÀNH_PHỐ}-…)
@@ -175,6 +176,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       })),
       ...seed.finTxns.map((t) => ({ ...remap({ ...t, categoryId: undefined }), categoryId: t.categoryId?.startsWith("cat:") ? catByName.get(t.categoryId.slice(4).toLowerCase()) : uuid(t.categoryId) })),
     ] as Record<string, unknown>[]));
+    await q(`UPDATE app.fin_txn t SET created_by_id = b.sales_id FROM app.booking b WHERE b.id = t.booking_id AND t.kind IN ('CUSTOMER_IN', 'CUSTOMER_REFUND') AND t.created_by_id IS NULL`);
     // D26: 2 khoản tiền khách gần nhất do sales báo, chờ Kế toán xác nhận (Thu chi › Tiền về chờ xác nhận)
     await q(`UPDATE app.fin_txn SET needs_confirm = true WHERE id IN (SELECT id FROM app.fin_txn WHERE kind = 'CUSTOMER_IN' AND voided_at IS NULL ORDER BY date DESC, id LIMIT 2)`);
     // D26: 3 đề nghị thanh toán NCC mẫu (2 chờ lập lệnh, 1 chờ ngân hàng duyệt) cho dịch vụ có NCC chưa trả của booking sắp đi
@@ -199,6 +201,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));
+    await seedLatest(q);
     await insertMany(q, "kpi_tier", seed.kpiTiers.map((t) => ({ ...t })));
     await q("INSERT INTO app.setting (id, value) VALUES (1, $1)", [JSON.stringify(seed.settings)]);
     await seedChatDemo(q, seed.customers[0]?.phone, uuid(seed.requests[0]?.id));
