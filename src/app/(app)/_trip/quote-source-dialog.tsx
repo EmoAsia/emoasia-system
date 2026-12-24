@@ -180,9 +180,9 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
 function Preview({ kind, p, askedDays, pax, hasStart }: { kind: Kind; p: SourcePreview; askedDays?: number; pax: number; hasStart: boolean }) {
   const kept = [...new Set(p.kept)];
   const warns = [
-    askedDays && p.days.length !== askedDays ? `Bản này ${p.days.length} ngày, khách hỏi ${askedDays} ngày` : "",
+    askedDays && p.days.length !== askedDays ? `Bản này ${p.days.length} ngày, chuyến này ${askedDays} ngày` : "",
     p.services === 0 ? "Chưa có dịch vụ, chỉ lấy được chương trình" : "",
-    kind !== "rev" && !hasStart && p.services > 0 ? "Request chưa có ngày đi nên chưa lấy được giá theo ngày" : "",
+    kind !== "rev" && !hasStart && p.services > 0 ? "Chuyến chưa có ngày đi nên chưa lấy được giá theo ngày" : "",
     // Chưa có ngày đi thì mọi dòng đều giữ giá cũ — đã báo ở dòng trên
     hasStart && kept.length ? `Giữ giá cũ, cần kiểm lại: ${kept.slice(0, 4).join(", ")}${kept.length > 4 ? ` và ${kept.length - 4} dịch vụ khác` : ""}` : "",
     p.nameDays.length ? `Nội dung ngày ${p.nameDays.join(", ")} còn nhắc tên khách cũ` : "",

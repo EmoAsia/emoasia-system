@@ -601,6 +601,8 @@ export async function loadQuoteSources(owner: Owner): Promise<{ error: string } 
   const revs = quotesOfOwner(d.quotes, own);
   const nDays = (id: string) => d.quoteDays.filter((x) => x.quoteId === id).length;
   const { tours } = await toursData();
+  // Tour gần số ngày của chuyến đứng trước (bỏ lọc số ngày thì không chọn sẵn tour 1 ngày cho chuyến 6 ngày)
+  const gap = (n: number) => (info.days ? Math.abs(n - info.days) : 0);
   return {
     customer: b?.customerName ?? r?.customerName ?? "", pax: info.pax, days: info.days, start: info.start, tourId: info.tourId,
     nextRevision: Math.max(0, ...revs.map((x) => x.revision)) + 1,
@@ -608,7 +610,7 @@ export async function loadQuoteSources(owner: Owner): Promise<{ error: string } 
     tours: tours
       .filter((t) => t.active || t.id === info.tourId)
       .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}` }))
-      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || x.name.localeCompare(y.name, "vi")),
+      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || gap(x.days) - gap(y.days) || x.name.localeCompare(y.name, "vi")),
   };
 }
 

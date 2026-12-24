@@ -52,6 +52,8 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     const s = await as(() => loadQuoteSources({ requestId: target }));
     if ("error" in s) throw new Error(s.error);
     expect(s).toMatchObject({ pax: 6, days: 4, nextRevision: 2 });
+    const gaps = s.tours.filter((x) => x.id !== s.tourId).map((x) => Math.abs(x.days - 4));
+    expect(gaps).toEqual([...gaps].sort((a, b) => a - b));
     const p = await as(() => previewQuoteSource({ requestId: target }, { kind: "tour", id: s.tours[0].id }));
     const x = (await create({ kind: "tour", id: s.tours[0].id })) as { sourceTourProductId?: string; pricePerPaxUsd: number };
     expect(x.sourceTourProductId).toBe(s.tours[0].id);
