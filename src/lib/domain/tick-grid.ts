@@ -171,14 +171,14 @@ export interface CoverageSkip {
 
 /** Nhóm của lưới (thứ tự hiển thị) */
 export const GRID_SECTIONS: { key: string; title: string; cats: ProductCategory[]; add: ProductCategory; addLabel: string }[] = [
-  { key: "transport", title: "Vận chuyển, tour ghép & du thuyền", cats: ["TRANSPORT", "JOIN_TOUR", "CRUISE"], add: "TRANSPORT", addLabel: "Tuyến khác" },
-  { key: "hotel", title: "Khách sạn", cats: ["HOTEL"], add: "HOTEL", addLabel: "Khách sạn khác" },
-  { key: "guide", title: "Hướng dẫn viên", cats: ["GUIDE"], add: "GUIDE", addLabel: "Dòng tự nhập" },
-  { key: "meal", title: "Bữa ăn", cats: ["MEAL"], add: "MEAL", addLabel: "Dòng tự nhập" },
-  { key: "ticket", title: "Vé thắng cảnh", cats: ["TICKET"], add: "TICKET", addLabel: "Dòng tự nhập" },
-  { key: "misc", title: "Nước, bảo hiểm, eVisa, tips, phụ thu", cats: ["WATER", "INSURANCE", "EVISA", "TIPS", "SURCHARGE"], add: "SURCHARGE", addLabel: "Phụ thu khác" },
-  { key: "flight", title: "Vé máy bay / tàu", cats: ["FLIGHT"], add: "FLIGHT", addLabel: "Thêm chặng" },
-  { key: "overseas", title: "Tour nước ngoài", cats: ["OVERSEAS_TOUR"], add: "OVERSEAS_TOUR", addLabel: "Thêm tour" },
+  { key: "transport", title: "Vận chuyển, tour ghép & du thuyền", cats: ["TRANSPORT", "JOIN_TOUR", "CRUISE"], add: "TRANSPORT", addLabel: "Tự nhập xe" },
+  { key: "hotel", title: "Khách sạn", cats: ["HOTEL"], add: "HOTEL", addLabel: "Tự nhập khách sạn" },
+  { key: "guide", title: "Hướng dẫn viên", cats: ["GUIDE"], add: "GUIDE", addLabel: "Tự nhập guide" },
+  { key: "meal", title: "Bữa ăn", cats: ["MEAL"], add: "MEAL", addLabel: "Tự nhập bữa ăn" },
+  { key: "ticket", title: "Vé thắng cảnh", cats: ["TICKET"], add: "TICKET", addLabel: "Tự nhập vé" },
+  { key: "misc", title: "Nước, bảo hiểm, eVisa, tips, phụ thu", cats: ["WATER", "INSURANCE", "EVISA", "TIPS", "SURCHARGE"], add: "SURCHARGE", addLabel: "Tự nhập phụ thu / khác" },
+  { key: "flight", title: "Vé máy bay / tàu", cats: ["FLIGHT"], add: "FLIGHT", addLabel: "Tự nhập chặng bay / tàu" },
+  { key: "overseas", title: "Tour nước ngoài", cats: ["OVERSEAS_TOUR"], add: "OVERSEAS_TOUR", addLabel: "Tự nhập tour nước ngoài" },
 ];
 
 /** Bữa trong chương trình: "B/L/D" → {B,L,D} */

@@ -392,10 +392,11 @@ export function QuoteEditor({
     const date = dayNo ? dayDate(h.startDate, dayNo) : h.startDate;
     if (pr === undefined) toast.warning(`“${p.name}” chưa có giá cho ${date ? fmtDate(date) : "ngày này"} — nhập giá vốn tay`);
   };
-  const addManual = (dayNo: number | null, category: ProductCategory = "SURCHARGE") => {
+  const addManual = (dayNo: number | null, category: ProductCategory = "SURCHARGE", name = ""): string => {
     const unit: Unit = category === "HOTEL" || category === "CRUISE" ? "ROOM_NIGHT" : "ITEM";
     const key = newKey();
-    edit<Line[]>((ls) => [...ls, { key, rowId: key, dayNo, sort: ls.length, category, name: "", unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
+    edit<Line[]>((ls) => [...ls, { key, rowId: key, dayNo, sort: ls.length, category, name, unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
+    return key;
   };
   /** Đổi sản phẩm của dòng (lựa chọn khác của cùng dịch vụ): lấy lại giá danh mục */
   const swapProduct = (key: string, p: Product) =>
@@ -1597,7 +1598,7 @@ export function QuoteEditor({
               makeKey={newKey}
               setLines={(fn) => edit<Line[]>(fn, setLines)}
               onAdd={addProduct}
-              onAddManual={(c) => addManual(null, c)}
+              onAddManual={(c, name) => addManual(null, c, name)}
               onSwap={swapProduct}
               full={tickFull}
               onFull={setTickFull}
