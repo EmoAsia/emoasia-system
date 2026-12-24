@@ -164,10 +164,14 @@ export function TickGrid({
   footerExtra?: React.ReactNode;
 }) {
   const n = days.length;
-  const [all, setAllState] = useState(true);
-  /** Booking: chỉ hiện dòng mới / đổi so với bản đã gửi */
-  const [changesOnly, setChangesOnly] = useState(false);
+  /**
+   * Bảng luôn mở ở cả danh mục. "Chỉ xem đã chọn" / "Chỉ xem thay đổi" là bộ lọc để kiểm lại: không nhớ giữa các báo giá,
+   * chưa chọn gì thì không bật được (trước đây nhớ trên trình duyệt → báo giá mới mở ra bảng rỗng).
+   */
+  const [only, setOnly] = useState<"sel" | "chg" | null>(null);
   const [mode, setMode] = useState<"cat" | "day">("cat");
+  const changesOnly = mode === "cat" && only === "chg";
+  const all = mode !== "cat" || !only || lines.length === 0;
   /** Gom theo ngày: mở hết / chỉ mở ngày đang xem / chỉ ngày còn thiếu */
   const [dayView, setDayView] = useState<"all" | "one" | "gaps">(() => (days.length > 5 ? "one" : "all"));
   const [curDay, setCurDay] = useState(1);
@@ -195,15 +199,6 @@ export function TickGrid({
   const [panel, setPanel] = useState<"tiers" | "warn" | null>(null);
   /** Dòng đang mở popup Gán ngày (+ đêm khách sạn còn thiếu của thành phố đó) */
   const [openRow, setOpenRow] = useState<string | null>(null);
-
-  useEffect(() => {
-    const v = localStorage.getItem("tickAll");
-    if (v) setAllState(v === "1");
-  }, []);
-  const setAll = (v: boolean) => {
-    setAllState(v);
-    localStorage.setItem("tickAll", v ? "1" : "0");
-  };
 
   // Phím F: toàn màn hình (khi không gõ trong ô nhập); Esc: thu nhỏ
   useEffect(() => {
@@ -1017,7 +1012,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
     </div>
   );
   /** Miền đang hiện dịch vụ chưa chọn; tắt miền không bỏ dòng đã chọn */
-  const regionBar = mode === "cat" && all && !changesOnly && (
+  const regionBar = mode === "cat" && all && (
     <div role="group" aria-label="Vùng" className="flex flex-wrap items-center gap-1.5 border-b px-3 py-2">
       <span className="mr-1 text-xs text-muted-foreground">Vùng</span>
       {regionChips.map((r) => (
@@ -1028,7 +1023,22 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
       {searching && <span className="text-xs text-muted-foreground">đang tìm ở mọi vùng</span>}
     </div>
   );
-  const table = <>{regionBar}{dayStrip}<div className={cn("overflow-x-auto", full ? "overflow-visible" : mode === "cat" && "xl:overflow-visible")}>{mode === "cat" ? byCategory : byDay}</div></>;
+  const nSel = useMemo(() => gridRows(lines, n).length, [lines, n]);
+  const nChg = booking?.counts ? booking.counts.added + booking.counts.changed + booking.counts.removed : 0;
+  const onlyBox = (k: "sel" | "chg", label: string, num: number) => (
+    <label className={cn("inline-flex h-8 items-center gap-2 text-sm", num === 0 && only !== k ? "text-muted-foreground opacity-60" : "cursor-pointer")}>
+      <input type="checkbox" className="size-4 accent-primary" checked={only === k} disabled={num === 0 && only !== k} onChange={(e) => { setOnly(e.target.checked ? k : null); if (e.target.checked) setQ(""); }} />
+      {label} ({num})
+    </label>
+  );
+  /** Đang lọc: nói rõ bảng chỉ hiện một phần + nút về cả danh mục (thay hàng Vùng) */
+  const onlyBar = mode === "cat" && !all && (
+    <div role="status" className="flex flex-wrap items-center gap-2 border-b bg-gold/15 px-3 py-2 text-sm">
+      <span>{only === "chg" ? "Đang chỉ hiện dịch vụ thay đổi chưa gửi điều hành" : `Đang chỉ hiện ${nSel} dịch vụ đã chọn`}</span>
+      <Button variant="outline" size="sm" className="h-7" onClick={() => setOnly(null)}>Hiện cả danh mục</Button>
+    </div>
+  );
+  const table = <>{onlyBar}{regionBar}{dayStrip}<div className={cn("overflow-x-auto", full ? "overflow-visible" : mode === "cat" && "xl:overflow-visible")}>{mode === "cat" ? byCategory : byDay}</div></>;
 
   const seg = (label: string, items: readonly (readonly [string, string])[], value: string, set: (v: string) => void) => (
     <div role="group" aria-label={label} className="flex rounded-lg bg-muted p-0.5 text-sm">
@@ -1058,9 +1068,10 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
       )}
       {tourMode && gaps.length > 0 && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{gaps.length} chỗ cần dịch vụ · báo giá chép từ tour cũng thiếu</span>}
       <div className="flex-1" />
-<Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value) { setMode("cat"); setChangesOnly(false); } }} placeholder="Tìm dịch vụ, tuyến xe, vé…" className="h-8 w-52" />
+<Input aria-label="Tìm dịch vụ" value={q} onChange={(e) => { setQ(e.target.value); if (e.target.value) { setMode("cat"); setOnly(null); } }} placeholder="Tìm dịch vụ, tuyến xe, vé…" className="h-8 w-52" />
+      {mode === "cat" && onlyBox("sel", "Chỉ xem đã chọn", nSel)}
+      {mode === "cat" && booking?.counts && onlyBox("chg", "Chỉ xem thay đổi", nChg)}
       {seg("Gom hàng theo", [["cat", "Hạng mục"], ["day", "Ngày"]], mode, (v) => setMode(v as "cat" | "day"))}
-      {mode === "cat" && seg("Hiện", booking?.counts ? [["sel", "Đã chọn"], ["chg", "Thay đổi"], ["all", "Danh mục"]] : [["sel", "Đã chọn"], ["all", "Danh mục"]], changesOnly ? "chg" : all ? "all" : "sel", (v) => { setChangesOnly(v === "chg"); setAll(v === "all"); })}
       {mode === "day" && seg("Mở ngày", [["all", "Tất cả"], ["one", "1 ngày"], ["gaps", "Thiếu"]], dayView, (v) => { setDayView(v as "all" | "one" | "gaps"); setClosed(new Set()); })}
       {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
     </div>
