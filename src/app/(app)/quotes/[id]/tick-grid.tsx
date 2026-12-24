@@ -1128,7 +1128,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
           {gaps.length} chỗ thiếu · {gapSummary(gaps.slice(0, 1))}
         </button>
       ) : (
-        <span className="rounded-full bg-white/15 px-3 py-1 text-sm">Đủ dịch vụ</span>
+        <span className="rounded-full bg-white/15 px-3 py-1 text-sm">{lines.length ? "Đủ dịch vụ" : "Chưa có dịch vụ"}</span>
       )}
       {bk?.onPush && bk.counts && bk.counts.added + bk.counts.changed + bk.counts.removed > 0 && (
         <Button size="sm" disabled={bk.pushing} className="bg-amber-300 font-semibold text-amber-950 hover:bg-amber-200" onClick={bk.onPush}><Send /> Gửi điều hành</Button>
