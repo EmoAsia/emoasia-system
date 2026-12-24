@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
-import { createQuoteFrom, findOtherQuotes, loadQuoteSources, previewQuoteSource } from "@/app/actions/quotes";
+import { createQuoteFrom, findOtherQuotes, loadQuoteSources, previewQuoteSource, renameQuote } from "@/app/actions/quotes";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import type { QuoteSource } from "@/lib/domain/quote-source";
@@ -92,5 +92,23 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     const f = async (s: object) => { const r = await as(() => findOtherQuotes({ requestId: target }, s)); return "items" in r ? r.items.map((x) => x.id) : []; };
     expect(await f({ q: "zzname" })).toContain(srcId);
     expect(await f({ q: "zzname", days: 59 })).toEqual([]);
+  });
+
+  it("tên revision: đặt lúc tạo, đổi được cả bản đã gửi, không chép sang bản mới, không làm bản đang soạn báo lưu đè", async () => {
+    try { await as(() => createQuoteFrom({ requestId: target }, { kind: "blank" }, "  Khách sạn   4 sao ")); } catch (e) { if (!String(e).includes("REDIRECT")) throw e; }
+    const last = async () => (await db()).quotes.filter((x) => x.requestId === target).sort((a, b) => b.revision - a.revision)[0];
+    const x = await last();
+    expect(x.revName).toBe("Khách sạn 4 sao");
+    await q("UPDATE app.quote SET status = 'SENT' WHERE id = $1", [x.id]);
+    expect(await as(() => renameQuote(x.id, "Có Hạ Long"))).toEqual({ ok: true });
+    const y = await last();
+    expect([y.revName, y.updatedAt]).toEqual(["Có Hạ Long", x.updatedAt]);
+    await create({ kind: "rev", id: x.id });
+    expect((await last()).revName ?? null).toBeNull();
+    const d = await db();
+    const other = d.users.find((u) => u.role === "SALES" && u.active && u.id !== d.requests.find((r) => r.id === target)!.salesId)!;
+    expect(await as(() => renameQuote(x.id, "X"), other.id)).toHaveProperty("error");
+    expect(await as(() => renameQuote(x.id, " "))).toEqual({ ok: true });
+    expect((await db()).quotes.find((z) => z.id === x.id)!.revName ?? null).toBeNull();
   });
 });

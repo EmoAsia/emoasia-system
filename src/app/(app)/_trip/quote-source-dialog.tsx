@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InfoTip } from "@/components/info-tip";
 import { Input } from "@/components/ui/input";
+import { REV_NAME_MAX } from "@/lib/domain/quote";
 import { foldText } from "@/lib/domain/catalog-grid";
 import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   const [picked, setPicked] = useState<string>();
   const [others, setOthers] = useState<{ items: SourceItem[]; more: boolean } | null>(null);
   const [preview, setPreview] = useState<{ key: string; data: SourcePreview | { error: string } } | null>(null);
+  const [revName, setRevName] = useState("");
   const [pending, start] = useTransition();
   // owner là object tạo mới mỗi lần render → giữ trong ref để không tải lại
   const own = useRef(owner);
@@ -39,7 +41,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   useEffect(() => {
     if (!open) return;
     let stale = false;
-    setSrc(null); setError(undefined); setQ(""); setPicked(undefined); setOthers(null); setPreview(null);
+    setSrc(null); setError(undefined); setQ(""); setPicked(undefined); setOthers(null); setPreview(null); setRevName("");
     loadQuoteSources(own.current).then((r) => {
       if (stale) return;
       if ("error" in r) return setError(r.error);
@@ -93,7 +95,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   const view = preview?.key === key ? preview.data : undefined;
 
   const create = (source: QuoteSource) => start(async () => {
-    const r = await createQuoteFrom(owner, source);
+    const r = await createQuoteFrom(owner, source, revName);
     if (r?.error) toast.error(r.error);
   });
   const pick = (k: Kind) => { setKind(k); setQ(""); setPicked(undefined); };
@@ -171,7 +173,8 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
               <Button variant="ghost" disabled={pending} onClick={() => create({ kind: "blank" })}>Bản trống</Button>
-              <Button className="ml-auto" disabled={pending || !sel} onClick={() => sel && create({ kind, id: sel.id })}>
+              <Input aria-label={`Tên RV${src.nextRevision}`} placeholder={`Tên RV${src.nextRevision} (tuỳ chọn)`} value={revName} maxLength={REV_NAME_MAX} disabled={pending} onChange={(e) => setRevName(e.target.value)} className="w-full sm:ml-auto sm:w-60" />
+              <Button className="max-sm:ml-auto" disabled={pending || !sel} onClick={() => sel && create({ kind, id: sel.id })}>
                 {pending ? "Đang tạo…" : `Tạo RV${src.nextRevision}`}
               </Button>
             </div>
