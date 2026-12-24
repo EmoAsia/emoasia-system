@@ -22,6 +22,7 @@ import { FOLLOW_UP_COUNT_LABEL, FOLLOW_UP_STATE_LABEL, followUpCountBucket, foll
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { QUOTE_STATE_LABEL, type QuoteState } from "@/lib/domain/quote";
 import { DUE_GROUP_LABEL, DUE_GROUPS, dueGroup, isOpenRequest as OPEN, nextAction } from "@/lib/domain/request-list";
+import { leadUrl } from "@/lib/trip-nav";
 import { REQUEST_STATUSES, type RequestStatus } from "@/lib/domain/types";
 
 export interface RequestRow {
@@ -49,8 +50,6 @@ export interface RequestRow {
   phone: string;
   email: string;
   quoteState: QuoteState;
-  quoteLabel: string;
-  quoteTone: "green" | "blue" | "amber" | "gray";
   quoteId: string;
   /** Bản chính để hiện: khách xác nhận › đã gửi mới nhất › nháp mới nhất (0 = chưa có) */
   quoteRev: number;
@@ -68,8 +67,6 @@ export interface RequestRow {
   bookingNo: string;
   bookingCode: string;
   bookingCancelled: boolean;
-  /** Giá bán booking (null nếu không được xem) */
-  bookingPrice: number | null;
   /** Ghi follow-up nhanh từ danh sách (request còn mở, người xem sửa được) */
   canFollowUp: boolean;
   /** Chia sales ngay trên dòng (có quyền chia, request chưa chốt) */
@@ -177,7 +174,7 @@ function FollowUpCell({ r }: { r: RequestRow }) {
   return (
     <div className="whitespace-nowrap">
       <div className="flex items-center gap-2">
-        <b className={cn("tabular-nums", r.noReplyStreak >= 2 && "text-rose-600")}>{r.followUps}</b>
+        <b className={cn("tabular-nums", r.noReplyStreak >= 2 && "text-rose-700")}>{r.followUps}</b>
         <span className="flex gap-0.5" aria-hidden>
           {Array.from({ length: 4 }, (_, i) => (
             <i key={i} className={cn("size-2 rounded-full border", i < r.followUps ? "border-primary bg-primary" : "bg-muted")} />
@@ -185,7 +182,39 @@ function FollowUpCell({ r }: { r: RequestRow }) {
         </span>
       </div>
       <div className="text-xs text-muted-foreground">{r.lastFollowUpAt ? `gần nhất ${dm(r.lastFollowUpAt)}` : "chưa follow-up"}</div>
-      {r.noReplyStreak >= 2 && <div className="text-xs text-rose-600">{r.noReplyStreak} lần không trả lời</div>}
+      {r.noReplyStreak >= 2 && <div className="text-xs text-rose-700">{r.noReplyStreak} lần không trả lời</div>}
+    </div>
+  );
+}
+
+/** Thẻ request trên điện thoại: khách · việc tiếp + hạn · nhu cầu · báo giá; ghi follow-up / chia sales ngay trên thẻ */
+function RequestCard({ r, today, showSales, showQuotes, salesOptions }: { r: RequestRow; today: string; showSales: boolean; showQuotes: boolean; salesOptions: { value: string; label: string }[] }) {
+  const n = nextAction(r, today);
+  const travel = r.travel ? (r.travelIsDate ? fmtDate(r.travel) : r.travel) : "";
+  const quote = showQuotes && r.quoteId
+    ? `RV${r.quoteRev}${r.quoteState === "DRAFT" ? " nháp" : r.quoteUsd ? ` · USD ${r.quoteUsd.toLocaleString("vi-VN")}/khách` : ""}${r.quoteState === "VIEWED" ? ` · đã mở ${r.quoteViews} lần` : r.quoteState === "SENT" && r.quoteShared ? " · khách chưa mở" : ""}`
+    : "";
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <Link href={r.href} className="block truncate font-medium hover:underline">{r.customerName}</Link>
+          {r.code && <div className="truncate font-mono text-xs text-muted-foreground">{r.code}</div>}
+        </div>
+        <span className="shrink-0"><RequestStatusBadge s={r.status} /></span>
+      </div>
+      {n && (
+        <div className="flex min-h-7 items-center justify-between gap-2">
+          <span className={cn("font-medium", n.tone === "red" && "text-rose-700", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
+          {r.canFollowUp && <FollowUpDialog requestId={r.id} title={r.code ? `${r.customerName} · ${r.code}` : r.customerName} today={today} streak={r.noReplyStreak} leadHref={`/requests/${r.id}`} />}
+        </div>
+      )}
+      <div className="text-muted-foreground">{[travel || "Chưa rõ ngày đi", r.pax ? `${r.pax} khách` : "", r.days ? `${r.days} ngày` : ""].filter(Boolean).join(" · ")}</div>
+      {quote && <Link href={`/quotes/${r.quoteId}`} className="block truncate text-primary hover:underline">{quote}</Link>}
+      <div className="flex min-h-7 items-center justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
+        {showSales ? <SalesCell r={r} options={salesOptions} /> : <span>{r.source}</span>}
+        <span className="shrink-0">nhận {dm(r.receivedAt)}</span>
+      </div>
     </div>
   );
 }
@@ -203,7 +232,7 @@ export function RequestsTable({
   /** Chia sales hàng loạt (người có quyền chia) — danh sách team Sales */
   assignSales?: { value: string; label: string }[];
   /** Dòng gửi dạng cột (`packRows`) — vài nghìn request */
-  packed: PackedRows<RequestRow>;
+  packed: PackedRows<Omit<RequestRow, "href">>;
   today: string;
   meId: string;
   salesOptions: { value: string; label: string }[];
@@ -211,7 +240,7 @@ export function RequestsTable({
   showSales: boolean;
   showQuotes?: boolean;
 }) {
-  const rows = useMemo(() => unpackRows(packed), [packed]);
+  const rows = useMemo<RequestRow[]>(() => unpackRows(packed).map((r) => ({ ...r, href: leadUrl(r) })), [packed]);
   const [tab, pickTab] = useListTab<TabKey>("requests:seg", TABS.map((t) => t.id), "open");
   const [group, setGroup] = useState<GroupKey>("due");
   useEffect(() => {
@@ -309,7 +338,7 @@ export function RequestsTable({
         if (!n) return <span className="text-muted-foreground">—</span>;
         return (
           <div className="flex items-center justify-between gap-2 whitespace-nowrap">
-            <span className={cn("font-medium", n.tone === "red" && "text-rose-600", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
+            <span className={cn("font-medium", n.tone === "red" && "text-rose-700", n.tone === "amber" && "text-amber-700")}>{n.label} · {n.due}</span>
             {r.canFollowUp && (
               <span className="opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100 max-md:opacity-100">
                 <FollowUpDialog
@@ -339,7 +368,7 @@ export function RequestsTable({
         const sub =
           r.quoteState === "ACCEPTED" ? <span className="text-emerald-700">khách xác nhận</span>
           : r.quoteState === "VIEWED" ? <span className="text-emerald-700">đã mở {r.quoteViews} lần</span>
-          : r.quoteState === "SENT" && r.quoteShared ? <span className={cn(sentDays >= 3 && OPEN(r) && "text-rose-600")}>khách chưa mở{sentDays > 0 ? ` · gửi ${sentDays} ngày` : ""}</span>
+          : r.quoteState === "SENT" && r.quoteShared ? <span className={cn(sentDays >= 3 && OPEN(r) && "text-rose-700")}>khách chưa mở{sentDays > 0 ? ` · gửi ${sentDays} ngày` : ""}</span>
           : r.quoteState === "SENT" ? <>gửi {r.quoteSentAt ? dm(r.quoteSentAt) : ""}</>
           : null;
         return (
@@ -398,9 +427,10 @@ export function RequestsTable({
         columns={cols}
         data={data}
         rowHref={(r) => r.href}
+        mobileCard={(r) => <RequestCard r={r} today={today} showSales={showSales} showQuotes={showQuotes} salesOptions={salesOptions} />}
         bulk={assignSales ? {
           rowId: (r) => r.id,
-          canSelect: (r) => r.status !== "WON" && r.status !== "LOST" && r.href.startsWith("/requests/"),
+          canSelect: (r) => r.status !== "WON" && r.status !== "LOST",
           bar: (ids, clear) => <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Request chưa có code sẽ được sinh code theo sales mới." onDone={clear} />,
         } : undefined}
         summaryTop

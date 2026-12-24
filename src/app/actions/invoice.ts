@@ -26,6 +26,7 @@ async function load(bookingId: string) {
 }
 
 async function loadInvoice(id: string): Promise<{ error?: string; user?: User; b?: Booking; inv?: CustomerInvoice }> {
+  await requireUser();
   const inv = (await db()).customerInvoices.find((x) => x.id === id);
   if (!inv) return { error: "Không tìm thấy invoice" };
   const r = await load(inv.bookingId);
@@ -141,8 +142,19 @@ export async function markInvoiceSent(id: string, mode: DocMode): Promise<{ ok?:
 export async function voidInvoice(id: string, cancel: boolean): Promise<{ ok?: boolean; error?: string }> {
   const { user, inv, error } = await loadInvoice(id);
   if (error || !inv || !user) return { error };
-  await updateRow((await sql()).query, "customer_invoice", id, { status: cancel ? "VOID" : inv.sentAt ? "SENT" : "DRAFT" });
-  await audit(user.id, "booking", inv.bookingId, cancel ? "invoice.void" : "invoice.restore", { invoiceNo: inv.invoiceNo });
+  // Huỷ invoice: tiền khách đã gán về "chưa gán" (như khi xoá) — invoice thay thế nhận được, không đòi khách trả lại từ đầu
+  const freed = await (await sql()).tx(async (q) => {
+    await updateRow(q, "customer_invoice", id, { status: cancel ? "VOID" : inv.sentAt ? "SENT" : "DRAFT" });
+    if (cancel) return q<{ id: string }>("UPDATE app.fin_txn SET invoice_id = NULL, updated_at = now() WHERE invoice_id = $1 RETURNING id", [id]);
+    // Khôi phục: gán lại các khoản đã gỡ lúc huỷ (khoản nào đã gán invoice khác thì thôi)
+    const [log] = await q<{ ids: string[] | null }>(
+      "SELECT detail->'unassignedPayments' AS ids FROM app.audit_log WHERE entity = 'booking' AND entity_id = $1 AND action = 'invoice.void' AND detail->>'invoiceNo' = $2 ORDER BY created_at DESC LIMIT 1",
+      [inv.bookingId, inv.invoiceNo],
+    );
+    if (log?.ids?.length) await q("UPDATE app.fin_txn SET invoice_id = $1, updated_at = now() WHERE id = ANY($2::uuid[]) AND booking_id = $3 AND invoice_id IS NULL AND voided_at IS NULL", [id, log.ids, inv.bookingId]);
+    return [];
+  });
+  await audit(user.id, "booking", inv.bookingId, cancel ? "invoice.void" : "invoice.restore", { invoiceNo: inv.invoiceNo, ...(freed.length ? { unassignedPayments: freed.map((x) => x.id) } : {}) });
   touch();
   return { ok: true };
 }

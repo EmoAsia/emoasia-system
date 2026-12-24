@@ -171,7 +171,10 @@ export function DataTable<T>({
   todo,
   initialQuery,
   searchNote,
+  mobileCard,
 }: {
+  /** Điện thoại (< 768px): mỗi dòng một thẻ thay cho bảng phải kéo ngang. Cùng dòng, bộ lọc, nhóm, phân trang với bảng */
+  mobileCard?: (row: T) => React.ReactNode;
   /** Chữ tìm từ địa chỉ (thay chữ đang nhớ) */
   initialQuery?: string;
   /** Dòng dưới thanh lọc theo chữ đang tìm (vd. "Cũng có ở tab khác") */
@@ -310,7 +313,15 @@ export function DataTable<T>({
     getSortedRowModel: getSortedRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
     initialState: { pagination: { pageSize } },
+    // Tự về trang 1 bằng effect bên dưới. Mặc định của thư viện gọi setState ngay khi đang render: lúc tải trang mà tab / bộ lọc
+    // đổi trước khi React render xong thì render bị ngắt → tính lại → lại setState → lặp vô hạn, bộ lọc không bao giờ áp
+    autoResetPageIndex: false,
   });
+  const firstRows = useRef(true);
+  useEffect(() => {
+    if (firstRows.current) { firstRows.current = false; return; }
+    if (table.getState().pagination.pageIndex !== 0) table.setPageIndex(0);
+  }, [periodRows, filters, globalFilter, sorting, table]);
 
   // Giao diện mới: nhớ trang + vị trí cuộn trong phiên, Back về danh sách thì trả lại đúng chỗ
   const posKey = storageKey ? `dt:${storageKey}:pos` : null;
@@ -493,7 +504,7 @@ export function DataTable<T>({
             value={(table.getColumn(f.columnId)?.getFilterValue() as string) ?? "__all"}
             onValueChange={(v) => table.getColumn(f.columnId)?.setFilterValue(v === "__all" ? undefined : v)}
           >
-            <SelectTrigger size="sm" className="min-w-36">
+            <SelectTrigger size="sm" aria-label={`Lọc ${f.label}`} className="min-w-36">
               <SelectValue placeholder={f.label} />
             </SelectTrigger>
             <SelectContent>
@@ -593,7 +604,30 @@ export function DataTable<T>({
           </div>
         </div>
       )}
-      <div ref={wrapRef} className={cn("rounded-lg border bg-card", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
+      {mobileCard && (
+        <div className="space-y-2 md:hidden">
+          {pageRows.length === 0 && <p className="rounded-lg border bg-card px-4 py-8 text-center text-sm text-muted-foreground">{empty}</p>}
+          {pageRows.map(({ r: row, g }, idx) => (
+            <Fragment key={row.id}>
+              {g && g.key !== pageRows[idx - 1]?.g?.key && (
+                <h3 className={cn("px-1 pt-2 text-xs font-semibold tracking-wide uppercase", g.tone === "red" ? "text-rose-700" : g.tone === "amber" ? "text-amber-700" : g.tone === "violet" ? "text-violet-700" : "text-muted-foreground")}>
+                  {g.label} <span className="font-normal normal-case tabular-nums">· {grouped?.counts.get(g.key) ?? 0}</span>
+                </h3>
+              )}
+              <article
+                className={cn("rounded-xl border bg-card p-3 text-sm", rowHref && "cursor-pointer active:bg-muted/50")}
+                onClick={(e) => {
+                  if (!rowHref || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest("a,button,input,[role=menuitem]")) return;
+                  router.push(rowHref(row.original));
+                }}
+              >
+                {mobileCard(row.original)}
+              </article>
+            </Fragment>
+          ))}
+        </div>
+      )}
+      <div ref={wrapRef} className={cn("rounded-lg border bg-card", mobileCard && "max-md:hidden", stickyScrollbar ? "overflow-clip" : "overflow-hidden")}>
         <Table ref={tableRef} className={cn(stickyScrollbar && PIN.table)} containerClassName={cn(stickyScrollbar && PIN.container)}>
           <TableHeader className="bg-muted/70">
             {table.getHeaderGroups().map((hg) => (
@@ -772,7 +806,7 @@ function TodoMenu({ items, active, onPick }: { items: TodoItem[]; active?: strin
   const cur = items.find((i) => i.key === active);
   const open = items.filter((i) => i.tone && i.count > 0);
   const bad = open.some((i) => i.tone === "bad");
-  const toneCls = (i: TodoItem) => (i.count > 0 && i.tone === "bad" ? "text-rose-600" : i.count > 0 && i.tone === "warn" ? "text-amber-600" : "text-muted-foreground");
+  const toneCls = (i: TodoItem) => (i.count > 0 && i.tone === "bad" ? "text-rose-700" : i.count > 0 && i.tone === "warn" ? "text-amber-700" : "text-muted-foreground");
   return (
     <div className="flex items-center">
       <DropdownMenu>

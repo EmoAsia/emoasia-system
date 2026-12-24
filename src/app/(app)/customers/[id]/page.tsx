@@ -12,7 +12,7 @@ import { computeView, db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money } from "@/lib/format";
-import { can, canSeeRequest, isSalesTeam } from "@/lib/rbac";
+import { can, canSeeRequest, canViewCustomers, isSalesTeam } from "@/lib/rbac";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { canSeeCustomer, customerOption } from "@/lib/data/customers";
@@ -29,7 +29,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const c = d.customers.find((x) => x.id === id);
   if (!c) notFound();
   const trips = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r)).sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1));
-  if (!canSeeCustomer(user, c.id, d.requests)) notFound();
+  if (!canViewCustomers(user) || !canSeeCustomer(user, c.id, d.requests)) notFound();
   const today = todayISO();
   const users = new Map(d.users.map((u) => [u.id, u]));
   const rows = trips.map((r) => {

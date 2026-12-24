@@ -16,6 +16,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { insertLink, mailtoLink, renderTemplate, whatsappLink, type MessageTemplate } from "@/lib/domain/message";
 import { cn } from "@/lib/utils";
 
+/** Mất kết nối giữa chừng: thư có thể đã đi — nhắc xem lại trước khi gửi lần nữa */
+export const SEND_UNKNOWN = "Mất kết nối khi gửi — xem mục Đã gửi trong Gmail trước khi gửi lại";
+
 type Target = { requestId?: string; bookingId?: string };
 
 /**
@@ -66,16 +69,17 @@ export function MessageComposer({
     setSubject(t?.subject ? renderTemplate(t.subject, vars) : "");
     setBody(t ? fill(t) : "");
   };
-  const missing = [...body.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]);
+  const missing = [...`${subject}\n${body}`.matchAll(/\[([a-z_]+)\]/g)].map((m) => m[1]);
   const needLink = !!link && !body.includes(link);
 
   const sendEmail = async () => {
     if (!body.trim()) return toast.error("Tin trống");
     if (!subject.trim()) return toast.error("Nhập tiêu đề");
     setBusy(true);
-    const r = await sendTripEmail({ ...target, templateId: tplId || undefined, to, cc, subject, body });
+    const r = await sendTripEmail({ ...target, templateId: tplId || undefined, to, cc, subject, body }).catch(() => ({ error: SEND_UNKNOWN }) as Awaited<ReturnType<typeof sendTripEmail>>);
     setBusy(false);
     if (r.error) return toast.error(r.error);
+    if (r.notice) toast.warning(r.notice);
     toast.success(r.status === "LOGGED" ? "Chế độ thử: đã ghi lại, không gửi email" : "Đã gửi email");
     onSent?.();
   };
@@ -146,7 +150,7 @@ export function MessageComposer({
         <Textarea id="msg-body" value={body} onChange={(e) => setBody(e.target.value)} rows={12} className="font-[inherit] text-sm" />
         {needLink && <p className="text-xs text-amber-700 dark:text-amber-300">Tin chưa có link chương trình.</p>}
         {missing.length > 0 && (
-          <p className="text-xs text-amber-700 dark:text-amber-300">Chưa có dữ liệu cho: {[...new Set(missing)].join(", ")} — sửa trực tiếp trong nội dung.</p>
+          <p className="text-xs text-amber-700 dark:text-amber-300">Chưa có dữ liệu cho: {[...new Set(missing)].join(", ")} — sửa trực tiếp trước khi gửi.</p>
         )}
       </div>
       <DialogFooter className="gap-2 sm:justify-between">

@@ -32,10 +32,12 @@ export function parseLooseDate(raw: string, opts: { future?: boolean; today?: Da
 }
 
 const HEADERS: [Col, RegExp][] = [
-  ["surname", /^(surname|last name|family name|ho)$/],
+  ["surname", /^(surname|last names?|family names?|ho|ho dem|ho va ten dem|ho va dem|ho ten dem)$/],
+  // "Full name (as in passport)", "Họ tên theo hộ chiếu" là cột tên, không phải số hộ chiếu
+  ["name", /(full name|ho ten|ho va ten|name (as|in|on)\b)/],
   ["given", /^(given names?|first names?|ten dem va ten)$/],
   ["passportExpiry", /(expir|het han|han ho chieu|han hc|valid)/],
-  ["skip", /(issue|ngay cap|noi cap|place)/],
+  ["skip", /(issue|issuing|ngay cap|noi cap|place)/],
   ["dob", /(birth|dob|ngay sinh|nam sinh)/],
   ["passportNo", /(passport|ho chieu|^hc$|^so hc|^pp)/],
   ["nationality", /(national|quoc tich|country)/],
@@ -73,6 +75,11 @@ export function parseTravellers(text: string, today = new Date()): { rows: Paste
   if (!lines.length) return { rows, skipped };
   const split = (l: string) => (l.includes("\t") ? l.split("\t") : l.includes(";") ? l.split(";") : [l]).map((c) => c.trim());
   const head = split(lines[0]).map(headerOf);
+  // Có cột họ mà không có cột "Given name": cột "Name" / "Tên" trơ trọi là tên riêng, ghép với họ
+  if (head.includes("surname") && !head.includes("given")) {
+    const i = split(lines[0]).findIndex((c, j) => head[j] === "name" && /^(name|ten)$/.test(norm(c)));
+    if (i >= 0) head[i] = "given";
+  }
   const known = head.filter((h) => h && h !== "skip");
   const hasHead = known.some((h) => h === "name" || h === "surname" || h === "given") && (known.length >= 2 || split(lines[0]).length === 1);
   for (const line of hasHead ? lines.slice(1) : lines) {

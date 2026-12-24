@@ -33,7 +33,9 @@ export interface PanelItem {
 /** Dữ liệu ngăn thông báo (giao diện mới) — tải khi mở chuông */
 export async function notificationPanel(): Promise<PanelItem[]> {
   const user = await requireUser();
-  const [list, d] = await Promise.all([listNotifications(user.id, { limit: 80 }), db()]);
+  // Tin chưa đọc lấy riêng: tin cũ hơn 80 tin mới nhất vẫn phải hiện, không thì chuông báo còn mà ngăn trống
+  const [latest, unread, d] = await Promise.all([listNotifications(user.id, { limit: 80 }), listNotifications(user.id, { unreadOnly: true, limit: 300 }), db()]);
+  const list = [...new Map([...latest, ...unread].map((n) => [n.id, n])).values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const users = new Map(d.users.map((u) => [u.id, u]));
   return list.map((n) => {
     const actor = n.actorId ? users.get(n.actorId) : undefined;

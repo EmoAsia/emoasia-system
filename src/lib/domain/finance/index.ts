@@ -106,7 +106,11 @@ export function bookingFinance(
   }
   const paid = amountPaid(payments);
   const ids = new Set(services.map((s) => s.id));
-  const supplierPaid = supplierPayments.filter((p) => ids.has(p.opsServiceId)).reduce((t, p) => t + p.amount, 0);
+  const paidOf = new Map<string, number>();
+  for (const p of supplierPayments) if (ids.has(p.opsServiceId)) paidOf.set(p.opsServiceId, (paidOf.get(p.opsServiceId) ?? 0) + p.amount);
+  const supplierPaid = [...paidOf.values()].reduce((t, n) => t + n, 0);
+  // Còn phải trả tính theo từng dịch vụ (như màn Trả NCC): tiền trả thừa / tiền của dịch vụ đã huỷ không bù cho NCC khác
+  const supplierDue = services.reduce((t, s) => t + (s.status === "CANCELLED" ? 0 : Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0))), 0);
   return {
     price,
     cost,
@@ -118,7 +122,7 @@ export function bookingFinance(
     receivable: b.status === "CANCELLED" ? 0 : price - paid,
     holding: ended ? 0 : paid - bookingToVnd(b, b.airfare),
     supplierPaid,
-    supplierDue: servicesCost - supplierPaid,
+    supplierDue,
     extraCost: extras.cost,
     extraIncome: extras.income,
     ended,

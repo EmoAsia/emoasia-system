@@ -7,7 +7,8 @@ import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
-import { RESOURCE_KINDS, conflictsFor, needsReconfirm, shiftDates } from "@/lib/domain/resources";
+import { shiftForm } from "@/lib/data/booking-form";
+import { RESOURCE_KINDS, activeAssignments, conflictsFor, needsReconfirm, shiftDates } from "@/lib/domain/resources";
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
@@ -79,7 +80,7 @@ export async function assignResource(bookingId: string, _: ActionState, form: Fo
       await audit(user.id, "ops_service", bookingId, "create", { description: `Guide ${r.name}`, amount: rate * quantity, fromAssignment: true });
     }
   }
-  const clash = conflictsFor({ ...p.data, id: "" }, d.assignments).filter((x) => x.bookingId !== bookingId);
+  const clash = conflictsFor({ ...p.data, id: "" }, activeAssignments(d)).filter((x) => x.bookingId !== bookingId);
   touch();
   if (clash.length) {
     const codes = clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code ?? "?").join(", ");
@@ -130,8 +131,11 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
         patch.supplierNote = `Dời ngày ${delta > 0 ? "+" : ""}${delta} ngày — cần xác nhận lại${sv.bookingRef ? ` (mã cũ ${sv.bookingRef})` : ""}`;
         reconfirm++;
       }
+      // Thay đổi đang chờ xử lý với NCC (Cần đổi) cũng theo ngày mới — không thì bấm "Đã đổi" kéo dòng về ngày cũ
+      if (sv.pendingDetail) patch.pendingDetail = JSON.stringify({ ...sv.pendingDetail, ...shiftDates(sv.pendingDetail as Record<string, unknown>, ["date", "checkOut"], delta) });
       await updateRow(q, "ops_service", sv.id, patch);
     }
+    await shiftForm(q, bookingId, delta);
     for (const a of d.assignments.filter((x) => x.bookingId === bookingId)) {
       await updateRow(q, "resource_assignment", a.id, { dateFrom: addDays(a.dateFrom, delta), dateTo: addDays(a.dateTo, delta) });
     }
@@ -170,7 +174,7 @@ export async function calendarTour(bookingId: string) {
     canAssign,
     assign: canAssign ? {
       resources: d.resources.filter((r) => r.active),
-      assignments: d.assignments,
+      assignments: activeAssignments(d),
       codes: Object.fromEntries(d.bookings.map((x) => [x.id, x.code ?? x.bookingNo])),
     } : undefined,
   };

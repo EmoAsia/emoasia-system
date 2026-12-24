@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changePct, monthFigures, requestFunnel } from "@/lib/domain/overview";
+import { changePct, monthFigures, requestFunnel, salesRowUsers } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
 
 const v = (status: string, closedAt: string, month: string, price: number, profit: number) => ({
@@ -33,5 +33,12 @@ describe("overview", () => {
     expect(changePct(5, 0)).toBeNull();
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
     expect(monthPeriodKey("2026-02")).toBe("custom:2026-02-01:2026-02-28");
+  });
+});
+
+describe("bảng theo sales", () => {
+  it("người rời team Sales vẫn có dòng khi trong kỳ còn booking / request, không thì dòng Tổng thiếu", () => {
+    const users = [{ id: "a", teams: ["SALES"] }, { id: "b", teams: [] }, { id: "c" }, { id: "d", teams: ["OPS"] }, { id: "e", teams: ["OPS"] }];
+    expect(salesRowUsers(users, [{ salesId: "b", supportSalesId: "c" }], [{ salesId: "d" }, {}]).map((u) => u.id)).toEqual(["a", "b", "c", "d"]);
   });
 });

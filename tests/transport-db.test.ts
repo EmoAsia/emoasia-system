@@ -105,6 +105,17 @@ describe("định mức xe cho bảng tính giá (db/0158 + 0159)", () => {
     await sync();
     expect(await price(rZ, "V16", null)).toHaveLength(1);
   });
+  it("chưa có định mức: biểu rẻ nhất hết hạn thì khoảng sau lấy biểu còn hiệu lực, không mất giá", async () => {
+    const r = await id("INSERT INTO app.transport_route (code, name, region, km) VALUES ('PQ-TEST', 'Tuyến Phú Quốc', 'PHU_QUOC', 100)");
+    const t = (from: string, to: string, name: string) => id("INSERT INTO app.transport_tariff (supplier_id, name, region, valid_from, valid_to, night_fee) VALUES ($1, $2, 'PHU_QUOC', $3, $4, $5)", [supA, name, from, to, name === "cũ" ? 100000 : 150000]);
+    const old = await t("2025-01-01", "2026-06-30", "cũ"), now = await t("2026-01-01", "2027-12-31", "mới");
+    await db.query("INSERT INTO app.transport_tariff_rate VALUES ($1, $3, 9000), ($2, $3, 10000)", [old, now, veh.V7]);
+    await sync();
+    const spans = async (where: string, p: unknown[]) => (await db.query<{ f: string; t: string; cost: string }>(
+      `SELECT to_char(pp.valid_from, 'YYYY-MM-DD') f, to_char(pp.valid_to, 'YYYY-MM-DD') t, pp.cost FROM app.product_price pp JOIN app.product p ON p.id = pp.product_id WHERE pp.supplier_id IS NULL AND ${where} ORDER BY 1`, p)).rows.map((x) => [x.f, x.t, Number(x.cost)]);
+    expect(await spans("p.transport_route_id = $1 AND p.vehicle_type_id = $2", [r, veh.V7])).toEqual([["2025-01-01", "2026-06-30", 900000], ["2026-07-01", "2027-12-31", 1000000]]);
+    expect(await spans("p.transport_fee = 'NIGHT' AND p.region = 'PHU_QUOC'", [])).toEqual([["2025-01-01", "2026-06-30", 100000], ["2026-07-01", "2027-12-31", 150000]]);
+  });
   it("nhập sheet Xe: sửa km, tạo tuyến giá trọn → có giá ngay và hiện ở bảng tính giá", async () => {
     vi.mock("server-only", () => ({}));
     const { writeRoutes } = await import("@/lib/import/catalog-template-write");

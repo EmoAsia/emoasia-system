@@ -27,8 +27,9 @@ import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
 import {
-  can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
+  canMessageCustomer, canSeeBooking, can, canLinkChat, canViewChat, canEditBookingQuotes, canEditBookingSales, canEditQuotes, canEditRequest, canRecordPayment, canSeeProfit, canSeeTrip, canViewQuotes,
   isSalesTeam,
+  canViewCustomers,
 } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
@@ -81,6 +82,8 @@ export async function TripView({ id, section, scope, content, title }: {
   if (scope === "booking" && !bk) notFound();
   const b = scope === "booking" ? bk : undefined;
   if (!canSeeTrip(user, r, bk)) notFound();
+  // Mục của booking (tiền, chat…): thấy request gốc chưa đủ — Marketing, sales của request nhưng không ở booking
+  if (scope === "booking" && (!bk || !canSeeBooking(user, bk))) notFound();
   await markTripRead(user.id, scope === "booking" ? { requestId: r.id, bookingId: bk!.id } : { requestId: r.id });
 
   const today = todayISO();
@@ -117,7 +120,7 @@ export async function TripView({ id, section, scope, content, title }: {
     fxRate: b?.fxRate,
   });
   const templates = d.messageTemplates.filter((t) => t.active);
-  const canMessage = user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING"; // điều hành không liên hệ khách
+  const canMessage = canMessageCustomer(user); // điều hành không liên hệ khách
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const owner = users.get(r.salesId ?? "");
   const ownerTag = owner ? { tag: owner.codeTag, salesCode: owner.salesCode } : undefined;
@@ -175,7 +178,7 @@ export async function TripView({ id, section, scope, content, title }: {
                   hasBooking={false}
                 />
               )}
-              {customer && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+              {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
             </>
           }
         >
@@ -196,7 +199,7 @@ export async function TripView({ id, section, scope, content, title }: {
           ]} />
         </Section>
       </div>
-      {r.lostReason && <p className="text-sm text-rose-600">Lý do không chốt: {r.lostReason}</p>}
+      {r.lostReason && <p className="text-sm text-rose-700">Lý do không chốt: {r.lostReason}</p>}
       {showQuotes && (quotes.length > 0 || canQuote) && (
         <Section
           title="Báo giá"
@@ -243,8 +246,8 @@ export async function TripView({ id, section, scope, content, title }: {
                   <Stat label="Đã thu" value={money(view.finance.paid)} />
                   <Stat
                     label="Còn phải thu"
-                    value={<span className={cn(overdue ? "text-rose-600" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
-                    hint={overdue ? <span className="text-rose-600">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
+                    value={<span className={cn(overdue ? "text-rose-700" : view.finance.receivable > 0 && "text-amber-700")}>{money(view.finance.receivable)}</span>}
+                    hint={overdue ? <span className="text-rose-700">Quá hạn {diffDays(overdue.dueDate, today)} ngày</span> : nextDue && view.finance.receivable > 0 ? <>Đợt tới {fmtDate(nextDue.dueDate)}</> : undefined}
                   />
                   {showProfit && view.finance.cost <= 0 && b?.opsStatus !== "COMPLETED" ? (
                     <Stat label="Lợi nhuận" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
@@ -275,7 +278,7 @@ export async function TripView({ id, section, scope, content, title }: {
                             hasBooking={!!b}
                           />
                         )}
-                        {customer && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
+                        {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm" className="-my-1"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
                       </div>
                     </div>
                     <Dl rows={[
@@ -311,7 +314,7 @@ export async function TripView({ id, section, scope, content, title }: {
                   </section>
                   {!b && r.lostReason && (
                     <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
-                      <p className="text-rose-600">Lý do không chốt: {r.lostReason}</p>
+                      <p className="text-rose-700">Lý do không chốt: {r.lostReason}</p>
                     </div>
                   )}
                 </CardContent>

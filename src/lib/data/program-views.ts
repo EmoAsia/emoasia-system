@@ -1,7 +1,16 @@
 import "server-only";
+import { headers } from "next/headers";
+import { currentUser } from "../session";
+import { isLinkPreviewBot } from "../domain/preview-bot";
 import { insertRow } from "./rows";
 import { sql } from "./sql";
 import { todayISO } from "../domain/dates";
+
+/** Lượt mở link công khai là của khách / NCC thật: không phải người trong công ty đang đăng nhập, không phải bot tạo xem trước link */
+export async function isOutsideVisitor(): Promise<boolean> {
+  if (isLinkPreviewBot((await headers()).get("user-agent"))) return false;
+  return !(await currentUser());
+}
 
 /**
  * Ghi 1 lượt khách mở chương trình. Lần mở đầu tiên: ghi lịch sử + báo cho sales phụ trách.

@@ -34,7 +34,7 @@ import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { BookingLinkRow } from "./docs-client";
 import { Button } from "@/components/ui/button";
 
-import { RESOURCE_KIND_LABEL, conflictsFor, dayCount } from "@/lib/domain/resources";
+import { RESOURCE_KIND_LABEL, activeAssignments, conflictsFor, dayCount } from "@/lib/domain/resources";
 import { AssignDialog, RemoveAssignmentButton, ShiftTourDialog } from "../../../operations/resources-client";
 import { FinalConfirmationToggle, OpsOwnerSelect, SupplierRequestButton } from "./ops-workflow";
 import { cn } from "@/lib/utils";
@@ -115,7 +115,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const canPay = ops || canManageFinance(user);
   const funds = canPay ? await fundOptions() : undefined;
   const myAssignments = d.assignments.filter((a) => a.bookingId === b.id);
-  const operators = d.users.filter((u) => isOpsTeam(u)).map((u) => ({ id: u.id, name: u.name }));
+  // Người đang phụ trách đã khoá / rời team vẫn hiện tên (không thì ô chọn hiện "Chưa phân công")
+  const operators = d.users.filter((u) => isOpsTeam(u) || u.id === b.opsOwnerId).map((u) => ({ id: u.id, name: isOpsTeam(u) ? u.name : `${u.name} (không còn trong team Ops)` }));
   const checklist = departureChecklist({ booking: b, travellers, flights, services, paid: f.paid, today });
   const passportSoon = passportExpiring(travellers, b.startDate);
   const daysToGo = diffDays(today, b.startDate);
@@ -125,6 +126,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   // Bảng dịch vụ chia theo loại như sheet điều tour, trong loại xếp theo ngày (chưa có ngày xuống cuối)
   const sortedServices = [...services].sort((x, y) => SERVICE_CATEGORIES.indexOf(x.category) - SERVICE_CATEGORIES.indexOf(y.category) || (x.date ?? "9999").localeCompare(y.date ?? "9999"));
   const liveServices = services.filter((s) => s.status !== "CANCELLED");
+  // Bản xác nhận cuối không ghi tình trạng: khách đọc như đã chắc chắn hết
+  const unsure = liveServices.filter((s) => s.status !== "BOOKED" && !s.selfBooked && s.category !== "CANCELLATION").length;
   const liveTotal = liveServices.reduce((t, s) => t + serviceAmount(s), 0);
   // Vốn báo giá từng dòng (dòng của bản chính); dịch vụ thêm ngoài báo giá để trống
   const quotedBy = acceptedQuote ? quotedCostByService(d.quoteLines.filter((l) => l.quoteId === acceptedQuote.id), services) : undefined;
@@ -213,7 +216,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           {editable
             ? <div className={s.quantity !== 1 ? "text-xs text-muted-foreground" : "font-medium"}><NumberCell {...ref} field="unitPrice" value={s.unitPrice} />{s.quantity !== 1 && (hotel ? " / đêm" : " / đv")}</div>
             : s.quantity !== 1 && <div className="text-xs text-muted-foreground">{money(s.unitPrice)}{hotel ? " / đêm" : " / đv"}</div>}
-          {quoted && s.status !== "CANCELLED" && Math.abs(amt - quoted) >= 0.5 && <div className={cn("text-xs", amt > quoted ? "text-rose-600" : "text-emerald-700")}>{amt > quoted ? "+" : "−"}{money(Math.abs(amt - quoted))}</div>}
+          {quoted && s.status !== "CANCELLED" && Math.abs(amt - quoted) >= 0.5 && <div className={cn("text-xs", amt > quoted ? "text-rose-700" : "text-emerald-700")}>{amt > quoted ? "+" : "−"}{money(Math.abs(amt - quoted))}</div>}
         </>
       ),
       status: (
@@ -222,7 +225,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} />
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
-          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-600" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
+          {s.depositDue && s.status !== "CANCELLED" && <div className={cn("text-xs", s.depositDue <= today && paid + (requested.get(s.id) ?? 0) < amt ? "font-medium text-rose-700" : "text-muted-foreground")}>hạn cọc {fmtDate(s.depositDue)}</div>}
           {s.supplierNote && <div className="max-w-40 text-xs whitespace-normal italic text-muted-foreground">“{s.supplierNote}”</div>}
         </>
       ),
@@ -274,14 +277,14 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {b.customerName} · {fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {b.adults} NL{b.children ? ` + ${b.children} TE` : ""} · Sales: {users.get(b.salesId)?.name}
           </span>
         </div>
-        {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-600">Sales chưa gửi booking cho điều hành.</p>}
+        {b.opsStatus === "NOT_SENT" && <p className="text-sm text-amber-700">Sales chưa gửi booking cho điều hành.</p>}
         {b.opsStatus === "COMPLETED" && <p className="text-sm text-emerald-700">Đã hoàn tất tour ngày {fmtDate(b.opsCompletedAt)} bởi {users.get(b.opsCompletedById ?? "")?.name} — giá bán và chi phí đã khoá.</p>}
         {b.opsStatus === "IN_PROGRESS" && f.ended && <p className="text-sm text-amber-700 print:hidden">Tour đã kết thúc, chưa hoàn tất.</p>}
 
         {todo.length > 0 && (
           <section className="space-y-2 print:hidden" aria-labelledby="ncc-todo">
             <h2 id="ncc-todo" className="flex items-center font-semibold">
-              Cần xử lý với NCC <span className="ml-1.5 text-rose-600">{todo.length}</span>
+              Cần xử lý với NCC <span className="ml-1.5 text-rose-700">{todo.length}</span>
               <InfoTip>Booking form bản mới đổi / bỏ dòng đã gửi NCC, đã đặt hoặc đã trả tiền. Làm việc với NCC rồi bấm Đã đổi / Đã huỷ. Còn dòng ở đây thì chưa hoàn tất tour được.</InfoTip>
             </h2>
             <ul className="divide-y rounded-lg border text-sm">
@@ -428,7 +431,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                               {quotedBy.has(s.id) ? (quotedBy.get(s.id) ? money(quotedBy.get(s.id)!) : "—") : <span className="text-xs">ngoài BG</span>}
                             </TableCell>
                           )}
-                          <TableCell>{c.status}</TableCell>
+                          <TableCell className="max-w-48 min-w-32 whitespace-normal">{c.status}</TableCell>
                           <TableCell className="text-sm whitespace-nowrap tabular-nums">{c.pay}</TableCell>
                           <TableCell className="whitespace-nowrap text-right print:hidden">{c.actions}</TableCell>
                         </TableRow>
@@ -446,7 +449,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                       {quotedBy && (
                         <TableCell className="text-right tabular-nums print:hidden">
                           <div className="text-muted-foreground">{money(quotedTotal)}</div>
-                          {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-600" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
+                          {Math.abs(linkedActual - quotedTotal) >= 0.5 && <div className={cn("text-xs", linkedActual > quotedTotal ? "text-rose-700" : "text-emerald-700")} title="Chênh của các dòng có trong báo giá">{linkedActual > quotedTotal ? "+" : "−"}{money(Math.abs(linkedActual - quotedTotal))}</div>}
                         </TableCell>
                       )}
                       <TableCell colSpan={3} />
@@ -473,7 +476,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <ul className="space-y-1.5 text-sm">
                 {checklist.map((c) => (
                   <li key={c.key} className="flex items-center gap-2">
-                    <span className={c.ok ? "text-emerald-600" : "text-amber-600"}>{c.ok ? "✓" : "○"}</span>
+                    <span className={c.ok ? "text-emerald-700" : "text-amber-700"}>{c.ok ? "✓" : "○"}</span>
                     <span className={c.ok ? "text-muted-foreground" : ""}>{c.label}</span>
                     {c.detail && <span className="text-xs text-muted-foreground">({c.detail})</span>}
                     {c.key === "final" && canMarkFinalConfirmation(user, b) && <span className="ml-auto"><FinalConfirmationToggle bookingId={b.id} sent={!!b.finalConfirmationAt} /></span>}
@@ -524,7 +527,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               </div>
               <Button asChild size="sm" variant="outline"><Link href={`/bookings/${b.id}/rooming`}>Mở rooming list</Link></Button>
             </div>
-            <BookingLinkRow bookingId={b.id} kind="voucher" token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đi rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
+            <BookingLinkRow bookingId={b.id} kind="voucher" warn={unsure ? `Còn ${unsure} dịch vụ NCC chưa xác nhận — bản gửi khách vẫn hiện như đã chắc chắn` : undefined} token={b.voucherToken} title="Xác nhận cuối cho khách (tiếng Anh)" hint="Lịch từng ngày, khách sạn + mã đặt chỗ, guide / tài xế, liên hệ khẩn — gửi trước ngày đi rồi đánh dấu ở checklist" canEdit={ops || b.salesId === user.id} />
             <BookingLinkRow bookingId={b.id} kind="guide" token={b.guideToken} title="Phiếu guide / tài xế" hint="Danh sách đoàn, chuyến bay, ăn uống, dịch vụ từng ngày + SĐT nhà cung cấp, mã đặt chỗ" canEdit={ops} />
           </CardContent>
         </Card>
@@ -534,7 +537,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <CardTitle>Guide & tài xế<InfoTip>Phân công theo ngày; người bị xếp trùng ngày với đoàn khác được đánh dấu đỏ</InfoTip></CardTitle>
             {ops && b.opsStatus !== "COMPLETED" && (
               <CardAction>
-                <AssignDialog bookingId={b.id} start={b.startDate} end={b.endDate} resources={d.resources} assignments={d.assignments} codes={Object.fromEntries(d.bookings.map((x) => [x.id, x.code]))} guideLines={editable ? liveServices.flatMap((s) => (s.category === "GUIDE" && s.resourceId ? [s.resourceId] : [])) : undefined} openGuideLines={liveServices.filter((s) => s.category === "GUIDE" && !s.resourceId && !s.selfBooked).length} />
+                <AssignDialog bookingId={b.id} start={b.startDate} end={b.endDate} resources={d.resources} assignments={activeAssignments(d)} codes={Object.fromEntries(d.bookings.map((x) => [x.id, x.code]))} guideLines={editable ? liveServices.flatMap((s) => (s.category === "GUIDE" && s.resourceId ? [s.resourceId] : [])) : undefined} openGuideLines={liveServices.filter((s) => s.category === "GUIDE" && !s.resourceId && !s.selfBooked).length} />
               </CardAction>
             )}
           </CardHeader>
@@ -542,7 +545,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             {myAssignments.length === 0 && <p className="text-muted-foreground">Chưa phân công guide / tài xế.{services.some((x) => x.category === "GUIDE" && x.status !== "CANCELLED") && " Booking có dịch vụ guide."}</p>}
             {myAssignments.map((a) => {
               const r = d.resources.find((x) => x.id === a.resourceId);
-              const clash = conflictsFor(a, d.assignments).filter((x) => x.bookingId !== b.id);
+              const clash = conflictsFor(a, activeAssignments(d)).filter((x) => x.bookingId !== b.id);
               return (
                 <div key={a.id} className="flex flex-wrap items-center gap-2 py-2">
                   <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{r ? RESOURCE_KIND_LABEL[r.kind] : "?"}</span>
@@ -551,7 +554,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                   <span className="text-muted-foreground">{r?.languages ?? r?.vehicle}</span>
                   <span className="text-muted-foreground">· {fmtDate(a.dateFrom)} – {fmtDate(a.dateTo)} ({dayCount(a)} ngày)</span>
                   {a.note && <span className="text-xs italic text-muted-foreground">“{a.note}”</span>}
-                  {clash.length > 0 && <span className="text-xs font-medium text-rose-600">⚠ trùng lịch: {clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code).join(", ")}</span>}
+                  {clash.length > 0 && <span className="text-xs font-medium text-rose-700">⚠ trùng lịch: {clash.map((x) => d.bookings.find((y) => y.id === x.bookingId)?.code).join(", ")}</span>}
                   {ops && b.opsStatus !== "COMPLETED" && <span className="ml-auto"><RemoveAssignmentButton bookingId={b.id} id={a.id} /></span>}
                 </div>
               );

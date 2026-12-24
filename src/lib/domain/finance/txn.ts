@@ -93,6 +93,8 @@ export interface LedgerRow {
   batchId?: ID;
   bookingIds: ID[];
   voided: boolean;
+  /** Tiền khách sales báo, chờ Kế toán xác nhận — chưa tính vào thu / chi, quỹ */
+  awaiting: boolean;
 }
 
 export function ledgerRows(txns: FinTxn[]): LedgerRow[] {
@@ -117,7 +119,8 @@ function row(key: string, ts: FinTxn[]): LedgerRow {
     key, date: t.date, kind: t.kind, accountId: t.accountId, toAccountId: t.toAccountId, amount, signed: TXN_SIGN[t.kind] * amount, txns: ts,
     batchId: ts.length > 1 || key.startsWith("batch:") ? t.batchId : undefined,
     bookingIds: [...new Set(ts.map((x) => x.bookingId).filter((x): x is ID => !!x))],
-    voided: live.length === 0,
+    voided: ts.every((x) => !!x.voidedAt),
+    awaiting: live.length === 0 && ts.some(isAwaitingConfirm),
   };
 }
 

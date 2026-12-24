@@ -89,7 +89,7 @@ export function FollowUpForm({ requestId, today, streak = 0, leadHref, onDone }:
       if (nextDays !== "custom") setNextDays(suggestNextDays(streak + 1));
     }
   };
-  const next = outcome !== "CONTINUE" ? "" : nextDays === "custom" ? nextCustom : addDays(date, nextDays);
+  const next = outcome !== "CONTINUE" ? "" : nextDays === "custom" ? nextCustom : addDays(today, nextDays);
   const e = state.fieldErrors ?? {};
 
   return (

@@ -5,6 +5,7 @@ import { PrintButton } from "@/components/program/program-client";
 import { bookingDocData, findByToken } from "@/lib/booking-docs";
 import { computeView, db } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
+import { customerMoney, waDigits } from "@/lib/domain/message";
 
 /** "9 Dec" */
 const dShort = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
@@ -19,7 +20,7 @@ const clean = (n?: string) => n?.replace(/\s*\(.*?\)\s*/g, " ").trim();
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
   const b = findByToken(await db(), "voucher", (await params).token);
-  return { title: { absolute: b ? `EmoAsia Travel - Final confirmation - ${b.bookingNo}` : "EmoAsia Travel" }, robots: { index: false, follow: false } };
+  return { title: { absolute: b ? `EmoAsia Travel - Final confirmation - ${b.bookingNo}` : "EmoAsia Travel" }, description: "Your final travel confirmation from EmoAsia Travel", robots: { index: false, follow: false } };
 }
 
 /** Xác nhận cuối / voucher gửi khách (tiếng Anh): lịch, khách sạn + mã đặt, guide / tài xế, liên hệ khẩn */
@@ -31,7 +32,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
   const f = computeView(d, b, todayISO()).finance;
   const wa = owner?.whatsapp || d.settings.companyWhatsapp;
   return (
-    <main className="mx-auto max-w-3xl space-y-8 px-5 py-8">
+    <main lang="en" className="mx-auto [overflow-wrap:anywhere] max-w-3xl space-y-8 px-5 py-8">
       <header className="space-y-2 rounded-3xl bg-[#11656d] p-6 text-white">
         <p className="text-xs uppercase tracking-[0.3em] opacity-80">EmoAsia Travel · Final confirmation</p>
         <h1 className="font-serif text-3xl">{b.customerName}</h1>
@@ -42,24 +43,24 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
 
       <section className="space-y-3">
         <h2 className="font-serif text-2xl">Your trip day by day</h2>
-        {days.map(({ day, entry }, i) => (
+        {days.map(({ day, entry, stays }, i) => (
           <div key={day} className="break-inside-avoid rounded-2xl bg-white p-5 shadow-sm print:border print:shadow-none">
             <div className="text-xs font-semibold uppercase tracking-[0.2em] text-[#11656d]">Day {i + 1} · {dLong(day)}</div>
             <ul className="mt-2 space-y-1 text-sm">
               {entry?.services.filter((s) => s.category !== "HOTEL").map((s) => <li key={s.id}>• <b>{CAT_EN[s.category]}:</b> {s.description}{s.detail ? ` (${s.detail})` : ""}{s.selfBooked && " — booked by yourself"}</li>)}
               {entry?.services.filter((s) => s.category !== "HOTEL").length === 0 && <li className="text-[#5b6b6c]">Free time / as per program</li>}
             </ul>
-            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t pt-2 text-sm text-[#5b6b6c]">
+            {(!!entry?.staff.length || stays.length > 0) && <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t pt-2 text-sm text-[#5b6b6c]">
               {entry?.staff.map(({ resource: r }) => (
                 <span key={r.id} className="inline-flex items-center gap-1">{r.kind === "GUIDE" ? <UserRound className="size-4" /> : <Car className="size-4" />}{r.kind === "GUIDE" ? "Guide" : "Driver"}: <b className="text-[#1d2a2b]">{r.name}</b>{r.phone && <a className="text-[#11656d]" href={`tel:${r.phone.replace(/\s/g, "")}`}>{r.phone}</a>}</span>
               ))}
-              {entry?.stay && (
-                <span>
-                  <BedDouble className="mr-1 inline size-4 align-text-bottom" />Overnight: <b className="text-[#1d2a2b]">{entry.stay.supplierName || entry.stay.description}</b>
-                  {entry.stay.bookingRef && <> · ref {entry.stay.bookingRef}</>}
+              {stays.map((s) => (
+                <span key={s.id}>
+                  <BedDouble className="mr-1 inline size-4 align-text-bottom" />Overnight: <b className="text-[#1d2a2b]">{s.supplierName || s.description}</b>
+                  {s.bookingRef && <> · ref {s.bookingRef}</>}
                 </span>
-              )}
-            </div>
+              ))}
+            </div>}
           </div>
         ))}
       </section>
@@ -69,25 +70,25 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
           <h2 className="font-serif text-2xl">Your hotels</h2>
           <div className="overflow-hidden rounded-2xl bg-white shadow-sm print:border print:shadow-none">
             {hotels.map(({ s, supplier }) => (
-              <div key={s.id} className="flex flex-wrap justify-between gap-2 border-b px-5 py-3 text-sm last:border-0">
+              <div key={s.id} className="flex break-inside-avoid flex-wrap justify-between gap-2 border-b px-5 py-3 text-sm last:border-0">
                 <div>
                   <b>{s.supplierName || s.description}</b>{s.selfBooked && <span className="text-[#5b6b6c]"> · booked by yourself</span>}
                   <div className="text-[#5b6b6c]">{[s.supplierName ? s.description : null, s.detail, supplier?.phone].filter(Boolean).join(" · ")}</div>
                 </div>
-                <div className="text-right text-[#5b6b6c]">{s.date && dLong(s.date)} – {s.checkOut && dLong(s.checkOut)}{s.bookingRef && <div>Ref: <b className="text-[#1d2a2b]">{s.bookingRef}</b></div>}</div>
+                <div className="text-right text-[#5b6b6c]">{[s.date, s.checkOut].filter((x) => !!x).map((x) => dLong(x!)).join(" – ")}{s.bookingRef && <div>Ref: <b className="text-[#1d2a2b]">{s.bookingRef}</b></div>}</div>
               </div>
             ))}
           </div>
         </section>
       )}
 
-      <section className="space-y-2 rounded-2xl border-2 border-[#11656d]/20 bg-white p-5 text-sm">
+      <section className="break-inside-avoid space-y-2 rounded-2xl border-2 border-[#11656d]/20 bg-white p-5 text-sm">
         <h2 className="font-serif text-2xl">Contacts during your trip</h2>
         {owner && <p><Phone className="mr-1 inline size-4" />Operations (24/7): <b>{clean(owner.name)}</b>{owner.whatsapp && <> · WhatsApp {owner.whatsapp}</>}</p>}
         {sales && <p>Your travel consultant: <b>{clean(sales.name)}</b>{sales.whatsapp && <> · WhatsApp {sales.whatsapp}</>} · {sales.email}</p>}
-        {f.receivable > 0 && <p className="font-medium">Balance due: {Math.round(f.receivable).toLocaleString("en-US")} VND — payable on arrival unless agreed otherwise.</p>}
+        {f.receivable > 0 && <p className="font-medium">Balance due: {customerMoney(f.receivable, b)} — payable on arrival unless agreed otherwise.</p>}
         <div className="no-print flex flex-wrap gap-2 pt-2 print:hidden">
-          {wa && <a href={`https://wa.me/${wa.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25d366] px-4 py-2 font-medium text-white"><MessageCircle className="size-4" /> WhatsApp us</a>}
+          {wa && <a href={`https://wa.me/${waDigits(wa, "VN")}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-full bg-[#25d366] px-4 py-2 font-medium text-white"><MessageCircle className="size-4" /> WhatsApp us</a>}
           <PrintButton className="inline-flex items-center gap-2 rounded-full border px-4 py-2 font-medium" />
         </div>
       </section>

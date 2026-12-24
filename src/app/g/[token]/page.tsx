@@ -18,7 +18,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
   const { days, travellers, flights, owner } = bookingDocData(d, b);
   const supplierPhone = (id?: string) => (id ? d.suppliers.find((x) => x.id === id)?.phone : undefined);
   return (
-    <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 text-sm">
+    <main className="mx-auto [overflow-wrap:anywhere] max-w-2xl space-y-4 px-4 py-6 text-sm">
       <header className="space-y-1">
         <p className="font-semibold text-primary">EmoAsia Travel · Phiếu guide</p>
         <h1 className="text-xl font-semibold">{b.customerName} · <span className="font-mono">{b.code}</span></h1>
@@ -26,20 +26,20 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
         {owner && <p>Điều hành: <b>{owner.name}</b> {tel(owner.whatsapp)}</p>}
         <p>Khách: {b.phone ? tel(b.phone) : "—"}</p>
       </header>
-      <section className="space-y-1 rounded-xl border bg-background p-4">
+      {(flights.length > 0 || b.flightsInfo || b.dietary || b.otherNotes || b.visaInfo) && <section className="space-y-1 rounded-xl border bg-background p-4">
         {flights.map((f) => <p key={f.id}>✈ <b>{FLIGHT_DIRECTION_LABEL[f.direction]}:</b> {flightLabel(f)}{f.travellerIds.length > 0 && ` · ${flightTravellers(f, travellers).length} khách`}</p>)}
         {b.flightsInfo && <p>✈ <b>Ghi chú chuyến bay:</b> {b.flightsInfo}</p>}
         {b.dietary && <p>🍽 <b>Ăn uống:</b> {b.dietary}</p>}
         {b.otherNotes && <p>📌 <b>Lưu ý:</b> {b.otherNotes}</p>}
         {b.visaInfo && <p>🛂 <b>Visa:</b> {b.visaInfo}</p>}
-      </section>
+      </section>}
       {travellers.length > 0 && (
         <section className="rounded-xl border bg-background p-4">
           <h2 className="mb-1 font-medium">Danh sách đoàn ({travellers.length})</h2>
           <ol className="list-decimal space-y-0.5 pl-5">{travellers.map((t) => <li key={t.id}>{t.name}{t.room && <span className="text-muted-foreground"> · {t.room}</span>}{t.passportNo && <span className="font-mono text-xs text-muted-foreground"> · {t.passportNo}</span>}{t.note && <span className="italic text-muted-foreground"> · {t.note}</span>}</li>)}</ol>
         </section>
       )}
-      {days.map(({ day, entry }, i) => (
+      {days.map(({ day, entry, stays }, i) => (
         <section key={day} className="space-y-2 rounded-xl border bg-background p-4">
           <h2 className="font-medium">Ngày {i + 1} · {fmtDate(day)}{entry?.arriving && " · ĐÓN KHÁCH"}{entry?.departing && " · TIỄN KHÁCH"}</h2>
           <ul className="space-y-1.5">
@@ -58,7 +58,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
           </ul>
           <div className="flex flex-wrap gap-x-4 text-xs">
             {entry?.staff.map(({ resource: r }) => <span key={r.id}><b>{r.kind === "GUIDE" ? "Guide" : "Tài xế"}:</b> {r.name} {tel(r.phone)}{r.vehicle && ` · ${r.vehicle}`}</span>)}
-            {entry?.stay && <span>🛏 {entry.stay.supplierName ? `${entry.stay.supplierName} (${entry.stay.description})` : entry.stay.description}{entry.stay.bookingRef && ` · #${entry.stay.bookingRef}`}</span>}
+            {stays.map((s) => <span key={s.id}>🛏 {s.supplierName ? `${s.supplierName} (${s.description})` : s.description}{s.bookingRef && ` · #${s.bookingRef}`}</span>)}
           </div>
         </section>
       ))}

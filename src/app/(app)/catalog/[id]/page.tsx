@@ -12,7 +12,7 @@ import { tariffHref } from "@/lib/domain/transport";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { auditFor, dbWithCatalog } from "@/lib/data/repo";
-import {
+import { isAutoPriced,
   DAY_TYPE_LABEL, PRODUCT_CATEGORY_LABEL, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, overlappingPrices, PAX_TYPE_LABEL, priceFor, standardPrices, uncoveredRanges, type ProductPrice, type Season,
 } from "@/lib/domain/catalog";
 import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
@@ -79,7 +79,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
           {p.needsReview && <ToneBadge t="amber">Cần rà — tạo nhanh từ báo giá</ToneBadge>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
-          <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{UNIT_LABEL[p.unit]}</b></span>
+          <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách${p.perPaxAuto ? " (theo ghi chú giá)" : ""}` : UNIT_LABEL[p.unit]}</b>{p.perPaxUnclear && <span className="text-amber-700 dark:text-amber-300"> — chưa rõ giá cabin hay giá khách, chọn ở Sửa › Giá tính theo</span>}</span>
           {p.vehicle && <span className="text-muted-foreground">· {p.vehicle}</span>}
           {p.km ? <span className="text-muted-foreground">· {p.km} km</span> : null}
           {supplier && <span className="text-muted-foreground">· NCC: <Link href={`/suppliers/${supplier.id}?tab=services`} className="font-medium text-foreground hover:underline">{supplier.name}</Link></span>}
@@ -107,7 +107,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <AlertTriangle />
             <AlertTitle>Cần kiểm tra bảng giá</AlertTitle>
             <AlertDescription>
-              {overlaps.length > 0 && <div>{overlaps.length} cặp dòng giá cùng mùa, cùng loại ngày bị chồng thời gian (tô vàng bên dưới) — app sẽ lấy dòng bắt đầu muộn hơn.</div>}
+              {overlaps.length > 0 && <div>{overlaps.length} cặp dòng giá cùng mùa, cùng loại ngày bị chồng thời gian (tô vàng bên dưới) — app lấy dòng bắt đầu muộn hơn; cùng ngày bắt đầu thì lấy giá cao hơn. Xoá dòng sai (vd. giá giường phụ nhập lẫn giá cabin).</div>}
               {gaps.length > 0 && <div>Chưa có giá trong 12 tháng tới: {gaps.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join("; ")}.</div>}
             </AlertDescription>
           </Alert>
@@ -150,7 +150,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <CardTitle>{supplier ? "Bảng giá" : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
             {manage && (
               <CardAction className="flex gap-2">
-                {years.length > 0 && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
+                {years.length > 0 && !isAutoPriced(p) && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
                 <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} />
               </CardAction>
             )}

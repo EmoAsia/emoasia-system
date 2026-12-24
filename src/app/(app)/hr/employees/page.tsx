@@ -7,7 +7,7 @@ import { db } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
-import { DEPARTMENT_LABEL, leaveBalance } from "@/lib/hr/domain";
+import { DEPARTMENT_LABEL, accountOptions, leaveBalance } from "@/lib/hr/domain";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 import { AdjustmentDialog, EmployeeDialog } from "../hr-client";
@@ -19,7 +19,7 @@ export default async function EmployeesPage() {
   if (!canManageHR(user)) notFound();
   const today = todayISO();
   const { employees, leaves, adjustments } = await hrData();
-  const users = (await db()).users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name, email: u.email }));
+  const users = accountOptions((await db()).users, employees).map((u) => ({ id: u.id, name: u.name, email: u.email }));
   const sorted = [...employees].sort((a, b) => Number(b.active) - Number(a.active) || a.department.localeCompare(b.department) || a.fullName.localeCompare(b.fullName));
 
   return (

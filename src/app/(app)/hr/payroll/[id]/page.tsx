@@ -97,7 +97,7 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
                     </TableCell>
                     <TableCell className="text-right tabular-nums" title={`Phép năm dùng ${s.annualLeaveUsed} · còn ${s.annualLeaveBalance}`}>
                       {s.actualDays}/{s.normDays}
-                      {s.unpaidDays > 0 && <div className="text-xs text-amber-600">−{s.unpaidDays} ngày</div>}
+                      {s.unpaidDays > 0 && <div className="text-xs text-amber-700">−{s.unpaidDays} ngày</div>}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{money(s.actualPay)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(s.allowance + s.kpiBonus + s.socialReview + s.yearEndBonus + s.otherTaxable + s.otherNontaxable)}</TableCell>

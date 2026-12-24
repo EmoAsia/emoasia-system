@@ -131,6 +131,7 @@ export async function linkChat(conversationId: string, requestId: string): Promi
 
 /** Chuyển hội thoại sang request khác: nhập code / link request */
 export async function moveChat(conversationId: string, requestRef: string): Promise<Result> {
+  await requireUser();
   const ref = requestRef.trim().replace(/^.*\/(requests|bookings)\//, "").replace(/[/?#].*$/, "");
   if (!ref) return { error: "Nhập code hoặc link request" };
   const d = await db();

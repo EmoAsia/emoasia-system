@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
+import { quotesOn } from "@/lib/data/features";
 import { z } from "zod";
 import { db } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
@@ -11,10 +11,12 @@ import { isExpired, quoteValidUntil } from "@/lib/domain/program";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
 
+const LINK_GONE = "This link is no longer available. Please contact your travel consultant.";
+
 const Schema = z.object({
   token: z.string().regex(/^[a-zA-Z2-9]{24}$/),
-  name: z.string().trim().min(2, "Please enter your name").max(120),
-  note: z.string().trim().max(2000).optional(),
+  name: z.string().trim().min(2, "Please enter your name").max(120, "Your name is too long"),
+  note: z.string().trim().max(2000, "Your message is too long").optional(),
 });
 
 /**
@@ -22,12 +24,13 @@ const Schema = z.object({
  * Chỉ ghi nhận ý định của khách + báo cho sales; booking vẫn do sales chốt (nhận cọc).
  */
 export async function confirmProgram(input: { token: string; name: string; note?: string }): Promise<{ ok?: boolean; error?: string }> {
-  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  // Khách đọc các câu lỗi này → tiếng Anh
+  if (!(await quotesOn())) return { error: LINK_GONE };
   const p = Schema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Invalid request" };
   const d = await db();
   const q = d.quotes.find((x) => x.shareToken === p.data.token);
-  if (!q) return { error: "This link is no longer available. Please contact your travel consultant." };
+  if (!q) return { error: LINK_GONE };
   if (q.customerConfirmedAt) return { ok: true };
   if (q.status !== "SENT" && q.status !== "ACCEPTED") return { error: "This version can no longer be confirmed. Please contact your travel consultant." };
   if (quotesOfOwner(d.quotes, q).some((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")))
@@ -35,9 +38,15 @@ export async function confirmProgram(input: { token: string; name: string; note?
   if (isExpired(quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14), todayISO()))
     return { error: "This quotation has expired. Please ask your travel consultant to re-confirm prices." };
   const { r, b } = quoteTrip(d, q);
+  if (b?.status === "CANCELLED") return { error: "This trip has been cancelled. Please contact your travel consultant." };
   const s = await sql();
   await s.tx(async (tx) => {
-    await updateRow(tx, "quote", q.id, { customerConfirmedAt: new Date(), customerConfirmName: p.data.name, customerConfirmNote: p.data.note || null });
+    // Bấm 2 lần / mở 2 tab: chỉ lần đầu được ghi và báo sales
+    const won = await tx(
+      "UPDATE app.quote SET customer_confirmed_at = now(), customer_confirm_name = $2, customer_confirm_note = $3 WHERE id = $1 AND customer_confirmed_at IS NULL RETURNING id",
+      [q.id, p.data.name, p.data.note || null],
+    );
+    if (!won.length) return;
     if (q.bookingId && b) {
       // Chương trình của booking: báo sales phụ trách + điều hành (sales đặt làm revision chính nếu dùng bản này)
       await insertRow(tx, "audit_log", { entity: "booking", entityId: b.id, action: "quote.confirmed", detail: { revision: q.revision, name: p.data.name, note: p.data.note } });

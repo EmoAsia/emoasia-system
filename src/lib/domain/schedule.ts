@@ -26,6 +26,14 @@ export const DUE_STATE_LABEL: Record<DueState, string> = {
   UPCOMING: "Chưa đến hạn",
 };
 
+/**
+ * Còn thiếu dưới mức này (VND) coi như đã thu đủ: chênh do làm tròn USD ↔ VND / phí chuyển khoản, không phải việc đòi khách.
+ * Tiền còn phải thu vẫn hiện đúng số; chỉ không báo đỏ "quá hạn".
+ */
+export const SMALL_DUE_VND = 10_000;
+/** Đợt đã thu gần đủ: chỉ còn thiếu số lẻ (dưới 10.000đ và dưới 1% của đợt) */
+export const isSmallRest = (amountVnd: number, restVnd: number) => restVnd < Math.min(SMALL_DUE_VND, amountVnd * 0.01);
+
 export function scheduleStatus(dues: PaymentDue[], paid: number, today: ISODate, soonDays = 7): DueStatus[] {
   let pool = Math.max(0, paid);
   return [...dues]
@@ -36,7 +44,7 @@ export function scheduleStatus(dues: PaymentDue[], paid: number, today: ISODate,
       const remaining = d.amount - covered;
       const days = diffDays(today, d.dueDate);
       let state: DueState;
-      if (remaining <= 0.5) state = "PAID";
+      if (remaining <= 0.5 || isSmallRest(d.amount, remaining)) state = "PAID";
       else if (days < 0) state = "OVERDUE";
       else if (days <= soonDays) state = covered > 0 ? "PARTIAL" : "DUE_SOON";
       else state = covered > 0 ? "PARTIAL" : "UPCOMING";

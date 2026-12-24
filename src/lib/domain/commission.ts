@@ -36,7 +36,8 @@ export function bookingCommission(
     const s = b.commissionSnapshot;
     return {
       month,
-      state: "FINAL",
+      // Hoàn tất trước ngày về: số đã khoá, nhưng tới hết tour mới tính là chốt (D5)
+      state: fin.ended ? "FINAL" : "ESTIMATED",
       profit: s.profit,
       main: { userId: b.salesId, rate: s.mainRate, amount: s.mainAmount },
       support: b.supportSalesId ? { userId: b.supportSalesId, rate: s.supportRate, amount: s.supportAmount } : undefined,

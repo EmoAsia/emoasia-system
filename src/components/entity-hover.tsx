@@ -23,7 +23,7 @@ function load(key: string, href: string) {
   return p;
 }
 
-const TONE = { red: "text-rose-600", amber: "text-amber-700", green: "text-emerald-700" } as const;
+const TONE = { red: "text-rose-700", amber: "text-amber-700", green: "text-emerald-700" } as const;
 
 /**
  * Thẻ di chuột (docs/UX-PLAN.md 2.1): rê chuột lên link booking / request / khách / NCC ở bất kỳ đâu → thẻ tóm tắt

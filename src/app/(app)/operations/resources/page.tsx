@@ -8,7 +8,7 @@ import { db } from "@/lib/data/repo";
 import { REGION_LABEL, type Region } from "@/lib/domain/catalog";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
-import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, conflictsFor } from "@/lib/domain/resources";
+import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, activeAssignments, conflictsFor } from "@/lib/domain/resources";
 import { can, canEditOps, canSeeBooking } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -49,7 +49,7 @@ export default async function ResourcesPage() {
                   </thead>
                   <tbody>
                     {list.map((r) => {
-                      const as = d.assignments.filter((a) => a.resourceId === r.id);
+                      const as = activeAssignments(d).filter((a) => a.resourceId === r.id);
                       return (
                         <tr key={r.id} className={cn("border-t", !r.active && "opacity-50")}>
                           <td className="px-4 py-1.5">
@@ -60,7 +60,7 @@ export default async function ResourcesPage() {
                           </td>
                           {days.map((day) => {
                             const here = as.filter((a) => a.dateFrom <= day && day <= a.dateTo);
-                            const clash = here.length > 1 || here.some((a) => conflictsFor(a, d.assignments).some((x) => x.bookingId !== a.bookingId && x.dateFrom <= day && day <= x.dateTo));
+                            const clash = here.length > 1 || here.some((a) => conflictsFor(a, activeAssignments(d)).some((x) => x.bookingId !== a.bookingId && x.dateFrom <= day && day <= x.dateTo));
                             return (
                               <td key={day} className="px-0.5 py-1">
                                 {here.length > 0 && !code.has(here[0].bookingId) && (

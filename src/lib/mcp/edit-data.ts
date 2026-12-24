@@ -105,6 +105,8 @@ export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) 
     shown: Math.min(n, rows.length),
     results: rows.slice(0, n).map((p) => ({
       productId: p.id, code: p.code ?? null, name: p.name, option: p.optionLabel ?? null, category: p.category, unit: p.unit,
+      // Giá 1 đơn vị dùng cho mấy khách (cabin, thuyền): số lượng = khách ÷ perPax làm tròn lên, gửi kèm perPax ở dòng báo giá
+      perPax: p.perPax ?? null, ...(p.perPaxUnclear ? { perPaxUnclear: true } : {}),
       region: p.region ?? null, cities: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean), supplier: supplierName(p.supplierId),
       km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null, needsReview: !!p.needsReview,
       prices: c.d.productPrices

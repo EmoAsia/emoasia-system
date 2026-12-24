@@ -11,7 +11,7 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
@@ -68,7 +68,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   const today = todayISO();
   const owner2 = d.users.find((u) => u.id === (inBooking ? b!.salesId : r!.salesId));
   // Soạn tin gửi khách ngay từ báo giá: điều hành / marketing không liên hệ khách
-  const canMessage = canEdit && user.role !== "OPERATOR" && user.role !== "OPS_MANAGER" && user.role !== "MARKETING";
+  const canMessage = canEdit && canMessageCustomer(user);
   const qDays = d.quoteDays.filter((x) => x.quoteId === q.id).length;
   const customerName = (inBooking ? b!.customerName : r!.customerName);
   const messaging = canMessage

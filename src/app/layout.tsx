@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { NavNudge } from "@/components/nav-nudge";
 import { RegisterSW } from "@/components/pwa";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster richColors position="top-right" />
+        <NavNudge />
         <RegisterSW />
       </body>
     </html>

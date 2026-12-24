@@ -111,6 +111,10 @@ export interface Product {
   quoteSort?: number;
   /** 1 đơn vị giá cho N khách (thuyền 2 khách / chiếc) — số lượng = khách / N làm tròn lên */
   perPax?: number;
+  /** perPax suy từ ghi chú giá (cabin du thuyền), chưa ai chọn */
+  perPaxAuto?: boolean;
+  /** Cabin chưa rõ giá / cabin hay giá / khách (đang tính theo khách) */
+  perPaxUnclear?: boolean;
   /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
   needsReview?: boolean;
   /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */
@@ -195,7 +199,34 @@ export function priceFor(
       (pax === undefined || ((p.minPax ?? 0) <= pax && pax <= (p.maxPax ?? Infinity))),
   );
   const score = (p: ProductPrice) => SEASON_RANK[p.season] * 4 + (p.dayType !== "ALL" ? 2 : 0) + (p.minPax !== undefined || p.maxPax !== undefined ? 1 : 0);
-  return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom))[0];
+  return ok.sort((a, b) => score(b) - score(a) || b.validFrom.localeCompare(a.validFrom) || dearer(a, b))[0];
+}
+
+/** Hai giá cùng mùa, cùng ngày bắt đầu mà khác tiền (vd. giá giường phụ nhập lẫn giá cabin) → lấy giá cao hơn: không báo giá dưới vốn, lần nào cũng ra một số */
+const roughVnd = (x: { cost: number; currency?: string }) => (x.currency === "USD" ? x.cost * 25_500 : x.cost); // chỉ để so hai giá khác tiền tệ, máy chủ và trình duyệt ra cùng kết quả
+type Priced = Pick<ProductPrice, "cost" | "id" | "currency">;
+export const dearer = (a: Priced, b: Priced) => roughVnd(b) - roughVnd(a) || (a.id ?? "").localeCompare(b.id ?? "");
+
+/** Dịch vụ có hai giá chuẩn cùng mùa, cùng loại ngày / khách / cỡ đoàn, cùng ngày bắt đầu mà khác tiền, còn hạn → cần người rà */
+export function hasPriceClash(prices: ProductPrice[], today: ISODate): boolean {
+  const live = prices.filter((x) => !x.supplierId && x.validTo >= today);
+  return live.length > 1 && overlappingPrices(live).some(([a, b]) => a.validFrom === b.validFrom && (a.cost !== b.cost || (a.currency ?? "VND") !== (b.currency ?? "VND")));
+}
+
+/** Xe theo tuyến + phụ phí xe: giá do app.sync_transport_catalog() sinh từ định mức / biểu giá, không sửa tay giá chuẩn */
+export const isAutoPriced = (p: Pick<Product, "transportRouteId" | "transportFee">) => !!(p.transportRouteId || p.transportFee);
+
+/**
+ * "Giá vốn" hiện ở danh sách dịch vụ và cột giá vốn của file xuất: giá Thường, không phân cỡ nhóm / cuối tuần, đang hiệu lực.
+ * Không có dòng như vậy thì mới lấy dòng đang áp dụng ngày đó. Hiển thị, sửa tại chỗ, xuất / nhập đều phải qua hàm này
+ * (trước đây mỗi nơi tự chọn: ngày cao điểm / cuối tuần hiện một dòng mà sửa dòng khác).
+ */
+export function listPrice(prices: ProductPrice[], unit: Unit, date: ISODate): ProductPrice | undefined {
+  const general = prices.filter((x) => x.season === "NORMAL" && x.minPax == null && x.maxPax == null && x.dayType !== "WEEKEND");
+  // Ưu tiên dòng "mọi ngày" → chọn như nhau dù mở app vào thứ mấy
+  const all = general.filter((x) => !x.supplierId && ["ALL", "ADULT"].includes(x.paxType ?? "ALL") && x.validFrom <= date && date <= x.validTo);
+  const best = all.sort((a, b) => Number(b.dayType === "ALL") - Number(a.dayType === "ALL") || b.validFrom.localeCompare(a.validFrom) || dearer(a, b))[0];
+  return best ?? priceFor(prices, unit, date);
 }
 
 /** Cảnh báo: 2 dòng giá trùng mùa + loại ngày + khoảng khách và chồng ngày hiệu lực (không biết dùng dòng nào) */

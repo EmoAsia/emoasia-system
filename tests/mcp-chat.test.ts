@@ -57,6 +57,12 @@ describe("list_leads", () => {
     expect((await listLeads(ctx(sales), L, {})).results.map((r) => r.conversationId)).toEqual([C1]);
     await expect(listLeads(ctx(marketing), L, {})).rejects.toBeInstanceOf(ToolError);
   });
+  it("total = tổng số hội thoại như số trên tab, không phải số dòng trả về", async () => {
+    const counts = async () => ({ NEW: 300, LEAD: 4, LINKED: 5, IGNORED: 7 });
+    const out = await listLeads(ctx(admin), { ...L, counts }, { limit: 1 });
+    expect(out).toMatchObject({ total: 300, shown: 1 });
+    expect((await listLeads(ctx(admin), { ...L, counts }, { status: "DONE" })).total).toBe(9);
+  });
   it("che SĐT / email, không trả trường liên hệ", async () => {
     const out = JSON.stringify(await listLeads(ctx(admin), L, {}));
     expect(out).not.toContain("917 123");

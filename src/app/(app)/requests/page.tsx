@@ -6,10 +6,9 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
 import { todayISO } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
-import { sellingPrice } from "@/lib/domain/finance";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
-import { can, canLinkTrips, canSeeProfit, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
+import { can, canLinkTrips, canSeeRequest, canViewQuotes, canViewRequests, isSalesTeam } from "@/lib/rbac";
 import Link from "next/link";
 import { Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -40,7 +39,7 @@ export default async function RequestsPage() {
   for (const q of d.quotes) if (q.requestId) quotesOf.set(q.requestId, [...(quotesOf.get(q.requestId) ?? []), q]);
 
   const bookingById = new Map(d.bookings.map((b) => [b.id, b]));
-  const rows: RequestRow[] = d.requests
+  const rows: Omit<RequestRow, "href">[] = d.requests
     .filter((r) => canSeeRequest(user, r))
     .map((r) => {
       const b = r.bookingId ? bookingById.get(r.bookingId) : undefined;
@@ -52,7 +51,6 @@ export default async function RequestsPage() {
       const qDraft = qMain && qMain.status !== "DRAFT" ? live.find((q) => q.status === "DRAFT" && q.revision > qMain.revision) : undefined;
       return {
       id: r.id,
-      href: leadUrl(r),
       code: r.code ?? "",
       customerName: r.customerName,
       salesId: r.salesId ?? "",
@@ -72,8 +70,6 @@ export default async function RequestsPage() {
       phone: r.phone ?? "",
       email: r.email ?? "",
       quoteState: qb?.state ?? "NONE",
-      quoteLabel: qb?.label ?? "",
-      quoteTone: qb?.tone ?? "gray",
       quoteId: qb?.quoteId ?? "",
       quoteRev: qMain?.revision ?? 0,
       quoteUsd: qMain && qMain.status !== "DRAFT" ? qMain.pricePerPaxUsd || 0 : 0,
@@ -86,7 +82,6 @@ export default async function RequestsPage() {
       bookingNo: b?.bookingNo ?? "",
       bookingCode: b?.code ?? "",
       bookingCancelled: b?.status === "CANCELLED",
-      bookingPrice: b && b.status !== "CANCELLED" && canSeeProfit(user, b) ? sellingPrice(b) : null,
       canFollowUp: !["WON", "LOST"].includes(r.status) && canEditRequest(user, r),
       canAssign: !r.bookingId && can(user, "request.assign") && canEditRequest(user, r),
       noReplyStreak: noReplyStreak(fusOf.get(r.id) ?? []),

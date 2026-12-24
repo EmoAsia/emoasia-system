@@ -20,6 +20,7 @@ import {
   deleteBank, deleteContact, deleteContract, linkFreeTextSupplier, saveBank, saveContact, saveContract, saveSupplier, setSupplierStatus, verifyBank,
 } from "@/app/actions/suppliers";
 import type { Supplier } from "@/lib/domain/catalog";
+import { waDigits } from "@/lib/domain/message";
 import {
   CONTACT_ROLES, CONTACT_ROLE_LABEL, PAYMENT_METHODS, PAYMENT_METHOD_LABEL, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABEL, SUPPLIER_TABS, SUPPLIER_TYPES, SUPPLIER_TYPE_LABEL,
   type SupplierContact, type SupplierContract, type SupplierStatus, type SupplierType,
@@ -64,7 +65,7 @@ const TAB_TYPES = new Map(SUPPLIER_TABS.map((t) => [t.key, t.types]));
 const priceHref = (tab: string, r: SupplierRow) =>
   tab === "transport" ? `/suppliers/${r.id}?tab=transport` : tab === "hotels" || tab === "cruises" ? `/catalog?tab=${tab}&q=${encodeURIComponent(r.name)}` : `/suppliers/${r.id}?tab=services`;
 
-export function SuppliersTable({ rows, cities, tab, others, initialQ }: { rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
+export function SuppliersTable({ rows, cities, tab, others, initialQ, showDebt = true }: { showDebt?: boolean; rows: SupplierRow[]; cities: string[]; tab: string; others: TabNames[]; initialQ?: string }) {
   const types = TAB_TYPES.get(tab) ?? [];
   const rated = tab === "hotels" || tab === "cruises";
   const columns: ColumnDef<SupplierRow, unknown>[] = [
@@ -116,8 +117,8 @@ export function SuppliersTable({ rows, cities, tab, others, initialQ }: { rows: 
       cell: ({ row: { original: r } }) =>
         r.due > 0 ? (
           <div className="tabular-nums">
-            <span className={r.overdue > 0 ? "font-semibold text-rose-600" : ""}>{money(r.due)}</span>
-            {r.overdue > 0 && <div className="text-xs text-rose-600">quá hạn {money(r.overdue)}</div>}
+            <span className={r.overdue > 0 ? "font-semibold text-rose-700" : ""}>{money(r.due)}</span>
+            {r.overdue > 0 && <div className="text-xs text-rose-700">quá hạn {money(r.overdue)}</div>}
             {r.unverified && <div className="text-xs text-amber-700 dark:text-amber-300">TK chưa xác minh</div>}
           </div>
         ) : <span className="text-muted-foreground">0</span>,
@@ -131,7 +132,7 @@ export function SuppliersTable({ rows, cities, tab, others, initialQ }: { rows: 
       storageKey={`suppliers-${tab}`}
       initialQuery={initialQ}
       searchNote={(q) => <OtherTabs q={q} others={others} base="/suppliers" />}
-      columns={columns}
+      columns={showDebt ? columns : columns.filter((c) => (c as { accessorKey?: string }).accessorKey !== "due")}
       data={rows}
       rowHref={(r) => `/suppliers/${r.id}`}
       searchText={(r) => `${r.name} ${r.code} ${r.contact} ${r.contactSub} ${r.city} ${r.types.map((t) => SUPPLIER_TYPE_LABEL[t]).join(" ")}`}
@@ -281,7 +282,7 @@ export function ContactDialog({ supplierId, c }: { supplierId: string; c?: Suppl
 
 export function ContactRow({ supplierId, c, canEdit }: { supplierId: string; c: SupplierContact; canEdit: boolean }) {
   const router = useRouter();
-  const wa = (c.whatsapp ?? "").replace(/\D/g, "");
+  const wa = waDigits(c.whatsapp, "VN");
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2">
       <div className="min-w-0 flex-1 basis-48">

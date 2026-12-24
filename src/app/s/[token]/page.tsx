@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { ServiceStatusBadge } from "@/components/status-badge";
 import { markSupplierViewed } from "@/app/actions/ops";
+import { isOutsideVisitor } from "@/lib/data/program-views";
 import { db } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
 import { serviceQtyText } from "@/lib/domain/ops";
-import { currentUser } from "@/lib/session";
 import { ReplyForm } from "./reply-form";
 
 export const dynamic = "force-dynamic";
@@ -18,13 +18,13 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
   if (!req) notFound();
   const b = d.bookings.find((x) => x.id === req.bookingId);
   if (!b) notFound();
-  if (!(await currentUser())) await markSupplierViewed(token);
+  if (await isOutsideVisitor()) await markSupplierViewed(token);
   const services = d.services.filter((s) => s.supplierRequestId === req.id);
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   const operator = d.users.find((u) => u.id === (b.opsOwnerId ?? req.createdById));
   const closed = b.status === "CANCELLED" || b.opsStatus === "COMPLETED";
   return (
-    <main className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+    <main className="mx-auto [overflow-wrap:anywhere] max-w-2xl space-y-4 px-4 py-6">
       <header className="space-y-1">
         <p className="text-sm font-semibold tracking-wide text-primary">EmoAsia Travel</p>
         <h1 className="text-2xl font-semibold">Yêu cầu đặt dịch vụ · {req.supplierName}</h1>
@@ -34,6 +34,7 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
         {operator && <p className="text-sm text-muted-foreground">Điều hành: {operator.name}{operator.whatsapp && <> · {operator.whatsapp}</>}{operator.email && <> · {operator.email}</>}</p>}
       </header>
       {closed && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Đoàn này đã {b.status === "CANCELLED" ? "huỷ" : "chốt điều hành"} — anh/chị không cần trả lời qua link nữa. Vui lòng liên hệ điều hành nếu có thay đổi.</p>}
+      {!closed && services.length === 0 && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Yêu cầu này không còn dịch vụ nào (đã gửi lại bằng link mới hoặc đã đổi) — anh/chị xem tin mới nhất hoặc liên hệ điều hành.</p>}
       {services.map((s) => (
         <section key={s.id} className="space-y-3 rounded-xl border bg-background p-4 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-2">

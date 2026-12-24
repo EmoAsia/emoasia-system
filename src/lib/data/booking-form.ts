@@ -1,3 +1,5 @@
+import { shiftDates } from "../domain/resources";
+import { servicesWithMoney } from "./pay-guard";
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
 import { diffForm, formItemFromService, planFormFromQuote, planOpsSync, snapshotOf, type FormDiff, type FormItem, type FormSnap, type FormVersion } from "@/lib/domain/booking-form";
@@ -75,8 +77,14 @@ export async function sendFormVersion(
   const paid = new Set(ctx.supplierPayments.map((p) => p.opsServiceId));
   const plan = planOpsSync(next, prev, services, version, paid);
   for (const u of plan.update) await updateRow(q, "ops_service", u.id, nullable(u.patch));
-  if (plan.remove.length) await q("DELETE FROM app.ops_service WHERE id = ANY($1::uuid[])", [plan.remove]);
+  if (plan.remove.length) {
+    // Dòng chưa đặt nhưng từng có giao dịch (đã huỷ) hoặc đang trong đề nghị thanh toán: giữ dòng, chuyển Huỷ — không xoá lịch sử tiền
+    const keep = await servicesWithMoney(q, plan.remove);
+    for (const id of keep) await updateRow(q, "ops_service", id, { status: "CANCELLED" });
+    await q("DELETE FROM app.ops_service WHERE id = ANY($1::uuid[])", [plan.remove.filter((id) => !keep.has(id))]);
+  }
   for (const c of plan.change) await updateRow(q, "ops_service", c.id, { pendingAction: "CHANGE", pendingDetail: JSON.stringify(c.detail) });
+  for (const id of plan.settled) await updateRow(q, "ops_service", id, { pendingAction: null, pendingDetail: null });
   for (const id of plan.cancel) await updateRow(q, "ops_service", id, { pendingAction: "CANCEL", pendingDetail: JSON.stringify({ version }) });
   const lines = new Map(ctx.quoteLines.map((l) => [l.id, l]));
   await insertMany(q, "ops_service", plan.insert.map((it) => {
@@ -88,6 +96,29 @@ export async function sendFormVersion(
   }));
   await q("DELETE FROM app.booking_form_item WHERE booking_id = $1 AND removed", [b.id]);
   return { version, diff };
+}
+
+/** Dòng nằm trong ngày tour (dòng đặt ngoài tour — đêm trước / sau — người soạn tự chỉnh, không dời theo) */
+export const inTour = (x: { date?: string | null }, b: Pick<Booking, "startDate" | "endDate">) => !!x.date && x.date >= b.startDate && x.date <= b.endDate;
+
+/**
+ * Dời ngày Booking form theo tour: dòng nháp + bản đã gửi gần nhất (mốc so sánh cho lần gửi sau — không dời thì
+ * "Gửi cập nhật" sau khi dời tour coi mọi dòng là dòng mới). `only` = chỉ dòng trong ngày tour cũ. Trả về số dòng nháp đã dời.
+ */
+export async function shiftForm(q: Query, bookingId: string, delta: number, only?: Pick<Booking, "startDate" | "endDate">): Promise<number> {
+  const keys = ["date", "checkOut"] as const;
+  const ok = (x: { date?: string }) => !only || inTour(x, only);
+  const items = (await q("SELECT * FROM app.booking_form_item WHERE booking_id = $1", [bookingId])).map((x) => normItem(fromRow<FormItem>(x))).filter(ok);
+  let n = 0;
+  for (const x of items) {
+    const patch = shiftDates(x as unknown as Record<string, unknown>, [...keys], delta);
+    if (!Object.keys(patch).length) continue;
+    await updateRow(q, "booking_form_item", x.id, patch);
+    n++;
+  }
+  const last = (await q("SELECT id, items FROM app.booking_form_version WHERE booking_id = $1 ORDER BY version DESC LIMIT 1", [bookingId]))[0] as { id: string; items: FormSnap[] } | undefined;
+  if (last) await updateRow(q, "booking_form_version", last.id, { items: JSON.stringify((last.items ?? []).map((x) => (ok(x) ? { ...x, ...shiftDates(x as unknown as Record<string, unknown>, [...keys], delta) } : x))) });
+  return n;
 }
 
 /** Trường trống → NULL khi cập nhật */

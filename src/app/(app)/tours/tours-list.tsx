@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Search } from "lucide-react";
+import { fold } from "@/components/command-palette";
 import { InfoTip } from "@/components/info-tip";
 import { ListBox, Pill, Seg } from "@/components/lean";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,8 @@ export interface TourRow {
   id: string;
   name: string;
   code: string;
+  /** Nhãn tìm kiếm */
+  tags: string;
   active: boolean;
   cities: string[];
   duration: string;
@@ -54,11 +57,11 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
   };
 
   const shown = useMemo(() => {
-    const term = q.trim().toLowerCase();
+    const terms = fold(q).split(/\s+/).filter(Boolean);
     return rows.filter((x) =>
       (!region || x.regions.includes(region)) &&
       (len === "multi" ? !x.isDay : len === "day" ? x.isDay : true) &&
-      (!term || [x.name, x.code, ...x.cities].some((s) => s.toLowerCase().includes(term))),
+      terms.every((t) => fold([x.name, x.code, x.tags, ...x.cities].join(" ")).includes(t)),
     );
   }, [rows, region, len, q]);
 

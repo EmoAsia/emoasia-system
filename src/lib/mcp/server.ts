@@ -90,7 +90,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
     {
       title: "Xem request",
       description: "Chi tiết 1 request: yêu cầu của khách, lịch sử follow-up, ghi chú nội bộ, các bản báo giá, tài liệu, booking đã chốt.",
-      inputSchema: { idOrCode: z.string().min(1).max(100).describe("id hoặc mã request") },
+      inputSchema: { idOrCode: z.string().min(1).max(100).describe("id, mã request hoặc số booking đã chốt từ request (EA26-0142)") },
       annotations: READ,
     },
     async (a) => run("get_request", a, (c) => getRequest(c, a.idOrCode)),
@@ -143,7 +143,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
 
   reg(
     "today_tasks",
-    { title: "Việc hôm nay", description: "Danh sách việc cần làm của người dùng (giống trang Hôm nay của app): follow-up, thu tiền, gửi điều hành, dịch vụ chưa xác nhận…", annotations: READ },
+    { title: "Việc hôm nay", description: "Danh sách việc cần làm của người dùng (giống trang Hôm nay của app): follow-up, thu tiền, gửi điều hành, dịch vụ chưa xác nhận… Mỗi loại việc trả tối đa 12 dòng gấp nhất; countByKind là tổng thật từng loại (xem hết: follow_ups_due, receivables, search_bookings).", annotations: READ },
     async () => run("today_tasks", {}, (c) => todayTaskList(c)),
   );
 
@@ -318,7 +318,7 @@ export function createMcpServer(ctx: () => Promise<ToolCtx>, log: (tool: string,
           requestIdOrCode: z.string().min(1).max(100),
           feedback: z.string().min(2).max(2000).describe("Feedback / nội dung trao đổi với khách"),
           date: DATE.optional().describe("Ngày follow-up, mặc định hôm nay"),
-          nextFollowUpAt: DATE.optional().describe("Hẹn follow-up lần sau, mặc định sau 3 ngày"),
+          nextFollowUpAt: DATE.optional().describe("Hẹn follow-up lần sau, mặc định sau hôm nay 3 ngày"),
         },
         annotations: WRITE,
       },

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { sendSupplierEmail } from "@/app/actions/email";
 import { createSupplierRequest, setFinalConfirmation, setOpsOwner } from "@/app/actions/ops";
 import { useEmailCaps } from "@/components/email-context";
+import { SEND_UNKNOWN } from "@/components/send-message-dialog";
 import { NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -72,9 +73,10 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
   const sendMail = async () => {
     if (!data?.requestId) return;
     setSending(true);
-    const r = await sendSupplierEmail({ bookingId, supplierRequestId: data.requestId, to, cc, subject, body: text });
+    const r = await sendSupplierEmail({ bookingId, supplierRequestId: data.requestId, to, cc, subject, body: text }).catch(() => ({ error: SEND_UNKNOWN }) as Awaited<ReturnType<typeof sendSupplierEmail>>);
     setSending(false);
     if (r.error) return toast.error(r.error);
+    if (r.notice) toast.warning(r.notice);
     toast.success(r.status === "LOGGED" ? "Chế độ thử: đã ghi lại, không gửi email" : "Đã gửi email cho nhà cung cấp");
     setOpen(false);
     setData(null);
@@ -168,7 +170,7 @@ export function SupplierRequestButton({ bookingId, supplierKey, supplierName, co
                   data.email && <Button variant="outline" onClick={() => (window.location.href = mailtoLink(data.email, `EmoAsia Travel - Yêu cầu đặt dịch vụ - ${supplierName}`, text))}><Mail /> Email</Button>
                 )}
                 {data.phone && (
-                  <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.open(whatsappLink(data.phone, text), "_blank", "noopener")}>
+                  <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => window.open(whatsappLink(data.phone, text, "VN"), "_blank", "noopener")}>
                     <MessageCircle /> WhatsApp
                   </Button>
                 )}

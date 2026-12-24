@@ -29,7 +29,7 @@ export function ContentBlockDialog({ b }: { b?: ContentBlock }) {
               {BLOCK_KINDS.map((k) => <option key={k} value={k}>{BLOCK_KIND_LABEL[k]}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Thứ tự" htmlFor="sort"><Input id="sort" name="sort" inputMode="numeric" defaultValue={b?.sort ?? 100} /></Field>
+          <Field label="Thứ tự" htmlFor="sort" error={e.sort}><Input id="sort" name="sort" inputMode="numeric" defaultValue={b?.sort ?? 100} /></Field>
           <Field label="Tiêu đề (tiếng Anh) *" htmlFor="title" error={e.title} className="sm:col-span-2"><Input id="title" name="title" defaultValue={b?.title} /></Field>
           <Field label="Nội dung (tiếng Anh) *" htmlFor="bodyEn" error={e.bodyEn} className="sm:col-span-2"><Textarea id="bodyEn" name="bodyEn" rows={5} defaultValue={b?.bodyEn} /></Field>
           <div className="flex items-center gap-2"><Checkbox id="isDefault" name="isDefault" defaultChecked={b?.isDefault ?? false} /><Label htmlFor="isDefault">Mặc định</Label></div>

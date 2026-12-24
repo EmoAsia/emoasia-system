@@ -6,14 +6,15 @@ import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplie
 import { nationalityField } from "@/lib/nationality-field";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { sendFormVersion } from "@/lib/data/booking-form";
+import { inTour, sendFormVersion, shiftForm } from "@/lib/data/booking-form";
 import { GUIDE_PAYEE_CATEGORIES, IMPORT_COST_DESCRIPTION, guideIdOf, isImportCostLine, missingPayee, needsSupplier, selectableSupplier, supplierStatus } from "@/lib/domain/suppliers";
-import { conflictsFor, describeBookingChanges } from "@/lib/domain/resources";
+import { activeAssignments, conflictsFor, describeBookingChanges, guideSpan, shiftDates } from "@/lib/domain/resources";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { assertPayable, PayError, servicesWithMoney, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
 import { contactConflictNotice, tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
@@ -25,6 +26,7 @@ import {
 import {
   canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
   canOperateBooking, canWriteOpsLog, isOpsTeam, isSalesTeam,
+  canReassignBookingSales,
 } from "@/lib/rbac";
 import { tourRevenue } from "@/lib/domain/finance/reports";
 import { notifyAllBooked, notifyFinance, notifyManagers, notifyOps, notifySales, sendNotice } from "@/lib/data/trip-notify";
@@ -80,6 +82,10 @@ const BookingSchema = z
     airfare: money,
     currency: z.enum(BOOKING_CURRENCIES).optional(),
     fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỷ giá" }).positive("Tỷ giá phải lớn hơn 0").optional()),
+    /** Chuyển sales chính — chỉ người chia sales; không gửi lên = giữ */
+    salesId: opt,
+    /** Sales chính lúc mở form — form cũ lưu lại không được đảo ngược lần chuyển của người khác */
+    salesIdWas: opt,
     supportSalesId: opt,
     note: opt,
   })
@@ -111,11 +117,25 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     if (b.opsStatus !== "NOT_SENT") return { fieldErrors: { code: "Đã gửi điều hành — đổi code ở Phiếu điều tour" } };
     if ((await db()).bookings.some((x) => x.id !== b.id && codeEq(x.code, v.code) && x.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng" } };
   }
+  // Hoa hồng đã chốt lúc hoàn tất tour: đổi sales hỗ trợ sẽ chuyển / xoá phần đã chốt của người cũ
+  const was = v.salesIdWas ?? b.salesId;
+  delete v.salesIdWas;
+  if (v.salesId && v.salesId !== was && was !== b.salesId) return { fieldErrors: { salesId: "Booking vừa được chuyển sales — tải lại trang rồi chọn lại" } };
+  const mainId = v.salesId && v.salesId !== was ? v.salesId : b.salesId;
+  if (mainId !== b.salesId) {
+    if (!canReassignBookingSales(user)) return { fieldErrors: { salesId: "Chỉ người chia sales được chuyển sales chính" } };
+    if (b.opsStatus === "COMPLETED" || b.commissionSnapshot) return { fieldErrors: { salesId: "Hoa hồng đã chốt — mở lại tour trước khi chuyển sales" } };
+    const to = (await db()).users.find((u) => u.id === mainId);
+    if (!to || !isSalesTeam(to)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+  }
+  v.salesId = mainId;
+  if (b.opsStatus === "COMPLETED" && (v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined) !== (b.supportSalesId || undefined))
+    return { fieldErrors: { supportSalesId: "Tour đã hoàn tất, hoa hồng đã chốt — mở lại tour trước khi đổi sales hỗ trợ" } };
   if (v.supportSalesId && v.supportSalesId !== b.salesId && v.supportSalesId !== b.supportSalesId) {
     const sp = (await db()).users.find((u) => u.id === v.supportSalesId);
     if (!sp || !isSalesTeam(sp)) return { fieldErrors: { supportSalesId: "Người này không thuộc team Sales" } };
   }
-  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== b.salesId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
+  const patch = nullify({ ...v, supportSalesId: v.supportSalesId && v.supportSalesId !== mainId ? v.supportSalesId : undefined }, ["phone", "email", "nationality", "supportSalesId", "note"]);
   // Hồ sơ khách (qua request của booking): SĐT / email / quốc tịch như sửa request; tên chỉ điền khi hồ sơ trống
   const d = await db();
   const customerId = b.requestId ? d.requests.find((x) => x.id === b.requestId)?.customerId : undefined;
@@ -123,9 +143,21 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   const { patch: cusPatch, conflicts } = cus
     ? tripProfilePatch(cus, { name: v.customerName, phone: v.phone, email: v.email, nationality: v.nationality }, d.customers)
     : { patch: {}, conflicts: [] };
+  // Chưa gửi điều hành mà đổi ngày đến: dịch vụ đã soạn (Booking form + phiếu điều tour còn ẩn) dời theo, không thì bản v1 gửi đi mang ngày cũ
+  const delta = b.opsStatus === "NOT_SENT" ? diffDays(b.startDate, v.startDate) : 0;
+  let moved = 0;
   await (await sql()).tx(async (tq) => {
     await updateRow(tq, "booking", b.id, patch);
+    if (delta) {
+      moved = await shiftForm(tq, b.id, delta, b);
+      for (const sv of d.services.filter((x) => x.bookingId === b.id && inTour(x, b))) await updateRow(tq, "ops_service", sv.id, shiftDates(sv as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta));
+    }
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
+    if (mainId !== b.salesId) {
+      await sendNotice(tq, b, user.id, [mainId], `${user.name} chuyển booking ${v.code} (${v.customerName}) cho bạn phụ trách`, "BOOKING_CHANGED");
+      // Người cũ không còn mở được booking → link về request
+      await sendNotice(tq, b.requestId ? { ...b, id: null as unknown as string } : b, user.id, [b.salesId], `${user.name} chuyển booking ${v.code} (${v.customerName}) sang sales khác`, "BOOKING_CHANGED");
+    }
     // Thêm / đổi sales hỗ trợ → báo người mới
     const sup = patch.supportSalesId as string | null | undefined;
     if (sup && sup !== b.supportSalesId) await sendNotice(tq, b, user.id, [sup], `${user.name} thêm bạn làm sales hỗ trợ booking ${v.code}`, "BOOKING_CHANGED");
@@ -139,7 +171,8 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (v.code !== b.code) diff.unshift(`Code ${b.code} → ${v.code}`);
   if (diff.length) await notifyOps(await q(), b, user, `${user.name} sửa booking: ${diff.join(" · ")}`);
   touch(b.id);
-  return { ok: true, notice: contactConflictNotice(conflicts) };
+  const shifted = moved ? `Đã dời ${moved} dịch vụ trong Booking form theo ngày đến mới (${delta > 0 ? "+" : ""}${delta} ngày)` : undefined;
+  return { ok: true, notice: [contactConflictNotice(conflicts), shifted].filter(Boolean).join(". ") || undefined };
 }
 
 export async function setBookingStatus(id: string, _: FormState, form: FormData): Promise<FormState> {
@@ -147,6 +180,9 @@ export async function setBookingStatus(id: string, _: FormState, form: FormData)
   if (!b || !(canEditBookingSales(user, b) || canRecordPayment(user, b))) return { error: "Bạn không có quyền" };
   const s = z.enum(BOOKING_STATUSES).safeParse(form.get("status"));
   if (!s.success) return { error: "Trạng thái không hợp lệ" };
+  // Khôi phục: code có thể đã cấp cho booking khác trong lúc huỷ
+  if (b.status === "CANCELLED" && s.data !== "CANCELLED" && (await db()).bookings.some((x) => x.id !== b.id && x.status !== "CANCELLED" && codeEq(x.code, b.code)))
+    return { error: `Code ${b.code} đang được booking khác dùng — đổi code của một trong hai booking trước khi khôi phục` };
   const query = await q();
   await updateRow(query, "booking", b.id, { status: s.data });
   await audit(user.id, "booking", b.id, "status", { from: b.status, to: s.data });
@@ -194,7 +230,7 @@ const PaymentSchema = z.object({
   date,
   currency: z.enum(["VND", "USD"]),
   originalAmount: z.preprocess(stripThousands, z.coerce.number().positive("Nhập số tiền")),
-  fxRate: z.coerce.number().optional(),
+  fxRate: z.preprocess((x) => (x === "" || x == null ? undefined : stripThousands(x)), z.coerce.number({ invalid_type_error: "Nhập tỉ giá" }).positive("Tỉ giá phải lớn hơn 0").optional()),
   method: opt,
   kind: z.enum(PAYMENT_KINDS),
   note: opt,
@@ -212,7 +248,7 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
   const d = await db();
-  const fx = v.currency === "USD" ? v.fxRate || d.settings.usdRate : 1;
+  const fx = v.currency === "USD" ? v.fxRate || (b.currency === "USD" ? b.fxRate : undefined) || d.settings.usdRate : 1;
   const confirmNeeded = !canManageFinance(user);
   if (v.invoiceId && !d.customerInvoices.some((x) => x.id === v.invoiceId && x.bookingId === b.id)) return { error: "Invoice không thuộc booking này" };
   if (v.accountId && !d.finAccounts.some((x) => x.id === v.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
@@ -316,23 +352,49 @@ function opsGuard(user: User, b?: Booking): string | null {
   return null;
 }
 
+type GuideRow = { category: string; status: string; date?: string | null; quantity: number; resourceId?: string | null; supplierName?: string | null };
+
 /** Nhập guide một lần: dòng Guide có ngày → phân công luôn, trừ khi người này đã được phân công ở booking trong các ngày đó. Trả về cảnh báo trùng lịch */
 async function assignGuideOf(
-  v: { category: string; status: string; date?: string | null; quantity: number; resourceId: string; supplierName?: string | null },
-  bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">, prevGuideId?: string,
+  v: GuideRow, bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">,
 ): Promise<string | undefined> {
-  if (v.category !== "GUIDE" || !v.date || v.status === "CANCELLED") return undefined;
-  const span = { resourceId: v.resourceId, dateFrom: v.date, dateTo: addDays(v.date, Math.max(1, Math.ceil(v.quantity)) - 1) };
+  const span = guideSpan(v);
+  if (!span) return undefined;
   const query = await q();
-  // Đổi guide của dòng: bỏ phân công của người cũ đúng những ngày đó (phân công khác ngày thì giữ)
-  if (prevGuideId && prevGuideId !== v.resourceId) {
-    await query("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [bookingId, prevGuideId, span.dateFrom, span.dateTo]);
-  }
-  const clash = conflictsFor({ ...span, id: "" }, cat.assignments);
+  const clash = conflictsFor({ ...span, id: "" }, activeAssignments(cat));
   if (clash.some((x) => x.bookingId === bookingId)) return undefined;
   await insertRow(query, "resource_assignment", { ...span, bookingId, createdById: user.id });
   await insertRow(query, "ops_log", { bookingId, date: todayISO(), content: `Phân công guide ${v.supplierName} (${fmtDate(span.dateFrom)} – ${fmtDate(span.dateTo)})`, byId: user.id });
   return clash.length ? `${v.supplierName} đã được phân công trùng ngày ở: ${[...new Set(clash.map((x) => cat.bookings.find((y) => y.id === x.bookingId)?.code ?? "?"))].join(", ")}` : undefined;
+}
+
+/**
+ * Dòng Guide đổi người / ngày / số ngày / huỷ → lịch phân công đi theo: phân công sinh từ dòng cũ (đúng người, đúng khoảng ngày cũ)
+ * dời sang dòng mới, giữ ghi chú. Phân công còn dòng Guide khác cần (vd. phụ cấp cùng guide cùng ngày) hoặc khác khoảng ngày
+ * (sửa tay ở thẻ Guide & tài xế) không đụng tới. `others` = các dòng khác của booking.
+ */
+async function moveGuideAssignment(old: GuideRow, next: GuideRow, bookingId: string, user: User, cat: Pick<OpsCat, "assignments" | "bookings">, assign: boolean, others: GuideRow[]): Promise<string | undefined> {
+  type Span = NonNullable<ReturnType<typeof guideSpan>>;
+  const same = (x: Span, y: Span) => x.resourceId === y.resourceId && x.dateFrom === y.dateFrom && x.dateTo === y.dateTo;
+  const a = guideSpan(old), b = guideSpan(next);
+  // Khôi phục dòng đã huỷ → phân công lại (lúc huỷ đã gỡ)
+  const back = !a && !!b && old.status === "CANCELLED";
+  if (a && b && same(a, b)) return assign ? assignGuideOf(next, bookingId, user, cat) : undefined;
+  const mine = a ? cat.assignments.find((x) => x.bookingId === bookingId && same(x, a)) : undefined;
+  const shared = !!a && others.some((x) => { const y = guideSpan(x); return !!y && same(y, a); });
+  const want = !!b && (assign || back || (!!mine && a!.resourceId === b.resourceId));
+  if (!mine || shared) return want ? assignGuideOf(next, bookingId, user, cat) : undefined;
+  const query = await q();
+  const rest = cat.assignments.filter((x) => x !== mine);
+  const clash = want ? conflictsFor({ ...b!, id: "" }, activeAssignments({ bookings: cat.bookings, assignments: rest })) : [];
+  // Không cần nữa, hoặc booking đã có phân công khác phủ ngày mới → bỏ; còn lại dời chính dòng phân công đó
+  if (!want || clash.some((x) => x.bookingId === bookingId)) {
+    await query("DELETE FROM app.resource_assignment WHERE id = $1", [mine.id]);
+    return undefined;
+  }
+  await updateRow(query, "resource_assignment", mine.id, { ...b! });
+  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content: `Phân công guide ${next.supplierName ?? ""} (${fmtDate(b!.dateFrom)} – ${fmtDate(b!.dateTo)})`, byId: user.id });
+  return clash.length ? `${next.supplierName ?? "Guide"} đã được phân công trùng ngày ở: ${[...new Set(clash.map((x) => cat.bookings.find((y) => y.id === x.bookingId)?.code ?? "?"))].join(", ")}` : undefined;
 }
 
 /** Dòng đã trả / đang đề nghị trả tiền thì không chuyển sang khách tự đặt được */
@@ -385,22 +447,32 @@ export async function saveService(bookingId: string, serviceId: string | null, _
     await updateRow(query, "ops_service", serviceId, {
       ...nullify(parsed.data, ["supplierName", "region", "date", "checkOut", "detail", "bookingRef", "contactInfo", "vat", "note", "holdUntil", "depositDue"]),
       resourceId,
+      // Đổi NCC: link xác nhận đã gửi NCC cũ không còn trả lời được cho dòng này
+      ...((parsed.data.supplierId ?? null) !== (old.supplierId ?? null) || resourceId !== (old.resourceId ?? null) ? { supplierRequestId: null } : {}),
       ...(parsed.data.status === "BOOKED" && old.status !== "BOOKED" ? { confirmedAt: new Date() } : {}),
       ...(parsed.data.status === "REQUESTED" && !old.requestedAt ? { requestedAt: new Date() } : {}),
     });
   } else {
-    await insertRow(query, "ops_service", { bookingId, ...parsed.data, resourceId, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
-    // Dịch vụ chi tiết đầu tiên thay cho dòng tổng chi phí import (tránh tính chi phí 2 lần)
-    if (form.get("replaceImportCost") === "on") {
-      const removed = await query<{ id: string }>("DELETE FROM app.ops_service WHERE booking_id = $1 AND description = $2 RETURNING id", [bookingId, IMPORT_COST_DESCRIPTION]);
-      if (removed.length) await audit(user.id, "ops_service", bookingId, "replace_import_cost", { removed: removed.length });
-    }
+    const res = await txOrError(await sql(), async (t) => {
+      let removed: { id: string }[] = [];
+      // Dịch vụ chi tiết đầu tiên thay cho dòng tổng chi phí import (tránh tính chi phí 2 lần)
+      if (form.get("replaceImportCost") === "on") {
+        const lump = (await t<{ id: string }>("SELECT id FROM app.ops_service WHERE booking_id = $1 AND description = $2", [bookingId, IMPORT_COST_DESCRIPTION])).map((x) => x.id);
+        if ((await servicesWithMoney(t, lump)).size) throw new PayError("Dòng tổng chi phí import đã có tiền chi — bỏ tick “thay dòng tổng chi phí”, hoặc huỷ khoản chi đó trước");
+        removed = await t<{ id: string }>("DELETE FROM app.ops_service WHERE id = ANY($1::uuid[]) RETURNING id", [lump]);
+      }
+      await insertRow(t, "ops_service", { bookingId, ...parsed.data, resourceId, confirmedAt: parsed.data.status === "BOOKED" ? new Date() : undefined });
+      return removed;
+    });
+    if ("error" in res) return { error: res.error };
+    if (res.value.length) await audit(user.id, "ops_service", bookingId, "replace_import_cost", { removed: res.value.length });
   }
   await audit(user.id, "ops_service", bookingId, serviceId ? "update" : "create", { description: parsed.data.description, amount: parsed.data.unitPrice * parsed.data.quantity });
   const after = [...cat.services.filter((x) => x.bookingId === bookingId).map((x) => (x.id === serviceId ? { status: parsed.data.status } : x)), ...(serviceId ? [] : [{ status: parsed.data.status }])];
   await serviceStatusNotice(b!, user, serviceId ? cat.services.find((x) => x.id === serviceId)?.status : undefined, parsed.data.status, parsed.data.description, after);
   const v = parsed.data;
-  const notice = form.get("assignGuide") === "on" && resourceId ? await assignGuideOf({ ...v, resourceId }, bookingId, user, cat, oldSv?.resourceId) : undefined;
+  const assign = form.get("assignGuide") === "on" && !!resourceId;
+  const notice = oldSv ? await moveGuideAssignment(oldSv, { ...v, resourceId }, bookingId, user, cat, assign, cat.services.filter((x) => x.bookingId === bookingId && x.id !== serviceId)) : assign ? await assignGuideOf({ ...v, resourceId }, bookingId, user, cat) : undefined;
   touch(bookingId);
   return { ok: true, notice };
 }
@@ -448,13 +520,14 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     if ("error" in r) return r;
     // Liên hệ của NCC cũ không còn đúng → thay bằng liên hệ NCC mới
     const changed = r.supplierId !== (one.supplierId ?? null) || r.resourceId !== (one.resourceId ?? null);
-    Object.assign(patch, { supplierId: r.supplierId, resourceId: r.resourceId, supplierName: r.supplierName, ...(changed || !one.contactInfo ? { contactInfo: r.contact ?? null } : {}) });
+    Object.assign(patch, { supplierId: r.supplierId, resourceId: r.resourceId, supplierName: r.supplierName, ...(changed || !one.contactInfo ? { contactInfo: r.contact ?? null } : {}), ...(changed ? { supplierRequestId: null } : {}) });
   }
   // Đổi ngày khách sạn → giữ số phòng, tính lại số đêm; đổi số phòng → nhân số đêm hiện có
   const next = { date: patch.date === undefined ? one.date : patch.date, checkOut: patch.checkOut === undefined ? one.checkOut : patch.checkOut };
   if (next.date && next.checkOut && next.checkOut <= next.date) return { error: "Check-out phải sau check-in" };
   if (one.category === "HOTEL" && (rooms !== undefined || patch.date !== undefined || patch.checkOut !== undefined)) {
-    const n = rooms ?? hotelRooms(one)?.rooms;
+    // Dòng chưa đủ ngày: số lượng đang là số phòng (1 đêm) — điền ngày thì nhân số đêm, không hiểu thành số đêm
+    const n = rooms ?? hotelRooms(one)?.rooms ?? (one.date && one.checkOut ? undefined : one.quantity);
     if (n && next.date && next.checkOut) patch.quantity = n * hotelNights(next.date, next.checkOut);
   }
   const blocked = rows.filter((x) => patch.status && patch.status !== x.status && !x.supplierId && needsSupplier({ ...x, status: patch.status }));
@@ -479,7 +552,9 @@ export async function patchServices(bookingId: string, ids: string[], input: z.i
     for (const x of status === "BOOKED" ? changed.slice(0, 1) : changed) await serviceStatusNotice(b!, user, x.status, status, x.description, after);
   }
   const guideId = payee ? guideIdOf(payee) : undefined;
-  const notice = guideId ? await assignGuideOf({ ...one, resourceId: guideId, supplierName: String((patch as { supplierName?: string }).supplierName ?? "") }, bookingId, user, await db(), one.resourceId) : undefined;
+  let notice: string | undefined;
+  const fresh = await db();
+  for (const x of ok) notice = (await moveGuideAssignment(x, { ...x, ...(patch as Partial<GuideRow>) }, bookingId, user, fresh, !!guideId, all.filter((y) => y.id !== x.id).map((y) => (ok.includes(y) ? { ...y, ...(patch as Partial<GuideRow>) } : y)))) ?? notice;
   touch(bookingId);
   return { count: ok.length, skipped: blocked.map((x) => x.description), notice };
 }
@@ -535,17 +610,24 @@ export async function changeBookingCode(bookingId: string, _: FormState, form: F
   return { ok: true };
 }
 
-export async function deleteService(bookingId: string, serviceId: string) {
+export async function deleteService(bookingId: string, serviceId: string): Promise<{ error?: string }> {
   const { user, b } = await load(bookingId);
-  if (opsGuard(user, b)) return;
-  await (await q())("DELETE FROM app.ops_service WHERE id = $1 AND booking_id = $2", [serviceId, bookingId]);
+  const denied = opsGuard(user, b);
+  if (denied) return { error: denied };
+  const res = await txOrError(await sql(), async (t) => {
+    if ((await servicesWithMoney(t, [serviceId])).size) throw new PayError("Dịch vụ đã có tiền chi hoặc đang trong đề nghị thanh toán — chuyển tình trạng sang Huỷ thay vì xoá");
+    await t("DELETE FROM app.ops_service WHERE id = $1 AND booking_id = $2", [serviceId, bookingId]);
+  });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "ops_service", bookingId, "delete", { serviceId });
   touch(bookingId);
+  return {};
 }
 
 export async function paySupplier(bookingId: string, serviceId: string, _: FormState, form: FormData): Promise<FormState> {
   const { user, b } = await load(bookingId);
-  if (!b || !(canOperateBooking(user, b) || canManageFinance(user))) return { error: "Bạn không có quyền" };
+  // D26: người không có quyền tài chính gửi Đề nghị thanh toán, không ghi trả NCC trực tiếp
+  if (!b || !canManageFinance(user)) return { error: "Chỉ Kế toán / Quản lý ghi trả NCC — gửi Đề nghị thanh toán" };
   const sv = (await db()).services.find((s) => s.id === serviceId && s.bookingId === bookingId);
   if (!sv) return { error: "Không tìm thấy dịch vụ" };
   if (missingPayee(sv)) return { error: "Gắn dịch vụ vào NCC / guide trong danh sách trước khi trả (sửa dịch vụ → chọn NCC)" };
@@ -554,14 +636,15 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
     .safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const d = await db();
-  // Không ghi quá phần còn phải trả
-  const paidSoFar = d.supplierPayments.filter((x) => x.opsServiceId === sv.id).reduce((t, x) => t + x.amount, 0);
-  const left = serviceAmount(sv) - paidSoFar;
-  if (parsed.data.amount > left + 0.5) return { fieldErrors: { amount: left > 0.5 ? `Dịch vụ chỉ còn ${Math.round(left).toLocaleString("vi-VN")}đ chưa trả` : "Dịch vụ đã trả đủ" } };
   const unverified = await unverifiedBankSuppliers([sv.supplierId]);
   if (unverified.length && form.get("confirmUnverified") !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   if (parsed.data.accountId && !d.finAccounts.some((x) => x.id === parsed.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
-  await recordTxn(await q(), { kind: "SUPPLIER_PAY", opsServiceId: serviceId, bookingId, ...parsed.data, createdById: user.id });
+  const res = await txOrError(await sql(), async (t) => {
+    // Không ghi quá phần còn phải trả
+    await assertPayable(t, [{ serviceId, amount: parsed.data.amount }]);
+    await recordTxn(t, { kind: "SUPPLIER_PAY", opsServiceId: serviceId, bookingId, ...parsed.data, createdById: user.id });
+  });
+  if ("error" in res) return { fieldErrors: { amount: res.error } };
   await audit(user.id, "supplier_payment", bookingId, "create", { ...parsed.data, ...(unverified.length ? { unverifiedBank: unverified } : {}) });
   if (unverified.length) await notifyUnverifiedPay(await q(), b, user.id, [d.suppliers.find((x) => x.id === sv.supplierId)?.name ?? ""], parsed.data.amount);
   touch(bookingId);
@@ -571,10 +654,10 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
 const TravellerSchema = z.object({
   name: z.string().trim().min(2, "Nhập tên"),
   sex: opt,
-  dob: opt,
+  dob: optDate,
   passportNo: opt,
   nationality: nationalityField,
-  passportExpiry: opt,
+  passportExpiry: optDate,
   note: opt,
   room: opt,
   visaStatus: z.union([z.literal(""), z.enum(VISA_STATUSES)]).optional().transform((v) => (v ? v : undefined)),
@@ -732,16 +815,15 @@ export async function completeOps(bookingId: string): Promise<FormState> {
   const check = canCompleteOps(d.services.filter((s) => s.bookingId === b.id));
   if (!check.ok) return { error: check.reason };
   const v = computeView(d, { ...b, opsStatus: "COMPLETED" });
-  const snapshot = v.finance.ended
-    ? {
-        finalizedAt: todayISO(),
-        profit: v.commission.profit,
-        mainRate: v.commission.main.rate,
-        mainAmount: v.commission.main.amount,
-        supportRate: v.commission.support?.rate ?? 0,
-        supportAmount: v.commission.support?.amount ?? 0,
-      }
-    : undefined;
+  // Luôn chụp tỷ lệ + số tiền lúc hoàn tất (kể cả bấm trước ngày về) — sau này đổi tỷ lệ hoa hồng không làm đổi số đã chốt
+  const snapshot = {
+    finalizedAt: todayISO(),
+    profit: v.commission.profit,
+    mainRate: v.commission.main.rate,
+    mainAmount: v.commission.main.amount,
+    supportRate: v.commission.support?.rate ?? 0,
+    supportAmount: v.commission.support?.amount ?? 0,
+  };
   const revenue = tourRevenue(b, v.finance);
   const closeSnapshot: CloseSnapshot = {
     closedAt: new Date().toISOString(), revenue, cost: v.finance.cost, profit: revenue - v.finance.cost, paid: v.finance.paid, supplierPaid: v.finance.supplierPaid,
@@ -750,10 +832,10 @@ export async function completeOps(bookingId: string): Promise<FormState> {
   await s.tx(async (t) => {
     await updateRow(t, "booking", b.id, { opsStatus: "COMPLETED", opsCompletedAt: todayISO(), opsCompletedById: user.id, commissionSnapshot: snapshot, closeSnapshot: JSON.stringify(closeSnapshot) });
     await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Hoàn tất tour (${user.name})`, byId: user.id });
-    await notifySales(t, b, user, `${user.name} đã hoàn tất tour${snapshot ? " — hoa hồng đã chốt" : ""}`);
+    await notifySales(t, b, user, `${user.name} đã hoàn tất tour — hoa hồng đã chốt`);
     if (b.opsOwnerId && b.opsOwnerId !== user.id) await notifyOps(t, b, user, `${user.name} đã hoàn tất tour`);
   });
-  await audit(user.id, "booking", b.id, "ops_completed", { revenue, cost: v.finance.cost, profit: closeSnapshot.profit, snapshot: !!snapshot });
+  await audit(user.id, "booking", b.id, "ops_completed", { revenue, cost: v.finance.cost, profit: closeSnapshot.profit, snapshot: true });
   touch(b.id);
   return { ok: true };
 }

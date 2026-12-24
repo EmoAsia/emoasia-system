@@ -33,6 +33,10 @@ Quy tắc chung:
 - Ngày `yyyy-mm-dd` hoặc `dd/mm/yyyy`; số kiểu VN được (`1.234.567`); trạng thái không phân biệt hoa thường; mã sales hoặc email tài khoản.
 - Mã sales chưa có tài khoản → **tài khoản tạm đã khoá** (`<mã> (import)`), báo trước ở chạy thử. `ops_code` phải là tài khoản có sẵn.
 - Tham chiếu theo code (không có mã): code trùng nhiều request / booking trong app → lỗi (điền `request_id` / `booking_no`). Code trùng trong file → lỗi dòng sau. Code tour mới trùng booking đang chạy khác → lỗi. Code tham chiếu được tìm trong file trước (dòng đổi code vẫn tìm được bằng code mới), rồi đến app.
+- Số: `1.500` / `1.234.567` là nghìn, `4.830.000,00` / `0,125` là thập phân; nhóm nghìn sai (`10000.000`, `1.23.456`) → lỗi, không đoán. Ô số của Excel đọc đúng số lẻ (`numText`). `fx_rate` USD dưới 1.000 → lỗi (25.400 gõ ở Excel tiếng Anh thành 25,4).
+- Cả file bị từ chối, báo đúng ô: ô lỗi công thức (`#REF!`…), số tiền nằm trong ô gộp nhiều dòng, 2 cột cùng tên, 2 sheet cùng loại. Dòng ẩn / đang lọc vẫn được nhập.
+- Nhập lại cùng file: tiền VND so theo đồng, USD theo 2 số lẻ; khoản sales đã ghi còn chờ Kế toán xác nhận cũng tính là đã có. Có lần nhập khác chen vào giữa lúc đọc và lúc ghi → từ chối, chạy thử lại.
+- Khách trùng SĐT / email nhưng tên khác hẳn: vẫn ghép, có cảnh báo để kiểm. Đổi `start_date` không dời ngày dịch vụ (cảnh báo).
 - **Không xoá gì**: không xoá request / booking / follow-up / tiền / dòng chi phí.
 - Xuất → nhập lại cùng file = không đổi gì (có test).
 

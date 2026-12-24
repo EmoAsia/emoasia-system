@@ -6,7 +6,7 @@ import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, dbWithCatalog } from "@/lib/data/repo";
+import { audit, dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
@@ -17,8 +17,8 @@ import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
 import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { cleanSkips } from "@/lib/domain/tick-grid";
-import { catalogCost, type ProductPrice } from "@/lib/domain/catalog";
-import { groupProducts, kmCost } from "@/lib/domain/quote-auto";
+import { catalogCost } from "@/lib/domain/catalog";
+import { kmCost } from "@/lib/domain/quote-auto";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import { tourDetail } from "@/lib/data/tours";
 import { addDays } from "@/lib/domain/dates";
@@ -97,7 +97,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     : { pax: Math.max(1, r!.pax ?? 2), adults: Math.max(1, r!.pax ?? 2), children: 0, start: r!.travelStart, days: r!.days, tourId: r!.tourProductId, ref: r!.refPackage };
   const tourSrc = tourId ? await tourDetail(tourId) : !src && info.tourId ? await tourDetail(info.tourId) : undefined;
   if (tourId && !tourSrc) return { error: "Không tìm thấy tour" };
-  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+  const groupIndex = productGroupIndex(d.products);
   const s = await sql();
   await s.tx(async (q) => {
     if (src) {
@@ -115,7 +115,10 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       const priceLines = rest.priceLines?.length ? rest.priceLines : pricingMode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : [];
       const paxTiers = toCatalog ? (rest.paxTiers ?? []).map((t) => ({ pax: t.pax, price: 0, auto: true })) : rest.paxTiers ?? [];
       const itinerary = catalogOnly ? { itinerarySource: "BUILDER", itineraryUrl: null } : {};
-      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, status: "DRAFT", createdById: user.id });
+      // Giá tay → danh mục: tổng cũ là giá tay, tính lại theo dịch vụ (không thì gửi ngay sẽ gửi khách giá của bản cũ)
+      const totals = toCatalog ? quoteTotals({ ...rest, rounding: "SHEET" }, d.quoteLines.filter((x) => x.quoteId === src.id)) : undefined;
+      const money = totals ? { totalCost: totals.totalCost, totalPrice: totals.totalPrice, pricePerPax: totals.pricePerPax, pricePerPaxUsd: totals.pricePerPaxUsd } : {};
+      const nid = await insertRow(q, "quote", { ...rest, ...itinerary, ...money, pricingMode, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers), coverageSkips: JSON.stringify(rest.coverageSkips ?? []), revision, status: "DRAFT", createdById: user.id });
       await insertMany(q, "quote_block", d.quoteBlocks.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       const srcDays = d.quoteDays.filter((x) => x.quoteId === src.id);
       // Bản link ngoài có thể chưa có ngày nào → tạo ngày trống theo số ngày của chuyến
@@ -204,6 +207,8 @@ const PriceLineSchema = z.object({
 });
 const TierSchema = z.object({ pax: z.number().int().min(1).max(500), price: z.number().min(0).max(1e12), auto: z.boolean().optional() });
 const httpUrl = z.string().trim().max(1000).refine((v) => v === "" || /^https:\/\//i.test(v), "Link ảnh phải bắt đầu bằng https://");
+const STALE = "Báo giá vừa được người khác lưu. Tải lại trang để xem bản mới nhất.";
+
 const SaveSchema = z.object({
   updatedAt: z.string(),
   title: z.string().max(300).optional(),
@@ -246,7 +251,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   if (err) return { error: err };
   const p = SaveSchema.safeParse(input);
   if (!p.success) return { error: `Dữ liệu không hợp lệ: ${p.error.issues[0]?.path.join(".")} ${p.error.issues[0]?.message}` };
-  if (p.data.updatedAt !== q.updatedAt) return { error: "Báo giá vừa được người khác lưu. Tải lại trang để xem bản mới nhất." };
+  if (p.data.updatedAt !== q.updatedAt) return { error: STALE };
   const v = p.data;
   const dayNos = new Set(v.days.map((x) => x.dayNo));
   if (dayNos.size !== v.days.length) return { error: "Trùng số ngày" };
@@ -264,9 +269,8 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
   const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
-  const pricesBy = new Map<string, ProductPrice[]>();
-  for (const x of d.productPrices) pricesBy.set(x.productId, [...(pricesBy.get(x.productId) ?? []), x]);
-  const groupIndex = new Map(groupProducts(d.products).flatMap((g) => g.options.map((o) => [o.product.id, g] as const)));
+  const pricesBy = pricesByProduct(d.productPrices);
+  const groupIndex = productGroupIndex(d.products);
   const productById = new Map(d.products.map((x) => [x.id, x]));
   const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
     if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
@@ -284,7 +288,10 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
   const now = new Date().toISOString();
-  await s.tx(async (tx) => {
+  const saved = await s.tx(async (tx) => {
+    // Kiểm lại khi đã khoá dòng: hai người lưu cùng lúc, hoặc vừa gửi khách trong lúc bản nháp đang tự lưu
+    const [cur] = await tx<{ u: string; status: string }>(`SELECT status, to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1 FOR UPDATE`, [id]);
+    if (cur?.u !== v.updatedAt || cur.status !== q.status) return false;
     await updateRow(tx, "quote", id, {
       title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, rooms: v.rooms,
       marginLand: v.marginLand, marginFlight: v.marginFlight, marginOverseas: v.marginOverseas, usdRate: v.usdRate,
@@ -309,7 +316,9 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       await insertMany(tx, "quote_block", v.blocks.map((b, i) => ({ ...b, sort: i, quoteId: id })));
     }
     await insertMany(tx, "quote_line", lines.map((x, i) => ({ ...x, sort: i, quoteId: id, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null, note: x.note || null })));
+    return true;
   });
+  if (!saved) return { error: STALE };
   if (!opts?.quiet) touch();
   const fresh = await s.query<{ u: string }>(`SELECT to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS u FROM app.quote WHERE id = $1`, [id]);
   return { ok: true, updatedAt: fresh[0]?.u };

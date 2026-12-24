@@ -17,7 +17,7 @@ import { type Booking } from "@/lib/domain/types";
 export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: string; serviceId: string }) {
   const [pending, start] = useTransition();
   return (
-    <Button variant="ghost" size="icon" className="size-7" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá dịch vụ này?") && start(() => deleteService(bookingId, serviceId))}>
+    <Button variant="ghost" size="icon" className="size-7" aria-label="Xoá" disabled={pending} onClick={() => confirm("Xoá dịch vụ này?") && start(async () => { const r = await deleteService(bookingId, serviceId); if (r?.error) toast.error(r.error); })}>
       <Trash2 className="size-3.5" />
     </Button>
   );

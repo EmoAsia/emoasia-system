@@ -3,16 +3,18 @@ import { PageBody, PageHeader } from "@/components/page-header";
 import { ListBox, Metric, MetricRow, Section, TaskRow } from "@/components/lean";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { allBookingViews, db } from "@/lib/data/repo";
-import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { supplierDeadlines } from "@/lib/domain/ops";
 import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { followUpState } from "@/lib/domain/follow-up";
+import { isOpenRequest } from "@/lib/domain/request-list";
 import { changePct } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
 import { quoteBadge } from "@/lib/domain/quote";
+import { salesCalls } from "@/lib/domain/sales-calls";
 import { quotesEnabled } from "@/lib/features";
 import { moneyShort, pct } from "@/lib/format";
 import { canApproveLeave, isLeaveApprover } from "@/lib/hr/access";
@@ -20,6 +22,7 @@ import { hrData } from "@/lib/hr/repo";
 import { countNewChatLeads } from "@/lib/integrations/leads";
 import { can, canManageFinance, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { TASK_KIND_LABEL, todayTasks, type Task } from "@/lib/today";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Dashboard" };
@@ -68,8 +71,22 @@ export default async function HomePage() {
           fuOverdue: open.filter((r) => followUpState(r, today) === "OVERDUE").length,
           quoteWait: open.filter((r) => { const b = quoteBadge(qBy.get(r.id) ?? []); return b?.state === "SENT" || b?.state === "VIEWED"; }).length,
           chats: scope ? await countNewChatLeads(scope === "MINE" ? user.id : undefined) : null,
+          // Việc của riêng mình (không phải việc cả đội khi là Sales Manager / Quản lý) → tính như vai trò Sales
+          calls: salesCalls(todayTasks({
+            user: { ...user, role: "SALES" }, today, requests: myReq, bookings: views.filter((v) => v.booking.salesId === user.id).map((v) => v.booking),
+            finance: new Map(views.map((v) => [v.booking.id, v.finance])), paymentDues: d.paymentDues, quotes, followUps: d.followUps,
+          }), today),
           notSent: views.filter((v) => v.booking.salesId === user.id && v.booking.status !== "CANCELLED" && v.booking.opsStatus === "NOT_SENT" && v.booking.endDate >= today).length,
         };
+      })()
+    : null;
+
+  // ── Marketing ── số request (không có tiền)
+  const marketing = user.role === "MARKETING"
+    ? (() => {
+        const { received, winRate } = salesFigures([], requests, month);
+        const open = requests.filter(isOpenRequest);
+        return { received, winRate, unassigned: open.filter((r) => !r.salesId).length, fresh: open.filter((r) => r.status === "NEW").length };
       })()
     : null;
 
@@ -78,7 +95,7 @@ export default async function HomePage() {
     ? await (async () => {
         const all = can(user, "ops.edit_all");
         const scope = all ? views : views.filter((v) => v.booking.opsOwnerId === user.id);
-        const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && !v.booking.opsOwnerId && v.booking.endDate >= today).length : null;
+        const unassigned = all ? views.filter((v) => v.booking.status !== "CANCELLED" && !v.booking.opsOwnerId && !v.finance.ended).length : null;
         const pr = await payRequestsData();
         const covered = requestedByService(pr.requests, pr.lines);
         for (const p of d.supplierPayments) covered.set(p.opsServiceId, (covered.get(p.opsServiceId) ?? 0) + p.amount);
@@ -118,7 +135,7 @@ export default async function HomePage() {
   const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
   const firstName = user.name.replace(/\(.*\)/, "").trim().split(/\s+/).at(-1);
   const users = new Map(d.users.map((u) => [u.id, u.name]));
-  const empty = !company && !mine && !ops && !cash && leaves === null;
+  const empty = !company && !mine && !marketing && !ops && !cash && leaves === null;
 
   return (
     <>
@@ -134,13 +151,29 @@ export default async function HomePage() {
             <div className="space-y-3">
               <Figures f={mine.f} month={month} q={{ "f.salesId": user.id }} req={seeReq} />
               <MetricRow>
-                <Metric href={list("/requests", { quick: "new" })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
-                <Metric href={list("/requests", { quick: "fu_due" })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
-                <Metric href={list("/requests", { quick: "quote_wait" })} label="Báo giá chờ khách" value={mine.quoteWait} />
-                {mine.notSent > 0 && <Metric href={list("/bookings", { tab: "all", "f.salesId": user.id, "f.opsStatus": "NOT_SENT" })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
+                <Metric href={list("/requests", { quick: "new", "f.salesId": user.id })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
+                <Metric href={list("/requests", { quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
+                <Metric href={list("/requests", { quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
+                {mine.notSent > 0 && <Metric href={list("/bookings", { tab: "all", quick: "notsent", "f.salesId": user.id })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
                 {mine.chats !== null && <Metric href="/leads" label="Chat Pancake mới" value={mine.chats} tone={mine.chats ? "warn" : undefined} />}
               </MetricRow>
+              {mine.calls.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold">Khách cần liên hệ <span className="font-normal text-muted-foreground">{mine.calls.length}</span></h3>
+                  <SalesCallList tasks={mine.calls} today={today} moreHref={list("/requests", { quick: "fu_due", "f.salesId": user.id })} />
+                </div>
+              )}
             </div>
+          </Section>
+        )}
+
+        {marketing && (
+          <Section title={`${mShort(month)} · request`} action={<Link href="/overview" className="text-sm text-primary hover:underline">Tổng quan</Link>}>
+            <MetricRow>
+              <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt" })} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
+              <Metric href={list("/requests", { quick: "unassigned" })} label="Chưa chia sales" value={marketing.unassigned} tone={marketing.unassigned ? "warn" : undefined} />
+              <Metric href={list("/requests", { quick: "new" })} label="Chưa liên hệ" value={marketing.fresh} />
+            </MetricRow>
           </Section>
         )}
 
@@ -166,9 +199,9 @@ export default async function HomePage() {
                         {company.rows.map((r) => (
                           <tr key={r.salesId} className="border-t">
                             <td className="px-4 py-2 font-medium">{users.get(r.salesId) ?? "?"}</td>
-                            {seeReq && <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/requests", { per, pf: "receivedAt", "f.salesId": r.salesId })}>{r.received}</Link></td>}
+                            {seeReq && <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/requests", { tab: "all", per, pf: "receivedAt", "f.salesId": r.salesId })}>{r.received}</Link></td>}
                             {seeReq && <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">{r.winRate === null ? "—" : pct(r.winRate)}</td>}
-                            <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/bookings", { tab: "all", per, pf: "closedAt", "f.salesId": r.salesId })}>{r.closed}</Link></td>
+                            <td className="px-3 py-2 text-right tabular-nums"><Link className="hover:underline" href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", "f.salesId": r.salesId })}>{r.closed}</Link></td>
                             <td className="px-3 py-2 text-right font-medium tabular-nums">{moneyShort(r.revenue)}</td>
                             <td className={cn("px-4 py-2 text-right tabular-nums", r.receivable > 0 && "text-amber-700")}><Link className="hover:underline" href={list("/bookings", { tab: "all", quick: "receivable", "f.salesId": r.salesId })}>{moneyShort(r.receivable)}</Link></td>
                           </tr>
@@ -206,7 +239,7 @@ export default async function HomePage() {
             <MetricRow>
               <Metric href="/cash" label="Tiền về chờ xác nhận" value={cash.incoming.n} hint={cash.incoming.n ? moneyShort(cash.incoming.total) : undefined} tone={cash.incoming.n ? "warn" : undefined} />
               <Metric href="/cash?tab=order" label="Đề nghị TT chờ lập lệnh" value={cash.order.n} tone={cash.order.late ? "bad" : undefined}
-                hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-600"> · {cash.order.late} quá hạn</span>}</> : undefined} />
+                hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-700"> · {cash.order.late} quá hạn</span>}</> : undefined} />
               <Metric href="/cash?tab=bank" label="Chờ ngân hàng duyệt" value={cash.bank.n} hint={cash.bank.n ? moneyShort(cash.bank.total) : undefined} />
               <Metric href="/finance/debts" label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
             </MetricRow>
@@ -235,12 +268,34 @@ function Figures({ f, month, q, req }: { f: SalesFigures; month: string; q: Reco
   const ch = changePct(f.revenue, f.revenuePrev);
   return (
     <MetricRow>
-      <Metric href={list("/bookings", { tab: "all", per, pf: "closedAt", ...q })} label="Doanh thu chốt" value={moneyShort(f.revenue)}
-        hint={ch === null ? `${mShort(shiftMonth(month, -1))}: ${moneyShort(f.revenuePrev)}` : <span className={ch >= 0 ? "text-emerald-700" : "text-rose-600"}>{ch >= 0 ? "▲" : "▼"} {Math.abs(Math.round(ch))}% so {mShort(shiftMonth(month, -1))}</span>} />
-      <Metric href={list("/bookings", { tab: "all", per, pf: "closedAt", ...q })} label="Booking chốt" value={f.closed} />
-      {req && <Metric href={list("/requests", { per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
+      <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Doanh thu chốt" value={moneyShort(f.revenue)}
+        hint={ch === null ? `${mShort(shiftMonth(month, -1))}: ${moneyShort(f.revenuePrev)}` : <span className={ch >= 0 ? "text-emerald-700" : "text-rose-700"}>{ch >= 0 ? "▲" : "▼"} {Math.abs(Math.round(ch))}% so {mShort(shiftMonth(month, -1))}</span>} />
+      <Metric href={list("/bookings", { tab: "all", quick: "live", per, pf: "closedAt", ...q })} label="Booking chốt" value={f.closed} />
+      {req && <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt", ...q })} label="Request nhận" value={f.received} hint={f.winRate === null ? undefined : `chốt ${pct(f.winRate)}`} />}
       <Metric href={list("/bookings", { tab: "all", quick: "receivable", ...q })} label="Còn phải thu" value={moneyShort(f.receivable)} hint={f.receivableCount ? `${f.receivableCount} booking` : undefined} tone={f.receivable > 0 ? "warn" : undefined} />
     </MetricRow>
+  );
+}
+
+const CALLS_SHOWN = 8;
+/** Khách cần liên hệ: bấm mở đúng chỗ làm việc (follow-up, bản khách xác nhận, booking). Nhiều hơn thì mở danh sách Requests */
+function SalesCallList({ tasks, today, moreHref }: { tasks: Task[]; today: string; moreHref: string }) {
+  return (
+    <>
+      <ListBox>
+        {tasks.slice(0, CALLS_SHOWN).map((t) => {
+          const [who, ...code] = t.title.split(" · ");
+          const late = t.due ? diffDays(t.due, today) : 0;
+          const tone = t.kind === "confirmed" || late > 0 ? "red" : "amber";
+          const when = t.kind === "confirmed" ? "xác nhận" : t.kind === "new_lead" ? "nhận" : "hẹn";
+          return (
+            <TaskRow key={t.key} href={t.href} kind={TASK_KIND_LABEL[t.kind]} kindTone={tone} who={who} sub={code.join(" · ") || undefined} detail={t.detail} dueTone={tone}
+              due={t.due ? `${t.kind === "payment" ? "hạn" : when} ${fmtDate(t.due).slice(0, 5)} · ${late > 0 ? `${t.kind === "follow_up" || t.kind === "payment" ? "quá " : ""}${late} ngày${t.kind === "follow_up" || t.kind === "payment" ? "" : " trước"}` : late === 0 ? "hôm nay" : `còn ${-late} ngày`}` : undefined} />
+          );
+        })}
+      </ListBox>
+      {tasks.length > CALLS_SHOWN && <Link href={moreHref} className="text-sm text-primary hover:underline">Xem follow-up đến hạn trong Requests</Link>}
+    </>
   );
 }
 

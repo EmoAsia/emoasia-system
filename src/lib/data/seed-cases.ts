@@ -169,7 +169,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
 
   // ---------- Invoice + thanh toán + trả NCC ----------
   let tokenNo = 0;
-  const token = () => `SeedInvoice${"ABCDEFGHJKLMNPQRSTUVWXYZ"[tokenNo++ % 24]}abcdefgh234`.slice(0, 24);
+  const token = () => `SeedInvoice${"ABCDEFGHJKLMNPQRSTUVWXYZ"[tokenNo++ % 24]}abcdefgh2345`.slice(0, 24);
   const mkInvoice = (b: Booking, issued: ISODate, o: { currency?: "USD" | "VND"; sent?: boolean; installments?: Installment[]; no?: number; by?: ID } = {}) => {
     const cur = o.currency ?? "USD";
     const inv: CustomerInvoice = {

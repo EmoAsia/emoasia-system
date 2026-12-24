@@ -11,7 +11,7 @@ import { todayISO } from "@/lib/domain/dates";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { bookingContact, guideIdOf, selectableSupplier, supplierKey as nameKey } from "@/lib/domain/suppliers";
 import { REPLY_TO_STATUS, SUPPLIER_REPLIES, allServicesBooked, groupBySupplier, supplierRequestMessage } from "@/lib/domain/ops";
-import { notifyAllBooked, notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { notifyAllBooked, notifyOps, notifySales, opsRecipients } from "@/lib/data/trip-notify";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
 import { canMarkFinalConfirmation, canOperateBooking, isOpsTeam } from "@/lib/rbac";
@@ -45,7 +45,7 @@ export async function createSupplierRequest(bookingId: string, supplierKey: stri
   const err = guard(user, b);
   if (err) return { error: err };
   const d = await db();
-  const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
+  const group = groupBySupplier(d.services.filter((s) => s.bookingId === bookingId && s.pendingAction !== "CANCEL" && (s.status === "PENDING" || s.status === "DECLINED" || s.status === "REQUESTED"))).find((g) => g.key === supplierKey);
   if (!group || group.services.length === 0) return { error: "Không còn dịch vụ nào cần gửi cho nhà cung cấp này" };
   if (guideIdOf(group.key)) return { error: "Guide không nhận yêu cầu đặt — gửi link Phiếu guide" };
   const sup = group.supplierId ? d.suppliers.find((x) => x.id === group.supplierId) : d.suppliers.find((x) => nameKey(x.name) === nameKey(group.supplierName));
@@ -130,7 +130,7 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
   const req = d.supplierRequests.find((x) => x.token === v.token);
   if (!req) return { error: "Link không còn hiệu lực. Vui lòng liên hệ EmoAsia Travel." };
   const sv = d.services.find((x) => x.id === v.serviceId && x.supplierRequestId === req.id);
-  if (!sv) return { error: "Dịch vụ không thuộc yêu cầu này" };
+  if (!sv || (req.supplierId && sv.supplierId !== req.supplierId)) return { error: "Dịch vụ không thuộc yêu cầu này" };
   const b = d.bookings.find((x) => x.id === req.bookingId);
   if (!b || b.status === "CANCELLED" || sv.status === "CANCELLED") return { error: "Dịch vụ này đã huỷ — anh/chị không cần xác nhận nữa." };
   if (b.opsStatus === "COMPLETED") return { error: "Đoàn đã chốt — vui lòng liên hệ điều hành nếu cần thay đổi." };
@@ -148,11 +148,11 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
     await q("UPDATE app.supplier_request SET responded_at = now() WHERE id = $1", [req.id]);
     await insertRow(q, "ops_log", {
       bookingId: b.id, date: todayISO(),
-      content: `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${sv.description}${v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${v.note ? ` · “${v.note}”` : ""}`,
+      content: `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${sv.description}${v.reply === "CONFIRM" && v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${v.note ? ` · “${v.note}”` : ""}`,
     });
-    // Báo điều hành phụ trách; chưa phân công thì báo người gửi yêu cầu
-    const to = b.opsOwnerId ?? req.createdById;
-    if (to) await insertRow(q, "notification", { userId: to, kind: "SUPPLIER_REPLY", bookingId: b.id, requestId: b.requestId });
+    // Báo điều hành phụ trách; chưa phân công thì báo người gửi yêu cầu; cả hai đã khoá tài khoản → người phân công được
+    const owner = [b.opsOwnerId, req.createdById].find((id) => id && d.users.some((u) => u.id === id && u.active));
+    for (const to of owner ? [owner] : await opsRecipients(q, b)) await insertRow(q, "notification", { userId: to, kind: "SUPPLIER_REPLY", bookingId: b.id, requestId: b.requestId });
     // Báo sales: hết chỗ / chờ chỗ (báo khách phương án thay thế) và khi đã đặt xong toàn bộ (gửi xác nhận cuối)
     if (v.reply === "DECLINE" || v.reply === "WAITLIST") {
       await notifySales(q, b, undefined, `${req.supplierName} ${label}: ${sv.description} — điều hành đang tìm phương án thay thế, sales báo khách nếu cần`, { kind: "SUPPLIER_REPLY" });

@@ -8,9 +8,9 @@ import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
 import { todayISO } from "@/lib/domain/dates";
 import { canApproveLeave, canManageHR } from "@/lib/hr/access";
 import {
-  DEPARTMENTS, LEAVE_TYPES, UNPAID_TYPES, computePayslip, leaveBalance, leaveDaysInMonth, normDays, workingDays,
+  DEPARTMENTS, LEAVE_TYPES, UNPAID_TYPES, computePayslip, leaveBalance, leaveDaysInMonth, leaveDaysInYear, leavesOverlap, normDays, workingDays,
 } from "@/lib/hr/domain";
-import { hrData, hrInsert, hrUpdate } from "@/lib/hr/repo";
+import { hrData, hrInsert, hrUpdate, lockLeaves, lockPayroll } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean };
@@ -48,25 +48,39 @@ export async function requestLeave(_: FormState, form: FormData): Promise<FormSt
   const parsed = LeaveSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const v = parsed.data;
-  const { employees, leaves, adjustments } = await hrData();
+  const { employees } = await hrData();
   // Quản lý HR có thể tạo đơn hộ nhân viên (vd. nghỉ ốm báo qua điện thoại)
   const emp = v.employeeId && canManageHR(me) ? employees.find((e) => e.id === v.employeeId) : employees.find((e) => e.userId === me.id && e.active);
   if (!emp) return { error: "Bạn chưa có hồ sơ nhân viên — nhờ Quản lý tạo hồ sơ trước" };
-  const days = v.days && v.days > 0 ? Math.round(v.days * 2) / 2 : workingDays(v.startDate, v.endDate, !!v.startHalf, !!v.endHalf);
-  if (days <= 0) return { fieldErrors: { endDate: "Khoảng ngày không có ngày làm việc" } };
-  const overlap = leaves.some((l) => l.employeeId === emp.id && ["PENDING", "APPROVED"].includes(l.status) && l.startDate <= v.endDate && l.endDate >= v.startDate);
-  if (overlap) return { fieldErrors: { startDate: "Trùng với đơn nghỉ khác" } };
-  if (v.type === "ANNUAL") {
-    const b = leaveBalance(emp, leaves, adjustments, v.startDate);
-    if (days > b.yearEnd - b.pending) return { fieldErrors: { days: `Vượt số phép năm còn lại (${b.yearEnd - b.pending} ngày) — chọn "Không lương" cho phần dư` } };
-  }
+  const auto = workingDays(v.startDate, v.endDate, !!v.startHalf, !!v.endHalf);
+  if (auto <= 0) return { fieldErrors: { endDate: "Khoảng ngày không có ngày làm việc" } };
+  // Sửa tay chỉ để bớt ngày lễ — không nhiều hơn số ngày làm việc trong khoảng (gõ nhầm 15 thay vì 1,5)
+  const days = v.days && v.days > 0 ? Math.round(v.days * 2) / 2 : auto;
+  if (days <= 0) return { fieldErrors: { days: "Tối thiểu 0,5 ngày" } };
+  if (days > auto) return { fieldErrors: { days: `Khoảng ngày này chỉ có ${auto} ngày làm việc` } };
+  const range = { startDate: v.startDate, endDate: v.endDate, startHalf: !!v.startHalf, endHalf: !!v.endHalf, days };
   const managerCreates = canManageHR(me) && emp.userId !== me.id;
-  const id = await hrInsert((await sql()).query, "hr_leave", {
-    employeeId: emp.id, type: v.type, startDate: v.startDate, endDate: v.endDate, startHalf: !!v.startHalf, endHalf: !!v.endHalf,
-    days, reason: v.reason, handover: v.handover, createdById: me.id,
-    ...(managerCreates ? { status: "APPROVED", approverId: me.id, decidedAt: new Date().toISOString() } : {}),
+  // Khoá hồ sơ + đọc lại đơn trong transaction: bấm gửi 2 lần / 2 đơn cùng lúc không tạo trùng, không vượt phép
+  const r = await (await sql()).tx(async (q): Promise<{ id: string } | FormState> => {
+    const { leaves, adjustments } = await lockLeaves(q, emp.id);
+    if (leaves.some((l) => ["PENDING", "APPROVED"].includes(l.status) && leavesOverlap(l, range))) return { fieldErrors: { startDate: "Trùng với đơn nghỉ khác" } };
+    if (v.type === "ANNUAL") {
+      const from = Number(v.startDate.slice(0, 4));
+      const to = Number(v.endDate.slice(0, 4));
+      for (let y = from; y <= to; y++) {
+        const b = leaveBalance(emp, leaves, adjustments, `${y}-12-31`);
+        const left = b.yearEnd - b.pending;
+        if (leaveDaysInYear(range, y) > left) return { fieldErrors: { days: `Vượt số phép năm${from < to ? ` ${y}` : ""} còn lại (${left} ngày) — chọn "Không lương" cho phần dư` } };
+      }
+    }
+    const id = await hrInsert(q, "hr_leave", {
+      ...range, employeeId: emp.id, type: v.type, reason: v.reason, handover: v.handover, createdById: me.id,
+      ...(managerCreates ? { status: "APPROVED", approverId: me.id, decidedAt: new Date().toISOString() } : {}),
+    });
+    return { id };
   });
-  await audit(me.id, "hr_leave", id, "create", { days, type: v.type });
+  if (!("id" in r)) return r;
+  await audit(me.id, "hr_leave", r.id, "create", { days, type: v.type });
   done();
   return { ok: true };
 }
@@ -79,9 +93,12 @@ export async function decideLeave(leaveId: string, approve: boolean, note?: stri
   if (!l || !emp) return { error: "Không tìm thấy đơn" };
   if (!canApproveLeave(me, emp)) return { error: "Bạn không có quyền duyệt đơn này" };
   if (l.status !== "PENDING") return { error: "Đơn đã được xử lý" };
-  await hrUpdate((await sql()).query, "hr_leave", l.id, {
-    status: approve ? "APPROVED" : "REJECTED", approverId: me.id, decidedAt: new Date().toISOString(), decisionNote: note?.trim() || undefined,
-  });
+  // Chỉ ghi khi đơn vẫn đang chờ: người khác vừa duyệt / nhân viên vừa huỷ thì không đè lên
+  const hit = await (await sql()).query(
+    "UPDATE app.hr_leave SET status = $2, approver_id = $3, decided_at = $4, decision_note = $5 WHERE id = $1 AND status = 'PENDING' RETURNING id",
+    [l.id, approve ? "APPROVED" : "REJECTED", me.id, new Date().toISOString(), note?.trim() || null],
+  );
+  if (!hit.length) return { error: "Đơn đã được xử lý" };
   await audit(me.id, "hr_leave", l.id, approve ? "approve" : "reject", { note });
   done();
   return { ok: true };
@@ -95,9 +112,14 @@ export async function cancelLeave(leaveId: string) {
   const emp = l && employees.find((e) => e.id === l.employeeId);
   if (!l || !emp) return { error: "Không tìm thấy đơn" };
   const own = emp.userId === me.id;
-  if (!canManageHR(me) && !(own && (l.status === "PENDING" || l.startDate > todayISO()))) return { error: "Không thể huỷ đơn này" };
+  // Đơn đã duyệt: nhân viên chỉ huỷ được khi chưa tới ngày nghỉ
+  const anyOpen = canManageHR(me) || l.startDate > todayISO();
+  if (!canManageHR(me) && !(own && (l.status === "PENDING" || anyOpen))) return { error: "Không thể huỷ đơn này" };
   if (l.status === "CANCELLED" || l.status === "REJECTED") return { error: "Đơn đã đóng" };
-  await hrUpdate((await sql()).query, "hr_leave", l.id, { status: "CANCELLED" });
+  const hit = await (await sql()).query("UPDATE app.hr_leave SET status = 'CANCELLED' WHERE id = $1 AND status = ANY($2::text[]) RETURNING id", [
+    l.id, anyOpen ? ["PENDING", "APPROVED"] : ["PENDING"],
+  ]);
+  if (!hit.length) return { error: "Đơn vừa được xử lý — tải lại trang" };
   await audit(me.id, "hr_leave", l.id, "cancel");
   done();
   return { ok: true };
@@ -187,7 +209,10 @@ export async function createPayroll(month: string) {
 
   const s = await sql();
   const id = await s.tx(async (q) => {
-    const pid = await hrInsert(q, "hr_payroll", { month, normDays: norm, status: "DRAFT" });
+    // Hai người cùng bấm tạo: người sau không có dòng nào trả về
+    const [pr] = await q<{ id: string }>("INSERT INTO app.hr_payroll (month, norm_days, status) VALUES ($1, $2, 'DRAFT') ON CONFLICT (month) DO NOTHING RETURNING id", [month, norm]);
+    if (!pr) return null;
+    const pid = pr.id;
     for (const e of active) {
       const mine = leaves.filter((l) => l.employeeId === e.id && l.status === "APPROVED");
       const unpaid = mine.filter((l) => UNPAID_TYPES.includes(l.type)).reduce((t, l) => t + leaveDaysInMonth(l, month), 0);
@@ -201,7 +226,7 @@ export async function createPayroll(month: string) {
             views.filter((v) => v.booking.supportSalesId === e.userId).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0),
         );
         // Thưởng KPI: doanh thu booking chốt trong tháng (mình là sales chính), trả vào lương chính tháng đó
-        if (e.kpiEligible) kpiBonus = kpiTier(kpiRevenue(d.bookings, e.userId, month), d.kpiTiers).bonus;
+        if (e.kpiEligible) kpiBonus = Math.round(kpiTier(kpiRevenue(d.bookings, e.userId, month), d.kpiTiers).bonus);
       }
       const calc = computePayslip({ baseSalary: e.baseSalary, salaryRate: e.salaryRate, normDays: norm, unpaidDays: unpaid, insuranceBase: e.insuranceBase, commission, kpiBonus });
       await hrInsert(q, "hr_payslip", {
@@ -212,6 +237,7 @@ export async function createPayroll(month: string) {
     }
     return pid;
   });
+  if (!id) return { error: "Đã có bảng lương tháng này" };
   await audit(me.id, "hr_payroll", id, "create", { month, employees: active.length });
   done();
   return { ok: true, id };
@@ -223,7 +249,7 @@ const PayslipSchema = z.object({
   annualLeaveBalance: z.coerce.number(),
   allowance: num,
   kpiBonus: num,
-  commission: num,
+  commission: z.coerce.number(), // âm khi tour lỗ (theo trang Hoa hồng & KPI)
   socialReview: num,
   yearEndBonus: num,
   otherTaxable: z.coerce.number(),
@@ -246,11 +272,19 @@ export async function savePayslip(payslipId: string, _: FormState, form: FormDat
   if (v.unpaidDays > p.normDays) return { fieldErrors: { unpaidDays: "Lớn hơn công định mức" } };
   // Bảo hiểm (cả phần công ty đóng) giữ nguyên số đã chốt khi tạo bảng lương; chỉ tính lại công + thu nhập
   const calc = computePayslip({ baseSalary: p.baseSalary, salaryRate: p.salaryRate, normDays: p.normDays, ...v });
-  await hrUpdate((await sql()).query, "hr_payslip", p.id, { ...v, note: v.note ?? null, ...calc, insurance: p.insurance, employerInsurance: p.employerInsurance, totalDeductions: p.insurance + Math.round(v.pit), net: calc.gross - p.insurance - Math.round(v.pit) });
+  const saved = await (await sql()).tx(async (q) => {
+    if ((await lockPayroll(q, pr.id)) !== "DRAFT") return false;
+    await hrUpdate(q, "hr_payslip", p.id, { ...v, note: v.note ?? null, ...calc, insurance: p.insurance, employerInsurance: p.employerInsurance, totalDeductions: p.insurance + Math.round(v.pit), net: calc.gross - p.insurance - Math.round(v.pit) });
+    return true;
+  });
+  if (!saved) return { error: "Bảng lương đã chốt — mở lại để sửa" };
   await audit(me.id, "hr_payslip", p.id, "update", { net: calc.gross - p.insurance - Math.round(v.pit) });
   done();
   return { ok: true };
 }
+
+/** Trạng thái được chuyển từ đâu: Nháp ↔ Đã chốt ↔ Đã trả, không nhảy cóc (như các nút trên trang) */
+const PAYROLL_FROM = { DRAFT: ["FINAL"], FINAL: ["DRAFT", "PAID"], PAID: ["FINAL"] } as const;
 
 export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FINAL" | "PAID") {
   const me = await requireUser();
@@ -259,13 +293,18 @@ export async function setPayrollStatus(payrollId: string, status: "DRAFT" | "FIN
   const pr = payrolls.find((x) => x.id === payrollId);
   if (!pr) return { error: "Không tìm thấy" };
   const now = new Date().toISOString();
-  await (await sql()).tx(async (q) => {
+  const moved = await (await sql()).tx(async (q) => {
+    const cur = await lockPayroll(q, pr.id);
+    if (!cur || !(PAYROLL_FROM[status] as readonly string[] | undefined)?.includes(cur)) return false;
     await hrUpdate(q, "hr_payroll", pr.id, {
       status,
-      finalizedAt: status === "DRAFT" ? null : status === "FINAL" ? now : pr.finalizedAt ?? now,
+      // Chỉ ghi ngày chốt khi chốt từ nháp; bỏ đánh dấu đã trả giữ ngày chốt cũ
+      finalizedAt: status === "DRAFT" ? null : cur === "DRAFT" ? now : undefined,
       paidAt: status === "PAID" ? now : null,
     });
+    return true;
   });
+  if (!moved) return { error: "Bảng lương vừa đổi trạng thái — tải lại trang" };
   await audit(me.id, "hr_payroll", pr.id, status.toLowerCase(), { month: pr.month });
   done();
   return { ok: true };
@@ -280,10 +319,13 @@ export async function deletePayroll(payrollId: string) {
   if (!pr) return { error: "Không tìm thấy" };
   if (pr.status !== "DRAFT") return { error: "Chỉ xoá được bảng lương nháp" };
   const s = await sql();
-  await s.tx(async (q) => {
+  const deleted = await s.tx(async (q) => {
+    if ((await lockPayroll(q, pr.id)) !== "DRAFT") return false;
     await q("DELETE FROM app.hr_payslip WHERE payroll_id = $1", [pr.id]);
     await q("DELETE FROM app.hr_payroll WHERE id = $1", [pr.id]);
+    return true;
   });
+  if (!deleted) return { error: "Chỉ xoá được bảng lương nháp" };
   await audit(me.id, "hr_payroll", pr.id, "delete", { month: pr.month });
   done();
   return { ok: true };

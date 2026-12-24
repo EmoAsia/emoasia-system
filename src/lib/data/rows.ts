@@ -13,8 +13,18 @@ export type Table =
 const TO_SNAKE: Record<string, string> = { landTourVN: "land_tour_vn" };
 const TO_CAMEL: Record<string, string> = { land_tour_vn: "landTourVN" };
 
-export const snake = (k: string) => TO_SNAKE[k] ?? k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
-export const camel = (k: string) => TO_CAMEL[k] ?? k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+/** Tên cột đưa thẳng vào câu SQL → chỉ nhận chữ / số / gạch dưới (chặn khoá lạ khi object lỡ đến từ client) */
+export const snake = (k: string) => {
+  if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(k)) throw new Error("Tên cột không hợp lệ");
+  return TO_SNAKE[k] ?? k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
+};
+/** Nhớ kết quả: mỗi trang đổi tên cột cho vài trăm nghìn ô, tên cột chỉ vài trăm */
+const camelOf = new Map<string, string>(Object.entries(TO_CAMEL));
+export const camel = (k: string) => {
+  let v = camelOf.get(k);
+  if (v === undefined) camelOf.set(k, (v = k.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())));
+  return v;
+};
 
 /** Dòng DB → object domain: đổi tên cột, null → undefined */
 export function fromRow<T>(r: Row): T {

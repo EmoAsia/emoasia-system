@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 /** So vốn trong báo giá đã chốt với chi phí thực trong Phiếu điều tour */
 export function CostComparisonCard({ c, revision, quoteId, compact, className }: { c: CostComparison; revision: number; quoteId: string; compact?: boolean; className?: string }) {
   const changed = c.rows.filter((r) => Math.abs(r.actual - r.quoted) >= 1);
-  const tone = c.diff > 0.5 ? "text-rose-600" : c.diff < -0.5 ? "text-emerald-600" : "text-muted-foreground";
+  const tone = c.diff > 0.5 ? "text-rose-700" : c.diff < -0.5 ? "text-emerald-700" : "text-muted-foreground";
   const sign = (n: number) => (n > 0 ? "+" : "");
   return (
     <Card className={cn("gap-3", className)}>
@@ -34,7 +34,7 @@ export function CostComparisonCard({ c, revision, quoteId, compact, className }:
                   <td className="py-1">{r.name}{r.actual === 0 && <span className="ml-1 text-xs text-muted-foreground">(chưa có / đã huỷ)</span>}</td>
                   <td className="text-right">{money(r.quoted)}</td>
                   <td className="text-right">{money(r.actual)}</td>
-                  <td className={cn("text-right", r.actual > r.quoted ? "text-rose-600" : "text-emerald-600")}>{sign(r.actual - r.quoted)}{money(r.actual - r.quoted)}</td>
+                  <td className={cn("text-right", r.actual > r.quoted ? "text-rose-700" : "text-emerald-700")}>{sign(r.actual - r.quoted)}{money(r.actual - r.quoted)}</td>
                 </tr>
               ))}
               {c.extra.map((x) => (
@@ -42,7 +42,7 @@ export function CostComparisonCard({ c, revision, quoteId, compact, className }:
                   <td className="py-1">{x.description} <span className="text-xs text-muted-foreground">(ngoài báo giá)</span></td>
                   <td className="text-right">—</td>
                   <td className="text-right">{money(x.actual)}</td>
-                  <td className="text-right text-rose-600">+{money(x.actual)}</td>
+                  <td className="text-right text-rose-700">+{money(x.actual)}</td>
                 </tr>
               ))}
             </tbody>

@@ -10,7 +10,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { REGION_LABEL, UNIT_LABEL, priceFor, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
+import { hasPriceClash, listPrice, REGION_LABEL, UNIT_LABEL, priceVnd, standardPrices, type Product, type ProductPrice } from "@/lib/domain/catalog";
 import { CATALOG_TABS, catalogServices, catalogTabOf, foldText, optionLabelOf, seasonPrices } from "@/lib/domain/catalog-grid";
 import { money } from "@/lib/format";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
@@ -21,7 +21,8 @@ import { serviceName } from "@/lib/domain/quote-auto";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ClipboardCheck } from "lucide-react";
 import { requireUser } from "@/lib/session";
-import { AutoTagCitiesButton, CopyYearButton, PriceLookupDialog } from "./catalog-client";
+import { expiringPrices } from "@/lib/domain/price-expiry";
+import { AutoTagCitiesButton, PriceExpiryAlert, PriceLookupDialog } from "./catalog-client";
 import { RoomRatesTable, type RoomGroup, type RoomRow } from "./rate-tables";
 import { citiesData } from "@/lib/data/cities";
 import { packRows } from "@/lib/pack-rows";
@@ -58,11 +59,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   }
 
   const services = catalogServices(d.products);
-  const priceToday = (p: Product) => {
-    const ps = byProduct.get(p.id) ?? [];
-    const general = ps.filter((x) => x.minPax === undefined && x.maxPax === undefined && x.dayType !== "WEEKEND");
-    return priceFor(general.length ? general : ps, p.unit, today);
-  };
+  const priceToday = (p: Product) => listPrice(byProduct.get(p.id) ?? [], p.unit, today);
   const inTab = new Map(CATALOG_TABS.map((t) => [t.key, services.filter((s) => catalogTabOf(s.main.category).key === t.key)]));
   const mine = inTab.get(tab) ?? [];
   const others = CATALOG_TABS.filter((t) => t.key !== tab).map((t) => ({ key: t.key, label: t.label, names: inTab.get(t.key)!.filter((s) => s.active).map((s) => s.name) }));
@@ -83,7 +80,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         roomRows.push({
           id: o.id, g, label: optionLabelOf(o, s.name), normal: txt(n), weekend: txt(x.NORMAL.weekend), peak: txt(x.PEAK.main), tet: txt(x.TET.main),
           period: kept ? `${kept.validFrom > today ? `từ ${fmtDate(kept.validFrom)} ` : ""}đến ${fmtDate(kept.validTo)}` : (byProduct.get(o.id)?.length ? "giá hết hạn" : "chưa có giá"),
-          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, active: o.active,
+          more: x.NORMAL.more + x.PEAK.more + x.TET.more, warn: !!o.needsReview, unclear: !!o.perPaxUnclear, clash: o.active && hasPriceClash(byProduct.get(o.id) ?? [], today), active: o.active,
         });
       }
       const m = s.main;
@@ -115,14 +112,16 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   }).sort((a, b) => a.name.localeCompare(b.name, "vi"));
   const review = d.products.filter((p) => p.needsReview && p.active);
   const untagged = mine.filter((s) => s.options.some((p) => p.active && p.region && !p.cityIds?.length)).length;
-  const years = [...new Set(d.productPrices.map((p) => Number(p.validFrom.slice(0, 4))))].sort();
-  const lastYear = years.at(-1) ?? Number(today.slice(0, 4));
+  // Dịch vụ của tab đang mở sắp hết giá (chưa có giá kỳ sau)
+  const tabCats = CATALOG_TABS.find((t) => t.key === tab)!.cats;
+  const expiring = expiringPrices(d.products.filter((p) => tabCats.includes(p.category)), byProduct, today);
+  const expiryLast = [...expiring.values()].sort()[0];
 
   return (
     <>
       <PageHeader info={<>Giá vốn của từng dịch vụ theo thời kỳ — nguồn để báo giá. {manage ? "Bạn được sửa dịch vụ và giá." : "Chỉ Quản lý hoặc Admin được sửa dịch vụ và giá."}</>}
         title="Dịch vụ & giá"
-        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}{manage && <><CopyYearButton from={lastYear} /></>}</>}
+        actions={<><PriceLookupDialog today={today} />{canExportCatalog(user) && <Button asChild variant="outline" size="sm"><Link href="/catalog/import"><Upload /> Import / xuất</Link></Button>}</>}
       />
       <PageBody>
         {canReviewOptions(user) && review.length > 0 && (
@@ -141,6 +140,7 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
           <TabsList className="max-w-full justify-start overflow-x-auto">
             {CATALOG_TABS.map((t) => <TabsTrigger key={t.key} value={t.key}>{t.label} ({inTab.get(t.key)!.filter((s) => s.active).length})</TabsTrigger>)}
           </TabsList>
+          {expiring.size > 0 && <div className="mt-3"><PriceExpiryAlert cats={[...tabCats]} what={tab === "hotels" ? "loại phòng" : tab === "cruises" ? "loại cabin" : "dịch vụ"} services={expiring.size} last={fmtDate(expiryLast)} manage={manage} /></div>}
           {/* Chỉ dựng tab đang mở (tab khác tải khi bấm — UrlTabs navigate) */}
           {byTab && (
             <TabsContent value={tab} className="space-y-3">
