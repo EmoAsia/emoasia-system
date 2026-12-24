@@ -18,15 +18,15 @@ export function demoItinerary(db: DB, start: string, pax: number) {
     [0, "", find("Nước uống trên xe"), 4],
   ];
   const head = { adults: pax, children: 0, rooms, ...defaultMargins(pax, db.settings), usdRate: db.settings.usdRate };
-  const DESC: Record<number, [string, string]> = {
-    1: ["Airport → Hanoi · 45 min", "Welcome to Vietnam! Your guide meets you at the airport and takes you to your hotel in the Old Quarter.\nIn the late afternoon, stroll around Hoan Kiem Lake and the lively streets of the Old Quarter.\nTip: Vietnam drives on the right — look both ways and cross slowly and steadily."],
-    2: ["Hanoi → Ninh Binh → Hanoi · 2h each way", "A full-day trip to Ninh Binh, known as the “Ha Long Bay on land”: the ancient capital of Hoa Lu and a peaceful rowing-boat ride through the rice fields and limestone caves of Tam Coc."],
-    3: ["Hanoi → Lan Ha Bay · 2h30", "Drive to the coast and board your overnight cruise. Kayak among the limestone islands, swim from a quiet beach and enjoy sunset on the sundeck.\nTip: bring swimwear and a light jacket for the evening on deck."],
-    4: ["Lan Ha Bay → Hanoi → Airport", "Tai chi on the sundeck at sunrise, brunch while cruising back, then transfer to Noi Bai airport for your onward flight."],
+  const DESC: Record<number, string> = {
+    1: "Welcome to Vietnam! Your guide meets you at the airport and takes you to your hotel in the Old Quarter.\nIn the late afternoon, stroll around Hoan Kiem Lake and the lively streets of the Old Quarter.\nTip: Vietnam drives on the right — look both ways and cross slowly and steadily.",
+    2: "A full-day trip to Ninh Binh, known as the “Ha Long Bay on land”: the ancient capital of Hoa Lu and a peaceful rowing-boat ride through the rice fields and limestone caves of Tam Coc.",
+    3: "Drive to the coast and board your overnight cruise. Kayak among the limestone islands, swim from a quiet beach and enjoy sunset on the sundeck.\nTip: bring swimwear and a light jacket for the evening on deck.",
+    4: "Tai chi on the sundeck at sunrise, brunch while cruising back, then transfer to Noi Bai airport for your onward flight.",
   };
   const days: QuoteDay[] = [1, 2, 3, 4].map((n) => ({
     dayNo: n, title: plan.find((x) => x[0] === n && x[1])?.[1], meals: n === 1 ? "D" : n === 3 ? "B/L/D" : "B/L",
-    overnight: n === 3 ? "Lan Ha Bay (cruise)" : n === 4 ? undefined : "Hanoi", route: DESC[n][0], descriptionEn: DESC[n][1],
+    overnight: n === 3 ? "Lan Ha Bay (cruise)" : n === 4 ? undefined : "Hanoi", descriptionEn: DESC[n],
   }));
   const lines: QuoteLine[] = plan
     .filter((x) => x[2])

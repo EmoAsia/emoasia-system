@@ -162,7 +162,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
             <ul className="space-y-0.5">
               {programDays.map((x) => (
                 <li key={x.dayNo}>
-                  <span className="text-muted-foreground">N{x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}:</span> {x.title}
+                  <span className="text-muted-foreground">Ngày {x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}:</span> {x.title}
                   {x.overnight && <span className="text-muted-foreground"> · nghỉ {x.overnight}</span>}
                 </li>
               ))}

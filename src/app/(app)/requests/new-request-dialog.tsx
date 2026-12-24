@@ -134,12 +134,12 @@ export function NewRequestDialog({
               {chat ? (
                 <>
                   <input type="hidden" name="chatId" value={chat.id} />
-                  <span>Chat Pancake: <b>{chat.label}</b> — gắn vào request khi tạo</span>
+                  <span>Chat Pancake: <b>{chat.label}</b></span>
                   <Button type="button" variant="ghost" size="icon" className="ml-auto size-7" aria-label="Bỏ chọn hội thoại" onClick={() => setChat(null)}><X /></Button>
                 </>
               ) : (
                 <>
-                  <span className="text-muted-foreground">Khách nhắn qua Pancake?</span>
+                  <span className="text-muted-foreground">Chat Pancake</span>
                   <ChatPickerDialog phone={phone} email={email} onPick={pickChat} />
                 </>
               )}

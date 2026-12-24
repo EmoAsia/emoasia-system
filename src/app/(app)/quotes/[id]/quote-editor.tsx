@@ -11,6 +11,8 @@ import { QuickOptionDialog } from "./quick-option-dialog";
 import { QuoteMessageDialog, SendQuoteDialog, type QuoteMessaging } from "./quote-send";
 import { fixTitleDays, sendErrors, titleDaysWarning } from "@/lib/domain/quote-check";
 import {
+  ArrowDown,
+  ArrowUp,
   ExternalLink, AlertTriangle, Ban, Maximize2, Check, ChevronDown, Copy, CopyPlus, Eye, MessageCircle, Link2, Link2Off, Lock, Map as MapIcon, MapPin, MapPinned, MoreHorizontal, PackagePlus, Plus, RefreshCw, Send, Sparkles, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,7 +25,7 @@ import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
 import { tripNights, coverage, coverageGaps, gapSummary, repriceNights, type CoverageSkip } from "@/lib/domain/tick-grid";
-import { insertProgramDay, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
+import { insertProgramDay, moveProgramDay, movedDayNo, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -358,6 +360,16 @@ export function QuoteEditor({
     setDays(r.days); setLines(r.lines); setDirty(true);
     return true;
   };
+  /** Kéo thả / Chuyển ngày: nội dung + dịch vụ đi theo ngày, ngày tháng giữ theo vị trí (auto-days.ts `moveProgramDay`). false = huỷ */
+  const moveDay = (from: number, to: number) => {
+    const r = moveProgramDay(days, lines, from, to, (id) => productsById.get(id), autoMake);
+    if (r.days === days) return false;
+    if (r.trimmed > 0 && !confirm(`Chuyển ngày ${from} thành ngày ${to} sẽ bớt đêm ${r.trimmed} khách sạn / du thuyền (đêm rơi vào ngày cuối). Tiếp tục?`)) return false;
+    const at = movedDayNo(days.length, from, to);
+    daysRef.current = r.days;
+    setDays(r.days); setLines(r.lines); setSkips((xs) => xs.map((x) => ({ ...x, d: at(x.d) }))); setDirty(true);
+    return true;
+  };
   /** Đổi Số ngày: thêm / bớt ở cuối, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
   const changeDayCount = (n: number) => {
     const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS, (id) => productsById.get(id));
@@ -577,7 +589,7 @@ export function QuoteEditor({
       itineraryUrl: h.itineraryUrl ?? "",
       note: h.note ?? "",
       days: days.map((d) => ({
-        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, destCityIds: d.destCityIds ?? [], descriptionEn: d.descriptionEn ?? "", route: d.route ?? "", imageUrl: d.imageUrl ?? "",
+        dayNo: d.dayNo, title: d.title ?? "", meals: d.meals ?? "", overnight: d.overnight ?? "", cityId: d.cityId ?? null, destCityIds: d.destCityIds ?? [], descriptionEn: d.descriptionEn ?? "", imageUrl: d.imageUrl ?? "",
       })),
       introEn: h.introEn ?? "",
       coverImageUrl: h.coverImageUrl ?? "",
@@ -895,7 +907,7 @@ export function QuoteEditor({
     : undefined;
   const tourUsageCard = tourMode?.usage && (
     <div className="rounded-xl border bg-card p-4 text-sm">
-      <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Đang dùng tour này</p>
+      <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Đang sử dụng</p>
       <p className="mt-1">{tourMode.usage.requests} request · {tourMode.usage.bookings} booking đã chép tour lúc tạo báo giá.</p>
       <p className="mt-1 font-medium">Sửa tour mẫu không tự đổi các bản đó.</p>
       {tourMode.usage.drafts > 0 && <p className="mt-1 text-xs text-muted-foreground">{tourMode.usage.drafts} request còn bản nháp</p>}
@@ -1050,7 +1062,7 @@ export function QuoteEditor({
       hint={!d.cityId ? hotelHint(d.dayNo) : undefined}
       onChange={(c) => setDay(d.dayNo, { cityId: c?.id, overnight: c ? c.nameEn : undefined })} />
   );
-  /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · lộ trình · nội dung) */
+  /** Chế độ "Cả chương trình": ô soạn gọn của 1 ngày (tiêu đề · nơi nghỉ · bữa · nội dung) */
   const dayCompact = (d: QuoteDay) => (
     <div className="grid gap-2">
       <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_13rem_auto]">
@@ -1058,7 +1070,6 @@ export function QuoteEditor({
         {overnightField(d)}
         <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
       </div>
-      <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Lộ trình, vd: Hanoi → Sapa · 5h by limousine" />
       {dayContent(d, 4)}
     </div>
   );
@@ -1071,9 +1082,8 @@ export function QuoteEditor({
                     {overnightField(d)}
                   </div>
                   <details className="group rounded-md border bg-muted/20 px-3 py-2" open={!!d.descriptionEn}>
-                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung gửi khách (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
+                    <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Nội dung (tiếng Anh){d.descriptionEn ? "" : " — chưa có mô tả"}</summary>
                     <div className="mt-2 grid gap-2">
-                      <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="Tuyến, vd: Hanoi → Sapa · 5h by limousine" />
                       {dayContent(d, 5)}
                     </div>
                   </details>
@@ -1116,9 +1126,6 @@ export function QuoteEditor({
           </SetFld>
           <SetFld label="Bữa">
             <Meals value={d.meals} disabled={!editable} onChange={(m) => setDay(d.dayNo, { meals: m })} />
-          </SetFld>
-          <SetFld label="Lộ trình" className="sm:col-span-2">
-            <Input aria-label={`Tuyến ngày ${d.dayNo}`} value={d.route ?? ""} disabled={!editable} onChange={(e) => setDay(d.dayNo, { route: e.target.value })} placeholder="vd: Hanoi → Sapa · 5h by limousine" />
           </SetFld>
         </div>
         <SetFld label="Nội dung">{dayContent(d)}</SetFld>
@@ -1636,7 +1643,6 @@ export function QuoteEditor({
                     trigger={<Button variant="link" size="sm" className="h-7 px-0"><Plus /> Dịch vụ</Button>} />
                 );
               }}
-              onEditDay={tourMode ? undefined : (dn) => { setStudioDay(dn); setPart("itinerary"); }}
               tiers={tourMode ? <PriceGridCard rows={grid} startDate={h.startDate} /> : studio ? tiersCompare : tiersCard}
               title={tourMode ? `Tour mẫu · ${h.title || "chưa có tên"}` : [customerName, `RV${quote.revision}`].filter(Boolean).join(" · ")}
               skips={tourMode ? undefined : skips}
@@ -1760,7 +1766,8 @@ export function QuoteEditor({
               headerExtra={tourUseButton}
               extraSide={tourUsageCard}
               commonSummary={studioSide}
-              onAddDay={editable ? () => { const r = addDayAfter(days.length); setStudioDay(r.days.length); } : undefined}
+              onAddDay={editable ? (after) => { addDayAfter(after); setStudioDay(after + 1); } : undefined}
+              onMoveDay={editable ? (from, to) => { if (moveDay(from, to)) setStudioDay(to); } : undefined}
               cityName={(id) => cityById.get(id)?.nameVi ?? cityById.get(id)?.nameEn}
               full={studioFull}
               onFull={setStudioFull}
@@ -1774,6 +1781,8 @@ export function QuoteEditor({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onSelect={() => { addDayAfter(d.dayNo); setStudioDay(d.dayNo + 1); }}><Plus /> Chèn ngày sau</DropdownMenuItem>
+                        <DropdownMenuItem disabled={d.dayNo <= 1} onSelect={() => { if (moveDay(d.dayNo, d.dayNo - 1)) setStudioDay(d.dayNo - 1); }}><ArrowUp /> Chuyển lên trước</DropdownMenuItem>
+                        <DropdownMenuItem disabled={d.dayNo >= days.length} onSelect={() => { if (moveDay(d.dayNo, d.dayNo + 1)) setStudioDay(d.dayNo + 1); }}><ArrowDown /> Chuyển ra sau</DropdownMenuItem>
                         <DropdownMenuItem disabled={days.length <= 1} className="text-destructive" onSelect={() => { if (dropDay(d.dayNo)) setStudioDay(Math.max(1, d.dayNo - 1)); }}><Trash2 /> Xoá ngày {d.dayNo}</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -1787,7 +1796,7 @@ export function QuoteEditor({
             const date = dayDate(h.startDate, d.dayNo);
             const ls = dayLines(d.dayNo);
             // Ngày còn trống: trên điện thoại chỉ hiện 1 dòng + nút soạn (đỡ dài trang)
-            const compact = editable && !openDays.has(d.dayNo) && !d.title && !d.descriptionEn && !d.route && !d.cityId && !d.meals && ls.length === 0;
+            const compact = editable && !openDays.has(d.dayNo) && !d.title && !d.descriptionEn && !d.cityId && !d.meals && ls.length === 0;
             if (tourMode && !tourOpenDays.has(d.dayNo)) {
               const city = d.cityId ? cityById.get(d.cityId)?.nameEn : undefined;
               return (
