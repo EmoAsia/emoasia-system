@@ -3,7 +3,7 @@
  * Dòng có ngày đúng bằng kết quả ở đây = "tự gán" (tự đổi theo khi chương trình đổi); khác = "sửa tay".
  */
 import type { ProductCategory, Unit } from "./catalog";
-import { gridRows, isNightly, rowKeyOf, setRowDays, type GridLine } from "./tick-grid";
+import { gridRows, isNightly, rowKeyOf, runs, setRowDays, type GridLine } from "./tick-grid";
 
 export interface AutoDay {
   dayNo: number;
@@ -290,4 +290,60 @@ export function removeProgramDay<D extends AutoDay, L extends GridLine>(
     kept.push(start === l.dayNo && times === t ? l : { ...l, dayNo: start, times });
   }
   return { days: out, lines: reapplyAuto(kept, auto, out, productOf, make), lost, trimmed };
+}
+
+/** Vị trí mới của từng ngày khi chuyển ngày `from` tới vị trí `to` (chỉ số = số ngày cũ) */
+export function movedDayNo(n: number, from: number, to: number): (dayNo: number) => number {
+  const order = Array.from({ length: n }, (_, i) => i + 1).filter((d) => d !== from);
+  order.splice(to - 1, 0, from);
+  return (d) => { const i = order.indexOf(d); return i < 0 ? d : i + 1; };
+}
+
+/**
+ * Chuyển ngày `from` tới vị trí `to` (kéo thả ở tab Chương trình): nội dung và dịch vụ đi theo ngày, ngày tháng giữ theo vị trí.
+ * - khách sạn / du thuyền theo đêm: đêm đi theo ngày, hết liền nhau thì tách dòng, đêm rơi vào ngày cuối thì bỏ;
+ * - khách sạn đang tự gán và xe đón / tiễn sân bay tự gán: tính lại theo chương trình mới (đón ở ngày đầu, tiễn ở ngày cuối);
+ * - ngày cuối cũ chưa có Overnight mà vào giữa tour → lấy lại từ Destinations.
+ */
+export function moveProgramDay<D extends AutoDay, L extends GridLine>(
+  days: D[], lines: L[], from: number, to: number,
+  productOf: (id: string) => AutoProduct | undefined, make: (base: L, dayNo: number | null, times?: number) => L,
+): { days: D[]; lines: L[]; trimmed: number } {
+  const sorted = [...days].sort((a, b) => a.dayNo - b.dayNo);
+  const n = sorted.length;
+  if (from === to || from < 1 || to < 1 || from > n || to > n) return { days, lines, trimmed: 0 };
+  const at = movedDayNo(n, from, to);
+  const out = sorted.map((d) => {
+    const dayNo = at(d.dayNo);
+    if (d.dayNo !== n || dayNo === n || d.cityId || !d.destCityIds?.length) return { ...d, dayNo };
+    const c = d.destCityIds[d.destCityIds.length - 1];
+    return { ...d, dayNo, cityId: c, destCityIds: d.destCityIds.filter((x) => x !== c) };
+  }).sort((a, b) => a.dayNo - b.dayNo);
+  // Dịch vụ thường đi theo ngày kể cả khi đang tự gán; chỉ khách sạn / tàu theo đêm và đón / tiễn sân bay tính lại theo vị trí
+  const auto = autoLineKeys(lines, sorted, productOf);
+  for (const l of lines) {
+    const name = fold(l.name);
+    if (!isNightly(l) && !(l.category === "TRANSPORT" && AIRPORT.test(name) && (PICKUP.test(name) || DROPOFF.test(name)))) auto.delete(l.key);
+  }
+  let trimmed = 0;
+  const moved = lines.flatMap((l) => {
+    if (!l.dayNo) return [l];
+    if (!isNightly(l)) return [{ ...l, dayNo: at(l.dayNo) }];
+    const t = Math.max(1, Math.round(l.times || 1));
+    const nights = Array.from({ length: t }, (_, i) => at(l.dayNo! + i)).filter((d) => d < n).sort((a, b) => a - b);
+    if (nights.length < t && !auto.has(l.key)) trimmed++;
+    // Dòng tự gán giữ ít nhất 1 dòng để tính lại
+    if (!nights.length) return auto.has(l.key) ? [l] : [];
+    return runs(nights).map(([a, b], i) => (i ? make(l, a, b - a + 1) : { ...l, dayNo: a, times: b - a + 1 }));
+  });
+  // Hai đoạn đêm của cùng phòng nay liền nhau → gộp lại 1 dòng (kéo đi rồi kéo về không để lại dòng thừa)
+  const same = (a: L, b: L) => { const [x, y] = [a, b] as { unitCost?: number; quantity?: number }[]; return rowKeyOf(a) === rowKeyOf(b) && x.unitCost === y.unitCost && x.quantity === y.quantity; };
+  const merged: L[] = [];
+  for (const l of [...moved].sort((a, b) => (a.dayNo ?? 0) - (b.dayNo ?? 0))) {
+    const p = isNightly(l) && l.dayNo ? merged.find((x) => isNightly(x) && !!x.dayNo && same(x, l) && x.dayNo + x.times === l.dayNo) : undefined;
+    if (p) { merged[merged.indexOf(p)] = { ...p, times: p.times + l.times }; if (auto.has(l.key)) auto.add(p.key); } else merged.push(l);
+  }
+  const pos = new Map(moved.map((l, i) => [l.key, i]));
+  merged.sort((a, b) => pos.get(a.key)! - pos.get(b.key)!);
+  return { days: out, lines: reapplyAuto(merged, auto, out, productOf, make), trimmed };
 }
