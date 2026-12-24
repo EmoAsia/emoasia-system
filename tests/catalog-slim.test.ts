@@ -5,15 +5,17 @@ import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-sli
 const pp = (x: Partial<ProductPrice>): ProductPrice => ({ id: "x", productId: "p1", season: "NORMAL", validFrom: "2026-01-01", validTo: "2026-12-31", dayType: "ALL", cost: 100, ...x });
 
 describe("catalog-slim", () => {
-  it("bỏ giá NCC, giá hết hạn trước mốc, dịch vụ ngoài danh sách và các cột thừa", () => {
+  it("bỏ giá NCC, giá hết hạn không còn cần tới, dịch vụ ngoài danh sách và các cột thừa", () => {
     const prices = [
       { ...pp({ id: "a" }), note: "n", contractId: "c", createdAt: "2026-01-01" } as ProductPrice,
-      pp({ id: "b", validTo: "2026-06-30" }),
+      pp({ id: "n", validFrom: "2027-01-01", validTo: "2027-12-31" }),
+      pp({ id: "b", validFrom: "2025-01-01", validTo: "2025-12-31" }),
       pp({ id: "c", supplierId: "s1" }),
       pp({ id: "d", productId: "p2" }),
     ];
     const out = slimPrices(prices, "2026-07-01", new Set(["p1"]));
-    expect(out.map((x) => x.id)).toEqual(["a"]);
+    expect(out.map((x) => x.id)).toEqual(["a", "n"]);
+    expect(slimPrices(prices.filter((x) => x.id !== "n"), "2026-07-01", new Set(["p1"])).map((x) => x.id)).toEqual(["a", "b"]); // 2027 chưa có giá → còn cần giá 2025
     expect(Object.keys(out[0]).sort()).toEqual(["cost", "dayType", "id", "productId", "season", "validFrom", "validTo"]);
   });
 

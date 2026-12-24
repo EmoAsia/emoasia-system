@@ -136,7 +136,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
           pax, rooms,
           priceOf: (pid, unit, dayNo, nights) => {
             const date = info.start ? (dayNo ? addDays(info.start, dayNo - 1) : info.start) : undefined;
-            return date ? catalogCost(d.productPrices.filter((x) => x.productId === pid), unit, date, { usdRate: d.settings.usdRate, pax, nights }) : undefined;
+            return date ? catalogCost(d.productPrices.filter((x) => x.productId === pid), unit, date, { usdRate: d.settings.usdRate, pax, nights, oldPct: d.settings.oldPricePct }) : undefined;
           },
           groupOf: (pid) => groupIndex.get(pid),
           vehicleRules: d.settings.vehicleRules,
@@ -277,7 +277,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     const r = catalogTier({ ...v, rounding }, lines as never, tier.pax, {
       repick: (l, n) => {
         const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
-        return date ? kmCost(catalogCost(pricesBy.get(l.productId!) ?? [], l.unit, date, { usdRate: v.usdRate, pax: n, nights: l.times }), productById.get(l.productId!)?.km, l.km) : undefined;
+        return date ? kmCost(catalogCost(pricesBy.get(l.productId!) ?? [], l.unit, date, { usdRate: v.usdRate, pax: n, nights: l.times, oldPct: d.settings.oldPricePct }), productById.get(l.productId!)?.km, l.km) : undefined;
       },
       minMargin: (n) => minMarginFor(n, d.settings),
       groupOf: (pid) => groupIndex.get(pid),

@@ -1,3 +1,4 @@
+import { effectivePrice } from "@/lib/domain/catalog";
 import type { City } from "../domain/city";
 import { ROLE_LABEL, TEAM_LABEL } from "../domain/labels";
 import type { TourDay, TourLine, TourProduct } from "../domain/tour";
@@ -109,6 +110,12 @@ export function searchCatalog(c: ToolCtx, cities: City[], a: SearchCatalogArgs) 
       perPax: p.perPax ?? null, ...(p.perPaxUnclear ? { perPaxUnclear: true } : {}),
       region: p.region ?? null, cities: (p.cityIds ?? []).map((id) => cityCode.get(id)).filter(Boolean), supplier: supplierName(p.supplierId),
       km: p.km ?? null, vehicleSeats: p.vehicleSeats ?? null, needsReview: !!p.needsReview,
+      // Hết giá: giá cũ mà màn báo giá đang dùng
+      ...(() => {
+        const own = c.d.productPrices.filter((x) => x.productId === p.id && !x.supplierId);
+        const old = own.some((x) => x.validTo >= c.today) ? undefined : effectivePrice(own, p.unit, c.today, undefined, { oldPct: c.d.settings.oldPricePct });
+        return old ? { oldPrice: { fromYear: old.oldYear, cost: old.cost, currency: old.currency ?? "VND", season: old.season } } : {};
+      })(),
       prices: c.d.productPrices
         .filter((x) => x.productId === p.id && !x.supplierId && x.validTo >= c.today)
         .map((x) => ({ priceId: x.id, season: x.season, validFrom: x.validFrom, validTo: x.validTo, dayType: x.dayType, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost: x.cost, currency: x.currency ?? "VND" })),

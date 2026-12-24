@@ -93,10 +93,11 @@ const captionOf = (p?: Product) => (p ? [p.vehicleSeats ? `${p.vehicleSeats} ch�
  * - Chip cài đặt (khách, % lãi, tỉ giá…) + thanh tổng dính đáy (cỡ nhóm, chỗ thiếu); Toàn màn hình (phím F).
  */
 /** Sửa mọi dòng (ngày) của 1 hàng; hàm = tính riêng từng dòng (đổi km khi mỗi ngày một giá) */
+type PriceNoteOf = (l: QuoteLine) => { oldYear?: number; noTet?: boolean } | undefined;
 type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
-  days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, makeKey, catalogCost,
+  days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, priceNote, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
   onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, onEditDay, title, booking, footerExtra,
 }: {
@@ -110,6 +111,8 @@ export function TickGrid({
   ctx: AutoCtx;
   editable: boolean;
   priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
+  /** Dòng đang tính theo giá năm cũ / thiếu giá Tết → nhãn dưới đơn giá */
+  priceNote?: PriceNoteOf;
   /** Giao diện mới (UX-PLAN 2.8): sửa giá vốn danh mục từ ô Đơn giá — người có quyền sửa giá dịch vụ đó */
   catalogCost?: CatalogCostCtx;
   makeKey: () => string;
@@ -548,7 +551,7 @@ export function TickGrid({
     );
   };
   const chosen = (r: GridRow<Line>, col: SectionCols, label?: string, combo?: { options: ProductGroup[]; elsewhere?: ProductGroup[] }, need?: number[]) => (
-    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} label={label} combo={combo} need={need} change={changeOf(r)}
+    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} note={priceNote && r.lines.map(priceNote).find(Boolean)} label={label} combo={combo} need={need} change={changeOf(r)}
       ops={opsTag?.(r.lines[0])} warn={warnOf(r)} autoTag={autoTagOf(r)} dates={r.whole ? "" : datesOf(r.days)}
       days={
         <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={!!warnOf(r)}
@@ -1152,10 +1155,11 @@ const CELL = "h-7 rounded-md border bg-transparent px-1 text-right tabular-nums 
 const CELL_MAN = "border-amber-500 bg-amber-50 dark:bg-amber-500/10";
 
 function ChosenRow({
-  catalogCost, priceOf, col, group: g, onCount, onGroup,
+  catalogCost, priceOf, note, col, group: g, onCount, onGroup,
   row, productsById, editable, ctx, label, combo, ops, onPatch, onSwap, onRemove, need, change, days, warn, autoTag, dates,
 }: {
   col: SectionCols;
+  note?: ReturnType<PriceNoteOf>;
   /** Tuyến xe / khách sạn / tàu / dịch vụ của dòng */
   group?: ProductGroup;
   /** Sửa số đêm / số ngày */
@@ -1300,6 +1304,7 @@ function ChosenRow({
             )}
           </span>
         ) : same("unitCost") ? money(l.unitCost) : <span className="text-xs text-muted-foreground">theo ngày</span>}
+        {note && <span className="block text-[10px] font-medium text-amber-700 dark:text-amber-300">{[note.noTet && "chưa có giá Tết", note.oldYear && `giá ${note.oldYear}`].filter(Boolean).join(" · ")}</span>}
         {mixed && <span className="block text-[10px] text-muted-foreground" title={nights.map((c, i) => `Đêm ${l.dayNo! + i}: ${c === undefined ? "chưa có giá" : money(c)}`).join("\n")}>bình quân {nights.length} đêm</span>}
       </td>
       <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums">{money(amount)}</td>

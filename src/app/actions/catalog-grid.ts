@@ -274,7 +274,7 @@ export async function setCatalogCostFromQuote(input: { productId: string; date: 
   if (!prod) return { error: "Không tìm thấy dịch vụ" };
   if (!canEditServiceOptions(user, prod)) return { error: prod.supplierId ? "Chỉ Ops Manager / Quản lý được sửa giá NCC" : "Chỉ Quản lý hoặc Admin được sửa giá chuẩn" };
   const row = priceFor(d.productPrices.filter((x) => x.productId === prod.id), prod.unit, p.data.date, p.data.pax);
-  if (!row) return { error: `Chưa có dòng giá áp dụng ngày ${p.data.date.split("-").reverse().join("/")} — thêm ở Dịch vụ & giá` };
+  if (!row) return { error: `Chưa có dòng giá áp dụng ngày ${p.data.date.split("-").reverse().join("/")} (đang tính theo giá cũ hoặc chưa có) — nhập giá mới ở Dịch vụ & giá` };
   if (row.currency && row.currency !== "VND") return { error: "Dòng giá đang áp dụng ghi USD — sửa ở Dịch vụ & giá" };
   if (row.cost === p.data.cost) return { ok: true, season: row.season };
   await updateRow((await sql()).query, "product_price", row.id, { cost: p.data.cost });

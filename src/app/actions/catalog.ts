@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
 import { chosenPerPax } from "@/lib/domain/cabin-price";
-import { expiringPrices, extendPrices } from "@/lib/domain/price-expiry";
+import { copyPlan } from "@/lib/domain/price-expiry";
 import { audit, dbWithCatalog, pricesByProduct } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -251,59 +251,39 @@ export async function deletePrice(productId: string, id: string) {
   return { ok: true };
 }
 
-/**
- * Sao chép bảng giá năm `from` sang năm sau, tăng `percent`% (làm tròn nghìn).
- * Chỉ chép những dòng chưa có ở năm đích (cùng sản phẩm, mùa, loại ngày, khoảng khách, ngày bắt đầu).
- */
-export async function copyPricesToNextYear(from: number, percent: number, productId?: string) {
-  const user = await requireUser();
-  if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
-  if (!Number.isInteger(from) || from < 2000 || from > 2100 || !Number.isFinite(percent) || percent < -50 || percent > 100) return { error: "Thông số không hợp lệ" };
-  const d = await dbWithCatalog();
-  const shift = (iso: string) => {
-    const y = Number(iso.slice(0, 4)) + 1;
-    const md = iso.slice(5) === "02-29" ? "02-28" : iso.slice(5);
-    return `${y}-${md}`;
-  };
-  const key = (x: { productId: string; season: string; dayType: string; minPax?: number | null; maxPax?: number | null; validFrom: string; supplierId?: string | null; paxType?: string | null }) =>
-    [x.productId, x.supplierId ?? "", x.paxType ?? "ALL", x.season, x.dayType, x.minPax ?? "", x.maxPax ?? "", x.validFrom].join("|");
-  const existing = new Set(d.productPrices.map(key));
-  // Giá xe / phụ phí xe do định mức + biểu giá sinh ra (đã phủ nhiều năm): chép tay sẽ đè lên định mức mãi mãi
-  const auto = new Set(d.products.filter(isAutoPriced).map((p) => p.id));
-  if (productId && auto.has(productId)) return { error: "Giá xe sinh tự động từ định mức / biểu giá — không cần chép" };
-  const rows = d.productPrices
-    .filter((x) => !auto.has(x.productId) && x.validFrom.startsWith(String(from)) && (!productId || x.productId === productId))
-    .map((x) => ({
-      productId: x.productId, season: x.season, dayType: x.dayType, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, note: x.note ?? null,
-      supplierId: x.supplierId ?? null, currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, contractId: x.contractId ?? null,
-      validFrom: shift(x.validFrom), validTo: shift(x.validTo),
-      cost: x.currency === "USD" ? Math.round(x.cost * (1 + percent / 100) * 100) / 100 : Math.round((x.cost * (1 + percent / 100)) / 1000) * 1000,
-    }))
-    .filter((x) => !existing.has(key(x)));
-  if (rows.length) await insertMany((await sql()).query, "product_price", rows);
-  await audit(user.id, "product", productId, "price.copy_year", { from, to: from + 1, percent, rows: rows.length });
-  touch();
-  return { ok: true, count: rows.length };
-}
+const CopySchema = z.object({
+  /** Cả tab (loại dịch vụ), một NCC, hoặc một dịch vụ */
+  scope: z.union([z.object({ cats: z.array(z.string()).min(1) }), z.object({ supplierId: z.string().uuid() }), z.object({ productId: z.string().uuid() })]),
+  percent: z.number().min(-50, "Nhập % từ −50 đến 100").max(100, "Nhập % từ −50 đến 100"),
+  untilYear: z.number().int(),
+});
 
-/** Chép giá sang kỳ sau cho mọi dịch vụ sắp hết giá của các loại `cats` (tab đang mở) — ghi chú "tạm" để biết là giá chép, chưa phải báo giá NCC */
-export async function extendExpiringPrices(cats: string[], percent: number): Promise<{ error?: string; count?: number; services?: number; tet?: number }> {
+/**
+ * Chép giá sang kỳ sau thành dòng giá thật (NCC đã xác nhận giữ giá / tăng đều) — chỉ điền ngày chưa có giá tới hết `untilYear`.
+ * Không bấm thì báo giá vẫn tự lấy giá cũ (`effectivePrice`). Dòng chép ghi chú "Tạm chép từ kỳ trước" để lọc lại.
+ */
+export async function copyPrices(input: z.input<typeof CopySchema>): Promise<{ error?: string; count?: number; services?: number }> {
   const user = await requireUser();
   if (!canManageCatalog(user)) return { error: "Chỉ Quản lý hoặc Admin được sửa giá" };
-  if (!Number.isFinite(percent) || percent < -50 || percent > 100) return { error: "Nhập % từ −50 đến 100" };
+  const p = CopySchema.safeParse(input);
+  if (!p.success) return { error: p.error.issues[0]?.message ?? "Thông số không hợp lệ" };
+  const { scope, percent, untilYear } = p.data;
+  const today = todayISO(), year = Number(today.slice(0, 4));
+  if (untilYear < year || untilYear > year + 3) return { error: `Chọn năm từ ${year} đến ${year + 3}` };
   const d = await dbWithCatalog();
-  const byProduct = pricesByProduct(d.productPrices);
-  const due = expiringPrices(d.products.filter((p) => cats.includes(p.category)), byProduct, todayISO());
-  const { rows, tet } = extendPrices(due, byProduct, percent);
-  if (!rows.length) return { error: "Không có dịch vụ nào sắp hết giá" };
+  const inScope = "cats" in scope ? d.products.filter((x) => scope.cats.includes(x.category)) : "supplierId" in scope ? d.products.filter((x) => x.supplierId === scope.supplierId) : d.products.filter((x) => x.id === scope.productId);
+  if ("productId" in scope && inScope[0] && isAutoPriced(inScope[0])) return { error: "Giá xe sinh tự động từ định mức / biểu giá — không cần chép" };
+  const { rows, services } = copyPlan(inScope, pricesByProduct(d.productPrices), { today, untilYear, percent, recentOnly: "cats" in scope });
+  if (!rows.length) return { error: `Không có ngày nào còn trống giá tới hết ${untilYear} (hoặc dịch vụ chưa từng có giá)` };
   const label = `Tạm chép từ kỳ trước${percent ? ` ${percent > 0 ? "+" : ""}${percent}%` : ""}`;
   await (await sql()).tx((q) => insertMany(q, "product_price", rows.map((x) => ({
     productId: x.productId, season: x.season, dayType: x.dayType, validFrom: x.validFrom, validTo: x.validTo, minPax: x.minPax ?? null, maxPax: x.maxPax ?? null, cost: x.cost,
-    currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, supplierId: null, note: [x.note, label].filter(Boolean).join(" · "),
+    currency: x.currency ?? "VND", paxType: x.paxType ?? "ALL", vatIncluded: x.vatIncluded ?? null, supplierId: x.supplierId ?? null,
+    note: [x.note?.replace(/ · Tạm chép từ kỳ trước.*$|^Tạm chép từ kỳ trước.*$/, ""), label].filter(Boolean).join(" · "),
   }))));
-  await audit(user.id, "product", undefined, "price.extend", { cats, percent, rows: rows.length, services: due.size });
+  await audit(user.id, "product", "productId" in scope ? scope.productId : undefined, "price.copy", { scope, percent, untilYear, rows: rows.length, services });
   touch();
-  return { count: rows.length, services: new Set(rows.map((x) => x.productId)).size, tet };
+  return { count: rows.length, services };
 }
 
 const BlockSchema = z.object({
