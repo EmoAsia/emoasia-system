@@ -311,6 +311,12 @@ export function QuoteEditor({
     setDirty(true);
   };
   const setHeader = (patch: Partial<Header>) => edit<Header>((x) => ({ ...x, ...patch }), setH);
+  /** Đổi số khách: số phòng đang đúng mức ghép đôi thì đổi theo (không thì đoàn 2 → 5 khách vẫn tính 1 phòng); sales đã đặt số khác thì giữ */
+  const setGuests = (patch: Partial<Pick<Header, "adults" | "children">>) => edit<Header>((x) => {
+    const y = { ...x, ...patch };
+    const twin = (v: Header) => Math.max(1, Math.ceil((v.adults + v.children) / 2));
+    return { ...y, rooms: x.rooms === twin(x) ? twin(y) : x.rooms };
+  }, setH);
   const setLine = (key: string, patch: Partial<QuoteLine>) => edit<Line[]>((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)), setLines);
   const setDay = (dayNo: number, patch: Partial<QuoteDay>) => edit<QuoteDay[]>((ds) => ds.map((d) => (d.dayNo === dayNo ? { ...d, ...patch } : d)), setDays);
 
@@ -933,8 +939,8 @@ export function QuoteEditor({
         <SetFld label="Số ngày" className="w-14">
           <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
         </SetFld>
-        <SetFld label="Người lớn"><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setHeader({ adults: Math.max(1, v) })} className="h-9 w-16" /></SetFld>
-        <SetFld label="Trẻ em"><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setHeader({ children: v })} className="h-9 w-16" /></SetFld>
+        <SetFld label="Người lớn"><NumInput aria-label="Người lớn" value={h.adults} min={1} disabled={!editable} onChange={(v) => setGuests({ adults: Math.max(1, v) })} className="h-9 w-16" /></SetFld>
+        <SetFld label="Trẻ em"><NumInput aria-label="Trẻ em" value={h.children} disabled={!editable} onChange={(v) => setGuests({ children: v })} className="h-9 w-16" /></SetFld>
         {!manual && <SetFld label="Phòng"><NumInput aria-label="Số phòng" value={h.rooms} disabled={!editable} onChange={(v) => setHeader({ rooms: v })} className="h-9 w-16" /></SetFld>}
         {!tourMode && (
           <SetFld label="Ghi chú nội bộ" className="min-w-56 flex-1">
