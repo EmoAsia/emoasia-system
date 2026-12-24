@@ -57,6 +57,9 @@ import type { OpsService } from "@/lib/domain/types";
 import { ResolveCancelButton, ResolveChangeButton } from "./pending-client";
 
 const SVC_TONE: Record<ServiceStatus, PillTone> = { PENDING: "amber", REQUESTED: "blue", ON_HOLD: "violet", WAITLIST: "amber", BOOKED: "green", DECLINED: "red", CANCELLED: "gray" };
+/** Lưới 2 cột của màn rộng — dùng chung cho hàng tổng và phần thân để hai cột thẳng nhau */
+const WIDE_GRID = "wide:grid wide:grid-cols-[minmax(0,1fr)_25rem] wide:gap-4 ultra:grid-cols-[minmax(0,1fr)_54rem]";
+
 const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 const FIELD_LABEL: Record<FormField, string> = { category: "Loại", date: "Ngày", checkOut: "Check-out", region: "Vùng", description: "Tên", detail: "Chi tiết", quantity: "Số lượng", note: "Ghi chú" };
@@ -309,6 +312,9 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </section>
         )}
 
+        {/* Màn rộng (`wide`, `ultra` trong globals.css): bảng dịch vụ + phần tra cứu bên trái, việc cần làm bên phải.
+            Dưới mốc đó và khi in, các khung bọc là `contents` nên thứ tự 1 cột giữ nguyên. */}
+        <div className={cn("contents wide:items-stretch", WIDE_GRID)}>
         {/* Thanh chi phí: tổng chi phí NCC (+ lãi) · đã chi / chờ kế toán / còn phải trả */}
         <div className="grid gap-x-10 gap-y-3 rounded-xl border bg-card px-4 py-3.5 sm:px-5 md:grid-cols-[auto_minmax(0,1fr)] md:items-center print:hidden">
           <div className="min-w-0">
@@ -336,7 +342,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         </div>
 
         {b.opsStatus !== "NOT_SENT" && <OpsTodo bookingId={b.id} value={b.opsTodo} editable={editable} />}
+        </div>
 
+        <div className={cn("contents wide:grid-rows-[auto_1fr] wide:items-start", WIDE_GRID)}>
+        <div className="contents wide:block wide:min-w-0">
         <PaySelectProvider items={payPicks} rows={rowPicks}>
           <section className="space-y-2" aria-labelledby="ops-services">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -464,8 +473,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             <PaySelectBar bookingId={b.id} canStatus={editable} canRequest={canPick} bookingNo={b.bookingNo} today={today} />
           </section>
         </PaySelectProvider>
+        </div>
 
-        <div className="grid gap-4 lg:grid-cols-2 print:hidden">
+        <div className="contents wide:col-start-2 wide:row-span-2 wide:row-start-1 wide:grid wide:min-w-0 wide:items-start wide:gap-4 ultra:row-span-1 ultra:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2 wide:grid-cols-1 print:hidden">
           <Card className="gap-3">
             <CardHeader>
               <CardTitle>Trước khởi hành {daysToGo >= 0 && <span className="text-sm font-normal text-muted-foreground">· còn {daysToGo} ngày</span>}</CardTitle>
@@ -517,6 +528,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-4">
         <Card className="gap-1 print:hidden">
           <CardHeader>
             <CardTitle>Giấy tờ<InfoTip>Rooming list gửi khách sạn · xác nhận cuối cho khách · phiếu cho guide / tài xế (link riêng, không cần đăng nhập, không có giá vốn)</InfoTip></CardTitle>
@@ -564,7 +576,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 lg:grid-cols-3 wide:grid-cols-1">
           <Card>
             <CardHeader>
               <CardTitle>Thông tin điều hành</CardTitle>
@@ -580,7 +592,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
               <p><span className="text-muted-foreground">BKK: </span>{b.bkkStatus ?? "—"} · <span className="text-muted-foreground">Cut-off: </span>{fmtDate(b.cutOffDate) || "—"}</p>
             </CardContent>
           </Card>
-          <Card className="lg:col-span-2">
+          <Card className="lg:col-span-2 wide:col-span-1">
             <CardHeader>
               <CardTitle>Ăn uống · Lưu ý · Ghi chú</CardTitle>
               {/* Sửa ở Booking form › Danh sách khách (một chỗ sửa) — phiếu điều tour chỉ hiện để xem / in */}
@@ -603,6 +615,10 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
           </Card>
         </div>
 
+        </div>
+        </div>
+
+        <div className="contents wide:flex wide:min-w-0 wide:flex-col wide:gap-4 ultra:col-span-2 ultra:block ultra:columns-2 ultra:gap-4 ultra:*:mb-4 ultra:*:break-inside-avoid">
         {programDocOf(b, d.documents, d.quotes) && <ProgramDocCard doc={programDocOf(b, d.documents, d.quotes)!} />}
 
         <FlightsCard b={b} flights={flights} travellers={travellers} edit={false} manageHref={canEditTravellers(user, b) ? bookingUrl(b, "travellers") : undefined} />
@@ -690,6 +706,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
             </ul>
           </CardContent>
         </Card>
+        </div>
+        </div>
     </>
   );
 }
