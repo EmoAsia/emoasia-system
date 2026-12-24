@@ -6,7 +6,7 @@ import { QUOTES_DISABLED, quotesOn } from "@/lib/data/features";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { cleanDayImages } from "@/lib/domain/program";
-import { audit, dbWithCatalog, pricesByProduct, productGroupIndex } from "@/lib/data/repo";
+import { audit, dbWithCatalog, pricesByProduct, productGroupIndex, type DB } from "@/lib/data/repo";
 import { insertMany, insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { citiesData, dayCity } from "@/lib/data/cities";
@@ -14,19 +14,22 @@ import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, blocksForQuote, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, type Quote } from "@/lib/domain/quote";
+import { ITINERARY_SOURCES, QUOTE_ROUNDINGS, dayDate, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, type Quote } from "@/lib/domain/quote";
 import { catalogTier, cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { cleanSkips } from "@/lib/domain/tick-grid";
 import { catalogCost } from "@/lib/domain/catalog";
 import { kmCost } from "@/lib/domain/quote-auto";
-import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
-import { tourDetail } from "@/lib/data/tours";
+import { toursData, tourDetail } from "@/lib/data/tours";
+import { draftFromOther, draftFromTour, newQuoteInfo } from "@/lib/data/quote-source";
+import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
+import { foldText } from "@/lib/domain/catalog-grid";
+import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
 import { addDays } from "@/lib/domain/dates";
 import { minMarginFor, pricesInBooking } from "@/lib/domain/finance";
 import { PRICE_LINE_CATEGORIES, PRICE_PER, PRICING_MODES, QUOTE_CURRENCIES, manualTotals, type PricingMode } from "@/lib/domain/quote-price";
 import type { Booking, Lead, User } from "@/lib/domain/types";
 import { REQUEST_CATALOG_ONLY, allowedItinerarySources, allowedPricingModes, catalogOnlyQuote, quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
-import { can, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canViewBookingQuotes } from "@/lib/rbac";
+import { can, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { opsChangesForQuote, type OpsChanges } from "@/lib/data/booking-quote";
 import { sendFormUpdate } from "./booking-form";
 import { quoteForBooking } from "@/lib/quote-booking";
@@ -75,8 +78,9 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
  * Tạo bản mới cho request (chào giá) hoặc booking (chương trình của booking): bản đầu lấy thông tin từ request / booking;
  * các bản sau chép toàn bộ ngày + dịch vụ + bảng giá tay từ bản `fromId` (hoặc bản mới nhất).
  * `mode` (khi tạo mới, không chép): cách tính giá — từ danh mục hoặc giá tay.
+ * `start`: "blank" = bản trống (không chép bản cũ, không lấy tour của request); { otherId } = chép từ báo giá của request khác.
  */
-export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string) {
+export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
   const d = await dbWithCatalog();
@@ -89,17 +93,30 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   if (catalogOnly && mode === "MANUAL") return { error: REQUEST_CATALOG_ONLY };
   const existing = quotesOfOwner(d.quotes, own);
   // tourId: "Dùng cho request…" từ tour mẫu → bản mới dựng từ tour (không chép bản cũ)
-  const src = tourId ? undefined : fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
+  const src = tourId || start ? undefined : fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
   const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
-  // Thông tin mặc định của bản đầu: booking → theo booking (ngày, số khách); request → theo request
-  const info = b && own.bookingId
-    ? { pax: Math.max(1, b.adults + b.children), adults: Math.max(1, b.adults), children: b.children, start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, tourId: r?.tourProductId, ref: r?.refPackage }
-    : { pax: Math.max(1, r!.pax ?? 2), adults: Math.max(1, r!.pax ?? 2), children: 0, start: r!.travelStart, days: r!.days, tourId: r!.tourProductId, ref: r!.refPackage };
-  const tourSrc = tourId ? await tourDetail(tourId) : !src && info.tourId ? await tourDetail(info.tourId) : undefined;
+  const info = newQuoteInfo(own, r, b);
+  const tourSrc = start ? undefined : tourId ? await tourDetail(tourId) : !src && info.tourId ? await tourDetail(info.tourId) : undefined;
   if (tourId && !tourSrc) return { error: "Không tìm thấy tour" };
-  const groupIndex = productGroupIndex(d.products);
+  // Báo giá của request khác: chỉ bản người này xem được
+  const otherId = typeof start === "object" ? start.otherId : undefined;
+  const other = otherId ? findOther(d, user, own, otherId) : undefined;
+  if (otherId && !other) return { error: "Không tìm thấy báo giá để chép" };
   const s = await sql();
   await s.tx(async (q) => {
+    if (other) {
+      const c = draftFromOther(d, other.quote, other.request.customerName, info);
+      const nid = await insertRow(q, "quote", {
+        requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, status: "DRAFT", title: c.title || info.ref || undefined,
+        startDate: info.start, adults: info.adults, children: info.children, rooms: info.rooms,
+        ...c.margins, ...c.money, usdRate: d.settings.usdRate, createdById: user.id, rounding: "SHEET", pricingMode: "CATALOG", currency: other.quote.currency ?? "USD",
+        priceLines: "[]", introEn: c.introEn, coverImageUrl: other.quote.coverImageUrl, sourceTourProductId: other.quote.sourceTourProductId, singleSupplement: c.singleSupplement,
+      });
+      await insertMany(q, "quote_day", c.days.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
+      await insertMany(q, "quote_line", c.lines.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, productId: x.productId ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
+      await insertMany(q, "quote_block", blocksForQuote(c.blocks, d.contentBlocks).map((x) => ({ ...x, quoteId: nid })));
+      return nid;
+    }
     if (src) {
       const {
         id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu,
@@ -128,20 +145,10 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       return nid;
     }
     const pax = info.pax;
-    const rooms = Math.max(1, Math.ceil(pax / 2));
+    const { rooms } = info;
     // Request đã chọn tour / chương trình mẫu → chép lịch trình, nội dung, dịch vụ (snapshot, giá theo ngày đến + số khách)
     const tour = tourSrc?.tour;
-    const draft = tourSrc
-      ? quoteFromTour(tourSrc.tour, tourSrc.days, tourSrc.lines, tourSrc.blocks, {
-          pax, rooms,
-          priceOf: (pid, unit, dayNo, nights) => {
-            const date = info.start ? (dayNo ? addDays(info.start, dayNo - 1) : info.start) : undefined;
-            return date ? catalogCost(d.productPrices.filter((x) => x.productId === pid), unit, date, { usdRate: d.settings.usdRate, pax, nights, oldPct: d.settings.oldPricePct }) : undefined;
-          },
-          groupOf: (pid) => groupIndex.get(pid),
-          vehicleRules: d.settings.vehicleRules,
-        })
-      : undefined;
+    const draft = tourSrc ? draftFromTour(d, tourSrc, info) : undefined;
     const days = draft ? draft.days.length : Math.min(60, Math.max(1, info.days ?? 1));
     const nid = await insertRow(q, "quote", {
       requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, status: "DRAFT", title: tour?.name || info.ref || undefined,
@@ -151,7 +158,8 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       priceLines: JSON.stringify(mode === "MANUAL" ? [{ category: "LAND_VN", label: "", price: 0, per: "PAX", quantity: pax }] : []),
       introEn: tour?.introEn, coverImageUrl: tour?.coverImageUrl, sourceTourProductId: tour?.id,
       // Phụ thu phòng đơn gợi ý từ các dòng khách sạn của tour
-      singleSupplement: draft ? singleSupplementSell(singleSupplementCost(draft.lines), defaultMargins(pax, d.settings).marginLand, d.settings.quoteRounding) || undefined : undefined,
+      singleSupplement: draft?.singleSupplement,
+      ...(draft && mode !== "MANUAL" ? draft.money : {}),
     });
     if (draft) {
       await insertMany(q, "quote_day", draft.days.map((x) => ({ ...x, quoteId: nid })));
@@ -162,7 +170,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
     await insertMany(q, "quote_block", blocks.map((b) => ({ ...b, quoteId: nid })));
     return nid;
   });
-  await auditOwner(user.id, own, "quote.create", { revision, from: src?.revision, tour: tourSrc?.tour.id, manual: (src?.pricingMode ?? mode) === "MANUAL" || undefined });
+  await auditOwner(user.id, own, "quote.create", { revision, from: src?.revision, tour: tourSrc?.tour.id, other: other ? { requestId: other.request.id, quoteId: other.quote.id, revision: other.quote.revision } : undefined, manual: (src?.pricingMode ?? mode) === "MANUAL" || undefined });
   touch();
   redirect(quoteHref({ ...own, revision }));
 }
@@ -554,6 +562,120 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
   if (r2.error) return { error: r2.error };
   touch();
   return { version: r2.version };
+}
+
+// ---------------- Popup "Tạo báo giá từ đâu?" ----------------
+
+type Owner = { requestId: string } | { bookingId: string };
+
+/** Báo giá của request khác mà người này xem được (sales: request của mình), có chương trình soạn trong app */
+function otherQuotes(d: DB, user: User, own: QuoteOwnerRef) {
+  const requests = new Map(d.requests.map((r) => [r.id, r]));
+  const withDays = new Set(d.quoteDays.filter((x) => x.title || x.descriptionEn).map((x) => x.quoteId));
+  return d.quotes.flatMap((quote) => {
+    const request = quote.requestId && !quote.bookingId ? requests.get(quote.requestId) : undefined;
+    return request && request.id !== own.requestId && quote.itinerarySource !== "LINK" && withDays.has(quote.id) && canViewQuotes(user, request) ? [{ quote, request }] : [];
+  });
+}
+const findOther = (d: DB, user: User, own: QuoteOwnerRef, id: string) => otherQuotes(d, user, own).find((x) => x.quote.id === id);
+
+async function sourceContext(owner: Owner) {
+  if (!(await quotesOn())) return { error: QUOTES_DISABLED };
+  const user = await requireUser();
+  const d = await dbWithCatalog();
+  const own: QuoteOwnerRef = owner;
+  const { r, b } = quoteTrip(d, own);
+  const error = ownerError(user, own, r, b);
+  return error ? { error } : { user, d, own, r, b, info: newQuoteInfo(own, r, b) };
+}
+
+const shortDate = (iso?: string) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+const usdText = (n: number) => (n > 0 ? `USD ${n.toLocaleString("en-US")}` : "");
+const revState = (q: Quote) => (q.status === "DRAFT" ? "nháp" : q.sentAt ? `gửi ${shortDate(q.sentAt)}` : QUOTE_STATUS_LABEL[q.status].toLowerCase());
+
+/** Danh sách để chọn: bản cũ của chuyến này + tour mẫu đang dùng */
+export async function loadQuoteSources(owner: Owner): Promise<{ error: string } | QuoteSources> {
+  const c = await sourceContext(owner);
+  if (c.error !== undefined) return { error: c.error };
+  const { d, own, r, b, info } = c;
+  const revs = quotesOfOwner(d.quotes, own);
+  const nDays = (id: string) => d.quoteDays.filter((x) => x.quoteId === id).length;
+  const { tours } = await toursData();
+  return {
+    customer: b?.customerName ?? r?.customerName ?? "", pax: info.pax, days: info.days, start: info.start, tourId: info.tourId,
+    nextRevision: Math.max(0, ...revs.map((x) => x.revision)) + 1,
+    revs: [...revs].reverse().map((x) => ({ id: x.id, name: `RV${x.revision} · ${revState(x)}`, sub: [x.title, `${x.adults + x.children} khách`, usdText(x.pricePerPaxUsd)].filter(Boolean).join(" · "), days: nDays(x.id) })),
+    tours: tours
+      .filter((t) => t.active || t.id === info.tourId)
+      .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}` }))
+      .sort((x, y) => Number(y.id === info.tourId) - Number(x.id === info.tourId) || x.name.localeCompare(y.name, "vi")),
+  };
+}
+
+const OTHER_LIMIT = 30;
+
+/** Tìm báo giá của request khác (tên khách, tiêu đề, nội dung ngày), mới nhất trước */
+export async function findOtherQuotes(owner: Owner, search: { q?: string; days?: number }): Promise<{ error: string } | { items: SourceItem[]; more: boolean }> {
+  const c = await sourceContext(owner);
+  if (c.error !== undefined) return { error: c.error };
+  const { d, user, own } = c;
+  const byQuote = new Map<string, string[]>();
+  for (const x of d.quoteDays) if (x.quoteId) byQuote.set(x.quoteId, [...(byQuote.get(x.quoteId) ?? []), x.title ?? ""]);
+  const words = foldText(String(search?.q ?? "").slice(0, 100)).split(" ").filter(Boolean);
+  const all = otherQuotes(d, user, own)
+    .filter(({ quote, request }) => {
+      const days = byQuote.get(quote.id) ?? [];
+      if (search?.days && days.length !== search.days) return false;
+      const text = foldText(`${request.customerName} ${request.refPackage ?? ""} ${quote.title ?? ""} ${days.join(" ")}`);
+      return words.every((w) => text.includes(w));
+    })
+    .sort((x, y) => (y.quote.sentAt ?? y.quote.createdAt).localeCompare(x.quote.sentAt ?? x.quote.createdAt));
+  return {
+    more: all.length > OTHER_LIMIT,
+    items: all.slice(0, OTHER_LIMIT).map(({ quote, request }) => {
+      const days = byQuote.get(quote.id)!.length;
+      return { id: quote.id, name: `${request.customerName} · RV${quote.revision}`, sub: [quote.title, `${days} ngày`, `${quote.adults + quote.children} khách`, revState(quote)].filter(Boolean).join(" · "), days };
+    }),
+  };
+}
+
+/** Xem trước bản sẽ tạo: các ngày + giá cho chuyến này — cùng cách dựng với lúc tạo */
+export async function previewQuoteSource(owner: Owner, source: QuoteSource): Promise<{ error: string } | SourcePreview> {
+  const c = await sourceContext(owner);
+  if (c.error !== undefined) return { error: c.error };
+  const { d, user, own, info } = c;
+  const titles = (xs: { dayNo: number; title?: string }[]) => [...xs].sort((x, y) => x.dayNo - y.dayNo).map((x) => ({ dayNo: x.dayNo, title: x.title ?? "" }));
+  if (source.kind === "rev") {
+    const q = quotesOfOwner(d.quotes, own).find((x) => x.id === source.id);
+    if (!q) return { error: "Không tìm thấy bản này" };
+    return { title: q.title || `RV${q.revision}`, days: titles(d.quoteDays.filter((x) => x.quoteId === q.id)), services: d.quoteLines.filter((x) => x.quoteId === q.id).length, price: usdText(q.pricePerPaxUsd), kept: [], nameDays: [] };
+  }
+  if (source.kind === "tour") {
+    const t = await tourDetail(source.id);
+    if (!t) return { error: "Không tìm thấy tour" };
+    const x = draftFromTour(d, t, info);
+    return { title: t.tour.name, days: titles(x.days), services: x.lines.length, price: usdText(x.money.pricePerPaxUsd), kept: [], nameDays: [] };
+  }
+  if (source.kind === "other") {
+    const o = findOther(d, user, own, source.id);
+    if (!o) return { error: "Không tìm thấy báo giá này" };
+    const x = draftFromOther(d, o.quote, o.request.customerName, info);
+    return { title: `${o.request.customerName} · RV${o.quote.revision}`, days: titles(x.days), services: x.lines.length, price: usdText(x.money.pricePerPaxUsd), quoted: usdText(o.quote.pricePerPaxUsd), kept: x.kept.map((l) => l.name), nameDays: x.nameDays };
+  }
+  return { error: "Nguồn không hợp lệ" };
+}
+
+/** Tạo bản mới theo nguồn đã chọn ở popup. Thành công thì chuyển sang màn soạn */
+export async function createQuoteFrom(owner: Owner, source: QuoteSource) {
+  if (source.kind === "rev") {
+    const c = await sourceContext(owner);
+    if (c.error !== undefined) return { error: c.error };
+    if (!quotesOfOwner(c.d.quotes, c.own).some((x) => x.id === source.id)) return { error: "Không tìm thấy bản này" };
+    return createQuote(owner, source.id, "CATALOG");
+  }
+  // Request: ghi tour vào Ref package như "Dùng cho request…" ở tour mẫu
+  if (source.kind === "tour") return "requestId" in owner ? useTourForRequest(source.id, owner.requestId) : createQuote(owner, undefined, "CATALOG", source.id);
+  return createQuote(owner, undefined, "CATALOG", undefined, source.kind === "blank" ? "blank" : { otherId: source.id });
 }
 
 /** "Dùng cho request…" ở tour mẫu: ghi tour vào Ref package của request + tạo bản báo giá mới dựng từ tour (mở bản đó) */

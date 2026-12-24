@@ -506,6 +506,11 @@ Ghi chú D21 (tour mẫu — 12/2026):
 - **Miền**: chọn nhiều (nút bật / tắt) + gợi ý "Theo dịch vụ" (các miền mà dịch vụ danh mục đi qua); "Lưu thành tour mẫu" lấy tất cả các miền của dịch vụ; `/tours` lọc theo miền (`?mien=NORTH,CENTRAL`, tour có ít nhất 1 miền đã chọn).
 - **Phụ thu phòng đơn** = Σ giá phòng ÷ 2 × số đêm của các dòng khách sạn (phòng/đêm), cộng % LN land, làm tròn đến đồng như sheet (`singleSupplementSell`). Báo giá soạn từ tour điền sẵn; ô phụ thu trong báo giá có gợi ý "Theo khách sạn" + nút Dùng.
 
+Ghi chú tạo báo giá (12/2026):
+- Bấm *Tạo báo giá / Tạo RVn* → popup **Tạo báo giá từ đâu?**: *Bản cũ của khách này* (chọn sẵn bản mới nhất) · *Tour mẫu* (tour ở Ref package đứng đầu; chọn tour thì ghi vào Ref package) · *Báo giá của khách khác* · *Bản trống*. Booking: cùng popup ở *Từ danh mục*; *Giá tay* tạo thẳng như trước. Nút *Tạo RV mới* ở bản đã khoá vẫn chép thẳng bản đang xem.
+- Báo giá của khách khác: chỉ request người đó xem được (sales: request của mình), bỏ bản itinerary link ngoài. Lấy ngày, ảnh, dịch vụ, đoạn nội dung, % lãi (giữ phần cộng thêm so với mức tối thiểu theo cỡ đoàn); số phòng, số lượng tự tính, loại xe và giá danh mục tính lại theo chuyến mới. Không lấy ghi chú nội bộ, giá cỡ nhóm, ô "không cần", hạn báo giá; tiêu đề / lời mở đầu có tên khách cũ thì bỏ, ngày còn nhắc tên thì cảnh báo.
+- Giá khác giá danh mục của chuyến cũ (sửa tay, hoặc danh mục đã đổi giá sau đó), dòng tự nhập: giữ giá cũ và liệt kê ở phần xem trước để kiểm lại.
+
 Ghi chú điểm đến (thành phố) — đợt 1 (12/2026):
 - Theo cách các TMS khác làm (Tourplan, Tourwriter…): danh mục **thành phố dùng chung** `app.city` (mã, tên EN hiện cho khách, tên VI, miền, cách viết khác / địa danh) — migration 0118 nạp sẵn ~22 nơi; sửa ở Danh mục & giá › Thành phố (Quản lý / Admin).
 - **Sản phẩm gắn thành phố** `product.city_ids` (nhiều — xe chuyển tuyến chọn cả điểm đi và đến; tour ngày gắn nơi khởi hành). Nút "Tự gắn thành phố theo tên" (xem trước số lượng + ví dụ, chỉ sản phẩm chưa gắn, có `audit_log` action `auto_tag_cities` kèm danh sách id để hoàn tác). Chưa gắn → lọc theo miền; không có miền = dịch vụ chung, luôn hiện.
