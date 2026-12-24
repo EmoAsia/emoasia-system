@@ -229,6 +229,7 @@ const SaveSchema = z.object({
   marginOverseas: z.number().min(0).max(90),
   usdRate: z.number().min(1).max(1_000_000),
   singleSupplement: z.number().min(0).max(1e10).nullable().optional(),
+  singleGuests: z.number().int().min(0).max(500).optional(),
   note: z.string().max(5000).optional(),
   days: z.array(DaySchema).min(1).max(60),
   lines: z.array(LineSchema).max(500),
@@ -272,17 +273,20 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   if (!allowedItinerarySources(q, q.itinerarySource).includes(v.itinerarySource ?? q.itinerarySource ?? "BUILDER")) return { error: REQUEST_CATALOG_ONLY };
   const priceLines = (v.priceLines ?? q.priceLines ?? []).map((l) => ({ ...l, label: l.label || undefined }));
   const currency = v.currency ?? q.currency ?? "USD";
+  // Không gửi (MCP bản cũ) → giữ số đang có; không quá số khách
+  const singleGuests = Math.min(v.singleGuests ?? q.singleGuests ?? 0, v.adults + v.children);
+  const single = { singleSupplement: v.singleSupplement ?? undefined, singleGuests };
   // Mọi báo giá làm tròn như sheet (bỏ lựa chọn 12/2026)
   const rounding = "SHEET" as const;
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
-  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, currency }, priceLines) } : quoteTotals({ ...v, rounding }, lines as never);
+  const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals({ ...v, ...single, currency }, priceLines) } : quoteTotals({ ...v, ...single, rounding }, lines as never);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
   const pricesBy = pricesByProduct(d.productPrices);
   const groupIndex = productGroupIndex(d.products);
   const productById = new Map(d.products.map((x) => [x.id, x]));
   const paxTiers = cleanTiers(v.paxTiers ?? q.paxTiers ?? [], v.adults + v.children).map((tier) => {
     if (mode === "MANUAL" || !tier.auto) return { pax: tier.pax, price: tier.price };
-    const r = catalogTier({ ...v, rounding }, lines as never, tier.pax, {
+    const r = catalogTier({ ...v, singleGuests, rounding }, lines as never, tier.pax, {
       repick: (l, n) => {
         const date = l.dayNo ? dayDate(v.startDate || undefined, l.dayNo) : v.startDate || undefined;
         return date ? kmCost(catalogCost(pricesBy.get(l.productId!) ?? [], l.unit, date, { usdRate: v.usdRate, pax: n, nights: l.times, oldPct: d.settings.oldPricePct }), productById.get(l.productId!)?.km, l.km) : undefined;
@@ -291,7 +295,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
       groupOf: (pid) => groupIndex.get(pid),
       vehicleRules: d.settings.vehicleRules,
     });
-    return { pax: tier.pax, price: r.landPerPaxUsd, auto: true };
+    return { pax: tier.pax, price: r.landPerPaxUsd, auto: true, overseas: r.overseasPerPaxUsd };
   });
   const cityById = new Map((await citiesData()).map((c) => [c.id, c]));
   const s = await sql();
@@ -303,7 +307,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
     await updateRow(tx, "quote", id, {
       title: v.title || null, startDate: v.startDate || null, adults: v.adults, children: v.children, rooms: v.rooms,
       marginLand: v.marginLand, marginFlight: v.marginFlight, marginOverseas: v.marginOverseas, usdRate: v.usdRate,
-      singleSupplement: v.singleSupplement ?? null, note: v.note || null,
+      singleSupplement: v.singleSupplement ?? null, singleGuests, note: v.note || null,
       introEn: v.introEn || null, coverImageUrl: v.coverImageUrl || null, showPrice: v.showPrice ?? true, validUntil: v.validUntil || null,
       totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd, updatedAt: now,
       pricingMode: mode, currency, priceLines: JSON.stringify(priceLines), paxTiers: JSON.stringify(paxTiers),

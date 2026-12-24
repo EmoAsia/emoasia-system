@@ -9,7 +9,8 @@ import { buildTourCode, nextBookingNo, salesTag } from "../domain/code";
 import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice, type Installment } from "../domain/invoice";
-import { quoteTotals, type Quote, type QuoteLine } from "../domain/quote";
+import { quoteTotals, singleSupplementCost, singleSupplementSell, type Quote, type QuoteLine } from "../domain/quote";
+import { costRooms } from "../domain/quote-auto";
 import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
 import type { Booking, BookingStatus, ID, ISODate, Lead, OpsService, OpsStatus, Payment, ServiceStatus, User } from "../domain/types";
 import type { FinAccount, FinTxn } from "../domain/finance/types";
@@ -489,6 +490,16 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const t = quoteTotals(q, db.quoteLines.filter((l) => l.quoteId === q.id));
     Object.assign(q, { totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd });
   };
+  // B2: đoàn 3 khách, 1 khách ở phòng đơn — phụ thu cộng vào tổng đoàn
+  draftQuote(b2, []);
+  {
+    const q = db.quotes.at(-1)!;
+    const ls = db.quoteLines.filter((l) => l.quoteId === q.id);
+    for (const l of ls) if (l.unit === "ROOM_NIGHT") l.quantity = costRooms(3, q.rooms, 1); // ghép đôi, nửa phòng còn lại do phụ thu trả
+    Object.assign(q, { singleGuests: 1, singleSupplement: singleSupplementSell(singleSupplementCost(ls), q.marginLand) });
+    const t = quoteTotals(q, ls);
+    Object.assign(q, { totalCost: t.totalCost, totalPrice: t.totalPrice });
+  }
   const g1 = req({ customerName: "Ms. Clara Jensen", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-2), source: "Website", pax: 2, days: 4, travelStart: `${ty + 1}-03-10`, nextFollowUpAt: T(1), star: "3*", customerNotes: "Asking early for next year" }, { email: "clara.jensen@example.com", nationality: "Denmark" });
   draftQuote(g1, [["Khách sạn Hoa Sen Hà Nội", "Phố Cổ Boutique – Deluxe"], ["Du thuyền Ngọc Trai", "Du thuyền Hải Âu – 2N1Đ – Deluxe Double", 1]]);
   // G2. Đi đúng Tết: khách sạn chưa có giá Tết → cảnh báo khi gửi
