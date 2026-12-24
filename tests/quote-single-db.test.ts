@@ -6,8 +6,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import { convertToBooking } from "@/app/actions/requests";
-import { saveQuote } from "@/app/actions/quotes";
+import { createQuote, saveQuote, setMainQuote } from "@/app/actions/quotes";
 import { db, dbWithCatalog } from "@/lib/data/repo";
+import { sendFormVersion } from "@/lib/data/booking-form";
 import { sql } from "@/lib/data/sql";
 import { invoiceTotals } from "@/lib/domain/invoice";
 import { quoteForBooking } from "@/lib/quote-booking";
@@ -56,6 +57,23 @@ describe("khách ở phòng đơn", () => {
     expect(Math.abs(invoiceTotals(inv).total - (b.landTourVN + b.landTourIntl + b.airfare))).toBeLessThan(0.05);
     expect(d2.quotes.find((x) => x.id === b.acceptedQuoteId)).toMatchObject({ singleGuests: 1 });
     const hotel = d2.services.find((s) => s.bookingId === b.id && s.category === "HOTEL");
-    if (hotel) expect(hotel.quantity % 1).toBe(0);
+    expect(hotel!.quantity % 1).toBe(0);
+    // Giá NCC ưu tiên lấy đúng dịch vụ: chi phí dự kiến sát vốn báo giá (đã gồm nửa phòng của phụ thu)
+    const cost = d2.services.filter((s) => s.bookingId === b.id).reduce((t, s) => t + s.unitPrice * s.quantity, 0);
+    expect(cost / saved.totalCost).toBeGreaterThan(0.85);
+    expect(cost / saved.totalCost).toBeLessThan(1.15);
+
+    // Đổi sang RV2 (chép y nguyên) rồi gửi điều hành: mọi dịch vụ trỏ sang dòng của RV2, không thành "ngoài báo giá"
+    await actAs(admin, () => createQuote({ bookingId: b.id }, b.acceptedQuoteId!)).catch(() => undefined);
+    const rv2 = (await db()).quotes.find((x) => x.bookingId === b.id && x.revision === 2)!;
+    expect(rv2.singleGuests).toBe(1);
+    expect(await actAs(admin, () => setMainQuote(rv2.id, { services: true }))).toMatchObject({ ok: true });
+    const d3 = await db();
+    await (await sql()).tx((tx) => sendFormVersion(tx, d3.bookings.find((x) => x.id === b.id)!, admin, { services: d3.services, supplierPayments: d3.supplierPayments, quoteLines: d3.quoteLines }));
+    const d4 = await db();
+    const rv2Lines = new Set(d4.quoteLines.filter((l) => l.quoteId === rv2.id).map((l) => l.id));
+    const mine = d4.services.filter((s) => s.bookingId === b.id);
+    expect(mine.length).toBeGreaterThan(5);
+    expect(mine.filter((s) => !rv2Lines.has(s.quoteLineId!)).map((s) => s.description)).toEqual([]);
   });
 });

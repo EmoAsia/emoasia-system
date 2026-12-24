@@ -47,6 +47,9 @@ describe("báo giá → booking", () => {
     expect(s[0].note).toContain("40 USD");
     const t = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", false), link("b", true)], prices: [price], usdRate: 25_000 });
     expect(t[0]).toMatchObject({ supplierId: "b", unitPrice: 1_200_000 });
+    // Bảng giá truyền vào gồm cả dịch vụ khác của cùng NCC: không được lấy nhầm (đắt hơn, hiệu lực trùng)
+    const mixed = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", true)], prices: [{ ...price, id: "other", productId: "y", cost: 999 }, price], usdRate: 25_000 });
+    expect(mixed[0].unitPrice).toBe(1_000_000);
     const u = opsServicesFromQuote(line, "2027-03-10", products, suppliers, { links: [link("a", false), link("b", false)], prices: [price], usdRate: 25_000 });
     expect(u[0].supplierId).toBeUndefined();
   });
