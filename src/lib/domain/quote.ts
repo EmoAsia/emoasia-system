@@ -210,6 +210,20 @@ export function singleGuestsOf(q: Pick<Quote, "adults" | "children" | "singleGue
   return Math.min(Math.max(0, Math.round(q.singleGuests ?? 0)), Math.max(1, q.adults + q.children));
 }
 
+/**
+ * Dòng dịch vụ kể cả nửa phòng của khách ở phòng đơn — để so vốn báo giá với phiếu điều tour (phiếu đặt đủ phòng).
+ * Tổng tăng thêm = `singleCost` của `quoteTotals`.
+ */
+export function linesWithSingles<L extends QuoteLine>(q: Pick<Quote, "adults" | "children" | "singleSupplement" | "singleGuests">, lines: L[]): L[] {
+  const guests = (q.singleSupplement ?? 0) > 0 ? singleGuestsOf(q) : 0;
+  if (!guests) return lines;
+  return lines.map((l) => {
+    const room = (l.category === "HOTEL" || l.category === "CRUISE") && l.unit === "ROOM_NIGHT";
+    const cabin = l.category === "CRUISE" && l.unit === "PAX";
+    return room ? { ...l, quantity: l.quantity + guests / 2 } : cabin ? { ...l, quantity: l.quantity + guests / Math.max(1, l.perPax || 1) } : l;
+  });
+}
+
 export function quoteTotals(
   q: Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding" | "singleSupplement" | "singleGuests">,
   lines: QuoteLine[],
