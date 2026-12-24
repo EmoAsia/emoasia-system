@@ -91,7 +91,7 @@ export function Section({
 }) {
   return (
     <section className={cn("min-w-0", className)}>
-      <div className="mb-2.5 flex min-h-8 items-center gap-2">
+      <div className="mb-2.5 flex min-h-8 flex-wrap items-center gap-x-2">
         <h3 className="text-[15px] font-semibold">{title}</h3>
         {count != null && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
         {info && <InfoTip>{info}</InfoTip>}

@@ -406,11 +406,11 @@ function CatalogInput({ value, onChange, onPick, products, data, placeholder, ci
 }
 
 /** Nút "+ Thêm" ở tiêu đề từng loại: mở thẳng form của loại đó */
-export function AddServiceButton({ category, ...props }: Omit<ServiceDialogProps, "open" | "onOpenChange" | "s">) {
+export function AddServiceButton({ category, named, ...props }: Omit<ServiceDialogProps, "open" | "onOpenChange" | "s"> & { /** Ghi tên loại trên nút thay chữ "Thêm" */ named?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary print:hidden" aria-label={`Thêm ${SERVICE_CATEGORY_LABEL[category]}`} onClick={() => setOpen(true)}><Plus className="size-3.5" /> Thêm</Button>
+      <Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-primary print:hidden" aria-label={`Thêm ${SERVICE_CATEGORY_LABEL[category]}`} onClick={() => setOpen(true)}><Plus className="size-3.5" /> {named ? SERVICE_CATEGORY_LABEL[category] : "Thêm"}</Button>
       {open && <ServiceDialog {...props} category={category} open onOpenChange={setOpen} />}
     </>
   );
