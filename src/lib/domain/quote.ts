@@ -17,12 +17,18 @@ export const QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { DRAFT: "Nháp",
 /** Nhãn trong chương trình của booking: ACCEPTED = bản đã khoá làm (hoặc từng là) bản chính */
 export const BOOKING_QUOTE_STATUS_LABEL: Record<QuoteStatus, string> = { ...QUOTE_STATUS_LABEL, ACCEPTED: "Đã chốt" };
 
+export const REV_NAME_MAX = 60;
+/** Chuẩn hoá tên revision: gộp khoảng trắng, cắt độ dài; trống = undefined */
+export const cleanRevName = (s: unknown): string | undefined => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, REV_NAME_MAX).trim() : "") || undefined;
+
 export interface Quote {
   id: string;
   /** Chủ của bản: request (lịch sử chào giá) HOẶC booking (chương trình của booking) — đúng 1 trong 2 */
   requestId?: string;
   bookingId?: string;
   revision: number;
+  /** Tên revision sales đặt ("Bản 4 sao") — nội bộ, không hiện cho khách */
+  revName?: string;
   status: QuoteStatus;
   title?: string;
   startDate?: ISODate;

@@ -227,6 +227,7 @@ function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = t
     case "request.create_from_chat": return "Tạo request từ hội thoại Pancake";
     case "request.update": return dt.code ? <>Đổi code: {(dt.code as string[])[0] ?? "—"} → <b>{(dt.code as string[])[1] ?? "—"}</b></> : "Cập nhật thông tin request";
     case "request.quote.create": return <>Tạo báo giá RV{String(dt.revision)}{dt.from ? <> (chép từ RV{String(dt.from)})</> : dt.other ? <> (chép từ báo giá của khách khác)</> : null}</>;
+    case "request.quote.rename": return <>Đổi tên RV{String(dt.revision)}: <b>{(dt.name as (string | null)[])[1] ?? "—"}</b></>;
     case "request.quote.send": return <>Gửi báo giá <b>RV{String(dt.revision)}</b>{showPrice && <>: {money(Number(dt.pricePerPax))}đ / USD {String(dt.pricePerPaxUsd)} mỗi khách</>}</>;
     case "request.quote.chosen": return <>Đánh dấu <b>RV{String(dt.revision)}</b> khách chốt{dt.from ? <> (thay RV{String(dt.from)})</> : null}</>;
     case "request.quote.unchosen": return <>Bỏ chốt RV{String(dt.revision)}</>;

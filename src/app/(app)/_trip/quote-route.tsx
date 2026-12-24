@@ -167,7 +167,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           revisionPicker={
             <RevisionPicker
               key="rv"
+              canRename={canEdit}
               options={quotes.map((x) => ({
+                id: x.id,
+                name: x.revName,
+                price: x.pricePerPaxUsd > 0 ? `USD ${x.pricePerPaxUsd.toLocaleString("en-US")}` : undefined,
                 revision: x.revision,
                 href: url(x.revision),
                 current: x.id === q.id,
