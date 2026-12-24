@@ -20,6 +20,7 @@ const INFO: Record<Kind, string> = {
   tour: "Lấy chương trình, ảnh, dịch vụ. Số phòng, loại xe và giá tính theo chuyến này.",
   other: "Lấy chương trình, ảnh, dịch vụ, % lãi. Số phòng, loại xe và giá tính lại theo chuyến này. Không lấy tên khách và ghi chú nội bộ.",
 };
+const INFO_REQUEST = "Lấy chương trình, ảnh, dịch vụ, % lãi từ báo giá ở request. Số phòng, loại xe và giá tính lại theo booking.";
 const FAILED = "Không tải được, thử lại";
 
 /** Popup Tạo báo giá, chọn nguồn: revision trước · tour mẫu · báo giá khác (request khác) · bản trống */
@@ -80,7 +81,9 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
     });
   }, [src, kind, q, days, others]);
   const sel = items?.find((x) => x.id === picked) ?? items?.[0];
-  const key = sel ? `${kind}:${sel.id}` : "";
+  // Bản của request gốc (booking) nằm ở Revision trước nhưng chép như báo giá khác: tính lại theo booking
+  const srcKind: Kind = sel?.fromRequest ? "other" : kind;
+  const key = sel ? `${srcKind}:${sel.id}` : "";
 
   useEffect(() => {
     if (!open || !key) return;
@@ -166,7 +169,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
                   ) : "error" in view ? (
                     <p className="text-destructive">{view.error}</p>
                   ) : (
-                    <Preview kind={kind} p={view} askedDays={src.days} pax={src.pax} hasStart={!!src.start} />
+                    <Preview kind={srcKind} sameCustomer={sel.fromRequest} p={view} askedDays={src.days} pax={src.pax} hasStart={!!src.start} />
                   )}
                 </section>
               )}
@@ -174,7 +177,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
             <div className="flex flex-wrap items-center gap-2 border-t px-5 py-3">
               <Button variant="ghost" disabled={pending} onClick={() => create({ kind: "blank" })}>Bản trống</Button>
               <Input aria-label={`Tên RV${src.nextRevision}`} placeholder={`Tên RV${src.nextRevision} (tuỳ chọn)`} value={revName} maxLength={REV_NAME_MAX} disabled={pending} onChange={(e) => setRevName(e.target.value)} className="w-full sm:ml-auto sm:w-60" />
-              <Button className="max-sm:ml-auto" disabled={pending || !sel} onClick={() => sel && create({ kind, id: sel.id })}>
+              <Button className="max-sm:ml-auto" disabled={pending || !sel} onClick={() => sel && create({ kind: srcKind, id: sel.id })}>
                 {pending ? "Đang tạo…" : `Tạo RV${src.nextRevision}`}
               </Button>
             </div>
@@ -185,7 +188,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange }: { owner: { requ
   );
 }
 
-function Preview({ kind, p, askedDays, pax, hasStart }: { kind: Kind; p: SourcePreview; askedDays?: number; pax: number; hasStart: boolean }) {
+function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart }: { kind: Kind; sameCustomer?: boolean; p: SourcePreview; askedDays?: number; pax: number; hasStart: boolean }) {
   const kept = [...new Set(p.kept)];
   const warns = [
     askedDays && p.days.length !== askedDays ? `Khác số ngày: bản ${p.days.length} ngày, chuyến ${askedDays} ngày` : "",
@@ -197,7 +200,7 @@ function Preview({ kind, p, askedDays, pax, hasStart }: { kind: Kind; p: SourceP
   ].filter(Boolean);
   return (
     <>
-      <h3 className="flex items-center gap-1 text-base font-semibold">{p.title}<InfoTip>{INFO[kind]}</InfoTip></h3>
+      <h3 className="flex items-center gap-1 text-base font-semibold">{p.title}<InfoTip>{sameCustomer ? INFO_REQUEST : INFO[kind]}</InfoTip></h3>
       <p className="mt-0.5 text-muted-foreground">
         {p.price ? <><b className="text-foreground">{p.price}</b> / khách{kind === "rev" ? "" : ` cho đoàn ${pax} khách`}</> : "Chưa có giá"}
         {p.quoted && <> · giá gốc {p.quoted}</>}

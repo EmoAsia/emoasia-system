@@ -111,4 +111,20 @@ describe("tạo báo giá từ nguồn đã chọn", () => {
     expect(await as(() => renameQuote(x.id, " "))).toEqual({ ok: true });
     expect((await db()).quotes.find((z) => z.id === x.id)!.revName ?? null).toBeNull();
   });
+
+  it("booking: báo giá của request gốc nằm ở Revision trước, không ở Báo giá khác; giữ lời mở đầu, tính theo booking", async () => {
+    const d = await db();
+    const b = d.bookings.find((x) => x.requestId && d.quotes.some((y) => y.requestId === x.requestId && !y.bookingId && d.quoteDays.some((z) => z.quoteId === y.id && z.title)) && d.quotes.some((y) => y.bookingId === x.id))!;
+    const req = d.quotes.filter((x) => x.requestId === b.requestId && !x.bookingId);
+    await q("UPDATE app.quote SET intro_en = $2 WHERE id = $1", [req[0].id, `Dear ${b.customerName}`]);
+    const s = await as(() => loadQuoteSources({ bookingId: b.id }));
+    if ("error" in s) throw new Error(s.error);
+    expect(s.revs.filter((x) => x.fromRequest).map((x) => x.id).sort()).toEqual(req.filter((x) => d.quoteDays.some((y) => y.quoteId === x.id && y.title)).map((x) => x.id).sort());
+    expect(s.revs[0].fromRequest).toBeFalsy(); // bản của booking đứng trước
+    const o = await as(() => findOtherQuotes({ bookingId: b.id }, {}));
+    expect("items" in o && o.items.some((x) => req.some((y) => y.id === x.id))).toBe(false);
+    try { await as(() => createQuoteFrom({ bookingId: b.id }, { kind: "other", id: req[0].id })); } catch (e) { if (!String(e).includes("REDIRECT")) throw e; }
+    const x = (await db()).quotes.filter((y) => y.bookingId === b.id).sort((m, n) => n.revision - m.revision)[0];
+    expect(x).toMatchObject({ startDate: b.startDate, adults: b.adults, introEn: `Dear ${b.customerName}`, revision: s.nextRevision });
+  });
 });

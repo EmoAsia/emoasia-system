@@ -106,7 +106,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   const s = await sql();
   await s.tx(async (q) => {
     if (other) {
-      const c = draftFromOther(d, other.quote, other.request.customerName, info);
+      const c = draftFromOther(d, other.quote, other.same ? undefined : other.request.customerName, info);
       const nid = await insertRow(q, "quote", {
         requestId: own.bookingId ? undefined : own.requestId, bookingId: own.bookingId ?? undefined, revision, revName: name, status: "DRAFT", title: c.title || info.ref || undefined,
         startDate: info.start, adults: info.adults, children: info.children, rooms: info.rooms,
@@ -589,11 +589,15 @@ type Owner = { requestId: string } | { bookingId: string };
 
 /** Báo giá của request khác mà người này xem được (sales: request của mình), có chương trình soạn trong app */
 function otherQuotes(d: DB, user: User, own: QuoteOwnerRef) {
+  // Booking: request gốc là cùng khách (`same`) — xem được booking thì xem được lịch sử chào giá của nó
+  const booking = own.bookingId ? d.bookings.find((x) => x.id === own.bookingId) : undefined;
   const requests = new Map(d.requests.map((r) => [r.id, r]));
   const withDays = new Set(d.quoteDays.filter((x) => x.title || x.descriptionEn).map((x) => x.quoteId));
   return d.quotes.flatMap((quote) => {
     const request = quote.requestId && !quote.bookingId ? requests.get(quote.requestId) : undefined;
-    return request && request.id !== own.requestId && quote.itinerarySource !== "LINK" && withDays.has(quote.id) && canViewQuotes(user, request) ? [{ quote, request }] : [];
+    if (!request || request.id === own.requestId || quote.itinerarySource === "LINK" || !withDays.has(quote.id)) return [];
+    const same = !!booking && booking.requestId === request.id;
+    return canViewQuotes(user, request, same ? booking : undefined) ? [{ quote, request, same }] : [];
   });
 }
 const findOther = (d: DB, user: User, own: QuoteOwnerRef, id: string) => otherQuotes(d, user, own).find((x) => x.quote.id === id);
@@ -616,8 +620,13 @@ const revState = (q: Quote) => (q.status === "DRAFT" ? "nháp" : q.sentAt ? `g�
 export async function loadQuoteSources(owner: Owner): Promise<{ error: string } | QuoteSources> {
   const c = await sourceContext(owner);
   if (c.error !== undefined) return { error: c.error };
-  const { d, own, r, b, info } = c;
+  const { d, user, own, r, b, info } = c;
   const revs = quotesOfOwner(d.quotes, own);
+  const fromRequest = otherQuotes(d, user, own).filter((x) => x.same).map((x) => x.quote).sort((x, y) => y.revision - x.revision);
+  const revItem = (x: Quote, request?: boolean): SourceItem => ({
+    id: x.id, name: [request ? "Request" : "", `RV${x.revision}`, x.revName, revState(x)].filter(Boolean).join(" · "), days: nDays(x.id), fromRequest: request,
+    sub: [x.title, `${x.adults + x.children} khách`, usdText(x.pricePerPaxUsd)].filter(Boolean).join(" · "),
+  });
   const nDays = (id: string) => d.quoteDays.filter((x) => x.quoteId === id).length;
   const { tours } = await toursData();
   // Tour gần số ngày của chuyến đứng trước (bỏ lọc số ngày thì không chọn sẵn tour 1 ngày cho chuyến 6 ngày)
@@ -625,7 +634,7 @@ export async function loadQuoteSources(owner: Owner): Promise<{ error: string } 
   return {
     customer: b?.customerName ?? r?.customerName ?? "", pax: info.pax, days: info.days, start: info.start, tourId: info.tourId,
     nextRevision: Math.max(0, ...revs.map((x) => x.revision)) + 1,
-    revs: [...revs].reverse().map((x) => ({ id: x.id, name: [`RV${x.revision}`, x.revName, revState(x)].filter(Boolean).join(" · "), sub: [x.title, `${x.adults + x.children} khách`, usdText(x.pricePerPaxUsd)].filter(Boolean).join(" · "), days: nDays(x.id) })),
+    revs: [...[...revs].reverse().map((x) => revItem(x)), ...fromRequest.map((x) => revItem(x, true))],
     tours: tours
       .filter((t) => t.active || t.id === info.tourId)
       .map((t) => ({ id: t.id, name: t.name, sub: [durationLabel(t.durationDays), t.regions?.length ? regionsLabel(t.regions) : "", t.id === info.tourId ? "tour ghi ở request" : ""].filter(Boolean).join(" · "), days: tourDayCount(t.durationDays), search: `${t.code ?? ""} ${t.tags ?? ""}` }))
@@ -644,7 +653,8 @@ export async function findOtherQuotes(owner: Owner, search: { q?: string; days?:
   for (const x of d.quoteDays) if (x.quoteId) byQuote.set(x.quoteId, [...(byQuote.get(x.quoteId) ?? []), x.title ?? ""]);
   const words = foldText(String(search?.q ?? "").slice(0, 100)).split(" ").filter(Boolean);
   const all = otherQuotes(d, user, own)
-    .filter(({ quote, request }) => {
+    .filter(({ quote, request, same }) => {
+      if (same) return false; // đã có ở Revision trước
       const days = byQuote.get(quote.id) ?? [];
       if (search?.days && days.length !== search.days) return false;
       const text = foldText(`${request.customerName} ${request.refPackage ?? ""} ${quote.revName ?? ""} ${quote.title ?? ""} ${days.join(" ")}`);
@@ -680,8 +690,8 @@ export async function previewQuoteSource(owner: Owner, source: QuoteSource): Pro
   if (source.kind === "other") {
     const o = findOther(d, user, own, source.id);
     if (!o) return { error: "Không tìm thấy báo giá này" };
-    const x = draftFromOther(d, o.quote, o.request.customerName, info);
-    return { title: `${o.request.customerName} · RV${o.quote.revision}`, days: titles(x.days), services: x.lines.length, price: usdText(x.money.pricePerPaxUsd), quoted: usdText(o.quote.pricePerPaxUsd), kept: x.kept.map((l) => l.name), nameDays: x.nameDays };
+    const x = draftFromOther(d, o.quote, o.same ? undefined : o.request.customerName, info);
+    return { title: `${o.same ? "Request" : o.request.customerName} · RV${o.quote.revision}`, days: titles(x.days), services: x.lines.length, price: usdText(x.money.pricePerPaxUsd), quoted: usdText(o.quote.pricePerPaxUsd), kept: x.kept.map((l) => l.name), nameDays: x.nameDays };
   }
   return { error: "Nguồn không hợp lệ" };
 }
