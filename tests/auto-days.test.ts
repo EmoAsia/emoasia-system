@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoDaysFor, insertProgramDay, removeProgramDay, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay, type AutoProduct } from "@/lib/domain/auto-days";
+import { autoDaysFor, insertProgramDay, moveProgramDay, movedDayNo, removeProgramDay, resizeProgram, sameAutoDays, syncAutoDays, type AutoDay, type AutoProduct } from "@/lib/domain/auto-days";
 
 // Hà Nội N1–2, Hạ Long N3, Ninh Bình (đi trong ngày) N4 → nghỉ Hà Nội, về N5
 const HN = "hn", HL = "hl", NB = "nb";
@@ -145,6 +145,40 @@ describe("chèn / xoá ngày giữa chương trình", () => {
     const ks1 = { ...ks, times: 3 }; // 3 đêm ≠ quy tắc → sửa tay
     const r = removeProgramDay(d4, [ks1, g(3), v], 3, of, make); // g3 sửa tay bị mất, vé N3 tự gán không đếm
     expect([r.lost, r.trimmed]).toEqual([1, 1]);
+  });
+  it("chuyển ngày: dịch vụ đi theo ngày, KS tự gán tính lại theo nơi ngủ", () => {
+    const r = moveProgramDay(d4, [ks, g(1), g(2), g(3), g(4), v], 3, 1, of, make); // Hạ Long lên đầu
+    expect(r.days.map((d) => [d.dayNo, d.cityId ?? null])).toEqual([[1, HL], [2, HN], [3, HN], [4, null]]);
+    expect(nights(r.lines, "ks")).toEqual([[2, 2]]);
+    expect(dayNos(r.lines, "v")).toEqual([1]);
+    expect(dayNos(r.lines, "g")).toEqual([1, 2, 3, 4]);
+    expect(r.trimmed).toBe(0);
+  });
+  it("chuyển ngày tách đêm khách sạn; kéo về lại đúng như cũ (cả khách sạn sửa tay)", () => {
+    const tay = { ...ks, key: "x", productId: null as unknown as string, name: "KS tự nhập", unitCost: 9, quantity: 1 };
+    for (const l of [ks, tay]) {
+      const a = moveProgramDay(d4, [l], 3, 2, of, make);
+      expect(a.lines.map((x) => [x.dayNo, x.times])).toEqual([[1, 1], [3, 1]]);
+      const b = moveProgramDay(a.days, a.lines, 2, 3, of, make);
+      expect(b.days).toEqual(d4);
+      expect(b.lines.map((x) => [x.dayNo, x.times])).toEqual([[1, 2]]);
+    }
+  });
+  it("đón / tiễn sân bay giữ ở ngày đầu / cuối; vé tự gán vẫn đi theo ngày của nó", () => {
+    const air: AutoProduct = { category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Đón/tiễn sân bay Nội Bài", cityIds: [HN] };
+    const hn: AutoProduct = { category: "TICKET", unit: "TICKET", name: "Vé Văn Miếu", cityIds: [HN] };
+    const A = (d: number) => ({ key: `a${d}`, productId: "a", category: "TRANSPORT" as const, unit: "VEHICLE_TRIP" as const, name: air.name, dayNo: d, times: 1 });
+    const r = moveProgramDay(d4, [A(1), A(4), { ...v, productId: "h", name: hn.name, dayNo: 1 }], 1, 2, (id) => (id === "a" ? air : hn), make);
+    expect(dayNos(r.lines, "a")).toEqual([1, 4]);
+    expect(dayNos(r.lines, "h")).toEqual([2]);
+  });
+  it("chuyển ra ngày cuối: đêm khách sạn sửa tay rơi vào ngày cuối thì bớt và báo", () => {
+    const tay = { ...ks, productId: null as unknown as string, name: "KS tự nhập" };
+    const r = moveProgramDay(d4, [tay], 2, 4, of, make);
+    expect(r.lines.map((x) => [x.dayNo, x.times])).toEqual([[1, 1]]);
+    expect(r.trimmed).toBe(1);
+    expect(moveProgramDay(d4, [tay], 2, 2, of, make).days).toBe(d4);
+    expect([1, 2, 3, 4].map(movedDayNo(4, 2, 4))).toEqual([1, 4, 2, 3]);
   });
   it("xoá ngày đầu của chuỗi đêm", () => {
     const r = removeProgramDay(d4, [ks], 1, of, make);
