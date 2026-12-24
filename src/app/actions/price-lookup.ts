@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { PRODUCT_CATEGORIES, REGIONS, priceFor, type ProductCategory, type ProductPrice, type Region, type Unit } from "@/lib/domain/catalog";
+import { PRODUCT_CATEGORIES, REGIONS, effectivePrice, type EffectivePrice, type ProductCategory, type ProductPrice, type Region, type Unit } from "@/lib/domain/catalog";
 import { slimPrices } from "@/lib/domain/catalog-slim";
 import { canViewCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -16,7 +16,7 @@ export interface PriceLookupRow {
   vehicle?: string;
   unit: Unit;
   supplier?: string;
-  price?: ProductPrice;
+  price?: EffectivePrice;
 }
 
 const Input = z.object({
@@ -54,7 +54,7 @@ export async function lookupPrices(input: z.input<typeof Input>): Promise<{ rows
     total: list.length,
     rows: shown.map((p) => ({
       id: p.id, name: p.name, vehicle: p.vehicle, unit: p.unit, supplier: p.supplierId ? sup.get(p.supplierId) : undefined,
-      price: priceFor(byProduct.get(p.id) ?? [], p.unit, date, pax),
+      price: effectivePrice(byProduct.get(p.id) ?? [], p.unit, date, pax, { oldPct: d.settings.oldPricePct }),
     })),
   };
 }

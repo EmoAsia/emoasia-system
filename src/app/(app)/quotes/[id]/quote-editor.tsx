@@ -42,8 +42,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, priceFor, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
-  catalogCost, priceVnd,
+  PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
+  catalogCostInfo, priceVnd,
 } from "@/lib/domain/catalog";
 import { fmtDate } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
@@ -135,7 +135,7 @@ export function QuoteEditor({
   /** Thư viện đoạn nội dung mẫu */
   library: ContentBlock[];
   /** Thông số kinh doanh: margin tối thiểu + quy tắc chọn xe */
-  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number };
+  margins: { minMarginB2C: number; minMarginGroup10: number; minMarginGroup20: number; vehicleRules?: VehicleRule[]; depositPercent?: number; oldPricePct?: number };
   tripHref: string;
   /** Tên khách — gợi ý lời mở đầu */
   customerName?: string;
@@ -240,13 +240,23 @@ export function QuoteEditor({
   const groupIndex = useMemo(() => new Map(groups.flatMap((g) => g.options.map((o) => [o.product.id, g] as const))), [groups]);
   const groupOf = useCallback((id: string) => groupIndex.get(id), [groupIndex]);
   /** Giá vốn danh mục (VND) của 1 sản phẩm theo ngày của dòng (trống = ngày đến), số đêm và số khách */
-  const priceOf = useCallback(
+  const costOf = useCallback(
     (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights: number = 1, n: number = pax) => {
       const date = dayNo ? dayDate(h.startDate, dayNo) : h.startDate;
-      return date ? catalogCost(pricesBy.get(p.id) ?? [], p.unit, date, { usdRate: h.usdRate, pax: n, nights }) : undefined;
+      return date ? catalogCostInfo(pricesBy.get(p.id) ?? [], p.unit, date, { usdRate: h.usdRate, pax: n, nights, oldPct: margins.oldPricePct }) : undefined;
     },
-    [h.startDate, h.usdRate, pricesBy, pax],
+    [h.startDate, h.usdRate, pricesBy, pax, margins.oldPricePct],
   );
+  const priceOf = useCallback((...a: Parameters<typeof costOf>) => costOf(...a)?.cost, [costOf]);
+  /** Dòng đang tính theo giá năm cũ / ngày Tết chưa có giá Tết (giá sửa tay khác danh mục thì không tính) */
+  const priceNote = useCallback((l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km" | "unitCost">) => {
+    const p = l.productId ? productsById.get(l.productId) : undefined;
+    const c = p ? costOf(p, l.dayNo, l.times) : undefined;
+    if (!c || kmCost(c.cost, p!.km, l.km) !== l.unitCost) return undefined;
+    // Vé, tour ghép… thường không có giá Tết riêng → không nhắc
+    const noTet = c.noTet && ["HOTEL", "CRUISE", "TRANSPORT", "GUIDE"].includes(p!.category);
+    return c.oldYear || noTet ? { oldYear: c.oldYear, noTet } : undefined;
+  }, [productsById, costOf]);
   const catalogOf = useCallback(
     (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => {
       const p = l.productId ? productsById.get(l.productId) : undefined;
@@ -468,7 +478,12 @@ export function QuoteEditor({
   }, [tourMode, lines, ctx, days.length, productsById, priceOf, groupOf, margins, h.marginFlight, h.marginOverseas, h.usdRate]);
   const cityById = useMemo(() => new Map((cities ?? []).map((c) => [c.id, c])), [cities]);
   const dayCities = days.map((d) => ({ dayNo: d.dayNo, cityCode: d.cityId ? cityById.get(d.cityId)?.code : undefined }));
+  const noted = useMemo(() => (manual ? [] : lines.flatMap((l) => { const c = priceNote(l); return c ? [{ name: l.name, ...c }] : []; })), [manual, lines, priceNote]);
+  const olds = noted.filter((x) => x.oldYear);
+  const noTets = tourMode ? [] : [...new Set(noted.filter((x) => x.noTet).map((x) => x.name))];
   const extraWarnings = [
+    ...(noTets.length ? [`Chuyến rơi vào Tết mà chưa có giá Tết: ${noTets.slice(0, 3).join(", ")}${noTets.length > 3 ? ` và ${noTets.length - 3} dịch vụ khác` : ""} — hỏi NCC, giá thật thường cao hơn`] : []),
+    ...(olds.length ? [`${olds.length} dòng đang tính theo giá cũ (${[...new Set(olds.map((x) => `giá ${x.oldYear}`))].sort().join(", ")}), chưa có giá mới`] : []),
     ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
     ...(nightsWarning ? [nightsWarning] : []),
     ...(!manual && !tourMode && !h.singleSupplement && lines.some((l) => l.unit === "ROOM_NIGHT" && (l.quantity || 0) % 1 !== 0)
@@ -1573,6 +1588,7 @@ export function QuoteEditor({
               ctx={ctx}
               editable={editable}
               priceOf={priceOf}
+              priceNote={priceNote}
               catalogCost={catalogEdit && (catalogEdit.all || catalogEdit.supplier) ? {
                 canEdit: (p) => catalogEdit.all || (!!p.supplierId && catalogEdit.supplier),
                 dateOf: (dayNo) => (dayNo ? dayDate(h.startDate, dayNo) : h.startDate) || undefined,
@@ -1591,7 +1607,7 @@ export function QuoteEditor({
               dayPicker={(dn) => {
                 const day = days.find((x) => x.dayNo === dn);
                 return (
-                  <ProductPicker products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} {...dayPickCities(day)} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
+                  <ProductPicker oldPct={margins.oldPricePct} products={products} pricesBy={pricesBy} date={dayDate(h.startDate, dn)} pax={pax} defaultRegion={regionOf(dn)} {...dayPickCities(day)} cityRegion={cityRegion} onPick={(p) => addProduct(p, dn)}
                     trigger={<Button variant="link" size="sm" className="h-7 px-0"><Plus /> Dịch vụ</Button>} />
                 );
               }}
@@ -1800,7 +1816,7 @@ export function QuoteEditor({
                     <LinesTable lines={ls} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
                     {editable && (
                       <div className="flex flex-wrap gap-2 px-6 pt-2">
-                        <ProductPicker products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} {...dayPickCities(d)} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
+                        <ProductPicker oldPct={margins.oldPricePct} products={products} pricesBy={pricesBy} date={date} pax={pax} defaultRegion={regionOf(d.dayNo)} {...dayPickCities(d)} cityRegion={cityRegion} onPick={(p) => addProduct(p, d.dayNo)} />
                         {hasDayTours && <TourDaysDialog dayNo={d.dayNo} tours={tourList} onInsert={(t, pick, mode) => insertFromTour(d.dayNo, t, pick, mode)} />}
                         <Button variant="ghost" size="sm" onClick={() => addManual(d.dayNo)}><Plus /> Dòng</Button>
                       </div>
@@ -1819,7 +1835,7 @@ export function QuoteEditor({
               <LinesTable lines={dayLines(null)} editable={editable} ctx={ctx} catalogOf={catalogOf} onChange={setLine} onRemove={removeLine} />
               {editable && (
                 <div className="flex flex-wrap gap-2 px-6 pt-2">
-                  <ProductPicker products={products} pricesBy={pricesBy} date={h.startDate} pax={pax} defaultRegion={regionOf(null)} onPick={(p) => addProduct(p, null)} />
+                  <ProductPicker oldPct={margins.oldPricePct} products={products} pricesBy={pricesBy} date={h.startDate} pax={pax} defaultRegion={regionOf(null)} onPick={(p) => addProduct(p, null)} />
                   <Button variant="ghost" size="sm" onClick={() => addManual(null)}><Plus /> Dòng</Button>
                 </div>
               )}
@@ -2515,8 +2531,10 @@ function LinesTable({
 }
 
 function ProductPicker({
-  products, pricesBy, date, pax, defaultRegion, city, alsoCities = [], cityRegion, onPick, trigger,
+  products, pricesBy, date, pax, defaultRegion, city, alsoCities = [], cityRegion, onPick, trigger, oldPct,
 }: {
+  /** % cộng thêm mỗi năm khi phải dùng giá cũ */
+  oldPct?: number;
   products: Product[];
   pricesBy: Map<string, ProductPrice[]>;
   date?: string;
@@ -2589,7 +2607,7 @@ function ProductPicker({
               return (
                 <CommandGroup key={c} heading={PRODUCT_CATEGORY_LABEL[c]}>
                   {ps.map((p) => {
-                    const pr = date ? priceFor(pricesBy.get(p.id) ?? [], p.unit, date, pax) : undefined;
+                    const pr = date ? effectivePrice(pricesBy.get(p.id) ?? [], p.unit, date, pax, { oldPct }) : undefined;
                     return (
                       <CommandItem
                         key={p.id}
@@ -2604,7 +2622,7 @@ function ProductPicker({
                           <div className="truncate">{p.name}{p.vehicle && <span className="text-muted-foreground"> · {p.vehicle}</span>}{p.supplierStar ? <span className="text-muted-foreground"> · {p.supplierStar} sao</span> : null}</div>
                           <div className="text-xs text-muted-foreground">{p.region ? REGION_LABEL[p.region] : ""} · /{UNIT_LABEL[p.unit]}</div>
                         </div>
-                        <span className="shrink-0 text-xs tabular-nums">{pr ? <>{money(pr.cost)}{pr.season !== "NORMAL" && <span className="ml-1 text-amber-700 dark:text-amber-300">{SEASON_LABEL[pr.season]}</span>}</> : <span className="text-muted-foreground">chưa có giá</span>}</span>
+                        <span className="shrink-0 text-xs tabular-nums">{pr ? <>{money(pr.cost)}{pr.season !== "NORMAL" && <span className="ml-1 text-amber-700 dark:text-amber-300">{SEASON_LABEL[pr.season]}</span>}{pr.oldYear && <span className="ml-1 text-amber-700 dark:text-amber-300">giá {pr.oldYear}</span>}</> : <span className="text-muted-foreground">chưa có giá</span>}</span>
                       </CommandItem>
                     );
                   })}

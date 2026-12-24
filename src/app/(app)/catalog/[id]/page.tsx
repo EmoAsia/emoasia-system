@@ -24,7 +24,7 @@ import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { selectableSupplier, supplierStatus, supplierTypes } from "@/lib/domain/suppliers";
 import { citiesData } from "@/lib/data/cities";
-import { CopyYearButton, DeletePriceButton, PriceDialog, ProductDialog } from "../catalog-client";
+import { CopyPricesButton, DeletePriceButton, PriceDialog, ProductDialog } from "../catalog-client";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +108,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <AlertTitle>Cần kiểm tra bảng giá</AlertTitle>
             <AlertDescription>
               {overlaps.length > 0 && <div>{overlaps.length} cặp dòng giá cùng mùa, cùng loại ngày bị chồng thời gian (tô vàng bên dưới) — app lấy dòng bắt đầu muộn hơn; cùng ngày bắt đầu thì lấy giá cao hơn. Xoá dòng sai (vd. giá giường phụ nhập lẫn giá cabin).</div>}
-              {gaps.length > 0 && <div>Chưa có giá trong 12 tháng tới: {gaps.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join("; ")}.</div>}
+              {gaps.length > 0 && <div>Chưa có giá trong 12 tháng tới: {gaps.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join("; ")}{prices.length > 0 && " — báo giá tự lấy giá cùng ngày năm trước"}.</div>}
             </AlertDescription>
           </Alert>
         )}
@@ -150,7 +150,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <CardTitle>{supplier ? "Bảng giá" : "Bảng giá chuẩn"} ({prices.length} dòng)<InfoTip>{supplier ? "Dịch vụ riêng của NCC: bảng giá này vừa dùng để báo giá vừa là giá NCC khi điều tour. " : "Giá chuẩn dùng để báo giá; giá riêng từng NCC ở thẻ “Nhà cung cấp” bên dưới. "}Giá trong báo giá sẽ được chụp lại lúc báo — sửa giá ở đây không làm đổi báo giá đã gửi.</InfoTip></CardTitle>
             {manage && (
               <CardAction className="flex gap-2">
-                {years.length > 0 && !isAutoPriced(p) && <CopyYearButton from={years.at(-1)!} productId={p.id} label={`Chép sang ${years.at(-1)! + 1}`} />}
+                {years.length > 0 && !isAutoPriced(p) && <CopyPricesButton scope={{ productId: p.id }} what={p.name} year={thisYear} />}
                 <PriceDialog productId={p.id} defaultYear={years.at(-1) ?? thisYear} allowUsd={!!supplier} />
               </CardAction>
             )}
@@ -266,6 +266,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
                     h.action === "price.update" ? <>Sửa giá {SEASON_LABEL[dt.season as Season] ?? ""} từ {fmtDate(String(dt.validFrom))}: {money(Number(dt.from))} → <b>{money(Number(dt.to))}</b></>
                     : h.action === "price.create" ? <>Thêm giá {SEASON_LABEL[dt.season as Season] ?? ""} từ {fmtDate(String(dt.validFrom))}: <b>{money(Number(dt.cost))}</b></>
                     : h.action === "price.delete" ? <>Xoá giá {SEASON_LABEL[dt.season as Season] ?? ""} {fmtDate(String(dt.validFrom))} – {fmtDate(String(dt.validTo))} ({money(Number(dt.cost))})</>
+                    : h.action === "price.copy" ? <>Chép giá tới hết {String(dt.untilYear)} ({Number(dt.percent) >= 0 ? "+" : ""}{String(dt.percent)}%): {String(dt.rows)} dòng</>
                     : h.action === "price.copy_year" ? <>Chép giá {String(dt.from)} → {String(dt.to)} ({Number(dt.percent) >= 0 ? "+" : ""}{String(dt.percent)}%, {String(dt.rows)} dòng)</>
                     : h.action === "create" ? <>Tạo dịch vụ</>
                     : <>Sửa thông tin</>;

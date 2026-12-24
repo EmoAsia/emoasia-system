@@ -1,4 +1,6 @@
 import type { Product, ProductPrice } from "./catalog";
+import { addDays } from "./dates";
+import { minus } from "./price-expiry";
 
 /**
  * Danh mục gửi xuống trình duyệt (màn soạn báo giá / tour mẫu): chỉ các trường màn soạn dùng.
@@ -32,15 +34,31 @@ export const supplierStars = (suppliers: { id: string; star?: number | null }[])
   new Map(suppliers.flatMap((s) => (s.star ? [[s.id, Number(s.star)] as const] : [])));
 
 /**
- * Giá gửi xuống trình duyệt: còn hiệu lực từ `from` trở đi (dòng đã hết hạn trước đó không bao giờ được chọn cho ngày ≥ `from`).
+ * Giá gửi xuống trình duyệt cho các ngày từ `from` trở đi: kết quả `effectivePrice` giống hệt khi tính ở server với đủ giá.
  * Mặc định chỉ giá chuẩn (màn soạn báo giá không dùng giá riêng NCC — `priceFor` mặc định bỏ qua);
  * `withSupplier` giữ cả giá NCC (phiếu điều tour).
  */
 export function slimPrices(prices: ProductPrice[], from: string, productIds?: Set<string>, opts: { withSupplier?: boolean } = {}): ProductPrice[] {
-  const out: ProductPrice[] = [];
-  for (const x of prices) {
-    if ((x.supplierId && !opts.withSupplier) || x.validTo < from || (productIds && !productIds.has(x.productId))) continue;
-    out.push(pick(x, PRICE_KEYS));
+  // Giá đã hết hạn vẫn cần để lấy giá cũ (`effectivePrice`): chỉ gửi phần thực sự cần
+  const back = addDays(from, -400);
+  const mine = prices.filter((x) => !(x.supplierId && !opts.withSupplier) && !(productIds && !productIds.has(x.productId)));
+  const key = (x: ProductPrice) => `${x.productId}|${x.supplierId ?? ""}`;
+  const general = new Map<string, [string, string][]>();
+  for (const x of mine) {
+    if (x.season === "TET" || x.dayType !== "ALL" || x.minPax != null || x.maxPax != null || !["ALL", "ADULT"].includes(x.paxType ?? "ALL")) continue;
+    const xs = general.get(key(x));
+    if (xs) xs.push([x.validFrom, x.validTo]); else general.set(key(x), [[x.validFrom, x.validTo]]);
   }
-  return out;
+  // 400 ngày liền có giá (dài hơn 1 năm + độ lệch Tết) là đủ để mọi ngày về sau tra ra giá: có từ `from` thì bỏ hết giá cũ
+  const next = addDays(from, 400);
+  const keepFrom = new Map<string, string>();
+  const since = (k: string) => {
+    let v = keepFrom.get(k);
+    if (v === undefined) {
+      const xs = general.get(k) ?? [];
+      keepFrom.set(k, (v = !minus([from, next], xs).length ? from : !minus([back, from], xs).length ? back : ""));
+    }
+    return v;
+  };
+  return mine.filter((x) => x.validTo >= from || x.validTo >= since(key(x))).map((x) => pick(x, PRICE_KEYS));
 }

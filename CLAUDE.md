@@ -85,6 +85,7 @@ npm run typecheck
 - **Xoá dịch vụ** đã có giao dịch (kể cả đã huỷ) hoặc đang trong đề nghị: không xoá, chuyển Huỷ (`servicesWithMoney`; DB chặn thêm — db/0160).
 - **Hôm nay** luôn dùng `todayISO()` (giờ Việt Nam) — không `new Date().toISOString().slice(0, 10)` (server chạy UTC, 0h–7h sáng ra hôm qua).
 - **Quyền** kiểm ở server action, không chỉ ẩn nút: `canViewCustomers`, `canMessageCustomer`, `canSeeBooking` cho mọi số tiền của booking (Marketing thấy request nhưng không thấy tiền). Ops thấy giá bán ở mọi nơi (người dùng chốt 12/2026); chỉ ẩn cột / số Lợi nhuận và Hoa hồng. Không spread object từ client vào `insertRow` / `updateRow`.
+- **Giá để tính tiền** (báo giá, tour mẫu, phiếu điều tour) lấy qua `effectivePrice` / `catalogCostInfo`: chưa có giá mới thì tự lấy giá cùng ngày năm trước, có nhãn `oldYear`; `priceFor` là giá chính xác, chỉ cho sửa / nhập / xuất.
 - **Giá danh mục hiện / sửa / xuất / nhập** dùng chung `listPrice`; giá xe theo tuyến + phụ phí (`isAutoPriced`) do định mức sinh, không sửa tay / không chép sang năm.
 - **Dời ngày tour** phải dời cả `booking_form_item`, bản Booking form gửi gần nhất và `pending_detail` (`shiftForm`).
 - **Hoa hồng**: `commission_snapshot` luôn chụp lúc Hoàn tất tour; FINAL khi tour đã kết thúc; tour đã hoàn tất không đổi sales hỗ trợ.

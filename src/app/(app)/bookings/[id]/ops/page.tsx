@@ -87,6 +87,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const catalog = {
     cityOfDate: Object.fromEntries(d.quoteDays.filter((x) => programQuoteId && x.quoteId === programQuoteId && x.cityId).map((x) => [addDays(b.startDate, x.dayNo - 1), x.cityId!])),
     usdRate: d.settings.usdRate,
+    oldPct: d.settings.oldPricePct,
     canCreateSupplier: canEditSuppliers(user),
     pax: b.adults + b.children,
     defaultDate: b.startDate,

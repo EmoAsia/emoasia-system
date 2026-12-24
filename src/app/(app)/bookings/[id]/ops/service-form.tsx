@@ -12,7 +12,7 @@ import { SupplierPicker, pickSupplierIn, type SupplierOption } from "@/component
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, defaultSupplierFor, priceFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type SupplierProduct,
+  PRODUCT_TO_SERVICE, SEASON_LABEL, UNIT_LABEL, defaultSupplierFor, effectivePrice, priceVnd, supplierPriceFor, type Product, type ProductPrice, type SupplierProduct,
 } from "@/lib/domain/catalog";
 import { cityNorm } from "@/lib/domain/city";
 import { addDays, fmtDate } from "@/lib/domain/dates";
@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 /** Phần nhẹ gửi kèm trang; danh mục (dịch vụ, giá, NCC) tải khi mở hộp thoại — `loadOpsCatalog` */
 export interface CatalogOptions {
   usdRate: number;
+  oldPct?: number;
   /** Được Tạo NCC nhanh (nháp) */
   canCreateSupplier?: boolean;
   pax: number;
@@ -170,8 +171,8 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
   const priceAt = (p: Product, sid: string | undefined, d: string) => {
     const ps = prices.get(p.id) ?? [];
     const day = d || base.defaultDate;
-    const own = sid && !p.supplierId && !guideIdOf(sid) ? supplierPriceFor(ps, p, sid, day, base.pax) : undefined;
-    return { row: own ?? priceFor(ps, p.unit, day, base.pax), own: !!own, day };
+    const own = sid && !p.supplierId && !guideIdOf(sid) ? supplierPriceFor(ps, p, sid, day, base.pax, base.oldPct) : undefined;
+    return { row: own ?? effectivePrice(ps, p.unit, day, base.pax, { oldPct: base.oldPct }), own: !!own, day };
   };
   /** Phòng / đêm ở nhiều đêm: giá bình quân các đêm (cuối tuần, giao mùa) */
   const applyPrice = (p: Product, sid: string | undefined, d: string, n = nights) => {
@@ -184,8 +185,10 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
     const v = String(Math.round(costs.reduce((t, c) => t + c, 0) / costs.length));
     setPrice(v);
     setAuto(v);
-    if (costs.some((c) => c !== costs[0])) { setHint(`Giá ${own ? "NCC" : "danh mục"} bình quân ${days.length} đêm từ ${fmtDate(day)} (từng đêm: ${costs.map((c) => money(c)).join(" · ")})`); return; }
-    setHint(`Giá ${own ? "NCC" : "danh mục"} ${SEASON_LABEL[row.season].toLowerCase()} ngày ${fmtDate(day)}${row.currency === "USD" ? `: ${row.cost} USD` : ""} / ${UNIT_LABEL[p.unit]}`);
+    const olds = days.flatMap((x) => (x.row!.oldYear ? [x.row!.oldYear] : []));
+    const oldText = olds.length ? ` · giá ${Math.min(...olds)}, chưa có giá mới` : "";
+    if (costs.some((c) => c !== costs[0])) { setHint(`Giá ${own ? "NCC" : "danh mục"} bình quân ${days.length} đêm từ ${fmtDate(day)} (từng đêm: ${costs.map((c) => money(c)).join(" · ")})${oldText}`); return; }
+    setHint(`Giá ${own ? "NCC" : "danh mục"} ${SEASON_LABEL[row.season].toLowerCase()} ngày ${fmtDate(day)}${row.currency === "USD" ? `: ${row.cost} USD` : ""} / ${UNIT_LABEL[p.unit]}${oldText}`);
   };
   const priceFree = !price || price === auto;
   const fillContact = (sid: string | undefined) => {

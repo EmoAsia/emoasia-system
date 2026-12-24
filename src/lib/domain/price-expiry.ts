@@ -1,18 +1,15 @@
 import type { Product, ProductPrice } from "./catalog";
 import { dearer, isAutoPriced } from "./catalog";
-import { addDays } from "./dates";
+import { addDays, diffDays } from "./dates";
+import { nearTet, sameDayYearsAgo } from "./tet";
 import type { ISODate } from "./types";
 
-/** Báo trước khi giá chuẩn hết hạn trong bấy nhiêu ngày (báo giá thường soạn trước ngày đi 1–3 tháng) */
-export const PRICE_EXPIRY_DAYS = 60;
-
 type Span = [from: ISODate, to: ISODate];
-const isStd = (x: ProductPrice) => !x.supplierId;
 
 const span = (x: Pick<ProductPrice, "validFrom" | "validTo">): Span => [x.validFrom, x.validTo];
 
 /** Phần của `span` không nằm trong `taken` */
-function minus(span: Span, taken: Span[]): Span[] {
+export function minus(span: Span, taken: Span[]): Span[] {
   let left: Span[] = span[0] <= span[1] ? [span] : [];
   for (const [f, t] of taken) {
     left = left.flatMap(([a, b]): Span[] => (t < a || f > b ? [[a, b]] : [...(a < f ? [[a, addDays(f, -1)] as Span] : []), ...(t < b ? [[addDays(t, 1), b] as Span] : [])]));
@@ -20,28 +17,12 @@ function minus(span: Span, taken: Span[]): Span[] {
   return left;
 }
 
-/**
- * Dịch vụ đang bán mà `days` ngày nữa không có giá chuẩn của MÙA NÀO → id dịch vụ + ngày cuối còn giá.
- * Khách sạn hay có giá Thường tháng 5–9 rồi Cao điểm từ tháng 10: hết giá Thường không phải là hết giá.
- * Bỏ qua dịch vụ đã hết giá từ lâu (quá `days` ngày, danh sách vẫn ghi "giá hết hạn") và xe theo tuyến (giá sinh từ định mức).
- */
-export function expiringPrices(products: Product[], byProduct: Map<string, ProductPrice[]>, today: ISODate, days = PRICE_EXPIRY_DAYS): Map<string, ISODate> {
-  const horizon = addDays(today, days), since = addDays(today, -days);
-  const out = new Map<string, ISODate>();
-  for (const p of products) {
-    if (!p.active || isAutoPriced(p)) continue;
-    const own = (byProduct.get(p.id) ?? []).filter(isStd);
-    if (own.some((x) => x.validFrom <= horizon && horizon <= x.validTo)) continue;
-    // Khoảng trống đầu tiên từ hôm nay: đã nhập trước giá Tết / cao điểm năm sau thì phần trống ở giữa vẫn phải được báo và chép
-    const gap = minus([since, horizon], own.map(span)).find(([, t]) => t >= today)!;
-    if (gap[0] > since) out.set(p.id, addDays(gap[0], -1));
-  }
-  return out;
-}
-
-const nextYear = (d: ISODate): ISODate => {
-  const y = Number(d.slice(0, 4)) + 1;
-  return d.slice(5) === "02-29" ? `${y}-02-28` : `${y}${d.slice(4)}`;
+const nextYear = (d: ISODate): ISODate => sameDayYearsAgo(d, -1);
+/** Khoảng ngày của năm sau: giá Tết dời theo ngày Tết, giá khác cùng ngày dương lịch */
+const shiftSpan = (x: ProductPrice): Span => {
+  if (x.season === "TET" && nearTet(x.validFrom)) { const from = nextYear(x.validFrom); return [from, addDays(from, diffDays(x.validFrom, x.validTo))]; }
+  const plain = (d: ISODate) => (d.slice(5) === "02-29" ? `${Number(d.slice(0, 4)) + 1}-02-28` : `${Number(d.slice(0, 4)) + 1}${d.slice(4)}`);
+  return [plain(x.validFrom), plain(x.validTo)];
 };
 
 type Slot = Pick<ProductPrice, "dayType" | "paxType" | "minPax" | "maxPax">;
@@ -64,36 +45,61 @@ function joined(rows: NewPrice[]): NewPrice[] {
 }
 
 /**
- * Giá kỳ sau cho dịch vụ sắp hết giá: chép các dòng của 12 tháng cuối, dời 1 năm, tăng `percent`% — CHỈ ĐIỀN NGÀY CHƯA CÓ GIÁ.
- * - Ngày đã có người nhập giá kỳ sau thì để nguyên (dòng chép được cắt quanh khoảng đó).
+ * Giá 12 tháng sau ngày `last` cho một bảng giá (`own`: giá chuẩn, hoặc giá của một NCC): chép các dòng của 12 tháng cuối, dời 1 năm, tăng `percent`% —
+ * CHỈ ĐIỀN NGÀY CHƯA CÓ GIÁ.
+ * - Ngày đã có người nhập giá thì để nguyên (dòng chép được cắt quanh khoảng đó).
  * - Hai dòng cùng mùa chồng nhau: dòng mới hơn thắng, như lúc tính giá.
  * - Kỳ trước không phủ hết năm (hợp đồng bắt đầu giữa năm): khoảng còn hở lấy giá đang áp dụng ở ngày cuối.
- * - Giá Tết không chép: ngày Tết đổi theo năm, dời đúng 1 năm sẽ sai ngày.
  */
-export function extendPrices(expiring: Map<string, ISODate>, byProduct: Map<string, ProductPrice[]>, percent: number): { rows: NewPrice[]; tet: number } {
-  const rows: NewPrice[] = [];
-  let tet = 0;
-  for (const [pid, last] of expiring) {
-    const own = (byProduct.get(pid) ?? []).filter(isStd);
-    const start = addDays(last, 1), end = nextYear(last);
-    const next: NewPrice[] = [];
-    const add = (x: ProductPrice, spans: Span[]) => {
-      const { id: _id, tariffId: _t, contractId: _c, ...rest } = x as ProductPrice & { tariffId?: string };
-      const up = x.cost * (1 + percent / 100);
-      const cost = percent === 0 ? x.cost : x.currency === "USD" ? Math.round(up * 100) / 100 : Math.round(up / 1000) * 1000;
-      for (const [validFrom, validTo] of spans) next.push({ ...rest, validFrom, validTo, cost: x.cost > 0 && cost === 0 ? x.cost : cost });
-    };
-    const src = own.filter((x) => x.validFrom <= last && x.validTo > addDays(last, -365));
-    for (const x of src.sort((a, b) => b.validFrom.localeCompare(a.validFrom) || dearer(a, b))) {
-      if (x.season === "TET") { tet++; continue; }
-      const from = nextYear(x.validFrom);
-      const taken = [...own.filter((y) => covers(y, x)), ...next.filter((y) => y.season === x.season && covers(y, x) && covers(x, y))];
-      add(x, minus([from > last ? from : start, nextYear(x.validTo)], taken.map(span)));
-    }
-    for (const x of src.filter((y) => y.season !== "TET" && y.validTo === last)) {
-      add(x, minus([start, end], [...own, ...next].filter((y) => covers(y, x)).map(span)));
-    }
-    rows.push(...joined(next));
+function extendOne(own: ProductPrice[], last: ISODate, percent: number): NewPrice[] {
+  const start = addDays(last, 1), end = addDays(last, 365);
+  const next: NewPrice[] = [];
+  const add = (x: ProductPrice, spans: Span[]) => {
+    const { id: _id, tariffId: _t, contractId: _c, ...rest } = x as ProductPrice & { tariffId?: string };
+    const up = x.cost * (1 + percent / 100);
+    const cost = percent === 0 ? x.cost : x.currency === "USD" ? Math.round(up * 100) / 100 : Math.round(up / 1000) * 1000;
+    for (const [validFrom, validTo] of spans) next.push({ ...rest, validFrom, validTo, cost: x.cost > 0 && cost === 0 ? x.cost : cost });
+  };
+  const src = own.filter((x) => x.validFrom <= last && x.validTo > addDays(last, -365)).sort((a, b) => b.validFrom.localeCompare(a.validFrom) || dearer(a, b));
+  for (const x of src) {
+    const [from, to] = shiftSpan(x);
+    const taken = [...own.filter((y) => covers(y, x)), ...next.filter((y) => y.season === x.season && covers(y, x) && covers(x, y))];
+    add(x, minus([from > last ? from : start, to], taken.map(span)));
   }
-  return { rows, tet };
+  for (const x of src.filter((y) => y.season !== "TET" && y.validTo === last)) {
+    add(x, minus([start, end], [...own, ...next].filter((y) => covers(y, x)).map(span)));
+  }
+  return joined(next);
+}
+
+/**
+ * "Chép giá sang kỳ sau": thành dòng giá thật cho mọi ngày chưa có giá từ hôm nay tới hết năm `untilYear` (không bấm thì `effectivePrice` vẫn tự lấy giá cũ).
+ * Gồm cả giá riêng của NCC. Bỏ dịch vụ ngưng, xe theo tuyến (giá sinh từ định mức). `recentOnly`: bỏ bảng giá đã hết hạn quá 1 năm (chép cả tab).
+ */
+export function copyPlan(products: Product[], byProduct: Map<string, ProductPrice[]>, o: { today: ISODate; untilYear: number; percent: number; recentOnly?: boolean }): { rows: NewPrice[]; services: number } {
+  const end = `${o.untilYear}-12-31`, rows: NewPrice[] = [], touched = new Set<string>();
+  for (const p of products) {
+    if (!p.active || isAutoPriced(p)) continue;
+    const groups = new Map<string, ProductPrice[]>();
+    for (const x of byProduct.get(p.id) ?? []) groups.set(x.supplierId ?? "", [...(groups.get(x.supplierId ?? "") ?? []), x]);
+    for (const base of groups.values()) {
+      const own = [...base], made: NewPrice[] = [];
+      for (let i = 0; i < 12; i++) {
+        const gap = minus([o.today, end], own.map(span))[0];
+        if (!gap) break;
+        const last = own.reduce<ISODate | undefined>((m, x) => (x.validTo < gap[0] && (!m || x.validTo > m) ? x.validTo : m), undefined);
+        if (!last || (o.recentOnly && i === 0 && last < addDays(o.today, -365))) break;
+        const add = extendOne(own, last, o.percent);
+        if (!add.length) break;
+        made.push(...add);
+        own.push(...add.map((x, k) => ({ ...x, id: `new-${i}-${k}` })));
+      }
+      for (const x of made) {
+        if (x.validTo < o.today || x.validFrom > end) continue;
+        rows.push({ ...x, validFrom: x.validFrom < o.today ? o.today : x.validFrom, validTo: x.validTo > end ? end : x.validTo });
+        touched.add(p.id);
+      }
+    }
+  }
+  return { rows, services: touched.size };
 }

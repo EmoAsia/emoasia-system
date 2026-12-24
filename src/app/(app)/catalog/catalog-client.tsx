@@ -7,7 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { AlertTriangle, CalendarPlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { lookupPrices, type PriceLookupRow } from "@/app/actions/price-lookup";
-import { autoTagProductCities, copyPricesToNextYear, deletePrice, extendExpiringPrices, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
+import { autoTagProductCities, copyPrices, deletePrice, saveCity, savePrice, saveProduct } from "@/app/actions/catalog";
 import { ActionDialog } from "@/components/action-dialog";
 import { DataTable } from "@/components/data-table";
 import { Field, NativeSelect } from "@/components/form-field";
@@ -214,55 +214,40 @@ export function DeletePriceButton({ productId, id }: { productId: string; id: st
   );
 }
 
-/** Cảnh báo dịch vụ sắp hết giá của tab đang mở + chép giá sang kỳ sau */
-export function PriceExpiryAlert({ cats, what, services, last, manage }: { cats: string[]; what: string; services: number; last: string; manage: boolean }) {
-  const [pending, start] = useTransition();
+/** Chép giá sang kỳ sau cho cả tab / một khách sạn, tàu / một dịch vụ (tuỳ chọn — không chép thì báo giá tự lấy giá năm trước) */
+export function CopyPricesButton({ scope, what, year, label = "Chép giá sang kỳ sau", link }: {
+  scope: { cats: string[] } | { supplierId: string } | { productId: string };
+  /** "mọi loại phòng của tab Khách sạn", "Khách sạn A" */
+  what: string;
+  /** Năm hiện tại */
+  year: number;
+  label?: string;
+  /** Hiện dạng chữ bấm (trong bảng) */
+  link?: boolean;
+}) {
+  const save = async (_: { error?: string; ok?: boolean; notice?: string }, form: FormData) => {
+    const t = String(form.get("percent") ?? "").trim().replace(",", ".");
+    if (t === "" || !Number.isFinite(Number(t))) return { fieldErrors: { percent: "Nhập số %, 0 = giữ nguyên" } };
+    const r = await copyPrices({ scope, percent: Number(t), untilYear: Number(form.get("untilYear")) });
+    if (r.error) return { error: r.error };
+    toast.info(`Thêm ${r.count} dòng giá cho ${r.services} dịch vụ, tới hết ${form.get("untilYear")}`);
+    return { ok: true };
+  };
   return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-      <span><b>{services.toLocaleString("vi-VN")} {what}</b> hết hoặc sắp hết giá (sớm nhất sau {last}) — báo giá cho ngày chưa có giá sẽ trống giá vốn.</span>
-      {manage && (
-        <Button
-          size="sm" variant="outline" disabled={pending}
-          onClick={() => {
-            const v = prompt(`Chép giá của ${services} ${what} sang kỳ sau (thêm 1 năm). Tăng bao nhiêu %? Giá chép được ghi chú "Tạm chép từ kỳ trước" để sửa lại khi có giá mới. Giá Tết không chép vì ngày Tết đổi theo năm.`, "0");
-            if (v === null) return;
-            const pct = Number(v.replace(",", "."));
-            if (v.trim() === "" || !Number.isFinite(pct)) return void toast.error("Nhập số %");
-            start(async () => {
-              const r = await extendExpiringPrices(cats, pct);
-              if (r.error) return void toast.error(r.error);
-              toast.success(`Đã chép ${r.count} dòng giá cho ${r.services} ${what}${r.tet ? ` · ${r.tet} dòng giá Tết cần nhập tay` : ""}`);
-            });
-          }}
-        >
-          <CalendarPlus /> Chép giá sang kỳ sau
-        </Button>
-      )}
-    </div>
-  );
-}
-
-export function CopyYearButton({ from, productId, label }: { from: number; productId?: string; label?: string }) {
-  const [pending, start] = useTransition();
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={pending}
-      onClick={() => {
-        const v = prompt(`Sao chép giá năm ${from} sang ${from + 1}. Tăng bao nhiêu %? (vd: 5, hoặc 0 nếu giữ nguyên)`, "5");
-        if (v === null) return;
-        const pct = Number(v.replace(",", "."));
-        if (!Number.isFinite(pct)) return toast.error("Nhập số %");
-        start(async () => {
-          const r = await copyPricesToNextYear(from, pct, productId);
-          if ("error" in r && r.error) toast.error(r.error);
-          else toast.success(`Đã tạo ${r.count} dòng giá năm ${from + 1}`);
-        });
-      }}
+    <ActionDialog
+      trigger={link ? <button type="button" className="text-xs font-medium text-primary hover:underline">{label}</button> : <Button size="sm" variant="outline"><CalendarPlus /> {label}</Button>}
+      title={`Chép giá: ${what}`}
+      description="Tạo dòng giá thật cho những ngày chưa có giá; giá đã nhập giữ nguyên. Chép xong, báo giá không còn nhãn “giá cũ” — nên làm khi NCC đã xác nhận."
+      info="Giá Tết dời theo ngày Tết, giá khác giữ đúng ngày trong năm. Không chép cũng được: khi chưa có giá mới, báo giá tự lấy giá cùng ngày năm trước."
+      action={save} submitLabel="Chép giá" successMessage="Đã chép giá"
     >
-      <CalendarPlus /> {label ?? `Chép giá ${from} → ${from + 1}`}
-    </Button>
+      {(e) => (
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Tăng mỗi năm (%)" htmlFor="percent" error={e.percent}><Input id="percent" name="percent" inputMode="decimal" defaultValue="0" /></Field>
+          <Field label="Chép tới hết năm" htmlFor="untilYear"><NativeSelect id="untilYear" name="untilYear" defaultValue={String(year + 1)}>{[year, year + 1, year + 2, year + 3].map((y) => <option key={y} value={y}>{y}</option>)}</NativeSelect></Field>
+        </div>
+      )}
+    </ActionDialog>
   );
 }
 
@@ -366,6 +351,7 @@ export function PriceLookup({ today }: { today: string }) {
                     <>
                       {SEASON_LABEL[price.season]} · {DAY_TYPE_LABEL[price.dayType]}
                       {(price.minPax !== undefined || price.maxPax !== undefined) && <> · {price.minPax ?? 1}–{price.maxPax ?? "∞"} khách</>}
+                      {price.oldYear && <span className="font-medium text-amber-700 dark:text-amber-300"> · giá {price.oldYear}, chưa có giá mới</span>}
                       <span className="text-muted-foreground"> ({fmtDate(price.validFrom)} – {fmtDate(price.validTo)})</span>
                     </>
                   ) : (

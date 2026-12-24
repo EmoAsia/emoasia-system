@@ -375,6 +375,8 @@ export interface Settings {
   minMarginB2C: number;
   minMarginGroup10: number;
   minMarginGroup20: number;
+  /** % cộng thêm mỗi năm khi báo giá phải dùng giá cũ (mặc định 0) */
+  oldPricePct?: number;
   requestSources: string[];
   paymentMethods: string[];
   /** Người giữ quỹ chọn được ở form quỹ (Danh mục chọn) */

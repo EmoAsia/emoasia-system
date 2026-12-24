@@ -38,7 +38,7 @@ export default async function TourPage({ params }: { params: Promise<{ id: strin
   // Bản xem thử dựng từ tour (không lưu): số lượng tự tính theo PREVIEW_PAX, giá vốn theo ngày đến
   const lines = linesFromTour(t.lines, nDays, {
     pax: PREVIEW_PAX, rooms: 1,
-    priceOf: (pid, unit, dayNo, nights) => catalogCost(pricesOf(pid), unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: PREVIEW_PAX, nights }),
+    priceOf: (pid, unit, dayNo, nights) => catalogCost(pricesOf(pid), unit, dayNo ? addDays(start, dayNo - 1) : start, { usdRate: d.settings.usdRate, pax: PREVIEW_PAX, nights, oldPct: d.settings.oldPricePct }),
     groupOf: (pid) => groupIndex.get(pid),
     vehicleRules: d.settings.vehicleRules,
   });

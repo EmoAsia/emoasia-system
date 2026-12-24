@@ -5,7 +5,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
-import { copyPricesToNextYear, extendExpiringPrices, savePrice, setServicePrice } from "@/app/actions/catalog";
+import { todayISO } from "@/lib/domain/dates";
+import { copyPrices, savePrice, setServicePrice } from "@/app/actions/catalog";
 import { addRooms } from "@/app/actions/catalog-grid";
 import { createQuote, saveQuote } from "@/app/actions/quotes";
 import { catalogData, db } from "@/lib/data/repo";
@@ -39,8 +40,8 @@ describe("giá danh mục", () => {
     const p = await id("INSERT INTO app.product (category, name, unit, transport_route_id, vehicle_type_id, active) VALUES ('TRANSPORT', 'Tuyến thử · 7 chỗ', 'VEHICLE_TRIP', $1, $2, true)", [route, veh]);
     await q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type, std_auto) VALUES ($1, 'NORMAL', '2025-01-01', '2029-12-31', 'ALL', 1000000, 'VND', 'ALL', true)", [p]);
     const n = async () => (await q("SELECT 1 FROM app.product_price WHERE product_id = $1", [p])).length;
-    expect(await as(() => copyPricesToNextYear(2025, 5, p))).toHaveProperty("error");
-    await as(() => copyPricesToNextYear(2025, 5));
+    expect(await as(() => copyPrices({ scope: { productId: p }, percent: 5, untilYear: 2027 }))).toHaveProperty("error");
+    await as(() => copyPrices({ scope: { cats: ["TRANSPORT"] }, percent: 5, untilYear: 2027 }));
     expect((await as(() => savePrice(p, undefined, {}, priceForm({ cost: "900000" }))))?.error).toContain("định mức");
     expect(await n()).toBe(1);
   });
@@ -78,10 +79,14 @@ describe("giá danh mục", () => {
   it("chép giá sang kỳ sau cho dịch vụ sắp hết giá; bấm lần hai không nhân đôi", async () => {
     const p = await id("INSERT INTO app.product (category, name, unit, active) VALUES ('VISA', 'ZZ Visa', 'PAX', true)");
     await q("INSERT INTO app.product_price (product_id, season, valid_from, valid_to, day_type, cost, currency, pax_type) VALUES ($1, 'NORMAL', current_date - 300, current_date + 8, 'ALL', 100000, 'VND', 'ALL')", [p]);
-    expect(await as(() => extendExpiringPrices(["VISA"], 10))).toMatchObject({ count: 1, services: 1, tet: 0 });
+    const year = Number(todayISO().slice(0, 4)), run = (scope: Parameters<typeof copyPrices>[0]["scope"]) => as(() => copyPrices({ scope, percent: 10, untilYear: year + 1 }));
+    expect(await as(() => copyPrices({ scope: { productId: p }, percent: 10, untilYear: year + 9 }))).toHaveProperty("error");
+    expect(await run({ cats: ["VISA"] })).toMatchObject({ services: 1 });
     const rows = await q<{ from_ok: boolean; cost: number; note: string }>("SELECT valid_from = current_date + 9 AS from_ok, cost, note FROM app.product_price WHERE product_id = $1 ORDER BY valid_from DESC", [p]);
-    expect([rows.length, rows[0].from_ok, Number(rows[0].cost), rows[0].note]).toEqual([2, true, 110_000, "Tạm chép từ kỳ trước +10%"]);
-    expect(await as(() => extendExpiringPrices(["VISA"], 10))).toHaveProperty("error");
+    expect(rows.length).toBeGreaterThan(1);
+    const first = rows.find((x) => x.from_ok)!;
+    expect([Number(first.cost), first.note]).toEqual([110_000, "Tạm chép từ kỳ trước +10%"]);
+    expect(await run({ productId: p })).toHaveProperty("error");
   });
 
   it("thêm lại hạng phòng đã ngưng → dùng lại được", async () => {
