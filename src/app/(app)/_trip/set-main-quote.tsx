@@ -29,7 +29,7 @@ export function SetMainQuoteDialog({ quoteId, revision, current, next, currency,
   return (
     <ActionDialog
       trigger={<Button size="sm" variant={compact ? "ghost" : "outline"} className={compact ? "h-7" : undefined}><Star /> Dùng RV{revision} làm revision chính</Button>}
-      title={`Dùng RV${revision} làm revision chính?`}
+      title={`Đặt RV${revision} làm revision chính`}
       info="Revision chính là lịch trình điều hành làm theo (phiếu guide, voucher, checklist bàn giao). Giá bán và invoice không tự đổi — chỉ cập nhật phần bạn tick. Booking form đổi như sales sửa tay: điều hành chỉ nhận khi bấm Gửi cập nhật."
       description={locks ? "Bản nháp sẽ bị khoá; muốn sửa tiếp thì tạo RV mới." : undefined}
       action={setMainQuoteForm.bind(null, quoteId)}

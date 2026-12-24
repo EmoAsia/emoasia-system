@@ -190,7 +190,7 @@ export function RoomRatesTable({ groups: pg, rooms: pr, noun, room, others, init
                       <Link href={`/catalog/${r.id}`} className="hover:underline">{r.label || g.name}</Link>
                       {!r.active && <ToneBadge t="gray" className="ml-2">Ngưng</ToneBadge>}
                       {r.warn && <ToneBadge t="amber" className="ml-2">Cần rà</ToneBadge>}
-                      {r.unclear && <ToneBadge t="amber" className="ml-2">Giá cabin hay khách?</ToneBadge>}
+                      {r.unclear && <ToneBadge t="amber" className="ml-2">Chưa rõ đơn vị giá</ToneBadge>}
                       {r.clash && <ToneBadge t="amber" className="ml-2">Trùng giá</ToneBadge>}
                     </td>
                     <td className={cn("px-3 py-1.5 text-xs", r.old ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>{r.period}{r.more > 0 && <span title="Kỳ sau có giá khác, mở loại phòng để xem"> · còn {r.more} mức</span>}</td>

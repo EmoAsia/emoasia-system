@@ -567,7 +567,7 @@ export async function pushQuoteToOps(id: string, opts: { price?: boolean } = {})
   return { version: r2.version };
 }
 
-// ---------------- Popup "Tạo báo giá từ đâu?" ----------------
+// ---------------- Popup Tạo báo giá ----------------
 
 type Owner = { requestId: string } | { bookingId: string };
 

@@ -68,7 +68,7 @@ export default async function AiConnectPage() {
         {on && !imp && pending.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Token chờ bạn nhận<InfoTip>Quản trị đã cấp. Bấm Nhận: token chỉ hiện 1 lần — copy cài vào Claude ngay. Token chạy dưới quyền của bạn; mỗi máy / ứng dụng nên dùng 1 token riêng.</InfoTip></CardTitle>
+              <CardTitle>Token chờ nhận<InfoTip>Quản trị đã cấp. Bấm Nhận: token chỉ hiện 1 lần — copy cài vào Claude ngay. Token chạy dưới quyền của bạn; mỗi máy / ứng dụng nên dùng 1 token riêng.</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {pending.map((t) => (
@@ -101,7 +101,7 @@ export default async function AiConnectPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Token &amp; kết nối của bạn<InfoTip>OAuth: kết nối bạn tự cho phép từ Claude / ChatGPT; không dùng quá 90 ngày thì hết hạn, dùng thì tự gia hạn. Kết nối lại cùng ứng dụng thì kết nối cũ tự thu hồi.</InfoTip></CardTitle>
+            <CardTitle>Token &amp; kết nối<InfoTip>OAuth: kết nối bạn tự cho phép từ Claude / ChatGPT; không dùng quá 90 ngày thì hết hạn, dùng thì tự gia hạn. Kết nối lại cùng ứng dụng thì kết nối cũ tự thu hồi.</InfoTip></CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <TokenTable rows={mine} />
@@ -124,7 +124,7 @@ export default async function AiConnectPage() {
         {admin && (
           <Card>
             <CardHeader>
-              <CardTitle>Token của người khác<InfoTip>Quản trị xem và thu hồi được token của mọi người (200 token mới nhất), kể cả token chờ nhận. Không xem được token.</InfoTip></CardTitle>
+              <CardTitle>Token người dùng khác<InfoTip>Quản trị xem và thu hồi được token của mọi người (200 token mới nhất), kể cả token chờ nhận. Không xem được token.</InfoTip></CardTitle>
             </CardHeader>
             <CardContent className="px-0">
               <TokenTable rows={all} owner={nameOf} />

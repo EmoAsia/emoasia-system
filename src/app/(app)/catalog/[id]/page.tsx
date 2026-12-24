@@ -76,7 +76,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
       <PageBody>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           {p.code && <span className="font-mono text-muted-foreground">{p.code}</span>}
-          {p.needsReview && <ToneBadge t="amber">Cần rà — tạo nhanh từ báo giá</ToneBadge>}
+          {p.needsReview && <ToneBadge t="amber">Cần rà</ToneBadge>}
           <ToneBadge t="blue">{PRODUCT_CATEGORY_LABEL[p.category]}</ToneBadge>
           {p.region && <ToneBadge t="gray">{REGION_LABEL[p.region]}</ToneBadge>}
           <span className="text-muted-foreground">Đơn vị: <b className="text-foreground">{p.category === "CRUISE" && p.perPax && p.perPax > 1 ? `cabin ${p.perPax} khách${p.perPaxAuto ? " (theo ghi chú giá)" : ""}` : UNIT_LABEL[p.unit]}</b>{p.perPaxUnclear && <span className="text-amber-700 dark:text-amber-300"> — chưa rõ giá cabin hay giá khách, chọn ở Sửa › Giá tính theo</span>}</span>
