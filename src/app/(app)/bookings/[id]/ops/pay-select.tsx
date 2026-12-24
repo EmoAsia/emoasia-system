@@ -92,7 +92,7 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
     });
   return (
     <>
-      <SelectionBar count={picked.length} summary={<>{oneSupplier && <>{picked[0].supplierName} · </>}<span className="tabular-nums">{money(total)}</span></>} onClear={c.clear} className="print:hidden">
+      <SelectionBar count={c.sel.length} summary={<>{oneSupplier && <>{picked[0].supplierName} · </>}<span className="tabular-nums">{money(total)}</span></>} onClear={c.clear} className="print:hidden">
         {canStatus && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button size="sm" variant="secondary" disabled={pending}>Đổi tình trạng <ChevronDown /></Button></DropdownMenuTrigger>

@@ -15,6 +15,13 @@ Thiết kế & quyết định (D1–D23…): [`docs/DESIGN.md`](docs/DESIGN.md)
   4. Có mâu thuẫn với điều đã nói không? Có thì nói thẳng là đổi ý và vì sao.
   5. Có cần làm không? Giữ nguyên cũng là một phương án.
   Đưa một đề xuất thực sự tin, kèm điểm yếu của nó, thay vì nhiều lựa chọn để người dùng chọn hộ.
+- **Tự kiểm trước khi trình** (rút từ những điều người dùng đã phải nhắc lại nhiều lần):
+  1. Màn anh em đã làm cùng chưa: booking ↔ request ↔ tour mẫu, máy tính ↔ điện thoại, nhãn cùng loại ở mọi nơi.
+  2. Có gì trùng, suy ra được, hoặc không ai vào không? Đề xuất bỏ hẳn (cả code), không chỉ ẩn.
+  3. Có thêm lớp tab, bước trung gian, hay bố cục thứ hai phải làm quen không? Chọn cách ít lớp nhất, giữ chỗ và tên quen thuộc.
+  4. Sales ít rành công nghệ nhìn vào có phải đoán không? Phải đoán là lỗi.
+  5. Bằng chứng lấy từ file Drive / chat Pancake, không từ dữ liệu thử trong app.
+  Lỗi rõ ràng (sai so với chính ý định của code, không đổi luồng) thì sửa luôn trên branch và báo lại, không hỏi. Chỉ hỏi điều người dùng mới biết: quy định công ty, tiền, dữ liệu production, lên `main`.
 - **Hỏi trước khi làm** những gì ngoài yêu cầu (đổi UI, đổi luồng, thêm tính năng). Đề xuất ngắn kèm lựa chọn, chờ người dùng chọn.
 - **Nhánh**: `main` = production; **`develop`** = nhánh gộp để thử chung nhiều tính năng (preview của `develop`, có những thay đổi chưa lên `main`). Branch tính năng tạo từ **`main`** (`feature/…`, `fix/…`, `docs/…`). Quy trình:
   1. Làm trên branch, push lên — Vercel tự tạo **preview riêng của branch** (có SSO, dùng chung database production) để thử.
