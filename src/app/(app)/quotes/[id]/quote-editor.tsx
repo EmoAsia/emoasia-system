@@ -52,7 +52,7 @@ import { singleGuestsOf,
   type PriceGroup, type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
-  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, catalogCurrency, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine,
+  PRICE_LINE_CATEGORIES, PRICE_LINE_CATEGORY_LABEL, PRICE_PER, PRICE_PER_LABEL, PRICING_MODE_LABEL, QUOTE_CURRENCIES, catalogCurrency, fmtMoney, lineTotal, manualRate, manualTotals, newPriceLine, singleUnit,
   type ManualPriceLine, type PricingMode, type QuoteCurrency,
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
@@ -984,7 +984,7 @@ export function QuoteEditor({
             <SetFld label={`Phụ thu phòng đơn (${ssCur})`} className="w-52" hint={manual || (!ssSuggest && !h.singleSupplement) ? undefined : ssSuggest === (h.singleSupplement ?? 0) ? "tự tính theo khách sạn" : <>{h.singleSupplement ? "sửa tay" : "chưa có"}{ssSuggest > 0 && <> · tự tính {ssText(ssSuggest)} {editable && <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => setHeader({ singleSupplement: ssSuggest })}>Dùng</button>}</>}</>}>
               <MoneyInput aria-label="Phụ thu phòng đơn" value={ssRate > 0 ? Math.round((h.singleSupplement ?? 0) / ssRate) : 0} disabled={!editable || ssRate <= 0} onChange={(v) => setHeader({ singleSupplement: v ? Math.round(v * ssRate) : undefined })} className="h-9 w-32" />
             </SetFld>
-            <SetFld label="Khách ở phòng đơn" className="w-44" hint={singles > 0 && h.singleSupplement ? `+ ${ssText(h.singleSupplement * singles)} → tổng ${manual ? fmtMoney(mTotals.total, mTotals.currency) : ssCur === "VND" ? fmtMoney(totals.totalPrice, "VND") : fmtMoney(totals.totalUsd, "USD")}` : undefined}>
+            <SetFld label="Khách ở phòng đơn" className="w-44" hint={singles > 0 && h.singleSupplement ? `+ ${fmtMoney(singleUnit(h) * singles, ssCur)} → tổng ${manual ? fmtMoney(mTotals.total, mTotals.currency) : ssCur === "VND" ? fmtMoney(totals.totalPrice, "VND") : fmtMoney(totals.totalUsd, "USD")}` : undefined}>
               <NumInput aria-label="Khách ở phòng đơn" value={h.singleGuests ?? 0} disabled={!editable} onChange={(v) => setHeader({ singleGuests: Math.min(pax, Math.max(0, Math.round(v))) })} className="h-9 w-16" />
             </SetFld>
           </>
