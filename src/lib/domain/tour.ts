@@ -157,7 +157,7 @@ export function quoteFromTour(tour: Pick<TourProduct, "durationDays">, days: Tou
     days: Array.from({ length: n }, (_, i) => {
       const d = byNo.get(i + 1);
       return {
-        dayNo: i + 1, title: d?.title, meals: d?.meals, overnight: d?.overnight, cityId: d?.cityId, destCityIds: d?.destCityIds, route: d?.route, descriptionEn: d?.descriptionEn, imageUrl: d?.imageUrl,
+        dayNo: i + 1, title: d?.title, meals: d?.meals, overnight: d?.overnight, cityId: d?.cityId, destCityIds: d?.destCityIds, descriptionEn: d?.descriptionEn, imageUrl: d?.imageUrl,
       };
     }),
     lines: linesFromTour(lines.filter((l) => !l.dayNo || l.dayNo <= n), n, o),
@@ -171,7 +171,7 @@ const mergeMeals = (a?: string, b?: string) => {
 };
 
 /**
- * Chèn tour ½ ngày / 1 ngày vào 1 ngày của báo giá: tiêu đề / tuyến / nơi nghỉ điền nếu đang trống,
+ * Chèn tour ½ ngày / 1 ngày vào 1 ngày của báo giá: tiêu đề / nơi nghỉ điền nếu đang trống,
  * bữa ăn gộp, mô tả nối thêm; dịch vụ của tour (ngày 1 + dịch vụ chung) thêm vào ngày đó.
  */
 export function insertDayTour<D extends QuoteDay>(
@@ -190,7 +190,6 @@ export function insertDayTour<D extends QuoteDay>(
     day: {
       ...day,
       title: day.title?.trim() ? day.title : (t?.title || tour.name),
-      route: day.route?.trim() ? day.route : t?.route,
       overnight: day.overnight?.trim() || day.cityId ? day.overnight : t?.overnight,
       cityId: day.cityId || t?.cityId,
       destCityIds: [...new Set([...(day.destCityIds ?? []), ...(t?.destCityIds ?? []), ...(t?.cityId && day.cityId && t.cityId !== day.cityId ? [t.cityId] : [])])],
@@ -230,7 +229,7 @@ export function insertTourDaysAfter<D extends QuoteDay, L extends Pick<QuoteLine
   const newDays: QuoteDay[] = picked.map((src, i) => {
     const t = tourDays.find((x) => x.dayNo === src);
     return {
-      dayNo: after + 1 + i, title: t?.title, meals: t?.meals, overnight: t?.overnight, cityId: t?.cityId, destCityIds: t?.destCityIds, route: t?.route,
+      dayNo: after + 1 + i, title: t?.title, meals: t?.meals, overnight: t?.overnight, cityId: t?.cityId, destCityIds: t?.destCityIds,
       descriptionEn: t?.descriptionEn, imageUrl: t?.imageUrl,
     };
   });

@@ -62,7 +62,8 @@ export function ProgramStudio({
   commonSummary?: React.ReactNode;
   /** Nút của ngày đang soạn (chèn từ tour, menu ⋯) */
   dayActions?: (d: QuoteDay) => React.ReactNode;
-  onAddDay?: () => void;
+  /** Nút "+ Ngày": thêm ngày ngay sau ngày `after` */
+  onAddDay?: (after: number) => void;
   /** Kéo thả ngày ở cột trái: chuyển ngày `from` tới vị trí `to` */
   onMoveDay?: (from: number, to: number) => void;
   cityName: (id: string) => string | undefined;
@@ -150,11 +151,13 @@ export function ProgramStudio({
   const todo = days.filter((d) => dayFlag(d) !== "ok").length + days.reduce((t, d) => t + gapsOf(d.dayNo).length, 0);
   const done = days.filter((d) => dayFlag(d) === "ok").length;
 
+  // Thêm ngày ngay dưới ngày đang chọn; đang ở Phần chung thì thêm vào cuối
+  const addAfter = sel === "common" ? n : sel;
   const nav = (
     <nav aria-label="Các ngày" className={cn(card, "min-w-0 self-start", full ? "max-h-full overflow-auto" : "md:sticky md:top-44 md:max-h-[calc(100vh-12rem)] md:overflow-auto")}>
       <div className="flex items-center justify-between px-4 pt-3 pb-1">
         <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{n} ngày{changes?.length ? ` · ${changes.length} đổi` : ""}</span>
-        {onAddDay && <Button variant="outline" size="sm" className="h-7" onClick={onAddDay}><Plus /> Ngày</Button>}
+        {onAddDay && <Button variant="outline" size="sm" className="h-7" title={addAfter < n ? `Thêm ngày sau ngày ${addAfter}` : "Thêm ngày vào cuối"} onClick={() => onAddDay(addAfter)}><Plus /> Ngày</Button>}
       </div>
       <ol className="flex gap-1 overflow-x-auto px-2 pb-2 md:block md:space-y-0.5 md:overflow-visible">
         {days.map((d) => {

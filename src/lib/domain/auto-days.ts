@@ -12,7 +12,6 @@ export interface AutoDay {
   /** Destinations */
   destCityIds?: string[];
   title?: string;
-  route?: string;
 }
 export interface AutoProduct {
   category: ProductCategory;
@@ -84,11 +83,11 @@ export function autoDaysFor(p: AutoProduct, days: AutoDay[]): AutoDays {
   // Guide / xe theo ngày: mọi ngày ở thành phố đó
   if (perDay) return { days: cityDays, whole: false };
 
-  // Tour, vé, bữa ăn, xe 1 chuyến…: ngày lộ trình / tiêu đề có nhắc tên dịch vụ, không thì ngày đầu ở thành phố đó
+  // Tour, vé, bữa ăn, xe 1 chuyến…: ngày có tiêu đề nhắc tên dịch vụ, không thì ngày đầu ở thành phố đó
   const words = name.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
   const hit = cityDays.find((dn) => {
     const d = days.find((x) => x.dayNo === dn);
-    const text = fold(`${d?.title ?? ""} ${d?.route ?? ""}`);
+    const text = fold(d?.title ?? "");
     return words.length > 0 && words.some((w) => text.includes(w));
   });
   return { days: [hit ?? cityDays[0]], whole: false };
