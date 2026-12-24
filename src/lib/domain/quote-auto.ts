@@ -14,6 +14,8 @@ import type { QuoteLine } from "./quote";
 export interface AutoCtx {
   pax: number;
   rooms: number;
+  /** Số khách ở phòng đơn (nửa phòng còn lại do phụ thu trả) */
+  singles?: number;
   /** Số ngày tour */
   days: number;
   /** Số ngày có guide (cho tips) */
@@ -107,16 +109,18 @@ export function guideDays(lines: Pick<QuoteLine, "category" | "name" | "times">[
   return lines.filter((l) => l.category === "GUIDE").reduce((t, l) => t + (l.times || 0) * guideDayWeight(l.name), 0);
 }
 
-export function autoCtx(q: { adults: number; children: number; rooms: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
-  return { pax: Math.max(1, q.adults + q.children), rooms: Math.max(1, q.rooms), days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
+export function autoCtx(q: { adults: number; children: number; rooms: number; singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
+  return { pax: Math.max(1, q.adults + q.children), rooms: Math.max(1, q.rooms), singles: Math.min(Math.max(0, q.singleGuests ?? 0), Math.max(1, q.adults + q.children)) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 
 /**
  * Số phòng để tính giá vốn. Đoàn lẻ ở phòng đôi (3 khách / 2 phòng) → 1,5 phòng như sheet: giá / khách là giá ở ghép đôi,
  * nửa phòng còn lại thu của khách ở một mình bằng phụ thu phòng đơn. Đi 1 khách, hoặc số phòng sales tự đặt khác → đủ phòng.
+ * Có khách ở phòng đơn (`singles`) và sales đã đặt đủ phòng: trừ nửa phòng / khách đó, không tính trùng với phụ thu.
  */
-export function costRooms(pax: number, rooms: number): number {
+export function costRooms(pax: number, rooms: number, singles = 0): number {
   const r = Math.max(1, rooms);
+  if (singles > 0 && pax > 1 && r !== Math.ceil(pax / 2)) return Math.max(0.5, r - singles / 2);
   return pax > 1 && pax % 2 === 1 && r === Math.ceil(pax / 2) ? pax / 2 : r;
 }
 
@@ -141,7 +145,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
       return { quantity: c.pax, times: c.guideDays > 0 ? c.guideDays : c.days };
   }
   if (l.unit === "PAX" || l.unit === "TICKET" || l.unit === "MEAL") return { quantity: c.pax };
-  if (l.unit === "ROOM_NIGHT") return { quantity: costRooms(c.pax, c.rooms) };
+  if (l.unit === "ROOM_NIGHT") return { quantity: costRooms(c.pax, c.rooms, c.singles) };
   return { quantity: 1 };
 }
 

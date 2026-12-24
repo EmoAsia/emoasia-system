@@ -1,6 +1,6 @@
 import { guideDays, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
-import { quoteTotals, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
-import { PRICE_LINE_CATEGORY_EN, catalogCurrency, catalogVndPerPax, fmtMoney, lineQtyText, manualRate, manualTotals, programPriceRows, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
+import { quoteTotals, singleGuestsOf, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
+import { PRICE_LINE_CATEGORY_EN, catalogCurrency, catalogVndPerPax, fmtMoney, lineQtyText, manualRate, manualTotals, programPriceRows, singleRow, singleUnit, type ManualPriceLine, type PriceRow, type QuoteCurrency } from "./quote-price";
 
 /**
  * Giá theo cỡ nhóm (đợt 2): ngoài nhóm đang báo (adults + children), báo giá có thể kèm giá land tour / khách
@@ -19,7 +19,7 @@ export interface PaxTier {
 
 export const MAX_TIERS = 8;
 
-type CatalogQuote = Pick<Quote, "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">;
+type CatalogQuote = Pick<Quote, "singleGuests" | "adults" | "children" | "rooms" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "rounding">;
 
 export interface CatalogTierResult {
   pax: number;
@@ -57,7 +57,7 @@ export function catalogTier(
   // Số lượng tự tính (khách, phòng, số xe, số guide…) đổi theo n — cùng quy tắc với màn soạn (quote-auto.ts)
   const gd = guideDays(lines);
   const vehicles = opts.vehicleRules;
-  const synced = syncAuto(lines, { pax: pax0, rooms: rooms0, days: 1, guideDays: gd, vehicles }, { pax: n, rooms: roomsN, days: 1, guideDays: gd, vehicles });
+  const synced = syncAuto(lines, { pax: pax0, rooms: rooms0, days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) }, { pax: n, rooms: roomsN, days: 1, guideDays: gd, vehicles });
   // Xe: đổi loại xe theo số khách nếu dòng đang dùng đúng loại gợi ý
   const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, () => undefined, vehicles) : synced;
   const scaled = swapped.map((l) => {
@@ -65,7 +65,7 @@ export function catalogTier(
     return { ...l, unitCost: cost ?? l.unitCost };
   });
   const marginLand = opts.minMargin ? Math.min(90, Math.max(0, q.marginLand - opts.minMargin(pax0) + opts.minMargin(n))) : q.marginLand;
-  const t = quoteTotals({ ...q, adults: n, children: 0, marginLand }, scaled);
+  const t = quoteTotals({ ...q, adults: n, children: 0, marginLand, singleGuests: 0 }, scaled);
   const flightPerPaxUsd = t.price.FLIGHT > 0 ? ceilUsd(t.price.FLIGHT, n, q.usdRate, q.rounding) : 0;
   return {
     pax: n,
@@ -102,7 +102,7 @@ export function cleanTiers(tiers: PaxTier[], mainPax: number): PaxTier[] {
 
 // ---------------- Nhóm đang báo: land / khách + vé máy bay / khách ----------------
 
-type AnyQuote = CatalogQuote & Pick<Quote, "pricePerPaxUsd"> & { pricingMode?: "CATALOG" | "MANUAL"; currency?: QuoteCurrency; priceLines?: ManualPriceLine[] };
+type AnyQuote = CatalogQuote & Pick<Quote, "pricePerPaxUsd" | "singleSupplement" | "singleGuests"> & { pricingMode?: "CATALOG" | "MANUAL"; currency?: QuoteCurrency; priceLines?: ManualPriceLine[] };
 
 export interface MainSplit {
   pax: number;
@@ -119,7 +119,7 @@ export function mainSplit(q: AnyQuote, catalogLines: QuoteLine[]): MainSplit {
   if (q.pricingMode === "MANUAL") {
     const t = manualTotals(q, q.priceLines ?? []);
     const flightPerPax = t.byCategory.FLIGHT / pax;
-    return { pax, currency: t.currency, landPerPax: (t.total - t.byCategory.FLIGHT) / pax, flightPerPax };
+    return { pax, currency: t.currency, landPerPax: t.perPax - flightPerPax, flightPerPax };
   }
   const t = quoteTotals(q, catalogLines);
   if (catalogCurrency(q) === "VND") {
@@ -155,10 +155,12 @@ export function tierBookingPrices(
   const rate = q.pricingMode === "MANUAL" ? manualRate(q) : q.usdRate || 0;
   const intlPerPax = main.landTourIntl / pax0;
   const airPerPax = main.airfare / pax0;
+  // Khách ở phòng đơn vẫn trả phụ thu khi chốt ở cỡ nhóm khác
+  const single = singleGuestsOf(q) * (q.singleSupplement ?? 0);
   return cleanTiers(q.paxTiers ?? [], pax0)
     .filter((t) => t.price > 0)
     .map((t) => {
-      const land = t.price * rate * t.pax;
+      const land = t.price * rate * t.pax + single;
       const landTourIntl = Math.min(k(intlPerPax * t.pax), k(land));
       return { pax: t.pax, landTourVN: Math.max(0, k(land) - landTourIntl), landTourIntl, airfare: k(airPerPax * t.pax) };
     });
@@ -196,7 +198,10 @@ export function programPriceTable(q: AnyQuote & { paxTiers?: PaxTier[] }, catalo
     rows.push({ label: PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(m.flightPerPax, cur)} / person` });
     flight = m.flightPerPax;
   }
-  if (flight > 0) {
+  const single = singleRow(q);
+  if (single) {
+    rows.push(single, { label: `Total package – group of ${pax}`, value: fmtMoney((m.landPerPax + flight) * pax + singleUnit(q) * singleGuestsOf(q), cur), sub: `for ${pax} pax`, total: true });
+  } else if (flight > 0) {
     const per = m.landPerPax + flight;
     rows.push({ label: `Total package – group of ${pax}`, value: `${fmtMoney(per, cur)} / person`, sub: `${fmtMoney(per * pax, cur)} for ${pax} pax`, total: true });
   } else {

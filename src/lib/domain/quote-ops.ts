@@ -1,10 +1,18 @@
 import { PRODUCT_TO_SERVICE, defaultSupplierFor, priceVnd, supplierPriceFor, type Product, type ProductPrice, type Supplier, type SupplierProduct } from "./catalog";
 import { addDays } from "./dates";
-import { kmCost } from "./quote-auto";
+import { costRooms, kmCost } from "./quote-auto";
 import { selectableSupplier } from "./suppliers";
 import { serviceAmount } from "./finance";
 import { lineAmount, type QuoteLine } from "./quote";
 import type { ISODate, OpsService, ServiceCategory } from "./types";
+
+/** Số phòng / cabin phải đặt. Số lượng sales sửa tay (khác số tự tính) thì giữ, chỉ làm tròn lên */
+function fullRooms(l: Pick<QuoteLine, "category" | "unit" | "perPax" | "quantity">, stay?: { pax: number; rooms: number; singles: number }): number {
+  const n = l.quantity || 0;
+  if (!stay || stay.singles <= 0 || stay.pax <= 1) return Math.ceil(n);
+  const auto = l.unit === "ROOM_NIGHT" ? costRooms(stay.pax, stay.rooms, stay.singles) : l.category === "CRUISE" && l.perPax === 2 ? costRooms(stay.pax, Math.ceil(stay.pax / 2)) : undefined;
+  return Math.ceil(n === auto ? n + stay.singles / 2 : n);
+}
 
 /**
  * Báo giá khách chốt → các dòng Phiếu điều tour (trạng thái Pending, giá = giá vốn lúc báo).
@@ -19,6 +27,8 @@ export function opsServicesFromQuote(
   rates?: { links: SupplierProduct[]; prices: ProductPrice[]; usdRate: number; pax?: number },
   /** Ngày (dayNo) → tên thành phố điểm đến của ngày trong báo giá → ô Vùng của dịch vụ */
   dayCity?: Map<number, string>,
+  /** Khách ở phòng đơn: báo giá thu nửa phòng còn lại bằng phụ thu → phiếu điều tour cộng lại cho đủ phòng */
+  stay?: { pax: number; rooms: number; singles: number },
 ): Omit<OpsService, "id" | "bookingId">[] {
   return lines
     .filter((l) => lineAmount(l) > 0 || l.unitCost > 0)
@@ -47,7 +57,7 @@ export function opsServicesFromQuote(
         status: "PENDING" as const,
         unitPrice,
         // Báo giá đoàn lẻ tính nửa phòng — đặt phòng thì phải đủ phòng
-        quantity: (l.unit === "ROOM_NIGHT" || l.category === "CRUISE" ? Math.ceil(l.quantity || 0) : l.quantity || 0) * (l.times || 0),
+        quantity: (l.unit === "ROOM_NIGHT" || l.category === "CRUISE" ? fullRooms(l, stay) : l.quantity || 0) * (l.times || 0),
         productId: l.productId ?? undefined,
         quoteLineId: l.id,
         note: [l.note, usdNote].filter(Boolean).join(" · ") || undefined,

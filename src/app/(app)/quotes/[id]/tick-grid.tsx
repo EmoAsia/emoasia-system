@@ -49,6 +49,8 @@ export interface GridBooking {
 /** Số liệu thanh tổng dưới bảng */
 export interface GridSummary {
   cost: number;
+  /** Khách ở phòng đơn: nửa phòng còn lại (đã nằm trong `cost`) */
+  single?: { guests: number; cost: number };
   pax: number;
   perPax: number;
   perPaxUsd: number;
@@ -779,9 +781,15 @@ export function TickGrid({
         )}
       </tbody>
       <tfoot>
+        {summary?.single && (
+          <tr className="text-sm text-muted-foreground">
+            <td colSpan={totalCols - 1} className="border-b py-2 pl-3">Phòng đơn × {summary.single.guests} (nửa phòng còn lại)</td>
+            <td className="border-b py-2 pr-3 text-right tabular-nums">{money(summary.single.cost)}</td>
+          </tr>
+        )}
         <tr>
           <td colSpan={totalCols - 1} className="bg-card py-3 pl-3 font-semibold">Tổng vốn · {ctx.pax} khách</td>
-          <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(lines.reduce((t, l) => t + lineAmount(l), 0))}</td>
+          <td className="py-3 pr-3 text-right font-semibold tabular-nums">{money(lines.reduce((t, l) => t + lineAmount(l), summary?.single?.cost ?? 0))}</td>
         </tr>
       </tfoot>
     </table>
