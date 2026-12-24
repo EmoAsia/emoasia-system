@@ -235,7 +235,7 @@ export function coverage(days: CovDay[], lines: CovLine[], skips: CoverageSkip[]
   return out;
 }
 
-/** Ngày còn thiếu (để hiện "KS đêm 14", "bữa N1") */
+/** Ngày còn thiếu (để hiện "KS đêm 14", "bữa ngày 1") */
 export function coverageGaps(cov: Record<string, Cover[]>): { section: string; dayNo: number }[] {
   const out: { section: string; dayNo: number }[] = [];
   for (const [k, arr] of Object.entries(cov)) arr.forEach((c, i) => c === "gap" && i < arr.length - 1 && out.push({ section: k, dayNo: i + 1 }));
@@ -247,9 +247,9 @@ export const cleanSkips = (skips: CoverageSkip[], nDays: number) => skips.filter
 
 export const SECTION_SHORT: Record<string, string> = { transport: "xe", hotel: "khách sạn", guide: "guide", meal: "bữa", ticket: "vé", misc: "khoản khác", flight: "vé máy bay", overseas: "tour nước ngoài" };
 
-/** "KS đêm 3, bữa N1" — tóm tắt ô thiếu cho cảnh báo gửi khách */
+/** "khách sạn đêm ngày 3, bữa ngày 1" — tóm tắt ô thiếu cho cảnh báo gửi khách */
 export function gapSummary(gaps: { section: string; dayNo: number }[]): string {
-  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm D${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} D${g.dayNo}`)).join(", ");
+  return gaps.map((g) => (g.section === "hotel" ? `khách sạn đêm ngày ${g.dayNo}` : `${SECTION_SHORT[g.section] ?? g.section} ngày ${g.dayNo}`)).join(", ");
 }
 
 /** Thành phố nghỉ đêm mà 1 hàng khách sạn đang phục vụ (thành phố của đa số đêm) */

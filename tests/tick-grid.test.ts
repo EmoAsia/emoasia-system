@@ -72,7 +72,7 @@ describe("bảng tick dạng lưới", () => {
     expect(cov.hotel[0]).toBe("gap");
     expect(coverageGaps(cov)).toEqual([{ section: "hotel", dayNo: 1 }]);
     expect(cleanSkips([{ s: "meal", d: 5 }, { s: "x", d: 1 }, { s: "hotel", d: 1 }], 2)).toEqual([{ s: "hotel", d: 1 }]);
-    expect(gapSummary([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }])).toBe("khách sạn đêm D3, bữa D1");
+    expect(gapSummary([{ section: "hotel", dayNo: 3 }, { section: "meal", dayNo: 1 }])).toBe("khách sạn đêm ngày 3, bữa ngày 1");
   });
 
   it("thành phố của hàng khách sạn + đêm cần ở thành phố", () => {

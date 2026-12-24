@@ -622,7 +622,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                 <TableBody>
                   {programDays.map((x) => (
                     <TableRow key={x.dayNo}>
-                      <TableCell className="px-6 whitespace-nowrap">N{x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}</TableCell>
+                      <TableCell className="px-6 whitespace-nowrap">Ngày {x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}</TableCell>
                       <TableCell><div className="font-medium">{x.title}</div></TableCell>
                       <TableCell>{x.meals}</TableCell>
                       <TableCell className="pr-6">{x.overnight}</TableCell>

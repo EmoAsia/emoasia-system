@@ -413,7 +413,7 @@ export function TickGrid({
   const totalCols = 8;
 
   /** Hàng nhóm: chip "thiếu N2" / "không cần N2" — bấm để đánh dấu / bỏ đánh dấu không cần */
-  /** Ngày tháng của D<n> ("18/02"); tour mẫu không có ngày đi → "" */
+  /** Ngày tháng của ngày <n> ("18/02"); tour mẫu không có ngày đi → "" */
   const dm = (d: number) => {
     const x = !tourMode && startDate ? dayDate(startDate, d) : undefined;
     return x ? `${x.slice(8, 10)}/${x.slice(5, 7)}` : "";
@@ -438,12 +438,12 @@ export function TickGrid({
       <span key={d} className="relative" title={sk?.note ? `Không cần: ${sk.note}` : COVER_TITLE[c]}>
         {clickable ? (
           <button type="button" onClick={() => { setGapOpen(gapOpen === id ? null : id); setNote(sk?.note ?? ""); }} aria-label={`${c === "gap" ? "Thiếu" : "Không cần"} ${SECTION_SHORT[sec]} ngày ${d}`} className={chip}>
-            {c === "gap" ? "thiếu" : "không cần"} D{d}{dm(d) && <span className="ml-1 opacity-70">{dm(d)}</span>}
+            {c === "gap" ? "thiếu" : "không cần"} ngày {d}{dm(d) && <span className="ml-1 opacity-70">{dm(d)}</span>}
           </button>
-        ) : <span className={chip}>{c === "gap" ? "thiếu" : "không cần"} D{d}{dm(d) && <span className="ml-1 opacity-70">{dm(d)}</span>}</span>}
+        ) : <span className={chip}>{c === "gap" ? "thiếu" : "không cần"} ngày {d}{dm(d) && <span className="ml-1 opacity-70">{dm(d)}</span>}</span>}
         {gapOpen === id && (
           <div role="dialog" aria-label={`Ngày ${d}`} className="absolute left-0 top-full z-40 mt-1 w-64 rounded-lg border bg-popover p-3 text-left text-sm font-normal shadow-lg">
-            <div className="font-medium">{c === "gap" ? `Thiếu ${SECTION_SHORT[sec]} · D${d}${dm(d) ? ` ${dm(d)}` : ""}` : `Không cần ${SECTION_SHORT[sec]} · D${d}${dm(d) ? ` ${dm(d)}` : ""}`}</div>
+            <div className="font-medium">{c === "gap" ? `Thiếu ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}` : `Không cần ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}`}</div>
             {c === "gap" ? (
               <>
                 <Input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lý do (vd. khách tự túc)" className="mt-2 h-8" aria-label="Lý do không cần" onKeyDown={(e) => e.key === "Enter" && setSkip(sec, d, true, note)} />
@@ -485,7 +485,7 @@ export function TickGrid({
       // Khách sạn / tàu phải đúng thành phố; dịch vụ đi trong ngày chỉ báo khi khác miền
       return nightly || !region || !cs.some((c) => cityOf(c)?.region === region);
     });
-    return bad.length ? `D${bad.join(", D")} không ở ${p.cityIds.map((c) => cityName(c)).filter(Boolean).join(" / ") || (region ? REGION_LABEL[region] : "nơi của dịch vụ")}, xem lại` : undefined;
+    return bad.length ? `Ngày ${bad.join(", ")} không ở ${p.cityIds.map((c) => cityName(c)).filter(Boolean).join(" / ") || (region ? REGION_LABEL[region] : "nơi của dịch vụ")}, xem lại` : undefined;
   };
   /** Ngày tự gán của dòng (dịch vụ danh mục); undefined = dòng tự nhập */
   const ruleOf = (r: GridRow<Line>): AutoDays | undefined => {
@@ -544,7 +544,7 @@ export function TickGrid({
                   <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded border", on ? "border-primary bg-primary text-primary-foreground" : need?.includes(d.dayNo) ? "border-dashed border-amber-500 bg-card" : "bg-card")}>
                     {on && <Check className="size-3" />}
                   </span>
-                  <b className="w-7 shrink-0 text-xs tabular-nums">D{d.dayNo}</b>
+                  <b className="w-14 shrink-0 text-xs tabular-nums">Ngày {d.dayNo}</b>
                   {iso && <span className="w-16 shrink-0 text-xs text-muted-foreground tabular-nums">{wd} {iso.slice(8, 10)}/{iso.slice(5, 7)}</span>}
                   <span className="min-w-0 flex-1 truncate text-xs" title={d.title ?? ""}>{d.title || <span className="text-muted-foreground">—</span>}</span>
                   {cs.length > 0 && <span className={cn("max-w-32 shrink-0 truncate rounded-full px-1.5 py-0.5 text-[10px] font-medium", cityCls(cs[0]))}>{cs.map((c) => cityName(c)).filter(Boolean).join(" · ")}</span>}
@@ -703,7 +703,7 @@ export function TickGrid({
                       </th>
                       <th colSpan={sec.type ? 1 : 2} className={cn(th, "pl-1 text-left text-sm font-semibold text-foreground")}>{sec.title}</th>
                       {sec.type && <th className={cn(th, "pr-3 text-left")}>{sec.type}</th>}
-                      <th className={cn(th, "text-left")}>× Ngày</th>
+                      <th className={cn(th, "text-left")}>Ngày</th>
                       <th className={cn(th, "pr-2 text-right")}>{sec.mid}</th>
                       <th className={cn(th, "pr-2 text-right")}>{sec.qty}</th>
                       <th className={cn(th, "pr-1 text-right")}>Đơn giá</th>
@@ -740,7 +740,7 @@ export function TickGrid({
                         placeholder={options.length ? `Gõ tìm khách sạn (${options.length})…` : "Danh mục chưa có KS ở đây, gõ tìm…"}
                         priceOf={(p) => priceOf(p, need[0] ?? null, need.length)} onPick={(p) => addHotel(p, c)} onPickGroup={(g) => addManualHotel(c, g.name)} onManual={() => addManualHotel(c)} />
                     </td>
-                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 dark:text-amber-200">cần {rangeText(open)}<span className="block font-normal">{open.length} đêm{datesOf(open) && ` · ${datesOf(open)}`}</span></td>
+                    <td className="border-b py-2 pr-2 text-xs font-medium text-amber-800 dark:text-amber-200">cần ngày {rangeText(open)}<span className="block font-normal">{open.length} đêm{datesOf(open) && ` · ${datesOf(open)}`}</span></td>
                     <td className="border-b" /><td className="border-b" /><td className="border-b" />
                     <td className="border-b pr-3 text-right text-xs text-amber-800 dark:text-amber-200">chưa có</td>
                   </tr>
@@ -824,7 +824,7 @@ export function TickGrid({
                   }} className="size-6 text-xs text-muted-foreground">{isOpen ? "▾" : "▸"}</button>
                 </td>
                 <td colSpan={5} className="border-b border-t-2 bg-primary/5 py-2 pl-1">
-                  <span className="mr-2 rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">D{d}</span>
+                  <span className="mr-2 rounded-md bg-primary px-2 py-0.5 text-xs font-bold text-primary-foreground">Ngày {d}</span>
                   {date && <span className="mr-2 text-xs text-muted-foreground">{DOW[new Date(`${date}T00:00:00`).getDay()]} {date.slice(8, 10)}/{date.slice(5, 7)}</span>}
                   <b>{day.title || "—"}</b>
                   <span className="ml-2 inline-flex gap-0.5 align-middle">
@@ -905,7 +905,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
                         {(() => { const cap = captionOf(p); return cap && !(g && p && optLabel(g, p).includes(cap)) ? <span className="block truncate text-[11px] text-muted-foreground">{cap}</span> : null; })()}
                         {ops && <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
                       </td>
-                      <td className="border-b">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{others.map((x) => `D${x}`).join(" · ")}</span>}</td>
+                      <td className="border-b">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary">{others.join(", ")}</span>}</td>
                       <td className="border-b pr-1 text-right tabular-nums">{l.quantity} <span className="rounded bg-muted px-1 text-[10px] text-muted-foreground">{unitShort(l)}</span></td>
                       <td className="border-b pr-1 text-right tabular-nums">{money(l.unitCost)}</td>
                       <td className="border-b pr-3 text-right font-medium tabular-nums">{money(amt)}</td>
@@ -991,7 +991,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
           <button key={d.dayNo} type="button" aria-pressed={on} onClick={() => { setCurDay(d.dayNo); if (dayView === "gaps" && !gap) setDayView("one"); if (dayView === "all") setDayView("one"); requestAnimationFrame(() => document.getElementById(`tg-day-${d.dayNo}`)?.scrollIntoView({ behavior: "smooth", block: "start" })); }}
             title={[dm(d.dayNo), d.title].filter(Boolean).join(" · ")}
             className={cn("grid min-w-11 place-items-center rounded-md border px-1.5 py-1 leading-tight", on ? "border-primary bg-primary/10 ring-1 ring-primary" : gap ? "border-dashed border-amber-500 bg-amber-50" : "hover:bg-muted")}>
-            <b className="text-sm">D{d.dayNo}</b>
+            <b className="text-xs whitespace-nowrap">Ngày {d.dayNo}</b>
             <span className="text-[10px] text-muted-foreground">{d.cityId ? abbr(cityName(d.cityId)) : "–"}</span>
           </button>
         );
@@ -1399,7 +1399,7 @@ function DaysCombo({ value, label, editable, warn, open, onOpenChange, onCommit,
             aria-label={`Ngày dùng ${label}`}
             aria-expanded={open}
             aria-invalid={bad || undefined}
-            title="Gõ 1-3, 5 (hoặc D1–3) hay cả (cả tour), Enter để áp"
+            title="Gõ 1-3, 5 hoặc cả (cả tour), Enter để áp"
             placeholder="VD 1-3, 5"
             value={draft ?? value}
             readOnly={!editable}
@@ -1544,7 +1544,7 @@ function AutoTag({ v }: { v: "auto" | "manual" }) {
   );
 }
 
-/** "D1–3, D5" */
+/** "1–3, 5" — chỉ dùng dưới nhãn Ngày */
 function rangeText(ds: number[]): string {
   if (!ds.length) return "chưa chọn ngày";
   const s = [...ds].sort((a, b) => a - b);
@@ -1552,7 +1552,7 @@ function rangeText(ds: number[]): string {
   let a = s[0], b = s[0];
   for (let i = 1; i <= s.length; i++) {
     if (s[i] === b + 1) { b = s[i]; continue; }
-    parts.push(a === b ? `D${a}` : `D${a}–${b}`);
+    parts.push(a === b ? `${a}` : `${a}–${b}`);
     a = s[i]; b = s[i];
   }
   return parts.join(", ");
