@@ -10,6 +10,7 @@ import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
 import { defaultInstallments, defaultInvoiceLines, invoiceNumber, invoiceTotals, type CustomerInvoice, type Installment } from "../domain/invoice";
 import { quoteTotals, singleSupplementCost, singleSupplementSell, type Quote, type QuoteLine } from "../domain/quote";
+import { costRooms } from "../domain/quote-auto";
 import { IMPORT_COST_DESCRIPTION } from "../domain/suppliers";
 import type { Booking, BookingStatus, ID, ISODate, Lead, OpsService, OpsStatus, Payment, ServiceStatus, User } from "../domain/types";
 import type { FinAccount, FinTxn } from "../domain/finance/types";
@@ -494,6 +495,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   {
     const q = db.quotes.at(-1)!;
     const ls = db.quoteLines.filter((l) => l.quoteId === q.id);
+    for (const l of ls) if (l.unit === "ROOM_NIGHT") l.quantity = costRooms(3, q.rooms, 1); // ghép đôi, nửa phòng còn lại do phụ thu trả
     Object.assign(q, { singleGuests: 1, singleSupplement: singleSupplementSell(singleSupplementCost(ls), q.marginLand) });
     const t = quoteTotals(q, ls);
     Object.assign(q, { totalCost: t.totalCost, totalPrice: t.totalPrice });
