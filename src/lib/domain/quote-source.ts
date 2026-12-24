@@ -64,6 +64,8 @@ export interface SourceItem {
   name: string;
   sub: string;
   days: number;
+  /** Booking: bản của request gốc (cùng khách) — chép như báo giá khác: tính lại theo booking */
+  fromRequest?: boolean;
   /** Chữ tìm kiếm thêm (không hiện) */
   search?: string;
 }
