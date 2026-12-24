@@ -22,7 +22,7 @@ export const PRICE_LINE_CATEGORY_LABEL: Record<PriceLineCategory, string> = {
 };
 /** Nhãn tiếng Anh mặc định trên chương trình khi sales không ghi mô tả */
 export const PRICE_LINE_CATEGORY_EN: Record<PriceLineCategory, string> = {
-  LAND_VN: "Land tour package", LAND_INTL: "Overseas land tour", FLIGHT: "International airfares", OTHER: "Other services",
+  LAND_VN: "Land tour package", LAND_INTL: "Overseas land tour", FLIGHT: "Airfares", OTHER: "Other services",
 };
 
 export const PRICE_PER = ["PAX", "GROUP"] as const;

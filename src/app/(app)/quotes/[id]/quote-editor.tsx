@@ -57,7 +57,7 @@ import {
 } from "@/lib/domain/quote-price";
 import { COMMON_GROUP_SIZES, MAX_TIERS, catalogTier, cleanTiers, mainSplit, overrideMargin, type CatalogTierResult, type PaxTier } from "@/lib/domain/quote-tiers";
 import {
-  autoCtx, autoQty, cabinPerPaxFor, groupProducts, hotelNightsWarning, kmCost, lineName, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
+  autoCtx, autoQty, cabinPerPaxFor, groupProducts, hotelNightsWarning, kmCost, lineName, manualUnit, staleLines, withKm, swapVehicles, syncAuto, vehicleFor, vehicleWarnings, type AutoCtx, type ProductGroup, type VehicleRule,
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
@@ -399,7 +399,7 @@ export function QuoteEditor({
     if (pr === undefined) toast.warning(`“${p.name}” chưa có giá cho ${date ? fmtDate(date) : "ngày này"} — nhập giá vốn tay`);
   };
   const addManual = (dayNo: number | null, category: ProductCategory = "SURCHARGE", name = ""): string => {
-    const unit: Unit = category === "HOTEL" || category === "CRUISE" ? "ROOM_NIGHT" : "ITEM";
+    const unit = manualUnit(category);
     const key = newKey();
     edit<Line[]>((ls) => [...ls, { key, rowId: key, dayNo, sort: ls.length, category, name, unit, unitCost: 0, quantity: autoQty({ category, unit }, ctx).quantity, times: 1 }], setLines);
     return key;
@@ -846,6 +846,7 @@ export function QuoteEditor({
       mainPax={pax}
       mainRooms={h.rooms}
       mainUsd={main.landPerPax}
+      hasOverseas={main.overseasPerPax > 0}
       mainCostPerPax={(totals.totalCost - totals.singleCost) / Math.max(1, pax)}
       mainMargin={h.marginLand}
       calc={tierCalc}
@@ -1662,7 +1663,7 @@ export function QuoteEditor({
                 setDay(dn, { meals: (["B", "L", "D"] as const).filter((x) => set.has(x)).join("/") });
               }}
               summary={{
-                cost: totals.totalCost, single: totals.singleCost > 0 ? { guests: singles, cost: totals.singleCost } : undefined, pax, perPax: totals.pricePerPax, perPaxUsd: totals.pricePerPaxUsd, marginPct: totals.marginPct, minMargin, landUsd: main.landPerPax, marginLand: h.marginLand,
+                cost: totals.totalCost, single: totals.singleCost > 0 ? { guests: singles, cost: totals.singleCost } : undefined, pax, perPax: totals.pricePerPax, perPaxUsd: totals.pricePerPaxUsd, marginPct: totals.marginPct, minMargin, landUsd: main.landPerPax, overseasUsd: main.overseasPerPax, flightUsd: main.flightPerPax, marginLand: h.marginLand,
                 tiers: tourMode ? [] : tiers.filter((t) => t.pax >= 1 && t.pax !== pax).map((t) => ({ pax: t.pax, usd: t.auto ? tierCalc.get(t.pax)?.landPerPaxUsd ?? 0 : t.price, manual: !t.auto })).sort((a, b) => a.pax - b.pax),
                 warnings: [...totals.warnings, ...extraWarnings],
                 fromPrices: tourMode ? grid.map((g) => ({ pax: g.pax, usd: g.pricePerPaxUsd })) : undefined,
@@ -2220,9 +2221,10 @@ function PaxTiersCard({
 
 /** Giá theo cỡ nhóm dạng cột (Tính giá — mockup): đoàn này + từng cỡ nhóm, ✕ ở đầu cột */
 function TiersCompare({
-  tiers, mainPax, mainRooms, mainUsd, mainCostPerPax, mainMargin, calc, usdRate, editable, onChange, onAdd, onRemove,
+  tiers, mainPax, mainRooms, mainUsd, mainCostPerPax, mainMargin, hasOverseas, calc, usdRate, editable, onChange, onAdd, onRemove,
 }: {
   tiers: Tier[];
+  hasOverseas: boolean;
   mainPax: number;
   mainRooms: number;
   mainUsd: number;
@@ -2281,7 +2283,7 @@ function TiersCompare({
               const m = !r ? null : t.auto ? r.marginLand : overrideMargin(r, t.price, usdRate);
               return m === null || m === undefined ? "–" : `${m.toFixed(m % 1 ? 1 : 0)}%`;
             })}
-            {row("Land / khách", usd(mainUsd), (t, r) => (t.auto ? (r ? usd(r.landPerPaxUsd) : "–") : (
+            {row(hasOverseas ? "Land + tour NN / khách" : "Land / khách", usd(mainUsd), (t, r) => (t.auto ? (r ? usd(r.landPerPaxUsd) : "–") : (
               <NumInput ariaLabel={`Giá land / khách nhóm ${t.pax}`} value={t.price} disabled={!editable} onChange={(v) => onChange(t.key, { price: v })} className={cn("ml-auto h-8 w-24 text-right", !t.price && "border-amber-500")} />
             )), true)}
             {row("Cách tính", <span className="rounded bg-muted px-1.5 text-xs">tự</span>, (t, r) => (
