@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gộp ghi chú booking: 10 còn 4</title>
+<meta name="claude:search" content="Mockup bấm được: gộp 10 loại ghi chú của một booking còn 4 là Internal notes, Việc còn lại, Ăn uống, Lưu ý đoàn. Có màn Phiếu điều tour, Danh sách khách, Gửi điều hành, Bản in và bảng đối chiếu trước sau. Dữ liệu mẫu.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:oklch(.955 .008 262);--card:#fff;--ink:oklch(.23 .03 262);--mut:oklch(.47 .028 262);--line:oklch(.885 .012 262);--soft:oklch(.94 .01 262);--pri:oklch(.33 .085 262);--gold:oklch(.78 .12 80);--ok:#047857;--warn:#b45309}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+button,textarea,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+#bar{background:oklch(.25 .06 262);color:#eef;padding:10px 20px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+#bar div{display:flex;flex-wrap:wrap;gap:4px}#bar button{padding:7px 12px;border-radius:7px;background:oklch(.34 .06 262)}#bar [aria-pressed=true]{background:var(--gold);color:#1b2036;font-weight:600}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px}
+h1{font-size:21px;margin:0;font-weight:600}h2{font-size:15px;margin:0;font-weight:600}h3{font-size:13px;margin:0;font-weight:600}p{margin:0}
+.mut{color:var(--mut)}.sm{font-size:12.5px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sp{margin-left:auto}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;padding:16px 20px 48px;max-width:1500px;align-items:start}
+.wrap.one{grid-template-columns:minmax(0,1fr);max-width:1100px}
+@media(max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr);padding-inline:14px}}
+.col{display:grid;gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card>h2,.card>.row{margin-bottom:10px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;font-weight:500;font-size:13px}.btn.p{background:var(--pri);border-color:var(--pri);color:#fff}
+textarea,.add{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 11px;background:var(--card);resize:vertical}
+.yl{background:#fffbeb;border:1px solid #fde68a}textarea.yl{border-color:#fcd34d;min-height:62px}
+.note{border-radius:10px;padding:9px 12px}.lst{display:grid;gap:10px;margin-top:12px}
+.tag{display:inline-block;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:500;background:var(--soft);color:var(--mut)}.tag.on{background:var(--pri);color:#fff}.tag.rd{background:#ecfdf5;color:var(--ok)}
+button.tag{padding:3px 10px;border:1px solid var(--line);background:var(--card)}button.tag.on{background:var(--pri);border-color:var(--pri)}
+label.ck{display:flex;gap:9px;align-items:start;padding:6px 0;cursor:pointer}label.ck input{width:17px;height:17px;margin:2px 0 0;accent-color:var(--pri);flex:none}.done{text-decoration:line-through;color:var(--mut)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th{text-align:left;font-weight:500;color:var(--mut);font-size:13px;padding:7px 12px 7px 0}td{border-top:1px solid var(--line);padding:9px 12px 9px 0;vertical-align:top}
+.two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.paper{background:#fff;border:1px solid var(--line);padding:28px 32px;box-shadow:0 6px 24px -12px #0004;display:grid;gap:16px}.paper h1{font-size:19px}
+.dlg{max-width:600px;margin:8px auto;width:100%;box-shadow:0 18px 50px -20px #0006;display:grid;gap:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:9px;padding:9px 16px;font-size:13px}
+.out{color:var(--mut)}b.k{color:var(--pri)}
+@media(max-width:600px){.paper{padding:18px 16px}textarea,.add{font-size:16px}}
+</style></head><body>
+<nav id="bar" aria-label="Màn mockup"><b>Mockup</b><div id="nav"></div><span class="sm">Dữ liệu mẫu</span></nav>
+<header><div class="row"><div><h1>Ms. Emma Carter</h1><p class="mut" id="sub"></p></div><button class="btn p sp" data-v="send">Gửi điều hành</button></div></header>
+<main id="m"></main><div id="t" class="toast" role="status" hidden></div>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const V={ops:'Phiếu điều tour',pax:'Danh sách khách',send:'Gửi điều hành',print:'Bản in',map:'Trước và sau'};
+let v='ops',draft='',dp=false,tm;
+let N=[{w:'Sales An',d:'25/12 09:40',x:'Khách đổi giờ đón sân bay sang 15:00, bay chuyến khác.',p:1},{w:'Ops Minh',d:'24/12 16:10',x:'Xe đã báo lại giờ, tài xế xác nhận.'},{w:'Sales An',d:'22/12 11:05',x:'Đoàn gia đình, ưu tiên phòng gần nhau.',p:1,s:'Booking form v1'},{w:'Sales An',d:'20/12 14:30',x:'Khách cũ giới thiệu, chăm kỹ.',pin:1}];
+let T=[{x:'Đặt fast track cho 4 khách'},{x:'Lấy VAT 4 vé cáp treo'},{x:'Kiểm lại giờ xe Sapa so với chương trình mới'},{x:'Đặt dù lượn sáng ngày 5, 1 khách',ok:1}];
+let diet='Bé 6 tuổi không ăn cay. 1 khách không ăn thịt bò.',care='Bà 72 tuổi, hạn chế bậc thang.\nSinh nhật cô Emma ngày 4.\nMỗi khách 1 kiện hành lý 23 kg.';
+const say=x=>{$('t').textContent=x;$('t').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('t').hidden=true,2200)};
+const sorted=()=>N.map((n,i)=>[n,i]).sort((a,b)=>(b[0].pin||0)-(a[0].pin||0));
+const notes=()=>`<section class="card"><h2>Internal notes <span class="tag">${N.length}</span></h2>
+<textarea class="yl" id="msg" aria-label="Internal note" placeholder="Thêm ghi chú. Gõ @ để nhắc tên">${esc(draft)}</textarea>
+<div class="row" style="margin-top:4px"><label class="ck"><input type="checkbox" id="dp" ${dp?'checked':''}>In kèm phiếu điều tour</label><button class="btn p sp" data-a="add">Lưu</button></div>
+<div class="lst">${sorted().map(([n,i])=>`<div class="note yl"><div class="row sm"><b>${n.w}</b><span class="mut">${n.d}</span>${n.s?`<span class="tag">${n.s}</span>`:''}<span class="sp row" style="gap:5px"><button class="tag ${n.pin?'on':''}" aria-pressed="${!!n.pin}" data-pin="${i}">${n.pin?'Đã ghim':'Ghim'}</button><button class="tag ${n.p?'on':''}" aria-pressed="${!!n.p}" data-pr="${i}">In kèm phiếu</button></span></div><p style="margin-top:3px">${esc(n.x)}</p></div>`).join('')}</div></section>`;
+const todo=()=>`<section class="card"><h2>Việc còn lại <span class="tag">${T.filter(t=>!t.ok).length}</span></h2>${T.map((t,i)=>`<label class="ck"><input type="checkbox" data-t="${i}" ${t.ok?'checked':''}><span class="${t.ok?'done':''}">${esc(t.x)}</span></label>`).join('')}<input class="add" id="nt" aria-label="Thêm việc" placeholder="Thêm việc rồi bấm Enter"></section>`;
+const guest=()=>`<section class="card"><div class="row"><h2>Khách &amp; lưu ý</h2><button class="btn sp" data-v="pax">Sửa</button></div><h3>Ăn uống</h3><p>${esc(diet)}</p><h3 style="margin-top:10px">Lưu ý đoàn</h3><p style="white-space:pre-line">${esc(care)}</p></section>`;
+const S={
+ops:()=>`<div class="wrap"><div class="col"><section class="card"><h2>Dịch vụ</h2><div class="scroll"><table><tr><th>Ngày<th>Dịch vụ<th>Tình trạng<th>Ghi chú</tr><tr><td>1<td>Xe 7 chỗ đón sân bay<td>Đã xác nhận<td>Bay đến 14:20</tr><tr><td>2–4<td>Khách sạn Sapa, 2 phòng<td>Đã đặt<td>Phòng gần nhau</tr><tr><td>5<td>Vé cáp treo, 4 khách<td>Chưa đặt<td class="mut">—</tr></table></div></section>${notes()}</div><div class="col">${todo()}${guest()}</div></div>`,
+pax:()=>`<div class="wrap"><div class="col"><section class="card"><h2>Lưu ý cho đoàn</h2><div class="two"><div><div class="row" style="margin-bottom:6px"><h3>Ăn uống</h3><span class="tag rd">Guide · Nhà cung cấp</span></div><textarea id="diet" rows="5" aria-label="Ăn uống">${esc(diet)}</textarea></div><div><div class="row" style="margin-bottom:6px"><h3>Lưu ý đoàn</h3><span class="tag rd">Guide</span></div><textarea id="care" rows="5" aria-label="Lưu ý đoàn">${esc(care)}</textarea></div></div></section>
+<section class="card"><h2>Danh sách khách</h2><div class="scroll"><table><tr><th>Khách<th>Phòng<th>Visa<th>Ghi chú</tr><tr><td>Emma Carter<td>DBL 1<td>E-visa · Đã có<td>Trưởng đoàn</tr><tr><td>Rose Carter<td>TWN 2<td>E-visa · Đang làm<td>72 tuổi</tr></table></div></section>
+<section class="card"><h2>Chuyến bay</h2><div class="scroll"><table><tr><th>Chuyến<th>Giờ<th>Ghi chú</tr><tr><td>Bay đến HAN<td>Ngày 1 · 14:20<td>Đón sảnh A</tr><tr><td>Bay về HAN<td>Ngày 6 · 22:10<td class="mut">—</tr></table></div></section>${notes()}</div><div class="col">${todo()}</div></div>`,
+send:()=>`<div class="wrap one"><section class="card dlg" aria-label="Gửi cập nhật cho điều hành"><h2 style="margin:0">Gửi cập nhật cho điều hành · v2</h2><p class="mut">Thêm 1 dịch vụ, đổi 1 dịch vụ so với v1.</p><div><h3 style="margin-bottom:6px">Ghi chú</h3><textarea class="yl" id="sn" aria-label="Ghi chú gửi điều hành" placeholder="Vào Internal notes, có nhãn Booking form v2"></textarea></div><div class="row"><button class="btn sp" data-v="ops">Đóng</button><button class="btn p" data-a="send">Gửi cập nhật</button></div></section></div>`,
+print:()=>`<div class="wrap one"><section class="paper"><div><h1>PHIẾU ĐIỀU TOUR</h1><p class="mut">Ms. Emma Carter · 4 khách · 6 ngày</p></div><div class="two"><div><h3>Ăn uống</h3><p>${esc(diet)}</p></div><div><h3>Lưu ý đoàn</h3><p style="white-space:pre-line">${esc(care)}</p></div></div><div><h3>Việc còn lại</h3>${T.filter(t=>!t.ok).map(t=>`<p>☐ ${esc(t.x)}</p>`).join('')||'<p class="mut">—</p>'}</div><div><h3>Ghi chú</h3>${N.filter(n=>n.p).map(n=>`<p>${n.d.slice(0,5)} · ${esc(n.x)}</p>`).join('')||'<p class="mut">—</p>'}</div></section></div>`,
+map:()=>`<div class="wrap one"><section class="card"><h2>10 loại hiện tại đi về đâu</h2><div class="scroll"><table><tr><th>Hiện tại<th>Sau khi gộp<th>Khác gì</tr>${[['Internal notes','Internal notes','Thêm Ghim và In kèm phiếu'],['Operation notes','Internal notes','Tick In kèm phiếu'],['Ghi chú chung cho điều hành','Internal notes','Viết lúc bấm gửi, có nhãn Booking form v1, v2'],['Ghi chú booking','Internal notes','Ghi chú được ghim hiện dưới tên khách và ở danh sách Bookings'],['Việc còn lại','Việc còn lại','Tick từng việc; sales cũng thêm được'],['Ăn uống, dị ứng','Ăn uống','Giữ nguyên'],['Lưu ý khác','Lưu ý đoàn','Đổi tên'],['Ghi chú chuyến bay','Lưu ý đoàn','Ghi chú của một chuyến nằm ở dòng chuyến đó'],['Ghi chú visa','Lưu ý đoàn','Visa từng khách nằm ở dòng khách'],['VAT','Invoice','Cạnh thông tin xuất hoá đơn']].map(r=>`<tr><td class="out">${r[0]}<td><b class="k">${r[1]}</b><td>${r[2]}</tr>`).join('')}</table></div></section>
+<section class="card"><h2>Ai đọc</h2><div class="scroll"><table><tr><th>Ghi chú<th>Nội bộ<th>Bản in<th>Guide<th>Nhà cung cấp</tr>${[['Internal notes','Có','Khi tick','—','—'],['Việc còn lại','Có','Có','—','—'],['Ăn uống','Có','Có','Có','Có'],['Lưu ý đoàn','Có','Có','Có','—']].map(r=>`<tr><td><b>${r[0]}</b>${r.slice(1).map(c=>`<td class="${c=='—'?'mut':''}">${c}`).join('')}</tr>`).join('')}</table></div></section></div>`};
+const draw=()=>{$('nav').innerHTML=Object.entries(V).map(([k,x])=>`<button data-v="${k}" aria-pressed="${k==v}">${x}</button>`).join('');const p=N.find(n=>n.pin);$('sub').textContent=p?p.x:'Sales An · Ops Minh';$('m').innerHTML=S[v]()};
+const now=()=>{const d=new Date,z=n=>String(n).padStart(2,'0');return `${z(d.getDate())}/${z(d.getMonth()+1)} ${z(d.getHours())}:${z(d.getMinutes())}`};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.v){v=d.v;draw();scrollTo(0,0)}
+else if(d.pin){const o=N[d.pin].pin;N.forEach(n=>n.pin=0);N[d.pin].pin=o?0:1;draw()}
+else if(d.pr){N[d.pr].p=N[d.pr].p?0:1;draw()}
+else if(d.a=='add'){if(!draft.trim())return $('msg').focus();N.unshift({w:'Sales An',d:now(),x:draft.trim(),p:+dp});draft='';dp=false;draw();say('Đã lưu, Ops Minh được báo')}
+else if(d.a=='send'){const x=$('sn').value.trim();if(x)N.unshift({w:'Sales An',d:now(),x,p:1,s:'Booking form v2'});v='ops';draw();say('Đã gửi v2 cho Ops Minh')}});
+document.addEventListener('input',e=>{const i=e.target.id;if(i=='msg')draft=e.target.value;if(i=='diet')diet=e.target.value;if(i=='care')care=e.target.value});
+document.addEventListener('change',e=>{const t=e.target;if(t.id=='dp')dp=t.checked;if(t.dataset.t){T[t.dataset.t].ok=t.checked;draw()}});
+document.addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.id=='nt'&&e.target.value.trim()){T.unshift({x:e.target.value.trim()});draw();$('nt').focus()}});
+draw();
+}</script></body></html>

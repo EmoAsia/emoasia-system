@@ -51,3 +51,16 @@ export function scheduleStatus(dues: PaymentDue[], paid: number, today: ISODate,
       return { ...d, covered, remaining, state };
     });
 }
+
+/** Các đợt (theo thứ tự hạn) được một khoản tiền phủ hết — dùng cho tiền sales đã ghi, đang chờ Kế toán xác nhận */
+export function coveredDues(dues: { id: string; remaining: number }[], money: number): Set<string> {
+  const out = new Set<string>();
+  let left = money;
+  for (const x of dues) {
+    // Lệch tỷ giá / làm tròn vài nghìn đồng vẫn coi là đủ
+    if (left <= 0 || !(left >= x.remaining || isSmallRest(x.remaining, x.remaining - left))) break;
+    out.add(x.id);
+    left -= x.remaining;
+  }
+  return out;
+}

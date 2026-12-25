@@ -55,7 +55,7 @@ export function NoteComposer({
   return (
     <form ref={formRef} action={action} className="relative space-y-1.5">
       {open && (
-        <ul role="listbox" aria-label="Nhắc tên" className="absolute bottom-full left-0 z-20 mb-1 w-64 overflow-hidden rounded-md border bg-popover p-1 text-sm shadow-md">
+        <ul role="listbox" aria-label="Nhắc tên" className="absolute top-full left-0 z-20 mt-1 w-64 overflow-hidden rounded-md border bg-popover p-1 text-sm shadow-md">
           {options.map((m, i) => (
             <li
               key={m.id}
@@ -79,8 +79,9 @@ export function NoteComposer({
           name="body"
           rows={2}
           maxLength={5000}
-          placeholder={mentionables.length ? "Nhắn cho đồng nghiệp… gõ @ để nhắc tên (Enter gửi, Shift+Enter xuống dòng)" : "Nhắn cho đồng nghiệp… (Enter để gửi, Shift+Enter xuống dòng)"}
-          className="min-h-11 resize-none"
+          placeholder={mentionables.length ? "Ghi chú nội bộ, gõ @ để nhắc tên" : "Ghi chú nội bộ"}
+          title="Enter để gửi, Shift+Enter xuống dòng"
+          className="min-h-11 resize-none border-amber-300 bg-amber-50"
           aria-label="Internal note"
           onInput={(e) => refresh(e.currentTarget)}
           onClick={(e) => refresh(e.currentTarget)}

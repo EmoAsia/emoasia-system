@@ -56,8 +56,8 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
     .sort((a, c) => a.depositDue!.localeCompare(c.depositDue!))[0];
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+    <div className="@container space-y-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
         <StatCard label="Tổng chi phí" value={money(finance.cost)} info="Không tính dịch vụ huỷ" />
         <StatCard label="Đã trả NCC" value={money(finance.supplierPaid)} />
         <StatCard label="Còn phải trả NCC" value={money(finance.supplierDue)} tone={finance.supplierDue > 0.5 ? "warn" : "good"} hint={nextDeposit ? `hạn cọc gần nhất ${fmtDate(nextDeposit.depositDue)}` : undefined} />
@@ -89,17 +89,19 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
               </TableHeader>
               {groups.map((g) => (
                 <TableBody key={g.key} className="border-b last:border-b-0">
-                  <TableRow className="bg-muted/40 hover:bg-muted/40">
+                  {/* NCC chỉ có 1 dịch vụ: gộp thành 1 dòng, không lặp số */}
+                  {g.rows.length > 1 && <TableRow className="bg-muted/40 hover:bg-muted/40">
                     <TableCell colSpan={2} className="pl-6 font-medium">{g.supplierName}</TableCell>
                     <TableCell className="text-right font-medium tabular-nums">{money(g.amt)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(g.paid)}</TableCell>
                     <TableCell className={cn("text-right font-medium tabular-nums", g.amt - g.paid > 0.5 ? "text-amber-700 dark:text-amber-300" : "text-emerald-700")}>{money(Math.max(0, g.amt - g.paid))}</TableCell>
                     <TableCell className="pr-6" />
-                  </TableRow>
+                  </TableRow>}
                   {g.rows.map(({ s, amt, paid }) => (
                     <TableRow key={s.id}>
                       <TableCell className="min-w-48 pl-6 whitespace-normal">
-                        <div>{s.description}</div>
+                        {g.rows.length === 1 && <div className="font-medium">{g.supplierName}</div>}
+                        {!(g.rows.length === 1 && s.description === g.supplierName) && <div>{s.description}</div>}
                         <div className="text-xs text-muted-foreground">{[s.date && `${fmtDate(s.date)}${s.checkOut ? ` → ${fmtDate(s.checkOut)}` : ""}`, s.bookingRef && `Code ${s.bookingRef}`].filter(Boolean).join(" · ")}</div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -108,7 +110,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{money(amt)}</TableCell>
                       <TableCell className={cn("text-right tabular-nums", paid >= amt && amt > 0 && "text-emerald-700")}>{money(paid)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{amt - paid > 0.5 ? money(amt - paid) : "—"}</TableCell>
+                      <TableCell className={cn("text-right tabular-nums", g.rows.length === 1 && amt - paid > 0.5 && "font-medium text-amber-700")}>{amt - paid > 0.5 ? money(amt - paid) : "—"}</TableCell>
                       <TableCell className="pr-6 text-right whitespace-nowrap">
                         {!canManageFinance(user) && canPay && paid < amt && (() => {
                           const st = serviceRequestState(s.id, pr.requests, pr.lines);

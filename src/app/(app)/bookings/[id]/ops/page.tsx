@@ -710,7 +710,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
         <SupplierTxnsCard d={d} b={b} user={user} canPay={canPay} funds={funds} today={today} className="print:hidden" payReqs={pr} />
 
         <Card>
-          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp: nút Hoạt động trên đầu trang.</InfoTip></CardTitle></CardHeader>
+          <CardHeader><CardTitle>Operation notes<InfoTip>Yêu cầu / thay đổi của khách chuyển cho điều hành — in kèm phiếu điều tour. Trao đổi nhanh với đồng nghiệp: Internal notes ngay bên dưới.</InfoTip></CardTitle></CardHeader>
           <CardContent className="space-y-4">
             {canWriteOpsLog(user, b) && b.opsStatus !== "NOT_SENT" && <OpsLogForm bookingId={b.id} sales={!ops} />}
             <ul className="space-y-2 text-sm">

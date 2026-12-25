@@ -38,7 +38,7 @@ import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { NewQuoteButton } from "./new-quote-button";
 import { docsCard, programDocOf, ProgramDocCard } from "./docs-card";
-import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
+import { openRevision, bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, requestNavItems } from "@/lib/trip-nav";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { QuotesCard } from "./quotes-card";
 import { renderTemplate } from "@/lib/domain/message";
@@ -55,7 +55,7 @@ import { PaymentsPanel } from "./payments-panel";
 import { CostsPanel } from "./costs-panel";
 
 
-export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "chat" | "docs";
+export type TripViewSection = "overview" | "quotes" | "follow-up" | "payments" | "costs" | "chat" | "docs";
 
 /** Trang nào: hồ sơ request (lead, vẫn mở được sau khi chốt) hay booking (chỉ nghiệp vụ sau chốt) */
 export type TripScope = "request" | "booking";
@@ -65,14 +65,12 @@ export type TripScope = "request" | "booking";
  * `scope = "booking"` cho /bookings/<id>[/quotes|/payments|/chat]. `id` là id request.
  * Nhật ký tách riêng: request = trước khi chốt (+ báo giá cũ), booking = từ lúc chốt.
  */
-export async function TripView({ id, section, scope, content, title }: {
+export async function TripView({ id, section, scope, content }: {
   id: string;
   section: TripViewSection;
   scope: TripScope;
   /** Hồ sơ request: nội dung thay phần của mục (trang soạn báo giá RVn) — cụm đầu trang + hàng mục giữ như các mục khác */
   content?: React.ReactNode;
-  /** Tiêu đề trên breadcrumb khi có `content` (vd. "RV2") */
-  title?: string;
 }) {
   const user = await requireUser();
   const activeTab = section;
@@ -235,8 +233,7 @@ export async function TripView({ id, section, scope, content, title }: {
               <TabsTrigger value="overview"><UserRound /> Tổng quan</TabsTrigger>
               {showQuotes && <TabsTrigger value="quotes"><Calculator /> Itinerary & Pricing ({quotes.length})</TabsTrigger>}
               <TabsTrigger value="follow-up"><PhoneCall /> Follow-up ({fus.length})</TabsTrigger>
-              {b && <TabsTrigger value="payments"><CircleDollarSign /> Invoice</TabsTrigger>}
-              {b && <TabsTrigger value="receipts">Thu</TabsTrigger>}
+              {b && <TabsTrigger value="payments"><CircleDollarSign /> Thu</TabsTrigger>}
               {b && <TabsTrigger value="costs">Chi</TabsTrigger>}
               <TabsTrigger value="docs"><FileText /> Tài liệu ({docs.length})</TabsTrigger>
             </TabsList>
@@ -386,10 +383,7 @@ export async function TripView({ id, section, scope, content, title }: {
             {b && view && (
               <>
                 <TabsContent value="payments">
-                  <PaymentsPanel part="invoices" d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
-                </TabsContent>
-                <TabsContent value="receipts">
-                  <PaymentsPanel part="receipts" d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                  <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
                 </TabsContent>
                 {activeTab === "costs" && (
                   <TabsContent value="costs">
@@ -450,10 +444,10 @@ export async function TripView({ id, section, scope, content, title }: {
     r.days ? `${r.days} ngày` : undefined,
     r.source,
   ].filter(Boolean) as string[];
-  const noteCount = d.internalNotes.filter((n) => n.requestId === r.id && !n.bookingId).length;
-  // Panel phải (như booking): Hoạt động ở mọi tab, Khách & nhu cầu ở các tab ngoài Tổng quan
+  const noteCount = d.internalNotes.filter((n) => n.requestId === r.id && !n.bookingId).length + (activeTab === "follow-up" ? 0 : fus.filter((f) => f.feedback).length);
+  // Panel phải (như booking): Internal notes ở mọi tab, Khách & nhu cầu ở các tab ngoài Tổng quan
   const panel: PanelSection[] = [
-    { id: "activity", icon: "activity", label: "Hoạt động", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} bk={bk} sticky={false} hideFollowUps={activeTab === "follow-up"} /> },
+    { id: "activity", icon: "activity", label: "Internal notes", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} bk={bk} place="panel" hideFollowUps={activeTab === "follow-up"} /> },
     {
       id: "people", icon: "people", label: "Khách & nhu cầu", notOnOverview: true,
       node: (
@@ -475,7 +469,7 @@ export async function TripView({ id, section, scope, content, title }: {
   ];
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
-      <PageHeader title={title ?? r.customerName} crumbs={title ? [{ href: "/requests", label: "Requests" }, { href: leadUrl(r), label: r.customerName }] : [{ href: "/requests", label: "Requests" }]} />
+      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
       <PageBody>
         <NotesAutoRefresh />
         <div className="space-y-4 print:hidden">
@@ -553,6 +547,7 @@ export async function TripView({ id, section, scope, content, title }: {
               requestId: r.id,
               showQuotes,
               quotesCount: quotes.length,
+              quoteRevision: openRevision(quotes),
               followUpCount: fus.length,
               docsCount: docs.length,
               chatCount,
@@ -568,6 +563,7 @@ export async function TripView({ id, section, scope, content, title }: {
         </div>
 
         <div className={cn("@container min-w-0", content ? "mt-4" : "mt-2")}>{content ?? tabs}</div>
+        <TripActivity user={user} r={r} bk={bk} place="page" hideFollowUps={activeTab === "follow-up"} />
       </PageBody>
     </SidePanelFrame>
   );

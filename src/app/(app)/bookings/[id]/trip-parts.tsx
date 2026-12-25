@@ -23,6 +23,8 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
   const { items, versions } = await loadBookingForm(b.id);
   const { last, diff } = formState(items, versions);
   const sent = b.opsStatus !== "NOT_SENT";
+  // Đã hoàn tất / huỷ: phần còn thiếu không còn là việc phải làm
+  const closed = b.opsStatus === "COMPLETED" || b.status === "CANCELLED";
   const main = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const doc = programDocOf(b, d.documents, d.quotes);
   const drafts = quotesOfOwner(d.quotes, { bookingId: b.id }).length;
@@ -52,7 +54,7 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
     {
       label: "Danh sách khách", href: bookingUrl(b, "travellers"), value: `${travellers.length}/${pax}`,
       ...(travellers.length < pax ? { tone: "amber" as const, state: `Thiếu ${pax - travellers.length} khách` }
-        : passports && !passports.ok ? { tone: "amber" as const, state: `Hộ chiếu ${passports.detail ?? "chưa đủ"}` }
+        : passports && !passports.ok ? { tone: "amber" as const, state: passports.detail ? `${passports.detail[0].toUpperCase()}${passports.detail.slice(1)} hộ chiếu` : "Thiếu hộ chiếu" }
         : { tone: "green" as const, state: passports ? "Đủ khách, đủ hộ chiếu" : "Đủ khách" }),
     },
     {
@@ -68,7 +70,7 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
         <Link key={x.label} href={x.href} className="min-w-0 space-y-0.5 bg-card px-4 py-3 transition-colors last:odd:col-span-2 hover:bg-muted @3xl:last:odd:col-span-1">
           <div className="text-xs text-muted-foreground">{x.label}</div>
           <div className="font-semibold tabular-nums">{x.value}</div>
-          <Pill tone={x.tone} className="max-w-full">{x.state}</Pill>
+          <Pill tone={closed && x.tone === "amber" ? "gray" : x.tone} className="max-w-full">{x.state}</Pill>
         </Link>
       ))}
     </nav>

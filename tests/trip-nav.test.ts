@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeNav, bookingActiveKey, bookingNavItems, bookingQuoteUrl, bookingSectionLabel, leadQuoteUrl, leadUrl, paymentsUrl, quoteHref, requestNavItems, requestUrl } from "@/lib/trip-nav";
+import { activeNav, bookingActiveKey, bookingNavItems, bookingQuoteUrl, openRevision, leadQuoteUrl, leadUrl, paymentsUrl, quoteHref, requestNavItems, requestUrl } from "@/lib/trip-nav";
 
 describe("request: hồ sơ lead ở /requests/<id> (trước hay sau khi chốt)", () => {
   it("tổng quan, chương trình & báo giá, follow-up, tài liệu", () => {
@@ -31,8 +31,8 @@ describe("booking: chỉ nghiệp vụ sau chốt, gom nhóm", () => {
     expect(it.find((x) => x.label === "Booking form")!.children!.map((x) => x.href)).toEqual(["/bookings/b/services", "/bookings/b/travellers", "/bookings/b/rooming"]);
     const fin = it.find((x) => x.label === "Tài chính")!;
     expect(fin.href).toBe("/bookings/b/payments");
-    expect(fin.children!.map((x) => x.label)).toEqual(["Invoice", "Thu", "Chi"]);
-    expect(fin.children!.map((x) => x.href)).toEqual(["/bookings/b/payments", "/bookings/b/receipts", "/bookings/b/costs"]);
+    expect(fin.children!.map((x) => x.label)).toEqual(["Thu", "Chi"]);
+    expect(fin.children!.map((x) => x.href)).toEqual(["/bookings/b/payments", "/bookings/b/costs"]);
   });
   it("chưa gửi điều hành: chưa có Phiếu điều tour; Booking form mở Dịch vụ", () => {
     const it = bookingNavItems({ bookingId: "b", requestId: "r", sentToOps: false, servicesCount: 4, travellersCount: 2 });
@@ -84,11 +84,13 @@ describe("khung chung booking: mục đang mở theo địa chỉ", () => {
     expect(bookingActiveKey(["docs"])).toBe("overview");
     expect(bookingActiveKey(["la"])).toBe("overview");
   });
-  it("tên mục trên đầu trang", () => {
-    expect(bookingSectionLabel([])).toBe("Tổng quan");
-    expect(bookingSectionLabel(["quotes", "3"])).toBe("Itinerary & Pricing · RV3");
-    expect(bookingSectionLabel(["invoices", "x"])).toBe("Invoice");
-    expect(bookingSectionLabel(["ops"])).toBe("Phiếu điều tour");
-    expect(bookingSectionLabel(["docs"])).toBe("Tài liệu");
+  it("mục Itinerary & Pricing mở thẳng bản chính, bản khách chốt, rồi bản mới nhất còn dùng", () => {
+    const q = [{ id: "a", revision: 1, status: "ACCEPTED" }, { id: "b", revision: 2, status: "SENT" }, { id: "c", revision: 3, status: "DECLINED" }];
+    expect(openRevision(q, "b")).toBe(2);
+    expect(openRevision(q)).toBe(1);
+    expect(openRevision(q.slice(1))).toBe(2);
+    expect(openRevision([])).toBeUndefined();
+    expect(bookingNavItems({ bookingId: "b", showQuotes: true, quoteRevision: 2 }).find((x) => x.key === "quotes")!.href).toBe("/bookings/b/quotes/2");
+    expect(requestNavItems({ requestId: "r", showQuotes: true }).find((x) => x.key === "quotes")!.href).toBe("/requests/r/quotes");
   });
 });

@@ -5,13 +5,13 @@
  *     Tổng quan · Chương trình (/quotes)
  *     · Booking form — việc của sales trước khi bàn giao (/services, /travellers, /rooming)
  *     · Phiếu điều tour — việc của điều hành (/ops, chỉ hiện khi đã gửi điều hành)
- *     · Tài chính — sales, điều hành, kế toán cùng làm: Invoice (/payments; soạn ở /invoices/<id>) · Thu (/receipts) · Chi (/costs)
+ *     · Tài chính — sales, điều hành, kế toán cùng làm: Thu (/payments: invoice, đợt thu, tiền khách trả; soạn invoice ở /invoices/<id>) · Chi (/costs)
  *     · Chat
  *   Nhóm có nhiều trang hiện thêm một hàng mục con. Tài liệu của booking nằm trong Tổng quan.
  * Booking cũ không có request: không có Chương trình / Chat; Tài liệu là trang riêng.
  * Hàm thuần, có test (tests/trip-nav.test.ts).
  */
-export type TripSection = "quotes" | "follow-up" | "payments" | "receipts" | "costs" | "invoices" | "travellers" | "ops" | "rooming" | "services" | "chat" | "docs";
+export type TripSection = "quotes" | "follow-up" | "payments" | "costs" | "invoices" | "travellers" | "ops" | "rooming" | "services" | "chat" | "docs";
 export type TripNavKey = "overview" | TripSection;
 
 export interface TripNavItem {
@@ -60,6 +60,8 @@ export interface RequestNavInput {
   requestId: string;
   showQuotes?: boolean;
   quotesCount?: number;
+  /** Bản mở thẳng khi bấm mục (bản khách chốt / bản mới nhất); trống = danh sách bản */
+  quoteRevision?: number;
   followUpCount?: number;
   docsCount?: number;
   /** Số hội thoại Pancake gắn với request (0 → ẩn mục Chat, trừ khi chatAlways) */
@@ -71,7 +73,7 @@ export interface RequestNavInput {
 /** Thanh mục của hồ sơ request (trước hay sau khi chốt đều như nhau) */
 export function requestNavItems(i: RequestNavInput): TripNavItem[] {
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: leadUrl({ id: i.requestId }) }];
-  if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: leadUrl({ id: i.requestId }, "quotes") });
+  if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: i.quoteRevision ? leadQuoteUrl({ id: i.requestId }, i.quoteRevision) : leadUrl({ id: i.requestId }, "quotes") });
   out.push({ key: "follow-up", label: "Follow-up", count: i.followUpCount || undefined, href: leadUrl({ id: i.requestId }, "follow-up") });
   if (i.chatCount || i.chatAlways) out.push({ key: "chat", label: "Chat", count: i.chatCount && i.chatCount > 1 ? i.chatCount : undefined, href: leadUrl({ id: i.requestId }, "chat") });
   out.push({ key: "docs", label: "Tài liệu", count: i.docsCount || undefined, href: leadUrl({ id: i.requestId }, "docs") });
@@ -87,6 +89,8 @@ export interface BookingNavInput {
   showQuotes?: boolean;
   /** Số bản chương trình thuộc giai đoạn booking */
   quotesCount?: number;
+  /** Bản mở thẳng khi bấm mục (bản chính / bản duy nhất); trống = danh sách bản */
+  quoteRevision?: number;
   /** Số khách đã nhập trong danh sách đoàn */
   travellersCount?: number;
   /** Số dòng dịch vụ (không tính huỷ) */
@@ -103,7 +107,7 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
   const group = (it: Omit<TripNavItem, "href" | "children">, children: TripNavItem[]): TripNavItem =>
     children.length > 1 ? { ...it, href: children[0].href, children } : { ...children[0], label: it.label, short: it.short ?? children[0].short };
   const out: TripNavItem[] = [{ key: "overview", label: "Tổng quan", href: bookingUrl({ id: i.bookingId }) }];
-  if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: sec("quotes") });
+  if (i.showQuotes) out.push({ key: "quotes", label: "Itinerary & Pricing", short: "Itinerary", count: i.quotesCount || undefined, href: i.quoteRevision ? bookingQuoteUrl({ id: i.bookingId }, i.quoteRevision) : sec("quotes") });
   // Booking form: sales điền dịch vụ, danh sách khách, phòng rồi bàn giao điều hành (sau khi gửi vẫn sửa được)
   out.push(
     group({ key: "services", label: "Booking form", short: "Booking" }, [
@@ -116,8 +120,7 @@ export function bookingNavItems(i: BookingNavInput): TripNavItem[] {
   if (i.sentToOps) out.push({ key: "ops", label: "Phiếu điều tour", short: "Điều hành", href: sec("ops") });
   out.push(
     group({ key: "payments", label: "Tài chính" }, [
-      { key: "payments", label: "Invoice", href: sec("payments") },
-      { key: "receipts", label: "Thu", href: sec("receipts") },
+      { key: "payments", label: "Thu", href: sec("payments") },
       { key: "costs", label: "Chi", href: sec("costs") },
     ]),
   );
@@ -136,20 +139,12 @@ export function bookingActiveKey(segments: string[]): TripNavKey {
   const s = segments[0];
   if (!s || s === "docs" || s === "follow-up") return "overview";
   if (s === "invoices") return "payments";
-  const keys: TripNavKey[] = ["quotes", "payments", "receipts", "costs", "travellers", "ops", "rooming", "services", "chat"];
+  const keys: TripNavKey[] = ["quotes", "payments", "costs", "travellers", "ops", "rooming", "services", "chat"];
   return keys.includes(s as TripNavKey) ? (s as TripNavKey) : "overview";
 }
 
-const BOOKING_SECTION_LABEL: Partial<Record<TripNavKey, string>> = {
-  overview: "Tổng quan", quotes: "Itinerary & Pricing", services: "Dịch vụ", travellers: "Danh sách khách", rooming: "Rooming",
-  ops: "Phiếu điều tour", payments: "Invoice", receipts: "Thu", costs: "Chi", chat: "Chat",
-};
-
-/** Tên mục cho đầu trang booking (vd. "Chương trình · RV3", "Invoice") */
-export function bookingSectionLabel(segments: string[]): string {
-  const key = bookingActiveKey(segments);
-  const label = BOOKING_SECTION_LABEL[key] ?? "Tổng quan";
-  if (segments[0] === "quotes" && segments[1]) return `${label} · RV${segments[1]}`;
-  if (segments[0] === "docs") return "Tài liệu";
-  return label;
+/** Bản mở khi bấm Itinerary & Pricing: bản chính → bản khách chốt → bản mới nhất còn dùng; chưa có bản nào → undefined (danh sách) */
+export function openRevision(quotes: { id: string; revision: number; status: string }[], mainId?: string | null): number | undefined {
+  const latest = [...quotes].sort((a, z) => z.revision - a.revision);
+  return (latest.find((q) => q.id === mainId) ?? latest.find((q) => q.status === "ACCEPTED") ?? latest.find((q) => q.status !== "DECLINED") ?? latest[0])?.revision;
 }

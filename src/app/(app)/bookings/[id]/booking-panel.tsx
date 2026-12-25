@@ -13,13 +13,13 @@ import { OpsInfoDialog } from "./ops/ops-actions";
 import { FinalConfirmationToggle, OpsOwnerSelect } from "./ops/ops-workflow";
 import { OpsTodo } from "./ops/service-cells";
 
-/** Phần của panel phải có ở mọi mục trong booking: Việc cần làm (từ lúc gửi điều hành) · Hoạt động · Khách & lưu ý */
+/** Phần của panel phải có ở mọi mục trong booking: Việc cần làm (từ lúc gửi điều hành) · Internal notes · Khách & lưu ý */
 export async function bookingPanel({ user, b, r, paid, noteCount, today }: { user: User; b: Booking; r?: Lead; paid: number; noteCount: number; today: string }): Promise<PanelSection[]> {
   const sent = b.opsStatus !== "NOT_SENT" && b.status !== "CANCELLED";
   const open = sent && b.opsStatus !== "COMPLETED" ? (await checklistOf(b, paid, today)).filter((c) => !c.ok).length : 0;
   return [
     ...(sent ? [{ id: "todo", icon: "todo", label: "Việc cần làm", count: open, tone: "warn", node: <DeparturePanel user={user} b={b} paid={paid} today={today} /> } satisfies PanelSection] : []),
-    { id: "activity", icon: "activity", label: "Hoạt động", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} b={b} sticky={false} /> },
+    { id: "activity", icon: "activity", label: "Internal notes", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} b={b} place="panel" /> },
     { id: "people", icon: "people", label: "Khách & lưu ý", notOnOverview: true, node: <GuestPanel user={user} b={b} r={r} /> },
   ];
 }
