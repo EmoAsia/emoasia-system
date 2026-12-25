@@ -376,7 +376,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
-  if (quote && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} chưa được đánh dấu khách chốt` };
+  // Bản đã gửi khách tự thành khách chốt lúc tạo booking (không phải bấm Khách chốt trước)
+  if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} ${quote.status === "DRAFT" ? "còn là bản nháp — gửi khách trước khi tạo booking" : "đã đánh dấu không dùng"}` };
   const currency = v.currency ?? "VND";
   const fxRate = currency === "USD" ? v.fxRate ?? settings.usdRate : 1;
   const { quoteId: _qid, ...rest } = v;
@@ -392,6 +393,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       salesId,
       supportSalesId: v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined,
       phone: r.phone,
+      // Lời nhắn khách gửi kèm lúc xác nhận (ăn chay, loại giường…) → Lưu ý khác: điều hành, phiếu guide đều thấy
+      otherNotes: quote?.customerConfirmNote ? `Khách nhắn: ${quote.customerConfirmNote}` : undefined,
       email: r.email,
       status: "ACTIVE",
       opsStatus: "NOT_SENT",
@@ -405,9 +408,9 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
     await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
     if (quote) {
-      // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi khác coi như không dùng
+      // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi / từng chốt khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
-      await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND id <> $2 AND status = 'SENT'", [r.id, quote.id]);
+      await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status IN ('SENT', 'ACCEPTED')", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
       const copy = await copyQuoteTo(q, d, { ...quote, status: "ACCEPTED" }, { bookingId: id });
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });

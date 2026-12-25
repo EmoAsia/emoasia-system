@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setCatalogCostFromQuote } from "@/app/actions/catalog-grid";
-import { AlertTriangle, Check, ChevronDown, Maximize2, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,7 +104,7 @@ type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, priceNote, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel, fullButton = true, dayPicker, title, booking, footerExtra,
+  onMeal, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -150,8 +150,6 @@ export function TickGrid({
   summary?: GridSummary;
   onSend?: () => void;
   sendLabel?: string;
-  /** Hiện nút Toàn màn hình trên thanh công cụ (false khi trang đã có nút ở hàng tab) */
-  fullButton?: boolean;
   /** Gom theo ngày: nút "+ Dòng cho N" (ô tìm danh mục lọc theo thành phố của ngày) */
   dayPicker?: (dayNo: number) => React.ReactNode;
   /** Toàn màn hình: tên khách · RV */
@@ -1061,7 +1059,6 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
       {mode === "cat" && booking?.counts && onlyBox("chg", "Thay đổi", nChg)}
       {seg("Gom hàng theo", [["cat", "Hạng mục"], ["day", "Ngày"]], mode, (v) => setMode(v as "cat" | "day"))}
       {mode === "day" && seg("Mở ngày", [["all", "Tất cả"], ["one", "1 ngày"], ["gaps", "Thiếu"]], dayView, (v) => { setDayView(v as "all" | "one" | "gaps"); setClosed(new Set()); })}
-      {!full && fullButton && <Button size="sm" onClick={() => onFull(true)} title="Phím F"><Maximize2 /> Phóng to <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">F</kbd></Button>}
     </div>
   );
 
