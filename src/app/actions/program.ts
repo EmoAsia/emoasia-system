@@ -9,7 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
 import { isExpired, quoteValidUntil } from "@/lib/domain/program";
 import { notifyOps } from "@/lib/data/trip-notify";
-import { quoteTrip, quotesOfOwner } from "@/lib/domain/quote-owner";
+import { newerQuote, quoteTrip } from "@/lib/domain/quote-owner";
 
 const LINK_GONE = "This link is no longer available. Please contact your travel consultant.";
 
@@ -33,12 +33,12 @@ export async function confirmProgram(input: { token: string; name: string; note?
   if (!q) return { error: LINK_GONE };
   if (q.customerConfirmedAt) return { ok: true };
   if (q.status !== "SENT" && q.status !== "ACCEPTED") return { error: "This version can no longer be confirmed. Please contact your travel consultant." };
-  if (quotesOfOwner(d.quotes, q).some((x) => x.revision > q.revision && (x.status === "SENT" || x.status === "ACCEPTED")))
-    return { error: "A newer version of this itinerary is available. Please confirm the latest version." };
-  if (isExpired(quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14), todayISO()))
-    return { error: "This quotation has expired. Please ask your travel consultant to re-confirm prices." };
   const { r, b } = quoteTrip(d, q);
   if (b?.status === "CANCELLED") return { error: "This trip has been cancelled. Please contact your travel consultant." };
+  if (newerQuote(d, q)) return { error: "A newer version of this itinerary is available. Please confirm the latest version." };
+  // Đã là chương trình của booking (vd. xác nhận lại sau khi đổi ngày): giá đã chốt, hạn báo giá không còn ý nghĩa
+  if (b?.acceptedQuoteId !== q.id && isExpired(quoteValidUntil(q.validUntil, q.sentAt, d.settings.quoteValidDays ?? 14), todayISO()))
+    return { error: "This quotation has expired. Please ask your travel consultant to re-confirm prices." };
   const s = await sql();
   await s.tx(async (tx) => {
     // Bấm 2 lần / mở 2 tab: chỉ lần đầu được ghi và báo sales

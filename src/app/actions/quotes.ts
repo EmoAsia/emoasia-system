@@ -20,7 +20,7 @@ import { cleanSkips } from "@/lib/domain/tick-grid";
 import { catalogCost } from "@/lib/domain/catalog";
 import { kmCost } from "@/lib/domain/quote-auto";
 import { toursData, tourDetail } from "@/lib/data/tours";
-import { draftFromOther, draftFromTour, newQuoteInfo } from "@/lib/data/quote-source";
+import { draftFromOther, draftFromTour, fitToTrip, newQuoteInfo } from "@/lib/data/quote-source";
 import { durationLabel, regionsLabel, tourDayCount } from "@/lib/domain/tour";
 import { foldText } from "@/lib/domain/catalog-grid";
 import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
@@ -78,9 +78,10 @@ const auditOwner = (userId: string, q: QuoteOwnerRef, action: string, detail: Re
  * Tạo bản mới cho request (chào giá) hoặc booking (chương trình của booking): bản đầu lấy thông tin từ request / booking;
  * các bản sau chép toàn bộ ngày + dịch vụ + bảng giá tay từ bản `fromId` (hoặc bản mới nhất).
  * `mode` (khi tạo mới, không chép): cách tính giá — từ danh mục hoặc giá tay.
- * `revName`: tên revision (không chép tên của bản cũ). `start`: "blank" = bản trống (không chép bản cũ, không lấy tour của request); { otherId } = chép từ báo giá của request khác.
+ * `revName`: tên revision (không chép tên của bản cũ). `start`: "blank" = bản trống (không chép bản cũ, không lấy tour của request); { otherId } = chép từ báo giá của request khác;
+ * { fitId } = chép bản của booking này nhưng tính lại theo ngày + số khách hiện tại của booking.
  */
-export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string }, revName?: string) {
+export async function createQuote(owner: { requestId: string } | { bookingId: string }, fromId?: string, mode?: PricingMode, tourId?: string, start?: "blank" | { otherId: string } | { fitId: string }, revName?: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const user = await requireUser();
   const d = await dbWithCatalog();
@@ -93,13 +94,15 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   if (catalogOnly && mode === "MANUAL") return { error: REQUEST_CATALOG_ONLY };
   const existing = quotesOfOwner(d.quotes, own);
   // tourId: "Dùng cho request…" từ tour mẫu → bản mới dựng từ tour (không chép bản cũ)
-  const src = tourId || start ? undefined : fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
+  const fitId = typeof start === "object" && "fitId" in start ? start.fitId : undefined;
+  const src = fitId ? existing.find((x) => x.id === fitId) : tourId || start ? undefined : fromId ? existing.find((x) => x.id === fromId) : existing.at(-1);
+  if (fitId && !src) return { error: "Không tìm thấy bản này" };
   const revision = Math.max(0, ...existing.map((x) => x.revision)) + 1;
   const info = newQuoteInfo(own, r, b);
   const tourSrc = start ? undefined : tourId ? await tourDetail(tourId) : !src && info.tourId ? await tourDetail(info.tourId) : undefined;
   if (tourId && !tourSrc) return { error: "Không tìm thấy tour" };
   // Báo giá của request khác: chỉ bản người này xem được
-  const otherId = typeof start === "object" ? start.otherId : undefined;
+  const otherId = typeof start === "object" && "otherId" in start ? start.otherId : undefined;
   const other = otherId ? findOther(d, user, own, otherId) : undefined;
   if (otherId && !other) return { error: "Không tìm thấy báo giá để chép" };
   const name = cleanRevName(revName);
@@ -119,10 +122,11 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       return nid;
     }
     if (src) {
+      const fit = fitId ? fitToTrip(d, src, info) : undefined;
       const {
         id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, status: _st, revision: _r, shareToken: _t, viewCount: _v, firstViewedAt: _f, lastViewedAt: _l, validUntil: _vu,
-        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, revName: _rn, ...rest
-      } = src;
+        customerConfirmedAt: _cc, customerConfirmName: _cn, customerConfirmNote: _cnn, datesChangedAt: _dc, revName: _rn, ...rest
+      } = { ...src, ...fit?.header };
       // Bản mới chưa gửi → chưa có xác nhận của khách (xác nhận thuộc về bản cũ)
       // Mảng cho cột jsonb phải JSON.stringify
       // Chọn cách tính giá khi tạo RV mới → đổi cách tính, giữ nguyên ngày / dịch vụ / bảng giá đã có
@@ -142,7 +146,7 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
       // Bản link ngoài có thể chưa có ngày nào → tạo ngày trống theo số ngày của chuyến
       if (srcDays.length) await insertMany(q, "quote_day", srcDays.map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid })));
       else await insertMany(q, "quote_day", Array.from({ length: Math.min(60, Math.max(1, info.days ?? 1)) }, (_, i) => ({ quoteId: nid, dayNo: i + 1 })));
-      await insertMany(q, "quote_line", d.quoteLines.filter((x) => x.quoteId === src.id).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
+      await insertMany(q, "quote_line", (fit?.lines ?? d.quoteLines.filter((x) => x.quoteId === src.id)).map(({ id: _i, quoteId: _q, ...x }) => ({ ...x, quoteId: nid, dayNo: x.dayNo ?? null, perPax: x.perPax ?? null, km: x.km ?? null })));
       return nid;
     }
     const pax = info.pax;
@@ -174,6 +178,14 @@ export async function createQuote(owner: { requestId: string } | { bookingId: st
   await auditOwner(user.id, own, "quote.create", { revision, from: src?.revision, tour: tourSrc?.tour.id, other: other ? { requestId: other.request.id, quoteId: other.quote.id, revision: other.quote.revision } : undefined, manual: (src?.pricingMode ?? mode) === "MANUAL" || undefined });
   touch();
   redirect(quoteHref({ ...own, revision }));
+}
+
+/**
+ * "Tạo RV theo booking": chép 1 bản của booking, tính lại số lượng, loại xe, giá theo ngày + số khách hiện tại.
+ * Bản chính giữ nguyên (khách đã nhận); sales xem lại bản mới rồi gửi / đặt làm chính.
+ */
+export async function fitQuoteToBooking(bookingId: string, quoteId: string) {
+  return createQuote({ bookingId }, undefined, undefined, undefined, { fitId: quoteId });
 }
 
 const LineSchema = z.object({

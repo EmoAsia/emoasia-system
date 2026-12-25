@@ -282,8 +282,8 @@ export async function TripView({ id, section, scope, content }: {
                     </div>
                     <Dl rows={[
                       ["Tên", r.customerName],
-                      ["Phone", <Contact key="p" kind="phone" value={r.phone ?? b?.phone} />],
-                      ["Email", <Contact key="e" kind="email" value={r.email ?? b?.email} />],
+                      ["Phone", <Contact key="p" kind="phone" value={b?.phone ?? r.phone} />],
+                      ["Email", <Contact key="e" kind="email" value={b?.email ?? r.email} />],
                       ["Quốc tịch", b?.nationality ?? customer?.nationality ?? r.nationality ?? "—"],
                       ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
                     ]} />

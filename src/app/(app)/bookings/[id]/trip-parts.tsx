@@ -7,8 +7,9 @@ import { fmtDate } from "@/lib/domain/dates";
 import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
-import { departureChecklist } from "@/lib/domain/ops";
+import { departureChecklist, serviceHealth } from "@/lib/domain/ops";
 import { isImportCostLine } from "@/lib/domain/suppliers";
+import { programStart } from "@/lib/domain/trip-change";
 import { tripDays } from "@/lib/domain/trip-days";
 import type { Booking, OpsService, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
@@ -21,25 +22,24 @@ import { SVC_TONE } from "./ops/service-tone";
 export async function TripParts({ user, b }: { user: User; b: Booking }) {
   const d = await db();
   const { items, versions } = await loadBookingForm(b.id);
-  const { last, diff } = formState(items, versions);
+  const { last, unsent, pax: sentPax } = formState(items, versions, b);
   const sent = b.opsStatus !== "NOT_SENT";
   // Đã hoàn tất / huỷ: phần còn thiếu không còn là việc phải làm
   const closed = b.opsStatus === "COMPLETED" || b.status === "CANCELLED";
   const main = b.acceptedQuoteId ? d.quotes.find((q) => q.id === b.acceptedQuoteId) : undefined;
   const doc = programDocOf(b, d.documents, d.quotes);
   const drafts = quotesOfOwner(d.quotes, { bookingId: b.id }).length;
-  const dirty = last ? diff.counts.added + diff.counts.changed + diff.counts.removed + ((b.formNote ?? "") !== (last.note ?? "") ? 1 : 0) : 0;
   const pax = b.adults + b.children;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
   // Chỉ nhắc hộ chiếu khi tour có vé máy bay / tàu — cùng quy tắc với checklist
   const passports = departureChecklist({ booking: b, travellers, flights: [], services: d.services.filter((s) => s.bookingId === b.id), paid: 0, today: b.startDate }).find((c) => c.key === "passports");
-  const services = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED" && s.category !== "CANCELLATION" && !isImportCostLine(s));
-  const booked = services.filter((s) => s.status === "BOOKED" || s.selfBooked).length;
+  const svc = serviceHealth(d.services.filter((s) => s.bookingId === b.id), b);
   const parts: { label: string; href: string; value: string; tone: PillTone; state: string }[] = [
     ...(quotesEnabled(d.settings) && canViewBookingQuotes(user, b) ? [{
       label: "Chương trình", href: bookingUrl(b, "quotes"),
       value: main ? `RV${main.revision}` : doc ? "Link ngoài" : "—",
-      ...(main?.customerConfirmedAt ? { tone: "green" as const, state: "Khách đã xác nhận" }
+      ...(main?.datesChangedAt && !main.customerConfirmedAt ? { tone: "amber" as const, state: "Đổi ngày, chờ khách xác nhận lại" }
+        : main?.customerConfirmedAt ? { tone: "green" as const, state: "Khách đã xác nhận" }
         : main ? { tone: "blue" as const, state: QUOTE_STATUS_LABEL[main.status] }
         : doc ? { tone: "green" as const, state: "Đã có" }
         : { tone: "amber" as const, state: drafts ? "Chưa chọn bản chính" : "Chưa có" }),
@@ -48,7 +48,8 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
       label: "Booking form", href: bookingUrl(b, "services"), value: last ? `v${last.version}` : "—",
       ...(!sent ? { tone: "amber" as const, state: "Chưa gửi điều hành" }
         : !last ? { tone: "gray" as const, state: "Chưa có bản đã gửi" }
-        : dirty ? { tone: "amber" as const, state: `${dirty} thay đổi chưa gửi` }
+        : sentPax !== undefined && unsent === 1 ? { tone: "amber" as const, state: `Số khách ${sentPax} → ${pax}, chưa gửi` }
+        : unsent ? { tone: "amber" as const, state: `${unsent} thay đổi chưa gửi` }
         : { tone: "green" as const, state: "Đã gửi điều hành" }),
     },
     {
@@ -58,9 +59,11 @@ export async function TripParts({ user, b }: { user: User; b: Booking }) {
         : { tone: "green" as const, state: passports ? "Đủ khách, đủ hộ chiếu" : "Đủ khách" }),
     },
     {
-      label: "Dịch vụ NCC", href: bookingUrl(b, sent ? "ops" : "services"), value: services.length ? `${booked}/${services.length}` : "—",
-      ...(!services.length ? { tone: "gray" as const, state: "Chưa có dịch vụ" }
-        : booked < services.length ? { tone: "amber" as const, state: `${services.length - booked} chưa xác nhận` }
+      label: "Dịch vụ NCC", href: bookingUrl(b, sent ? "ops" : "services"), value: svc.total ? `${svc.booked}/${svc.total}` : "—",
+      ...(!svc.total ? { tone: "gray" as const, state: "Chưa có dịch vụ" }
+        : svc.outside ? { tone: "amber" as const, state: `${svc.outside} ngoài ngày tour` }
+        : svc.booked < svc.total ? { tone: "amber" as const, state: `${svc.total - svc.booked} chưa xác nhận` }
+        : svc.pending ? { tone: "amber" as const, state: `${svc.pending} cần đổi / huỷ` }
         : { tone: "green" as const, state: "Đã xác nhận đủ" }),
     },
   ];
@@ -83,8 +86,9 @@ const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 export async function TripOverviewDays({ b }: { b: Booking }) {
   const d = await db();
   const program = b.acceptedQuoteId ? d.quoteDays.filter((x) => x.quoteId === b.acceptedQuoteId) : [];
+  const programFrom = programStart(d.quotes.find((q) => q.id === b.acceptedQuoteId), b);
   const services = d.services.filter((s) => s.bookingId === b.id && !isImportCostLine(s));
-  const { days, other } = tripDays(b, program, services);
+  const { days, other } = tripDays(b, program, services, programFrom);
   if (!program.length && !other.length && !days.some((x) => x.services.length)) return null;
   const hasTitle = days.some((x) => x.title);
   return (

@@ -41,7 +41,7 @@ describe("điều hành với nhà cung cấp", () => {
   it("checklist trước khởi hành", () => {
     const today = "2027-03-05";
     const c = departureChecklist({
-      booking: { adults: 2, children: 0, startDate: "2027-03-10" },
+      booking: { adults: 2, children: 0, startDate: "2027-03-10", endDate: "2027-03-14" },
       travellers: [{ name: "A", passportNo: "P1" }],
       flights: [{ direction: "ARRIVAL" }],
       services: [S({ status: "BOOKED", description: "Lan Ha cruise" }), S({ status: "ON_HOLD", holdUntil: "2027-03-06" })],

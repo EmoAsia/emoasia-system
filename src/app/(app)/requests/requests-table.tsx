@@ -431,7 +431,7 @@ export function RequestsTable({
         bulk={assignSales ? {
           rowId: (r) => r.id,
           canSelect: (r) => r.status !== "WON" && r.status !== "LOST",
-          bar: (ids, clear) => <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Request chưa có code sẽ được sinh code theo sales mới." onDone={clear} />,
+          bar: (ids, clear) => <BulkAssign ids={ids} label="Chia sales" options={assignSales} run={(id, who) => assignRequestSales(id, who)} consequence="Code tour chưa sửa tay sẽ đổi theo sales mới. Request đã chốt booking giữ nguyên sales." onDone={clear} />,
         } : undefined}
         summaryTop
         stickyScrollbar

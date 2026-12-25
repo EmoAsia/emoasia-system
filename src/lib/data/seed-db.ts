@@ -197,6 +197,14 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       SELECT r.id, s.booking_id, s.id, r.amount FROM r JOIN s ON s.supplier_id = r.supplier_id`);
     // Chương trình của booking: chép bản chốt của request sang booking (như lúc chốt) — cùng đoạn SQL với db/0141
     await q(BOOKING_PROGRAM_SQL);
+    // Link khách đang giữ theo bản sang booking (copyQuoteTo làm vậy lúc chốt)
+    for (const x of await q<{ src: string; id: string; token: string }>(
+      `SELECT r.id AS src, c.id, r.share_token AS token FROM app.quote c JOIN app.booking b ON b.accepted_quote_id = c.id
+         JOIN app.quote r ON r.request_id = b.request_id AND r.revision = c.revision WHERE c.booking_id = b.id AND r.share_token IS NOT NULL`,
+    )) {
+      await q("UPDATE app.quote SET share_token = NULL WHERE id = $1", [x.src]);
+      await q("UPDATE app.quote c SET share_token = $2, view_count = r.view_count, first_viewed_at = r.first_viewed_at, last_viewed_at = r.last_viewed_at FROM app.quote r WHERE c.id = $1 AND r.id = $3", [x.id, x.token, x.src]);
+    }
     await insertMany(q, "ops_log", seed.opsLogs.map(remap));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));

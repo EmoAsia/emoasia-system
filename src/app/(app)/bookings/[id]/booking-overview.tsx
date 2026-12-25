@@ -6,7 +6,7 @@ import { computeView, db } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
-import { fmtInv, toVnd } from "@/lib/domain/invoice";
+import { fmtInv, priceGap, toVnd } from "@/lib/domain/invoice";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, DocumentKind, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
@@ -19,6 +19,7 @@ import { bookingQuoteUrl, bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripOverviewDays, TripParts } from "./trip-parts";
 import { PriceDriftBanner } from "../../_trip/price-drift";
+import { ProgramMismatchBanner } from "../../_trip/program-mismatch";
 import { AddDocumentForm, ChangeCustomerDialog } from "../../requests/[id]/request-actions";
 import { AddPaymentDialog } from "./booking-actions";
 
@@ -59,12 +60,14 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const overdueVnd = Math.min(f.receivable, dues.filter((x) => x.state === "OVERDUE" && !waitingFor.has(`${x.inv.id}-${x.id}`)).reduce((t, x) => t + toVnd(x.inv, x.remaining), 0));
   const invOptions = views.map((x) => ({ id: x.inv.id, label: `${x.inv.invoiceNo}${x.inv.title ? ` · ${x.inv.title}` : ""}${x.inv.billTo?.name ? ` · ${x.inv.billTo.name}` : ""}` }));
   const firstDue = dues[0];
+  const gap = views.length ? priceGap(views.reduce((t, x) => t + toVnd(x.inv, x.calc.total), 0), f.price) : undefined;
 
   // Chuyến bay đến / về
   const fl = d.flights.filter((x) => x.bookingId === b.id).sort((a, z) => (a.depDate < z.depDate ? -1 : 1));
   const arr = fl.find((x) => x.direction === "ARRIVAL");
   const dep = fl.filter((x) => x.direction === "DEPARTURE").at(-1);
   const travellers = d.travellers.filter((t) => t.bookingId === b.id).length;
+  const flightOff = [arr && arr.arrDate !== b.startDate && `${arr.flightNo} hạ cánh ${ddmm(arr.arrDate)}, tour từ ${ddmm(b.startDate)}`, dep && dep.depDate !== b.endDate && `${dep.flightNo} cất cánh ${ddmm(dep.depDate)}, tour tới ${ddmm(b.endDate)}`].filter(Boolean) as string[];
 
   // Tài liệu: link Drive + invoice + revision chính
   const docs = d.documents.filter((x) => x.bookingId === b.id);
@@ -79,6 +82,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
     <div className="@container min-w-0">
       <div className="space-y-5">
         <PriceDriftBanner b={b} />
+        <ProgramMismatchBanner b={b} />
         {/* Khối tiền */}
         <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -132,6 +136,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             {waitingSum > 0 && waitingFor.size === 0 && <span className="text-amber-700">Chờ kế toán xác nhận {money(waitingSum)}</span>}
             {flaggedSum > 0 && <span className="text-rose-700">Kế toán chưa thấy tiền {money(flaggedSum)}</span>}
             {views.length === 0 && f.price > 0 && <span>Chưa có invoice</span>}
+            {gap !== undefined && <Link href={bookingUrl(b, "payments")} className="font-medium text-amber-700 hover:underline">Invoice lệch giá bán {gap > 0 ? "+" : "−"}{money(Math.abs(gap))}</Link>}
             {views.length === 1 ? (
               <Link href={`/bookings/${b.id}/invoices/${views[0].inv.id}`} className="font-medium text-primary hover:underline">Invoice {views[0].inv.invoiceNo} →</Link>
             ) : (
@@ -157,8 +162,8 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             }
           >
             <Dl rows={[
-              ["Phone", <Contact key="p" kind="phone" value={r?.phone ?? b.phone} />],
-              ["Email", <Contact key="e" kind="email" value={r?.email ?? b.email} />],
+              ["Phone", <Contact key="p" kind="phone" value={b.phone ?? r?.phone} />],
+              ["Email", <Contact key="e" kind="email" value={b.email ?? r?.email} />],
               ["Quốc tịch", b.nationality ?? customer?.nationality ?? r?.nationality ?? "—"],
               ["Sales", <>{users.get(b.salesId)?.name ?? "—"}{b.supportSalesId && <span className="text-muted-foreground"> + {users.get(b.supportSalesId)?.name}</span>}</>],
               ["Điều hành", b.opsOwnerId ? users.get(b.opsOwnerId)?.name : <span className="text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Chưa gửi" : "Chưa gán"}</span>],
@@ -169,6 +174,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ["Khách", <>{b.adults} người lớn{b.children ? ` + ${b.children} trẻ em` : ""}<span className="text-muted-foreground"> · {travellers}/{b.adults + b.children} trong danh sách</span></>],
               ["Bay đến", arr ? `${arr.flightNo} ${arr.depAirport}→${arr.arrAirport} · ${ddmm(arr.arrDate)} ${arr.arrTime ?? ""}` : <span className="text-muted-foreground">Chưa có</span>],
               ["Bay về", dep ? `${dep.flightNo} ${dep.depAirport}→${dep.arrAirport} · ${ddmm(dep.depDate)} ${dep.depTime ?? ""}` : <span className="text-muted-foreground">Chưa có</span>],
+              ...(flightOff.length ? [["", <span key="fw" className="text-amber-700">{flightOff.join(" · ")}</span>] as Row] : []),
               ...(b.dietary ? [["Ăn uống", b.dietary] as Row] : []),
               ...(b.otherNotes ? [["Lưu ý", <span key="n" className="text-amber-700">{b.otherNotes}</span>] as Row] : []),
               ...(b.note && b.note.length > 60 ? [["Ghi chú", b.note] as Row] : []),

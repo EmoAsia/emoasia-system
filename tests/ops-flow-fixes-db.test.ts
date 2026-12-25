@@ -109,13 +109,14 @@ describe("dời ngày tour", () => {
     expect(tried).toBeGreaterThan(0);
   }, 60_000);
 
-  it("sales đổi ngày đến trước khi gửi điều hành: dịch vụ đã soạn dời theo và có báo", async () => {
-    const b = await mk(); await add(b); await add(b, { description: "Đêm trước tour" });
+  it("sales đổi ngày đến trước khi gửi điều hành: dịch vụ đã soạn (cả đêm trước tour) dời theo; dòng đã nhập đúng ngày mới giữ nguyên", async () => {
+    const b = await mk(); await add(b); await add(b, { description: "Đêm trước tour" }); await add(b, { description: "Nhập sẵn ngày mới" });
     await q("UPDATE app.booking_form_item SET date = '2027-03-08', check_out = '2027-03-10' WHERE booking_id = $1 AND description = 'Đêm trước tour'", [b]);
+    await q("UPDATE app.booking_form_item SET date = '2027-04-12', check_out = '2027-04-13' WHERE booking_id = $1 AND description = 'Nhập sẵn ngày mới'", [b]);
     const bk = (await getBooking(b))!;
     const r = await as(() => B.updateBooking(b, {}, fd({ code: bk.code, customerName: "Khach", startDate: "2027-04-10", endDate: "2027-04-15", closedAt: "2027-01-01", adults: "2", children: "0", landTourVN: "0", landTourIntl: "0", airfare: "0" })));
-    expect(r.notice).toContain("Đã dời 1 dịch vụ");
-    expect((await items(b)).map((x) => x.date).sort()).toEqual(["2027-03-08", "2027-04-10"]);
+    expect(r.notice).toContain("Dời 2 dịch vụ +31 ngày");
+    expect((await items(b)).map((x) => x.date).sort()).toEqual(["2027-04-08", "2027-04-10", "2027-04-12"]);
   });
 });
 

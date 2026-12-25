@@ -92,14 +92,24 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   const s = sales.find((x) => x.id === salesId);
   // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
   const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 }, r.code);
+  const autoCode = suggestTourCode({ name: r.customerName, sales: sales.find((x) => x.id === r.salesId), start: r.travelStart, days: r.days, pax: r.pax });
+  // Chuyển sales mà code chưa ai sửa tay → code chạy theo tag của sales mới
+  const pickSales = (id: string) => {
+    setSalesId(id);
+    if (r.code === autoCode && code.value === r.code) code.reset();
+  };
   return (
         <>
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
-          {canAssign ? (
+          {r.bookingId ? (
+            <Field label="Sales phụ trách" htmlFor="request-sales" hint="Đã chốt booking, đổi sales ở booking">
+              <Input id="request-sales" value={s?.name ?? "—"} readOnly tabIndex={-1} className="bg-muted/50" />
+            </Field>
+          ) : canAssign ? (
             <Field label="Sales phụ trách" htmlFor="salesId">
-              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
+              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => pickSales(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>

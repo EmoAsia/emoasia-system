@@ -1,4 +1,3 @@
-import { shiftDates } from "../domain/resources";
 import { servicesWithMoney } from "./pay-guard";
 import { randomUUID } from "node:crypto";
 import { cache } from "react";
@@ -39,11 +38,17 @@ function normItem<T extends Partial<FormItem>>(x: T): T {
   return o as T;
 }
 
-/** Bản đã gửi gần nhất + so với nháp hiện tại */
-export function formState(items: FormItem[], versions: FormVersion[]): { last?: FormVersion; draft: FormSnap[]; diff: FormDiff } {
+/**
+ * Bản đã gửi gần nhất so với nháp hiện tại. `unsent` = số thay đổi điều hành chưa nhận (dòng, ghi chú chung, số khách);
+ * `pax` = số khách lúc gửi khi booking đã đổi số khách.
+ */
+export function formState(items: FormItem[], versions: FormVersion[], b: Pick<Booking, "adults" | "children" | "formNote">) {
   const last = versions.at(-1);
-  const draft = snapshotOf(items);
-  return { last, draft, diff: diffForm(last?.items, draft) };
+  const diff: FormDiff = diffForm(last?.items, snapshotOf(items));
+  const pax = last?.adults !== undefined && (last.adults !== b.adults || (last.children ?? 0) !== b.children) ? last.adults + (last.children ?? 0) : undefined;
+  const { added, changed, removed } = diff.counts;
+  const unsent = last ? added + changed + removed + ((b.formNote ?? "") !== (last.note ?? "") ? 1 : 0) + (pax !== undefined ? 1 : 0) : 0;
+  return { last, diff, pax, unsent };
 }
 
 /**
@@ -62,7 +67,7 @@ export async function insertServicesWithForm(q: Query, bookingId: string, servic
  */
 export async function sendFormVersion(
   q: Query,
-  b: Pick<Booking, "id" | "acceptedQuoteId" | "formNote">,
+  b: Pick<Booking, "id" | "acceptedQuoteId" | "formNote" | "adults" | "children">,
   userId: string,
   ctx: { services: OpsService[]; supplierPayments: SupplierPayment[]; quoteLines: QuoteLine[] },
 ): Promise<{ version: number; diff: FormDiff }> {
@@ -72,7 +77,7 @@ export async function sendFormVersion(
   const next = snapshotOf(items);
   const version = (prevRow ? Number(prevRow.version) : 0) + 1;
   const diff = diffForm(prev, next);
-  await insertRow(q, "booking_form_version", { bookingId: b.id, version, items: JSON.stringify(next), note: b.formNote, fromQuoteId: b.acceptedQuoteId, sentById: userId });
+  await insertRow(q, "booking_form_version", { bookingId: b.id, version, items: JSON.stringify(next), note: b.formNote, adults: b.adults, children: b.children, fromQuoteId: b.acceptedQuoteId, sentById: userId });
   const services = ctx.services.filter((s) => s.bookingId === b.id);
   const paid = new Set(ctx.supplierPayments.map((p) => p.opsServiceId));
   const plan = planOpsSync(next, prev, services, version, paid);
@@ -102,29 +107,6 @@ export async function sendFormVersion(
   );
   await q("DELETE FROM app.booking_form_item WHERE booking_id = $1 AND removed", [b.id]);
   return { version, diff };
-}
-
-/** Dòng nằm trong ngày tour (dòng đặt ngoài tour — đêm trước / sau — người soạn tự chỉnh, không dời theo) */
-export const inTour = (x: { date?: string | null }, b: Pick<Booking, "startDate" | "endDate">) => !!x.date && x.date >= b.startDate && x.date <= b.endDate;
-
-/**
- * Dời ngày Booking form theo tour: dòng nháp + bản đã gửi gần nhất (mốc so sánh cho lần gửi sau — không dời thì
- * "Gửi cập nhật" sau khi dời tour coi mọi dòng là dòng mới). `only` = chỉ dòng trong ngày tour cũ. Trả về số dòng nháp đã dời.
- */
-export async function shiftForm(q: Query, bookingId: string, delta: number, only?: Pick<Booking, "startDate" | "endDate">): Promise<number> {
-  const keys = ["date", "checkOut"] as const;
-  const ok = (x: { date?: string }) => !only || inTour(x, only);
-  const items = (await q("SELECT * FROM app.booking_form_item WHERE booking_id = $1", [bookingId])).map((x) => normItem(fromRow<FormItem>(x))).filter(ok);
-  let n = 0;
-  for (const x of items) {
-    const patch = shiftDates(x as unknown as Record<string, unknown>, [...keys], delta);
-    if (!Object.keys(patch).length) continue;
-    await updateRow(q, "booking_form_item", x.id, patch);
-    n++;
-  }
-  const last = (await q("SELECT id, items FROM app.booking_form_version WHERE booking_id = $1 ORDER BY version DESC LIMIT 1", [bookingId]))[0] as { id: string; items: FormSnap[] } | undefined;
-  if (last) await updateRow(q, "booking_form_version", last.id, { items: JSON.stringify((last.items ?? []).map((x) => (ok(x) ? { ...x, ...shiftDates(x as unknown as Record<string, unknown>, [...keys], delta) } : x))) });
-  return n;
 }
 
 /** Trường trống → NULL khi cập nhật */

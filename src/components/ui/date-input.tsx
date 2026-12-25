@@ -26,6 +26,9 @@ export function DateInput({ className, value, defaultValue, onChange, onBlur, id
     return () => form.removeEventListener("reset", reset)
   }, [])
 
+  // Đổi ngày ở ô khác (vd. ngày đến kéo ngày đi) → bỏ báo lỗi khoảng ngày cũ, không thì form kẹt
+  React.useEffect(() => { if (!bad) native.current?.setCustomValidity("") }, [shown, min, max, bad])
+
   const committing = React.useRef(false)
   /** Ghi vào ô gốc theo cách React nhận được, nên onChange của màn dùng chạy như khi chọn trên lịch */
   const commit = (next: string) => {
@@ -98,6 +101,12 @@ export function DateInput({ className, value, defaultValue, onChange, onBlur, id
         readOnly={readOnly}
         {...(value !== undefined ? { value } : { defaultValue })}
         onChange={(e) => { setIso(e.target.value); onChange?.(e) }}
+        // Câu báo của trình duyệt theo ngôn ngữ máy ("Value must be…") → câu tiếng Việt
+        onInvalid={(e) => {
+          const v = e.currentTarget.validity
+          if (v.rangeUnderflow) e.currentTarget.setCustomValidity(`Chọn từ ngày ${dateText(String(min))}`)
+          else if (v.rangeOverflow) e.currentTarget.setCustomValidity(`Chọn tới ngày ${dateText(String(max))}`)
+        }}
         onInput={(e) => { if (!committing.current) { setTyping(undefined); e.currentTarget.setCustomValidity("") } }}
         className={cn("pointer-events-none absolute right-0 bottom-0 h-full w-8 opacity-0", !locked && "pointer-coarse:pointer-events-auto pointer-coarse:inset-0 pointer-coarse:z-20 pointer-coarse:w-full")}
       />

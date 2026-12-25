@@ -10,7 +10,8 @@ import { diffDays } from "@/lib/domain/dates";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CalendarClock, ChevronDown, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
-import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
+import { addPayment, deletePayment, previewBookingChange, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
+import { ChangeImpact } from "@/components/change-impact";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
@@ -65,6 +66,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate, 
             </NativeSelect>
           </Field>
           <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2"><Textarea id="note" name="note" rows={2} defaultValue={b.note} /></Field>
+          <ChangeImpact load={previewBookingChange.bind(null, b.id)} />
         </>
       )}
     </ActionDialog>

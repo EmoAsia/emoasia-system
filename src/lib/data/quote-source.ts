@@ -4,6 +4,7 @@ import { diffDays } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { defaultMargins, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { kmCost } from "@/lib/domain/quote-auto";
+import { manualTotals } from "@/lib/domain/quote-price";
 import { mentionsName, retripLines } from "@/lib/domain/quote-source";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
 import { dayDate } from "@/lib/domain/quote";
@@ -78,4 +79,22 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
     singleSupplement: supplement(lines, margins.marginLand),
     money: money({ adults: info.adults, children: info.children, usdRate: d.settings.usdRate, ...margins }, lines),
   };
+}
+
+/**
+ * Bản của chính booking → ngày + số khách hiện tại của booking. Từ danh mục: như chép báo giá khác (số lượng, loại xe, giá tính lại);
+ * giá tay: dòng "/ khách" đang đúng số khách cũ đổi theo, đơn giá giữ nguyên.
+ */
+export function fitToTrip(d: DB, src: Quote, info: NewQuoteInfo): { header: Partial<Quote>; lines?: QuoteLine[] } {
+  const was = Math.max(1, src.adults + src.children);
+  const trip = { startDate: info.start, adults: info.adults, children: info.children, rooms: info.rooms, paxTiers: [], singleGuests: was === info.pax ? src.singleGuests : 0 };
+  if (src.pricingMode === "MANUAL") {
+    const priceLines = (src.priceLines ?? []).map((l) => (l.per === "PAX" && l.quantity === was ? { ...l, quantity: info.pax } : l));
+    const t = manualTotals({ ...src, ...trip }, priceLines);
+    return { header: { ...trip, priceLines, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd } };
+  }
+  const x = draftFromOther(d, src, undefined, info);
+  const header = { ...trip, ...x.margins, singleSupplement: x.singleSupplement, usdRate: d.settings.usdRate };
+  const t = quoteTotals({ ...src, ...header, rounding: "SHEET" }, x.lines);
+  return { header: { ...header, totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd }, lines: x.lines };
 }
