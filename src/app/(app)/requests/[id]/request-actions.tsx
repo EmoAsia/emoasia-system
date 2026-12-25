@@ -22,6 +22,7 @@ import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
 import { BookingCurrencyFields } from "@/components/booking-currency-fields";
+import type { QuoteForBooking } from "@/lib/quote-booking";
 
 export function StatusDialog({ id, status, trigger }: { id: string; status: RequestStatus; trigger?: React.ReactNode }) {
   const [s, setS] = useState<RequestStatus>(status);
@@ -181,30 +182,11 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
   );
 }
 
-export interface QuoteForBooking {
-  id: string;
-  revision: number;
-  /** Bản giá tay: không sinh dòng Phiếu điều tour */
-  manual?: boolean;
-  startDate?: string;
-  endDate?: string;
-  adults: number;
-  children: number;
-  landTourVN: number;
-  landTourIntl: number;
-  airfare: number;
-  usdRate?: number;
-  /** Tiền tệ đã báo khách — mặc định tiền tệ booking */
-  currency?: BookingCurrency;
-  /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
-  tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
-}
-
 /**
- * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
- * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
+ * Chốt booking. Có báo giá đã gửi → chọn sẵn RV khách đồng ý (không có thì bản gửi mới nhất): giá, ngày, số khách, chương trình,
+ * dịch vụ lấy từ RV đó; RV mới ở "Đã gửi" tự thành khách chốt. Hoặc tự nhập giá (vd. số từ Sheet).
  */
-export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, showSource, variant, label, usdRate }: {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, quotes = [], variant, label, usdRate }: {
   r: Lead;
   sales: { id: string; name: string }[];
   /** Sales phụ trách (tag trong code) */
@@ -212,10 +194,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   /** Request chưa chia sales → chọn sales phụ trách ngay trong dialog (danh sách người được chọn) */
   assignable?: SalesWithTag[];
   today: string;
-  /** RV khách đã chốt (chọn sẵn làm nguồn giá) */
-  fromQuote?: QuoteForBooking;
-  /** Hiện ô chọn nguồn (RV đã chốt / tự nhập) — tắt khi module báo giá tắt */
-  showSource?: boolean;
+  /** RV đã gửi / đã chốt (`quotesForBooking`), bản đầu tiên được chọn sẵn; trống = tự nhập giá */
+  quotes?: (QuoteForBooking & { expired?: boolean })[];
   variant?: "default" | "outline" | "ghost";
   label?: string;
   /** Tỷ giá điền sẵn (Thông số kinh doanh) */
@@ -232,8 +212,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const [pickedSales, setPickedSales] = useState(assignable?.length === 1 ? assignable[0].id : "");
   const picked = assignable?.find((s) => s.id === pickedSales);
   const owner = ownerProp ?? (picked ? { tag: picked.tag, salesCode: picked.salesCode } : undefined);
-  const [useQuote, setUseQuote] = useState(!!fromQuote);
-  const q = useQuote ? fromQuote : undefined;
+  const fromQuote = quotes[0];
+  const [sourceId, setSourceId] = useState<string | undefined>(fromQuote?.id);
+  const q = quotes.find((x) => x.id === sourceId);
   // Tiền tệ giá bán: theo tiền tệ đã báo khách (không có báo giá: USD); giá báo giá (VND) quy theo tỷ giá đang nhập
   const [currency, setCurrency] = useState<BookingCurrency>(fromQuote?.currency ?? "USD");
   const [fx, setFx] = useState(String(fromQuote?.usdRate || usdRate));
@@ -246,8 +227,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
   const paxNow = (Number(adults) || 0) + (Number(children) || 0);
   const [name, setName] = useState(r.customerName);
-  const [start, setStart] = useState(fromQuote?.startDate ?? r.travelStart ?? "");
-  const [end, setEnd] = useState(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
+  const [start, setStart] = useState<string>(fromQuote?.startDate ?? r.travelStart ?? "");
+  const [end, setEnd] = useState<string>(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
   // Code của request chưa sửa tay → tính lại theo ngày / số khách lúc chốt; đã sửa tay → giữ, chỉ gợi ý
   const code = useTourCode(
     { name, sales: owner, start, days: start && end && end >= start ? diffDays(start, end) + 1 : 0, pax: paxNow },
@@ -255,8 +236,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
   );
   // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
-  const quotePax = fromQuote ? fromQuote.adults + fromQuote.children : 0;
-  const options = fromQuote ? [{ pax: quotePax, landTourVN: fromQuote.landTourVN, landTourIntl: fromQuote.landTourIntl, airfare: fromQuote.airfare }, ...(fromQuote.tiers ?? [])] : [];
+  const optionsOf = (x?: QuoteForBooking) => (x ? [{ pax: x.adults + x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare }, ...(x.tiers ?? [])] : []);
+  const quotePax = q ? q.adults + q.children : 0;
+  const options = optionsOf(q);
   const match = q ? options.find((o) => o.pax === paxNow) : undefined;
   const matchApplied = match && Number(vn) === conv(match.landTourVN) && Number(intl) === conv(match.landTourIntl) && Number(air) === conv(match.airfare);
   const applyTier = (o: (typeof options)[number], cur = currency, rate = fx) => {
@@ -264,11 +246,17 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     setIntl(String(conv(o.landTourIntl, cur, rate)));
     setAir(String(conv(o.airfare, cur, rate)));
   };
-  const pick = (fromApp: boolean) => {
-    setUseQuote(fromApp);
-    setVn(fromApp && fromQuote ? String(conv(fromQuote.landTourVN)) : "");
-    setIntl(fromApp && fromQuote ? String(conv(fromQuote.landTourIntl)) : "");
-    setAir(fromApp && fromQuote ? String(conv(fromQuote.airfare)) : "");
+  /** Đổi nguồn: RV khác → lấy lại giá, ngày, số khách, tiền tệ theo RV đó; tự nhập → chỉ xoá giá */
+  const pick = (x?: QuoteForBooking) => {
+    setSourceId(x?.id);
+    if (!x) { setVn(""); setIntl(""); setAir(""); return; }
+    setAdults(String(x.adults)); setChildren(String(x.children));
+    if (x.startDate) setStart(x.startDate);
+    if (x.endDate) setEnd(x.endDate);
+    const rate = String(x.usdRate || usdRate);
+    setCurrency(x.currency);
+    setFx(rate);
+    applyTier(optionsOf(x)[0], x.currency, rate);
   };
   // Đổi tiền tệ / tỷ giá khi đang lấy giá theo báo giá → quy lại giá (giá tự nhập giữ nguyên)
   const base = q ? (matchApplied && match ? match : options[0]) : undefined;
@@ -287,9 +275,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
       info={
         q
           ? q.manual
-            ? "Giá bán, ngày và số khách lấy từ RV đã chốt (giá tay, quy theo tiền tệ + tỷ giá đang chọn, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
-            : "Giá bán, ngày và số khách lấy từ RV đã chốt (quy theo tiền tệ + tỷ giá đang chọn, sửa được). Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
-          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking. Muốn lấy giá từ báo giá: đánh dấu Khách chốt ở RV đó trước."
+            ? "Giá bán, ngày và số khách lấy từ RV đã chọn (giá tay, quy theo tiền tệ + tỷ giá đang chọn, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày, số khách và chương trình lấy từ RV đã chọn (quy theo tiền tệ + tỷ giá đang chọn, sửa được); RV đó thành Khách chốt. Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}
       defaultOpen={autoOpen}
@@ -299,18 +287,25 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     >
       {(e) => (
         <>
-          {(showSource || fromQuote) && (
+          {quotes.length > 0 && (
             <fieldset className="sm:col-span-2">
               <legend className="mb-2 text-sm font-medium">Nguồn giá</legend>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                <label className={cn("flex items-center gap-2", !fromQuote && "text-muted-foreground")}>
-                  <input type="radio" name="priceSource" disabled={!fromQuote} checked={useQuote} onChange={() => pick(true)} />
-                  {fromQuote ? <>RV{fromQuote.revision} (đã chốt)</> : "RV đã chốt — chưa có"}
-                </label>
+              <div className="grid gap-2 text-sm">
+                {quotes.map((x) => (
+                  <label key={x.id} className="flex items-center gap-2">
+                    <input type="radio" name="priceSource" checked={sourceId === x.id} onChange={() => pick(x)} />
+                    <span>
+                      <b className="font-medium">RV{x.revision}</b>{x.priceText && ` · ${x.priceText}`} · {x.adults + x.children} khách
+                      {x.agreed && <span className="text-emerald-700"> · {x.agreed}</span>}
+                      {x.expired && !x.agreed && <span className="text-amber-700"> · báo giá đã hết hạn</span>}
+                    </span>
+                  </label>
+                ))}
                 <label className="flex items-center gap-2">
-                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Tự nhập giá
+                  <input type="radio" name="priceSource" checked={!q} onChange={() => pick(undefined)} /> Tự nhập giá
                 </label>
               </div>
+              {!q && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Booking sẽ không có chương trình, dịch vụ và phiếu điều tour từ báo giá.</p>}
             </fieldset>
           )}
           {q && <input type="hidden" name="quoteId" value={q.id} />}

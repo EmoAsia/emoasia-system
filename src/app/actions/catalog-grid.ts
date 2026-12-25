@@ -1,15 +1,14 @@
 "use server";
 
-import { todayISO } from "@/lib/domain/dates";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { citiesData } from "@/lib/data/cities";
 import { audit, dbWithCatalog } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
-import { DAY_TYPES, PAX_TYPES, SEASONS, priceFor, suggestProductCode, suggestServiceCode, type Product, type ProductPrice } from "@/lib/domain/catalog";
-import { foldText as fold, optionName, seatsFromLabel, serviceBaseName, serviceOptions, slotForDate, slotKey, slotOf, type PriceSlot } from "@/lib/domain/catalog-grid";
-import { canEditServiceOptions, canQuickCreateOption, canReviewOptions } from "@/lib/rbac";
+import { DAY_TYPES, PAX_TYPES, SEASONS, priceFor, suggestProductCode, suggestServiceCode, type Product } from "@/lib/domain/catalog";
+import { foldText as fold, optionName, seatsFromLabel, serviceBaseName, serviceOptions, slotKey, slotOf, type PriceSlot } from "@/lib/domain/catalog-grid";
+import { canEditServiceOptions, canReviewOptions } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 const touch = () => revalidatePath("/", "layout");
@@ -93,7 +92,6 @@ async function createOption(
   links: { supplierId: string; productId: string; preferred: boolean; active: boolean }[],
   from: Product,
   label: string,
-  needsReview: boolean,
 ): Promise<{ product: Product; existing: boolean }> {
   const siblings = serviceOptions(products, from);
   const dup = siblings.find((x) => fold(x.optionLabel ?? "") === fold(label) || fold(x.name) === fold(optionName(serviceBaseName(from.name, from.optionLabel), label)));
@@ -109,7 +107,7 @@ async function createOption(
     category: from.category, region: from.region ?? null, unit: from.unit, supplierId: from.supplierId ?? null, cityIds: from.cityIds ?? [],
     serviceCode, code, name: optionName(serviceBaseName(from.name, from.optionLabel), label), optionLabel: label,
     vehicleSeats: seats ?? null, vehicle: seats && from.vehicle ? `${seats} chỗ` : null, km: from.km ?? null, descriptionEn: from.descriptionEn ?? null,
-    active: true, needsReview,
+    active: true,
   };
   const id = await insertRow(q, "product", v);
   for (const l of links.filter((x) => x.productId === from.id && x.active)) {
@@ -131,7 +129,7 @@ export async function addServiceOption(fromId: string, rawLabel: string, copyPri
   let out: { product: Product; existing: boolean } | undefined;
   let copied = 0;
   await (await sql()).tx(async (q) => {
-    out = await createOption(q, d.products, d.supplierProducts, from, label.data, false);
+    out = await createOption(q, d.products, d.supplierProducts, from, label.data);
     if (out.existing || !copyPrices) return;
     for (const x of d.productPrices.filter((r) => r.productId === from.id && !r.supplierId)) {
       await insertRow(q, "product_price", {
@@ -205,47 +203,6 @@ export async function addRooms(input: z.input<typeof RoomsSchema>): Promise<{ er
   if (entries.length) { const r = await setGridPrices(entries); if (r.error) return { error: r.error }; }
   touch();
   return { added, updated };
-}
-
-/**
- * Báo giá: gõ lựa chọn chưa có → tạo ngay (cờ "cần rà") + 1 dòng giá chuẩn cho khung đang phủ ngày dùng.
- * Trả về lựa chọn (và dòng giá) để màn soạn dùng luôn.
- */
-export async function quickCreateOption(
-  fromId: string,
-  rawLabel: string,
-  cost: number | null,
-  date: string | null,
-): Promise<{ product?: Product; price?: ProductPrice; existing?: boolean; error?: string }> {
-  const user = await requireUser();
-  if (!canQuickCreateOption(user)) return { error: "Bạn không có quyền tạo hạng phòng mới" };
-  const label = LabelSchema.safeParse(rawLabel);
-  if (!label.success) return { error: label.error.issues[0].message };
-  const c = z.number().min(0).max(1e12).nullable().safeParse(cost);
-  if (!c.success) return { error: "Giá không hợp lệ" };
-  const day = date && ISO.safeParse(date).success ? date : todayISO();
-  const d = await dbWithCatalog();
-  const from = d.products.find((x) => x.id === fromId);
-  if (!from) return { error: "Không tìm thấy dịch vụ" };
-  let out: { product: Product; existing: boolean } | undefined;
-  let price: ProductPrice | undefined;
-  await (await sql()).tx(async (q) => {
-    out = await createOption(q, d.products, d.supplierProducts, from, label.data, true);
-    if (out.existing || c.data === null || c.data === 0) return;
-    const sib = serviceOptions(d.products, from).map((x) => x.id);
-    const slot = slotForDate(d.productPrices.filter((x) => sib.includes(x.productId)), day);
-    // Dịch vụ chung chỉ ghi giá chuẩn VND
-    const s: PriceSlot = from.supplierId ? slot : { ...slot, currency: "VND" };
-    const row = { productId: out.product.id, ...s, minPax: s.minPax ?? null, maxPax: s.maxPax ?? null, cost: c.data, supplierId: null, note: "Tạo nhanh từ báo giá" };
-    const pid = await insertRow(q, "product_price", row);
-    price = { ...s, id: pid, productId: out.product.id, cost: c.data, note: row.note };
-  });
-  if (!out) return { error: "Không tạo được" };
-  if (!out.existing) {
-    await audit(user.id, "product", out.product.id, "create", { name: out.product.name, from: from.id, quick: true, cost: c.data });
-    touch();
-  }
-  return { product: out.product, price, existing: out.existing };
 }
 
 /** Bỏ cờ "cần rà" sau khi Quản lý / Ops Manager kiểm tra lựa chọn tạo nhanh */

@@ -176,7 +176,7 @@ describe("đổi số khách, giá", () => {
     const t = await trip({ send: false });
     await edit(t.id, { adults: 4, startDate: addDays(D0, 7), endDate: addDays(t.end, 7) });
     const m = await main(t.id);
-    await expect(actAs(sales, () => Q.fitQuoteToBooking(t.id, m.id))).rejects.toThrow(/REDIRECT/);
+    await expect(actAs(sales, () => Q.createQuote({ bookingId: t.id }, m.id))).rejects.toThrow(/REDIRECT/);
     const d = await db();
     const rv = d.quotes.filter((x) => x.bookingId === t.id).sort((a, c) => c.revision - a.revision)[0];
     expect(rv).toMatchObject({ status: "DRAFT", adults: 4, startDate: addDays(D0, 7), revision: m.revision + 1 });
@@ -194,7 +194,7 @@ describe("link chương trình khách đang giữ", () => {
     expect(m).toMatchObject({ shareToken: t.token, viewCount: 4, customerConfirmName: "Trip" });
     expect((await quoteOf(t.rv)).shareToken).toBeUndefined();
     expect(newerQuote(await db(), m)).toBeUndefined();
-    await expect(actAs(sales, () => Q.fitQuoteToBooking(t.id, m.id))).rejects.toThrow(/REDIRECT/);
+    await expect(actAs(sales, () => Q.createQuote({ bookingId: t.id }, m.id))).rejects.toThrow(/REDIRECT/);
     const rv3 = (await db()).quotes.find((x) => x.bookingId === t.id && x.status === "DRAFT")!;
     expect(newerQuote(await db(), m)).toBeUndefined();
     await q("UPDATE app.quote SET status = 'SENT', sent_at = now() WHERE id = $1", [rv3.id]);

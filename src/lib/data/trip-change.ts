@@ -31,7 +31,12 @@ async function tripRows(q: Query, b: Booking): Promise<TripRows> {
   const quotes = await all<Quote>("SELECT * FROM app.quote WHERE booking_id = $1");
   const main = quotes.find((x) => x.id === b.acceptedQuoteId);
   const flights = await all<Flight>("SELECT * FROM app.booking_flight WHERE booking_id = $1 ORDER BY dep_date");
-  return { services, items, sent: last?.items, assignments, busy, invoices, hasMoney: money.length > 0, single: invoiceDefaults({ usdRate: 0 }, main).single, quotes, flights };
+  const ids = async (text: string) => (await q<{ id: string }>(text, [b.id])).map((x) => x.id);
+  const paidServices = await ids("SELECT DISTINCT ops_service_id AS id FROM app.fin_txn WHERE booking_id = $1 AND ops_service_id IS NOT NULL AND kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND') AND voided_at IS NULL");
+  const requestedServices = await ids(
+    "SELECT DISTINCT l.ops_service_id AS id FROM app.payment_request_line l JOIN app.payment_request r ON r.id = l.request_id WHERE l.booking_id = $1 AND l.ops_service_id IS NOT NULL AND r.status IN ('PENDING', 'ORDERED')",
+  );
+  return { services, items, sent: last?.items, assignments, busy, invoices, hasMoney: money.length > 0, single: invoiceDefaults({ usdRate: 0 }, main).single, quotes, flights, paidServices, requestedServices };
 }
 
 export type TripTarget = Partial<TripBasis>;

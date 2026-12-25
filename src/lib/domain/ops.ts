@@ -110,11 +110,11 @@ export function departureChecklist(input: {
 }
 
 /**
- * Dịch vụ nằm ngoài ngày tour. Bỏ qua: visa (làm trước tour), chuyến bay lệch 1 ngày (bay đêm), đêm liền trước ngày đến
+ * Dịch vụ nằm ngoài ngày tour. Bỏ qua: dòng chờ huỷ với NCC, visa (làm trước tour), chuyến bay lệch 1 ngày (bay đêm), đêm liền trước ngày đến
  * và đêm liền sau ngày đi (khách ở thêm).
  */
-export function outOfTour(s: { date?: ISODate | null; checkOut?: ISODate | null; category: string; status?: string }, b: Pick<Booking, "startDate" | "endDate">): boolean {
-  if (!s.date || s.status === "CANCELLED" || s.category === "VISA" || s.category === "CANCELLATION") return false;
+export function outOfTour(s: { date?: ISODate | null; checkOut?: ISODate | null; category: string; status?: string; pendingAction?: string | null }, b: Pick<Booking, "startDate" | "endDate">): boolean {
+  if (!s.date || s.status === "CANCELLED" || s.pendingAction === "CANCEL" || s.category === "VISA" || s.category === "CANCELLATION") return false;
   const slack = s.category === "FLIGHT" ? 1 : 0;
   const from = addDays(b.startDate, -slack), to = addDays(b.endDate, slack);
   if (s.date > to || (s.checkOut ?? s.date) < from) return true;

@@ -1,5 +1,5 @@
 import { quotesEnabled } from "@/lib/features";
-import { quoteForBooking } from "@/lib/quote-booking";
+import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -65,12 +65,14 @@ export type TripScope = "request" | "booking";
  * `scope = "booking"` cho /bookings/<id>[/quotes|/payments|/chat]. `id` là id request.
  * Nhật ký tách riêng: request = trước khi chốt (+ báo giá cũ), booking = từ lúc chốt.
  */
-export async function TripView({ id, section, scope, content }: {
+export async function TripView({ id, section, scope, content, quoteId }: {
   id: string;
   section: TripViewSection;
   scope: TripScope;
   /** Hồ sơ request: nội dung thay phần của mục (trang soạn báo giá RVn) — cụm đầu trang + hàng mục giữ như các mục khác */
   content?: React.ReactNode;
+  /** RV đang mở ở `content` — "Tạo booking" chọn sẵn bản này khi khách chưa chốt bản nào */
+  quoteId?: string;
 }) {
   const user = await requireUser();
   const activeTab = section;
@@ -131,8 +133,8 @@ export async function TripView({ id, section, scope, content }: {
   // Trang booking: chương trình của booking; trang request: lịch sử chào giá
   const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
-  /** RV khách đã chốt (request chưa có booking) — chọn sẵn ở "Tạo booking" */
-  const chosenQuote = quotesOn && !r.bookingId ? d.quotes.find((x) => x.requestId === r.id && !x.bookingId && x.status === "ACCEPTED") : undefined;
+  /** RV đã gửi / đã chốt (request chưa có booking) — nguồn giá ở "Tạo booking", bản đầu chọn sẵn */
+  const bookable = quotesOn && !r.bookingId ? quotesForBooking(d, r.id, today, quoteId) : [];
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
@@ -507,16 +509,15 @@ export async function TripView({ id, section, scope, content }: {
             <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
               <PanelSheetButton count={noteCount} />
               {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
-              {/* Tạo booking: chọn sẵn RV khách đã chốt; chưa có → tự nhập giá (cùng hộp thoại với "Convert thành booking" ở RV) */}
+              {/* Tạo booking: chọn sẵn RV đang xem / khách đồng ý / gửi mới nhất; chưa gửi bản nào → tự nhập giá */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   usdRate={d.settings.usdRate}
-                  key={chosenQuote?.id ?? "manual"}
+                  key={bookable.map((x) => x.id + (x.agreed ?? "")).join() || "manual"}
                   r={rCus}
                   label="Tạo booking"
                   variant="outline"
-                  showSource={quotesOn}
-                  fromQuote={chosenQuote ? quoteForBooking(chosenQuote, d.quoteDays.filter((x) => x.quoteId === chosenQuote.id), d.quoteLines.filter((x) => x.quoteId === chosenQuote.id)) : undefined}
+                  quotes={bookable}
                   sales={salesList.filter((s) => s.id !== r.salesId)}
                   owner={ownerTag}
                   assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}

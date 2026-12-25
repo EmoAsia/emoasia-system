@@ -16,7 +16,7 @@ const inv = (o: Partial<CustomerInvoice> = {}): CustomerInvoice => ({
   installments: [{ id: "dep1", part: "DEPOSIT", label: "Deposit", dueDate: "2027-01-04", amount: null }, { id: "bal", part: "BALANCE", label: "Balance", dueDate: "2027-03-10", amount: null }],
   adjustments: [], docMode: "INVOICE", status: "DRAFT", versions: [], viewCount: 0, ...o,
 }) as CustomerInvoice;
-const rows = (o: Partial<TripRows> = {}): TripRows => ({ services: [], items: [], assignments: [], busy: [], invoices: [], hasMoney: false, quotes: [], flights: [], ...o });
+const rows = (o: Partial<TripRows> = {}): TripRows => ({ services: [], items: [], assignments: [], busy: [], invoices: [], hasMoney: false, quotes: [], flights: [], paidServices: [], requestedServices: [], ...o });
 const text = (p: ReturnType<typeof planTripChange>) => impactText(p.impact).map((x) => x.text).join(" | ");
 
 describe("ngày tour hợp lệ", () => {
@@ -42,18 +42,27 @@ describe("dời hay giữ", () => {
   });
 
   it("đã gửi điều hành: dịch vụ đã đặt về Chưa đặt, khách tự đặt giữ tình trạng, hạn chốt + chuyến bay + trùng lịch được báo", () => {
+    const first = S({ status: "BOOKED", bookingRef: "X1", date: "2027-03-10", checkOut: "2027-03-12" });
     const p = planTripChange({ ...B, cutOffDate: "2027-03-03" }, { ...B, startDate: "2027-03-17", endDate: "2027-03-21" }, rows({
-      services: [S({ status: "BOOKED", bookingRef: "X1", date: "2027-03-10", checkOut: "2027-03-12" }), S({ status: "BOOKED", selfBooked: true, date: "2027-03-11" }), S({ status: "CANCELLED", date: "2027-03-11" })],
+      services: [first, S({ status: "BOOKED", selfBooked: true, date: "2027-03-11" }), S({ status: "CANCELLED", date: "2027-03-11" })],
       assignments: [{ id: "a", resourceId: "g", bookingId: "b", dateFrom: "2027-03-10", dateTo: "2027-03-14", name: "Guide A" }],
       busy: [{ id: "z", resourceId: "g", bookingId: "c", dateFrom: "2027-03-20", dateTo: "2027-03-25", booking: "EA27-0009" }],
-      flights: [{ direction: "ARRIVAL", flightNo: "VN1", depDate: "2027-03-10", arrDate: "2027-03-10" }],
+      flights: [{ direction: "ARRIVAL", flightNo: "VN1", depDate: "2027-03-10", arrDate: "2027-03-10" }], paidServices: [first.id, "khác"], requestedServices: [],
     }));
+    expect(text(p)).toContain("1 dịch vụ đã trả tiền, hỏi NCC chuyển sang ngày mới hay hoàn");
     expect(p.services[0].patch).toMatchObject({ date: "2027-03-17", checkOut: "2027-03-19", status: "PENDING", confirmedAt: null });
     expect(p.services[0].patch.supplierNote).toContain("X1");
     expect(p.services[1].patch).toEqual({ date: "2027-03-18" });
     expect(p.cutOffDate).toBe("2027-03-10");
     expect(p.impact).toMatchObject({ delta: 7, moved: 2, reconfirm: 1, outside: [], clashes: ["Guide A (EA27-0009)"], flights: ["VN1"] });
     expect(text(p)).toContain("Dời 2 dịch vụ +7 ngày");
+  });
+
+  it("dòng Cần huỷ với NCC giữ ngày cũ (chỗ đang giữ là của ngày cũ)", () => {
+    const x = S({ status: "BOOKED", date: "2027-03-10", pendingAction: "CANCEL" });
+    const p = planTripChange(B, { ...B, startDate: "2027-03-17", endDate: "2027-03-21" }, rows({ services: [x] }));
+    expect(p.services).toEqual([]);
+    expect(p.impact).toMatchObject({ moved: 0, reconfirm: 0, outside: [] });
   });
 
   it("rút ngắn tour: không dời gì, báo dịch vụ + phân công rơi ra ngoài", () => {

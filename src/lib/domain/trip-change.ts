@@ -66,6 +66,9 @@ export interface TripRows {
   single?: InvoiceSingle;
   quotes: Pick<Quote, "id" | "revision" | "status" | "startDate" | "adults" | "children" | "customerConfirmedAt">[];
   flights: Pick<Flight, "direction" | "flightNo" | "depDate" | "arrDate">[];
+  /** Dịch vụ đã trả tiền NCC / đang nằm trong đề nghị thanh toán còn mở */
+  paidServices: string[];
+  requestedServices: string[];
 }
 
 export interface TripImpact {
@@ -76,6 +79,9 @@ export interface TripImpact {
   askShift: boolean;
   moved: number;
   reconfirm: number;
+  /** Trong số phải xác nhận lại: đã trả tiền NCC, đang chờ Kế toán chi */
+  paid: number;
+  requested: number;
   outside: string[];
   assignments: number;
   clashes: string[];
@@ -129,9 +135,12 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
   const plan: TripPlan = { services: [], items: [], assignments: [], quotes: [], invoices: [], impact: undefined as never };
 
   // Dịch vụ ở phiếu điều tour. Chưa gửi điều hành thì phiếu còn ẩn: số lượng theo khách đổi thẳng, gửi rồi thì đi qua Booking form
-  let moved = 0, reconfirm = 0;
+  let moved = 0;
+  const again = new Set<string>();
   const outside: string[] = [];
   for (const s of rows.services) {
+    // Cần huỷ với NCC: chỗ đang giữ là của ngày cũ, dời đi thì điều hành huỷ nhầm ngày
+    if (s.pendingAction === "CANCEL") continue;
     const patch: Record<string, unknown> = {};
     if (moves(s)) {
       Object.assign(patch, shiftDates(s as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta));
@@ -140,7 +149,7 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
         patch.status = "PENDING";
         patch.confirmedAt = null;
         patch.supplierNote = `Dời ngày ${signed(delta)} ngày, cần xác nhận lại${s.bookingRef ? ` (mã cũ ${s.bookingRef})` : ""}`;
-        reconfirm++;
+        again.add(s.id);
       }
       // Thay đổi đang chờ xử lý với NCC (Cần đổi) cũng theo ngày mới — không thì bấm "Đã đổi" kéo dòng về ngày cũ
       if (s.pendingDetail) patch.pendingDetail = { ...s.pendingDetail, ...shiftDates(s.pendingDetail as Record<string, unknown>, ["date", "checkOut"], delta) };
@@ -214,7 +223,8 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
   plan.impact = {
     delta, datesChanged,
     askShift: arrival !== 0 && (rows.services.some((s) => s.date) || rows.items.some((x) => x.date) || rows.assignments.length > 0 || !!main),
-    moved: Math.max(moved, sentToOps ? 0 : itemsMoved), reconfirm, outside,
+    moved: Math.max(moved, sentToOps ? 0 : itemsMoved), reconfirm: again.size, outside,
+    paid: rows.paidServices.filter((id) => again.has(id)).length, requested: rows.requestedServices.filter((id) => again.has(id)).length,
     assignments: plan.assignments.length, clashes,
     quotes: rows.quotes.filter((q) => plan.quotes.some((p) => p.id === q.id)).map((q) => q.revision).sort((a, c) => a - c),
     reconfirmProgram: main && plan.quotes.some((p) => p.patch.reconfirm) ? main.revision : undefined,
@@ -241,6 +251,8 @@ export function impactText(i: TripImpact): ImpactLine[] {
   const add = (on: unknown, text: string, warn?: boolean, sales?: boolean) => { if (on) out.push({ text, warn, sales }); };
   add(i.moved, `Dời ${i.moved} dịch vụ ${signed(i.delta)} ngày`);
   add(i.reconfirm, `${i.reconfirm} dịch vụ đã gửi / đã đặt về Chưa đặt, phải xác nhận lại với NCC`, true);
+  add(i.paid, `${i.paid} dịch vụ đã trả tiền, hỏi NCC chuyển sang ngày mới hay hoàn`, true);
+  add(i.requested, `${i.requested} dịch vụ đang chờ Kế toán chi, rút đề nghị nếu NCC không nhận ngày mới`, true);
   add(i.outside.length, `${i.outside.length} mục nằm ngoài ngày tour: ${some(i.outside)}`, true);
   add(i.assignments, `Dời ${i.assignments} phân công guide / tài xế`);
   add(i.clashes.length, `Trùng lịch: ${some(i.clashes)}`, true);
