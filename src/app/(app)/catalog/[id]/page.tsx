@@ -1,3 +1,4 @@
+import { catalogData } from "@/lib/data/repo";
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
@@ -27,6 +28,11 @@ import { citiesData } from "@/lib/data/cities";
 import { CopyPricesButton, DeletePriceButton, PriceDialog, ProductDialog } from "../catalog-client";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser(), { id } = await params;
+  return { title: (canViewCatalog(user) && (await catalogData()).products.find((x) => x.id === id)?.name) || "Dịch vụ & giá" };
+}
 
 const SEASON_COLOR: Record<Season, string> = { NORMAL: "bg-sky-400/70", PEAK: "bg-amber-500", TET: "bg-rose-500" };
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });

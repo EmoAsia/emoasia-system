@@ -300,6 +300,8 @@ function SalesCallList({ tasks, today, moreHref }: { tasks: Task[]; today: strin
 }
 
 const TASKS_SHOWN = 10;
+/** Nhiều hơn thì không ai đọc hết, chỉ làm trang nặng */
+const TASKS_MAX = 50;
 function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
@@ -318,8 +320,8 @@ function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
       <ListBox>{tasks.slice(0, TASKS_SHOWN).map(row)}</ListBox>
       {tasks.length > TASKS_SHOWN && (
         <details>
-          <summary className="cursor-pointer text-sm text-primary">Xem thêm {tasks.length - TASKS_SHOWN} việc</summary>
-          <ListBox className="mt-2">{tasks.slice(TASKS_SHOWN).map(row)}</ListBox>
+          <summary className="cursor-pointer text-sm text-primary">Xem thêm {Math.min(tasks.length, TASKS_MAX) - TASKS_SHOWN} việc{tasks.length > TASKS_MAX && ` (gấp nhất trong ${tasks.length})`}</summary>
+          <ListBox className="mt-2">{tasks.slice(TASKS_SHOWN, TASKS_MAX).map(row)}</ListBox>
         </details>
       )}
     </>

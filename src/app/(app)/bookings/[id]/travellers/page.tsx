@@ -14,6 +14,7 @@ import { VISA_STATUS_LABEL } from "@/lib/domain/types";
 import { FlightsCard } from "./flights-card";
 import { DeleteTravellerButton, GuestInfoDialog, PasteTravellersDialog, TravellerDialog } from "./travellers-client";
 
+export const metadata = { title: "Danh sách khách" };
 
 export const dynamic = "force-dynamic";
 

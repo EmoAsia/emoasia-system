@@ -6,6 +6,7 @@ import { db } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL } from "@/lib/domain/labels";
 
+export const metadata = { title: "Phiếu guide", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 const tel = (p?: string) => (p ? <a className="text-primary underline" href={`tel:${p.replace(/\s/g, "")}`}>{p}</a> : null);

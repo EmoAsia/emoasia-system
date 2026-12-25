@@ -20,6 +20,7 @@ import { Pill } from "@/components/lean";
 import { SVC_TONE } from "../ops/service-tone";
 import { PageActions } from "../booking-shell";
 
+export const metadata = { title: "Booking form" };
 export const dynamic = "force-dynamic";
 
 /**

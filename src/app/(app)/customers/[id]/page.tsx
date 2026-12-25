@@ -124,3 +124,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     </>
   );
 }
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const user = await requireUser(), d = await db();
+  const c = canViewCustomers(user) && canSeeCustomer(user, id, d.requests) ? d.customers.find((x) => x.id === id) : undefined;
+  return { title: c?.name ?? "Khách hàng" };
+}

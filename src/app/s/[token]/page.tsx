@@ -7,6 +7,7 @@ import { fmtDate } from "@/lib/domain/dates";
 import { serviceQtyText } from "@/lib/domain/ops";
 import { ReplyForm } from "./reply-form";
 
+export const metadata = { title: "Yêu cầu đặt dịch vụ", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
 /** Link riêng gửi nhà cung cấp: xem yêu cầu và trả lời từng dịch vụ (không cần tài khoản, không có giá bán) */

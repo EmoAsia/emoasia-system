@@ -12,6 +12,7 @@ import { PrintButton } from "../ops/ops-actions";
 import { PageActions } from "../booking-shell";
 import { CsvButton, RoomEditor } from "../ops/docs-client";
 
+export const metadata = { title: "Rooming" };
 
 export const dynamic = "force-dynamic";
 

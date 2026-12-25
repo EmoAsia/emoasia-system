@@ -17,6 +17,11 @@ import { QuoteEditor } from "../../quotes/[id]/quote-editor";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const user = await requireUser();
+  return { title: (canViewTours(user) && (await tourDetail((await params).id))?.tour.name) || "Tour mẫu" };
+}
+
 /** Số khách / ngày đến mặc định để xem thử giá của tour */
 const PREVIEW_PAX = 2;
 

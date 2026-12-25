@@ -17,6 +17,7 @@ import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { payBank } from "@/lib/domain/suppliers";
 import { IncomingTable, RecordIncomeButton, RequestTable, type IncomingRow, type PickBooking, type RequestRow } from "./cash-client";
 
+export const metadata = { title: "Thu chi" };
 export const dynamic = "force-dynamic";
 
 const TABS = ["in", "order", "bank", "done"] as const;
