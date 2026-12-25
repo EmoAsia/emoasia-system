@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Banknote, Copy, Search } from "lucide-react";
 import { AddPaymentDialog } from "../bookings/[id]/booking-actions";
+import { UnverifiedBankConfirm } from "../bookings/[id]/ops/ops-actions";
 import type { FundOption } from "@/components/fund-select";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
 import { markOrdered, markPaid, rejectRequests } from "@/app/actions/payment-requests";
@@ -19,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 
 export interface IncomingRow {
-  id: string; bookingId: string; bookingNo: string; customer: string; date: string; amount: number; original?: string; kind: string;
+  id: string; href: string; bookingNo: string; customer: string; date: string; amount: number; original?: string; kind: string; /** NCC / guide liên quan */ detail?: string;
   invoice?: string; method?: string; by?: string; hasAccount: boolean; flag?: string; note?: string;
 }
 
@@ -52,7 +53,7 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
   });
   const flag = () => start(async () => {
     const r = await flagCustomerPayments([...s.sel], reason);
-    if (r.error) toast.error(r.error); else { toast.success("Đã báo sales"); s.clear(); setFlagOpen(false); setReason(""); }
+    if (r.error) toast.error(r.error); else { toast.success("Đã báo người ghi"); s.clear(); setFlagOpen(false); setReason(""); }
   });
   return (
     <div className="space-y-3">
@@ -85,7 +86,7 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
               <th className="py-2 text-right font-medium">Số tiền</th>
               <th className="py-2 font-medium">Phương thức</th>
               <th className="py-2 font-medium">Ngày trả</th>
-              <th className="py-2 pr-2 font-medium">Sales ghi</th>
+              <th className="py-2 pr-2 font-medium">Người ghi</th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -93,11 +94,12 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
               <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
                 <td className="py-2 pl-2 align-top"><input type="checkbox" aria-label={`Chọn ${r.bookingNo} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" /></td>
                 <td className="py-2 align-top">
-                  <Link href={`/bookings/${r.bookingId}/payments`} className="font-medium hover:underline">{r.customer}</Link>
+                  <Link href={r.href} className="font-medium hover:underline">{r.customer}</Link>
                   <div className="font-mono text-xs text-muted-foreground">{r.bookingNo}</div>
                 </td>
                 <td className="py-2 align-top">
                   {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}
+                  {r.detail && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</div>}
                   {r.flag && <div className="text-xs text-rose-700">Chưa thấy tiền: {r.flag}</div>}
                   {r.note && <div className="max-w-64 truncate text-xs text-muted-foreground">{r.note}</div>}
                 </td>
@@ -114,10 +116,10 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Chưa thấy tiền</DialogTitle>
-            <DialogDescription>{s.sel.size} khoản · sales sẽ nhận thông báo kèm lý do.</DialogDescription>
+            <DialogDescription>{s.sel.size} khoản · người ghi nhận thông báo kèm lý do.</DialogDescription>
           </DialogHeader>
           <Textarea aria-label="Lý do" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: sao kê chưa có khoản này, sai số tiền…" />
-          <DialogFooter><Button disabled={pending || !reason.trim()} onClick={flag}>Báo sales</Button></DialogFooter>
+          <DialogFooter><Button disabled={pending || !reason.trim()} onClick={flag}>Báo người ghi</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
@@ -126,13 +128,17 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
 
 export interface RequestRow {
   id: string; status: "PENDING" | "ORDERED" | "PAID" | "REJECTED"; statusLabel: string; kind: string; payee: string; supplierId?: string;
-  bank?: string; bankFull?: string; accountNo?: string; unverified: boolean; bookings: { id: string; no: string; customer: string }[]; services: string[]; amount: number;
+  bank?: string; bankFull?: string; accountNo?: string; unverified: boolean; bookings: { href: string; no: string; customer: string }[]; services: string[]; amount: number; original?: string;
+  /** Nơi nhận tiền ghi trên đề nghị (khách, guide) */
+  payeeInfo?: string; needPayee: boolean;
+  /** Tiền trả trước còn ở NCC này */
+  prepaid?: { id: string; balance: number };
   due?: string; overdue: boolean; by?: string; requestedAt: string; attachments: string[]; note?: string; reason?: string; paidDate?: string; doneAt: string;
 }
 
 const EMPTY: Record<"order" | "bank" | "done", string> = { order: "Không có đề nghị nào chờ lập lệnh.", bank: "Không có lệnh nào chờ ngân hàng duyệt.", done: "Chưa có đề nghị nào xong trong 60 ngày qua." };
 
-/** Đề nghị thanh toán NCC / tạm ứng guide theo bước (D26) */
+/** Đề nghị chi theo bước (D26): NCC, tạm ứng / chi bù guide, hoàn tiền khách */
 export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank" | "done"; rows: RequestRow[]; accounts: { id: string; name: string }[] }) {
   const s = useSelection(rows.map((r) => r.id));
   const [pending, start] = useTransition();
@@ -141,6 +147,8 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
   const [account, setAccount] = useState("");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
+  const [orderOpen, setOrderOpen] = useState(false);
+  const [checked, setChecked] = useState(false);
   const pick = stage !== "done";
   const picked = rows.filter((r) => s.sel.has(r.id));
   const total = picked.reduce((t, r) => t + r.amount, 0);
@@ -149,7 +157,10 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
     const r = await f();
     if (r.error) toast.error(r.error); else { toast.success(ok.replace("{n}", String(r.count ?? 0))); s.clear(); after?.(); }
   });
-  const unverified = picked.filter((r) => r.unverified).length;
+  const risky = [...new Set(picked.filter((r) => r.unverified).map((r) => r.payee))], unverified = picked.filter((r) => r.unverified).length;
+  // Cùng 1 NCC còn tiền trả trước → chọn trừ vào đó thay vì chuyển khoản
+  const prepaid = picked.length && picked.every((r) => r.prepaid && r.prepaid.id === picked[0].prepaid?.id) ? picked[0].prepaid : undefined;
+  const order = () => run(() => markOrdered([...s.sel], { confirmUnverified: checked }), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt", () => { setOrderOpen(false); setChecked(false); });
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ{rows.some((r) => r.overdue) && <span className="text-rose-700"> · {rows.filter((r) => r.overdue).length} quá hạn</span>}</p>
@@ -159,7 +170,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
           {unverified > 0 && <span className="text-xs text-amber-700">{unverified} TK chưa xác minh</span>}
           <span className="flex-1" />
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejectOpen(true)}>Từ chối</Button>
-          {stage === "order" && <Button size="sm" disabled={pending} onClick={() => run(() => markOrdered([...s.sel]), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt")}>Đã lập lệnh</Button>}
+          {stage === "order" && <Button size="sm" disabled={pending} onClick={() => (risky.length ? setOrderOpen(true) : order())}>Đã lập lệnh</Button>}
           {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
         </div>
       )}
@@ -182,18 +193,19 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
                 <td className="py-2 align-top">
                   {r.supplierId ? <Link href={`/suppliers/${r.supplierId}`} className="font-medium hover:underline">{r.payee}</Link> : <span className="font-medium">{r.payee}</span>}
                   <span className="ml-1.5 text-xs text-muted-foreground">{r.kind}</span>
-                  {r.bank ? <div className="flex items-center gap-1 text-xs text-muted-foreground" title={r.bankFull}>{r.bank}{r.accountNo && <CopyNo value={r.accountNo} />}</div> : r.supplierId && <div className="text-xs text-rose-700">Chưa có tài khoản nhận</div>}
+                  {r.bank ? <div className="flex items-center gap-1 text-xs text-muted-foreground" title={r.bankFull}>{r.bank}{r.accountNo && <CopyNo value={r.accountNo} />}</div> : r.payeeInfo ? <div className="flex max-w-56 items-start gap-1 text-xs whitespace-normal text-muted-foreground">{r.payeeInfo}<CopyNo value={r.payeeInfo} /></div> : <div className="text-xs text-rose-700">{r.needPayee ? "Chưa ghi nơi nhận tiền" : "Chưa có tài khoản nhận"}</div>}
+                  {r.prepaid && stage !== "done" && <div className="text-xs text-emerald-700">Trả trước còn {money(r.prepaid.balance)}</div>}
                   {r.unverified && r.bank && <div className="text-xs text-amber-700">TK chưa xác minh</div>}
                 </td>
                 <td className="py-2 align-top">
                   {r.bookings.map((b) => (
-                    <Link key={b.id} href={`/bookings/${b.id}/costs`} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span></Link>
+                    <Link key={b.href} href={b.href} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span></Link>
                   ))}
                   {r.services.length > 0 && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.services.join(" · ")}>{r.services.join(" · ")}</div>}
                   {r.note && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
                   {r.attachments.map((a, i) => <a key={i} href={a} target="_blank" rel="noreferrer" className="mr-2 text-xs text-primary hover:underline">Chứng từ{r.attachments.length > 1 ? ` ${i + 1}` : ""}</a>)}
                 </td>
-                <td className="py-2 text-right align-top tabular-nums">{money(r.amount)}</td>
+                <td className="py-2 text-right align-top tabular-nums">{money(r.amount)}{r.original && <div className="text-xs text-muted-foreground">{r.original}</div>}</td>
                 <td className="py-2 align-top whitespace-nowrap">
                   {stage === "done"
                     ? <><span className={r.status === "REJECTED" ? "text-rose-700" : undefined}>{r.statusLabel}</span> <span className="text-xs text-muted-foreground">{fmtDate(r.paidDate ?? r.doneAt)}</span>{r.reason && <div className="max-w-56 truncate text-xs text-muted-foreground" title={r.reason}>{r.reason}</div>}</>
@@ -217,6 +229,7 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
               <label className="grid gap-1 text-sm">Quỹ chi
                 <select value={account} onChange={(e) => setAccount(e.target.value)} className="h-9 rounded-md border bg-card px-2 text-sm">
                   <option value="">Chưa chọn</option>
+                  {prepaid && <option value={prepaid.id}>Trả trước còn {money(prepaid.balance)}</option>}
                   {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
                 </select>
               </label>
@@ -225,11 +238,21 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
           <DialogFooter><Button disabled={pending || !date} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }), "Đã ghi chi {n} đề nghị", () => setPaidOpen(false))}>Ghi đã chi</Button></DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={orderOpen} onOpenChange={(o) => { setOrderOpen(o); if (!o) setChecked(false); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Đã lập lệnh</DialogTitle>
+            <DialogDescription>{s.sel.size} đề nghị · {money(total)}đ — tài khoản chưa xác minh: {risky.join(", ")}</DialogDescription>
+          </DialogHeader>
+          <UnverifiedBankConfirm checked={checked} onChange={setChecked} />
+          <DialogFooter><Button disabled={pending || !checked} onClick={order}>Đã lập lệnh</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Từ chối đề nghị</DialogTitle>
-            <DialogDescription>{s.sel.size} đề nghị · điều hành sẽ nhận thông báo kèm lý do.</DialogDescription>
+            <DialogDescription>{s.sel.size} đề nghị · người đề nghị nhận thông báo kèm lý do.</DialogDescription>
           </DialogHeader>
           <Textarea aria-label="Lý do" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: thiếu hoá đơn, sai số tài khoản…" />
           <DialogFooter><Button disabled={pending || !reason.trim()} onClick={() => run(() => rejectRequests([...s.sel], reason), "Đã từ chối {n} đề nghị", () => { setRejectOpen(false); setReason(""); })}>Từ chối</Button></DialogFooter>
@@ -242,14 +265,14 @@ export function RequestTable({ stage, rows, accounts }: { stage: "order" | "bank
 /** Chép số tài khoản đầy đủ (bảng chỉ hiện 4 số cuối) */
 function CopyNo({ value }: { value: string }) {
   return (
-    <button type="button" aria-label="Chép số tài khoản" title="Chép số tài khoản" className="rounded p-0.5 hover:bg-muted hover:text-foreground"
-      onClick={() => navigator.clipboard.writeText(value).then(() => toast.success("Đã chép số tài khoản"), () => toast.error("Không chép được"))}>
+    <button type="button" aria-label="Chép" title="Chép" className="rounded p-0.5 hover:bg-muted hover:text-foreground"
+      onClick={() => navigator.clipboard.writeText(value).then(() => toast.success("Đã chép"), () => toast.error("Không chép được"))}>
       <Copy className="size-3" />
     </button>
   );
 }
 
-export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[]; /** Tỷ giá của booking tính bằng USD (db/0150) */ fxRate?: number }
+export interface PickBooking { id: string; no: string; code?: string; customer: string; start: string; receivable: number; invoices: { id: string; label: string }[]; /** Guide của tour (guide thu hộ) */ guides?: { id: string; name: string }[]; /** Tỷ giá của booking tính bằng USD (db/0150) */ fxRate?: number }
 
 /** Thu chi: ghi tiền khách về — chọn booking (số booking / tên khách / code) rồi điền như ở booking › Thu */
 export function RecordIncomeButton({ bookings, methods, usdRate, today, funds, open, onOpenChange }: {
@@ -307,6 +330,7 @@ export function RecordIncomeButton({ bookings, methods, usdRate, today, funds, o
           invoices={b.invoices}
           preset={b.invoices.length === 1 ? { invoiceId: b.invoices[0].id } : undefined}
           funds={funds}
+          guides={b.guides}
           head={
             <div className="flex items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
               <span><span className="font-mono text-xs">{b.no}</span> <b>{b.customer}</b>{b.receivable > 0 && <span className="text-muted-foreground"> · còn {money(b.receivable)}</span>}</span>
@@ -340,7 +364,7 @@ function IncomingRunner({ rows, accounts, onClose }: { rows: IncomingRow[]; acco
   });
   const flag = () => r && reason.trim() && start(async () => {
     const x = await flagCustomerPayments([r.id], reason);
-    if (x.error) toast.error(x.error); else { toast.success("Đã báo sales"); setDone((d) => d + 1); next(); }
+    if (x.error) toast.error(x.error); else { toast.success("Đã báo người ghi"); setDone((d) => d + 1); next(); }
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -364,7 +388,7 @@ function IncomingRunner({ rows, accounts, onClose }: { rows: IncomingRow[]; acco
           <div className="space-y-3">
             <div className="text-xs text-muted-foreground">{r.by ? `${r.by} ghi` : "Ghi"} · {fmtDate(r.date)}{r.method ? ` · ${r.method}` : ""}</div>
             <div className="text-3xl font-semibold tabular-nums">{money(r.amount)}đ{r.original && <span className="ml-2 text-base font-normal text-muted-foreground">{r.original}</span>}</div>
-            <div className="text-sm"><b>{r.customer}</b> <span className="font-mono text-xs text-muted-foreground">{r.bookingNo}</span> · {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}</div>
+            <div className="text-sm"><b>{r.customer}</b> <span className="font-mono text-xs text-muted-foreground">{r.bookingNo}</span> · {r.kind}{r.detail && ` · ${r.detail}`}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}</div>
             {r.note && <div className="text-sm text-muted-foreground">{r.note}</div>}
             {r.flag && <div className="text-sm text-rose-700">Đã báo chưa thấy tiền: {r.flag}</div>}
             {!r.hasAccount && accounts.length > 0 && (
@@ -376,7 +400,7 @@ function IncomingRunner({ rows, accounts, onClose }: { rows: IncomingRow[]; acco
             {flagging ? (
               <div className="space-y-2">
                 <Textarea aria-label="Lý do" rows={2} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: sao kê chưa có khoản này, sai số tiền…" />
-                <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFlagging(false)}>Thôi</Button><Button disabled={pending || !reason.trim()} onClick={flag}>Báo sales</Button></div>
+                <div className="flex justify-end gap-2"><Button variant="ghost" onClick={() => setFlagging(false)}>Thôi</Button><Button disabled={pending || !reason.trim()} onClick={flag}>Báo người ghi</Button></div>
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">

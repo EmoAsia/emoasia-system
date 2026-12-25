@@ -91,7 +91,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
     if (it.amount > due + 0.5) return { error: `“${sv.description}” chỉ còn phải trả ${Math.round(due).toLocaleString("vi-VN")}đ` };
   }
   const services = p.data.items.map((it) => d.services.find((x) => x.id === it.serviceId)!);
-  const unverified = await unverifiedBankSuppliers(services.map((x) => x.supplierId));
+  // Trả bằng tiền trả trước ở NCC thì không chuyển khoản, khỏi hỏi TK
+  const unverified = d.finAccounts.find((x) => x.id === p.data.accountId)?.supplierId ? [] : await unverifiedBankSuppliers(services.map((x) => x.supplierId));
   if (unverified.length && !p.data.confirmUnverified) return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
   const batchId = randomUUID();
   const total = p.data.items.reduce((t, x) => t + x.amount, 0);

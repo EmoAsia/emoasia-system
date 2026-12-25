@@ -48,6 +48,10 @@ export interface PayGroup {
   total: number;
   /** TK trả tiền chưa xác minh → chặn mềm khi ghi (D22 GĐ4) */
   bankUnverified?: boolean;
+  /** Tiền trả trước còn ở NCC */
+  prepaid?: FundOption;
+  /** Nhóm của guide: mỗi booking mở được Quyết toán guide */
+  guideId?: string;
   items: PayItem[];
 }
 
@@ -78,6 +82,7 @@ export function PayablesBoard({ groups, aging, today, canPay, direct, openKey, f
                 {g.items[0]?.dueDate && g.items[0].dueDate < today && <span className="ml-1 font-medium text-rose-700">· có khoản quá hạn</span>}
                 {g.terms && <> · {g.terms}</>}
                 {g.bankUnverified && <span className="ml-1 font-medium text-amber-700">· TK chưa xác minh</span>}
+                {g.prepaid && <span className="ml-1 font-medium text-emerald-700">· trả trước còn {money(g.prepaid.balance)}</span>}
               </div>
             </div>
             <div className="text-right font-semibold tabular-nums">{money(g.total)}</div>
@@ -95,8 +100,9 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
   const [method, setMethod] = useState("");
   const [note, setNote] = useState("");
   const [confirmBank, setConfirmBank] = useState(false);
-  const [accountId, setAccountId] = useState("");
+  const [accountId, setAccountId] = useState(g.prepaid?.id ?? "");
   const [lump, setLump] = useState("");
+  const askBank = g.bankUnverified && accountId !== g.prepaid?.id;
   const [pending, start] = useTransition();
   const total = useMemo(() => Object.values(sel).reduce((t, x) => t + (x || 0), 0), [sel]);
   const payable = g.items.filter((i) => canPay && i.canPay !== false);
@@ -124,6 +130,7 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
                   <td className="py-1.5">
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
+                    {g.guideId && <Link href={`/bookings/${i.bookingId}/costs/guide/${g.guideId}`} className="text-xs text-primary hover:underline">Quyết toán guide</Link>}
                   </td>
                   <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-700")}>{fmtDate(i.dueDate)}</td>
                   <td className="text-xs">{i.invoiceReceivedAt ? <span className="text-emerald-700">✓ {i.invoiceNo || "đã nhận"}</span> : <span className="text-muted-foreground">chưa</span>}</td>
@@ -147,13 +154,13 @@ function GroupPay({ g, today, canPay, funds, methods}: { g: PayGroup; today: str
       )}
       {canPay && (
         <div className="flex flex-wrap items-end gap-3 px-4">
-          <FundSelect funds={funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={setAccountId} className="w-48" />
+          <FundSelect funds={g.prepaid ? [g.prepaid, ...(funds ?? [])] : funds} id={`f-${g.key}`} label="Trả từ quỹ" value={accountId} onChange={setAccountId} className="w-48" />
           <div className="grid gap-1"><Label htmlFor={`d-${g.key}`}>Ngày trả</Label><Input id={`d-${g.key}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} className="h-8" /></div>
           <div className="grid gap-1"><Label htmlFor={`m-${g.key}`}>Phương thức</Label><MethodSelect id={`m-${g.key}`} name="" methods={methods} value={method} onChange={setMethod} className="h-8 w-48" /></div>
           <div className="grid flex-1 gap-1"><Label htmlFor={`n-${g.key}`}>Nội dung / số UNC</Label><Input id={`n-${g.key}`} value={note} onChange={(e) => setNote(e.target.value)} className="h-8" /></div>
-          {g.bankUnverified && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
+          {askBank && <div className="basis-full"><UnverifiedBankConfirm checked={confirmBank} onChange={setConfirmBank} /></div>}
           <Button
-            disabled={pending || total <= 0 || (g.bankUnverified && !confirmBank)}
+            disabled={pending || total <= 0 || (askBank && !confirmBank)}
             onClick={() =>
               start(async () => {
                 const items = Object.entries(sel).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));
@@ -201,6 +208,7 @@ function GroupRequest({ g, today, canPay }: { g: PayGroup; today: string; canPay
                   <td className="py-1.5">
                     <Link href={`/bookings/${i.bookingId}/ops`} className="font-mono text-xs hover:underline">{i.code}</Link> <span className="text-xs text-muted-foreground">{i.customer}</span>
                     <div>{i.description}{i.date && <span className="text-xs text-muted-foreground"> · {fmtDate(i.date)}</span>}</div>
+                    {g.guideId && <Link href={`/bookings/${i.bookingId}/costs/guide/${g.guideId}`} className="text-xs text-primary hover:underline">Quyết toán guide</Link>}
                   </td>
                   <td className={cn("whitespace-nowrap", i.dueDate && i.dueDate < today && "font-medium text-rose-700")}>{fmtDate(i.dueDate)}</td>
                   <td className="text-right tabular-nums">{money(i.due)}</td>

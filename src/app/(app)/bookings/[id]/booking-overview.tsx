@@ -85,7 +85,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
             <div className="grid min-w-0 grid-cols-2 gap-x-7 gap-y-3 sm:flex sm:flex-wrap">
               <Num label="Giá bán" value={money(f.price)} hint={priceHint(b)} />
               <Num label="Đã thu" value={money(f.paid)} cls={f.paid > 0 ? "text-emerald-700" : undefined} />
-              <Num label="Còn phải thu" value={money(f.receivable)} cls={overdueVnd > 0 ? "text-rose-700" : f.receivable > 0 ? "text-amber-700" : "text-emerald-700"} />
+              <Num label={f.receivable < -0.5 ? "Khách trả thừa" : "Còn phải thu"} value={money(Math.abs(f.receivable))} cls={f.receivable < -0.5 ? "text-amber-700" : overdueVnd > 0 ? "text-rose-700" : f.receivable > 0 ? "text-amber-700" : "text-emerald-700"} />
               {showProfit && f.cost <= 0 && b.opsStatus !== "COMPLETED" ? (
                 <Num label="Lợi nhuận tạm tính" value={<span className="text-base font-normal text-muted-foreground">Chưa có chi phí</span>} />
               ) : showProfit ? (

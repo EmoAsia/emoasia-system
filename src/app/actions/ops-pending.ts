@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
-import { notifySales } from "@/lib/data/trip-notify";
+import { notifyFinance, notifySales } from "@/lib/data/trip-notify";
 import { FORM_FIELDS, type PendingDetail } from "@/lib/domain/booking-form";
 import { guideSpan } from "@/lib/domain/resources";
 import type { OpsService } from "@/lib/domain/types";
@@ -53,15 +53,19 @@ export async function resolveChange(bookingId: string, serviceId: string): Promi
   return {};
 }
 
-export async function resolveCancel(bookingId: string, serviceId: string, fee: number): Promise<{ error?: string }> {
+/** `refund`: đã trả nhiều hơn phí huỷ → số NCC phải hoàn (ghi ở mục NCC phải hoàn của Chi) */
+export async function resolveCancel(bookingId: string, serviceId: string, fee: number): Promise<{ error?: string; refund?: number }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
   const { user, b, s } = r;
   if (s.pendingAction !== "CANCEL") return { error: "Dòng này không cần huỷ" };
   const amount = Math.max(0, Math.round(Number(fee) || 0));
   const s2 = await sql();
+  let refund = 0;
   const ok = await s2.tx(async (q) => {
     if (!(await stillPending(q, s.id, "CANCEL"))) return false;
+    const [paid] = await q<{ n: number }>("SELECT coalesce(sum(CASE WHEN kind = 'SUPPLIER_REFUND' THEN -amount ELSE amount END), 0) AS n FROM app.fin_txn WHERE ops_service_id = $1 AND kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND', 'SUPPLIER_REFUND') AND voided_at IS NULL AND NOT needs_confirm", [s.id]);
+    refund = Math.max(0, Math.round(Number(paid.n) - amount));
     await updateRow(q, "ops_service", s.id, { status: "CANCELLED", pendingAction: null, pendingDetail: null });
     if (amount > 0) {
       const feeId = await insertRow(q, "ops_service", {
@@ -79,10 +83,11 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
     const needed = span && others.some((x) => { const y = guideSpan(x); return !!y && y.resourceId === span.resourceId && y.dateFrom === span.dateFrom && y.dateTo === span.dateTo; });
     if (span && !needed) await q("DELETE FROM app.resource_assignment WHERE booking_id = $1 AND resource_id = $2 AND date_from = $3 AND date_to = $4", [b.id, span.resourceId, span.dateFrom, span.dateTo]);
     await notifySales(q, b, user, `${user.name} đã huỷ với NCC: ${s.description}${amount ? ` (phí huỷ ${amount.toLocaleString("vi-VN")}đ)` : ""}`);
+    if (refund) await notifyFinance(q, b, user, `${s.supplierName ?? "NCC"} phải hoàn ${refund.toLocaleString("vi-VN")}đ — đã huỷ ${s.description} (${b.bookingNo})`);
     return true;
   });
   if (!ok) return { error: DONE_ALREADY };
-  await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee: amount });
+  await audit(user.id, "ops_service", b.id, "pending_cancelled", { serviceId: s.id, fee: amount, refund });
   revalidatePath("/", "layout");
-  return {};
+  return { refund };
 }

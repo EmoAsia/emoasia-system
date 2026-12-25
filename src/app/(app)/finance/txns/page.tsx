@@ -11,13 +11,15 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ledgerView, parseLedgerFilter } from "@/lib/data/finance-ledger";
+import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
 import { supplierExtras } from "@/lib/data/suppliers";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
-import { fundBalances } from "@/lib/domain/finance/txn";
+import { guideCover } from "@/lib/domain/finance/guide";
+import { fundBalances, isPrepaid } from "@/lib/domain/finance/txn";
 import { TXN_KINDS } from "@/lib/domain/finance/types";
 import { FIN_ACCOUNT_KIND_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
-import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
+import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import { money } from "@/lib/format";
 import { canVoidTxn } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -29,26 +31,28 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
   const { user, d, tabs, today } = await financePage("txns");
   const f = parseLedgerFilter(await searchParams, today.slice(0, 7));
   const rows = ledgerView(d, f);
-  const balances = fundBalances(d.finAccounts.filter((a) => a.active || d.finTxns.some((t) => t.accountId === a.id)), d.finTxns, d.settings.usdRate);
+  const balances = fundBalances(d.finAccounts.filter((a) => !isPrepaid(a) && (a.active || d.finTxns.some((t) => t.accountId === a.id))), d.finTxns, d.settings.usdRate);
+  const prepaid = prepaidFunds(d), prepaidTotal = [...prepaid.values()].reduce((t, p) => t + p.balance, 0);
   const vndTotal = balances.filter((b) => b.account.currency === "VND").reduce((t, b) => t + b.balance, 0);
   const usdTotal = balances.filter((b) => b.account.currency === "USD").reduce((t, b) => t + b.balance, 0);
   const inSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed > 0).reduce((t, r) => t + r.amount, 0);
   const outSum = rows.filter((r) => !r.voided && !r.awaiting && r.signed < 0).reduce((t, r) => t + r.amount, 0);
-  const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && (f.month === "all" || t.date.startsWith(f.month))).length;
+  const noFund = d.finTxns.filter((t) => !t.voidedAt && !t.accountId && t.kind !== "GUIDE_SPEND" && !(t.kind === "CUSTOMER_IN" && t.resourceId) && (f.month === "all" || t.date.startsWith(f.month))).length;
 
   const holders = [...new Set([...(d.settings.fundHolders ?? []), ...d.finAccounts.map((a) => a.holder).filter((h): h is string => !!h)])];
   const ex = await supplierExtras();
   const bk = new Map(d.bookings.map((b) => [b.id, b]));
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
   const form: TxnFormData = {
-    funds: d.finAccounts.filter((a) => a.active).map((a) => ({ id: a.id, name: a.name, currency: a.currency, holder: a.holder })),
+    funds: fundOptionsOf(d) ?? [],
     categories: d.finCategories.filter((c) => c.active).map((c) => ({ id: c.id, name: c.name, direction: c.direction })),
     guides: d.resources.filter((r) => r.kind === "GUIDE" && r.active).map((r) => ({ id: r.id, name: r.name })),
     bookings: d.bookings.filter((b) => b.status !== "CANCELLED" || b.opsStatus !== "NOT_SENT").map((b) => ({ bookingNo: b.bookingNo, code: b.code, customer: b.customerName })),
-    payables: supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id))
+    payables: supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id), guideCover(d))
       .filter(isOutstanding)
       .sort((a, c) => (a.dueDate ?? "9").localeCompare(c.dueDate ?? "9"))
-      .map((l) => ({ id: l.service.id, bookingNo: bk.get(l.service.bookingId)?.bookingNo ?? "", bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []) })),
+      .map((l) => ({ id: l.service.id, bookingNo: bk.get(l.service.bookingId)?.bookingNo ?? "", bookingCode: bk.get(l.service.bookingId)?.code ?? "", label: `${l.name} · ${l.service.description}`, due: l.due, unverified: !!l.supplierId && bankUnverified(ex.banksOf.get(l.supplierId) ?? []), prepaid: l.supplierId && (prepaid.get(l.supplierId)?.balance ?? 0) > 0.5 ? prepaid.get(l.supplierId) : undefined })),
+    refunds: supplierOverpaid(d.services, d.supplierPayments, d.bookings).map((x) => ({ id: x.service.id, bookingNo: x.booking.bookingNo, bookingCode: x.booking.code, label: `${x.name} · ${x.service.description}`, due: x.over })),
     usdRate: d.settings.usdRate,
     methods: d.settings.paymentMethods,
     today,
@@ -64,7 +68,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader
         title="Tài chính"
-        info="Mọi khoản tiền đi qua một sổ: tiền khách, trả NCC (lô trả gộp hiện 1 dòng), chi công ty, chuyển quỹ, tạm ứng guide. Huỷ thay cho xoá — giao dịch huỷ vẫn xem được (tick Hiện đã huỷ)."
+        info="Mọi khoản tiền đi qua một sổ: tiền khách, trả NCC (lô trả gộp hiện 1 dòng), NCC hoàn, chi công ty, chuyển quỹ, tạm ứng guide. Huỷ thay cho xoá — giao dịch huỷ vẫn xem được (tick Hiện đã huỷ)."
         actions={
           <>
             <Button asChild variant="outline" size="sm"><a href={`/api/finance/txns?${qs}`}><Download /> Excel</a></Button>
@@ -93,6 +97,7 @@ export default async function TxnsPage({ searchParams }: { searchParams: Promise
               <div className="text-xs text-muted-foreground">Tổng các quỹ</div>
               <div className="text-lg font-semibold tabular-nums">{money(vndTotal)}đ</div>
               {usdTotal !== 0 && <div className="text-sm font-medium tabular-nums">+ {money(usdTotal)} USD</div>}
+              {prepaidTotal > 0.5 && <div className="text-xs text-muted-foreground tabular-nums">Trả trước ở NCC {money(prepaidTotal)}đ, không cộng vào đây</div>}
             </div>
           )}
         </section>

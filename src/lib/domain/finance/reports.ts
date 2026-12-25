@@ -4,7 +4,7 @@
  */
 import type { BookingFinance } from "./index";
 import type { Booking, ID, ISODate } from "../types";
-import { fundBalances, isLive, plMonthOf, TXN_SIGN } from "./txn";
+import { fundBalances, isLive, isPrepaid, plMonthOf, TXN_SIGN } from "./txn";
 import type { FinAccount, FinCategory, FinTxn, PlGroup } from "./types";
 
 export const monthOf = (d: ISODate) => d.slice(0, 7);
@@ -59,7 +59,7 @@ export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
   const revenue = closed ? b.closeSnapshot!.revenue : tourRevenue(b, f);
   const cost = closed ? b.closeSnapshot!.cost : f.cost;
   const profit = revenue - cost;
-  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierPaid + f.supplierDue - (f.cost - (f.extraCost ?? 0)), paid: f.paid };
+  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid };
 }
 
 // ---------------- Báo cáo tháng ----------------
@@ -89,9 +89,9 @@ export interface MonthlyReport {
   payroll: number;
   payrollStatus?: "DRAFT" | "FINAL" | "PAID" | "MISSING";
   net: number;
-  /** Tiền (VND) tất cả quỹ VND: đầu tháng, thu, chi, cuối tháng */
+  /** Tiền (VND) tất cả quỹ VND, không gồm tiền trả trước đang ở NCC: đầu tháng, thu, chi, cuối tháng */
   cash: { opening: number; inflow: number; outflow: number; closing: number };
-  /** Thu (+) / chi (−) theo loại, chỉ các quỹ VND; TRANSFER = đổi với quỹ USD (chuyển giữa quỹ VND không tính) */
+  /** Thu (+) / chi (−) theo loại, chỉ các quỹ VND; TRANSFER = đổi với quỹ USD, nạp trả trước NCC (chuyển giữa quỹ VND không tính) */
   flows: { kind: FinTxn["kind"]; amount: number }[];
 }
 
@@ -131,7 +131,7 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const payroll = i.payroll?.gross ?? 0;
   // Tiền các quỹ VND: số dư đầu / cuối tháng, thu / chi thật trong tháng (bỏ chuyển giữa các quỹ VND; đổi VND ↔ USD là tiền ra / vào thật
   // của nhóm quỹ này). Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
-  const vnd = i.accounts.filter((a) => a.currency === "VND");
+  const vnd = i.accounts.filter((a) => a.currency === "VND" && !isPrepaid(a));
   const prevEnd = monthEnd(monthAdd(i.month, -1));
   const end = monthEnd(i.month);
   const total = (asOf: ISODate) => fundBalances(vnd, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > end ? 0 : x.balance), 0);

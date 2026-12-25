@@ -21,9 +21,9 @@ describe("Hoàn tất tour + huỷ khoản tiền (không còn bước Kế toá
   });
 
   it("người ghi tự huỷ khoản của mình; người khác không", () => {
-    expect(canVoidTxn(op, { createdById: "op" })).toBe(true);
-    expect(canVoidTxn(op2, { createdById: "op" })).toBe(false);
-    expect(canVoidTxn(kt, { createdById: "op" })).toBe(false);
-    expect(canVoidTxn(kt, { createdById: "kt" })).toBe(true);
+    expect(canVoidTxn(op, { kind: "SUPPLIER_PAY", createdById: "op" })).toBe(true);
+    expect(canVoidTxn(op2, { kind: "SUPPLIER_PAY", createdById: "op" })).toBe(false);
+    expect(canVoidTxn(kt, { kind: "SUPPLIER_PAY", createdById: "op" })).toBe(false);
+    expect(canVoidTxn(kt, { kind: "SUPPLIER_PAY", createdById: "kt" })).toBe(true);
   });
 });

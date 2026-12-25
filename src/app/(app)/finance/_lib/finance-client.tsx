@@ -20,15 +20,19 @@ export interface TxnFormData {
   categories: { id: string; name: string; direction: "IN" | "OUT" }[];
   guides: { id: string; name: string }[];
   bookings: { bookingNo: string; code: string; customer: string }[];
-  /** Dịch vụ còn nợ NCC (trả NCC / guide chi) */
-  payables: { id: string; bookingNo: string; bookingCode: string; label: string; due: number; unverified?: boolean }[];
+  /** Dịch vụ còn nợ NCC; `prepaid` = tiền trả trước còn ở NCC đó */
+  payables: { id: string; bookingNo: string; bookingCode: string; label: string; due: number; unverified?: boolean; prepaid?: FundOption }[];
+  /** Dịch vụ NCC phải hoàn tiền (đã trả nhiều hơn phải trả) */
+  refunds: { id: string; bookingNo: string; bookingCode: string; label: string; due: number }[];
   usdRate: number;
   today: string;
   /** Phương thức thanh toán (Thông số kinh doanh) */
   methods: string[];
 }
 
-const KINDS: TxnKind[] = ["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_PAY", "CUSTOMER_IN", "CUSTOMER_REFUND", "GUIDE_ADVANCE", "GUIDE_SPEND", "GUIDE_RETURN"];
+/** Guide chi không ghi ở đây: thực chi theo từng dịch vụ ở Quyết toán guide */
+const KINDS: TxnKind[] = ["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_PAY", "SUPPLIER_REFUND", "CUSTOMER_IN", "CUSTOMER_REFUND", "GUIDE_ADVANCE", "GUIDE_RETURN"];
+const INTO_FUND: TxnKind[] = ["GUIDE_RETURN", "CUSTOMER_IN", "INCOME", "SUPPLIER_REFUND"];
 
 /** "+ Thu / chi": một form cho mọi loại giao dịch — ô hiện theo loại */
 export function TxnDialog({ data }: { data: TxnFormData }) {
@@ -39,12 +43,14 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   const [fundId, setFundId] = useState("");
   const [toFundId, setToFundId] = useState("");
   const isGuide = kind.startsWith("GUIDE_");
-  const needService = kind === "SUPPLIER_PAY" || kind === "GUIDE_SPEND";
+  const needService = kind === "SUPPLIER_PAY" || kind === "SUPPLIER_REFUND";
+  const all: TxnFormData["payables"] = kind === "SUPPLIER_REFUND" ? data.refunds : data.payables;
   const payables = useMemo(() => {
     const c = code.trim().toLowerCase();
-    return c ? data.payables.filter((p) => p.bookingNo.toLowerCase().includes(c) || p.bookingCode.toLowerCase().includes(c)) : data.payables;
-  }, [code, data.payables]);
-  const picked = data.payables.find((p) => p.id === svc);
+    return c ? all.filter((p) => p.bookingNo.toLowerCase().includes(c) || p.bookingCode.toLowerCase().includes(c)) : all;
+  }, [code, all]);
+  const picked = all.find((p) => p.id === svc);
+  const funds = kind === "SUPPLIER_PAY" && picked?.prepaid ? [picked.prepaid, ...data.funds] : data.funds;
   const isCompany = kind === "EXPENSE" || kind === "INCOME";
   // Cảnh báo khi tiền tệ đang nhập khác tiền tệ quỹ (vẫn ghi được: quy theo tỉ giá)
   const fundCur = (id: string) => data.funds.find((f) => f.id === id)?.currency;
@@ -53,7 +59,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
     <ActionDialog
       trigger={<Button size="sm"><Plus /> Thu / chi</Button>}
       title="Ghi thu / chi"
-      info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour. Chi trả lương: chọn danh mục Trả lương (không tính lãi lỗ hai lần — chi phí lương lấy từ bảng lương)."
+      info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour; trả trước NCC ở hồ sơ NCC › Công nợ. Chi trả lương: chọn danh mục Trả lương (không tính lãi lỗ hai lần — chi phí lương lấy từ bảng lương)."
       action={saveTxn}
       successMessage="Đã ghi"
       formClassName="sm:grid-cols-2"
@@ -67,9 +73,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
             </NativeSelect>
           </Field>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={data.today} /></Field>
-          {kind !== "GUIDE_SPEND" && (
-            <FundSelect funds={data.funds} value={fundId} onChange={setFundId} label={kind === "TRANSFER" ? "Từ quỹ" : kind === "GUIDE_RETURN" || kind === "CUSTOMER_IN" || kind === "INCOME" ? "Vào quỹ" : "Từ quỹ"} required={["EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
-          )}
+          <FundSelect funds={funds} value={fundId} onChange={setFundId} label={INTO_FUND.includes(kind) ? "Vào quỹ" : "Từ quỹ"} required={["EXPENSE", "INCOME", "TRANSFER", "SUPPLIER_REFUND", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           {kind === "TRANSFER" && (
             <Field label="Sang quỹ" htmlFor="toAccountId" error={e.toAccountId}>
@@ -109,8 +113,8 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
           {needService && (
             <Field label="Dịch vụ" htmlFor="serviceId" error={e.serviceId} className="sm:col-span-2">
               <NativeSelect id="serviceId" name="serviceId" value={svc} onChange={(ev) => setSvc(ev.target.value)}>
-                <option value="">{kind === "GUIDE_SPEND" ? "— Không gắn dịch vụ —" : "— Chọn dịch vụ còn nợ —"}</option>
-                {payables.slice(0, 300).map((p) => <option key={p.id} value={p.id}>{p.bookingNo} · {p.bookingCode} · {p.label} · còn {money(p.due)}</option>)}
+                <option value="">{payables.length ? "— Chọn dịch vụ —" : kind === "SUPPLIER_REFUND" ? "Không có NCC nào phải hoàn" : "Không còn dịch vụ nào phải trả"}</option>
+                {payables.slice(0, 300).map((p) => <option key={p.id} value={p.id}>{p.bookingNo} · {p.bookingCode} · {p.label} · {kind === "SUPPLIER_REFUND" ? "phải hoàn" : "còn"} {money(p.due)}</option>)}
               </NativeSelect>
             </Field>
           )}
@@ -155,7 +159,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
               <input type="checkbox" name="hasInvoice" /> Có hoá đơn / chứng từ
             </label>
           )}
-          {kind === "SUPPLIER_PAY" && picked?.unverified && (
+          {kind === "SUPPLIER_PAY" && picked?.unverified && picked.prepaid?.id !== fundId && (
             <label className="flex items-start gap-2 text-sm text-amber-800 sm:col-span-2">
               <input type="checkbox" name="confirmUnverified" className="mt-1" /> TK ngân hàng của NCC chưa xác minh — tôi đã kiểm tra số TK, vẫn ghi
             </label>
@@ -166,29 +170,19 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
   );
 }
 
-/** Huỷ giao dịch / cả lô (hỏi lý do) */
+/** Huỷ giao dịch / cả lô (bắt ghi lý do; giao dịch huỷ vẫn xem lại được trong Sổ thu chi) */
 export function VoidTxnButton({ id, batchId, label }: { id?: string; batchId?: string; label: string }) {
-  const [pending, start] = useTransition();
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-7 text-muted-foreground"
-      aria-label={`Huỷ ${label}`}
-      title="Huỷ giao dịch"
-      disabled={pending}
-      onClick={() => {
-        const reason = prompt(batchId ? "Huỷ cả lô trả gộp — lý do:" : "Huỷ giao dịch — lý do:");
-        if (!reason?.trim()) return;
-        start(async () => {
-          const r = await voidTxn({ id, batchId }, reason);
-          if (r.error) toast.error(r.error);
-          else toast.success(`Đã huỷ ${r.count} giao dịch`);
-        });
-      }}
+    <ActionDialog
+      trigger={<Button variant="ghost" size="icon" className="size-7 text-muted-foreground print:hidden" aria-label={`Huỷ ${label}`} title="Huỷ giao dịch"><Ban className="size-3.5" /></Button>}
+      title={batchId ? "Huỷ cả lô trả gộp" : "Huỷ giao dịch"}
+      description={`${label} — số đã thu / đã trả và số dư quỹ tính lại ngay, người ghi được báo.`}
+      action={async (_, form) => voidTxn({ id, batchId }, String(form.get("reason") ?? ""))}
+      submitLabel="Huỷ giao dịch"
+      successMessage="Đã huỷ"
     >
-      <Ban className="size-3.5" />
-    </Button>
+      {() => <Field label="Lý do" htmlFor="reason"><Input id="reason" name="reason" required /></Field>}
+    </ActionDialog>
   );
 }
 

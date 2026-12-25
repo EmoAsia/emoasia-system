@@ -383,7 +383,7 @@ export async function TripView({ id, section, scope, content }: {
             {b && view && (
               <>
                 <TabsContent value="payments">
-                  <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                  <PaymentsPanel d={d} b={b} user={user} finance={view.finance} today={today} canPay={payOk} />
                 </TabsContent>
                 {activeTab === "costs" && (
                   <TabsContent value="costs">

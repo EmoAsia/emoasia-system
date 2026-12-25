@@ -3,9 +3,9 @@ import type { SupplierDeadline } from "./ops";
 import type { Booking, ISODate, OpsService } from "./types";
 
 /** Việc cần làm của điều hành ở trang chủ — mỗi tour mỗi loại việc 1 dòng, gấp nhất lên đầu. */
-export type OpsTaskKind = "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "DECLINED" | "UNCONFIRMED" | "TODO" | "COMPLETE";
+export type OpsTaskKind = "HOLD" | "DEPOSIT" | "PENDING_ACTION" | "DECLINED" | "UNCONFIRMED" | "TODO" | "GUIDE" | "COMPLETE";
 export const OPS_TASK_LABEL: Record<OpsTaskKind, string> = {
-  HOLD: "Hết giữ chỗ", DEPOSIT: "Hạn trả NCC", PENDING_ACTION: "Cần đổi / huỷ", DECLINED: "NCC từ chối", UNCONFIRMED: "Chưa xác nhận", TODO: "Việc còn lại", COMPLETE: "Chưa hoàn tất",
+  HOLD: "Hết giữ chỗ", DEPOSIT: "Hạn trả NCC", PENDING_ACTION: "Cần đổi / huỷ", DECLINED: "NCC từ chối", UNCONFIRMED: "Chưa xác nhận", TODO: "Việc còn lại", GUIDE: "Quyết toán guide", COMPLETE: "Chưa hoàn tất",
 };
 export interface OpsTask {
   kind: OpsTaskKind;
@@ -17,16 +17,21 @@ export interface OpsTask {
   date: ISODate;
   /** Số ngày tới mốc (âm = đã qua) */
   left: number;
+  /** Mở thẳng chỗ xử lý (trống = Phiếu điều tour) */
+  href?: string;
 }
 
 type B = Pick<Booking, "id" | "customerName" | "bookingNo" | "startDate" | "endDate" | "opsStatus" | "status" | "opsTodo">;
 
-export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines: SupplierDeadline[] }[], today: ISODate): OpsTask[] {
+export function opsTasks(tours: { booking: B; services: OpsService[]; deadlines: SupplierDeadline[]; /** Tiền từng guide chưa quyết toán (+ còn giữ, − công ty nợ) */ guides?: { id: string; name: string; amount: number }[] }[], today: ISODate): OpsTask[] {
   const out: OpsTask[] = [];
-  for (const { booking: b, services, deadlines } of tours) {
+  for (const { booking: b, services, deadlines, guides = [] } of tours) {
+    const add = (kind: OpsTaskKind, date: ISODate, detail: string, href?: string) =>
+      out.push({ kind, bookingId: b.id, customerName: b.customerName, bookingNo: b.bookingNo, detail, date, left: diffDays(today, date), ...(href ? { href } : {}) });
+    // Tour đã về (kể cả đã hoàn tất) hoặc đã huỷ mà guide chưa trả lại tiền / công ty chưa chi bù
+    if (guides.length && (b.endDate <= today || b.status === "CANCELLED"))
+      add("GUIDE", b.endDate, guides.map((g) => `${g.name} · ${g.amount > 0 ? "còn giữ" : "công ty nợ"} ${Math.round(Math.abs(g.amount)).toLocaleString("vi-VN")}đ`).join(", "), guides.length === 1 ? `/bookings/${b.id}/costs/guide/${guides[0].id}` : `/bookings/${b.id}/costs`);
     if (b.status === "CANCELLED" || b.opsStatus !== "IN_PROGRESS") continue;
-    const add = (kind: OpsTaskKind, date: ISODate, detail: string) =>
-      out.push({ kind, bookingId: b.id, customerName: b.customerName, bookingNo: b.bookingNo, detail, date, left: diffDays(today, date) });
     const list = (xs: string[]) => [...new Set(xs)].slice(0, 3).join(", ") + (new Set(xs).size > 3 ? ` +${new Set(xs).size - 3}` : "");
     for (const kind of ["HOLD", "DEPOSIT"] as const) {
       const xs = deadlines.filter((x) => x.kind === kind && diffDays(today, x.date) <= 3);

@@ -5,15 +5,16 @@
 import type { ID, ISODate, Payment, SupplierPayment } from "../types";
 import type { FinAccount, FinTxn, TxnKind } from "./types";
 
-/** Tính vào số liệu: chưa huỷ và không còn chờ Kế toán xác nhận (D26 — tiền khách sales ghi) */
+/** Tính vào số liệu: chưa huỷ và không còn chờ Kế toán xác nhận (D26 — tiền vào do sales / điều hành báo) */
 export const isLive = (t: Pick<FinTxn, "voidedAt" | "needsConfirm">) => !t.voidedAt && !t.needsConfirm;
-/** Tiền khách sales đã báo, chờ Kế toán xác nhận tiền về */
+/** Tiền vào sales / điều hành đã báo, chờ Kế toán xác nhận tiền về */
 export const isAwaitingConfirm = (t: Pick<FinTxn, "voidedAt" | "needsConfirm">) => !t.voidedAt && !!t.needsConfirm;
-
+/** Quỹ trả trước NCC: tiền đang ở NCC, không cộng vào tiền công ty đang có */
+export const isPrepaid = (a: Pick<FinAccount, "supplierId">) => !!a.supplierId;
 
 /** Chiều tiền với quỹ: +1 vào quỹ, −1 ra khỏi quỹ, 0 = chuyển quỹ (2 chiều) / guide chi (không qua quỹ) */
 export const TXN_SIGN: Record<TxnKind, 1 | -1 | 0> = {
-  CUSTOMER_IN: 1, INCOME: 1, GUIDE_RETURN: 1,
+  CUSTOMER_IN: 1, INCOME: 1, GUIDE_RETURN: 1, SUPPLIER_REFUND: 1,
   CUSTOMER_REFUND: -1, SUPPLIER_PAY: -1, EXPENSE: -1, GUIDE_ADVANCE: -1,
   TRANSFER: 0, GUIDE_SPEND: 0,
 };
@@ -29,12 +30,13 @@ export function toPayments(txns: FinTxn[]): Payment[] {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Tiền đã trả cho dịch vụ (trả NCC từ quỹ + guide chi từ tạm ứng) */
+/** Tiền đã trả cho dịch vụ (trả NCC từ quỹ + guide chi từ tạm ứng − NCC hoàn lại) */
 export function toSupplierPayments(txns: FinTxn[]): SupplierPayment[] {
   return txns
-    .filter((t) => isLive(t) && t.opsServiceId && (t.kind === "SUPPLIER_PAY" || t.kind === "GUIDE_SPEND"))
+    .filter((t) => isLive(t) && t.opsServiceId && (t.kind === "SUPPLIER_PAY" || t.kind === "GUIDE_SPEND" || t.kind === "SUPPLIER_REFUND"))
     .map((t): SupplierPayment => ({
-      id: t.id, opsServiceId: t.opsServiceId!, date: t.date, amount: t.amount, note: t.note, method: t.kind === "GUIDE_SPEND" ? t.method || "Guide chi" : t.method,
+      id: t.id, opsServiceId: t.opsServiceId!, date: t.date, amount: t.kind === "SUPPLIER_REFUND" ? -t.amount : t.amount, note: t.note,
+      method: t.kind === "GUIDE_SPEND" ? t.method || "Guide chi" : t.kind === "SUPPLIER_REFUND" ? "NCC hoàn tiền" : t.method,
       batchId: t.batchId, createdById: t.createdById, accountId: t.accountId, byGuide: t.kind === "GUIDE_SPEND" || undefined,
     }));
 }
@@ -122,37 +124,6 @@ function row(key: string, ts: FinTxn[]): LedgerRow {
     voided: ts.every((x) => !!x.voidedAt),
     awaiting: live.length === 0 && ts.some(isAwaitingConfirm),
   };
-}
-
-export interface GuideAdvance {
-  resourceId: ID;
-  bookingId?: ID;
-  advance: number;
-  spend: number;
-  returned: number;
-  /** Guide còn giữ (chưa chi / chưa hoàn ứng) */
-  outstanding: number;
-}
-
-/** Tạm ứng guide theo (guide, booking) */
-export function guideAdvances(txns: FinTxn[]): GuideAdvance[] {
-  const m = new Map<string, GuideAdvance>();
-  for (const t of txns) {
-    if (!isLive(t) || !t.resourceId || !(t.kind === "GUIDE_ADVANCE" || t.kind === "GUIDE_SPEND" || t.kind === "GUIDE_RETURN")) continue;
-    const k = `${t.resourceId}|${t.bookingId ?? ""}`;
-    const g = m.get(k) ?? { resourceId: t.resourceId, bookingId: t.bookingId, advance: 0, spend: 0, returned: 0, outstanding: 0 };
-    if (t.kind === "GUIDE_ADVANCE") g.advance += t.amount;
-    else if (t.kind === "GUIDE_SPEND") g.spend += t.amount;
-    else g.returned += t.amount;
-    g.outstanding = g.advance - g.spend - g.returned;
-    m.set(k, g);
-  }
-  return [...m.values()];
-}
-
-/** Tiền guide còn giữ của một booking */
-export function guideOutstanding(txns: FinTxn[], bookingId: ID): number {
-  return guideAdvances(txns).filter((g) => g.bookingId === bookingId).reduce((t, g) => t + g.outstanding, 0);
 }
 
 /** Tháng tính lãi lỗ của Chi / Thu khác: tháng ghi nhận nếu có, không thì tháng của ngày giao dịch */

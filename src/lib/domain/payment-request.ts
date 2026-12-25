@@ -1,12 +1,12 @@
 import type { ID, ISODate } from "./types";
 
-/** D26 — Đề nghị thanh toán NCC / tạm ứng guide */
+/** D26 — Đề nghị thanh toán: NCC (cọc / trả đủ), tạm ứng guide, chi bù guide sau quyết toán, hoàn tiền khách */
 export const PAY_REQ_STATUSES = ["PENDING", "ORDERED", "PAID", "REJECTED"] as const;
 export type PayReqStatus = (typeof PAY_REQ_STATUSES)[number];
 export const PAY_REQ_STATUS_LABEL: Record<PayReqStatus, string> = { PENDING: "Chờ lập lệnh", ORDERED: "Chờ NH duyệt", PAID: "Đã chi", REJECTED: "Từ chối" };
-export const PAY_REQ_KINDS = ["DEPOSIT", "FULL", "ADVANCE"] as const;
+export const PAY_REQ_KINDS = ["DEPOSIT", "FULL", "ADVANCE", "SETTLE", "REFUND"] as const;
 export type PayReqKind = (typeof PAY_REQ_KINDS)[number];
-export const PAY_REQ_KIND_LABEL: Record<PayReqKind, string> = { DEPOSIT: "Cọc", FULL: "Trả đủ", ADVANCE: "Tạm ứng guide" };
+export const PAY_REQ_KIND_LABEL: Record<PayReqKind, string> = { DEPOSIT: "Cọc", FULL: "Trả đủ", ADVANCE: "Tạm ứng guide", SETTLE: "Chi bù guide", REFUND: "Hoàn tiền khách" };
 
 export interface PaymentRequest {
   id: ID;
@@ -17,6 +17,12 @@ export interface PaymentRequest {
   kind: PayReqKind;
   amount: number;
   currency: "VND" | "USD";
+  /** Hoàn tiền khách bằng USD */
+  originalAmount?: number;
+  fxRate?: number;
+  invoiceId?: ID;
+  /** Nơi nhận tiền của khách / guide (không có hồ sơ ngân hàng) */
+  payeeInfo?: string;
   dueDate?: ISODate;
   status: PayReqStatus;
   note?: string;

@@ -9,7 +9,7 @@
  * Huỷ booking không tự huỷ dịch vụ: điều hành huỷ từng dịch vụ với NCC, phần chưa huỷ vẫn là nợ.
  */
 import type { Supplier } from "./catalog";
-import { serviceAmount } from "./finance";
+import { overpaidOf, serviceAmount } from "./finance";
 import { payeeKey, supplierDueDate, supplierKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, SupplierPayment } from "./types";
 
@@ -29,6 +29,8 @@ export interface SupplierLine {
   amount: number;
   payments: SupplierPayment[];
   paid: number;
+  /** Đã nằm trong tiền guide đang giữ (tạm ứng / thu hộ) — chờ quyết toán guide, không trả thẳng nữa */
+  covered: number;
   /** Còn phải trả */
   due: number;
   /** Hạn trả: hạn cọc NCC → điều khoản thanh toán của NCC → ngày dịch vụ → ngày khởi hành */
@@ -37,7 +39,8 @@ export interface SupplierLine {
 
 type Terms = (supplierId: string) => Pick<Supplier, "paymentMethod" | "paymentDays"> | undefined;
 
-export function supplierLines(services: OpsService[], payments: SupplierPayment[], bookings: Booking[], termsOf?: Terms): SupplierLine[] {
+/** `cover`: phần đã nằm trong tiền guide giữ — `guideCover(d)` */
+export function supplierLines(services: OpsService[], payments: SupplierPayment[], bookings: Booking[], termsOf?: Terms, cover?: ReadonlyMap<string, number>): SupplierLine[] {
   const byService = new Map<string, SupplierPayment[]>();
   for (const p of payments) byService.set(p.opsServiceId, [...(byService.get(p.opsServiceId) ?? []), p]);
   const byId = new Map(bookings.map((b) => [b.id, b]));
@@ -50,8 +53,9 @@ export function supplierLines(services: OpsService[], payments: SupplierPayment[
     const pays = byService.get(s.id) ?? [];
     const amount = serviceAmount(s);
     const paid = pays.reduce((t, p) => t + p.amount, 0);
+    const covered = cover?.get(s.id) ?? 0;
     const terms = s.supplierId ? termsOf?.(s.supplierId) : undefined;
-    out.push({ service: s, booking: b, key, name, supplierId: s.supplierId, amount, payments: pays, paid, due: amount - paid, dueDate: supplierDueDate(terms, s.date ?? b.startDate, s.depositDue) });
+    out.push({ service: s, booking: b, key, name, supplierId: s.supplierId, amount, payments: pays, paid, covered, due: amount - paid - covered, dueDate: supplierDueDate(terms, s.date ?? b.startDate, s.depositDue) });
   }
   return out;
 }
@@ -75,13 +79,35 @@ export interface SupplierGroup {
 }
 
 /** Các khoản còn phải trả, gom theo NCC; sắp theo hạn sớm nhất */
-export function outstandingBySupplier(services: OpsService[], payments: SupplierPayment[], bookings: Booking[], termsOf?: Terms): SupplierGroup[] {
+export function outstandingBySupplier(services: OpsService[], payments: SupplierPayment[], bookings: Booking[], termsOf?: Terms, cover?: ReadonlyMap<string, number>): SupplierGroup[] {
   const groups = new Map<string, SupplierLine[]>();
-  for (const l of supplierLines(services, payments, bookings, termsOf).filter(isOutstanding)) groups.set(l.key, [...(groups.get(l.key) ?? []), l]);
+  for (const l of supplierLines(services, payments, bookings, termsOf, cover).filter(isOutstanding)) groups.set(l.key, [...(groups.get(l.key) ?? []), l]);
   const byDue = (a: { dueDate?: ISODate }, c: { dueDate?: ISODate }) => (a.dueDate ?? "9").localeCompare(c.dueDate ?? "9");
   return [...groups.entries()]
     .map(([key, items]) => ({ key, name: commonName(items), supplierId: items[0].supplierId, items: items.sort(byDue), total: items.reduce((t, l) => t + l.due, 0) }))
     .sort((a, c) => byDue(a.items[0], c.items[0]));
+}
+
+/** NCC còn phải hoàn cho 1 dịch vụ: huỷ không mất phí, phí huỷ nhỏ hơn cọc, giảm giá sau khi trả */
+export interface SupplierOver {
+  service: OpsService;
+  booking: Booking;
+  name: string;
+  supplierId?: string;
+  paid: number;
+  over: number;
+}
+
+/** Các khoản NCC phải hoàn, nhiều tiền trước */
+export function supplierOverpaid(services: OpsService[], payments: SupplierPayment[], bookings: Booking[]): SupplierOver[] {
+  const paid = new Map<string, number>();
+  for (const p of payments) paid.set(p.opsServiceId, (paid.get(p.opsServiceId) ?? 0) + p.amount);
+  const byId = new Map(bookings.map((b) => [b.id, b]));
+  return services.flatMap((s) => {
+    const n = paid.get(s.id) ?? 0, booking = n > 0 ? byId.get(s.bookingId) : undefined;
+    const over = booking ? overpaidOf(s, n) : 0;
+    return over ? [{ service: s, booking: booking!, name: s.supplierName?.trim() || "Chưa có nhà cung cấp", supplierId: s.supplierId, paid: n, over }] : [];
+  }).sort((a, b) => b.over - a.over);
 }
 
 export interface SupplierRecon {

@@ -8,6 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "localhost:3000"]]), cookies: async () => ({ get: () => undefined }) }));
 import * as BK from "@/app/actions/bookings";
+import * as FI from "@/app/actions/finance";
 import { createLeadFromChat } from "@/app/actions/leads";
 import * as OD from "@/app/actions/ops-docs";
 import * as OP from "@/app/actions/ops-pending";
@@ -81,7 +82,7 @@ describe("cùng lúc", () => {
     for (let i = 0; i < 6; i++) {
       const b = await booking();
       const id = await insert("fin_txn", { kind: "CUSTOMER_IN", date: "2026-12-20", amount: 5_000_000, currency: "VND", bookingId: b, needsConfirm: true, createdById: U.admin.id });
-      const [c, x] = await Promise.all([actAs(U.acc.id, () => run(PC.confirmCustomerPayments([id]))), actAs(U.admin.id, () => run(BK.deletePayment(b, id)))]);
+      const [c, x] = await Promise.all([actAs(U.acc.id, () => run(PC.confirmCustomerPayments([id]))), actAs(U.admin.id, () => run(FI.voidTxn({ id }, "nhầm")))]);
       const [t] = await q<{ v: boolean; w: boolean }>("SELECT voided_at IS NOT NULL v, needs_confirm w FROM app.fin_txn WHERE id = $1", [id]);
       expect(t.v || !t.w, JSON.stringify([c, x, t])).toBe(true);
       if (!c.error && (c as { count?: number }).count) expect(t.w).toBe(false);

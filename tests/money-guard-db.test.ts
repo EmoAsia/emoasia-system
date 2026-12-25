@@ -69,9 +69,9 @@ describe("không trả NCC hai lần", () => {
   it("đề nghị còn mở mà đã trả thẳng → Đã chi bị chặn", async () => {
     const b = await booking(), sv = await service(b, 10 * M);
     const id = await request(sv, 10 * M);
-    await PR.markOrdered([id]);
+    await PR.markOrdered([id], { confirmUnverified: true });
     expect(await OD.paySupplierBatch({ date: D, items: [{ serviceId: sv, amount: 10 * M }], confirmUnverified: true })).toMatchObject({ ok: true });
-    expect((await PR.markPaid([id], { date: D })).error).toContain("đã trả đủ");
+    expect((await PR.markPaid([id], { date: D, confirmUnverified: true })).error).toContain("đã trả đủ");
     expect(await paid(sv)).toBe(10 * M);
     expect((await q("SELECT status FROM app.payment_request WHERE id=$1", [id]))[0].status).toBe("ORDERED");
   });
@@ -81,7 +81,7 @@ describe("không trả NCC hai lần", () => {
     const id = await request(sv, 10 * M);
     S.user = U.ops; await BK.patchServices(b, [sv], { status: "CANCELLED" });
     S.user = U.acc;
-    expect((await PR.markPaid([id], { date: D })).error).toContain("đã huỷ");
+    expect((await PR.markPaid([id], { date: D, confirmUnverified: true })).error).toContain("đã huỷ");
     expect(await paid(sv)).toBe(0);
   });
 
@@ -89,12 +89,12 @@ describe("không trả NCC hai lần", () => {
     const b = await booking();
     const [a, c, e, g, h] = [await service(b, 10 * M), await service(b, 10 * M), await service(b, 10 * M), await service(b, 10 * M), await service(b, 10 * M)];
     const id = await request(a, 10 * M);
-    const r1 = await Promise.all([PR.markPaid([id], { date: D }), PR.markPaid([id], { date: D })]);
+    const r1 = await Promise.all([PR.markPaid([id], { date: D, confirmUnverified: true }), PR.markPaid([id], { date: D, confirmUnverified: true })]);
     expect(r1.filter((x) => !x.error)).toHaveLength(1);
     expect(await paid(a)).toBe(10 * M);
 
     const id2 = await request(c, 10 * M);
-    await Promise.all([PR.markPaid([id2], { date: D }), PR.rejectRequests([id2], "trùng")]);
+    await Promise.all([PR.markPaid([id2], { date: D, confirmUnverified: true }), PR.rejectRequests([id2], "trùng")]);
     const st = (await q("SELECT status FROM app.payment_request WHERE id=$1", [id2]))[0].status;
     expect([st, await paid(c)]).toEqual(st === "PAID" ? ["PAID", 10 * M] : ["REJECTED", 0]);
 

@@ -12,6 +12,7 @@ import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UrlTabs } from "@/components/url-tabs";
 import { pickTab } from "@/lib/tabs";
 import { allBookingViews } from "@/lib/data/repo";
+import { guideCover } from "@/lib/domain/finance/guide";
 import { isOutstanding, supplierLines } from "@/lib/domain/supplier-ledger";
 import { cashflowWeeks, receivables, type Receivable } from "@/lib/domain/cashflow";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
@@ -38,7 +39,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
   // Phải trả NCC
   const supById = new Map(d.suppliers.map((x) => [x.id, x]));
-  const ap = supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id))
+  const ap = supplierLines(d.services, d.supplierPayments, d.bookings, (id) => supById.get(id), guideCover(d))
     .filter(isOutstanding)
     .map((l) => ({ dueDate: l.dueDate ?? today, amount: l.due }));
   const apTotal = ap.reduce((t, x) => t + x.amount, 0);

@@ -31,7 +31,7 @@ export async function LegacyPaymentsPage({ id, section }: { id: string; section:
     <>
         {section === "costs"
           ? <CostsPanel d={d} b={b} user={user} finance={finance} today={today} />
-          : <PaymentsPanel d={d} b={b} finance={finance} today={today} canPay={canRecordPayment(user, b)} />}
+          : <PaymentsPanel d={d} b={b} user={user} finance={finance} today={today} canPay={canRecordPayment(user, b)} />}
     </>
   );
 }

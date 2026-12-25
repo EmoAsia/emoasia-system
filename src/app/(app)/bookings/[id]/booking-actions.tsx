@@ -10,7 +10,7 @@ import { diffDays } from "@/lib/domain/dates";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { CalendarClock, ChevronDown, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
-import { addPayment, deletePayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
+import { addPayment, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
@@ -198,7 +198,7 @@ export interface PaymentPreset {
 }
 
 export function AddPaymentDialog({
-  id, methods, usdRate, today, invoices, preset, trigger, funds, open, onOpenChange, head,
+  id, methods, usdRate, today, invoices, preset, trigger, funds, guides, open, onOpenChange, head,
 }: {
   /** Điều khiển từ ngoài (Thu chi: chọn booking trước rồi mở) — khi có thì không hiện nút */
   open?: boolean;
@@ -215,6 +215,8 @@ export function AddPaymentDialog({
   trigger?: React.ReactNode;
   /** Quỹ nhận tiền (module Tài chính bật) */
   funds?: FundOption[];
+  /** Guide của tour: chọn được "guide thu hộ" (tiền ở guide tới khi quyết toán) */
+  guides?: { id: string; name: string }[];
 }) {
   const [cur, setCur] = useState<"VND" | "USD">(preset?.currency ?? "USD");
   const [amt, setAmt] = useState(preset?.amount ? String(preset.amount) : "");
@@ -244,9 +246,7 @@ export function AddPaymentDialog({
           {invoices && invoices.length <= 1 && preset?.invoiceId && <input type="hidden" name="invoiceId" value={preset.invoiceId} />}
           <Field label="Loại" htmlFor="kind">
             <NativeSelect id="kind" name="kind" defaultValue={preset?.kind ?? "DEPOSIT"}>
-              {PAYMENT_KINDS.map((k) => (
-                <option key={k} value={k}>{PAYMENT_KIND_LABEL[k]}</option>
-              ))}
+              {(["DEPOSIT", "BALANCE"] as const).map((k) => <option key={k} value={k}>{PAYMENT_KIND_LABEL[k]}</option>)}
             </NativeSelect>
           </Field>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
@@ -269,7 +269,7 @@ export function AddPaymentDialog({
             <Field label="Phương thức" htmlFor="method">
               <MethodSelect methods={methods} />
             </Field>
-          <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" />
+          <FundSelect funds={funds} label="Vào quỹ" className="col-span-2" extra={guides?.length ? { label: "Guide thu hộ (cấn khi quyết toán)", options: guides.map((g) => ({ value: `guide:${g.id}`, label: g.name })) } : undefined} />
           <Field label="Ghi chú" htmlFor="note" className="col-span-2"><Input id="note" name="note" defaultValue={preset?.note} placeholder="Bank slip, tài khoản công ty / cá nhân…" /></Field>
           {cur === "USD" && Number(amt) > 0 && (
             <p className="col-span-2 text-sm text-muted-foreground">= {money(Number(amt) * (Number(stripThousands(fx)) || usdRate))}đ</p>
@@ -277,24 +277,6 @@ export function AddPaymentDialog({
         </>
       )}
     </ActionDialog>
-  );
-}
-
-export function DeletePaymentButton({ bookingId, paymentId }: { bookingId: string; paymentId: string }) {
-  const [pending, start] = useTransition();
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-7"
-      disabled={pending}
-      aria-label="Xoá thanh toán"
-      onClick={() => {
-        if (confirm("Xoá dòng thanh toán này?")) start(() => deletePayment(bookingId, paymentId));
-      }}
-    >
-      <Trash2 className="size-3.5" />
-    </Button>
   );
 }
 

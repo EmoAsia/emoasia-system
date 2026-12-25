@@ -32,6 +32,8 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
   const r = report(month);
   const trend = Array.from({ length: 6 }, (_, i) => report(monthAdd(month, i - 5)));
   const months = Array.from({ length: 15 }, (_, i) => monthAdd(thisMonth, 1 - i));
+  // Dòng Chuyển quỹ ở bảng tiền: đổi với quỹ USD hoặc nạp / rút tiền trả trước ở NCC
+  const flowLabel = (k: keyof typeof TXN_KIND_LABEL) => (k === "TRANSFER" ? "Chuyển quỹ (đổi USD, trả trước NCC)" : TXN_KIND_LABEL[k]);
   const line = (label: React.ReactNode, v: number, opts: { sign?: "-" | "+"; strong?: boolean; sub?: boolean; key?: string } = {}) => (
     <TableRow key={opts.key} className={cn(opts.strong && "font-semibold")}>
       <TableCell className={cn("pl-6", opts.sub && "pl-10 text-muted-foreground")}>{label}</TableCell>
@@ -55,7 +57,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
           <StatCard label="Lãi gộp tour" value={moneyShort(r.gross)} hint={`${r.tours} tour kết thúc${r.estimated ? ` · ${r.estimated} tạm tính` : ""}`} tone={r.estimated ? "warn" : undefined} />
           <StatCard label="Chi công ty + lương" value={moneyShort(r.expenseTotal + r.payroll)} hint={<>Lương: {PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]}</>} tone={r.payrollStatus === "MISSING" || r.payrollStatus === "DRAFT" ? "warn" : undefined} />
           <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác. Chưa trừ thuế TNDN." />
-          <StatCard label="Tiền cuối tháng" value={moneyShort(r.cash.closing)} hint={<>Đầu tháng {moneyShort(r.cash.opening)} · thu {moneyShort(r.cash.inflow)} · chi {moneyShort(r.cash.outflow)}</>} info="Tổng các quỹ VND (quỹ USD xem ở Thu chi)" />
+          <StatCard label="Tiền cuối tháng" value={moneyShort(r.cash.closing)} hint={<>Đầu tháng {moneyShort(r.cash.opening)} · thu {moneyShort(r.cash.inflow)} · chi {moneyShort(r.cash.outflow)}</>} info="Tổng các quỹ VND, không gồm tiền trả trước ở NCC (quỹ USD xem ở Sổ thu chi)" />
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
@@ -85,9 +87,9 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
                 <TableBody>
                   {line("Đầu tháng (các quỹ VND)", r.cash.opening, { strong: true })}
                   {line("Thu vào quỹ", r.cash.inflow)}
-                  {r.flows.filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{TXN_KIND_LABEL[x.kind]}</Link>, x.amount, { sub: true, key: x.kind }))}
+                  {r.flows.filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{flowLabel(x.kind)}</Link>, x.amount, { sub: true, key: x.kind }))}
                   {line("Chi ra quỹ", r.cash.outflow, { sign: "-" })}
-                  {r.flows.filter((x) => x.amount < 0).sort((a, b) => a.amount - b.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{TXN_KIND_LABEL[x.kind]}</Link>, -x.amount, { sub: true, key: x.kind }))}
+                  {r.flows.filter((x) => x.amount < 0).sort((a, b) => a.amount - b.amount).map((x) => line(<Link href={`/finance/txns?m=${month}&kind=${x.kind}`} className="hover:underline">{flowLabel(x.kind)}</Link>, -x.amount, { sub: true, key: x.kind }))}
                   {line("Cuối tháng", r.cash.closing, { strong: true })}
                 </TableBody>
               </Table>

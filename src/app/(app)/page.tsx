@@ -9,6 +9,7 @@ import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
+import { guideAdvances, guideCover, isUnsettled } from "@/lib/domain/finance/guide";
 import { followUpState } from "@/lib/domain/follow-up";
 import { isOpenRequest } from "@/lib/domain/request-list";
 import { changePct } from "@/lib/domain/overview";
@@ -101,7 +102,11 @@ export default async function HomePage() {
         for (const p of d.supplierPayments) covered.set(p.opsServiceId, (covered.get(p.opsServiceId) ?? 0) + p.amount);
         const by = new Map<string, typeof d.services>();
         for (const s of d.services) { const l = by.get(s.bookingId); if (l) l.push(s); else by.set(s.bookingId, [s]); }
-        const tasks = opsTasks(scope.map(({ booking }) => ({ booking, services: by.get(booking.id) ?? [], deadlines: supplierDeadlines(by.get(booking.id) ?? [], covered) })), today);
+        // Phần đã nằm trong tiền guide giữ không phải hạn trả NCC nữa
+        for (const [id, n] of guideCover(d)) covered.set(id, (covered.get(id) ?? 0) + n);
+        const guideName = new Map(d.resources.map((r) => [r.id, r.name])), unsettled = new Map<string, { id: string; name: string; amount: number }[]>();
+        for (const g of guideAdvances(d.finTxns)) if (g.bookingId && isUnsettled(g)) unsettled.set(g.bookingId, [...(unsettled.get(g.bookingId) ?? []), { id: g.resourceId, name: guideName.get(g.resourceId) ?? "Guide", amount: g.outstanding }]);
+        const tasks = opsTasks(scope.map(({ booking }) => ({ booking, services: by.get(booking.id) ?? [], deadlines: supplierDeadlines(by.get(booking.id) ?? [], covered), guides: unsettled.get(booking.id) })), today);
         return { all, f: opsFigures(scope, today, 7), unassigned, tasks };
       })()
     : null;
@@ -113,7 +118,7 @@ export default async function HomePage() {
         const { requests: prs } = await payRequestsData();
         const st = (s: string) => prs.filter((r) => r.status === s);
         const sum = (xs: { amount: number }[]) => xs.reduce((t, x) => t + x.amount, 0);
-        const inc = d.finTxns.filter((t) => isAwaitingConfirm(t) && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
+        const inc = d.finTxns.filter((t) => isAwaitingConfirm(t) && t.bookingId);
         return {
           incoming: { n: inc.length, total: sum(inc) },
           order: { n: st("PENDING").length, total: sum(st("PENDING")), late: st("PENDING").filter((r) => r.dueDate && r.dueDate < today).length },
@@ -304,14 +309,14 @@ const TASKS_SHOWN = 10;
 const TASKS_MAX = 50;
 function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
-    const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" ? "hạn" : t.kind === "COMPLETE" ? "về" : "đi";
+    const tone = t.kind === "COMPLETE" || t.kind === "TODO" || t.kind === "GUIDE" ? "gray" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" ? "hạn" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đi";
     return (
       <TaskRow
-        key={`${t.bookingId}-${t.kind}`} href={`/bookings/${t.bookingId}/ops`}
+        key={`${t.bookingId}-${t.kind}`} href={t.href ?? `/bookings/${t.bookingId}/ops`}
         kind={OPS_TASK_LABEL[t.kind]} kindTone={t.kind === "DECLINED" || t.kind === "PENDING_ACTION" || (tone === "red") ? "red" : tone === "amber" ? "amber" : "muted"}
         who={t.customerName} sub={t.bookingNo} detail={t.detail} dueTone={tone}
-        due={`${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · quá ${-t.left} ngày` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
+        due={`${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" && t.kind !== "GUIDE" ? (t.left < 0 ? ` · quá ${-t.left} ngày` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
       />
     );
   };

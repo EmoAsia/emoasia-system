@@ -9,6 +9,7 @@ import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/
 import { money } from "@/lib/format";
 import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer } from "@/lib/data/customers";
+import { bookingGuideIds } from "@/lib/domain/finance/guide";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
 import { tripStage, TRIP_STAGE_LABEL } from "@/lib/domain/trip";
@@ -28,6 +29,7 @@ export async function quickPayContext() {
     .map((b) => ({
       id: b.id, no: b.bookingNo, code: b.code ?? undefined, customer: b.customerName, start: b.startDate, receivable: recv.get(b.id) ?? 0,
       fxRate: b.currency === "USD" ? b.fxRate : undefined,
+      guides: bookingGuideIds(b.id, d).map((id) => ({ id, name: d.resources.find((r) => r.id === id)!.name })),
       invoices: d.customerInvoices.filter((i) => i.bookingId === b.id && i.status !== "VOID").map((i) => ({ id: i.id, label: `${i.invoiceNo}${i.title ? ` · ${i.title}` : ""}${i.billTo?.name ? ` · ${i.billTo.name}` : ""}` })),
     }))
     .sort((a, b) => Number(b.receivable > 0) - Number(a.receivable > 0) || a.start.localeCompare(b.start));
