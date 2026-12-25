@@ -36,22 +36,26 @@ export function InvoiceDocument({
     ? "grid grid-cols-[minmax(0,1fr)_2.5rem_5.5rem_6.5rem] gap-1.5 @2xl:grid-cols-[1fr_5rem_8rem_9rem] @2xl:gap-2"
     : "grid grid-cols-[minmax(0,1fr)_2.5rem_4.5rem_5rem] gap-1.5 @2xl:grid-cols-[1fr_5rem_7rem_8rem] @2xl:gap-2";
   // Invoice đã huỷ: không mời khách trả tiền (hạn, "Overdue", số còn phải trả, thông tin chuyển khoản)
-  const isVoid = data.status === "VOID";
+  const voidInvoice = data.status === "VOID";
+  // Booking đã huỷ: cũng không mời trả nữa, chỉ còn các khoản đã nhận / đã hoàn
+  const isVoid = voidInvoice || !!data.bookingCancelled;
   const schedule = isVoid ? [] : t.installments.filter((x) => x.amount > 0);
-  const totals: [string, number, boolean][] = [
-    ["Total Cost (1) + (2)", t.subtotal, false],
-    [`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false],
-    ...(t.other ? ([[`Deposit: ${data.depositOtherPct}% payment for other services (airfare…)`, t.depositOther, false]] as [string, number, boolean][]) : []),
-    ["TOTAL DEPOSIT", t.totalDeposit, true],
-    ["REMAINING BALANCE", t.remaining, true],
-    ...data.adjustments.map((a) => [a.label, a.amount, false] as [string, number, boolean]),
-    ...(data.adjustments.length ? ([["TOTAL REMAINING BALANCE", t.totalRemaining, true]] as [string, number, boolean][]) : []),
-  ];
+  const totals: [string, number, boolean][] = [["Total Cost (1) + (2)", t.subtotal, false]];
+  if (!data.bookingCancelled) {
+    totals.push(
+      [`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false],
+      ...(t.other ? ([[`Deposit: ${data.depositOtherPct}% payment for other services (airfare…)`, t.depositOther, false]] as [string, number, boolean][]) : []),
+      ["TOTAL DEPOSIT", t.totalDeposit, true],
+      ["REMAINING BALANCE", t.remaining, true],
+      ...data.adjustments.map((a) => [a.label, a.amount, false] as [string, number, boolean]),
+      ...(data.adjustments.length ? ([["TOTAL REMAINING BALANCE", t.totalRemaining, true]] as [string, number, boolean][]) : []),
+    );
+  }
   return (
     <div className="@container">
     <article className="relative mx-auto [overflow-wrap:anywhere] [print-color-adjust:exact] w-full max-w-3xl space-y-6 bg-white p-6 text-[13px] text-[#1d2a2b] @2xl:p-10 print:p-0">
       {isVoid && (
-        <p className="rounded-md border border-[#b42318] px-3 py-2 text-center font-semibold tracking-widest text-[#b42318]">CANCELLED — this invoice is no longer valid</p>
+        <p className="rounded-md border border-[#b42318] px-3 py-2 text-center font-semibold tracking-widest text-[#b42318]">{voidInvoice ? "CANCELLED — this invoice is no longer valid" : "BOOKING CANCELLED — no further payment is due"}</p>
       )}
       <header className="space-y-0.5">
         <h1 className="text-2xl font-bold tracking-wide text-[#11656d]">{company}</h1>
@@ -167,7 +171,7 @@ export function InvoiceDocument({
 
       {(receipt || t.received !== 0) && (
         <section className="space-y-1">
-          {receipt && t.receipts.length > 0 && (
+          {(receipt || data.bookingCancelled) && t.receipts.length > 0 && (
             <>
               <h3 className="text-xs font-semibold tracking-[0.2em] text-[#11656d]">PAYMENTS RECEIVED</h3>
               <div className="divide-y border-y">
@@ -186,9 +190,9 @@ export function InvoiceDocument({
               <dt>{t.balanceDue <= 0.5 ? "PAID IN FULL" : "BALANCE DUE"}</dt>
               <dd className="tabular-nums">{f(Math.max(0, t.balanceDue))}</dd>
             </div>}
-            {t.overpaid > 0.5 && <div className="flex justify-between gap-3 text-[#5b6b6c]"><dt>Credit</dt><dd className="tabular-nums">{f(t.overpaid)}</dd></div>}
+            {!data.bookingCancelled && t.overpaid > 0.5 && <div className="flex justify-between gap-3 text-[#5b6b6c]"><dt>Credit</dt><dd className="tabular-nums">{f(t.overpaid)}</dd></div>}
           </dl>
-          {receipt && t.received > 0 && <p className="pt-2 text-center text-[#5b6b6c]">Thank you for your payment.</p>}
+          {receipt && !data.bookingCancelled && t.received > 0 && <p className="pt-2 text-center text-[#5b6b6c]">Thank you for your payment.</p>}
         </section>
       )}
     </article>

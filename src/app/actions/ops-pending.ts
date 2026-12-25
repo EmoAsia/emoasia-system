@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dropFromRequests } from "@/lib/data/payment-requests";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { fromRow, insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
@@ -53,6 +54,18 @@ export async function resolveChange(bookingId: string, serviceId: string): Promi
   return {};
 }
 
+/** Huỷ booking: NCC đồng ý huỷ hết, không mất phí → bấm một lần thay vì từng dòng */
+export async function resolveCancels(bookingId: string, serviceIds: string[]): Promise<{ error?: string; count?: number }> {
+  await requireUser();
+  let count = 0;
+  for (const id of serviceIds.slice(0, 200)) {
+    const r = await resolveCancel(bookingId, id, 0);
+    if (r.error && r.error !== DONE_ALREADY) return count ? { error: `Đã huỷ ${count} dịch vụ, dừng lại: ${r.error}` } : r;
+    if (!r.error) count++;
+  }
+  return { count };
+}
+
 export async function resolveCancel(bookingId: string, serviceId: string, fee: number): Promise<{ error?: string }> {
   const r = await load(bookingId, serviceId);
   if ("error" in r) return { error: r.error };
@@ -72,6 +85,7 @@ export async function resolveCancel(bookingId: string, serviceId: string, fee: n
       // Trả nhiều hơn phí: dòng phí hiện trả thừa = phần NCC phải hoàn
       await q("UPDATE app.fin_txn SET ops_service_id = $2, updated_at = now() WHERE ops_service_id = $1 AND voided_at IS NULL", [s.id, feeId]);
     }
+    await dropFromRequests(q, b, user, [s.id], `Đã huỷ “${s.description}”`);
     // Dòng Guide huỷ → guide rảnh lại những ngày đó
     const span = guideSpan(s);
     // Đọc bằng kết nối của transaction: gọi db() ở đây xin thêm kết nối, nhiều người cùng bấm là cạn pool và treo

@@ -16,7 +16,7 @@ import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { changePct, monthFigures, requestFunnel, salesRowUsers, type Funnel } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
-import { isOpenRequest } from "@/lib/domain/request-list";
+import { isOpenRequest, isWon, markCancelled } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
 import { financeEnabled } from "@/lib/features";
 import { money, moneyShort, pct } from "@/lib/format";
@@ -112,7 +112,7 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
     { label: "Request nhận", n: f.received, href: listHref("/requests", month, "receivedAt", extra) },
     { label: "Đã liên hệ", n: f.contacted },
     { label: "Đã báo giá", n: f.quoted },
-    { label: "Chốt", n: f.won, href: listHref("/requests", month, "receivedAt", { ...extra, "f.status": "WON" }), good: true },
+    { label: "Chốt", n: f.won, href: listHref("/requests", month, "receivedAt", { ...extra, quick: "won" }), good: true },
   ];
   const rate = (n: number) => (f.received ? (n / f.received) * 100 : 0);
   const winRate = f.received ? (f.won / f.received) * 100 : null;
@@ -152,6 +152,7 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
           <span>Tỷ lệ chốt <b className="text-foreground">{pct(winRate)}</b>{prevRate !== null && <> ({monthShort(shiftMonth(month, -1))}: {pct(prevRate)})</>}</span>
           <span>Request nhận: <Delta cur={f.received} prev={prev.received} month={month} /></span>
           <Link href={listHref("/requests", month, "receivedAt", { ...extra, "f.status": "LOST" })} className="hover:underline">Không chốt {f.lost}</Link>
+          {f.cancelled > 0 && <span>Booking huỷ {f.cancelled}</span>}
           <span>Đang mở {f.open}</span>
         </div>
       </CardContent>
@@ -228,12 +229,12 @@ function UpcomingTours({ title, views }: { title: string; views: Views }) {
 async function SalesDashboard({ user, month, today }: { user: User; month: string; today: string }) {
   const d = await db();
   const prevM = shiftMonth(month, -1);
-  const mine = d.requests.filter((r) => r.salesId === user.id);
+  const mine = markCancelled(d.requests.filter((r) => r.salesId === user.id), d.bookings);
   const quoted = quotedRequestIds(d);
   const f = requestFunnel(mine, month, quoted);
   const fPrev = requestFunnel(mine, prevM, quoted);
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
-  const comm = views.filter((v) => v.commission.month === month);
+  const comm = views.filter((v) => v.booking.status !== "CANCELLED" && v.commission.month === month);
   const commMain = comm.filter((v) => v.booking.salesId === user.id).reduce((t, v) => t + v.commission.main.amount, 0);
   const commSup = comm.filter((v) => v.booking.supportSalesId === user.id).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0);
   const allFinal = comm.length > 0 && comm.every((v) => v.commission.state === "FINAL");
@@ -257,7 +258,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
           label="Đã chốt / tỷ lệ chốt"
           value={`${f.won} · ${pct(f.received ? (f.won / f.received) * 100 : null)}`}
           info="Request nhận trong tháng đã chốt / số request nhận trong tháng"
-          href={listHref("/requests", month, "receivedAt", { "f.status": "WON" })}
+          href={listHref("/requests", month, "receivedAt", { quick: "won" })}
         />
         <KpiCard user={user} d={d} month={month} />
         <StatCard
@@ -321,7 +322,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
   const receivable = active.reduce((t, v) => t + Math.max(0, v.finance.receivable), 0);
   const names = new Map(d.users.map((u) => [u.id, u.name]));
   const seeReq = canViewRequests(user);
-  const reqs = d.requests.filter((r) => canSeeRequest(user, r));
+  const reqs = markCancelled(d.requests.filter((r) => canSeeRequest(user, r)), d.bookings);
   const quoted = quotedRequestIds(d);
   const salesUsers = salesRowUsers(d.users, [...closed, ...ending].map((v) => v.booking), reqs.filter((r) => r.receivedAt.startsWith(month) || isOpenRequest(r)));
   const toursHref = finOn ? `/finance/tours?m=${month}` : undefined;
@@ -585,7 +586,7 @@ async function OpsDashboard({ user, month, today }: { user: User; month: string;
 
 async function MarketingDashboard({ user, month }: { user: User; month: string }) {
   const d = await db();
-  const all = d.requests.filter((r) => canSeeRequest(user, r));
+  const all = markCancelled(d.requests.filter((r) => canSeeRequest(user, r)), d.bookings);
   const reqs = all.filter((r) => r.receivedAt.startsWith(month));
   const quoted = quotedRequestIds(d);
   const bySource = new Map<string, { total: number; won: number }>();
@@ -593,7 +594,7 @@ async function MarketingDashboard({ user, month }: { user: User; month: string }
     const k = r.source ?? "Không rõ";
     const e = bySource.get(k) ?? { total: 0, won: 0 };
     e.total++;
-    if (r.status === "WON") e.won++;
+    if (isWon(r)) e.won++;
     bySource.set(k, e);
   }
   const rows = [...bySource.entries()].sort((a, b) => b[1].total - a[1].total);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bookingFinance } from "@/lib/domain/finance";
-import { monthlyReport, tourProfit, tourRevenue } from "@/lib/domain/finance/reports";
+import { monthlyReport, tourProfit } from "@/lib/domain/finance/reports";
 import { balancesByHolder, bookingExtras, fundBalances, plMonthOf } from "@/lib/domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "@/lib/domain/finance/types";
 import type { Booking, OpsService, Settings } from "@/lib/domain/types";
@@ -9,7 +9,7 @@ const tx = (x: Partial<FinTxn>): FinTxn => ({ id: Math.random().toString(36).sli
 const acc = (x: Partial<FinAccount>): FinAccount => ({ id: "a1", name: "Q", kind: "CASH", currency: "VND", openingBalance: 0, active: true, sort: 0, ...x });
 const settings = { usdRate: 25_000, highMarginThreshold: 40, minMarginB2C: 17, minMarginGroup10: 15, minMarginGroup20: 12, requestSources: [], paymentMethods: [] } as Settings;
 const booking = (x: Partial<Booking> = {}) =>
-  ({ id: "b", code: "T1", status: "CONFIRMED", opsStatus: "IN_PROGRESS", landTourVN: 1000, landTourIntl: 0, airfare: 0, adults: 2, children: 0, startDate: "2026-11-01", endDate: "2026-11-20", ...x }) as Booking;
+  ({ id: "b", code: "T1", status: "ACTIVE", opsStatus: "IN_PROGRESS", landTourVN: 1000, landTourIntl: 0, airfare: 0, adults: 2, children: 0, startDate: "2026-11-01", endDate: "2026-11-20", ...x }) as Booking;
 const svc = (amount: number) => ({ id: "s", bookingId: "b", unitPrice: amount, quantity: 1, status: "BOOKED" }) as OpsService;
 
 describe("Chi / Thu khác gắn booking → lãi tour", () => {
@@ -21,12 +21,12 @@ describe("Chi / Thu khác gắn booking → lãi tour", () => {
     tx({ kind: "CUSTOMER_IN", bookingId: "b", amount: 500 }),
   ];
   it("bookingExtras chỉ cộng Chi / Thu khác còn hiệu lực của booking", () => {
-    expect(bookingExtras(txns, "b")).toEqual({ cost: 50, income: 20 });
+    expect(bookingExtras(txns, "b")).toEqual({ cost: 50, income: 20, awaiting: 0 });
   });
   it("chi phí + lãi gồm khoản thêm; còn nợ NCC chỉ tính dịch vụ", () => {
     const f = bookingFinance(booking(), [svc(600)], [], [], settings, "2026-11-30", bookingExtras(txns, "b"));
     expect([f.cost, f.profit, f.supplierDue, f.extraCost, f.extraIncome]).toEqual([650, 1000 + 20 - 650, 600, 50, 20]);
-    expect(tourRevenue(booking(), f)).toBe(1020);
+    expect(f.revenue).toBe(1020);
     expect(tourProfit(booking(), f).profit).toBe(370);
   });
 });

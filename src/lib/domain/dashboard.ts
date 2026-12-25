@@ -1,5 +1,6 @@
 import { diffDays } from "./dates";
 import { shiftMonth } from "./period";
+import { isWon } from "./request-list";
 import { scheduleStatus, type PaymentDue } from "./schedule";
 
 /**
@@ -20,12 +21,13 @@ interface BookingLike {
 }
 export interface DashView {
   booking: BookingLike;
-  finance: { price: number; receivable: number; paid: number; pendingServices: number; ended?: boolean };
+  finance: { price: number; receivable: number; paid: number; awaiting?: number; pendingServices: number; ended?: boolean };
 }
 interface RequestLike {
   salesId?: string;
   status: string;
   receivedAt: string;
+  bookingCancelled?: boolean;
 }
 
 const live = (v: DashView) => v.booking.status !== "CANCELLED";
@@ -48,7 +50,7 @@ export function salesFigures(views: DashView[], requests: RequestLike[], month: 
   const act = views.filter(live);
   const closed = act.filter((v) => v.booking.closedAt.startsWith(month));
   const recv = requests.filter((r) => r.receivedAt.startsWith(month));
-  const won = recv.filter((r) => r.status === "WON").length;
+  const won = recv.filter(isWon).length;
   const owing = act.filter((v) => v.finance.receivable > 0);
   return {
     revenue: closed.reduce((t, v) => t + v.finance.price, 0),
@@ -108,7 +110,7 @@ export function opsFigures(views: DashView[], today: string, days = 14): OpsFigu
   };
 }
 
-/** Đợt thu đã quá hạn: số booking + số tiền còn thiếu */
+/** Đợt thu đã quá hạn: số booking + số tiền còn thiếu (trừ khoản sales đã báo, đang chờ Kế toán xác nhận) */
 export function overdueDues(views: DashView[], dues: PaymentDue[], today: string): { count: number; amount: number } {
   const by = new Map<string, PaymentDue[]>();
   for (const d of dues) by.set(d.bookingId, [...(by.get(d.bookingId) ?? []), d]);
@@ -116,7 +118,7 @@ export function overdueDues(views: DashView[], dues: PaymentDue[], today: string
   for (const v of views.filter(live)) {
     const ds = by.get(v.booking.id);
     if (!ds || v.finance.receivable <= 0) continue;
-    const late = scheduleStatus(ds, v.finance.paid, today).filter((x) => x.state === "OVERDUE");
+    const late = scheduleStatus(ds, v.finance.paid + (v.finance.awaiting ?? 0), today).filter((x) => x.state === "OVERDUE");
     if (late.length === 0) continue;
     count++;
     amount += late.reduce((t, x) => t + x.remaining, 0);
