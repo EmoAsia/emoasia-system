@@ -21,6 +21,7 @@ Theo mẫu invoice của sales: thông tin công ty, Supplier / Customer, **Pack
 - **Số invoice** = số booking + `-INV{n}` (`EA26-0142-INV1`, `nextInvoiceNumber`), không phụ thuộc code tour; invoice tạo trước 12/2026 giữ số cũ (ghép từ code tour).
 - **Chốt booking** tự tạo invoice nháp INV1 từ giá booking (land tour → Package, vé → Other; quy USD theo tỉ giá ở Thông số kinh doanh; cọc % ở Thông số kinh doanh + 100% vé; 1 đợt cọc hạn 3 ngày + phần còn lại ngày đến). **Tạo invoice** (USD / VND) để thêm invoice khác.
 - Trang invoice: sửa → **Lưu** → **Tạo link cho khách** → chọn **Invoice / Receipt** → **Gửi** (soạn sẵn tin WhatsApp / email kèm link + đợt tiếp theo; ghi vào Hoạt động, lưu phiên bản). Đếm số lần khách mở link.
+- **Booking đổi giá / số khách / ngày sau khi có invoice**: invoice nháp duy nhất, chưa có tiền, dòng còn đúng bản app tự sinh (`invoiceFollowsBooking`) → tính lại theo booking lúc lưu. Đã gửi, đã sửa tay, đã có tiền → giữ nguyên, Tổng quan và mục Thu báo lệch, bấm *Lấy theo giá booking* để dựng lại dòng (giữ dòng sales tự thêm — `linesFromBooking`). Hạn đúng ngày đến cũ, hoặc rơi sau ngày đến mới, chuyển sang ngày đến mới.
 - **Lịch thu** (VND) cho **Hôm nay** (nhắc đợt quá hạn / sắp đến hạn), công nợ (Tài chính), Pipeline sinh từ các đợt của invoice còn hiệu lực (`invoiceDues`, đọc trong `repo.ts`).
 - Thông tin công ty + hướng dẫn thanh toán ở **Quản lý › Thông số kinh doanh**.
 

@@ -154,6 +154,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await insertMany(q, "ops_service", seed.services.map((x) => ({ ...remap(x), selfBooked: !!x.selfBooked })));
     // D24: Booking form của dữ liệu mẫu = dòng Phiếu điều tour; booking đã gửi điều hành có bản v1
     for (const stmt of FORM_BACKFILL_SQL) await q(stmt);
+    await q("UPDATE app.booking_form_version v SET adults = b.adults, children = b.children FROM app.booking b WHERE b.id = v.booking_id");
     // D22: dịch vụ mẫu gắn hồ sơ NCC theo tên; NCC mẫu lấy thành phố từ mã ({LOẠI}-{THÀNH_PHỐ}-…)
     await q(`UPDATE app.ops_service o SET supplier_id = s.id FROM app.supplier s WHERE o.supplier_id IS NULL AND lower(o.supplier_name) = lower(s.name)`);
     await q(`UPDATE app.supplier s SET city_id = c.id FROM app.city c WHERE s.city_id IS NULL AND upper(c.code) = split_part(s.code, '-', 2)`);

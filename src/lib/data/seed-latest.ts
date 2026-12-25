@@ -3,7 +3,7 @@ import { suggestProductCities, type City } from "../domain/city";
 import type { OpsService, SupplierPayment } from "../domain/types";
 import { sendFormVersion } from "./booking-form";
 import { fromRow, insertRow, updateRow } from "./rows";
-import { FORM_V2_CUSTOMER } from "./seed-cases";
+import { FORM_V2_CUSTOMER, PAX_CHANGE_CUSTOMER } from "./seed-cases";
 import type { Query } from "./sql";
 
 /** Dữ liệu GIẢ cho các phần chỉ dựng được trong DB (12/2026): xe theo tuyến, Booking form v2, đề nghị thanh toán đủ trạng thái, email… */
@@ -84,6 +84,12 @@ async function seedFormV2(q: Query) {
   await sendFormVersion(q, { id: b.id, acceptedQuoteId: b.accepted_quote_id ?? undefined, formNote: b.form_note ?? undefined, adults: b.adults, children: b.children }, b.sales_id, { services, supplierPayments: paid, quoteLines: [] });
 }
 
+/** Khách thêm 1 người sau khi đã gửi điều hành: Booking form báo số khách chưa gửi, chương trình chính lệch số khách */
+async function seedPaxChange(q: Query) {
+  const [b] = await q<{ id: string }>("UPDATE app.booking SET adults = adults + 1 WHERE customer_name = $1 RETURNING id", [PAX_CHANGE_CUSTOMER]);
+  await q("UPDATE app.request SET pax = pax + 1 WHERE booking_id = $1", [b.id]);
+}
+
 /** Thu chi: đề nghị đã chi / bị từ chối / tạm ứng guide, khoản kế toán đã xác nhận / chưa thấy tiền, giao dịch đã huỷ */
 async function seedMoneyStates(q: Query) {
   const user = async (role: string) => (await q<{ id: string }>("SELECT id FROM app.app_user WHERE role = $1 AND active ORDER BY created_at, email LIMIT 1", [role]))[0]?.id;
@@ -135,6 +141,7 @@ async function seedMisc(q: Query) {
 export async function seedLatest(q: Query) {
   await seedTransport(q);
   await seedFormV2(q);
+  await seedPaxChange(q);
   await seedMoneyStates(q);
   await seedMisc(q);
 }

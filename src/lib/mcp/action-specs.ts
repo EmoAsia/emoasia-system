@@ -170,7 +170,7 @@ export const ACTION_SPECS = {
 
   // ---- Booking
   update_booking: {
-    group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking).", args: [bookingId], fields: BOOKING_FIELDS,
+    group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking). Đổi ngày đến + ngày đi: dịch vụ, Booking form, chương trình, phân công dời theo, dịch vụ đã đặt về Chưa đặt; chỉ đổi ngày đến thì giữ ngày dịch vụ (shift = 1 để dời).", args: [bookingId], fields: [...BOOKING_FIELDS, f("shift", "đổi ngày đến: 1 = dời dịch vụ theo, 0 = giữ ngày; bỏ trống = tự suy", { values: ["1", "0"], auto: true })],
     prefill: (d, a) => pick(byId(d.bookings, a.bookingId), names(BOOKING_FIELDS)),
   },
   set_booking_status: {
@@ -231,7 +231,7 @@ export const ACTION_SPECS = {
     group: "Điều hành", desc: "Phân công guide / tài xế cho booking.", args: [bookingId],
     fields: [req("resourceId", "id guide / tài xế (list_items kind=resources)"), req("dateFrom", DATE), req("dateTo", DATE), f("note")],
   },
-  shift_tour: { group: "Điều hành", desc: "Dời cả tour sang ngày bắt đầu mới (dời ngày dịch vụ, chuyến bay…).", args: [bookingId], fields: [req("newStart", DATE)] },
+  shift_tour: { group: "Điều hành", desc: "Dời cả tour sang ngày đến mới, giữ số ngày: dịch vụ, Booking form, phân công, chương trình chính dời theo; dịch vụ đã đặt về Chưa đặt để xác nhận lại với NCC. Chuyến bay không đổi.", args: [bookingId], fields: [req("newStart", DATE)] },
 
   // ---- Báo giá & tour mẫu
   create_quote: {

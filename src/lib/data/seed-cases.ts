@@ -26,6 +26,8 @@ import type { DB } from "./seed";
 
 /** Booking có bản Booking form v2 (seed-latest.ts) */
 export const FORM_V2_CUSTOMER = "Mr. Pieter de Vries";
+/** Thêm 1 khách sau khi đã gửi điều hành (seed-latest) */
+export const PAX_CHANGE_CUSTOMER = "Mr. David Cohen";
 
 type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 
@@ -527,7 +529,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // G5. Chương trình làm ngoài app: bản giá tay + Itinerary là link, kèm link ở Tài liệu
   {
-    const { b } = mkTrip({ name: "Mr. David Cohen", nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "PENDING", opsStatus: "IN_PROGRESS" });
+    const { b } = mkTrip({ name: PAX_CHANGE_CUSTOMER, nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "PENDING", opsStatus: "IN_PROGRESS" });
     mkInvoice(b, T(-13));
     const url = "https://docs.google.com/document/d/demo-program";
     const q: Quote = {

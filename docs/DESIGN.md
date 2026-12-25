@@ -483,7 +483,13 @@ Ghi chú O3:
 
 Ghi chú O2:
 - Trùng lịch guide / tài xế chỉ cảnh báo, vẫn cho lưu (2 đoàn ghép là chuyện có thật).
-- Dời ngày tour: dời booking, ngày dịch vụ, trả phòng, giữ chỗ, hạn cọc NCC, phân công và đợt thu đúng ngày đến cũ; dịch vụ đã gửi / giữ chỗ / đã xác nhận chuyển về "Chưa đặt" kèm ghi chú mã cũ để gửi lại NCC; bỏ đánh dấu xác nhận cuối; báo sales.
+- Đổi ngày tour (Sửa booking của sales và Dời ngày tour của điều hành) dùng chung `applyTripChange` (`src/lib/data/trip-change.ts`, kế hoạch thuần ở `src/lib/domain/trip-change.ts`):
+  - dời ngày dịch vụ, trả phòng, giữ chỗ, hạn cọc NCC, Booking form (nháp + bản đã gửi gần nhất), phân công, chương trình (bản chính + bản nháp đang đúng ngày cũ), hạn chốt dịch vụ, đợt thu đúng ngày đến cũ; dịch vụ đã gửi / giữ chỗ / đã xác nhận về "Chưa đặt" kèm mã cũ; bỏ đánh dấu xác nhận cuối; báo cả sales và điều hành;
+  - chỉ đổi ngày đến, giữ ngày đi = khách đến sớm / muộn: mặc định giữ ngày dịch vụ, hộp thoại có ô tick để dời; dòng nằm ngoài ngày tour cũ mà đúng ngày mới thì giữ;
+  - khách đã xác nhận chương trình theo ngày cũ: link sang ngày mới và hỏi xác nhận lại (`quote.dates_changed_at`);
+  - hộp thoại (`src/components/change-impact.tsx`) báo hậu quả trước khi lưu, tính bằng chính kế hoạch sẽ áp.
+- Đổi số khách: dịch vụ tính theo đầu khách đang đúng số khách cũ đổi theo ở nháp Booking form (đã gửi điều hành thì chờ Gửi cập nhật); số phòng, loại xe, giá bán, chương trình chính chỉ nhắc. Bản Booking form ghi số khách lúc gửi (`booking_form_version.adults / children`) để báo "Số khách 2 → 5, chưa gửi". Chương trình chính lệch ngày / số khách: *Tạo RV theo booking* (`fitQuoteToBooking`).
+- Dịch vụ ngoài ngày tour (`outOfTour`, trừ đêm liền trước / sau, visa, bay đêm) hoặc còn Cần đổi / Cần huỷ thì tình trạng ở đầu trang, Tổng quan, checklist không xanh (`serviceHealth`).
 - Sửa booking đã gửi điều hành → thông báo kèm nội dung thay đổi cho điều hành phụ trách (chưa phân công thì mọi điều hành) + Nhật ký điều hành.
 - Migration 0012: `resource`, `resource_assignment`, thông báo `BOOKING_CHANGED` + cột `notification.text`.
 
