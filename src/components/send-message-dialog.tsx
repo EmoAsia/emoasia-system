@@ -210,7 +210,7 @@ export function SendMessageDialog({
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Tin nhắn mẫu</DialogTitle>
-          <DialogDescription>Chọn mẫu, sửa nếu cần rồi gửi email, mở WhatsApp hoặc sao chép. Tin sẽ được ghi vào Hoạt động.</DialogDescription>
+          <DialogDescription>Chọn mẫu, sửa nếu cần rồi gửi email, mở WhatsApp hoặc sao chép. Tin sẽ được ghi vào Activity log.</DialogDescription>
         </DialogHeader>
         {open && (
           <MessageComposer

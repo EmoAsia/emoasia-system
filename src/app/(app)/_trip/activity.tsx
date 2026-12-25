@@ -1,3 +1,4 @@
+import { cache } from "react";
 import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
 import { InfoTip } from "@/components/info-tip";
@@ -14,15 +15,19 @@ import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { ActivityFilter, ActivityTabs, type ActivityKind } from "./trip-client";
 
+/** Hiện 2 nơi trên cùng trang → chỉ đọc nhật ký 1 lần */
+const auditOf = cache((requestId: string, bookingId: string) => auditFor([requestId, bookingId]));
+
 const timeFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /**
- * Khung Hoạt động (ghi chú nội bộ + nhật ký) của 1 chuyến đi. Tách theo giai đoạn:
+ * Internal notes + Activity log của 1 chuyến đi. Tách theo giai đoạn:
  * - hồ sơ request (`b` trống): trước khi chốt (+ báo giá cũ); `bk` = booking đã chốt (nếu có) để ghi mốc chốt
  * - booking (`b`): từ lúc chốt; booking cũ không có request thì `r` trống.
- * Dùng ở trang request, Tổng quan booking (cột phải) và ngăn "Hoạt động" trên các mục khác của booking.
+ * Hiện 2 nơi ở mọi tab của booking / request, cùng một nội dung: `place="page"` cuối trang (hết danh sách, không cuộn riêng)
+ * và `place="panel"` trong panel phải (danh sách cuộn riêng để không đẩy các phần dưới).
  */
-export async function TripActivity({ user, r, b, bk, hideFollowUps, className, sticky = true }: {
+export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
   user: User;
   r?: Lead;
   /** Booking đang xem (trang booking) */
@@ -31,9 +36,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   bk?: Booking;
   /** Tab Follow-up đã có thẻ lịch sử riêng → không lặp lại */
   hideFollowUps?: boolean;
-  className?: string;
-  /** Dính khi cuộn (cột phải) */
-  sticky?: boolean;
+  place: "page" | "panel";
 }) {
   const d = await db();
   const users = new Map(d.users.map((u) => [u.id, u]));
@@ -43,7 +46,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   const payments = b ? d.payments.filter((p) => p.bookingId === b.id) : [];
   const notes = b ? d.internalNotes.filter((n) => n.bookingId === b.id) : r ? d.internalNotes.filter((n) => n.requestId === r.id && !n.bookingId) : [];
   // Mốc chốt: lúc tạo booking (audit) — báo giá tạo / gửi sau mốc này thuộc nhật ký booking
-  const allAudit = await auditFor([r?.id ?? "", booking?.id ?? ""]);
+  const allAudit = await auditOf(r?.id ?? "", booking?.id ?? "");
   const closedMark = booking ? (allAudit.find((a) => a.entityId === booking.id && a.action === "create")?.createdAt ?? `${booking.closedAt}T00:00:00.000Z`) : undefined;
   const afterClose = (a: AuditEntry) => !!closedMark && a.createdAt >= closedMark;
   // Báo giá / chat gắn sau khi chốt → nhật ký booking
@@ -106,32 +109,33 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   const counts = logEv.reduce<Record<string, number>>((m, e) => ((m[e.kind] = (m[e.kind] ?? 0) + 1), m), {});
   const target = b ? { bookingId: b.id } : { requestId: r!.id };
   let lastDay = "";
+  const listCls = cn("space-y-3", place === "panel" && "max-h-96 overflow-y-auto pr-1");
 
   return (
-    <Card id="activity" className={cn("gap-3", sticky && "xl:sticky xl:top-30", className)}>
-      <CardContent className="space-y-3">
+    <Card id={place === "page" ? "activity" : undefined} className={cn("gap-3 print:hidden", place === "page" && "scroll-mt-28 overflow-visible py-3")}>
+      <CardContent>
         <ActivityTabs
           noteCount={notesEv.length}
           logCount={logEv.length}
-          head={
-            <div className="flex items-center gap-2">
-              <h2 className="flex items-center gap-1.5 font-semibold">Hoạt động<InfoTip><Lock className="size-3" /> Ghi chú: chữ người viết (ghi chú nội bộ, nhật ký điều hành, nội dung follow-up) — không sửa, không xoá được. Nhật ký: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip></h2>
+          extra={
+            <>
+              <InfoTip><Lock className="size-3" /> Chỉ nhân viên thấy. Internal notes: chữ người viết (ghi chú nội bộ, nhật ký điều hành, nội dung follow-up) — không sửa, không xoá được. Activity log: thay đổi hệ thống tự ghi; thay đổi liền nhau của cùng người trong 30 phút gộp 1 dòng.</InfoTip>
               {b && r && <Link href={leadUrl(r)} className="text-xs text-primary hover:underline">Trước khi chốt <ArrowRight className="inline size-3" /></Link>}
-            </div>
+            </>
           }
           notes={
-            <div className="space-y-3">
+            <div className={cn("space-y-4", place === "page" && "max-w-4xl")}>
               <NoteComposer target={target} mentionables={mentionables} />
               {notesEv.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">Chưa có ghi chú</p> : (
-                <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+                <ol className={listCls}>
                   {notesEv.map((e, i) => <Event key={i} e={e} users={users} />)}
                 </ol>
               )}
             </div>
           }
           log={
-            <ActivityFilter counts={counts} total={logEv.length}>
-              <ol className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+            <ActivityFilter counts={counts}>
+              <ol className={cn(listCls, place === "page" && "max-w-4xl")}>
                 {logEv.map((e, i) => {
                   const dk = e.at.endsWith("T00:00:00.000Z") ? e.at.slice(0, 10) : todayISO(new Date(e.at)); // ngày theo giờ Việt Nam
                   const head = dk !== lastDay ? fmtDate(dk) : null;
@@ -175,24 +179,15 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, className, s
   function Event({ e, users }: { e: Ev; users: Map<string, User> }) {
     const u = e.who ? users.get(e.who) : undefined;
     const when = e.at.endsWith("T00:00:00.000Z") ? fmtDate(e.at.slice(0, 10)) : timeFmt.format(new Date(e.at));
-    if (e.note) {
-      return (
-        <li data-kind={e.kind} className={cn("flex gap-2", e.mine && "flex-row-reverse")}>
-          <Avatar name={u?.name} mine={e.mine} />
-          <div className={cn("max-w-[85%] space-y-0.5", e.mine && "text-right")}>
-            <div className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{u?.name}</span> {u && ROLE_LABEL[u.role]} · {when}</div>
-            <div className={cn("inline-block rounded-2xl px-3 py-2 text-left text-sm whitespace-pre-wrap break-words", e.mine ? "rounded-tr-sm bg-primary/10" : "rounded-tl-sm border bg-card")}><NoteBody body={typeof e.body === "string" ? e.body : ""} people={people} meId={user.id} /></div>
-          </div>
-        </li>
-      );
-    }
+    // Mọi chữ người viết cùng một kiểu; nền vàng để không nhầm với tin gửi khách
     return (
-      <li data-kind={e.kind} className="flex gap-2 text-sm">
-        <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", { followup: "bg-amber-500", payment: "bg-emerald-500", ops: "bg-sky-500", system: "bg-muted-foreground/50", note: "bg-primary" }[e.kind])} />
-        <div className="min-w-0">
-          <div>{e.title}</div>
-          {e.body && <div className="text-muted-foreground">{e.body}</div>}
-          <div className="text-xs text-muted-foreground">{when}{u && <> · {u.name}</>}</div>
+      <li data-kind={e.kind} className="flex gap-2.5 text-sm">
+        <Avatar name={u?.name} mine={e.mine} />
+        <div className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+          <div className="text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">{u?.name ?? "—"}</span>{u && ` ${ROLE_LABEL[u.role]}`} · {when}{!e.note && <> · {e.title}</>}
+          </div>
+          <div className="break-words whitespace-pre-wrap">{e.note && typeof e.body === "string" ? <NoteBody body={e.body} people={people} meId={user.id} /> : e.body}</div>
         </div>
       </li>
     );
