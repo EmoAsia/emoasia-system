@@ -444,10 +444,10 @@ export async function TripView({ id, section, scope, content }: {
     r.days ? `${r.days} ngày` : undefined,
     r.source,
   ].filter(Boolean) as string[];
-  const noteCount = d.internalNotes.filter((n) => n.requestId === r.id && !n.bookingId).length;
-  // Panel phải (như booking): Hoạt động ở mọi tab, Khách & nhu cầu ở các tab ngoài Tổng quan
+  const noteCount = d.internalNotes.filter((n) => n.requestId === r.id && !n.bookingId).length + (activeTab === "follow-up" ? 0 : fus.filter((f) => f.feedback).length);
+  // Panel phải (như booking): Internal notes ở mọi tab, Khách & nhu cầu ở các tab ngoài Tổng quan
   const panel: PanelSection[] = [
-    { id: "activity", icon: "activity", label: "Hoạt động", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} bk={bk} sticky={false} hideFollowUps={activeTab === "follow-up"} /> },
+    { id: "activity", icon: "activity", label: "Internal notes", count: noteCount, tone: "info", node: <TripActivity user={user} r={r} bk={bk} place="panel" hideFollowUps={activeTab === "follow-up"} /> },
     {
       id: "people", icon: "people", label: "Khách & nhu cầu", notOnOverview: true,
       node: (
@@ -563,6 +563,7 @@ export async function TripView({ id, section, scope, content }: {
         </div>
 
         <div className={cn("@container min-w-0", content ? "mt-4" : "mt-2")}>{content ?? tabs}</div>
+        <TripActivity user={user} r={r} bk={bk} place="page" hideFollowUps={activeTab === "follow-up"} />
       </PageBody>
     </SidePanelFrame>
   );

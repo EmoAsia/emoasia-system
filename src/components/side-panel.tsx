@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * Panel phải của trang booking / request (docs/UX-PLAN.md): thanh icon 48px luôn hiện từ 1024px, bấm để đóng / mở.
  * Bề rộng tính bằng CSS (`.side-*` trong globals.css) nên lần tải đầu không giật:
  * từ 1720px mặc định mở · 1200–1719px mặc định đóng, mở thì đẩy nội dung · 1024–1199px đè lên nội dung ·
- * dưới 1024px và khi in không có panel (nút Hoạt động mở ngăn).
+ * dưới 1024px và khi in không có panel (nút Việc & ghi chú mở ngăn).
  * Lựa chọn đóng / mở nhớ bằng cookie theo trình duyệt; riêng Itinerary & Pricing luôn vào với panel đóng.
  */
 const ICONS = { todo: ListChecks, activity: MessageSquare, people: Users, supplier: Handshake, guide: Contact, doc: FileText } satisfies Record<string, LucideIcon>;
@@ -136,7 +136,7 @@ export function SidePanelFrame({ sections, initial, requestTab, children }: {
       <Sheet open={sheet} onOpenChange={setSheet}>
         <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
           <SheetHeader className="sr-only">
-            <SheetTitle>Hoạt động</SheetTitle>
+            <SheetTitle>Việc & ghi chú</SheetTitle>
             <SheetDescription>Việc cần làm, ghi chú nội bộ và nhật ký</SheetDescription>
           </SheetHeader>
           <div className="pt-6">{shared.map((s) => <section key={s.id} aria-label={s.label} className={SECTION}>{s.node}</section>)}</div>
@@ -156,7 +156,6 @@ function SlotHost({ id, label, setHost }: { id: string; label: string; setHost: 
 const SECTION = cn(
   "border-b px-4 py-3.5 last:border-b-0",
   "[&_[data-slot=card]]:rounded-none [&_[data-slot=card]]:border-0 [&_[data-slot=card]]:bg-transparent [&_[data-slot=card]]:px-0 [&_[data-slot=card]]:py-0 [&_[data-slot=card]]:shadow-none [&_[data-slot=card]]:ring-0 [&_[data-slot=card]]:[--card-spacing:0px]",
-  "[&_ol]:max-h-96",
 );
 
 /**
@@ -179,7 +178,7 @@ export function PanelSheetButton({ count }: { count?: number }) {
   const ctx = useContext(PanelCtx);
   return (
     <Button variant="outline" size="sm" className="lg:hidden" onClick={() => ctx?.openSheet()}>
-      <MessageSquare /> Hoạt động{count ? <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-[11px] text-primary tabular-nums">{count}</span> : null}
+      <MessageSquare /> Việc & ghi chú{count ? <span className="ml-0.5 rounded-full bg-primary/15 px-1.5 text-[11px] text-primary tabular-nums">{count}</span> : null}
     </Button>
   );
 }

@@ -29,7 +29,7 @@ const ddmm = (x?: string) => fmtDate(x).slice(0, 5);
 /**
  * Tổng quan booking (mọi booking, có hay không có request gốc): khối tiền (giá bán · đã thu · còn phải thu · lợi nhuận,
  * thanh tiến độ, đợt quá hạn / sắp tới, Ghi tiền về) → tình trạng từng phần (bấm sang mục) → lịch chuyến đi
- * theo ngày → Khách · Chuyến đi → Tài liệu (chip). Hoạt động nằm ở panel phải của khung booking.
+ * theo ngày → Khách · Chuyến đi → Tài liệu (chip). Internal notes · Activity log do khung booking hiện ở cuối mọi mục.
  */
 export async function BookingOverview({ user, b, today }: { user: User; b: Booking; today: string }) {
   const d = await db();

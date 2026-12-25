@@ -20,6 +20,7 @@ import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingS
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
+import { TripActivity } from "../../_trip/activity";
 import { bookingPanel } from "./booking-panel";
 import { BookingStatusPill, EditBookingDialog, SendToOpsButton } from "./booking-actions";
 import type { PillTone } from "@/components/lean";
@@ -29,7 +30,8 @@ import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
  * đầu trang dính (Bookings › khách + hàng mục)
  * → thanh chuyến đi (khách, trạng thái, số booking, code, ngày, người phụ trách + thao tác) → mục con
- * → nội dung mục. Việc cần làm · Hoạt động · Khách & lưu ý ở panel phải (SidePanelFrame), có ở mọi mục.
+ * → nội dung mục. → Internal notes · Activity log (cuối mọi mục,
+ * và cả trong panel phải SidePanelFrame cùng Việc cần làm · Khách & lưu ý).
  * Thao tác riêng của từng mục (In, Hoàn tất tour…) nằm ở hàng PageActions đầu nội dung.
  */
 export async function BookingShell({ user, b, children }: { user: User; b: Booking; children: React.ReactNode }) {
@@ -73,7 +75,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const sendOk = step.kind === "send_to_ops" && editBk;
   // Đang đi: ngày thứ mấy của chuyến
   const tripDay = today >= b.startDate && today <= b.endDate && b.status !== "CANCELLED" ? { n: diffDays(b.startDate, today) + 1, of: diffDays(b.startDate, b.endDate) + 1 } : undefined;
-  const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length;
+  const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id).length;
   // Đầu trang chỉ 1 trạng thái: gộp trạng thái booking + điều hành (+ số dịch vụ đã xác nhận / ngày thứ mấy)
   const live = d.services.filter((s) => s.bookingId === b.id && s.status !== "CANCELLED");
   const booked = live.filter((s) => s.status === "BOOKED").length;
@@ -129,6 +131,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
         />
 
         {children}
+        <TripActivity user={user} r={r} b={b} place="page" />
       </PageBody>
     </SidePanelFrame>
   );

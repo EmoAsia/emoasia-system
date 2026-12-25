@@ -61,7 +61,7 @@ async function logSent(status: EmailStatus, write: (q: Query) => Promise<void>):
     return {};
   } catch (e) {
     console.error(`[email] ghi nhật ký lỗi (status=${status}): ${e instanceof Error ? e.message : String(e)}`);
-    return status === "FAILED" ? {} : { notice: "Thư đã gửi nhưng chưa ghi được vào Hoạt động — không cần gửi lại" };
+    return status === "FAILED" ? {} : { notice: "Thư đã gửi nhưng chưa ghi được vào Activity log — không cần gửi lại" };
   }
 }
 
