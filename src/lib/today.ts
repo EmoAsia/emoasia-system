@@ -5,6 +5,7 @@ import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
 import type { Booking, FollowUp, ISODate, Lead, OpsService, Traveller, User } from "./domain/types";
 import { followUpContext, noReplyStreak } from "./domain/follow-up";
+import { isOpenRequest } from "./domain/request-list";
 import { checklistDue, departureChecklist, holdExpiring, passportExpiring } from "./domain/ops";
 import { flightsOnDay, hasArrivalAndDeparture, type Flight } from "./domain/flights";
 import type { Quote } from "./domain/quote";
@@ -74,7 +75,7 @@ export interface Task {
   tripId?: string;
   /** Danh sách chi tiết (vd các mục còn thiếu trước khởi hành) */
   items?: string[];
-  /** Việc follow-up: request để ghi nhanh từ Hôm nay + số lần khách im lặng liên tiếp */
+  /** Request mới / follow-up: request để ghi nhanh từ Dashboard + số lần khách chưa phản hồi liên tiếp */
   requestId?: string;
   noReplyStreak?: number;
 }
@@ -155,16 +156,17 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
         key: `lead-${r.id}`, kind: "new_lead", urgency: 0, due: r.receivedAt, href: requestUrl(r),
         title: label(r.customerName, r.code),
         detail: r.salesId ? "Chưa liên hệ — liên hệ trong 1–2 giờ" : "Chưa chia cho sales",
+        requestId: r.salesId === user.id ? r.id : undefined,
       });
     }
   }
 
-  // 2. Follow-up: sales → của mình đến hạn; quản lý → toàn đội, chỉ quá hạn
+  // 2. Follow-up: sales → của mình đến hạn, hoặc đang làm dở mà chưa hẹn; quản lý → toàn đội, chỉ quá hạn
   if (isSales || mgr) {
     for (const r of requests) {
-      if (!r.nextFollowUpAt || ["WON", "LOST"].includes(r.status) || !canSeeRequest(user, r)) continue;
+      if (!isOpenRequest(r) || (!r.nextFollowUpAt && (r.status === "NEW" || !isSales)) || !canSeeRequest(user, r)) continue;
       if (isSales && r.salesId !== user.id) continue;
-      const n = days(r.nextFollowUpAt);
+      const n = r.nextFollowUpAt ? days(r.nextFollowUpAt) : 0;
       if (isSales ? n > 0 : n >= 0) continue;
       const fus = followUps.filter((f) => f.requestId === r.id);
       const q = quotes

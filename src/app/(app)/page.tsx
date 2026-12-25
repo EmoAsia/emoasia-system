@@ -9,7 +9,8 @@ import { OPS_TASK_LABEL, opsTasks, type OpsTask } from "@/lib/domain/ops-tasks";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
-import { followUpState } from "@/lib/domain/follow-up";
+import { followUpDue, followUpState } from "@/lib/domain/follow-up";
+import { FollowedUpButton } from "@/components/follow-up-quick";
 import { isOpenRequest } from "@/lib/domain/request-list";
 import { changePct } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
@@ -67,7 +68,7 @@ export default async function HomePage() {
         return {
           f: mySalesFigures(views, requests, user.id, month),
           newReq: open.filter((r) => r.status === "NEW").length,
-          fuDue: open.filter((r) => ["OVERDUE", "TODAY"].includes(followUpState(r, today))).length,
+          fuDue: open.filter((r) => followUpDue(r, today)).length,
           fuOverdue: open.filter((r) => followUpState(r, today) === "OVERDUE").length,
           quoteWait: open.filter((r) => { const b = quoteBadge(qBy.get(r.id) ?? []); return b?.state === "SENT" || b?.state === "VIEWED"; }).length,
           chats: scope ? await countNewChatLeads(scope === "MINE" ? user.id : undefined) : null,
@@ -290,7 +291,8 @@ function SalesCallList({ tasks, today, moreHref }: { tasks: Task[]; today: strin
           const when = t.kind === "confirmed" ? "xác nhận" : t.kind === "new_lead" ? "nhận" : "hẹn";
           return (
             <TaskRow key={t.key} href={t.href} kind={TASK_KIND_LABEL[t.kind]} kindTone={tone} who={who} sub={code.join(" · ") || undefined} detail={t.detail} dueTone={tone}
-              due={t.due ? `${t.kind === "payment" ? "hạn" : when} ${fmtDate(t.due).slice(0, 5)} · ${late > 0 ? `${t.kind === "follow_up" || t.kind === "payment" ? "quá " : ""}${late} ngày${t.kind === "follow_up" || t.kind === "payment" ? "" : " trước"}` : late === 0 ? "hôm nay" : `còn ${-late} ngày`}` : undefined} />
+              due={t.due ? `${t.kind === "payment" ? "hạn" : when} ${fmtDate(t.due).slice(0, 5)} · ${late > 0 ? `${t.kind === "follow_up" || t.kind === "payment" ? "quá " : ""}${late} ngày${t.kind === "follow_up" || t.kind === "payment" ? "" : " trước"}` : late === 0 ? "hôm nay" : `còn ${-late} ngày`}` : t.kind === "follow_up" ? "chưa hẹn" : undefined}
+              action={t.requestId ? <FollowedUpButton requestId={t.requestId} name={who} first={t.kind === "new_lead"} /> : null} />
           );
         })}
       </ListBox>

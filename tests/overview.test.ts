@@ -25,7 +25,13 @@ describe("overview", () => {
       { id: "d", status: "LOST" as const, receivedAt: "2026-12-04" },
       { id: "e", status: "WON" as const, receivedAt: "2026-11-30" },
     ];
-    expect(requestFunnel(reqs, "2026-12", new Set(["d"]))).toEqual({ received: 4, contacted: 3, quoted: 2, won: 1, lost: 1, open: 2 });
+    expect(requestFunnel(reqs, "2026-12", new Set(["d"]))).toEqual({ received: 4, contacted: 3, quoted: 2, won: 1, lost: 1, open: 2, junk: 0, winRate: 25 });
+  });
+
+  it("requestFunnel: đang follow up mà chưa báo giá thì không tính Đã báo giá; trùng / spam bỏ khỏi mẫu số", () => {
+    const r = (id: string, status: "FOLLOW_UP" | "LOST" | "WON", x: object = {}) => ({ id, status, receivedAt: "2026-12-01", ...x });
+    const f = requestFunnel([r("a", "FOLLOW_UP"), r("b", "FOLLOW_UP", { quoteSentAt: "2026-12-02" }), r("c", "LOST", { lostCode: "JUNK" }), r("d", "WON"), r("e", "LOST", { lostCode: "PRICE" })], "2026-12");
+    expect(f).toMatchObject({ received: 5, quoted: 2, junk: 1, lost: 2, winRate: 25 });
   });
 
   it("changePct + tháng", () => {

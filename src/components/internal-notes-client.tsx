@@ -1,5 +1,6 @@
 "use client";
 
+import { keepValues } from "@/components/action-dialog";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SendHorizonal } from "lucide-react";
@@ -53,7 +54,7 @@ export function NoteComposer({
   };
 
   return (
-    <form ref={formRef} action={action} className="relative space-y-1.5">
+    <form ref={formRef} onSubmit={keepValues(action)} className="relative space-y-1.5">
       {open && (
         <ul role="listbox" aria-label="Nhắc tên" className="absolute top-full left-0 z-20 mt-1 w-64 overflow-hidden rounded-md border bg-popover p-1 text-sm shadow-md">
           {options.map((m, i) => (

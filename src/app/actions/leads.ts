@@ -10,6 +10,7 @@ import { sql } from "@/lib/data/sql";
 import { buildTourCode, findRequestByRef, salesTag } from "@/lib/domain/code";
 import { canSeeCustomer, resolveCustomer } from "@/lib/data/customers";
 import { todayISO } from "@/lib/domain/dates";
+import { parsePaxRange } from "@/lib/domain/pax-range";
 import { contactConflictNotice } from "@/lib/domain/customer";
 import { toursData } from "@/lib/data/tours";
 import { chatLeadScope, isSalesTeam } from "@/lib/rbac";
@@ -44,7 +45,7 @@ const LeadSchema = z.object({
   nationality: nationalityField,
   travelDateText: opt,
   travelStart: optDate,
-  pax: optInt,
+  pax: opt.refine((v) => parsePaxRange(v) !== null, 'Ghi số, hoặc khoảng "4-6"'),
   days: optInt,
   source: opt,
   customerNotes: opt,
@@ -78,7 +79,8 @@ export async function createLeadFromChat(conversationId: string, _: LeadFormStat
   if (!scope) return { error: "Bạn không có quyền xử lý lead" };
   const parsed = LeadSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { note, code: manualCode, ...v } = parsed.data;
+  const { note, code: manualCode, pax, ...fields } = parsed.data;
+  const v = { ...fields, ...parsePaxRange(pax) };
   if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   // Sales tự nhận lead của mình: request giao cho chính mình
   const sales = scope === "MINE" ? user : await getUser(v.salesId);

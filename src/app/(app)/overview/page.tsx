@@ -11,10 +11,11 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { allBookingViews, db } from "@/lib/data/repo";
 import { kpiRevenue, kpiTier } from "@/lib/domain/commission";
-import { followUpBySales, type FollowUpSalesRow } from "@/lib/domain/follow-up";
+import { followUpBySales, followUpDue, type FollowUpSalesRow } from "@/lib/domain/follow-up";
+import { LOST_LABEL, isJunk, lostByReason } from "@/lib/domain/lost";
 import { fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { changePct, monthFigures, requestFunnel, salesRowUsers, type Funnel } from "@/lib/domain/overview";
+import { changePct, monthFigures, requestFunnel, salesRowUsers, winRate, type Funnel } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
 import { isOpenRequest } from "@/lib/domain/request-list";
 import type { User } from "@/lib/domain/types";
@@ -106,7 +107,7 @@ function KpiCard({ user, d, month }: { user: User; d: Data; month: string }) {
 }
 
 /** Phễu request nhận trong tháng */
-function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string }) {
+function FunnelCard({ f, prev, month, reasons }: { f: Funnel; prev: Funnel; month: string; /** Request không chốt theo lý do */ reasons: ReturnType<typeof lostByReason> }) {
   const extra: Record<string, string> = {};
   const steps = [
     { label: "Request nhận", n: f.received, href: listHref("/requests", month, "receivedAt", extra) },
@@ -114,17 +115,15 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
     { label: "Đã báo giá", n: f.quoted },
     { label: "Chốt", n: f.won, href: listHref("/requests", month, "receivedAt", { ...extra, "f.status": "WON" }), good: true },
   ];
-  const rate = (n: number) => (f.received ? (n / f.received) * 100 : 0);
-  const winRate = f.received ? (f.won / f.received) * 100 : null;
-  const prevRate = prev.received ? (prev.won / prev.received) * 100 : null;
+  const rate = (n: number) => (f.received - f.junk > 0 ? Math.min(100, (n / (f.received - f.junk)) * 100) : 0);
   return (
     <Card>
       <CardHeader>
         <CardTitle>
           Phễu request nhận tháng {fmtMonth(month)}
           <InfoTip>
-            Chỉ tính các request nhận trong tháng: đã liên hệ = đã khác trạng thái Mới; đã báo giá = đã gửi báo giá (hoặc trạng thái sau báo giá).
-            Tỷ lệ chốt = chốt / nhận trong cùng nhóm này, nên tháng gần đây còn tăng dần khi request được chốt.
+            Chỉ tính các request nhận trong tháng: đã liên hệ = đã khác trạng thái Mới; đã báo giá = đã gửi báo giá.
+            Tỷ lệ tính trên request nhận trừ trùng / spam; tháng gần đây còn tăng dần khi request được chốt.
           </InfoTip>
         </CardTitle>
       </CardHeader>
@@ -149,11 +148,26 @@ function FunnelCard({ f, prev, month }: { f: Funnel; prev: Funnel; month: string
           })}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>Tỷ lệ chốt <b className="text-foreground">{pct(winRate)}</b>{prevRate !== null && <> ({monthShort(shiftMonth(month, -1))}: {pct(prevRate)})</>}</span>
+          <span>Tỷ lệ chốt <b className="text-foreground">{pct(f.winRate)}</b>{prev.winRate !== null && <> ({monthShort(shiftMonth(month, -1))}: {pct(prev.winRate)})</>}</span>
           <span>Request nhận: <Delta cur={f.received} prev={prev.received} month={month} /></span>
-          <Link href={listHref("/requests", month, "receivedAt", { ...extra, "f.status": "LOST" })} className="hover:underline">Không chốt {f.lost}</Link>
           <span>Đang mở {f.open}</span>
         </div>
+        {reasons.length > 0 && (
+          <div className="border-t pt-3">
+            <Link href={listHref("/requests", month, "receivedAt", { tab: "lost" })} className="text-sm font-medium hover:underline">Không chốt {f.lost}</Link>
+            <ul className="mt-2 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+              {reasons.map(({ code, n }) => (
+                <li key={code}>
+                  <Link href={listHref("/requests", month, "receivedAt", { tab: "lost", "f.lostCode": code })} className="grid grid-cols-[9rem_1fr_auto] items-center gap-3 text-sm hover:underline">
+                    <span className="truncate text-muted-foreground">{LOST_LABEL[code]}</span>
+                    <span className="h-1.5 rounded-full bg-muted"><i className="block h-1.5 rounded-full bg-rose-400" style={{ width: `${(n / reasons[0].n) * 100}%` }} /></span>
+                    <b className="tabular-nums">{n}</b>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -238,7 +252,7 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
   const commSup = comm.filter((v) => v.booking.supportSalesId === user.id).reduce((t, v) => t + (v.commission.support?.amount ?? 0), 0);
   const allFinal = comm.length > 0 && comm.every((v) => v.commission.state === "FINAL");
   const open = mine.filter((r) => !["WON", "LOST"].includes(r.status));
-  const fuDue = open.filter((r) => r.nextFollowUpAt && r.nextFollowUpAt <= today).length;
+  const fuDue = open.filter((r) => followUpDue(r, today)).length;
   const upcoming = views
     .filter((v) => v.booking.startDate >= today && v.booking.status !== "CANCELLED")
     .sort((a, b) => (a.booking.startDate < b.booking.startDate ? -1 : 1))
@@ -255,8 +269,8 @@ async function SalesDashboard({ user, month, today }: { user: User; month: strin
         />
         <StatCard
           label="Đã chốt / tỷ lệ chốt"
-          value={`${f.won} · ${pct(f.received ? (f.won / f.received) * 100 : null)}`}
-          info="Request nhận trong tháng đã chốt / số request nhận trong tháng"
+          value={`${f.won} · ${pct(f.winRate)}`}
+          info="Request nhận trong tháng đã chốt / số request nhận trong tháng (trừ trùng, spam)"
           href={listHref("/requests", month, "receivedAt", { "f.status": "WON" })}
         />
         <KpiCard user={user} d={d} month={month} />
@@ -382,7 +396,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
         />
       </div>
 
-      {seeReq && <FunnelCard f={requestFunnel(reqs, month, quoted)} prev={requestFunnel(reqs, prevM, quoted)} month={month} />}
+      {seeReq && <FunnelCard f={requestFunnel(reqs, month, quoted)} prev={requestFunnel(reqs, prevM, quoted)} month={month} reasons={lostByReason(reqs.filter((r) => r.receivedAt.startsWith(month)))} />}
 
       {(user.teams ?? []).includes("SALES") && !!user.kpiTarget && (
         <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
@@ -470,10 +484,9 @@ function FollowUpCard({ rows, names, month }: { rows: FollowUpSalesRow[]; names:
     <Card>
       <CardHeader>
         <CardTitle>
-          Follow-up theo sales · chốt / mất: request nhận {fmtMonth(month)}
+          Follow-up theo sales · chốt / không chốt: request nhận {fmtMonth(month)}
           <InfoTip>
-            Đang mở: request chưa chốt / chưa mất, tính tới hôm nay. &quot;Chưa FL&quot; bỏ qua request mới chưa liên hệ. Chốt / mất: request nhận trong tháng {fmtMonth(month)} đã có kết quả, kèm số lần follow-up trung bình.
-            Lọc danh sách ở Requests (bộ lọc Follow-up / Số lần FL).
+            Đang mở: tính tới hôm nay. Chưa follow-up: bỏ qua request mới chưa liên hệ. Chốt / không chốt: request nhận trong tháng {fmtMonth(month)} đã có kết quả, kèm số lần follow-up trung bình (TB).
           </InfoTip>
         </CardTitle>
       </CardHeader>
@@ -484,12 +497,12 @@ function FollowUpCard({ rows, names, month }: { rows: FollowUpSalesRow[]; names:
               <TableHead className="px-6">Sales</TableHead>
               <TableHead className="text-right">Đang mở</TableHead>
               <TableHead className="text-right">Quá hạn</TableHead>
-              <TableHead className="text-right">Chưa đặt lịch</TableHead>
-              <TableHead className="text-right">Chưa FL</TableHead>
-              <TableHead className="text-right">TB FL đang mở</TableHead>
-              <TableHead className="border-l text-right">Chốt · TB FL</TableHead>
-              <TableHead className="text-right">Mất · TB FL</TableHead>
-              <TableHead className="pr-6 text-right">Mất khi chưa FL</TableHead>
+              <TableHead className="text-right">Chưa hẹn</TableHead>
+              <TableHead className="text-right">Chưa follow-up</TableHead>
+              <TableHead className="text-right">TB lần đang mở</TableHead>
+              <TableHead className="border-l text-right">Chốt · TB lần</TableHead>
+              <TableHead className="text-right">Không chốt · TB lần</TableHead>
+              <TableHead className="pr-6 text-right">Không chốt, chưa follow-up</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -588,11 +601,12 @@ async function MarketingDashboard({ user, month }: { user: User; month: string }
   const all = d.requests.filter((r) => canSeeRequest(user, r));
   const reqs = all.filter((r) => r.receivedAt.startsWith(month));
   const quoted = quotedRequestIds(d);
-  const bySource = new Map<string, { total: number; won: number }>();
+  const bySource = new Map<string, { total: number; junk: number; won: number }>();
   for (const r of reqs) {
     const k = r.source ?? "Không rõ";
-    const e = bySource.get(k) ?? { total: 0, won: 0 };
+    const e = bySource.get(k) ?? { total: 0, junk: 0, won: 0 };
     e.total++;
+    if (isJunk(r)) e.junk++;
     if (r.status === "WON") e.won++;
     bySource.set(k, e);
   }
@@ -605,7 +619,7 @@ async function MarketingDashboard({ user, month }: { user: User; month: string }
           <Link href={listHref("/requests", month, "receivedAt", { quick: "unassigned" })} className="font-medium text-amber-700 hover:underline dark:text-amber-400">{unassigned} request trong tháng chưa chia sales →</Link>
         </p>
       )}
-      <FunnelCard f={requestFunnel(all, month, quoted)} prev={requestFunnel(all, shiftMonth(month, -1), quoted)} month={month} />
+      <FunnelCard f={requestFunnel(all, month, quoted)} prev={requestFunnel(all, shiftMonth(month, -1), quoted)} month={month} reasons={lostByReason(reqs)} />
       <Card>
         <CardHeader><CardTitle>Request theo nguồn</CardTitle></CardHeader>
         <CardContent className="px-0">
@@ -614,8 +628,9 @@ async function MarketingDashboard({ user, month }: { user: User; month: string }
               <TableRow>
                 <TableHead className="px-6">Nguồn</TableHead>
                 <TableHead className="text-right">Request</TableHead>
+                <TableHead className="text-right">Trùng / spam</TableHead>
                 <TableHead className="text-right">Chốt</TableHead>
-                <TableHead className="pr-6 text-right">Tỷ lệ</TableHead>
+                <TableHead className="pr-6 text-right">Tỷ lệ chốt</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -625,8 +640,9 @@ async function MarketingDashboard({ user, month }: { user: User; month: string }
                     <Link href={listHref("/requests", month, "receivedAt", k === "Không rõ" ? {} : { "f.source": k })} className="hover:underline">{k}</Link>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{v.total}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{v.junk || "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{v.won}</TableCell>
-                  <TableCell className="pr-6 text-right tabular-nums">{pct((v.won / v.total) * 100)}</TableCell>
+                  <TableCell className="pr-6 text-right tabular-nums">{pct(winRate(v.won, v.total - v.junk))}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

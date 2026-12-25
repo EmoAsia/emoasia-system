@@ -1,3 +1,4 @@
+import { addDays, diffDays, fmtDate } from "./dates";
 import type { FollowUp, FollowUpChannel, ISODate, RequestStatus } from "./types";
 
 /** Tình trạng lịch follow-up của một request (bộ lọc ở Requests) */
@@ -7,7 +8,7 @@ export const FOLLOW_UP_STATE_LABEL: Record<Exclude<FollowUpState, "NEW" | "CLOSE
   OVERDUE: "Quá hạn",
   TODAY: "Hôm nay",
   SCHEDULED: "Đã hẹn",
-  UNSCHEDULED: "Chưa đặt lịch",
+  UNSCHEDULED: "Chưa hẹn",
 };
 
 /**
@@ -21,12 +22,8 @@ export function followUpState(r: { status: RequestStatus; nextFollowUpAt?: ISODa
   return r.nextFollowUpAt === today ? "TODAY" : "SCHEDULED";
 }
 
-/** Nhóm số lần follow-up đã ghi */
-export type FollowUpCountBucket = "0" | "1-2" | "3+";
-
-export const FOLLOW_UP_COUNT_LABEL: Record<FollowUpCountBucket, string> = { "0": "Chưa FL lần nào", "1-2": "1–2 lần", "3+": "Từ 3 lần" };
-
-export const followUpCountBucket = (n: number): FollowUpCountBucket => (n <= 0 ? "0" : n <= 2 ? "1-2" : "3+");
+/** Phải liên hệ ngay: quá hạn, hẹn hôm nay, hoặc đang làm dở mà chưa hẹn (không hẹn thì không ai nhắc) */
+export const followUpDue = (r: Parameters<typeof followUpState>[0], today: ISODate): boolean => ["OVERDUE", "TODAY", "UNSCHEDULED"].includes(followUpState(r, today));
 
 // ---------------- Follow-up theo sales (Tổng quan) ----------------
 
@@ -99,32 +96,80 @@ export const FOLLOW_UP_CHANNEL_LABEL: Record<FollowUpChannel, string> = {
   OTHER: "Khác",
 };
 
-/** Câu feedback hay gặp — bấm để điền nhanh; "Không trả lời" đánh dấu noReply */
-export const FEEDBACK_TEMPLATES = ["Không trả lời", "Đang cân nhắc", "Đang so sánh giá", "Hẹn trả lời sau", "Đợi bàn với gia đình / bạn đi cùng"] as const;
-export const NO_REPLY_TEMPLATE = FEEDBACK_TEMPLATES[0];
+/** Phản hồi hay gặp (lấy từ sổ follow-up của sales) — bấm để ghi nhanh; hai câu đầu là khách im lặng */
+export const FEEDBACK_TEMPLATES = [
+  "Không trả lời", "Đã xem, không trả lời", "Đang cân nhắc", "Đang so sánh giá", "Xin giảm giá", "Xin đổi lịch trình", "Dời ngày", "Hẹn trả lời sau", "Đợi bàn với người đi cùng",
+] as const;
+export const isNoReplyTemplate = (t: string) => t === FEEDBACK_TEMPLATES[0] || t === FEEDBACK_TEMPLATES[1];
 
 /** Hẹn nhanh: số ngày kể từ hôm nay */
 export const NEXT_PRESETS = [
   { days: 1, label: "Mai" },
   { days: 3, label: "3 ngày" },
+  { days: 5, label: "5 ngày" },
   { days: 7, label: "1 tuần" },
+  { days: 10, label: "10 ngày" },
   { days: 14, label: "2 tuần" },
 ] as const;
 
-/** Số lần follow-up gần nhất liên tiếp khách không trả lời (danh sách theo ngày tăng dần) */
-export function noReplyStreak(fus: Pick<FollowUp, "noReply">[]): number {
+/** Khách im lặng lần này: đánh dấu không trả lời, hoặc sales chỉ ghi ngày (có phản hồi thì đã ghi lại) */
+const silent = (f: { noReply?: boolean; feedback?: string }) => !!f.noReply || (f.feedback !== undefined && !f.feedback.trim());
+
+/** Số lần follow-up gần nhất liên tiếp chưa có phản hồi (danh sách theo ngày tăng dần) */
+export function noReplyStreak(fus: { noReply?: boolean; feedback?: string }[]): number {
   let n = 0;
-  for (let i = fus.length - 1; i >= 0 && fus[i].noReply; i--) n++;
+  for (let i = fus.length - 1; i >= 0 && silent(fus[i]); i--) n++;
   return n;
 }
 
-/** Ngưỡng gợi ý đóng request khi khách im lặng */
-export const SILENT_CLOSE_AFTER = 3;
-
-/** Gợi ý số ngày hẹn lần sau: khách im lặng từ 2 lần → giãn ra 1 tuần */
-export function suggestNextDays(streak: number): number {
-  return streak >= 2 ? 7 : 3;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g;
+/**
+ * Ngày đến ước chừng để giãn lịch follow-up: ngày đến đã chọn, không có thì lấy tháng trong "Khoảng thời gian" khách ghi
+ * ("mid-May", "March next year", "tháng 3") — ngày 1 của tháng đó, lần gần nhất chưa qua.
+ */
+export function approxTravel(r: { travelStart?: ISODate | ""; travelDateText?: string }, today: ISODate): ISODate | undefined {
+  if (r.travelStart) return r.travelStart;
+  const t = (r.travelDateText ?? "").toLowerCase();
+  const en = [...t.matchAll(MONTH_RE)].map((x) => x[1].slice(0, 3));
+  const vi = /(?:tháng|thg|\bt)\s*(1[0-2]|0?[1-9])\b/.exec(t);
+  // "may" còn là động từ ("we may come in June") → có tháng khác thì lấy tháng khác
+  const m = en.length ? MONTHS.indexOf(en.find((x) => x !== "may") ?? "may") + 1 : vi ? Number(vi[1]) : 0;
+  if (!m) return undefined;
+  const year = Number(/\b(20\d\d)\b/.exec(t)?.[1]) || Number(today.slice(0, 4)) + (m < Number(today.slice(5, 7)) ? 1 : 0);
+  return `${year}-${String(m).padStart(2, "0")}-01`;
 }
+
+/**
+ * Số ngày nên hẹn lần sau. Chưa báo giá: mai (việc còn lại là của mình, không phải chờ khách). Đã báo giá: theo ngày đến —
+ * khách đi gần thì sát (mai / 3 ngày), đi xa trên 2 tháng thì 10–14 ngày. Khách im lặng từ 2 lần thì giãn thêm.
+ */
+export function suggestNextDays(o: { quoted: boolean; streak: number; travel?: ISODate; today: ISODate }): number {
+  const quiet = o.streak >= 2;
+  if (!o.quoted && !quiet) return 1;
+  const left = o.travel ? diffDays(o.today, o.travel) : undefined;
+  if (left === undefined || left < 0) return quiet ? 7 : 3;
+  if (left <= 14) return quiet ? 3 : 1;
+  if (left <= 60) return quiet ? 5 : 3;
+  return quiet ? 14 : 10;
+}
+export const suggestNextDate = (o: Parameters<typeof suggestNextDays>[0]): ISODate => addDays(o.today, suggestNextDays(o));
+
+/** Gợi ý đóng request: sau 3 lần chưa phản hồi; khách đi xa trên 2 tháng thì 6 lần (còn sớm, nhịp hẹn cũng thưa hơn) */
+export const silentCloseAfter = (travel: ISODate | undefined, today: ISODate): number => (travel && diffDays(today, travel) > 60 ? 6 : 3);
+
+/** Vì sao nên đóng request (null = chưa cần): đã qua ngày đến, hoặc im lặng quá ngưỡng */
+export function closeHint(o: { streak: number; travelStart?: ISODate | ""; travel?: ISODate; today: ISODate }): string | null {
+  if (o.travelStart && o.travelStart < o.today) return `Đã qua ngày đến ${fmtDate(o.travelStart)}.`;
+  return o.streak >= silentCloseAfter(o.travel, o.today) ? `Khách chưa phản hồi ${o.streak} lần liên tiếp.` : null;
+}
+
+/** Request nguội: không ai đụng tới quá 60 ngày (lần follow-up gần nhất, không có thì ngày nhận) */
+export const COLD_DAYS = 60;
+export const isCold = (r: { lastFollowUpAt?: string; quoteSentAt?: string; receivedAt: ISODate; nextFollowUpAt?: string }, today: ISODate): boolean => {
+  const last = [r.lastFollowUpAt, r.quoteSentAt, r.receivedAt].reduce<string>((m, x) => (x && x > m ? x : m), "");
+  return (!r.nextFollowUpAt || r.nextFollowUpAt < today) && diffDays(last, today) > COLD_DAYS;
+};
 
 /** Sửa / xoá lần follow-up: người ghi, trong 24 giờ */
 export const FOLLOW_UP_EDIT_HOURS = 24;
@@ -134,6 +179,9 @@ export function canEditFollowUpEntry(f: Pick<FollowUp, "byId" | "createdAt">, us
   return Number.isFinite(t) && now.getTime() - t <= FOLLOW_UP_EDIT_HOURS * 3600_000;
 }
 
+/** Phản hồi gần nhất có chữ (bỏ các lần chỉ ghi ngày) */
+export const lastFeedback = (fus: Pick<FollowUp, "feedback">[]): string | undefined => fus.findLast((f) => f.feedback.trim())?.feedback;
+
 /** Ngữ cảnh ngắn cho việc follow-up ở Hôm nay: lần thứ mấy · feedback gần nhất · báo giá */
 export function followUpContext(
   fus: Pick<FollowUp, "feedback" | "noReply">[],
@@ -141,11 +189,11 @@ export function followUpContext(
 ): string {
   const parts: string[] = [];
   if (fus.length) {
-    const last = fus[fus.length - 1];
-    const fb = last.feedback.length > 60 ? `${last.feedback.slice(0, 57)}…` : last.feedback;
-    parts.push(`Lần ${fus.length + 1} · “${fb}”`);
+    parts.push(`Lần ${fus.length + 1}`);
+    const fb = lastFeedback(fus);
+    if (fb) parts.push(`“${fb.length > 60 ? `${fb.slice(0, 57)}…` : fb}”`);
     const streak = noReplyStreak(fus);
-    if (streak >= 2) parts.push(`${streak} lần không trả lời`);
+    if (streak >= 2) parts.push(`${streak} lần chưa phản hồi`);
   } else parts.push("Lần đầu");
   if (quote) {
     const v = quote.viewCount ?? 0;

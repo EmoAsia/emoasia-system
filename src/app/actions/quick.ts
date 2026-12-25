@@ -4,15 +4,18 @@ import { allBookingViews, computeView, db } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { tourOptions } from "@/lib/data/tours";
-import { addDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
-import { can, canEditOps, canEditRequest, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
+import { can, canEditOps, canEditRequest, canMessageCustomer, canRecordPayment, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, isSalesTeam } from "@/lib/rbac";
 import { canSeeCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
 import { tripStage, TRIP_STAGE_LABEL } from "@/lib/domain/trip";
-import { followUpState, noReplyStreak } from "@/lib/domain/follow-up";
+import { followUpDue, lastFeedback, noReplyStreak } from "@/lib/domain/follow-up";
+import { paxText } from "@/lib/domain/pax-range";
+import { rowsOf } from "@/lib/data/core-cache";
+import { hasQuote } from "@/lib/domain/request-list";
 import { leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import type { PickBooking } from "@/app/(app)/cash/cash-client";
@@ -113,7 +116,7 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
   if (r.status === "NEW") todo.push("Chưa liên hệ khách");
   return {
     href: `/requests/${r.id}`, kind: "request", title: r.customerName,
-    sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.days ? `${r.days} ngày` : "", r.pax ? `${r.pax} khách` : "", r.source].filter(Boolean).join(" · "),
+    sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.days ? `${r.days} ngày` : "", r.pax ? `${paxText(r)} khách` : "", r.source].filter(Boolean).join(" · "),
     status: REQUEST_STATUS_LABEL[r.status],
     facts: [
       { label: "Sales", value: r.salesId ? users.get(r.salesId) ?? "—" : "Chưa gán", tone: r.salesId ? undefined : "amber" },
@@ -192,27 +195,39 @@ export interface FollowUpQueueItem {
   leadHref: string;
   customer: string;
   sub: string;
+  /** "quá 3 ngày" / "hôm nay" / "chưa hẹn" */
   due: string;
   overdue: boolean;
+  quoted: boolean;
   streak: number;
   lastFeedback?: string;
+  travelStart?: string;
+  travelDateText?: string;
+  /** Để nhắn / gọi ngay trên form — chỉ người được nhắn khách */
+  contact?: { phone?: string; email?: string; name: string };
 }
 
-/** Hàng đợi follow-up đến hạn (quá hạn + hôm nay) của người dùng — xử lý lần lượt (docs/UX-PLAN.md 1.7) */
+/**
+ * Hàng đợi follow-up đến hạn (quá hạn, hôm nay, chưa hẹn) — xử lý lần lượt (docs/UX-PLAN.md 1.7).
+ * Người bán (team Sales): request của mình; quản lý không bán: cả đội.
+ */
 export async function followUpQueue(): Promise<{ today: string; items: FollowUpQueueItem[] }> {
   const user = await requireUser();
   const d = await db();
   const today = todayISO();
+  const all = can(user, "request.assign") && !isSalesTeam(user);
   const items = d.requests
-    .filter((r) => ["OVERDUE", "TODAY"].includes(followUpState(r, today)) && canEditRequest(user, r) && (r.salesId === user.id || can(user, "request.assign")))
-    .sort((a, b) => (a.nextFollowUpAt ?? "").localeCompare(b.nextFollowUpAt ?? ""))
+    .filter((r) => followUpDue(r, today) && canEditRequest(user, r) && (all || r.salesId === user.id))
+    .sort((a, b) => (a.nextFollowUpAt ?? a.receivedAt).localeCompare(b.nextFollowUpAt ?? b.receivedAt))
     .map((r) => {
-      const fus = d.followUps.filter((f) => f.requestId === r.id).sort((a, b) => a.date.localeCompare(b.date));
+      const fus = rowsOf(d.followUps, "requestId", r.id);
+      const late = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : 0;
       return {
         id: r.id, leadHref: leadUrl(r), customer: r.customerName,
-        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${r.pax} khách` : "", REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
-        due: r.nextFollowUpAt ?? today, overdue: (r.nextFollowUpAt ?? today) < today, streak: noReplyStreak(fus),
-        lastFeedback: fus[fus.length - 1]?.feedback,
+        sub: [r.code, r.travelStart ? fmtDate(r.travelStart) : r.travelDateText, r.pax ? `${paxText(r)} khách` : "", REQUEST_STATUS_LABEL[r.status]].filter(Boolean).join(" · "),
+        due: !r.nextFollowUpAt ? "chưa hẹn" : late > 0 ? `quá ${late} ngày` : "hôm nay", overdue: late > 0, quoted: hasQuote(r), streak: noReplyStreak(fus),
+        lastFeedback: lastFeedback(fus), travelStart: r.travelStart, travelDateText: r.travelDateText,
+        contact: canMessageCustomer(user) ? { phone: r.phone, email: r.email, name: r.customerName } : undefined,
       };
     });
   return { today, items };

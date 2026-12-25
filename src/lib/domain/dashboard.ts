@@ -1,4 +1,6 @@
 import { diffDays } from "./dates";
+import { isJunk } from "./lost";
+import { winRate } from "./overview";
 import { shiftMonth } from "./period";
 import { scheduleStatus, type PaymentDue } from "./schedule";
 
@@ -26,6 +28,7 @@ interface RequestLike {
   salesId?: string;
   status: string;
   receivedAt: string;
+  lostCode?: string;
 }
 
 const live = (v: DashView) => v.booking.status !== "CANCELLED";
@@ -36,7 +39,7 @@ export interface SalesFigures {
   closed: number;
   received: number;
   won: number;
-  /** % chốt của request nhận trong tháng; null khi chưa nhận request nào */
+  /** % chốt của request nhận trong tháng (bỏ trùng / spam); null khi chưa nhận request nào */
   winRate: number | null;
   receivable: number;
   receivableCount: number;
@@ -56,7 +59,7 @@ export function salesFigures(views: DashView[], requests: RequestLike[], month: 
     closed: closed.length,
     received: recv.length,
     won,
-    winRate: recv.length ? (won / recv.length) * 100 : null,
+    winRate: winRate(won, recv.filter((r) => !isJunk(r)).length),
     receivable: owing.reduce((t, v) => t + v.finance.receivable, 0),
     receivableCount: owing.length,
   };
