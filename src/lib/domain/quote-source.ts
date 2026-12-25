@@ -57,7 +57,26 @@ export function mentionsName(text: string | undefined | null, customerName: stri
 
 // ---------------- Popup Tạo báo giá ----------------
 
-export type QuoteSource = { kind: "rev" | "tour" | "other"; id: string } | { kind: "blank" };
+/** `keepTrip`: chép revision trước mà giữ ngày đi, số khách, giá của bản đó dù request / booking đã đổi */
+export type QuoteSource = { kind: "rev"; id: string; keepTrip?: boolean } | { kind: "tour" | "other"; id: string } | { kind: "blank" };
+
+/** Chuyến đang ghi ở request / booking, để so với 1 bản. Request chỉ có tổng số khách (adults trống) */
+export interface TripNow {
+  startDate?: ISODate;
+  pax?: number;
+  adults?: number;
+  children?: number;
+}
+
+/** Bản báo giá khác ngày đi / số khách so với request / booking (chỗ nào chuyến chưa ghi thì không tính là khác) */
+export function tripDiffers(q: Pick<TripSize, "adults" | "children" | "startDate">, now: TripNow): boolean {
+  if (now.startDate && now.startDate !== q.startDate) return true;
+  if (now.adults !== undefined) return now.adults !== q.adults || (now.children ?? 0) !== q.children;
+  return !!now.pax && now.pax !== q.adults + q.children;
+}
+
+export const tripLabel = (t: { startDate?: ISODate; pax: number }) =>
+  [t.startDate ? t.startDate.split("-").reverse().join("/") : "chưa có ngày đi", `${t.pax} khách`].join(" · ");
 
 export interface SourceItem {
   id: string;
@@ -91,6 +110,8 @@ export interface SourcePreview {
   price: string;
   /** Giá đã báo khách cũ */
   quoted?: string;
+  /** Revision trước khác ngày đi / số khách của chuyến: `now` tính lại theo chuyến, `old` giữ như bản cũ */
+  trip?: { now: string; nowPrice: string; old: string; oldPrice: string };
   /** Dịch vụ giữ giá cũ, cần kiểm lại */
   kept: string[];
   /** Ngày có nội dung còn nhắc tên khách cũ */
