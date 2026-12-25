@@ -7,8 +7,9 @@ import { NoteBody } from "@/components/note-body";
 import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
-import type { Booking, Lead, User } from "@/lib/domain/types";
+import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
+import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
+import type { Booking, CancelReason, Lead, User } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
 import { canSeeTrip } from "@/lib/rbac";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
@@ -212,6 +213,12 @@ function groupLog<T extends { at: string; kind: string; who?: string; more?: T[]
   return out;
 }
 
+const BOOKING_FIELD_LABEL: Record<string, string> = {
+  code: "code", customerName: "tên khách", phone: "SĐT", email: "email", nationality: "quốc tịch", startDate: "ngày đến", endDate: "ngày đi", closedAt: "ngày chốt", adults: "người lớn", children: "trẻ em",
+  landTourVN: "land tour VN", landTourIntl: "land tour nước ngoài", airfare: "vé máy bay", currency: "tiền tệ", fxRate: "tỷ giá", salesId: "sales chính", supportSalesId: "sales hỗ trợ", note: "ghi chú",
+};
+const NAME_ONLY = new Set(["salesId", "supportSalesId", "note", "phone", "email"]);
+
 function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = true): React.ReactNode | null {
   const dt = a.detail ?? {};
   switch (`${a.entity}.${a.action}`) {
@@ -233,10 +240,15 @@ function auditText(a: AuditEntry, bookingCurrency?: "VND" | "USD", showPrice = t
     case "request.quote.confirmed": return <>Khách <b>{String(dt.name ?? "")}</b> xác nhận chương trình RV{String(dt.revision)}{dt.note ? <>: “{String(dt.note)}”</> : null}</>;
     case "request.quote.viewed": return <>Khách mở chương trình <b>RV{String(dt.revision)}</b> lần đầu</>;
     case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)}{dt.manual ? " (giá tay)" : " (tự tạo dòng Phiếu điều tour)"}</> : null}</>;
-    case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
+    case "booking.cancel":
+    case "booking.cancel_update":
+      return <><b>{a.action === "cancel" ? "Huỷ booking" : "Sửa thông tin huỷ"}</b>: {CANCEL_REASON_LABEL[dt.reason as CancelReason] ?? ""}{dt.note ? ` — ${String(dt.note)}` : ""} · phí huỷ {moneyCur(Number(dt.fee) || 0, dt.currency as "VND" | "USD")}</>;
+    case "booking.restore": return <><b>Khôi phục booking</b>{Number(dt.rebook) > 0 && <> · {String(dt.rebook)} dịch vụ phải đặt lại</>}</>;
     case "booking.update": {
-      const keys = Object.keys(dt);
-      return keys.length ? <>Sửa booking: {keys.join(", ")}</> : null;
+      const keys = Object.keys(dt).filter((k) => BOOKING_FIELD_LABEL[k]);
+      const val = (k: string, x: unknown) => (x == null || x === "" ? "trống" : typeof x === "number" ? money(x) : /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? fmtDate(String(x)) : String(x));
+      // Người, ghi chú: chỉ nêu tên ô (id / đoạn chữ dài)
+      return keys.length ? <>Sửa booking: {keys.map((k) => { const [x, y] = dt[k] as unknown[]; return NAME_ONLY.has(k) ? BOOKING_FIELD_LABEL[k] : `${BOOKING_FIELD_LABEL[k]} ${val(k, x)} → ${val(k, y)}`; }).join(" · ")}</> : null;
     }
     case "booking.price.from_quote":
     case "booking.price.keep": {

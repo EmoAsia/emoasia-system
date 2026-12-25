@@ -342,7 +342,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
             )
           ))}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
-          <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} errors={e} />
+          <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} companyRate={usdRate} errors={e} />
           <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>

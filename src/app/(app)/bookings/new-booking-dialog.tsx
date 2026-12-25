@@ -121,7 +121,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
             <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
           </div>
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
-          <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} errors={e} />
+          <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} />
           <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>

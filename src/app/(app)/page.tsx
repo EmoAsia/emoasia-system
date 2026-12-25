@@ -10,7 +10,7 @@ import { requestedByService } from "@/lib/domain/payment-request";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type SalesFigures } from "@/lib/domain/dashboard";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { followUpState } from "@/lib/domain/follow-up";
-import { isOpenRequest } from "@/lib/domain/request-list";
+import { isOpenRequest, markCancelled } from "@/lib/domain/request-list";
 import { changePct } from "@/lib/domain/overview";
 import { monthPeriodKey, shiftMonth } from "@/lib/domain/period";
 import { quoteBadge } from "@/lib/domain/quote";
@@ -45,7 +45,7 @@ export default async function HomePage() {
   const d = await db();
   const views = (await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking));
   const seeReq = canViewRequests(user);
-  const requests = seeReq ? d.requests.filter((r) => canSeeRequest(user, r)) : [];
+  const requests = seeReq ? markCancelled(d.requests.filter((r) => canSeeRequest(user, r)), d.bookings) : [];
 
   // ── Cả công ty (Quản lý / Sales Manager / Kế toán) ──
   const company = can(user, "dashboard.company") || can(user, "dashboard.sales_team")
@@ -305,13 +305,13 @@ const TASKS_MAX = 50;
 function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const tone = t.kind === "COMPLETE" || t.kind === "TODO" ? "gray" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" ? "hạn" : t.kind === "COMPLETE" ? "về" : "đi";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" ? "hạn" : t.cancelled ? "huỷ" : t.kind === "COMPLETE" ? "về" : "đi";
     return (
       <TaskRow
         key={`${t.bookingId}-${t.kind}`} href={`/bookings/${t.bookingId}/ops`}
         kind={OPS_TASK_LABEL[t.kind]} kindTone={t.kind === "DECLINED" || t.kind === "PENDING_ACTION" || (tone === "red") ? "red" : tone === "amber" ? "amber" : "muted"}
         who={t.customerName} sub={t.bookingNo} detail={t.detail} dueTone={tone}
-        due={`${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · quá ${-t.left} ngày` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
+        due={`${when} ${fmtDate(t.date).slice(0, 5)}${t.kind !== "COMPLETE" ? (t.left < 0 ? ` · ${t.kind === "CANCEL" ? "" : "quá "}${-t.left} ngày${t.kind === "CANCEL" ? " trước" : ""}` : t.left === 0 ? " · hôm nay" : t.left <= 7 ? ` · còn ${t.left} ngày` : "") : ""}`}
       />
     );
   };

@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeView, db } from "@/lib/data/repo";
+import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
@@ -101,7 +102,7 @@ export async function TripView({ id, section, scope, content }: {
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
-  const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
+  const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid + view!.finance.awaiting, today) : [];
   const nextDue = dues.find((x) => x.state !== "PAID");
   const overdue = dues.find((x) => x.state === "OVERDUE");
   const msgVars = messageVars({
@@ -154,10 +155,11 @@ export async function TripView({ id, section, scope, content }: {
   const dm = (x: string) => fmtDate(x).slice(0, 5);
   const fuLate = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : undefined; // > 0: quá hạn
   const recvAgo = diffDays(r.receivedAt, today);
-  const reqTone: PillTone = !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
+  const bkOff = bk?.status === "CANCELLED";
+  const reqTone: PillTone = bkOff ? "gray" : !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
     : ({ NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" } as const)[r.status];
   const reqPillText = [
-    REQUEST_STATUS_LABEL[r.status],
+    bkOff ? "Booking đã huỷ" : REQUEST_STATUS_LABEL[r.status],
     bk ? bk.bookingNo
       : r.status === "LOST" ? undefined
       : r.status === "NEW" && !r.nextFollowUpAt ? (recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay")
@@ -531,10 +533,10 @@ export async function TripView({ id, section, scope, content }: {
 
           {/* Request đã chốt: hồ sơ lead, việc tiếp theo ở booking */}
           {bk && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] border-l-emerald-500 bg-card px-4 py-3">
+            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] bg-card px-4 py-3 ${bkOff ? "border-l-muted-foreground/40" : "border-l-emerald-500"}`}>
               <div className="min-w-0 flex-1 basis-60">
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  Đã chốt · {fmtDate(bk.closedAt)}
+                  {bkOff ? <>Đã huỷ{bk.cancelledAt && ` · ${fmtDate(bk.cancelledAt)}`}{bk.cancelReason && ` · ${CANCEL_REASON_LABEL[bk.cancelReason]}`}</> : <>Đã chốt · {fmtDate(bk.closedAt)}</>}
                   <InfoTip>Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).</InfoTip>
                 </div>
                 <div className="font-semibold">Booking <span className="font-mono">{bk.bookingNo}</span></div>

@@ -16,6 +16,17 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
   const d = await db();
   const b = findByToken(d, "guide", (await params).token);
   if (!b) notFound();
+  if (b.status === "CANCELLED") {
+    const op = d.users.find((u) => u.id === b.opsOwnerId);
+    return (
+      <main className="mx-auto max-w-2xl space-y-4 px-4 py-6 text-sm">
+        <p className="font-semibold text-primary">EmoAsia Travel · Phiếu guide</p>
+        <h1 className="text-xl font-semibold">{b.customerName} · <span className="font-mono">{b.code}</span></h1>
+        <p className="rounded-xl bg-rose-50 px-4 py-3 font-medium text-rose-800">Đoàn đã huỷ ({fmtDate(b.startDate)} → {fmtDate(b.endDate)}). Không đón khách, không dùng các mã đặt chỗ cũ.</p>
+        {op && <p>Điều hành: <b>{op.name}</b> {tel(op.whatsapp)}</p>}
+      </main>
+    );
+  }
   const { days, travellers, flights, owner } = bookingDocData(d, b);
   const supplierPhone = (id?: string) => (id ? d.suppliers.find((x) => x.id === id)?.phone : undefined);
   return (

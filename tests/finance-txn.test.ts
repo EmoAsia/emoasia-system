@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocateTotal, isAwaitingClose, monthEnd, monthlyReport, tourProfit } from "@/lib/domain/finance/reports";
+import { allocateTotal, inTourReport, monthEnd, monthlyReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { fundBalances, guideAdvances, ledgerRows, toPayments, toSupplierPayments } from "@/lib/domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "@/lib/domain/finance/types";
 import type { Booking } from "@/lib/domain/types";
@@ -86,22 +86,26 @@ describe("trả NCC gộp: nhập tổng → chia hạn sớm trước", () => {
 
 const bk = (x: Partial<Booking>): Booking => ({
   id: "b", bookingNo: "EA26-0001", code: "C", salesId: "s", customerName: "K", adults: 2, children: 0, closedAt: "2026-10-01", startDate: "2026-11-01", endDate: "2026-11-05",
-  status: "RECEIVED", landTourVN: 1000, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...x,
+  status: "ACTIVE", landTourVN: 1000, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", ...x,
 });
-const fin = { price: 1000, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, holding: 0, supplierPaid: 600, supplierDue: 100, ended: true, pendingServices: 0 };
+const fin = { price: 1000, revenue: 1000, awaiting: 0, refundDue: 0, cost: 700, profit: 300, marginPct: 30, minMargin: 15, marginFlag: null, paid: 1000, receivable: 0, holding: 0, supplierPaid: 600, supplierDue: 100, ended: true, pendingServices: 0 };
 
 describe("chốt tour", () => {
-  it("chờ chốt: đã gửi điều hành, đã kết thúc, chưa chốt", () => {
-    expect(isAwaitingClose(bk({}), "2026-11-10")).toBe(true);
-    expect(isAwaitingClose(bk({}), "2026-11-03")).toBe(false);
-    expect(isAwaitingClose(bk({ opsStatus: "COMPLETED" }), "2026-11-10")).toBe(false);
-    expect(isAwaitingClose(bk({ opsStatus: "NOT_SENT" }), "2026-11-10")).toBe(false);
+  it("vào báo cáo: đã gửi điều hành, đã kết thúc mà quên gửi, đã huỷ còn giữ tiền; tháng của tour huỷ = tháng huỷ", () => {
+    const has = (x: Partial<Booking>, f = fin) => inTourReport(bk(x), f, "2026-11-10");
+    expect(has({})).toBe(true);
+    expect(has({ opsStatus: "NOT_SENT", endDate: "2026-12-05" })).toBe(false);
+    expect(has({ opsStatus: "NOT_SENT" })).toBe(true);
+    expect(has({ opsStatus: "NOT_SENT", endDate: "2026-12-05", status: "CANCELLED" })).toBe(true);
+    expect(has({ status: "CANCELLED" }, { ...fin, revenue: 0, cost: 0 })).toBe(false);
+    expect([tourMonth(bk({})), tourMonth(bk({ status: "CANCELLED", cancelledAt: "2026-09-02" })), tourMonth(bk({ status: "CANCELLED" }))]).toEqual(["2026-11", "2026-09", "2026-11"]);
   });
-  it("lãi tour: đã chốt đọc số chụp, chưa chốt tạm tính; tour huỷ = tiền khách giữ lại", () => {
+  it("lãi tour: đã chốt đọc số chụp, chưa chốt tạm tính; tour huỷ = tiền đang giữ, kể cả sau khi hoàn tất", () => {
     expect(tourProfit(bk({}), fin)).toMatchObject({ closed: false, revenue: 1000, cost: 700, profit: 300 });
     const closed = bk({ opsStatus: "COMPLETED", closeSnapshot: { closedAt: "x", revenue: 900, cost: 600, profit: 300, paid: 900, supplierPaid: 600 } });
     expect(tourProfit(closed, fin)).toMatchObject({ closed: true, revenue: 900, cost: 600 });
-    expect(tourProfit(bk({ status: "CANCELLED" }), { ...fin, paid: 200, cost: 50 })).toMatchObject({ revenue: 200, profit: 150 });
+    expect(tourProfit(bk({ status: "CANCELLED" }), { ...fin, revenue: 200, cost: 50 })).toMatchObject({ revenue: 200, profit: 150 });
+    expect(tourProfit({ ...closed, status: "CANCELLED" }, { ...fin, revenue: 200 })).toMatchObject({ closed: true, revenue: 200, cost: 600 });
   });
 });
 

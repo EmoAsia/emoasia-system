@@ -4,7 +4,7 @@ import { canOperateBooking, canVoidTxn } from "@/lib/rbac";
 
 const user = (p: Partial<User>): User => ({ id: "u", email: "u@x", name: "U", role: "SALES", active: true, loginMethods: [], ...p }) as User;
 const bk = (p: Partial<Booking>): Booking =>
-  ({ id: "b", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-01", endDate: "2026-12-05", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", opsOwnerId: "op", ...p }) as Booking;
+  ({ id: "b", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01", startDate: "2026-12-01", endDate: "2026-12-05", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0, opsStatus: "IN_PROGRESS", opsOwnerId: "op", ...p }) as Booking;
 
 describe("Hoàn tất tour + huỷ khoản tiền (không còn bước Kế toán)", () => {
   const op = user({ id: "op", role: "OPERATOR" });
