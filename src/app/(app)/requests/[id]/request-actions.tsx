@@ -16,7 +16,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, diffDays } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
 import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
@@ -186,6 +186,8 @@ export interface QuoteForBooking {
   usdRate?: number;
   /** Tiền tệ đã báo khách — mặc định tiền tệ booking */
   currency?: BookingCurrency;
+  /** Số dòng giá vốn sửa tay / tự nhập (không tính lại được khi chốt khác số khách, ngày) */
+  handCosts?: number;
   /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
   tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
 }
@@ -329,7 +331,6 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
                 <span>
                   Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(conv(match.landTourVN + match.landTourIntl + match.airfare), currency)}
-                  {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
               </div>
@@ -341,6 +342,12 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
               </p>
             )
           ))}
+          {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || (!!start && start !== q.startDate)) && (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm sm:col-span-2">
+              Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{paxNow} khách</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
+              {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá — kiểm lại ở Booking form.`}
+            </p>
+          )}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
           <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} errors={e} />
           <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
