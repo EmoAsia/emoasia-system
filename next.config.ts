@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
     { source: "/pipeline", destination: "/requests?view=board", permanent: false },
     { source: "/operations/calendar", destination: "/bookings?view=calendar", permanent: false },
     { source: "/operations", destination: "/bookings", permanent: false },
+    // Tài chính của booking: Thu gộp với Invoice (12/2026)
+    { source: "/bookings/:id/receipts", destination: "/bookings/:id/payments", permanent: false },
   ],
   experimental: { serverActions: { bodySizeLimit: "10mb" } },
 };

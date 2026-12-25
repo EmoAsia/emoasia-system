@@ -168,6 +168,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
             <RevisionPicker
               key="rv"
               canRename={canEdit}
+              listHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r!, "quotes")}
               options={quotes.map((x) => ({
                 id: x.id,
                 name: x.revName,
@@ -237,5 +238,5 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Trong booking: đầu trang + thanh chuyến đi là khung chung (bookings/[id]/layout.tsx)
   if (inBooking) return inner;
   // Request: cụm đầu trang + hàng mục giống các mục khác của hồ sơ request
-  return <TripView id={r!.id} section="quotes" scope="request" content={inner} title={`RV${q.revision}`} />;
+  return <TripView id={r!.id} section="quotes" scope="request" content={inner} />;
 }

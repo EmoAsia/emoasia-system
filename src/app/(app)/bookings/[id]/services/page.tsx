@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 import { InfoTip } from "@/components/info-tip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FormItemDialog, FormNoteBox, FormRowMenu, SendUpdateButton, type ItemDialogProps } from "./services-client";
+import { Pill } from "@/components/lean";
+import { SVC_TONE } from "../ops/service-tone";
 import { PageActions } from "../booking-shell";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +80,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
               <span className="text-muted-foreground"> · gửi {fmtDate(viewVersion.sentAt.slice(0, 10))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
             </span>
           )}
-          {versions.length > 0 && (
+          {(versions.length > 1 || !isDraft) && versions.length > 0 && (
             <span className="ml-3 text-xs text-muted-foreground">
               Bản đã gửi:{" "}
               {versions.map((v, i) => (
@@ -103,14 +105,14 @@ export default async function BookingFormPage({ params, searchParams }: { params
         <p className="text-sm text-rose-700">Có dòng đã đặt với NCC bị đổi / bỏ — gửi xong, điều hành sẽ đổi / huỷ với NCC.</p>
       )}
 
-      {diff.rows.length === 0 ? (
+      {diff.rows.length === 0 && (!isDraft || programDays.length === 0) ? (
         <p className="py-8 text-center text-sm text-muted-foreground">{isDraft ? "Chưa có dịch vụ nào." : "Bản này không có dịch vụ."}</p>
       ) : (
-        <div className="overflow-x-auto border-y">
+        <div className="overflow-x-auto rounded-xl border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Dịch vụ</TableHead>
+                <TableHead className="pl-4">Dịch vụ</TableHead>
                 <TableHead className="w-28">Ngày</TableHead>
                 <TableHead>Số lượng</TableHead>
                 <TableHead>Ghi chú cho điều hành</TableHead>
@@ -119,10 +121,10 @@ export default async function BookingFormPage({ params, searchParams }: { params
               </TableRow>
             </TableHeader>
             <TableBody>
-              {dayGroups(diff.rows, b.startDate).map(([day, rows]) => [
+              {dayGroups(diff.rows, b.startDate, isDraft ? programDays.map((x) => x.dayNo) : []).map(([day, rows]) => [
                 <TableRow key={`d-${day}`} className="hover:bg-transparent">
-                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span></span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
+                  <TableCell colSpan={isDraft && edit ? 6 : 5} className="pt-4 pb-1 pl-4 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                    {day > 0 ? <>Ngày {day} · {dayLabel(addDays(b.startDate, day - 1))}{programDays.find((x) => x.dayNo === day)?.title && <span className="normal-case"> · <span className="text-foreground">{programDays.find((x) => x.dayNo === day)!.title}</span>{programDays.find((x) => x.dayNo === day)!.overnight && <span className="font-normal"> · nghỉ {programDays.find((x) => x.dayNo === day)!.overnight}</span>}</span>}{rows.length === 0 && <span className="font-normal normal-case text-amber-700"> · chưa có dịch vụ</span>}</> : day < 0 ? "Trước ngày đến" : "Chưa có ngày"}
                   </TableCell>
                 </TableRow>,
                 ...rows.map((r) => (
@@ -142,7 +144,7 @@ export default async function BookingFormPage({ params, searchParams }: { params
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="max-w-3xl">
         {isDraft ? (
           <FormNoteBox bookingId={b.id} value={b.formNote} disabled={!edit} />
         ) : (
@@ -153,35 +155,15 @@ export default async function BookingFormPage({ params, searchParams }: { params
             </div>
           )
         )}
-        {programDays.length > 0 && (
-          <div className="space-y-1 text-sm">
-            <div className="flex items-center font-medium">
-              Lịch trình · RV{acceptedQuote!.revision}
-              <InfoTip>Lịch trình của revision chính — để đối chiếu khi soạn dịch vụ. Sửa ở Itinerary &amp; Pricing.</InfoTip>
-            </div>
-            <ul className="space-y-0.5">
-              {programDays.map((x) => (
-                <li key={x.dayNo}>
-                  <span className="text-muted-foreground">Ngày {x.dayNo} · {fmtDate(addDays(b.startDate, x.dayNo - 1))}:</span> {x.title}
-                  {x.overnight && <span className="text-muted-foreground"> · nghỉ {x.overnight}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
       </div>
-      {sent && (
-        <p className="text-sm text-muted-foreground">
-          Giá và nhà cung cấp xem ở <Link href={bookingUrl(b, "ops")} className="underline">Phiếu điều tour</Link>.
-        </p>
-      )}
     </>
   );
 }
 
 /** Gom dòng theo ngày của chuyến (ngày 1 = ngày đến); dòng không có ngày ở cuối */
-function dayGroups(rows: FormDiffRow[], start: string): [number, FormDiffRow[]][] {
-  const m = new Map<number, FormDiffRow[]>();
+function dayGroups(rows: FormDiffRow[], start: string, programDays: number[]): [number, FormDiffRow[]][] {
+  // Ngày có trong chương trình mà chưa có dịch vụ vẫn hiện tiêu đề
+  const m = new Map<number, FormDiffRow[]>(programDays.map((n) => [n, []]));
   for (const r of rows) {
     const k = r.item.date ? diffDays(start, r.item.date) + 1 : 0;
     const n = !r.item.date ? 0 : k > 0 ? k : -1;
@@ -223,7 +205,7 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
   const bookedSvc = svc && svc.status !== "PENDING";
   return (
     <TableRow className={cn(labels && r.kind === "NEW" && "bg-emerald-50/60", labels && removed && "bg-rose-50/60")}>
-      <TableCell className="align-top">
+      <TableCell className="pl-4 align-top">
         <div className={cn("font-medium", removed && "text-muted-foreground line-through")}>
           {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
           {x.description}
@@ -249,9 +231,9 @@ function FormRow({ r, labels, svc, draft, menu, showMenuCol }: { r: FormDiffRow;
       <TableCell className="align-top text-sm whitespace-nowrap">
         {svc ? (
           <>
-            <span className={svc.pendingAction ? "text-rose-700" : undefined}>
+            <Pill tone={svc.pendingAction ? "red" : SVC_TONE[svc.status]}>
               {svc.pendingAction === "CHANGE" ? "Cần đổi" : svc.pendingAction === "CANCEL" ? "Cần huỷ" : SERVICE_STATUS_LABEL[svc.status]}
-            </span>
+            </Pill>
             {svc.supplierName && <div className="text-xs text-muted-foreground">{svc.supplierName}</div>}
           </>
         ) : (

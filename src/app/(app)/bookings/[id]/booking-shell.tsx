@@ -1,7 +1,6 @@
 import { Lock, MessageSquareText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cookies } from "next/headers";
-import { BookingSectionTitle } from "@/components/booking-nav";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
 import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
@@ -28,8 +27,8 @@ import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
 
 /**
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
- * đầu trang (Bookings › khách › mục đang mở + Gửi tin · Gửi điều hành · Trạng thái · Sửa · Hoạt động)
- * → thanh chuyến đi (số booking, code, khách, ngày, người phụ trách, giai đoạn) → hàng mục / mục con
+ * đầu trang dính (Bookings › khách + hàng mục)
+ * → thanh chuyến đi (khách, trạng thái, số booking, code, ngày, người phụ trách + thao tác) → mục con
  * → nội dung mục. Việc cần làm · Hoạt động · Khách & lưu ý ở panel phải (SidePanelFrame), có ở mọi mục.
  * Thao tác riêng của từng mục (In, Hoàn tất tour…) nằm ở hàng PageActions đầu nội dung.
  */
@@ -92,8 +91,8 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
       <PageHeader
-        title={<BookingSectionTitle />}
-        crumbs={[{ href: "/bookings", label: "Bookings" }, { href: bookingUrl(b), label: b.customerName }]}
+        title={b.customerName}
+        crumbs={[{ href: "/bookings", label: "Bookings" }]}
       />
       <PageBody>
         <NotesAutoRefresh />

@@ -93,7 +93,7 @@ export function IncomingTable({ rows, accounts }: { rows: IncomingRow[]; account
               <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
                 <td className="py-2 pl-2 align-top"><input type="checkbox" aria-label={`Chọn ${r.bookingNo} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" /></td>
                 <td className="py-2 align-top">
-                  <Link href={`/bookings/${r.bookingId}/receipts`} className="font-medium hover:underline">{r.customer}</Link>
+                  <Link href={`/bookings/${r.bookingId}/payments`} className="font-medium hover:underline">{r.customer}</Link>
                   <div className="font-mono text-xs text-muted-foreground">{r.bookingNo}</div>
                 </td>
                 <td className="py-2 align-top">
