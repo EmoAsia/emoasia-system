@@ -194,13 +194,13 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     return { inv, deposit: t.totalDeposit, remaining: t.totalRemaining };
   };
   // Quỹ mẫu (module Tài chính) — tên trùng với "tài khoản" ghi ở các khoản thu / trả dưới đây
-  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number][] = [
-    ["TK công ty VND", "BANK", "VND", 900_000_000], ["TK công ty USD", "BANK", "USD", 2_000], ["Wise", "BANK", "USD", 0],
-    ["OnePay", "GATEWAY", "VND", 0], ["9Pay", "GATEWAY", "VND", 0], ["Tiền mặt", "CASH", "VND", 20_000_000],
+  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number, string[]][] = [
+    ["TK công ty VND", "BANK", "VND", 900_000_000, ["Bank Transfer (cty)"]], ["TK công ty USD", "BANK", "USD", 2_000, ["Bank Transfer (cty)"]], ["Wise", "BANK", "USD", 0, ["Wise"]],
+    ["OnePay", "GATEWAY", "VND", 0, ["OnePay"]], ["9Pay", "GATEWAY", "VND", 0, ["9pay"]], ["Tiền mặt", "CASH", "VND", 20_000_000, ["Tiền mặt"]],
   ];
   const fundId = new Map<string, ID>();
-  FUNDS.forEach(([name, kind, currency, openingBalance], i) => {
-    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
+  FUNDS.forEach(([name, kind, currency, openingBalance, methods], i) => {
+    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, methods, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
     db.finAccounts.push(f);
     fundId.set(name, f.id);
   });

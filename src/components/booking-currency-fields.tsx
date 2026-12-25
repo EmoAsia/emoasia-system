@@ -1,8 +1,23 @@
 "use client";
 
+import { useRef } from "react";
 import { Field, NativeSelect } from "@/components/form-field";
 import { MoneyInput } from "@/components/money-input";
 import type { BookingCurrency } from "@/lib/domain/types";
+
+/** Đổi tiền tệ khi đang nhập giá: quy số trong ô theo tỷ giá đang nhập; đổi ngược lại mà chưa sửa gì thì về đúng số cũ (không mất số lẻ) */
+export function usePriceConvert() {
+  const back = useRef(new Map<string, string>());
+  return (v: string, to: BookingCurrency, fx: string) => {
+    const n = Number(v), rate = Number(fx);
+    if (!n || !rate) return v;
+    const old = back.current.get(`${to}|${rate}|${v}`);
+    if (old) return old;
+    const out = String(to === "USD" ? Math.round((n / rate) * 100) / 100 : Math.round(n * rate));
+    back.current.set(`${to === "USD" ? "VND" : "USD"}|${rate}|${out}`, v);
+    return out;
+  };
+}
 
 /**
  * Tiền tệ của giá bán booking + tỷ giá (db/0150). Giá land tour / tour nước ngoài / vé máy bay nhập theo tiền tệ này;

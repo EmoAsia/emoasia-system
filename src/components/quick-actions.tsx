@@ -9,7 +9,7 @@ import { followUpQueue, quickPayContext, quickRequestContext, type FollowUpQueue
 import { FollowUpForm } from "@/components/follow-up-form";
 import { searchIndex, type SearchItem } from "@/app/actions/search";
 import { addInternalNote } from "@/app/actions/notes";
-import { RecordIncomeButton } from "@/app/(app)/cash/cash-client";
+import { RecordIncomeButton } from "@/app/(app)/cash/income-client";
 import { NewRequestDialog } from "@/app/(app)/requests/new-request-dialog";
 import type { PaletteAction } from "@/components/command-palette";
 import { Button } from "@/components/ui/button";

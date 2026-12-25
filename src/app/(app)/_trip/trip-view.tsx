@@ -22,7 +22,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeView, db } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
@@ -101,9 +100,9 @@ export async function TripView({ id, section, scope, content }: {
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
-  const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
+  const dues = view?.finance.dues ?? [];
   const nextDue = dues.find((x) => x.state !== "PAID");
-  const overdue = dues.find((x) => x.state === "OVERDUE");
+  const overdue = dues.find((x) => x.state === "OVERDUE" && !x.waiting);
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
@@ -383,7 +382,7 @@ export async function TripView({ id, section, scope, content }: {
             {b && view && (
               <>
                 <TabsContent value="payments">
-                  <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                  <PaymentsPanel d={d} user={user} b={b} finance={view.finance} today={today} canPay={payOk} />
                 </TabsContent>
                 {activeTab === "costs" && (
                   <TabsContent value="costs">

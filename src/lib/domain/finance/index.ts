@@ -1,38 +1,10 @@
 import { diffDays } from "../dates";
+import type { CustomerInvoice } from "../invoice";
+import { customerAr, type CustomerAr } from "../receivable";
 import type { Booking, ISODate, OpsService, Payment, Settings, SupplierPayment } from "../types";
+import { bookingToVnd, sellingPrice } from "./price";
 
-/** Tổng giá bán = Land tour VN + Land tour nước ngoài + Vé máy bay (D4: bỏ phát sinh) */
-/** Tiền tệ của giá bán booking (thiếu = VND, vd. giá từ báo giá) — db/0150 */
-export type BookingMoney = Partial<Pick<Booking, "currency" | "fxRate">>;
-/** Số VND cho 1 đơn vị tiền tệ của booking */
-export const bookingRate = (b: BookingMoney) => (b.currency === "USD" ? b.fxRate || 1 : 1);
-/** Quy 1 số tiền theo tiền tệ booking ra VND */
-export const bookingToVnd = (b: BookingMoney, n: number) => Math.round((n || 0) * bookingRate(b));
-/** Quy số VND (vd. giá từ báo giá) ra tiền tệ booking — USD làm tròn đô */
-export const vndToBooking = (b: BookingMoney, vnd: number) => (b.currency === "USD" ? Math.round((vnd || 0) / (b.fxRate || 1)) : Math.round(vnd || 0));
-
-/** Giá từ báo giá (VND) → theo tiền tệ booking (để ghi vào booking / so với giá bán) */
-export function pricesInBooking<P extends { landTourVN: number; landTourIntl: number; airfare: number }>(b: BookingMoney, p: P) {
-  return { landTourVN: vndToBooking(b, p.landTourVN), landTourIntl: vndToBooking(b, p.landTourIntl), airfare: vndToBooking(b, p.airfare) };
-}
-
-/** Giá bán theo tiền tệ booking (chưa quy đổi) */
-export function sellingPriceRaw(b: Pick<Booking, "landTourVN" | "landTourIntl" | "airfare">): number {
-  return (b.landTourVN || 0) + (b.landTourIntl || 0) + (b.airfare || 0);
-}
-
-/** Dòng phụ của "Giá bán" (VND): giá gốc USD × tỷ giá; tách Land / Vé MB khi có vé */
-export function priceHint(b: Pick<Booking, "landTourVN" | "landTourIntl" | "airfare"> & BookingMoney): string | undefined {
-  const f = (n: number) => Math.round(n).toLocaleString("vi-VN");
-  const usd = b.currency === "USD" ? `${f(sellingPriceRaw(b))} USD × ${f(b.fxRate || 1)}` : undefined;
-  const parts = b.airfare > 0 ? `Land ${f(b.landTourVN + b.landTourIntl)} · Vé MB ${f(b.airfare)}${b.currency === "USD" ? " USD" : ""}` : undefined;
-  return [usd, parts].filter(Boolean).join(" · ") || undefined;
-}
-
-/** Giá bán quy VND */
-export function sellingPrice(b: Pick<Booking, "landTourVN" | "landTourIntl" | "airfare"> & BookingMoney): number {
-  return bookingToVnd(b, sellingPriceRaw(b));
-}
+export * from "./price";
 
 export function serviceAmount(s: Pick<OpsService, "unitPrice" | "quantity">): number {
   return (s.unitPrice || 0) * (s.quantity || 0);
@@ -56,7 +28,8 @@ export function minMarginFor(pax: number, s: Pick<Settings, "minMarginB2C" | "mi
 
 export type MarginFlag = "LOW" | "HIGH" | null;
 
-export interface BookingFinance {
+/** Gồm công nợ khách tính ở `customerAr`: còn phải thu, các đợt, quá hạn, trả thừa, chênh tỷ giá */
+export interface BookingFinance extends CustomerAr {
   /** Giá bán */
   price: number;
   cost: number;
@@ -65,8 +38,8 @@ export interface BookingFinance {
   marginPct: number | null;
   minMargin: number;
   marginFlag: MarginFlag;
+  /** Tiền khách thực vào quỹ (VND, theo tỷ giá lúc nhận) */
   paid: number;
-  receivable: number;
   /** Còn giữ của khách: đã thu − vé MB, chỉ khi tour chưa kết thúc */
   holding: number;
   supplierPaid: number;
@@ -86,6 +59,8 @@ export function bookingFinance(
   settings: Settings,
   today: ISODate,
   extras: { cost: number; income: number } = { cost: 0, income: 0 },
+  /** Invoice của booking + tiền khách đã báo trả, chờ Kế toán xác nhận */
+  ar: { invoices?: CustomerInvoice[]; waiting?: Payment[] } = {},
 ): BookingFinance {
   const price = sellingPrice(b);
   const servicesCost = opsCost(services);
@@ -119,7 +94,7 @@ export function bookingFinance(
     minMargin,
     marginFlag,
     paid,
-    receivable: b.status === "CANCELLED" ? 0 : price - paid,
+    ...customerAr(b, ar.invoices ?? [], payments, today, ar.waiting),
     holding: ended ? 0 : paid - bookingToVnd(b, b.airfare),
     supplierPaid,
     supplierDue,

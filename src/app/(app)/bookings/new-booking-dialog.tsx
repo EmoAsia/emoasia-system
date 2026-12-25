@@ -11,7 +11,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { money, moneyCur } from "@/lib/format";
-import { BookingCurrencyFields } from "@/components/booking-currency-fields";
+import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-currency-fields";
 import type { BookingCurrency } from "@/lib/domain/types";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
@@ -85,6 +85,11 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
   // Mặc định USD (khách nước ngoài); bán cho khách Việt chọn VND
   const [currency, setCurrency] = useState<BookingCurrency>("USD");
   const [fx, setFx] = useState(String(usdRate));
+  const convert = usePriceConvert();
+  const onCurrency = (c: BookingCurrency) => {
+    setCurrency(c);
+    setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx));
+  };
   const num = (f: (v: string) => void) => (ev: React.ChangeEvent<HTMLInputElement>) => f(ev.target.value.replace(/\D/g, ""));
   return (
         <>
@@ -121,10 +126,10 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
             <Field label="Trẻ em" htmlFor="nb-children"><Input id="nb-children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
           </div>
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
-          <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} errors={e} />
-          <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" value={vn} onChange={setVn} /></Field>
-          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
-          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" value={air} onChange={setAir} /></Field>
+          <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={setFx} errors={e} />
+          <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn"><MoneyInput id="nb-vn" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="nb-intl"><MoneyInput id="nb-intl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="nb-air"><MoneyInput id="nb-air" name="airfare" currency={currency} value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="nb-support" error={e.supportSalesId} info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="nb-support" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>

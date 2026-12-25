@@ -347,7 +347,6 @@ export interface Customer {
   createdAt?: string;
 }
 
-export type { PaymentDue } from "./schedule";
 
 /** Trao đổi nội bộ (dạng chat) trên request / booking — không sửa, không xoá */
 export interface InternalNote {

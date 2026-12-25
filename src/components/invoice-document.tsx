@@ -7,10 +7,11 @@ const enDate = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UT
 const shortDate = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${iso}T00:00:00Z`));
 
 function statusText(x: InstallmentStatus, f: (n: number) => string): { text: string; tone: string } {
+  if (x.verifying && x.state !== "PAID") return { text: "Payment being verified", tone: "text-[#5b6b6c]" };
   switch (x.state) {
     case "PAID": return { text: x.paidOn ? `Paid on ${shortDate(x.paidOn)}` : "Paid", tone: "text-[#11656d]" };
     case "PARTIAL": return { text: `Partly paid ${f(x.covered)} · ${f(x.remaining)} due`, tone: "text-[#a15c07]" };
-    case "OVERDUE": return { text: x.covered > 0 ? `Overdue · ${f(x.remaining)} due` : "Overdue", tone: "text-[#b42318]" };
+    case "OVERDUE": return { text: `${x.covered > 0 ? `${f(x.remaining)} past due` : "Past due"} — please contact us`, tone: "text-[#a15c07]" };
     default: return { text: "Due", tone: "text-[#5b6b6c]" };
   }
 }

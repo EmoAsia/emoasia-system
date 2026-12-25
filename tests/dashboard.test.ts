@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { bySales, mySalesFigures, opsFigures, overdueDues, salesFigures, type DashView } from "@/lib/domain/dashboard";
 
-const v = (o: Partial<DashView["booking"]> & { price?: number; receivable?: number; paid?: number; pending?: number }): DashView => ({
+const v = (o: Partial<DashView["booking"]> & { price?: number; receivable?: number; overdue?: number; paid?: number; pending?: number }): DashView => ({
   booking: { id: o.id ?? "b", status: o.status ?? "CONFIRMED", salesId: o.salesId ?? "s1", supportSalesId: undefined, opsStatus: o.opsStatus, closedAt: o.closedAt ?? "2026-12-03", startDate: o.startDate ?? "2027-01-10", endDate: o.endDate ?? "2027-01-15", cutOffDate: o.cutOffDate } as DashView["booking"],
-  finance: { price: o.price ?? 100, receivable: o.receivable ?? 0, paid: o.paid ?? 0, pendingServices: o.pending ?? 0 },
+  finance: { price: o.price ?? 100, receivable: o.receivable ?? 0, overdue: o.overdue ?? 0, paid: o.paid ?? 0, pendingServices: o.pending ?? 0 },
 });
 
 describe("dashboard", () => {
@@ -46,20 +46,7 @@ describe("dashboard", () => {
     expect(f).toEqual({ departing: 1, departingPending: 2, running: 1, cutoffLate: 1, toComplete: 1 });
   });
 
-  const M = 1_000_000;
-  it("đợt thu quá hạn", () => {
-    const views = [v({ id: "x", receivable: 80 * M, paid: 20 * M }), v({ id: "y", receivable: 50 * M })];
-    const dues = [
-      { id: "1", bookingId: "x", label: "Cọc", dueDate: "2026-12-01", amount: 50 * M },
-      { id: "2", bookingId: "x", label: "Còn lại", dueDate: "2027-01-01", amount: 50 * M },
-      { id: "3", bookingId: "y", label: "Cọc", dueDate: "2026-12-30", amount: 50 * M },
-    ];
-    expect(overdueDues(views, dues, "2026-12-15")).toEqual({ count: 1, amount: 30 * M });
-  });
-
-  it("đợt đã thu chỉ còn thiếu vài nghìn (làm tròn USD ↔ VND) không báo quá hạn; chưa thu đồng nào thì vẫn báo", () => {
-    const due = (bookingId: string, amount: number) => ({ id: bookingId, bookingId, label: "Cọc", dueDate: "2026-08-01", amount });
-    const views = [v({ id: "x", receivable: 4_000, paid: 9_996_000 }), v({ id: "y", receivable: 15_000, paid: 9_985_000 }), v({ id: "z", receivable: 5_000, paid: 0 })];
-    expect(overdueDues(views, [due("x", 10 * M), due("y", 10 * M), due("z", 5_000)], "2026-12-15")).toEqual({ count: 2, amount: 20_000 });
+  it("khách nợ quá hạn: đếm booking, cộng phần quá hạn, bỏ booking huỷ", () => {
+    expect(overdueDues([v({ overdue: 30 }), v({ overdue: 20 }), v({ receivable: 50 }), v({ overdue: 99, status: "CANCELLED" })])).toEqual({ count: 2, amount: 50 });
   });
 });

@@ -21,7 +21,7 @@ import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/c
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
-import { BookingCurrencyFields } from "@/components/booking-currency-fields";
+import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-currency-fields";
 
 export function StatusDialog({ id, status, trigger }: { id: string; status: RequestStatus; trigger?: React.ReactNode }) {
   const [s, setS] = useState<RequestStatus>(status);
@@ -260,11 +260,13 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     setIntl(fromApp && fromQuote ? String(conv(fromQuote.landTourIntl)) : "");
     setAir(fromApp && fromQuote ? String(conv(fromQuote.airfare)) : "");
   };
-  // Đổi tiền tệ / tỷ giá khi đang lấy giá theo báo giá → quy lại giá (giá tự nhập giữ nguyên)
+  const convert = usePriceConvert();
+  // Đổi tiền tệ → quy lại giá: đang lấy theo báo giá thì tính từ giá gốc VND, tự nhập thì quy số trong ô. Đổi tỷ giá chỉ quy lại giá của báo giá
   const base = q ? (matchApplied && match ? match : options[0]) : undefined;
   const onCurrency = (c: BookingCurrency) => {
     setCurrency(c);
     if (base) applyTier(base, c, fx);
+    else { setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx)); }
   };
   const onFx = (v: string) => {
     setFx(v);
@@ -343,9 +345,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
           ))}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
           <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} errors={e} />
-          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
-          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
-          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>
+          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" currency={currency} value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>

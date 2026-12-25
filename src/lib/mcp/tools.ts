@@ -4,12 +4,12 @@ import { phoneKey } from "../domain/customer";
 import { addDays } from "../domain/dates";
 import { FLIGHT_DIRECTION_LABEL } from "../domain/flights";
 import { bookingFinance, sellingPriceRaw, type BookingFinance } from "../domain/finance";
-import { bookingExtras } from "../domain/finance/txn";
+import { bookingExtras, waitingPayments } from "../domain/finance/txn";
 import {
   BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, OPS_STATUS_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL, SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL,
 } from "../domain/labels";
 import { QUOTE_STATUS_LABEL } from "../domain/quote";
-import { scheduleStatus, DUE_STATE_LABEL } from "../domain/schedule";
+import { DUE_STATE_LABEL } from "../domain/schedule";
 import type { Booking, BookingStatus, ISODate, Lead, RequestStatus, User } from "../domain/types";
 import type { DB } from "../data/seed";
 import { quotesEnabled } from "../features";
@@ -58,6 +58,7 @@ function financeOf(d: DB, b: Booking, today: ISODate): BookingFinance {
     d.settings,
     today,
     bookingExtras(d.finTxns, b.id),
+    { invoices: d.customerInvoices.filter((i) => i.bookingId === b.id), waiting: waitingPayments(d.finTxns.filter((t) => t.bookingId === b.id)) },
   );
 }
 
@@ -253,7 +254,7 @@ export function getBooking(c: ToolCtx, key: string) {
   if (!b || !canSeeBooking(c.user, b)) throw new ToolError(`Không tìm thấy booking "${key}" (hoặc bạn không có quyền xem)`);
   const services = seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id) : [];
   const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
-  const dues = f ? scheduleStatus(c.d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, c.today) : [];
+  const dues = f?.dues ?? [];
   const req = b.requestId ? c.d.requests.find((r) => r.id === b.requestId) : undefined;
   return {
     ...bookingSummary(c, b),
@@ -316,7 +317,6 @@ export function todayTaskList(c: ToolCtx) {
     requests: d.requests,
     bookings: d.bookings,
     finance: new Map(d.bookings.map((b) => [b.id, financeOf(d, b, c.today)])),
-    paymentDues: d.paymentDues,
     quotes: quotesEnabled(d.settings) ? d.quotes : [],
     services: d.services,
     travellers: d.travellers,
@@ -346,7 +346,7 @@ export function receivableList(c: ToolCtx, a: { overdueOnly?: boolean; limit?: n
     .filter((b) => b.status !== "CANCELLED" && canSeeBooking(c.user, b) && canSeeProfit(c.user, b))
     .map((b) => {
       const f = financeOf(c.d, b, c.today);
-      const xs = receivables(b, f.price, f.paid, c.d.paymentDues, c.today);
+      const xs = receivables(f.dues, c.today);
       const overdue = xs.filter((x) => x.daysOverdue > 0);
       return { b, f, xs, overdue, worst: Math.max(0, ...xs.map((x) => x.daysOverdue)) };
     })

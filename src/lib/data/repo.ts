@@ -5,10 +5,10 @@ import { bookingCommission, type BookingCommission } from "../domain/commission"
 import { withCabinPax } from "../domain/cabin-price";
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
-import { bookingExtras, toPayments, toSupplierPayments } from "../domain/finance/txn";
+import { bookingExtras, toPayments, toSupplierPayments, waitingPayments } from "../domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
-  Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Settings, Traveller, User,
+  Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, KpiTier, Lead, OpsLog, OpsService, Settings, Traveller, User,
 } from "../domain/types";
 import type { MessageLog, MessageTemplate } from "../domain/message";
 import type { Product, ProductPrice, Supplier, SupplierProduct } from "../domain/catalog";
@@ -18,7 +18,6 @@ import type { SupplierRequest } from "../domain/ops";
 import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
-import { bookingInvoiceCalcs } from "../invoice-view";
 import { groupProducts, type ProductGroup } from "../domain/quote-auto";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
@@ -98,19 +97,10 @@ export const db = cache(async (): Promise<CoreDB> => {
   // Tiền khách / trả NCC đọc từ bảng giao dịch chung fin_txn (module Tài chính)
   const payments = freeze(toPayments(finTxns));
   const supplierPayments = freeze(toSupplierPayments(finTxns));
-  // Tính khi màn nào đọc tới (không tốn ở màn không dùng). Lịch thu dự kiến sinh từ các đợt trong invoice
-  let dues: PaymentDue[] | undefined;
   const out: CoreDB = {
     users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
     customerInvoices, finTxns, finAccounts, finCategories,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
-    get paymentDues(): PaymentDue[] {
-      dues ??= freeze(bookings.flatMap((b) => {
-        const inv = rowsOf(customerInvoices, "bookingId", b.id);
-        return inv.length ? bookingInvoiceCalcs(b, inv, rowsOf(payments, "bookingId", b.id), today).flatMap((x) => x.dues) : [];
-      }));
-      return dues;
-    },
   };
   if (key) assembled.set(s, { key, data: out });
   return out;
@@ -191,8 +181,7 @@ export function productGroupIndex(products: Product[]): Map<string, ProductGroup
 /** Dữ liệu vận hành + danh mục — cho màn cần cả hai (báo giá, điều tour, NCC…) */
 export const dbWithCatalog = cache(async (): Promise<DB> => {
   const [core, cat] = await Promise.all([db(), catalogData()]);
-  // Giữ getter tính trễ (paymentDues) thay vì spread
-  return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), ...Object.getOwnPropertyDescriptors(cat) }) as DB;
+  return { ...core, ...cat };
 });
 
 const DEFAULT_SETTINGS: Settings = {
@@ -235,7 +224,8 @@ export function computeView(d: CoreDB, b: Booking, today = todayISO()): BookingV
   const services = rowsOf(d.services, "bookingId", b.id);
   const payments = rowsOf(d.payments, "bookingId", b.id);
   const paid = services.flatMap((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id));
-  const finance = bookingFinance(b, services, payments, paid, d.settings, today, bookingExtras(rowsOf(d.finTxns, "bookingId", b.id), b.id));
+  const txns = rowsOf(d.finTxns, "bookingId", b.id);
+  const finance = bookingFinance(b, services, payments, paid, d.settings, today, bookingExtras(txns, b.id), { invoices: rowsOf(d.customerInvoices, "bookingId", b.id), waiting: waitingPayments(txns) });
   const commission = bookingCommission(b, finance, usersById(d.users));
   return { booking: b, finance, commission };
 }

@@ -47,6 +47,8 @@ export interface TourProfit {
   supplierDue: number;
   supplierOver: number;
   paid: number;
+  /** Chênh tỷ giá tiền khách: doanh thu theo tỷ giá booking, tiền vào quỹ theo tỷ giá lúc nhận — dòng riêng, không tính vào lãi tour */
+  fxDiff: number;
 }
 
 /** Doanh thu tính lãi: tour huỷ = số tiền khách đã trả và không hoàn (phí huỷ giữ lại) */
@@ -59,7 +61,7 @@ export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
   const revenue = closed ? b.closeSnapshot!.revenue : tourRevenue(b, f);
   const cost = closed ? b.closeSnapshot!.cost : f.cost;
   const profit = revenue - cost;
-  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierPaid + f.supplierDue - (f.cost - (f.extraCost ?? 0)), paid: f.paid };
+  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierPaid + f.supplierDue - (f.cost - (f.extraCost ?? 0)), paid: f.paid, fxDiff: f.fxDiff };
 }
 
 // ---------------- Báo cáo tháng ----------------
@@ -85,6 +87,8 @@ export interface MonthlyReport {
   /** Thu khác (lãi tiền gửi, thu nhập khác…) */
   income: CategoryLine[];
   incomeTotal: number;
+  /** Chênh tỷ giá tiền khách của các tour trong tháng */
+  fxDiff: number;
   /** Chi phí lương (bảng lương HR: gross + BH công ty đóng) */
   payroll: number;
   payrollStatus?: "DRAFT" | "FINAL" | "PAID" | "MISSING";
@@ -128,6 +132,7 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const income = byCat("INCOME");
   const expenseTotal = expenses.reduce((s, x) => s + x.amount, 0);
   const incomeTotal = income.reduce((s, x) => s + x.amount, 0);
+  const fxDiff = ts.reduce((s, t) => s + t.fxDiff, 0);
   const payroll = i.payroll?.gross ?? 0;
   // Tiền các quỹ VND: số dư đầu / cuối tháng, thu / chi thật trong tháng (bỏ chuyển giữa các quỹ VND; đổi VND ↔ USD là tiền ra / vào thật
   // của nhóm quỹ này). Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
@@ -148,8 +153,8 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   }
   return {
     month: i.month, tours: ts.length, estimated: ts.filter((t) => !t.closed).length, revenue, cost, gross: revenue - cost,
-    expenses, expenseTotal, income, incomeTotal, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
-    net: revenue - cost - expenseTotal - payroll + incomeTotal,
+    expenses, expenseTotal, income, incomeTotal, fxDiff, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
+    net: revenue - cost - expenseTotal - payroll + incomeTotal + fxDiff,
     cash: { opening: total(prevEnd), inflow, outflow, closing: total(end) },
     flows: [...flowsMap.values()],
   };
