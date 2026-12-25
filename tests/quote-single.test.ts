@@ -15,14 +15,14 @@ describe("khách ở phòng đơn", () => {
   it("0 khách: tổng như cũ, mức phụ thu không cộng", () => {
     const t = quoteTotals(q, lines);
     expect(t).toMatchObject({ totalPrice: 25_000_000, totalCost: 20_000_000, singlePrice: 0, singleCost: 0, pricePerPaxUsd: 200, totalUsd: 1000 });
-    expect(programPriceRows({ ...q, pricePerPaxUsd: 200 }, lines)).toHaveLength(1);
+    expect(programPriceRows(q, lines)).toHaveLength(1);
   });
   it("1 khách: cộng vào tổng, vốn, giá booking; giá / khách ghép đôi giữ nguyên", () => {
     const s = { ...q, singleGuests: 1 };
     expect(quoteTotals(s, lines)).toMatchObject({ totalPrice: 27_500_000, totalCost: 22_000_000, pricePerPax: 5_000_000, pricePerPaxUsd: 200, totalUsd: 1100 });
     expect(quoteTotals(s, lines).marginPct).toBeCloseTo(20);
     expect(bookingPricesFromQuote(s, lines)).toMatchObject({ landTourVN: 27_500_000, total: 27_500_000 });
-    expect(mainSplit({ ...s, pricePerPaxUsd: 200 }, lines).landPerPax).toBe(200);
+    expect(mainSplit(s, lines).landPerPax).toBe(200);
   });
   it("vốn so với phiếu điều tour gồm nửa phòng của khách phòng đơn", () => {
     const boat: QuoteLine = { id: "c", sort: 2, dayNo: 5, category: "CRUISE", name: "Tàu", unit: "PAX", unitCost: 4_000_000, quantity: 2.5, times: 1, perPax: 2 };
@@ -32,7 +32,7 @@ describe("khách ở phòng đơn", () => {
   });
   it("không quá số khách", () => expect(quoteTotals({ ...q, singleGuests: 99 }, lines).singlePrice).toBe(12_500_000));
   it("trang khách: dòng riêng + tổng đoàn, USD / VND / nhiều cỡ nhóm", () => {
-    const s = { ...q, singleGuests: 1, pricePerPaxUsd: 200 };
+    const s = { ...q, singleGuests: 1 };
     expect(programPriceRows(s, lines).map((r) => [r.label, r.value])).toEqual([["Land tour package", "200 USD / person"], ["Single supplement × 1", "100 USD / person"], ["Total package", "1,100 USD"]]);
     expect(programPriceRows({ ...s, currency: "VND" }, lines).at(-1)?.value).toBe("27,500,000 VND");
     const rows = programPriceTable({ ...s, paxTiers: [{ pax: 8, price: 180 }] }, lines);
@@ -41,7 +41,7 @@ describe("khách ở phòng đơn", () => {
   });
   it("cỡ nhóm khác: giá / khách không dính phụ thu; chốt ở cỡ khác vẫn cộng phụ thu", () => {
     expect(catalogTier({ ...q, singleGuests: 1 }, lines, 8).totalCost).toBe(catalogTier(q, lines, 8).totalCost);
-    const [t] = tierBookingPrices({ ...q, singleGuests: 1, pricePerPaxUsd: 200, paxTiers: [{ pax: 8, price: 180 }] }, { landTourVN: 27_500_000, landTourIntl: 0, airfare: 0 });
+    const [t] = tierBookingPrices({ ...q, singleGuests: 1, paxTiers: [{ pax: 8, price: 180 }] }, { landTourVN: 27_500_000, landTourIntl: 0, airfare: 0 });
     expect(t.landTourVN).toBe(180 * 8 * 25_000 + 2_500_000);
   });
   it("giá tay: 3 × 515 + 1 × 159 như invoice thật", () => {
@@ -49,7 +49,7 @@ describe("khách ở phòng đơn", () => {
     const land: ManualPriceLine[] = [{ category: "LAND_VN", price: 515, per: "PAX", quantity: 3 }];
     expect(manualTotals(m, land)).toMatchObject({ total: 1704, perPax: 515, pricePerPaxUsd: 515, totalPrice: 1704 * 25_000 });
     expect(bookingPricesFromManual(m, land).landTourVN).toBe(1704 * 25_000);
-    expect(programPriceRows({ ...m, pricingMode: "MANUAL", priceLines: land, marginLand: 0, marginFlight: 0, marginOverseas: 0, pricePerPaxUsd: 515 }, []).at(-1)?.value).toBe("1,704 USD");
+    expect(programPriceRows({ ...m, pricingMode: "MANUAL", priceLines: land, marginLand: 0, marginFlight: 0, marginOverseas: 0 }, []).at(-1)?.value).toBe("1,704 USD");
   });
 });
 

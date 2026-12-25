@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { quotesEnabled } from "@/lib/features";
 import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
+import { quoteForTrip } from "@/lib/data/quote-source";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
 import { audit, db, dbWithCatalog, getBooking, getRequest, getUser } from "@/lib/data/repo";
@@ -406,11 +407,13 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND id <> $2 AND status = 'SENT'", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
-      const copy = await copyQuoteTo(q, d, { ...quote, status: "ACCEPTED" }, { bookingId: id });
+      // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn tính lại theo chuyến thật
+      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate });
+      const copy = await copyQuoteTo(q, d, { ...trip.quote, status: "ACCEPTED" }, { bookingId: id }, trip.lines);
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
       if (quote.pricingMode !== "MANUAL") {
-        const services = opsServicesForQuote(d, quote, copy.lines, v.startDate, v.adults + v.children, cities);
+        const services = opsServicesForQuote(d, trip.quote, copy.lines, v.startDate, v.adults + v.children, cities);
         await insertServicesWithForm(q, id, services);
       }
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogCost, catalogCostInfo, nightlyPrices, type ProductPrice } from "@/lib/domain/catalog";
-import { repriceNights } from "@/lib/domain/tick-grid";
+import { repriceMoved } from "@/lib/domain/quote-reprice";
 import { linesFromTour } from "@/lib/domain/tour";
 
 const price = (over: Partial<ProductPrice> = {}): ProductPrice => ({
@@ -33,7 +33,7 @@ describe("giá vốn danh mục theo từng đêm", () => {
   });
   it("báo giá từ tour mẫu truyền số đêm của dòng", () => {
     const [l] = linesFromTour([{ sort: 0, dayNo: 1, productId: "ks", category: "HOTEL", name: "KS", unit: "ROOM_NIGHT", unitCost: 0, times: 3 } as never], 4, {
-      pax: 2, rooms: 1, priceOf: (_p, unit, _d, nights) => catalogCost(week, unit, THU, { usdRate: 25_000, nights }),
+      pax: 2, rooms: 1, costOf: (l) => catalogCost(week, "ROOM_NIGHT", THU, { usdRate: 25_000, nights: l.times }),
     });
     expect(l.unitCost).toBe(1_200_000);
   });
@@ -43,13 +43,13 @@ describe("đổi đêm khách sạn → lấy lại giá", () => {
   const line = { key: "a", dayNo: 1, productId: "ks", category: "HOTEL" as const, name: "KS", unit: "ROOM_NIGHT" as const, times: 1, unitCost: 1_000_000 };
   const of = (l: { dayNo?: number | null; times: number }) => catalogCost(week, "ROOM_NIGHT", `2027-03-0${3 + (l.dayNo ?? 1)}`, { usdRate: 25_000, nights: l.times });
   it("đang đúng giá danh mục → theo các đêm mới", () => {
-    expect(repriceNights([line], [{ ...line, times: 3 }], of)[0].unitCost).toBe(1_200_000);
-    expect(repriceNights([line], [{ ...line, key: "b", dayNo: 2 }], of)[0].unitCost).toBe(1_300_000);
+    expect(repriceMoved([line], [{ ...line, times: 3 }], of)[0].unitCost).toBe(1_200_000);
+    expect(repriceMoved([line], [{ ...line, key: "b", dayNo: 2 }], of)[0].unitCost).toBe(1_300_000);
   });
   it("giá sửa tay giữ nguyên; không đổi đêm thì trả về mảng cũ", () => {
-    const manual = { ...line, unitCost: 900_000 };
-    expect(repriceNights([manual], [{ ...manual, times: 3 }], of)[0].unitCost).toBe(900_000);
+    const manual = { ...line, unitCost: 900_000, costManual: true };
+    expect(repriceMoved([manual], [{ ...manual, times: 3 }], of)[0].unitCost).toBe(900_000);
     const same = [{ ...line }];
-    expect(repriceNights([line], same, of)).toBe(same);
+    expect(repriceMoved([line], same, of)).toBe(same);
   });
 });

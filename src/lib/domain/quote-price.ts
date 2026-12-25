@@ -1,4 +1,4 @@
-import { quoteTotals, singleGuestsOf, toUsd, type Quote, type QuoteLine, type QuoteRounding } from "./quote";
+import { quoteTotals, singleGuestsOf, type PricedQuote, type Quote, type QuoteLine } from "./quote";
 
 /**
  * Giá báo khách của 1 bản báo giá (đợt 1 "giá tay"):
@@ -128,22 +128,13 @@ export const fmtMoney = (n: number, cur: QuoteCurrency) => `${Math.round(n).toLo
 /** Tiền tệ báo khách của báo giá từ danh mục: USD (mặc định) hoặc VND — giá vẫn tính bằng VND, chỉ đổi cách hiện cho khách */
 export const catalogCurrency = (q: { currency?: QuoteCurrency }): "USD" | "VND" => (q.currency === "VND" ? "VND" : "USD");
 
-/** Giá / khách VND làm tròn thường như sheet (đến đồng) */
-export function catalogVndPerPax(vnd: number, pax: number, rounding?: QuoteRounding): number {
-  const v = vnd / Math.max(1, pax);
-  void rounding;
-  return Math.round(v);
-}
-
 /**
  * Bảng giá gửi khách — dùng chung cho cả 2 cách tính.
- * CATALOG: gộp theo nhóm (land tour / tour nước ngoài / vé máy bay), giá bán / khách bằng USD, không lộ giá vốn.
+ * CATALOG: gộp theo nhóm (land tour / tour nước ngoài / vé máy bay), giá bán / khách theo tiền tệ báo khách, không lộ giá vốn.
  * MANUAL: đúng các dòng sales nhập.
  */
 export function programPriceRows(
-  q: Pick<Quote, "adults" | "children" | "usdRate" | "marginLand" | "marginFlight" | "marginOverseas" | "pricePerPaxUsd" | "rounding" | "singleSupplement" | "singleGuests"> & {
-    pricingMode?: PricingMode; currency?: QuoteCurrency; priceLines?: ManualPriceLine[];
-  },
+  q: PricedQuote & { pricingMode?: PricingMode; priceLines?: ManualPriceLine[] },
   catalogLines: QuoteLine[],
 ): PriceRow[] {
   const pax = Math.max(1, q.adults + q.children);
@@ -172,31 +163,12 @@ export function programPriceRows(
     return rows;
   }
   // CATALOG
-  if (!q.pricePerPaxUsd) return [];
   const t = quoteTotals(q, catalogLines);
-  // Tiền tệ báo khách VND (khách Việt): giá / khách VND theo cách làm tròn của báo giá
-  if (catalogCurrency(q) === "VND") {
-    const perVnd = (vnd: number) => catalogVndPerPax(vnd, pax, q.rounding);
-    const flightV = t.price.FLIGHT > 0 ? perVnd(t.price.FLIGHT) : 0;
-    const overseasV = t.price.OVERSEAS > 0 ? perVnd(t.price.OVERSEAS) : 0;
-    const landV = Math.max(0, t.pricePerPax - flightV - overseasV);
-    const partsV: PriceRow[] = [];
-    if (landV > 0) partsV.push({ label: PRICE_LINE_CATEGORY_EN.LAND_VN, value: `${fmtMoney(landV, "VND")} / person` });
-    if (overseasV > 0) partsV.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(overseasV, "VND")} / person` });
-    if (flightV > 0) partsV.push({ label: PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(flightV, "VND")} / person` });
-    if (single) return [...partsV, single, { label: "Total package", value: fmtMoney(t.totalPrice, "VND"), sub: `for ${paxText}`, total: true }];
-    const totalV: PriceRow = { label: "Total package", value: `${fmtMoney(t.pricePerPax, "VND")} / person`, sub: `${fmtMoney(t.totalPrice, "VND")} for ${paxText}`, total: true };
-    return partsV.length > 1 ? [...partsV, totalV] : [totalV];
-  }
-  const perUsd = (vnd: number) => toUsd(vnd / pax, q.usdRate, q.rounding);
-  const flight = t.price.FLIGHT > 0 ? perUsd(t.price.FLIGHT) : 0;
-  const overseas = t.price.OVERSEAS > 0 ? perUsd(t.price.OVERSEAS) : 0;
-  const land = Math.max(0, q.pricePerPaxUsd - flight - overseas);
-  const parts: PriceRow[] = [];
-  if (land > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.LAND_VN, value: `${fmtMoney(land, "USD")} / person` });
-  if (overseas > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.LAND_INTL, value: `${fmtMoney(overseas, "USD")} / person` });
-  if (flight > 0) parts.push({ label: PRICE_LINE_CATEGORY_EN.FLIGHT, value: `${fmtMoney(flight, "USD")} / person` });
-  if (single) return [...parts, single, { label: "Total package", value: fmtMoney(t.totalUsd, "USD"), sub: `for ${paxText}`, total: true }];
-  const total: PriceRow = { label: "Total package", value: `${fmtMoney(q.pricePerPaxUsd, "USD")} / person`, sub: `${fmtMoney(t.totalUsd, "USD")} for ${paxText}`, total: true };
+  const { per, clientTotal } = t;
+  if (!per.total) return [];
+  const each = (label: string, v: number): PriceRow[] => (v > 0 ? [{ label, value: `${fmtMoney(v, per.currency)} / person` }] : []);
+  const parts = [...each(PRICE_LINE_CATEGORY_EN.LAND_VN, per.land), ...each(PRICE_LINE_CATEGORY_EN.LAND_INTL, per.overseas), ...each(PRICE_LINE_CATEGORY_EN.FLIGHT, per.flight)];
+  if (single) return [...parts, single, { label: "Total package", value: fmtMoney(clientTotal, per.currency), sub: `for ${paxText}`, total: true }];
+  const total: PriceRow = { label: "Total package", value: `${fmtMoney(per.total, per.currency)} / person`, sub: `${fmtMoney(clientTotal, per.currency)} for ${paxText}`, total: true };
   return parts.length > 1 ? [...parts, total] : [total];
 }
