@@ -154,19 +154,6 @@ export function priceGrid(optionIds: string[], prices: ProductPrice[], year?: nu
   return { slots: [...slots.values()].sort(compareSlots), cells, years: [...years].sort((a, b) => a - b) };
 }
 
-/**
- * Khung giá cho lựa chọn tạo nhanh từ báo giá: lấy khung của dịch vụ đang phủ ngày đó (ưu tiên mùa cụ thể, dòng mọi khách),
- * không có thì cả năm của ngày đó, mùa Thường.
- */
-export function slotForDate(siblingPrices: ProductPrice[], date: ISODate): PriceSlot {
-  const hit = siblingPrices
-    .filter((x) => !x.supplierId && x.validFrom <= date && date <= x.validTo && x.dayType === "ALL" && (x.paxType ?? "ALL") === "ALL" && x.minPax == null && x.maxPax == null)
-    .sort((a, b) => SEASON_ORDER[b.season] - SEASON_ORDER[a.season] || b.validFrom.localeCompare(a.validFrom))[0];
-  if (hit) return slotOf(hit);
-  const y = date.slice(0, 4);
-  return { season: "NORMAL", validFrom: `${y}-01-01`, validTo: `${y}-12-31`, dayType: "ALL", paxType: "ALL", currency: "VND" };
-}
-
 /** Đọc số tiền gõ / dán: "1.250.000", "1,250,000", "1 250 000" → 1250000; USD giữ phần thập phân "12.5" */
 export function parseMoney(raw: string, currency: "VND" | "USD" = "VND"): number | null | undefined {
   const t = raw.trim();
