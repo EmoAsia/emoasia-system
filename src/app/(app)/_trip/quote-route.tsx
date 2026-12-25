@@ -11,7 +11,7 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
@@ -151,14 +151,12 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}
-          tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r!, "quotes")}
           customerName={customerName}
           messaging={messaging}
           validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}
           dayTourCount={editable ? await activeTourCount() : 0}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
-          canQuickOption={canQuickCreateOption(user)}
           catalogEdit={editable ? { all: canManageCatalog(user), supplier: canEditSupplierRates(user) } : undefined}
           bookingCtx={bookingCtx}
           opsServices={inBooking
