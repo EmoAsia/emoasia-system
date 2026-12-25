@@ -143,7 +143,7 @@ export function ChatThreadMenu({ conversationId, name }: { conversationId: strin
   const [ref, setRef] = useState("");
   const unlink = () =>
     start(async () => {
-      if (!confirm(`Gỡ chat của ${name ?? "khách"} khỏi chuyến đi? Hội thoại quay về "Mới" ở Pancake chat.`)) return;
+      if (!confirm(`Gỡ chat của ${name ?? "khách"} khỏi chuyến đi? Hội thoại quay về Mới ở Pancake Leads.`)) return;
       const r = await unlinkChat(conversationId);
       if (r.error) toast.error(r.error);
       else {

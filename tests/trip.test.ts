@@ -36,8 +36,8 @@ describe("giai đoạn chuyến đi", () => {
 
 describe("khách hàng", () => {
   it("chuẩn hoá SĐT", () => {
-    expect(phoneKey("+63 917 123 3888")).toBe("171233888");
-    expect(phoneKey("0917-123-3888")).toBe("171233888");
+    expect(phoneKey("+63 917 123 3888")).toBe("1233888");
+    expect(phoneKey("0917-123-3888")).toBe("1233888");
     expect(phoneKey("123")).toBeUndefined();
   });
   it("tìm trùng theo SĐT rồi email", () => {

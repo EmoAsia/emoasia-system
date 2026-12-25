@@ -6,7 +6,7 @@ describe("customerPatch", () => {
   it("overwrite: ô có nhập mà khác hồ sơ → ghi đè, ô trống không xoá", () => {
     expect(customerPatch(cur, { name: "Ms. Anna Lee", phone: "+61 400 000 222", email: "a@x.com", nationality: "" }, "overwrite")).toEqual({
       phone: "+61 400 000 222",
-      phoneKey: "400000222",
+      phoneKey: "0000222",
       email: "a@x.com",
     });
   });
@@ -48,7 +48,7 @@ describe("sửa request / booking → hồ sơ khách", () => {
   const other = { id: "c2", name: "Mr. Bob", phone: "0912 345 678", email: "bob@x.com" };
   it("SĐT / email / quốc tịch ghi đè, tên không đổi (chỉ điền khi trống), ô trống không xoá", () => {
     const r = tripProfilePatch(me, { name: "Carter family", phone: "+61 400 000 111", email: "", nationality: "New Zealand" }, [me, other]);
-    expect(r.patch).toEqual({ phone: "+61 400 000 111", phoneKey: "400000111", nationality: "New Zealand" });
+    expect(r.patch).toEqual({ phone: "+61 400 000 111", phoneKey: "0000111", nationality: "New Zealand" });
     expect(r.conflicts).toEqual([]);
     expect(tripProfilePatch({ ...me, name: "" }, { name: "Emma" }, [me]).patch).toEqual({ name: "Emma" });
   });

@@ -36,7 +36,7 @@ const LEADS = [
 ];
 const conv = (id: string, requestId?: string): ChatConversationView => ({
   id, externalId: id, type: "INBOX", channelName: "Fanpage", pageId: "p", customerName: "Guest", phone: "0901234567", email: "a@b.com",
-  status: requestId ? "LINKED" : "NEW", requestId, assignees: [],
+  status: requestId ? "LINKED" : "NEW", requestId, awaiting: false, assignees: [],
   messages: [
     { id: "m1", fromCustomer: true, body: "My number is 0901 234 567", attachments: [], sentAt: "2026-12-14T01:00:00Z" } as never,
     { id: "m2", fromCustomer: false, sentByName: "Staff", body: "Thanks!", attachments: [{ type: "photo", url: "u" }], sentAt: "2026-12-14T01:05:00Z" } as never,

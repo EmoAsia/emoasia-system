@@ -1,6 +1,8 @@
 import "server-only";
 import { sql } from "../data/sql";
 import { phoneKey, samePhone } from "../domain/customer";
+import { currentThread, vnDay } from "../inbox";
+import { SAME_PERSON, chatSearchSql } from "./leads";
 import { realEmail } from "./pancake";
 
 /** 1 hội thoại trong ô chọn "Gắn chat Pancake" */
@@ -22,7 +24,7 @@ export interface LinkableChat {
   requestHref?: string;
   requestSales?: string;
   requestStatus?: string;
-  /** Trùng SĐT / email với khách đang xét */
+  /** Trùng SĐT / email với khách đang xét, hoặc cùng người (Facebook) với chat đã gắn */
   matched: boolean;
 }
 
@@ -30,36 +32,31 @@ const ts = (c: string) => `to_char(${c} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:M
 const str = (v: unknown) => (v == null || v === "" ? undefined : String(v));
 
 /**
- * Tìm hội thoại để gắn vào request: trùng SĐT / email lên đầu, rồi chưa xử lý, rồi mới nhất.
- * q: tìm trong tên / SĐT / email / nội dung tin (không phân biệt hoa thường).
- * onlyFree: chỉ hội thoại chưa gắn request (Mới / Đã bỏ qua).
+ * Tìm hội thoại để gắn vào request: trùng SĐT / email (hoặc cùng người trên Facebook với chat đã gắn) lên đầu, rồi chưa xử lý, rồi mới nhất.
  */
-export async function findLinkableChats(f: { q?: string; phones?: (string | undefined | null)[]; emails?: (string | undefined | null)[]; excludeRequestId?: string; onlyFree?: boolean; limit?: number }): Promise<LinkableChat[]> {
+export async function findLinkableChats(f: { q?: string; phones?: (string | undefined | null)[]; emails?: (string | undefined | null)[]; excludeRequestId?: string; limit?: number }): Promise<LinkableChat[]> {
   const keys = [...new Set(f.phones?.map((p) => phoneKey(p)).filter((k): k is string => !!k))];
   const emails = [...new Set(f.emails?.map((e) => e?.trim().toLowerCase()).filter((e): e is string => !!e))];
   const q = (f.q ?? "").trim();
   const args: unknown[] = [keys, emails];
   const where = ["c.customer_message_count > 0"];
-  if (f.excludeRequestId) where.push(`c.request_id IS DISTINCT FROM $${args.push(f.excludeRequestId)}::uuid`);
-  if (f.onlyFree) where.push("c.status IN ('NEW','IGNORED')");
-  if (q) {
-    const i = args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`);
-    where.push(`(c.customer_name ILIKE $${i} OR c.phone ILIKE $${i} OR c.email ILIKE $${i} OR c.snippet ILIKE $${i} OR r.code ILIKE $${i}
-      OR EXISTS (SELECT 1 FROM app.chat_message m WHERE m.conversation_id = c.id AND m.body ILIKE $${i}))`);
-  }
+  const req = f.excludeRequestId ? args.push(f.excludeRequestId) : 0;
+  if (req) where.push(`c.request_id IS DISTINCT FROM $${req}::uuid`);
+  if (q) where.push(chatSearchSql(q, args));
   const limit = Math.min(Math.max(f.limit ?? 20, 1), 50);
   let rows: Record<string, unknown>[];
   try {
     rows = await (await sql()).query(
       `SELECT c.id, ch.name AS channel_name, ch.platform, c.type, c.customer_name, c.phone, c.email, c.snippet,
               ${ts("c.last_customer_message_at")} AS last_cust, c.status, c.request_id, r.code AS request_code, r.customer_name AS request_name,
-              COALESCE((cardinality($1::text[]) > 0 AND right(regexp_replace(coalesce(c.phone, ''), '\\D', '', 'g'), 9) = ANY($1::text[]))
-                OR (cardinality($2::text[]) > 0 AND lower(coalesce(c.email, '')) = ANY($2::text[])), false) AS matched
+              COALESCE((cardinality($1::text[]) > 0 AND right(regexp_replace(c.phone, '\\D', '', 'g'), 7) = ANY($1::text[]))
+                OR (cardinality($2::text[]) > 0 AND lower(c.email) = ANY($2::text[])), false) AS matched,
+              ${req ? `EXISTS (SELECT 1 FROM app.chat_conversation x WHERE x.request_id = $${req}::uuid AND ${SAME_PERSON("x", "c")})` : "false"} AS same_person
          FROM app.chat_conversation c
          JOIN app.integration_channel ch ON ch.id = c.channel_id
          LEFT JOIN app.request r ON r.id = c.request_id
         WHERE ${where.join(" AND ")}
-        ORDER BY matched DESC NULLS LAST, (c.status IN ('NEW','IGNORED')) DESC, c.last_customer_message_at DESC NULLS LAST
+        ORDER BY matched DESC, same_person DESC, (c.status IN ('NEW','IGNORED')) DESC, c.last_customer_message_at DESC NULLS LAST
         LIMIT ${limit}`,
       args,
     );
@@ -80,8 +77,8 @@ export async function findLinkableChats(f: { q?: string; phones?: (string | unde
     requestId: str(r.request_id),
     requestCode: str(r.request_code),
     requestName: str(r.request_name),
-    // SQL so 9 số cuối; bỏ số khác mã nước (samePhone)
-    matched: !!r.matched && (emails.includes(String(r.email ?? "").toLowerCase()) || !!f.phones?.some((p) => samePhone(p, str(r.phone)))),
+    // SQL chỉ so khoá tra (7 số cuối); trùng thật hay không do samePhone quyết
+    matched: !!r.same_person || (!!r.matched && (emails.includes(String(r.email ?? "").toLowerCase()) || !!f.phones?.some((p) => samePhone(p, str(r.phone))))),
   }));
 }
 
@@ -93,9 +90,9 @@ export interface ChatPrefill {
   email: string;
   platform?: string;
   channelName: string;
-  /** Tin của khách (gộp, tối đa 1500 ký tự) */
+  /** Tin của khách trong đợt trao đổi hiện tại (gộp, tối đa 1500 ký tự) */
   customerNotes: string;
-  /** Ngày khách nhắn đầu tiên (giờ VN) */
+  /** Ngày khách mở đầu đợt trao đổi này (giờ VN) */
   receivedAt?: string;
   /** Quảng cáo gần nhất khách bấm để nhắn */
   adId?: string;
@@ -105,14 +102,13 @@ export interface ChatPrefill {
 export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
   const s = await sql();
   const [c] = await s.query(
-    `SELECT c.id, c.customer_name, c.phone, c.email, c.status, c.ad_id, ch.platform, ch.name AS channel_name,
-            (SELECT to_char(min(m.sent_at) AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') FROM app.chat_message m WHERE m.conversation_id = c.id AND m.from_customer) AS first_day
+    `SELECT c.id, c.customer_name, c.phone, c.email, c.status, c.ad_id, ${ts("c.handled_at")} AS handled_at, ch.platform, ch.name AS channel_name
        FROM app.chat_conversation c JOIN app.integration_channel ch ON ch.id = c.channel_id WHERE c.id = $1::uuid`,
     [id],
   );
   if (!c) return null;
-  const msgs = await s.query<{ body: string }>(
-    "SELECT body FROM app.chat_message WHERE conversation_id = $1::uuid AND from_customer AND body IS NOT NULL ORDER BY sent_at LIMIT 200",
+  const msgs = await s.query<{ body: string | null; from_customer: boolean; sent: string }>(
+    `SELECT body, from_customer, ${ts("m.sent_at")} AS sent FROM (SELECT * FROM app.chat_message WHERE conversation_id = $1::uuid ORDER BY sent_at DESC LIMIT 1000) m ORDER BY m.sent_at, m.id`,
     [id],
   );
   return {
@@ -122,10 +118,18 @@ export async function chatPrefill(id: string): Promise<ChatPrefill | null> {
     email: realEmail(str(c.email)) ?? "",
     platform: str(c.platform),
     channelName: String(c.channel_name),
-    customerNotes: msgs.map((m) => m.body).join("\n").slice(0, 1500),
-    receivedAt: str(c.first_day),
+    ...leadThread(msgs.map((m) => ({ body: m.body ?? undefined, fromCustomer: m.from_customer, sentAt: m.sent })), str(c.handled_at)),
     adId: str(c.ad_id),
     status: c.status as LinkableChat["status"],
+  };
+}
+
+/** Ngày nhận + ghi chú của khách, chỉ lấy từ đợt trao đổi hiện tại (`currentThread`) — dùng chung cho Pancake Leads, form Request mới, AI */
+export function leadThread(messages: { body?: string; fromCustomer: boolean; sentAt: string }[], handledAt?: string): { customerNotes: string; receivedAt?: string } {
+  const thread = currentThread(messages, handledAt);
+  return {
+    customerNotes: thread.filter((m) => m.fromCustomer && m.body).map((m) => m.body).join("\n").slice(0, 1500),
+    receivedAt: thread[0] && vnDay(thread[0].sentAt),
   };
 }
 

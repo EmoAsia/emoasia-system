@@ -20,6 +20,8 @@ import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Contact } from "@/components/contact";
+import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
 import { scheduleStatus } from "@/lib/domain/schedule";
@@ -42,7 +44,7 @@ import { openRevision, bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl, reque
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
 import { QuotesCard } from "./quotes-card";
 import { renderTemplate } from "@/lib/domain/message";
-import { customerKind, customerKindOf } from "@/lib/domain/customer";
+import { customerKind, customerKindOf, returningLabel } from "@/lib/domain/customer";
 import { chatCountForRequest } from "@/lib/integrations/chat";
 import { hasChatChannels } from "@/lib/integrations/leads";
 import { adInfoMap, adLabel } from "@/lib/integrations/ads";
@@ -97,7 +99,8 @@ export async function TripView({ id, section, scope, content }: {
   const customer = d.customers.find((c) => c.id === r.customerId);
   // Quốc tịch là thông tin của khách hàng: form sửa / chốt lấy theo hồ sơ khách
   const rCus = { ...r, nationality: customer?.nationality ?? r.nationality };
-  const otherTrips = customer ? d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id) : [];
+  const others = otherTripsOf(d, customer?.id, r.id);
+  const returning = returningLabel(others);
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
@@ -168,13 +171,13 @@ export async function TripView({ id, section, scope, content }: {
     <div className="space-y-8">
       <div className="grid gap-x-10 gap-y-8 md:grid-cols-2">
         <Section
-          title={<span className="flex items-center gap-2">Khách {otherTrips.length ? <Pill tone="violet">Khách quay lại · {otherTrips.length} chuyến khác</Pill> : <Pill>Khách mới</Pill>}</span>}
+          title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
               {editReq && (
                 <ChangeCustomerDialog
                   requestId={r.id}
-                  current={customer ? { id: customer.id, name: customer.name, otherTrips: otherTrips.length } : undefined}
+                  current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
                   hasBooking={false}
                 />
               )}
@@ -273,7 +276,7 @@ export async function TripView({ id, section, scope, content }: {
                         {editReq && (
                           <ChangeCustomerDialog
                             requestId={r.id}
-                            current={customer ? { id: customer.id, name: customer.name, otherTrips: d.requests.filter((x) => x.customerId === customer.id && x.id !== r.id).length } : undefined}
+                            current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
                             hasBooking={!!b}
                           />
                         )}
@@ -285,7 +288,7 @@ export async function TripView({ id, section, scope, content }: {
                       ["Phone", <Contact key="p" kind="phone" value={r.phone ?? b?.phone} />],
                       ["Email", <Contact key="e" kind="email" value={r.email ?? b?.email} />],
                       ["Quốc tịch", b?.nationality ?? customer?.nationality ?? r.nationality ?? "—"],
-                      ["Lịch sử", otherTrips.length ? <ToneBadge t="violet">Khách quay lại · {otherTrips.length} chuyến khác</ToneBadge> : "Khách mới"],
+                      ["Lịch sử", returning ? <ToneBadge t={returning.tone}>{returning.text}</ToneBadge> : "Khách mới"],
                     ]} />
                   </section>
                   <section className={cn("space-y-3", !b && "p-4 md:p-5")}>
@@ -586,18 +589,5 @@ function Stat({ label, value, hint }: { label: string; value: React.ReactNode; h
       <div className="text-lg font-semibold whitespace-nowrap tabular-nums sm:text-xl 2xl:text-2xl">{value}</div>
       {hint && <div className="text-[11px] text-muted-foreground sm:text-xs">{hint}</div>}
     </div>
-  );
-}
-
-/** Phone / email bấm được: gọi, WhatsApp, gửi email */
-function Contact({ kind, value }: { kind: "phone" | "email"; value?: string | null }) {
-  if (!value) return <>—</>;
-  if (kind === "email") return <a href={`mailto:${value}`} className="break-all hover:underline">{value}</a>;
-  const digits = value.replace(/[^\d]/g, "");
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-2">
-      <a href={`tel:${value.replace(/[^\d+]/g, "")}`} className="hover:underline">{value}</a>
-      {digits.length >= 8 && <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">WhatsApp</a>}
-    </span>
   );
 }

@@ -331,11 +331,13 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
   const requests: PlanRequest[] = [];
   const followUps: PlanFollowUp[] = [];
   const customers = new Map<string, PlanCustomer>();
+  // Gom khách trong file theo 9 số cuối (phoneKey chỉ là khoá tra 7 số, hai khách khác nhau có thể trùng)
+  const phoneId = (phone?: string) => (phoneKey(phone) ? phone!.replace(/\(0\)/g, "").replace(/\D/g, "").slice(-9) : undefined);
   const customerKeyOf = (name: string, phone?: string, email?: string, nationality?: string) => {
-    const pk = phoneKey(phone);
+    const pk = phoneId(phone);
     const ek = email?.trim().toLowerCase() || undefined;
     const key = pk ? `p:${pk}` : ek ? `e:${ek}` : `n:${name.trim().toLowerCase()}:${customers.size}`;
-    if (!customers.has(key)) customers.set(key, { key, name, phone, email, nationality, phoneKey: pk });
+    if (!customers.has(key)) customers.set(key, { key, name, phone, email, nationality, phoneKey: phoneKey(phone) });
     return key;
   };
   const reqByCode = new Map<string, PlanRequest>();
@@ -351,11 +353,11 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
   const byPerson = new Map<string, PlanBooking[]>();
   for (const b of bookings) {
     if (b.status === "CANCELLED") continue;
-    const keys = [nameKey(b.customerName) && `n:${nameKey(b.customerName)}`, phoneKey(b.phone) && `p:${phoneKey(b.phone)}`, b.email && `e:${b.email.trim().toLowerCase()}`];
+    const keys = [nameKey(b.customerName) && `n:${nameKey(b.customerName)}`, phoneId(b.phone) && `p:${phoneId(b.phone)}`, b.email && `e:${b.email.trim().toLowerCase()}`];
     for (const key of keys) if (key) byPerson.set(key, [...(byPerson.get(key) ?? []), b]);
   }
   const matchPerson = (name: string, phone: string | undefined, email: string | undefined, salesCode: string | undefined, receivedAt: ISODate) => {
-    const keys = [phoneKey(phone) && `p:${phoneKey(phone)}`, email && `e:${email.trim().toLowerCase()}`, nameKey(name) && `n:${nameKey(name)}`];
+    const keys = [phoneId(phone) && `p:${phoneId(phone)}`, email && `e:${email.trim().toLowerCase()}`, nameKey(name) && `n:${nameKey(name)}`];
     for (const key of keys) {
       if (!key) continue;
       const c = (byPerson.get(key) ?? [])

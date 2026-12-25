@@ -1,9 +1,12 @@
 import Link from "next/link";
 import { ArrowRight, Banknote, Calculator, FileText, Folder, Map as MapIcon, Receipt } from "lucide-react";
+import { Contact } from "@/components/contact";
 import { Meter, Pill, Section } from "@/components/lean";
 import { Button } from "@/components/ui/button";
+import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
 import { fundOptionsOf } from "@/lib/data/funds";
+import { returningLabel } from "@/lib/domain/customer";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { fmtInv, toVnd } from "@/lib/domain/invoice";
@@ -41,7 +44,8 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const editBk = canEditBookingSales(user, b);
   const editReq = r ? canEditRequest(user, r) : false;
   const customer = r?.customerId ? d.customers.find((x) => x.id === r.customerId) : undefined;
-  const otherTrips = customer ? d.requests.filter((x) => x.customerId === customer.id && x.id !== r?.id).length : 0;
+  const others = otherTripsOf(d, customer?.id, r?.id);
+  const returning = returningLabel(others);
 
   // Invoice & đợt thanh toán
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today).filter((x) => x.inv.status !== "VOID");
@@ -146,11 +150,11 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
         {/* Khách · Chuyến đi */}
         <div className="grid gap-x-10 gap-y-7 pt-1 @2xl:grid-cols-2">
           <Section
-            title={<span className="flex items-center gap-2">Khách {otherTrips > 0 && <Pill tone="green" title={`${otherTrips} chuyến khác`}>Khách quay lại</Pill>}</span>}
+            title={<span className="flex items-center gap-2">Khách {returning && <Pill tone={returning.tone}>{returning.text}</Pill>}</span>}
             action={
               <>
                 {editReq && r && (
-                  <ChangeCustomerDialog requestId={r.id} current={customer ? { id: customer.id, name: customer.name, otherTrips } : undefined} hasBooking />
+                  <ChangeCustomerDialog requestId={r.id} current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined} hasBooking />
                 )}
                 {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
               </>
@@ -228,18 +232,5 @@ function Dl({ rows }: { rows: Row[] }) {
         <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>
       ))}
     </dl>
-  );
-}
-
-/** Phone / email bấm được: gọi, WhatsApp, gửi email */
-function Contact({ kind, value }: { kind: "phone" | "email"; value?: string | null }) {
-  if (!value) return <>—</>;
-  if (kind === "email") return <a href={`mailto:${value}`} className="break-all hover:underline">{value}</a>;
-  const digits = value.replace(/[^\d]/g, "");
-  return (
-    <span className="inline-flex flex-wrap items-center gap-x-2">
-      <a href={`tel:${value.replace(/[^\d+]/g, "")}`} className="hover:underline">{value}</a>
-      {digits.length >= 8 && <a href={`https://wa.me/${digits}`} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">WhatsApp</a>}
-    </span>
   );
 }

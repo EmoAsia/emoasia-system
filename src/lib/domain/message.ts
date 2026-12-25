@@ -49,6 +49,10 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "revision", label: "Số bản báo giá (RV)" },
 ];
 
+/** Mẫu tin chỉ dùng được khi đã có booking (số booking, tiền, đợt thanh toán; hoặc gợi ý cho giai đoạn sau chốt) */
+export const needsBooking = (t: Pick<MessageTemplate, "stage" | "body">): boolean =>
+  (!!t.stage && t.stage !== "LEAD" && t.stage !== "QUOTE") || /\{\{\s*(booking_no|total|paid|balance|next_due_amount|next_due_date)\s*\}\}/i.test(t.body);
+
 /** Tên gọi: bỏ danh xưng, lấy từ đầu tiên ("Ms. Alice Walker" → "Alice") */
 export function firstName(name: string): string {
   // Danh xưng có thể lặp: "Mr & Mrs Smith" → "Smith"

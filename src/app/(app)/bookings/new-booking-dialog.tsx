@@ -3,7 +3,8 @@
 import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
 import { useState, type ReactNode } from "react";
-import { CustomerPicker, type CustomerOption, type CustomerPick } from "@/components/customer-picker";
+import { CustomerField, useCustomerForm } from "@/components/customer-form";
+import type { CustomerOption } from "@/components/customer-picker";
 import { Plus } from "lucide-react";
 import { createDirectBooking } from "@/app/actions/requests";
 import { ActionDialog } from "@/components/action-dialog";
@@ -52,20 +53,8 @@ export function NewBookingDialog({
 }
 
 function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, customer, usdRate }: { e: Record<string, string | undefined>; sources: string[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption; usdRate: number }) {
-  const [pick, setPick] = useState<CustomerPick>(customer ? { kind: "existing", customer } : { kind: "none" });
-  const [name, setName] = useState(customer?.name ?? "");
-  const [phone, setPhone] = useState(customer?.phone ?? "");
-  const [email, setEmail] = useState(customer?.email ?? "");
-  const [nat, setNat] = useState({ key: 0, value: customer?.nationality ?? "" });
-  const pickCustomer = (v: CustomerPick) => {
-    setPick(v);
-    if (v.kind === "existing") {
-      setName(v.customer.name);
-      setPhone(v.customer.phone);
-      setEmail(v.customer.email);
-      setNat((n) => ({ key: n.key + 1, value: v.customer.nationality }));
-    } else if (v.kind === "new" && v.name) setName(v.name);
-  };
+  const cus = useCustomerForm({ customer });
+  const { name, setName, phone, setPhone, email, setEmail, nat } = cus;
   const [salesId, setSalesId] = useState(sales.some((s) => s.id === me) ? me : "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
@@ -88,14 +77,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
   const num = (f: (v: string) => void) => (ev: React.ChangeEvent<HTMLInputElement>) => f(ev.target.value.replace(/\D/g, ""));
   return (
         <>
-          <Field
-            label="Khách hàng"
-            htmlFor="nb-customer"
-            className="min-w-0 sm:col-span-2"
-            info="Chọn khách có sẵn: booking gắn vào hồ sơ đó, sửa tên / SĐT / email / quốc tịch bên dưới sẽ cập nhật hồ sơ. Không chọn: app tự ghép theo SĐT / email, không thấy thì tạo khách mới."
-          >
-            <CustomerPicker id="nb-customer" value={pick} onChange={pickCustomer} newHint="tạo hồ sơ khách khi lưu booking" />
-          </Field>
+          <CustomerField id="nb-customer" form={cus} what="booking" error={e.customerId} className="sm:col-span-2" />
           <Field label="Tên khách *" htmlFor="nb-name" error={e.customerName}><Input id="nb-name" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} /></Field>
           <Field label="Nguồn *" htmlFor="nb-source" error={e.source}>
             <NativeSelect id="nb-source" name="source" defaultValue="">
@@ -103,8 +85,8 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
               {sources.map((s) => <option key={s} value={s}>{s}</option>)}
             </NativeSelect>
           </Field>
-          <Field label="Phone / WhatsApp" htmlFor="nb-phone"><Input id="nb-phone" name="phone" value={phone} onChange={(ev) => setPhone(ev.target.value)} /></Field>
-          <Field label="Email" htmlFor="nb-email" error={e.email}><Input id="nb-email" name="email" type="email" value={email} onChange={(ev) => setEmail(ev.target.value)} /></Field>
+          <Field label="Phone / WhatsApp" htmlFor="nb-phone"><Input id="nb-phone" name="phone" value={phone} onChange={(ev) => setPhone(ev.target.value)} onBlur={() => cus.check()} /></Field>
+          <Field label="Email" htmlFor="nb-email" error={e.email}><Input id="nb-email" name="email" type="email" value={email} onChange={(ev) => setEmail(ev.target.value)} onBlur={() => cus.check()} /></Field>
           <Field label="Quốc tịch" htmlFor="nb-nat" error={e.nationality}><NationalitySelect key={nat.key} id="nb-nat" defaultValue={nat.value} /></Field>
           {canAssign ? (
             <Field label="Sales phụ trách" htmlFor="nb-sales" error={e.salesId}>

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { useFocusError } from "@/components/use-focus-error";
 import { cn } from "@/lib/utils";
 
 export type ActionState = { error?: string; fieldErrors?: Record<string, string>; ok?: boolean; /** Lưu được nhưng có điều cần biết → toast cảnh báo */ notice?: string };
@@ -17,7 +18,7 @@ export type ActionState = { error?: string; fieldErrors?: Record<string, string>
  * Gửi form qua onSubmit thay vì `action=`: React 19 tự xoá trắng form sau mỗi lần gửi kiểu `action=`,
  * nên khi server báo lỗi người dùng mất hết dữ liệu đã nhập. Lưu thành công thì form vẫn được làm mới (đóng dialog / đổi key).
  */
-const keepValues = (formAction: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
+export const keepValues = (formAction: (f: FormData) => void) => (e: React.FormEvent<HTMLFormElement>) => {
   e.preventDefault();
   const data = new FormData(e.currentTarget);
   startTransition(() => formAction(data));
@@ -198,6 +199,7 @@ function InnerForm({
   const again = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const draft = useDraft(formRef, draftKey);
+  useFocusError(formRef, state.fieldErrors);
   useEffect(() => {
     if (state.ok) { draft.clear(); onDone(state, again.current); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
