@@ -124,7 +124,7 @@ export async function settleGuide(bookingId: string, resourceId: string, input: 
     }
     if (v.topUp) {
       const owed = -(await guideHeld(q, b.id, guide.id, { withRequested: true }));
-      if (v.topUp.amount > owed + 0.5) throw new PayError(owed > 0.5 ? `Công ty chỉ còn nợ guide ${vnd(owed)}` : "Công ty không còn nợ guide (đã có đề nghị chi bù, hoặc guide đang giữ tiền khách chờ xác nhận)");
+      if (v.topUp.amount > owed + 0.5) throw new PayError(owed > 0.5 ? `Công ty chỉ còn nợ guide ${vnd(owed)}` : "Công ty không còn nợ guide (hoặc đã có đề nghị chi bù)");
       if (direct) await recordTxn(q, { kind: "GUIDE_ADVANCE", date: v.date, amount: v.topUp.amount, resourceId: guide.id, bookingId: b.id, accountId: v.topUp.accountId, note: "Chi bù sau quyết toán", createdById: user.id });
       else await createGuideRequest(q, b, user.id, { kind: "SETTLE", resourceId: guide.id, amount: v.topUp.amount, payeeInfo: v.topUp.payeeInfo, note: v.note, guideName: guide.name });
       log.push(`${direct ? "chi bù" : "đề nghị chi bù"} ${vnd(v.topUp.amount)}`);
