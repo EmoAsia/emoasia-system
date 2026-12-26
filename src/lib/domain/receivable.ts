@@ -50,12 +50,17 @@ const signed = (p: Payment) => (p.kind === "REFUND" ? -p.amount : p.amount);
 
 export function customerAr(b: ArBooking, invoices: CustomerInvoice[], payments: Payment[], today: ISODate, waiting: Payment[] = [], soonDays = 7): CustomerAr {
   const cash = payments.reduce((t, p) => t + signed(p), 0);
-  if (b.status === "CANCELLED") return { dues: [], receivable: 0, overpaid: 0, overdue: 0, credited: cash, fxDiff: 0 };
   const price = sellingPrice(b);
   const cur: InvoiceCurrency = b.currency ?? "VND";
   const usdRate = cur === "USD" ? bookingRate(b) : undefined;
   /** Khoản khách trả tính theo hợp đồng: theo tiền tệ + tỷ giá của invoice được gán, không gán thì của booking */
   const credit = (p: Payment, inv?: CustomerInvoice) => (inv ? paymentInCurrency(p, inv.currency, inv.fxRate) * vndPerUnit(b, inv) : paymentInCurrency(p, cur, bookingRate(b)) * bookingRate(b));
+
+  // Booking huỷ: không còn đợt nào phải thu; số đã thu tính theo tiền tệ khách trả như phí huỷ và phần phải hoàn (`cancelMoney`)
+  if (b.status === "CANCELLED") {
+    const credited = Math.round(payments.reduce((t, p) => t + credit(p), 0));
+    return { dues: [], receivable: 0, overpaid: 0, overdue: 0, credited, fxDiff: Math.round(cash) - credited };
+  }
 
   const views = bookingInvoiceCalcs(b, invoices, payments, today).filter((v) => v.inv.status !== "VOID").sort((x, y) => Number(y.inv.status === "SENT") - Number(x.inv.status === "SENT"));
   const dues: (Omit<ArDue, "state" | "waiting" | "owed"> & { rate: number })[] = [];

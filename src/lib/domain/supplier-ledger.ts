@@ -3,20 +3,12 @@
  * Trả NCC (/operations/payables), phải trả & dòng tiền (/finance),
  * danh sách / hồ sơ NCC (/suppliers) và cảnh báo NCC.
  *
- * Quy tắc tính một dịch vụ vào nợ NCC (`countsAsSupplierCost`):
- * - booking đã gửi điều hành (chưa gửi = sales mới dự kiến, chưa đặt với NCC);
- * - dịch vụ không huỷ, hoặc là dòng phí huỷ (CANCELLATION) — giống quyết toán / MISA.
- * Huỷ booking không tự huỷ dịch vụ: điều hành huỷ từng dịch vụ với NCC, phần chưa huỷ vẫn là nợ.
+ * Dịch vụ nào là nợ NCC: `countsAsSupplierCost` (finance/index.ts), dùng chung với số "Còn phải trả NCC" của booking.
  */
 import type { Supplier } from "./catalog";
-import { overpaidOf, serviceAmount } from "./finance";
+import { countsAsSupplierCost, overpaidOf, serviceAmount } from "./finance";
 import { payeeKey, supplierDueDate, supplierKey } from "./suppliers";
 import type { Booking, ISODate, OpsService, SupplierPayment } from "./types";
-
-export function countsAsSupplierCost(s: Pick<OpsService, "status" | "category">, b: Pick<Booking, "opsStatus"> | undefined): boolean {
-  if (!b || b.opsStatus === "NOT_SENT") return false;
-  return s.status !== "CANCELLED" || s.category === "CANCELLATION";
-}
 
 /** Một dịch vụ trong sổ NCC */
 export interface SupplierLine {
@@ -108,54 +100,4 @@ export function supplierOverpaid(services: OpsService[], payments: SupplierPayme
     const over = booking ? overpaidOf(s, n) : 0;
     return over ? [{ service: s, booking: booking!, name: s.supplierName?.trim() || "Chưa có nhà cung cấp", supplierId: s.supplierId, paid: n, over }] : [];
   }).sort((a, b) => b.over - a.over);
-}
-
-export interface SupplierRecon {
-  key: string;
-  name: string;
-  services: number;
-  /** Phát sinh trong kỳ (theo ngày dịch vụ, không có ngày → ngày kết thúc tour) */
-  incurred: number;
-  paidInPeriod: number;
-  /** Luỹ kế tới cuối kỳ */
-  totalCost: number;
-  totalPaid: number;
-  balance: number;
-  vatServices: number;
-  missingInvoices: number;
-}
-
-const monthOf = (d: ISODate) => d.slice(0, 7);
-
-/** Đối chiếu công nợ NCC theo tháng (phát sinh / đã trả trong kỳ, luỹ kế, thiếu hoá đơn) */
-export function supplierReconciliation(month: string, lines: SupplierLine[]): SupplierRecon[] {
-  const end = `${month}-31`;
-  const groups = new Map<string, SupplierLine[]>();
-  for (const l of lines) groups.set(l.key, [...(groups.get(l.key) ?? []), l]);
-  const out: SupplierRecon[] = [];
-  for (const [key, ls] of groups) {
-    const r: SupplierRecon = { key, name: commonName(ls), services: 0, incurred: 0, paidInPeriod: 0, totalCost: 0, totalPaid: 0, balance: 0, vatServices: 0, missingInvoices: 0 };
-    for (const l of ls) {
-      const s = l.service;
-      const d = s.date ?? l.booking.endDate;
-      if (d <= end) {
-        r.totalCost += l.amount;
-        if (monthOf(d) === month) {
-          r.incurred += l.amount;
-          r.services++;
-          if (s.vat === "VAT") {
-            r.vatServices++;
-            if (!s.invoiceNo) r.missingInvoices++;
-          }
-        }
-      }
-      for (const p of l.payments) {
-        if (p.date <= end) r.totalPaid += p.amount;
-        if (monthOf(p.date) === month) r.paidInPeriod += p.amount;
-      }
-    }
-    r.balance = r.totalCost - r.totalPaid;
-    if (r.incurred || r.paidInPeriod || Math.abs(r.balance) >= 1) out.push(r);
-  }
-  return out.sort((a, x) => x.balance - a.balance);
 }

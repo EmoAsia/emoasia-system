@@ -77,7 +77,7 @@ export async function cancelBooking(id: string, _: FormState, form: FormData): P
     await updateRow(t, "booking", b.id, { cancelUndo: JSON.stringify([...plan.drop.map((s) => undo(s, true)), ...plan.ask.map((s) => undo(s, false))]) });
     await t("UPDATE app.ops_service SET status = 'CANCELLED', pending_action = NULL, pending_detail = NULL WHERE id = ANY($1::uuid[])", [plan.drop.map((s) => s.id)]);
     await t("UPDATE app.ops_service SET pending_action = 'CANCEL', pending_detail = NULL WHERE id = ANY($1::uuid[])", [plan.ask.map((s) => s.id)]);
-    await dropFromRequests(t, b, user, services.map((s) => s.id), `Booking ${b.bookingNo} huỷ`, true);
+    await dropFromRequests(t, b, user, services.map((s) => s.id), `Booking ${b.bookingNo} huỷ`, "ADVANCE");
     const text = `${user.name} HUỶ booking: ${why}`;
     await notifyOps(t, b, user, `${text}${plan.ask.length ? ` · ${plan.ask.length} dịch vụ cần huỷ với NCC` : ""}`);
     await notifySales(t, b, user, text);
@@ -118,6 +118,8 @@ export async function restoreBooking(id: string): Promise<FormState> {
       }
     }
     await updateRow(t, "booking", b.id, { status: "ACTIVE", cancelReason: null, cancelNote: null, cancelFee: null, cancelledAt: null, cancelledById: null, cancelUndo: null });
+    // Khách đi tiếp thì không hoàn tiền huỷ nữa
+    await dropFromRequests(t, b, user, [], `Booking ${b.bookingNo} đã khôi phục`, "REFUND");
     const text = `${user.name} khôi phục booking đã huỷ${rebook ? ` — ${rebook} dịch vụ đã huỷ với NCC cần đặt lại` : ""}`;
     await notifyOps(t, b, user, text);
     await notifySales(t, b, user, text);

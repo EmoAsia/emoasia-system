@@ -65,6 +65,10 @@ export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
   return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid, fxDiff: f.fxDiff };
 }
 
+/** Các tour tính vào tháng — một tập, một cách tính cho Lãi tour, Tổng quan, Báo cáo tháng */
+export const monthTours = (views: { booking: Booking; finance: BookingFinance }[], month: string, today: ISODate): TourProfit[] =>
+  views.filter((v) => tourMonth(v.booking) === month && inTourReport(v.booking, v.finance, today)).map((v) => tourProfit(v.booking, v.finance));
+
 // ---------------- Báo cáo tháng ----------------
 
 export interface CategoryLine {

@@ -142,7 +142,7 @@ function quickFilters(today: string, meId: string): QuickFilter<BookingRow>[] {
     { key: "unclosed", label: "Đã về, chưa hoàn tất", test: (r) => live(r) && r.endDate <= today && r.opsStatus !== "COMPLETED" },
     { key: "margin", label: "Cần kiểm tra margin", test: (r) => marginToCheck(r, r.marginFlag, today) },
     { key: "pending", label: "Dịch vụ chưa xác nhận", test: (r) => live(r) && r.servicesPending > 0 },
-    { key: "supplierdue", label: "Còn trả NCC", test: (r) => live(r) && r.supplierDue > 0 },
+    { key: "supplierdue", label: "Còn trả NCC", test: (r) => r.supplierDue > 0.5 },
     { key: "notsent", label: "Chưa gửi điều hành", test: (r) => live(r) && r.opsStatus === "NOT_SENT" && r.endDate >= today },
   ];
 }
