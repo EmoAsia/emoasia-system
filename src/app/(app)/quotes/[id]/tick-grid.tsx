@@ -583,7 +583,7 @@ export function TickGrid({
     );
   };
   const chosen = (r: GridRow<Line>, col: SectionCols, label?: string, combo?: { options: ProductGroup[]; elsewhere?: ProductGroup[] }, need?: number[]) => (
-    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} catalogOf={catalogOf} dm={dm} tourMode={tourMode} nDays={n} onPatchLine={patchLine} note={priceNote && r.lines.map(priceNote).find(Boolean)} label={label} combo={combo} need={need} change={changeOf(r)}
+    <ChosenRow key={r.lines[0].productId ? r.key : `m:${r.lines[0].rowId ?? r.lines[0].key}`} row={r} col={col} group={roomGroupOf(r.lines[0])} productsById={productsById} editable={editable} ctx={ctx} catalogCost={catalogCost} priceOf={priceOf} catalogOf={catalogOf} dm={dm} tourMode={tourMode} nDays={n} onPatchLine={patchLine} noteOf={priceNote} label={label} combo={combo} need={need} change={changeOf(r)}
       ops={opsTag?.(r.lines[0])} warn={warnOf(r)} autoTag={autoTagOf(r)} dates={r.whole ? "" : datesOf(r.days)}
       days={
         <DaysCombo value={dayTextOf(r)} label={label ?? r.lines[0].name} editable={editable} warn={!!warnOf(r)}
@@ -1331,11 +1331,11 @@ function ByDayCell({ row, text, editable, tourMode, ctx, dm, nDays, catalogOf, o
 }
 
 function ChosenRow({
-  catalogCost, priceOf, catalogOf, dm, nDays, tourMode, onPatchLine, note, col, group: g, onCount, onGroup,
+  catalogCost, priceOf, catalogOf, dm, nDays, tourMode, onPatchLine, noteOf, col, group: g, onCount, onGroup,
   row, productsById, editable, ctx, label, combo, ops, onPatch, onSwap, onRemove, need, change, days, warn, autoTag, dates,
 }: {
   col: SectionCols;
-  note?: ReturnType<PriceNoteOf>;
+  noteOf?: PriceNoteOf;
   /** Tuyến xe / khách sạn / tàu / dịch vụ của dòng */
   group?: ProductGroup;
   /** Sửa số đêm / số ngày */
@@ -1378,6 +1378,11 @@ function ChosenRow({
   const l = row.lines[0];
   const p = l.productId ? productsById.get(l.productId) : undefined;
   const amount = row.lines.reduce((t, x) => t + lineAmount(x), 0);
+  const notes = noteOf ? row.lines.map(noteOf) : [];
+  const note = (k: "noTet" | "oldYear" | "tariff" | "noVat" | "holiday") => notes.find((x) => x?.[k]);
+  const noteText = [note("noTet") && "chưa có giá Tết", note("oldYear") && `giá ${note("oldYear")!.oldYear}`, note("tariff") && "giá nhà xe", note("noVat") && "chưa VAT"].filter(Boolean).join(" · ");
+  // Đón ngày thường, tiễn đúng lễ: chỉ ngày lễ mới cộng
+  const holiday = note("holiday")?.holiday, holidayDays = row.lines.flatMap((x, i) => (notes[i]?.holiday && x.dayNo ? [dm(x.dayNo)] : []));
   const same = <K extends keyof QuoteLine>(k: K) => row.lines.every((x) => x[k] === l[k]);
   const nightly = isNightly(l);
   const price = (x: Product) => priceOf?.(x, l.dayNo, nightly ? l.times : undefined);
@@ -1482,8 +1487,8 @@ function ChosenRow({
             )}
           </PriceCell>
         ) : byDay(range("unitCost"))}
-        {note && <span className={NOTE}>{[note.noTet && "chưa có giá Tết", note.oldYear && `giá ${note.oldYear}`, note.tariff && "giá nhà xe", note.noVat && "chưa VAT"].filter(Boolean).join(" · ")}</span>}
-        {note?.holiday && <span className={NOTE} title={`${note.holiday.name}: nhà xe cộng ${note.holiday.pct}%, giá định mức chưa cộng`}>lễ, nhà xe +{note.holiday.pct}%{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onPatch((x) => holidayPatch(x, note.holiday!.pct))}>cộng</button></>}</span>}
+        {noteText && <span className={NOTE}>{noteText}</span>}
+        {holiday && <span className={NOTE} title={`${holiday.name}: nhà xe cộng ${holiday.pct}%, giá định mức chưa cộng`}>lễ{holidayDays.length < row.lines.length && ` ${holidayDays.join(", ")}`}, nhà xe +{holiday.pct}%{editable && <> · <button type="button" className="underline underline-offset-2" onClick={() => onPatch((x) => { const h = noteOf?.(x)?.holiday; return h ? holidayPatch(x, h.pct) : {}; })}>cộng</button></>}</span>}
         {mixed && <span className="block text-[10px] text-muted-foreground" title={nights.map((c, i) => `Đêm ${l.dayNo! + i}: ${c === undefined ? "chưa có giá" : money(c)}`).join("\n")}>bình quân {nights.length} đêm</span>}
       </td>
       <td className="border-b py-2 pr-3 text-right align-top font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amount)}</td>

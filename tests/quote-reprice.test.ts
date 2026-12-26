@@ -3,7 +3,7 @@ import type { Product, ProductPrice } from "@/lib/domain/catalog";
 import { quoteTotals, type QuoteLine } from "@/lib/domain/quote";
 import { autoCtx, autoQty, costCabins, groupProducts, shiftRooms, swapVehicles, syncAuto } from "@/lib/domain/quote-auto";
 import { opsServicesFromQuote } from "@/lib/domain/quote-ops";
-import { costDiffs, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
+import { costDiffs, holidayPatch, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
 import { catalogTier, programPriceTable, shiftMargin, tierBookingPrices, tierWarnings } from "@/lib/domain/quote-tiers";
 import { hasOnDay } from "@/lib/domain/tick-grid";
 
@@ -58,6 +58,27 @@ describe("đổi ngày đến / số khách / tỉ giá → giá vốn theo chuy
     expect(repriceMoved([room], [{ ...room, dayNo: 3 }], of)[0].unitCost).toBe(2_100_000);
     // Hai đêm: 1 thường + 1 Tết → bình quân
     expect(repriceMoved([room], [{ ...room, dayNo: 2 }], of)[0].unitCost).toBe(1_725_000);
+  });
+  it("xe đã cộng % lễ: dời ra khỏi lễ về giá danh mục, dời sang ngày lễ khác cộng lại, giá sửa tay khác giữ nguyên", () => {
+    const car = L({ productId: "car7", category: "TRANSPORT", unit: "VEHICLE_TRIP", unitCost: 500_000 });
+    const held = { ...car, ...holidayPatch(car, 30) }, own = { ...car, unitCost: 600_000, costManual: true };
+    expect(held.unitCost).toBe(650_000);
+    const at = cost("2027-02-04"), out = (now?: number) => repriceTrip([held, own], (l) => at(l), (l) => at(l), { was: () => 30, now: () => now });
+    expect(out().map((l) => [l.unitCost, l.costManual])).toEqual([[500_000, undefined], [600_000, true]]);
+    expect(out(25).map((l) => l.unitCost)).toEqual([625_000, 600_000]);
+    expect(out(30)[0]).toBe(held);
+    // Dời ngày 1 (lễ) sang ngày 4 (thường) trong chương trình
+    const pct = (l: Pick<QuoteLine, "dayNo">) => (l.dayNo === 1 ? 30 : undefined);
+    expect(repriceMoved([held], [{ ...held, dayNo: 4 }], (l) => at(l), pct)[0]).toMatchObject({ unitCost: 500_000, costManual: undefined });
+    expect(repriceMoved([own], [{ ...own, dayNo: 4 }], (l) => at(l), pct)[0].unitCost).toBe(600_000);
+  });
+  it("đoàn đang báo tăng khách, đổi xe: giữ % lễ đã cộng, bằng giá cỡ nhóm đó", () => {
+    const groups = groupProducts(products), groupOf = (id: string) => groups.find((g) => g.options.some((o) => o.product.id === id));
+    const of = cost("2027-02-04"), car = L({ productId: "car7", name: "Đón sân bay · 7 chỗ", category: "TRANSPORT", unit: "VEHICLE_TRIP", unitCost: 650_000, costManual: true });
+    const [l] = swapVehicles([car], groupOf, 3, 4, (x, p) => of({ ...x, productId: p.id }, 4), undefined, (x) => of(x, 3));
+    expect(l).toMatchObject({ productId: "car16", unitCost: 845_000, costManual: true });
+    const [plain] = swapVehicles([{ ...car, unitCost: 500_000, costManual: undefined }], groupOf, 3, 4, (x, p) => of({ ...x, productId: p.id }, 4), undefined, (x) => of(x, 3));
+    expect(plain).toMatchObject({ unitCost: 650_000, costManual: undefined });
   });
   it("tách giá cũ và giá sửa tay", () => {
     const of = cost("2027-03-10");
