@@ -89,7 +89,9 @@
 
 - **Lịch làm việc và phép** không tính lại ở màn: ngày phải làm `dayWork`, công định mức `normDays`, số ngày nghỉ `leaveDays` / `leaveDaysBetween` (`src/lib/hr/calendar.ts`), số phép `leaveLeft` / `leaveUsable`, tách đơn `planLeave` (`leave.ts`). Đổi lịch lễ hoặc thứ 7 thì gọi `recountLeaves` trong cùng transaction.
 - **Quy định nhân sự** đọc qua `ruleAt(settings, tháng)`, thêm con số mới vào `HrRule` + `DEFAULT_RULE` + form ở Thông số kinh doanh › Nhân sự; không viết số cứng, không đọc quy định hiện tại cho tháng cũ.
-- Bảng lương tính bằng hàm thuần `buildPayslip` + `settlePayslip` (`src/lib/hr/payroll.ts`); mỗi khoản hoa hồng / KPI / ngày nghỉ đã tính ghi ở `hr_payslip_line`, kỳ khác chỉ lấy phần chênh; ô khác `hr_payslip.auto` là đã sửa tay, Tính lại giữ nguyên. Tạo / tính lại / chốt / xoá gọi `lockPayrollBuild` rồi `lockPayroll`; `payrollSales()` gọi trước khi mở transaction.
+- Bảng lương tính bằng hàm thuần `buildPayslip` + `settlePayslip` (`src/lib/hr/payroll.ts`); mỗi khoản hoa hồng / KPI / ngày nghỉ đã tính ghi ở `hr_payslip_line`, kỳ khác chỉ lấy phần chênh; ô khác `hr_payslip.auto` là đã sửa tay, Tính lại giữ nguyên. Lập / tính lại chỉ qua `createDraft` / `refreshDraft` (nút bấm và cron dùng chung); thao tác chạm dòng thành phần gọi `lockPayrollBuild` rồi `lockPayroll`; `payrollSales()` gọi trước khi mở transaction.
+- **Hoa hồng trong lương** chỉ sửa theo từng tour qua `hr_commission_adjust` (`adjustCommissions`, lý do bắt buộc), không ghi thẳng `hr_payslip.commission`. Tính phần chênh kỳ sau phải đọc cả `amount` và `auto_amount` của dòng cũ.
+- Ngày trả lương, hạn chốt lấy từ `paySchedule` (đã lùi ngày nghỉ), không tự ghép ngày 10. Xem / trả lương kiểm `canPayPayroll`, lập / sửa kiểm `canManageHR`.
 - Số thuế, bảo hiểm theo luật ở `STATUTORY` (`src/lib/hr/statutory.ts`), luật đổi thì thêm một kỳ. Lương theo tháng lấy từ `hr_salary` (`salaryAt`).
 
 ## Số liệu, báo cáo

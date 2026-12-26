@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { audit } from "@/lib/data/repo";
 import { fmtMonth } from "@/lib/domain/dates";
-import { canManageHR } from "@/lib/hr/access";
+import { canPayPayroll } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, type Department } from "@/lib/hr/domain";
 import { hrData } from "@/lib/hr/repo";
 import { currentUser } from "@/lib/session";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 /** Xuất bảng lương: sheet Bảng lương (có dòng tổng) + sheet Chuyển khoản để nhập vào ngân hàng */
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await currentUser();
-  if (!user || !canManageHR(user)) return NextResponse.json({ error: "Không có quyền" }, { status: 403 });
+  if (!user || !canPayPayroll(user)) return NextResponse.json({ error: "Không có quyền" }, { status: 403 });
   const { id } = await params;
   const { payrolls, payslips, employees } = await hrData();
   const pr = payrolls.find((p) => p.id === id);
@@ -24,7 +24,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const M = "#,##0", D = "0.##";
   const cols: [string, string, number, string?][] = [
     ["Họ tên", "fullName", 26], ["Phòng ban", "dept", 14], ["Chức danh", "title", 20], ["Lương cơ bản", "baseSalary", 14, M], ["Công định mức", "normDays", 10, D], ["Công thực tế", "actualDays", 10, D],
-    ["Công thử việc", "probationDays", 10, D], ["Mức thử việc %", "probationRate", 10, D], ["Nghỉ trừ lương", "unpaidDays", 10, D], ["Phép năm dùng", "annualLeaveUsed", 10, D], ["Phép còn", "annualLeaveBalance", 10, D],
+    ["Công thử việc", "probationDays", 10, D], ["Mức thử việc %", "probationRate", 10, D], ["Nghỉ trừ lương", "unpaidDays", 10, D], ["Ngày lễ", "holidayDays", 10, D], ["Thứ 7 đi làm", "saturdayDays", 10, D], ["Phép năm dùng", "annualLeaveUsed", 10, D], ["Việc riêng có lương", "personalLeaveDays", 10, D], ["Phép còn", "annualLeaveBalance", 10, D],
     ["Lương thực tế", "actualPay", 14, M], ["Phụ cấp", "allowance", 13, M], ["Trong đó miễn thuế", "allowanceNontax", 13, M], ["Thưởng KPI", "kpiBonus", 13, M], ["Hoa hồng", "commission", 13, M], ["Làm ngày lễ", "holidayPay", 13, M], ["Bù trừ công", "leaveAdjust", 13, M],
     ["Phép chưa nghỉ", "leavePayout", 13, M], ["Review MXH", "socialReview", 13, M], ["Thưởng cuối năm", "yearEndBonus", 14, M], ["Khác chịu thuế", "otherTaxable", 13, M], ["Khác không chịu thuế", "otherNontaxable", 13, M],
     ["Gross", "gross", 14, M], ["Lương đóng BH", "insuranceBase", 14, M], ["Bảo hiểm", "insurance", 13, M], ["Thuế TNCN", "pit", 13, M], ["Người phụ thuộc", "dependents", 10, D], ["Tổng khấu trừ", "totalDeductions", 13, M], ["Thực lĩnh", "net", 14, M],
@@ -56,7 +56,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   return new NextResponse(new Blob([new Uint8Array(buf as ArrayBuffer)]), {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "Content-Disposition": `attachment; filename="luong-${pr.month}.xlsx"`,
+      "Content-Disposition": `attachment; filename="luong-${pr.month}${pr.status === "DRAFT" ? "-nhap" : ""}.xlsx"`,
       "Cache-Control": "no-store",
     },
   });

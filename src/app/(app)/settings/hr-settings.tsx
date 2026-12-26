@@ -17,7 +17,7 @@ import { useRun } from "../hr/hr-client";
 
 const Head = ({ children, info }: { children: string; info: React.ReactNode }) => <h4 className="col-span-full mt-2 flex items-center border-b pb-1 text-sm font-semibold first:mt-0">{children}<InfoTip>{info}</InfoTip></h4>;
 
-/** Quy định làm việc, phép năm: lưu theo tháng áp dụng nên số của tháng cũ không đổi */
+/** Quy định làm việc, phép năm, trả lương, thử việc: lưu theo tháng áp dụng nên số của tháng cũ không đổi */
 export function HrRulesForm({ s, month }: { s: HrSettings; month: string }) {
   const next = shiftMonth(month, 1), r = ruleAt(s, next), start = leaveStartOf(s);
   const starts = [...new Set([start, ...Array.from({ length: 14 }, (_, i) => shiftMonth(month, 1 - i))])].sort().reverse();
@@ -44,7 +44,13 @@ export function HrRulesForm({ s, month }: { s: HrSettings; month: string }) {
           <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" name="probationLeave" defaultChecked={r.probationLeave} /> Cộng phép trong thời gian thử việc<InfoTip>Nghị định 145/2020, Điều 65: làm tiếp sau thử việc thì thời gian thử việc tính vào phép năm</InfoTip></label>
           <Head info="Người đi làm ngày lễ do Quản lý ghi ở Nghỉ phép & lịch làm việc">Làm ngày lễ</Head>
           <Field label="Trả thêm (% lương ngày)" htmlFor="holidayPct" error={e.holidayPct} info="Ngoài lương ngày lễ. Luật Lao động Điều 98: ít nhất 300%"><NumField id="holidayPct" name="holidayPct" kind="PCT" defaultValue={r.holidayPct} /></Field>
-          <Field label="Áp dụng từ tháng" htmlFor="from" error={e.from} info="Mọi quy định ở trên. Số của các tháng trước giữ nguyên" className="col-span-full border-t pt-3">
+          <Head info="Ngày 1 app tự lập bảng lương nháp của tháng trước, còn nháp thì tính lại mỗi đêm. Rơi vào Chủ nhật, ngày lễ hoặc thứ 7 không ai ở Kế toán đi làm thì lùi về ngày làm việc liền trước.">Trả lương</Head>
+          <Field label="Ngày trả lương (tháng sau)" htmlFor="payDay" error={e.payDay} info="Tới ngày này mà chưa đánh dấu đã trả thì nhắc Kế toán"><NumField id="payDay" name="payDay" kind="INT" defaultValue={r.payDay} /></Field>
+          <Field label="Hạn chốt bảng lương (tháng sau)" htmlFor="closeDay" error={e.closeDay} info="Tới ngày này mà chưa chốt thì nhắc Quản lý"><NumField id="closeDay" name="closeDay" kind="INT" defaultValue={r.closeDay} /></Field>
+          <Head info="Điền sẵn khi thêm nhân viên, từng người sửa được ở hồ sơ. Đổi ở đây không đổi hồ sơ đã có.">Thử việc</Head>
+          <Field label="Thời gian thử việc (ngày)" htmlFor="probationDays" error={e.probationDays} info="Tính cả ngày vào làm. Luật Lao động Điều 25: tối đa 60 ngày với vị trí cần trình độ cao đẳng trở lên, 180 ngày với quản lý doanh nghiệp. 0 = không thử việc"><NumField id="probationDays" name="probationDays" kind="INT" defaultValue={r.probationDays} /></Field>
+          <Field label="Lương thử việc (%)" htmlFor="probationPct" error={e.probationPct} info="Luật Lao động Điều 26: ít nhất 85%"><NumField id="probationPct" name="probationPct" kind="PCT" defaultValue={r.probationPct} /></Field>
+          <Field label="Áp dụng từ tháng" htmlFor="from" error={e.from} info="Mọi quy định ở trên. Số của các tháng trước giữ nguyên; ngày trả lương tính theo tháng trả" className="col-span-full border-t pt-3">
             <NativeSelect id="from" className="sm:w-[calc(50%-0.375rem)]" name="from" defaultValue={next}><option value={month}>{fmtMonth(month)} (tháng này)</option><option value={next}>{fmtMonth(next)}</option></NativeSelect>
           </Field>
         </>
