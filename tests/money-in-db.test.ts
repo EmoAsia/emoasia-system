@@ -11,6 +11,7 @@ import * as BK from "@/app/actions/bookings";
 import * as FI from "@/app/actions/finance";
 import * as IV from "@/app/actions/invoice";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
+import { incomingRows } from "@/lib/data/customer-pay";
 import { computeView, db } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -121,8 +122,12 @@ describe("ghi tiền khách", () => {
     const no = (await load(b)).b.bookingNo;
     expect((await FI.saveTxn({}, fd({ kind: "CUSTOMER_IN", date: D, currency: "VND", amount: "6.000.000", bookingCode: no, accountId: vndFund }))).fieldErrors?.confirm).toContain("ghi trùng");
     expect((await load(b)).txns).toHaveLength(1);
+    expect(incomingRows(await db(), D).find((x) => x.bookingId === b)!.over).toBe(0);
     expect(await pay(b, { ...again, confirm: "on" })).toEqual({ ok: true });
     expect((await load(b)).txns).toHaveLength(2);
+    // Đã thu đủ mà vẫn còn khoản chờ → Thu chi báo có thể trùng
+    expect(await pay(b, { ...again, originalAmount: "18.000.000", kind: "BALANCE" })).toEqual({ ok: true });
+    expect(incomingRows(await db(), D).find((x) => x.bookingId === b)!.over).toBe(6 * M);
   });
 
   it("mất mạng sau khi server đã ghi: Lưu lại cùng form không ghi hai lần, không báo hai lần; sửa số rồi lưu lại thì báo đã ghi", async () => {
