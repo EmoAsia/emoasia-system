@@ -8,7 +8,7 @@ const S = vi.hoisted(() => ({ user: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => new Map() }));
-vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: async () => S.user, actingUserId: () => undefined }));
+vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: async () => S.user, actingUserId: () => undefined, forbidWhileImpersonating: async () => undefined }));
 import { cancelBooking, restoreBooking } from "@/app/actions/booking-cancel";
 import * as BK from "@/app/actions/bookings";
 import * as FI from "@/app/actions/finance";
@@ -18,6 +18,7 @@ import * as OP from "@/app/actions/ops-pending";
 import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
 import * as PR from "@/app/actions/payment-requests";
 import * as RF from "@/app/actions/refunds";
+import * as TS from "@/app/actions/tour-settle";
 import { bookingMoney } from "@/lib/booking-money";
 import { refundForm } from "@/lib/data/customer-pay";
 import { ledgerView } from "@/lib/data/finance-ledger";
@@ -30,6 +31,9 @@ import { overdueDues, salesFigures } from "@/lib/domain/dashboard";
 import { isHolding, isSale } from "@/lib/domain/booking-state";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { opsCost } from "@/lib/domain/finance";
+import { awaitsSettle, isSettled } from "@/lib/domain/finance/settle";
+import { saveSettings } from "@/app/actions/settings";
+import { settleView } from "@/lib/data/tour-settle";
 import { guideAdvances, guideCover, guideSettle } from "@/lib/domain/finance/guide";
 import { inTourReport, monthlyReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { fundBalances, inAccountCurrency, isLive, TXN_SIGN } from "@/lib/domain/finance/txn";
@@ -102,7 +106,7 @@ async function screens(id: string) {
   const report = monthlyReport({ month, tours: listed ? [tour] : [], txns, categories: d.finCategories, accounts: d.finAccounts, usdRate: d.settings.usdRate });
   if (listed) {
     near(report.revenue, tour.revenue, "Báo cáo tháng ↔ Lãi tour: doanh thu");
-    near(report.net, tour.profit + f.fxDiff, "Báo cáo tháng: lãi ròng = lãi tour + chênh tỷ giá");
+    near(report.net, tour.profit + f.unbooked, "Báo cáo tháng: lãi ròng = lãi tour + phần chưa vào lãi tour");
     const ov = monthFigures([v], month, D);
     near(ov.revenueEnding, tour.revenue, "Tổng quan ↔ Lãi tour: doanh thu");
     near(ov.profitEnding, tour.profit, "Tổng quan ↔ Lãi tour: lãi");
@@ -110,12 +114,12 @@ async function screens(id: string) {
   near(tour.profit, f.profit, "Lãi tour ↔ booking");
   if (isSale(b)) near(v.commission.profit, v.commission.noCost ? 0 : f.profit, "Hoa hồng ↔ booking");
 
-  // Tiền thật ra / vào quỹ = lãi + chênh tỷ giá + các khoản còn treo
+  // Tiền thật ra / vào quỹ = lãi + phần chưa vào lãi tour + các khoản còn treo
   const held = guideAdvances(txns).reduce((t, g) => t + g.outstanding, 0);
   const cash = txns.reduce((t, x) => t + (x.kind === "CUSTOMER_IN" && x.resourceId ? 0 : TXN_SIGN[x.kind] * x.amount), 0); // guide thu hộ: tiền ở guide, chưa vào quỹ
   const services = d.services.filter((s) => s.bookingId === id);
-  const hang = f.credited - (f.revenue - (f.extraIncome ?? 0)) + (opsCost(services) - f.supplierPaid);
-  near(cash, f.profit + f.fxDiff + hang - held, "Tiền trong quỹ ↔ lãi + khoản còn treo", 2);
+  const hang = f.credited - f.sold + (opsCost(services) - f.supplierPaid);
+  near(cash, f.profit + f.unbooked + hang - held, "Tiền trong quỹ ↔ lãi + khoản còn treo", 2);
 
   // Khách mở link invoice
   const invoices = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, D).filter((x) => x.inv.status !== "VOID").map((x) => invoiceDocData(x, b, D, undefined, f.dues));
@@ -167,8 +171,8 @@ describe("tiền khách", () => {
     expect(await as(U.acc, () => customerPays(b, 1400, { ...usd(24_800), kind: "BALANCE" }))).toEqual(ok);
     s = await screens(b);
     const fee = 15 * 25_400, fx = 600 * 400 - 1400 * 200;
-    expect([s.f.receivable, s.f.overpaid, s.f.fxDiff, s.f.revenue, s.f.profit]).toEqual([0, 0, fx, 50 * M, 20 * M - fee]);
-    expect(s.commission.main.amount).toBeCloseTo((20 * M - fee) * 0.08, 3);
+    expect([s.f.receivable, s.f.overpaid, s.f.fxDiff, s.f.revenue, s.f.profit]).toEqual([0, 0, fx, 50 * M + fx, 20 * M - fee + fx]);
+    expect(s.commission.main.amount).toBeCloseTo((20 * M - fee + fx) * 0.08, 3);
     expect([s.m.paid.value, s.m.due.value]).toEqual(["2,000 USD", "0 USD"]);
     expect(s.invoices[0].calc).toMatchObject({ received: 2000, balanceDue: 0, paidInFull: true });
     expect(await balance(wise)).toBe(1985);
@@ -183,7 +187,7 @@ describe("tiền khách", () => {
     expect(s.invoices[0].currency).toBe("USD");
     expect(await as(U.acc, () => customerPays(b, total, { ...usd(25_100), kind: "BALANCE" }))).toEqual(ok);
     s = await screens(b);
-    expect([s.f.receivable, s.f.overpaid, s.f.price, s.f.profit]).toEqual([0, 0, 25_010_000, 15_010_000]);
+    expect([s.f.receivable, s.f.overpaid, s.f.price, s.f.profit]).toEqual([0, 0, 25_010_000, 15_010_000 + total * (25_100 - 25_500)]);
   });
 
   it("(3) sales báo cọc, Kế toán nhận thiếu: khách trả thiếu thì còn nợ phần thiếu; công ty chịu thì thành chi phí", async () => {
@@ -212,7 +216,7 @@ describe("tiền khách", () => {
     let s = await screens(b);
     // Khách thấy và app đều tính theo USD khách trả; phần VND lệch là chênh tỷ giá
     expect([s.m.paid.value, s.m.kept.value, s.m.refund.value]).toEqual(["1,000 USD", "400 USD", "600 USD"]);
-    expect([s.f.revenue, s.f.refundDue, s.f.receivable, s.f.fxDiff]).toEqual([400 * 26_000, 600 * 26_000, 0, -1000 * 1000]);
+    expect([s.f.revenue, s.f.refundDue, s.f.receivable, s.f.fxDiff]).toEqual([400 * 25_000, 600 * 26_000, 0, -1000 * 1000]); // giữ 400 USD đã về ở 25.000
     expect(await as(U.ops, () => OP.resolveCancel(b, sv, 3 * M))).toEqual({ refund: 0 });
     expect(await as(U.sales, () => RF.refundCustomer(b, {}, fd({ currency: "USD", originalAmount: 600, fxRate: 25_500, note: "Hoàn huỷ tour", payeeInfo: "Wise" })))).toEqual(ok);
     s = await screens(b);
@@ -223,7 +227,7 @@ describe("tiền khách", () => {
     expect([await form([]), await form([{ amount: 600 * 25_500, currency: "USD", originalAmount: 600 }])]).toEqual([600, undefined]);
     expect(await as(U.acc, () => PR.markPaid([req.id], { date: D, accountId: wise }))).toEqual({ count: 1 });
     s = await screens(b);
-    expect([s.f.refundDue, s.f.revenue, s.f.profit, s.f.supplierDue]).toEqual([0, 400 * 26_000, 400 * 26_000 - 3 * M, 3 * M]);
+    expect([s.f.refundDue, s.f.revenue, s.f.profit, s.f.supplierDue]).toEqual([0, 1000 * 25_000 - 600 * 25_500, 1000 * 25_000 - 600 * 25_500 - 3 * M, 3 * M]);
     expect(s.cash).toBe(1000 * 25_000 - 600 * 25_500);
     expect(s.commission.state).toBe("NONE");
     await pay(b, s.services.find((x) => x.category === "CANCELLATION")!.id, 3 * M);
@@ -396,17 +400,17 @@ describe("hoàn tất tour", () => {
     await as(U.acc, () => customerPays(b, 2000, { ...usd(25_300), kind: "BALANCE" }));
     expect(await as(U.ops, () => BK.completeOps(b))).toEqual(ok);
     let s = await screens(b);
-    expect([s.commission.state, Math.round(s.commission.main.amount), s.tour.closed, s.tour.profit]).toEqual(["FINAL", 1.6 * M, true, 20 * M]);
+    expect([s.commission.state, Math.round(s.commission.main.amount), s.tour.closed, s.tour.profit]).toEqual(["FINAL", 20.6 * M * 0.08, true, 20.6 * M]); // 2.000 USD về ở 25.300, tỷ giá booking 25.000
     await pay(b, x, 30 * M);
     s = await screens(b);
-    expect([s.tour.profit, s.f.supplierDue, s.report.net]).toEqual([20 * M, 0, 20 * M + 600_000]);
+    expect([s.tour.profit, s.f.supplierDue, s.report.net]).toEqual([20.6 * M, 0, 20.6 * M]);
     expect(await as(U.ops, () => BK.reopenOps(b, {}, fd({ reason: "Thiếu vé" })))).toEqual(ok);
     await service(b, 2 * M);
     s = await screens(b);
-    expect([s.commission.state, s.tour.closed, s.f.profit]).toEqual(["ESTIMATED", false, 18 * M]);
+    expect([s.commission.state, s.tour.closed, s.f.profit]).toEqual(["ESTIMATED", false, 18.6 * M]);
     expect(await as(U.ops, () => BK.completeOps(b))).toEqual(ok);
     s = await screens(b);
-    expect([s.commission.state, Math.round(s.commission.main.amount), s.tour.profit]).toEqual(["FINAL", 18 * M * 0.08, 18 * M]);
+    expect([s.commission.state, Math.round(s.commission.main.amount), s.tour.profit]).toEqual(["FINAL", 18.6 * M * 0.08, 18.6 * M]);
   });
 });
 
@@ -422,6 +426,92 @@ describe("tiền về sau khi hoàn tất", () => {
     expect([s.f.receivable, s.tour.profit, Math.round(s.commission.main.amount)]).toEqual([0, 30 * M, 2.4 * M]);
     expect(await as(U.acc, async () => FI.voidTxn({ id: (await lastTxn(b, "CUSTOMER_IN")).id }, "nhầm"))).toMatchObject({ ok: true, count: 2 });
     expect(await figures(b)).toEqual(before);
+  });
+});
+
+describe("quyết toán tour", () => {
+  const done = { startDate: addDays(D, -5), endDate: addDays(D, -1) };
+  const notes = async (b: string, u: User) => (await q<{ text: string }>("SELECT text FROM app.notification WHERE booking_id = $1 AND user_id = $2 ORDER BY created_at", [b, u.id])).map((x) => x.text);
+
+  it("(10) khách trả nốt sau khi hoàn tất, tỷ giá khác và ngân hàng trừ phí: số chốt giữ nguyên tới khi Kế toán quyết toán", async () => {
+    const b = await booking({ ...done, currency: "USD", fxRate: 25_000, landTourVN: 2000 });
+    await service(b, 30 * M);
+    await as(U.acc, () => customerPays(b, 600, usd(25_400)));
+    expect((await as(U.acc, () => TS.settleTours([b]))).error).toContain("chưa Hoàn tất");
+    expect(await as(U.ops, () => BK.completeOps(b))).toEqual(ok);
+    // Đã về 600 USD × 400 = +240.000; 1.400 USD chưa thu tạm tính 25.000
+    let s = await screens(b);
+    expect([s.f.profit, s.commission.main.amount, s.commission.settled]).toEqual([20.24 * M, 20.24 * M * 0.08, undefined]);
+    await as(U.sales, () => customerPays(b, 1400, { ...usd(25_000), kind: "BALANCE" }));
+    await as(U.acc, async () => confirmCustomerPayments([{ id: (await lastTxn(b, "CUSTOMER_IN")).id, accountId: wise, received: 1390, fxRate: 24_700 }]));
+    s = await screens(b);
+    const more = -1400 * 300 - 10 * 24_700;
+    expect([s.f.profit, s.commission.main.amount, s.f.drift, s.f.unbooked, s.report.net]).toEqual([20.24 * M, 20.24 * M * 0.08, more, more, 20.24 * M + more]);
+    for (const u of [U.sales, U.ops]) expect((await as(u, () => TS.settleTours([b]))).error).toBeTruthy();
+    expect(await as(U.acc, () => TS.settleTours([b]))).toEqual({ count: 1 });
+    s = await screens(b);
+    expect([s.f.profit, Math.round(s.commission.main.amount), s.f.drift, s.f.unbooked, s.report.net, s.commission.settled]).toEqual([20.24 * M + more, Math.round((20.24 * M + more) * 0.08), 0, 0, 20.24 * M + more, true]);
+    expect((await notes(b, U.sales)).at(-1)).toContain("hoa hồng cập nhật");
+
+    // Huỷ khoản ghi nhầm sau quyết toán: số chốt không tự đổi, báo lệch để quyết toán lại
+    expect(await as(U.acc, async () => FI.voidTxn({ id: (await lastTxn(b, "CUSTOMER_IN")).id }, "nhầm"))).toMatchObject({ ok: true, count: 2 });
+    s = await screens(b);
+    expect([s.f.profit, s.f.drift]).toEqual([20.24 * M + more, -more]);
+    expect(await as(U.acc, () => TS.settleTours([b]))).toEqual({ count: 1 });
+    expect((await screens(b)).f.profit).toBe(20.24 * M);
+
+    // Phí ngân hàng của khoản về sau quyết toán: chi phí công ty, không gắn tour đã chốt
+    await as(U.sales, () => customerPays(b, 1400, { ...usd(25_000), kind: "BALANCE" }));
+    await as(U.acc, async () => confirmCustomerPayments([{ id: (await lastTxn(b, "CUSTOMER_IN")).id, accountId: wise, received: 1390, fxRate: 25_000 }]));
+    expect((await screens(b)).f.drift).toBe(0);
+  });
+
+  it("(11) mở lại tour đã quyết toán: báo Kế toán, hoàn tất lại thì chờ quyết toán lại; bỏ quyết toán giữ số", async () => {
+    const b = await booking(done), x = await service(b, 10 * M);
+    await as(U.ops, () => BK.completeOps(b));
+    await as(U.acc, () => TS.settleTours([b]));
+    expect(isSettled((await screens(b)).b)).toBe(true);
+    expect(await as(U.ops, () => BK.reopenOps(b, {}, fd({ reason: "Thiếu vé" })))).toEqual(ok);
+    expect((await notes(b, U.acc)).at(-1)).toContain("phải quyết toán lại");
+    await as(U.ops, () => BK.patchServices(b, [x], { unitPrice: 12 * M }));
+    await as(U.ops, () => BK.completeOps(b));
+    let s = await screens(b);
+    expect([s.f.profit, awaitsSettle(s.b)]).toEqual([28 * M, true]);
+    await as(U.acc, () => TS.settleTours([b]));
+    expect((await as(U.sales, () => TS.unsettleTour(b))).error).toBeTruthy();
+    expect(await as(U.acc, () => TS.unsettleTour(b))).toEqual({});
+    s = await screens(b);
+    expect([s.f.profit, awaitsSettle(s.b)]).toEqual([28 * M, true]);
+    expect((await as(U.acc, () => TS.unsettleTour(b))).error).toContain("chưa quyết toán");
+  });
+
+  it("(12) việc còn vướng chỉ nhắc, không chặn; đổi tỷ lệ hoa hồng sau khi hoàn tất không đổi tỷ lệ đã chốt", async () => {
+    const b = await booking(done);
+    await service(b, 10 * M, { date: addDays(D, -5) });
+    await as(U.acc, () => customerPays(b, 15 * M));
+    await as(U.ops, () => BK.completeOps(b));
+    const s = await screens(b);
+    expect(settleView(await db(), s.b, D).issues).toEqual(["Khách còn nợ 25.000.000", "Còn phải trả NCC 10.000.000", "1 dịch vụ thiếu hoá đơn"]);
+    await q("UPDATE app.app_user SET rate_solo = 0.5 WHERE id = $1", [U.sales.id]);
+    await as(U.acc, () => TS.settleTours([b]));
+    await q("UPDATE app.app_user SET rate_solo = 0.08 WHERE id = $1", [U.sales.id]);
+    expect(Math.round((await screens(b)).commission.main.amount)).toBe(2.4 * M);
+  });
+});
+
+describe("cách tính lãi: theo tỷ giá booking", () => {
+  it("(13) chênh tỷ giá không vào lãi tour, hoa hồng; Báo cáo tháng ghi dòng riêng; đổi cấu hình không sửa tour đã chốt", async () => {
+    const mk = async () => { const b = await booking({ startDate: addDays(D, -5), endDate: addDays(D, -1), currency: "USD", fxRate: 25_000, landTourVN: 2000 }); await service(b, 30 * M); await as(U.acc, () => customerPays(b, 2000, usd(25_300))); return b; };
+    const [a, c] = [await mk(), await mk()];
+    await as(U.ops, () => BK.completeOps(a));
+    const mode = (v: string) => as(U.boss, () => saveSettings({}, fd({ profitRate: v })));
+    expect(await mode("BOOKING")).toEqual(ok);
+    try {
+      const [x, y] = [await screens(a), await screens(c)];
+      expect([x.f.profit, x.report.net, y.f.profit, y.f.unbooked, y.report.net, Math.round(y.commission.main.amount)]).toEqual([20.6 * M, 20.6 * M, 20 * M, 0.6 * M, 20.6 * M, 1.6 * M]);
+      expect((await mode("XYZ")).fieldErrors?.profitRate).toBeTruthy();
+    } finally { await mode("RECEIVED"); }
+    expect((await screens(c)).f.profit).toBe(20.6 * M);
   });
 });
 
@@ -523,6 +613,7 @@ describe("bấm ngẫu nhiên", () => {
         "khôi phục": () => as(U.sales, () => restoreBooking(b)),
         "xong với NCC": async () => { const x = (await now()).sv.find((y) => y.pendingAction === "CANCEL"); return x && as(U.ops, () => OP.resolveCancel(b, x.id, pick([0, 1]) * M)); },
         "hoàn tất": () => as(U.ops, () => BK.completeOps(b, { zeroOk: true })),
+        "quyết toán tour": () => as(U.acc, () => TS.settleTours([b])),
         "mở lại": () => as(U.ops, () => BK.reopenOps(b, {}, fd({ reason: "x" }))),
         "tạo invoice": () => as(U.sales, () => IV.createInvoice(b, pick(["USD", "VND"] as const))),
         "huỷ invoice": async () => { const x = (await now()).d.customerInvoices.find((i) => i.bookingId === b && i.status !== "VOID"); return x && as(U.sales, () => IV.voidInvoice(x.id, true)); },

@@ -11,7 +11,7 @@ import { visibleCommission } from "@/lib/domain/commission";
 import { headCount, partyText } from "@/lib/domain/guests";
 import { returningLabel } from "@/lib/domain/customer";
 import { paymentForm } from "@/lib/data/customer-pay";
-import { bookingMoney, gapMoney } from "@/lib/booking-money";
+import { bookingMoney, gapMoney, profitInfo } from "@/lib/booking-money";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
 import { fmtInv, priceGap } from "@/lib/domain/invoice";
@@ -103,6 +103,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
                   label={b.opsStatus === "COMPLETED" ? "Lợi nhuận" : "Lợi nhuận tạm tính"}
                   value={<>{money(f.profit)} <span className="text-sm font-normal text-muted-foreground">{pct(f.marginPct)}</span></>}
                   cls={f.marginFlag === "LOW" ? "text-rose-700" : undefined}
+                  info={profitInfo(b, f)}
                   hint={share && `HH T${fmtMonth(c.month)}: ${money(share.total)} · ${c.state === "FINAL" ? "đã chốt" : "tạm tính"}`}
                 />
               ) : (
@@ -225,7 +226,7 @@ function CancelledMoney({ b, f, showProfit, by, openCancel, refund }: { b: Booki
           <Num {...m.paid} />
           <Num {...m.kept} />
           <Num {...m.refund} cls={f.refundDue > 0 ? "text-rose-700" : undefined} />
-          {showProfit && <Num label={openCancel > 0 ? "Lãi sau huỷ (tạm tính)" : "Lãi sau huỷ"} value={money(f.profit)} cls={f.profit < 0 ? "text-rose-700" : undefined} hint={f.cost > 0 ? `chi phí NCC ${money(f.cost)}` : undefined} />}
+          {showProfit && <Num label={openCancel > 0 ? "Lãi sau huỷ (tạm tính)" : "Lãi sau huỷ"} value={money(f.profit)} info={profitInfo(b, f)} cls={f.profit < 0 ? "text-rose-700" : undefined} hint={f.cost > 0 ? `chi phí NCC ${money(f.cost)}` : undefined} />}
         </div>
         {refund}
       </div>

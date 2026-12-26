@@ -197,7 +197,8 @@ describe("danh sách Cần xem", () => {
     expect(run({ today: "2026-10-20" })[0]).toContain("Chưa hết tháng");
     expect(run({ leaves: [leave({ status: "PENDING" })] })[0]).toContain("chờ duyệt: NV");
     expect(run({ commissions: [com({ state: "ESTIMATED" })] })[0]).toContain("1 tour");
-    expect(run({ commissions: [com({ main: { userId: "la", amount: 5 } })] })[0]).toContain("chưa có hồ sơ nhân viên: la");
+    expect(run({ commissions: [com({})] })[0]).toContain("1 tour kết thúc trong tháng đã Hoàn tất, Kế toán chưa quyết toán");
+    expect(run({ commissions: [com({ settled: true, main: { userId: "la", amount: 5 } })] })[0]).toContain("chưa có hồ sơ nhân viên: la");
     expect(run({ salaries: [{ ...LV, insuranceBase: undefined }] })[0]).toContain("chưa có lương đóng bảo hiểm");
     expect(run({ salaries: [{ ...LV, insuranceBase: 5_000_000 }] })[0]).toContain("dưới lương tối thiểu vùng 5.310.000");
     expect(run({ slips: [p({ net: -1 })] })[0]).toContain("Thực lĩnh âm");

@@ -32,8 +32,10 @@ import { tripProfilePatch } from "@/lib/domain/customer";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { BOOKING_CURRENCIES } from "@/lib/domain/types";
 import { canCompleteOps } from "@/lib/domain/finance";
+import { closeSnapshotOf, commissionSnapshotOf, isSettled } from "@/lib/domain/finance/settle";
+import { assertTourMoney } from "@/lib/data/tour-settle";
 import {
-  PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type CloseSnapshot, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
+  PAYMENT_KINDS, SERVICE_CATEGORIES, SERVICE_STATUSES, type Booking, type OpsService, type User, VAT_OPTIONS, VISA_STATUSES,
 } from "@/lib/domain/types";
 import {
   can, canChangeCode, canEditBookingPrice, canEditBookingSales, canEditOps, canEditTravellers, canManageFinance, canRecordPayment, canSeeBooking,
@@ -940,35 +942,20 @@ export async function completeOps(bookingId: string, opts: { /** Đã xem các d
   // Tour huỷ: doanh thu = tiền giữ lại, còn khoản khách trả chưa xác nhận thì chưa biết giữ được bao nhiêu
   if (b.status === "CANCELLED" && v.finance.awaiting > 0) return { error: "Còn tiền khách chờ Kế toán xác nhận — xác nhận xong mới hoàn tất tour đã huỷ" };
   // Luôn chụp tỷ lệ + số tiền lúc hoàn tất (kể cả bấm trước ngày về) — sau này đổi tỷ lệ hoa hồng không làm đổi số đã chốt
-  const snapshot = {
-    finalizedAt: todayISO(),
-    profit: v.commission.profit,
-    mainRate: v.commission.main.rate,
-    mainAmount: v.commission.main.amount,
-    supportRate: v.commission.support?.rate ?? 0,
-    supportAmount: v.commission.support?.amount ?? 0,
-  };
-  const { revenue } = v.finance;
-  const closeSnapshot: CloseSnapshot = {
-    closedAt: new Date().toISOString(), revenue, cost: v.finance.cost, profit: v.finance.profit, paid: v.finance.paid, supplierPaid: v.finance.supplierPaid,
-  };
+  const snapshot = commissionSnapshotOf(v.commission, todayISO()), closeSnapshot = closeSnapshotOf(v.finance, new Date().toISOString());
   const done = await txOrError(await sql(), async (t) => {
     // Vừa bị huỷ / sửa giá / đã hoàn tất giữa chừng → số chụp ở trên không còn đúng
     const [row] = await t("SELECT * FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
     const now = row && fromRow<Booking>(row);
     if (!now || now.status !== b.status || now.opsStatus !== b.opsStatus || EDIT_KEYS.some((k) => !sameVal(editOf(now)[k], editOf(b)[k]))) throw new PayError("Booking vừa thay đổi — tải lại trang");
-    // Gồm chi khác gắn booking (Kế toán ghi ở Thu chi)
-    const [c] = await t<{ cost: number }>(
-      `SELECT (SELECT coalesce(sum(unit_price * quantity), 0) FROM app.ops_service WHERE booking_id = $1 AND status <> 'CANCELLED')
-            + (SELECT coalesce(sum(amount), 0) FROM app.fin_txn WHERE booking_id = $1 AND kind = 'EXPENSE' AND voided_at IS NULL AND NOT needs_confirm) AS cost`, [b.id]);
-    if (Math.abs(Number(c.cost) - v.finance.cost) > 0.5) throw new PayError("Chi phí vừa được sửa — tải lại trang");
-    await updateRow(t, "booking", b.id, { opsStatus: "COMPLETED", opsCompletedAt: todayISO(), opsCompletedById: user.id, commissionSnapshot: snapshot, closeSnapshot: JSON.stringify(closeSnapshot) });
+    await assertTourMoney(t, b.id, v.finance);
+    await updateRow(t, "booking", b.id, { opsStatus: "COMPLETED", opsCompletedAt: todayISO(), opsCompletedById: user.id, commissionSnapshot: snapshot, closeSnapshot: JSON.stringify(closeSnapshot), settledAt: null, settledById: null });
     await insertRow(t, "ops_log", { bookingId: b.id, date: todayISO(), content: `Hoàn tất tour (${user.name})`, byId: user.id });
     await notifySales(t, b, user, b.status === "CANCELLED" ? `${user.name} đã hoàn tất tour (booking huỷ) — huỷ xong với NCC` : `${user.name} đã hoàn tất tour — hoa hồng đã chốt`);
     if (b.opsOwnerId && b.opsOwnerId !== user.id) await notifyOps(t, b, user, `${user.name} đã hoàn tất tour`);
   });
   if ("error" in done) return { error: done.error };
-  await audit(user.id, "booking", b.id, "ops_completed", { revenue, cost: v.finance.cost, profit: closeSnapshot.profit, snapshot: true, ...(check.zero.length ? { zeroOk: check.zero } : {}) });
+  await audit(user.id, "booking", b.id, "ops_completed", { revenue: closeSnapshot.revenue, cost: closeSnapshot.cost, profit: closeSnapshot.profit, snapshot: true, ...(check.zero.length ? { zeroOk: check.zero } : {}) });
   touch(b.id);
   return { ok: true };
 }
@@ -980,10 +967,10 @@ export async function reopenOps(bookingId: string, _: FormState, form: FormData)
   if (b.opsStatus !== "COMPLETED") return { error: "Tour chưa hoàn tất" };
   const reason = String(form.get("reason") ?? "").trim();
   if (!reason) return { fieldErrors: { reason: "Nhập lý do mở lại" } };
-  const hadSnapshot = !!b.commissionSnapshot;
+  const hadSnapshot = !!b.commissionSnapshot, settled = isSettled(b);
   const s = await sql();
   await s.tx(async (t) => {
-    await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", opsCompletedAt: null, opsCompletedById: null, commissionSnapshot: null, closeSnapshot: null });
+    await updateRow(t, "booking", b.id, { opsStatus: "IN_PROGRESS", opsCompletedAt: null, opsCompletedById: null, commissionSnapshot: null, closeSnapshot: null, settledAt: null, settledById: null });
     await insertRow(t, "ops_log", {
       bookingId: b.id,
       date: todayISO(),
@@ -993,9 +980,10 @@ export async function reopenOps(bookingId: string, _: FormState, form: FormData)
     const text = `${user.name} mở lại tour đã hoàn tất: ${reason}${hadSnapshot ? " — hoa hồng đã chốt chuyển về Tạm tính" : ""}`;
     await notifyManagers(t, b, user, text);
     if (hadSnapshot) await notifySales(t, b, user, text);
+    if (settled) await notifyFinance(t, b, user, `${text}. Tour đã quyết toán, hoàn tất lại thì phải quyết toán lại`);
     await notifyOps(t, b, user, text);
   });
-  await audit(user.id, "booking", b.id, "ops_reopened", { reason, hadSnapshot });
+  await audit(user.id, "booking", b.id, "ops_reopened", { reason, hadSnapshot, settled: settled || undefined });
   touch(b.id);
   return { ok: true };
 }

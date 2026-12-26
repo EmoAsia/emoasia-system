@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { NextResponse, type NextRequest } from "next/server";
 import { arRowsOf } from "@/app/(app)/finance/_lib/ar-table";
 import { financeTabs } from "@/app/(app)/finance/_lib/context";
-import { tourRows } from "@/app/(app)/finance/_lib/tour-rows";
+import { TOUR_STATES, tourRows, tourState } from "@/app/(app)/finance/_lib/tour-rows";
 import { allBookingViews, audit, db } from "@/lib/data/repo";
 import { openReceivables } from "@/lib/domain/cashflow";
 import { todayISO } from "@/lib/domain/dates";
@@ -23,11 +23,11 @@ export async function GET(req: NextRequest) {
   if (!financeTabs(user, financeEnabled(d.settings)).includes(t)) return NextResponse.json({ error: "Module Tài chính đang tắt" }, { status: 404 });
   const users = new Map(d.users.map((u) => [u.id, u.name])), wb = new ExcelJS.Workbook();
   if (t === "tours") {
-    const { month, rows } = await tourRows(user, today, { m: q.get("m") ?? undefined, st: q.get("st") ?? undefined });
+    const { month, st, rows } = await tourRows(user, today, { m: q.get("m") ?? undefined, st: q.get("st") ?? undefined });
     addSheet(wb, "Lãi tour", [["Số booking", 13], ["Khách", 26], ["Ngày đến", 12, "date"], ["Ngày về", 12, "date"], ["Sales", 18], ["Doanh thu", 16, "money"], ["Chi phí", 16, "money"], ["Lãi", 16, "money"], ["Đã chi NCC", 16, "money"], ["Còn nợ NCC", 16, "money"], ["Trạng thái", 14]],
-      rows.map((r) => [r.booking.bookingNo, r.booking.customerName, excelDate(r.booking.startDate), excelDate(r.booking.endDate), users.get(r.booking.salesId) ?? null, r.revenue, r.cost, r.profit, r.supplierPaid, r.supplierDue, `${r.booking.status === "CANCELLED" ? "Đã huỷ · " : ""}${r.closed ? "Đã chốt" : "Tạm tính"}`]));
-    await audit(user.id, "export", undefined, "tour_profit", { month, rows: rows.length });
-    return workbookResponse(wb, `emoasia-lai-tour-${month}.xlsx`);
+      rows.map((r) => [r.booking.bookingNo, r.booking.customerName, excelDate(r.booking.startDate), excelDate(r.booking.endDate), users.get(r.booking.salesId) ?? null, r.revenue, r.cost, r.profit, r.supplierPaid, r.supplierDue, `${r.booking.status === "CANCELLED" ? "Đã huỷ · " : ""}${TOUR_STATES[tourState(r)]}`]));
+    await audit(user.id, "export", undefined, "tour_profit", { month: st === "wait" ? undefined : month, st: st || undefined, rows: rows.length });
+    return workbookResponse(wb, `emoasia-lai-tour-${st === "wait" ? "cho-quyet-toan" : month}.xlsx`);
   }
   const bk = new Map(d.bookings.map((b) => [b.id, b])), sup = new Map(d.suppliers.map((s) => [s.id, s]));
   const ar = arRowsOf(openReceivables((await allBookingViews(today)).filter((v) => canSeeBooking(user, v.booking)), today)).rows.flatMap((r) => r.xs);

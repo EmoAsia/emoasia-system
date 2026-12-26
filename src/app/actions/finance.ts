@@ -315,13 +315,14 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   if (ts.some((t) => t.payrollId)) return { error: PAYROLL_TXN };
   // Khoản khách kèm phí: quyền xét theo khoản khách. Tiền khách đã xác nhận thì sales không tự huỷ nữa (D26)
   if (!ts.every((t) => canVoidTxn(user, t, d.bookings.find((b) => b.id === t.bookingId)) || (!target.batchId && t.id !== target.id))) return { error: ts.every((t) => t.createdById === user.id) ? "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" : "Chỉ người ghi, Kế toán hoặc Quản lý được huỷ giao dịch này" };
-  // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)
-  const closed = ts.find((t) => (t.kind === "EXPENSE" || t.kind === "INCOME") && t.bookingId && d.bookings.find((b) => b.id === t.bookingId)?.opsStatus === "COMPLETED");
+  // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi). Phí ngân hàng đi kèm khoản khách đang huỷ thì huỷ theo, lúc Quyết toán tính lại
+  const extras = ts.filter((t) => (t.kind === "EXPENSE" || t.kind === "INCOME") && t.bookingId && !ts.some((x) => x.kind === "CUSTOMER_IN" && x.id === t.batchId));
+  const closed = extras.find((t) => d.bookings.find((b) => b.id === t.bookingId)?.opsStatus === "COMPLETED");
   if (closed) return { error: `Tour ${d.bookings.find((b) => b.id === closed.bookingId)?.bookingNo} đã hoàn tất — mở lại tour trước khi huỷ khoản này` };
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const s = await sql();
   const res = await txOrError(s, async (q) => {
-    for (const id of new Set(ts.filter((t) => t.kind === "EXPENSE" || t.kind === "INCOME").map((t) => t.bookingId))) if (id) await assertTourOpen(q, id);
+    for (const id of new Set(extras.map((t) => t.bookingId!))) await assertTourOpen(q, id);
     const count = await voidTxns(q, ts.map((t) => t.id), user.id, why);
     if (!count) throw new PayError("Giao dịch vừa được người khác huỷ — tải lại trang");
     for (const bookingId of new Set(ts.map((t) => t.bookingId).filter((x): x is string => !!x))) {

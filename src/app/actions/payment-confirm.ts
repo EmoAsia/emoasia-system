@@ -94,8 +94,8 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
       const text = (n: number) => txnMoney({ currency: cur, amount: n, originalAmount: usd ? n : undefined });
       if (fee) {
         if (!feeCategory) throw new PayError("Chưa có danh mục chi Phí ngân hàng — Quản lý bật lại ở Tài chính › Quỹ & danh mục");
-        // Ra khỏi đúng quỹ vừa nhận nên quỹ khớp sao kê. Tour đã hoàn tất (đọc lại: có thể vừa bấm) thì lãi đã chốt: tính vào chi phí công ty
-        const open = b && (await q<{ s: string }>("SELECT ops_status AS s FROM app.booking WHERE id = $1 FOR SHARE", [b.id]))[0]?.s !== "COMPLETED";
+        // Ra khỏi đúng quỹ vừa nhận nên quỹ khớp sao kê. Tour đã quyết toán (đọc lại: có thể vừa bấm) thì số đã chốt: tính vào chi phí công ty
+        const open = b && !(await q<{ s: boolean }>("SELECT ops_status = 'COMPLETED' AND settled_at IS NOT NULL AS s FROM app.booking WHERE id = $1 FOR SHARE", [b.id]))[0]?.s;
         await recordTxn(q, {
           kind: "EXPENSE", date, amount: Math.round(fee * (fx ?? 1)), currency: cur, originalAmount: usd ? fee : undefined, fxRate: fx, accountId, categoryId: feeCategory.id,
           bookingId: open ? b.id : undefined, batchId: t.id, method: t.method, note: `Phí nhận tiền khách ${b?.bookingNo ?? ""}`.trim(), createdById: user.id,

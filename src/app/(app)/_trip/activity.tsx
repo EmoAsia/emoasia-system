@@ -300,6 +300,8 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
     }
     case "booking.send_to_ops": return "Gửi điều hành (khoá code & giá)";
     case "booking.ops_completed": return <><b>Hoàn tất tour</b></>;
+    case "booking.settled": return <><b>{dt.again ? "Quyết toán lại" : "Quyết toán"}</b> tour</>;
+    case "booking.unsettled": return "Bỏ quyết toán";
     case "booking.ops_reopened": return <>Mở lại phiếu điều tour: {String(dt.reason ?? "")}</>;
     case "booking.invoice.create": return <>Tạo invoice <b className="font-mono">{String(dt.invoiceNo)}</b></>;
     case "booking.invoice.sent": return <>Gửi khách {dt.mode === "RECEIPT" ? "receipt" : "invoice"} <b className="font-mono">{String(dt.invoiceNo)}</b>{dt.n ? ` (v${String(dt.n)})` : ""}</>;

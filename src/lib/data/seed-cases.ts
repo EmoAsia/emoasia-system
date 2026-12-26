@@ -17,6 +17,7 @@ import type { FinAccount, FinTxn } from "../domain/finance/types";
 import { retiredEmail } from "../domain/account-handover";
 import { bookingCommission } from "../domain/commission";
 import { bookingFinance } from "../domain/finance";
+import { closeSnapshotOf, commissionSnapshotOf } from "../domain/finance/settle";
 import { bookingExtras } from "../domain/finance/txn";
 import { tetDay } from "../domain/tet";
 import { demoItinerary } from "./seed-quotes";
@@ -607,9 +608,11 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // Tour đã hoàn tất: chụp doanh thu / chi phí / hoa hồng như lúc bấm Hoàn tất tour (completeOps)
   const users = new Map(db.users.map((u) => [u.id, u]));
   for (const b of db.bookings.filter((x) => x.opsStatus === "COMPLETED")) {
-    const f = bookingFinance(b, db.services.filter((s) => s.bookingId === b.id), db.payments.filter((p) => p.bookingId === b.id), db.supplierPayments, db.settings, today, bookingExtras(db.finTxns, b.id));
+    const f = bookingFinance(b, db.services.filter((s) => s.bookingId === b.id), db.payments.filter((p) => p.bookingId === b.id), db.supplierPayments, db.settings, today, bookingExtras(db.finTxns, b.id), { invoices: db.customerInvoices.filter((x) => x.bookingId === b.id) });
     const c = bookingCommission(b, f, users), day = b.opsCompletedAt ?? b.endDate;
-    b.commissionSnapshot = { finalizedAt: day, profit: c.profit, mainRate: c.main.rate, mainAmount: c.main.amount, supportRate: c.support?.rate ?? 0, supportAmount: c.support?.amount ?? 0 };
-    b.closeSnapshot = { closedAt: at(day), revenue: f.revenue, cost: f.cost, profit: f.profit, paid: f.paid, supplierPaid: f.supplierPaid };
+    b.commissionSnapshot = commissionSnapshotOf(c, day);
+    b.closeSnapshot = closeSnapshotOf(f, at(day));
+    // Kế toán quyết toán dần: tour hoàn tất trong 30 ngày gần đây còn chờ
+    if (day < T(-30)) { b.settledAt = at(addDays(day, 6)); b.settledById = U.accountant.id; }
   }
 }

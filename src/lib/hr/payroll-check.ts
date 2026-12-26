@@ -26,6 +26,9 @@ export function payrollWarnings(i: {
   const open = i.commissions.filter((c) => c.state === "ESTIMATED" && c.month === month);
   add(open.length, `${open.length} tour kết thúc trong tháng chưa Hoàn tất, hoa hồng dồn sang kỳ sau`, `/reports/commission?m=${month}`);
 
+  const unsettled = i.commissions.filter((c) => c.state === "FINAL" && !c.settled && c.month === month);
+  add(unsettled.length, `${unsettled.length} tour kết thúc trong tháng đã Hoàn tất, Kế toán chưa quyết toán: hoa hồng còn có thể đổi`, "/finance/tours?st=wait");
+
   const accounts = new Set(i.employees.map((e) => e.userId));
   const missing = new Set(i.commissions.filter((c) => c.state === "FINAL" && c.month === month).flatMap((c) => [c.main, c.support].filter((p) => p && p.amount > 0 && !accounts.has(p.userId)).map((p) => p!.userId)));
   add(missing.size, `Có hoa hồng nhưng chưa có hồ sơ nhân viên: ${[...missing].map(i.userName).join(", ")}`, "/hr/employees");

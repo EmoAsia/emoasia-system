@@ -8,7 +8,7 @@ import { sql } from "@/lib/data/sql";
 import { openWork, openWorkText } from "@/lib/domain/open-work";
 import { todayISO } from "@/lib/domain/dates";
 import { stripThousands } from "@/lib/domain/money-text";
-import { ROLES, TEAMS } from "@/lib/domain/types";
+import { PROFIT_RATES, ROLES, TEAMS } from "@/lib/domain/types";
 import { normVehicleRules, vehicleRulesError, type VehicleRule } from "@/lib/domain/quote-auto";
 import { canEditOps, canManageBusinessSettings, canWorkAsSales, isAdmin } from "@/lib/rbac";
 import { revokeUserApiTokens } from "@/lib/auth/api-token";
@@ -118,6 +118,7 @@ export async function saveUser(userId: string | null, _: FormState, form: FormDa
 
 const SettingsSchema = z.object({
   usdRate: numIn("Tỷ giá VND / 1 USD, vd. 26000", 1000, 1_000_000),
+  profitRate: z.enum(PROFIT_RATES),
   highMarginThreshold: pct,
   minMarginB2C: pct,
   minMarginGroup10: pct,

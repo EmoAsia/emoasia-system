@@ -43,8 +43,10 @@ export interface TourProfit {
   supplierDue: number;
   supplierOver: number;
   paid: number;
-  /** Chênh tỷ giá tiền khách: doanh thu theo tỷ giá booking, tiền vào quỹ theo tỷ giá lúc nhận — dòng riêng, không tính vào lãi tour */
-  fxDiff: number;
+  /** Chênh tỷ giá đã nằm trong doanh thu */
+  fxProfit: number;
+  /** Chênh tỷ giá, tiền về sau lúc chốt chưa nằm trong lãi tour — dòng riêng ở Báo cáo tháng */
+  unbooked: number;
 }
 
 /**
@@ -60,12 +62,7 @@ export function inTourReport(b: Pick<Booking, "status" | "opsStatus" | "endDate"
 export const tourMonth = (b: Pick<Booking, "status" | "endDate" | "cancelledAt">): string => monthOf((b.status === "CANCELLED" && b.cancelledAt) || b.endDate);
 
 export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
-  const closed = isClosed(b) && !!b.closeSnapshot;
-  // Tour huỷ: doanh thu là tiền thật đang giữ, hoàn khách sau khi hoàn tất vẫn phải trừ → không lấy số chụp
-  const revenue = closed && b.status !== "CANCELLED" ? b.closeSnapshot!.revenue : f.revenue;
-  const cost = closed ? b.closeSnapshot!.cost : f.cost;
-  const profit = revenue - cost;
-  return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid, fxDiff: f.fxDiff };
+  return { booking: b, closed: isClosed(b), revenue: f.revenue, cost: f.cost, profit: f.profit, marginPct: f.marginPct, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid, fxProfit: f.fxProfit, unbooked: f.unbooked };
 }
 
 /** Các tour tính vào tháng — một tập, một cách tính cho Lãi tour, Tổng quan, Báo cáo tháng */
@@ -95,8 +92,8 @@ export interface MonthlyReport {
   /** Thu khác (lãi tiền gửi, thu nhập khác…) */
   income: CategoryLine[];
   incomeTotal: number;
-  /** Chênh tỷ giá tiền khách của các tour trong tháng */
-  fxDiff: number;
+  /** Chênh tỷ giá, tiền về sau lúc chốt của các tour trong tháng, chưa nằm trong lãi tour */
+  unbooked: number;
   /** Chi phí lương (bảng lương HR: gross + BH công ty đóng) */
   payroll: number;
   payrollStatus?: "DRAFT" | "FINAL" | "PAID" | "MISSING";
@@ -156,7 +153,7 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const income = byCat("INCOME");
   const expenseTotal = expenses.reduce((s, x) => s + x.amount, 0);
   const incomeTotal = income.reduce((s, x) => s + x.amount, 0);
-  const fxDiff = ts.reduce((s, t) => s + t.fxDiff, 0);
+  const unbooked = ts.reduce((s, t) => s + t.unbooked, 0);
   const payroll = i.payroll?.gross ?? 0;
   // Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
   const end = monthEnd(i.month), prevEnd = monthEnd(monthAdd(i.month, -1));
@@ -188,8 +185,8 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   }
   return {
     month: i.month, tours: ts.length, estimated: ts.filter((t) => !t.closed).length, revenue, cost, gross: revenue - cost,
-    expenses, expenseTotal, income, incomeTotal, fxDiff, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
-    net: revenue - cost - expenseTotal - payroll + incomeTotal + fxDiff,
+    expenses, expenseTotal, income, incomeTotal, unbooked, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
+    net: revenue - cost - expenseTotal - payroll + incomeTotal + unbooked,
     cash, cashUsd, cashTotal: cash.closing + cashUsd.closing * i.usdRate,
     flows: [...flowsMap.values()].sort((a, b) => b.total + b.vnd + b.usd - (a.total + a.vnd + a.usd)),
   };

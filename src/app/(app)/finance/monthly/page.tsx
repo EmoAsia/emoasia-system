@@ -64,7 +64,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
         <div className="grid grid-cols-2 gap-2.5 sm:gap-4 xl:grid-cols-4">
           <StatCard label="Lãi gộp tour" value={moneyShort(r.gross)} hint={`${r.tours} tour kết thúc${r.estimated ? ` · ${r.estimated} tạm tính` : ""}`} tone={r.estimated ? "warn" : undefined} />
           <StatCard label="Chi công ty + lương" value={moneyShort(r.expenseTotal + r.payroll)} hint={<>Lương: {PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]}</>} tone={r.payrollStatus === "MISSING" || r.payrollStatus === "DRAFT" ? "warn" : undefined} />
-          <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác ± chênh tỷ giá. Chưa trừ thuế TNDN." />
+          <StatCard label="Lãi ròng" value={moneyShort(r.net)} tone={r.net < 0 ? "bad" : "good"} info="Lãi gộp tour − chi công ty − lương (bảng lương) + thu khác ± chênh tỷ giá chưa vào lãi tour. Chưa trừ thuế TNDN." />
           <StatCard label="Tiền cuối tháng" value={moneyShort(r.cashTotal)} hint={hasUsd ? <>{moneyShort(r.cash.closing)} VND + {showNum(r.cashUsd.closing, "USD")} USD</> : <>Đầu tháng {moneyShort(r.cash.opening)}</>} info="Tổng các quỹ, quỹ USD quy theo tỷ giá Thông số; không gồm tiền trả trước ở NCC." />
         </div>
 
@@ -82,7 +82,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
                   {line(<>Lương & BH công ty đóng <span className="text-xs text-muted-foreground">({PAYROLL_STATUS[r.payrollStatus ?? "MISSING"]})</span></>, r.payroll, { sign: "-" })}
                   {line("Thu khác", r.incomeTotal)}
                   {r.income.map((x) => line(x.name, x.amount, { sub: true, key: `i-${x.name}` }))}
-                  {r.fxDiff !== 0 && line(<>Chênh tỷ giá tiền khách<InfoTip>Doanh thu tour USD tính theo tỷ giá booking, tiền vào quỹ theo tỷ giá lúc nhận. Phần lệch ghi ở đây, không làm đổi lãi tour và hoa hồng.</InfoTip></>, r.fxDiff)}
+                  {Math.abs(r.unbooked) > 0.5 && line(<>Chênh tỷ giá, khoản về sau khi chốt tour<InfoTip>Phần tiền khách chưa nằm trong lãi tour: {d.settings.profitRate === "BOOKING" ? "lãi tour đang tính theo tỷ giá booking nên chênh tỷ giá ghi ở đây" : "khách trả sau khi tour đã Hoàn tất / Quyết toán, hoặc tiền còn phải hoàn khách"}. Quyết toán lại tour thì khoản này vào lãi tour.</InfoTip></>, r.unbooked)}
                   {line("Lãi ròng (trước thuế)", r.net, { strong: true })}
                 </TableBody>
               </Table>
