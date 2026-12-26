@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { UnverifiedBankConfirm } from "../bookings/[id]/ops/ops-actions";
@@ -13,8 +13,10 @@ import { todayISO } from "@/lib/domain/dates";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /** Hàng tick chọn nhiều + thanh thao tác theo lô */
 export function useSelection(ids: string[]) {
@@ -45,7 +47,7 @@ const EMPTY: Record<"order" | "bank" | "done", string> = { order: "Không có đ
 /** Đề nghị chi theo bước (D26): NCC, tạm ứng / chi bù guide, hoàn tiền khách */
 export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" | "done"; rows: RequestRow[]; funds?: FundOption[] }) {
   const s = useSelection(rows.map((r) => r.id));
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [paidOpen, setPaidOpen] = useState(false);
   const [date, setDate] = useState(todayISO());
   const [lastFund, setAccount] = usePayFund(funds);
@@ -68,6 +70,33 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
   const payFunds = prepaid ? [prepaid, ...(funds ?? [])] : funds;
   const account = payFunds?.some((x) => x.id === lastFund) ? lastFund : "";
   const order = () => run(() => markOrdered([...s.sel], { confirmUnverified: checked }), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt", () => { setOrderOpen(false); setChecked(false); });
+  const cells = (r: RequestRow) => ({
+    tick: <input type="checkbox" aria-label={`Chọn ${r.payee} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" />,
+    payee: (
+      <>
+        {r.supplierId ? <Link href={`/suppliers/${r.supplierId}`} className="font-medium hover:underline">{r.payee}</Link> : <span className="font-medium">{r.payee}</span>}
+        <span className="ml-1.5 text-xs text-muted-foreground">{r.kind}</span>
+        {r.bank ? <div className="flex items-center gap-1 text-xs text-muted-foreground" title={r.bankFull}>{r.bank}{r.accountNo && <CopyNo value={r.accountNo} />}</div> : r.payeeInfo ? <div className="flex max-w-56 items-start gap-1 text-xs whitespace-normal text-muted-foreground">{r.payeeInfo}<CopyNo value={r.payeeInfo} /></div> : <div className="text-xs text-rose-700">{r.needPayee ? "Chưa ghi nơi nhận tiền" : "Chưa có tài khoản nhận"}</div>}
+        {r.prepaid && stage !== "done" && <div className="text-xs text-emerald-700">Trả trước còn {money(r.prepaid.balance)}</div>}
+        {r.unverified && r.bank && <div className="text-xs text-amber-700">TK chưa xác minh</div>}
+      </>
+    ),
+    what: (
+      <>
+        {r.bookings.map((b) => (
+          <Link key={b.id} href={b.href} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span>{b.cancelled && <span className="text-xs text-rose-700"> · booking huỷ</span>}</Link>
+        ))}
+        {r.dead.map((x) => <div key={x} className="text-xs font-medium text-rose-700">{x}</div>)}
+        {r.services.length > 0 && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.services.join(" · ")}>{r.services.join(" · ")}</div>}
+        {r.note && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
+        {r.attachments.map((a, i) => <a key={i} href={a} target="_blank" rel="noreferrer" className="mr-2 text-xs text-primary hover:underline">Chứng từ{r.attachments.length > 1 ? ` ${i + 1}` : ""}</a>)}
+      </>
+    ),
+    amount: <>{money(r.amount)}{r.original && <div className="text-xs font-normal text-muted-foreground">{r.original}</div>}</>,
+    when: stage === "done"
+      ? <><span className={r.status === "REJECTED" ? "text-rose-700" : undefined}>{r.statusLabel}</span> <span className="text-xs text-muted-foreground">{fmtDate(r.paidDate ?? r.doneAt)}</span>{r.reason && <span className="block max-w-56 truncate text-xs text-muted-foreground" title={r.reason}>{r.reason}</span>}</>
+      : r.due ? <span className={r.overdue ? "font-medium text-rose-700" : undefined}>{fmtDate(r.due)}</span> : <>—</>,
+  });
   return (
     <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{rows.length} đề nghị · {money(rows.reduce((t, r) => t + r.amount, 0))}đ{rows.some((r) => r.overdue) && <span className="text-rose-700"> · {rows.filter((r) => r.overdue).length} quá hạn</span>}</p>
@@ -82,7 +111,23 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
           {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
         </div>
       )}
-      <div className="relative overflow-x-auto rounded-lg border bg-card">
+      {/* Điện thoại: mỗi đề nghị một thẻ, số tiền luôn thấy */}
+      <div className="divide-y rounded-lg border bg-card sm:hidden">
+        {rows.map((r) => {
+          const c = cells(r);
+          return (
+            <div key={r.id} className={cn("flex gap-2.5 p-3 text-sm", s.sel.has(r.id) && "bg-primary/5")}>
+              {pick && <div className="pt-0.5">{c.tick}</div>}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex justify-between gap-3"><div className="min-w-0">{c.payee}</div><div className="text-right font-medium whitespace-nowrap tabular-nums">{c.amount}</div></div>
+                <div>{c.what}</div>
+                <div className="text-xs text-muted-foreground">{stage === "done" ? c.when : <>Hạn {c.when}</>} · {r.by ?? "—"}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="relative hidden overflow-x-auto rounded-lg border bg-card sm:block">
         <table className="w-full min-w-[860px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-b">
@@ -95,34 +140,19 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
             </tr>
           </thead>
           <tbody className="divide-y">
-            {rows.map((r) => (
-              <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
-                {pick && <td className="py-2 pl-2 align-top"><input type="checkbox" aria-label={`Chọn ${r.payee} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" /></td>}
-                <td className="py-2 align-top">
-                  {r.supplierId ? <Link href={`/suppliers/${r.supplierId}`} className="font-medium hover:underline">{r.payee}</Link> : <span className="font-medium">{r.payee}</span>}
-                  <span className="ml-1.5 text-xs text-muted-foreground">{r.kind}</span>
-                  {r.bank ? <div className="flex items-center gap-1 text-xs text-muted-foreground" title={r.bankFull}>{r.bank}{r.accountNo && <CopyNo value={r.accountNo} />}</div> : r.payeeInfo ? <div className="flex max-w-56 items-start gap-1 text-xs whitespace-normal text-muted-foreground">{r.payeeInfo}<CopyNo value={r.payeeInfo} /></div> : <div className="text-xs text-rose-700">{r.needPayee ? "Chưa ghi nơi nhận tiền" : "Chưa có tài khoản nhận"}</div>}
-                  {r.prepaid && stage !== "done" && <div className="text-xs text-emerald-700">Trả trước còn {money(r.prepaid.balance)}</div>}
-                  {r.unverified && r.bank && <div className="text-xs text-amber-700">TK chưa xác minh</div>}
-                </td>
-                <td className="py-2 align-top">
-                  {r.bookings.map((b) => (
-                    <Link key={b.id} href={b.href} className="mr-2 inline-block hover:underline"><span className="font-mono text-xs">{b.no}</span> <span className="text-xs text-muted-foreground">{b.customer}</span>{b.cancelled && <span className="text-xs text-rose-700"> · booking huỷ</span>}</Link>
-                  ))}
-                  {r.dead.map((x) => <div key={x} className="text-xs font-medium text-rose-700">{x}</div>)}
-                  {r.services.length > 0 && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.services.join(" · ")}>{r.services.join(" · ")}</div>}
-                  {r.note && <div className="max-w-80 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
-                  {r.attachments.map((a, i) => <a key={i} href={a} target="_blank" rel="noreferrer" className="mr-2 text-xs text-primary hover:underline">Chứng từ{r.attachments.length > 1 ? ` ${i + 1}` : ""}</a>)}
-                </td>
-                <td className="py-2 text-right align-top tabular-nums">{money(r.amount)}{r.original && <div className="text-xs text-muted-foreground">{r.original}</div>}</td>
-                <td className="py-2 align-top whitespace-nowrap">
-                  {stage === "done"
-                    ? <><span className={r.status === "REJECTED" ? "text-rose-700" : undefined}>{r.statusLabel}</span> <span className="text-xs text-muted-foreground">{fmtDate(r.paidDate ?? r.doneAt)}</span>{r.reason && <div className="max-w-56 truncate text-xs text-muted-foreground" title={r.reason}>{r.reason}</div>}</>
-                    : r.due ? <span className={r.overdue ? "font-medium text-rose-700" : undefined}>{fmtDate(r.due)}</span> : "—"}
-                </td>
-                <td className="py-2 pr-2 align-top">{r.by ?? "—"}<div className="text-xs text-muted-foreground">{fmtDate(r.requestedAt)}</div></td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const c = cells(r);
+              return (
+                <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
+                  {pick && <td className="py-2 pl-2 align-top">{c.tick}</td>}
+                  <td className="py-2 align-top">{c.payee}</td>
+                  <td className="py-2 align-top">{c.what}</td>
+                  <td className="py-2 text-right align-top tabular-nums">{c.amount}</td>
+                  <td className="py-2 align-top whitespace-nowrap">{c.when}</td>
+                  <td className="py-2 pr-2 align-top">{r.by ?? "—"}<div className="text-xs text-muted-foreground">{fmtDate(r.requestedAt)}</div></td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -134,7 +164,7 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1 text-sm">Ngày chi<Input type="date" value={date} max={todayISO()} onChange={(e) => setDate(e.target.value)} /></label>
-            <FundSelect funds={payFunds} label="Quỹ chi" value={account} onChange={setAccount} required currency="VND" />
+            <FundSelect funds={payFunds} label="Quỹ chi" value={account} onChange={setAccount} required currency="VND" spend={total} />
           </div>
           {dead.length > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{dead.join(" · ")}. Chỉ ghi nếu tiền đã đi: khoản này thành tiền trả thừa, phải đòi NCC hoàn. Tiền chưa đi thì đóng hộp thoại và bấm Từ chối.</p>}
           <DialogFooter><Button disabled={pending || !date || (!!funds?.length && !account)} variant={dead.length ? "destructive" : "default"} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }, dead.length > 0), "Đã ghi chi {n} đề nghị", () => setPaidOpen(false))}>{dead.length ? "Tiền đã đi, ghi đã chi" : "Ghi đã chi"}</Button></DialogFooter>

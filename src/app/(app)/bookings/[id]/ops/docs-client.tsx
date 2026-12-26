@@ -1,27 +1,29 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { useState, useTransition } from "react";
-import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save } from "lucide-react";
+import { useState } from "react";
+import { Check, Copy, Download, ExternalLink, FileCheck2, Link2, Link2Off, Save, Send } from "lucide-react";
 import { toast } from "sonner";
-import { createBookingLink, revokeBookingLink, saveRooms, setInvoice } from "@/app/actions/ops-docs";
+import { createBookingLink, createGuideLink, revokeBookingLink, saveRooms, setInvoice } from "@/app/actions/ops-docs";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { useRun } from "@/components/use-run";
 
 /** Một dòng link (xác nhận cuối cho khách / phiếu guide): tạo, chép, mở, tắt */
 export function BookingLinkRow({ bookingId, kind, token, title, hint, warn, canEdit }: { /** Điều cần biết trước khi gửi */ warn?: string; bookingId: string; kind: "voucher" | "guide"; token?: string; title: string; hint: string; canEdit: boolean }) {
   const [t, setT] = useState(token);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [copied, setCopied] = useState(false);
   const path = kind === "voucher" ? "v" : "g";
   const url = t ? `${typeof window === "undefined" ? "" : window.location.origin}/${path}/${t}` : "";
   return (
     <div className="flex flex-wrap items-center gap-2 py-2">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 grow basis-52">
         <div className="flex items-center gap-1 font-medium">{title}<InfoTip>{hint}</InfoTip></div>
         {warn && <div className="text-xs text-amber-700 dark:text-amber-300">{warn}</div>}
       </div>
@@ -48,6 +50,38 @@ export function BookingLinkRow({ bookingId, kind, token, title, hint, warn, canE
   );
 }
 
+/** Gửi phiếu riêng cho 1 guide / tài xế: tạo link nếu chưa có, kèm tin soạn sẵn */
+export function GuideSheetButton({ bookingId, assignmentId, text, sign, phone }: { bookingId: string; assignmentId: string; text: string; sign: string; phone?: string }) {
+  const [url, setUrl] = useState<string>();
+  const [v, setV] = useState("");
+  const [pending, start] = useRun();
+  const open = () => start(async () => {
+    const r = await createGuideLink(bookingId, assignmentId);
+    if (!r.token) return void toast.error(r.error ?? "Không tạo được link");
+    const u = `${window.location.origin}/g/${r.token}`;
+    setUrl(u);
+    setV(`${text}\n${u}\n${sign}`);
+  });
+  const copy = async () => { await navigator.clipboard?.writeText(v).catch(() => undefined); toast.success("Đã chép tin"); };
+  return (
+    <Dialog open={!!url} onOpenChange={(o) => !o && setUrl(undefined)}>
+      <Button size="sm" variant="ghost" disabled={pending} onClick={open}><Send /> Gửi phiếu</Button>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Phiếu guide / tài xế</DialogTitle>
+          <DialogDescription>Link chỉ có những ngày người này đi.</DialogDescription>
+        </DialogHeader>
+        <Textarea aria-label="Tin gửi guide" rows={5} value={v} onChange={(e) => setV(e.target.value)} className="text-sm" />
+        <DialogFooter className="gap-2">
+          <Button variant="ghost" asChild><a href={url} target="_blank" rel="noreferrer"><ExternalLink /> Mở</a></Button>
+          <Button variant="outline" onClick={copy}><Copy /> Sao chép</Button>
+          {phone && <Button onClick={async () => { await copy(); window.open(`https://zalo.me/${phone.replace(/\D/g, "")}`, "_blank", "noopener"); }}>Zalo</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** Ghi số hoá đơn NCC + ngày nhận */
 export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, today, open: openProp, onOpenChange }: { bookingId: string; serviceId: string; invoiceNo?: string; receivedAt?: string; today: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const [openState, setOpenState] = useState(false);
@@ -55,7 +89,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
   const setOpen = (o: boolean) => { setOpenState(o); onOpenChange?.(o); };
   const [no, setNo] = useState(invoiceNo ?? "");
   const [date, setDate] = useState(receivedAt ?? today);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {openProp === undefined && <DialogTrigger asChild>
@@ -85,7 +119,7 @@ export function InvoiceButton({ bookingId, serviceId, invoiceNo, receivedAt, tod
 export function RoomEditor({ bookingId, travellers, canEdit }: { bookingId: string; travellers: { id: string; name: string; room?: string }[]; canEdit: boolean }) {
   const [rooms, setRooms] = useState<Record<string, string>>(Object.fromEntries(travellers.map((t) => [t.id, t.room ?? ""])));
   const [saved, setSaved] = useState(rooms);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <div className="space-y-2">
       <div className="grid gap-2 sm:grid-cols-2">

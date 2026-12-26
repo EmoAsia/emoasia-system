@@ -2,9 +2,9 @@ import Link from "next/link";
 import { Pill, type PillTone } from "@/components/lean";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formState, loadBookingForm } from "@/lib/data/booking-form";
-import { db } from "@/lib/data/repo";
-import { headCount } from "@/lib/domain/guests";
+import { db, quoteParts } from "@/lib/data/repo";
 import { fmtDate } from "@/lib/domain/dates";
+import { headCount } from "@/lib/domain/guests";
 import { BOOKING_QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { quotesOfOwner } from "@/lib/domain/quote-owner";
@@ -86,7 +86,7 @@ const WEEKDAY = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 /** Lịch chuyến đi: mỗi ngày — chương trình · nghỉ đêm · dịch vụ (đã xác nhận chỉ hiện tên, chưa xong kèm tình trạng) */
 export async function TripOverviewDays({ b }: { b: Booking }) {
   const d = await db();
-  const program = b.acceptedQuoteId ? d.quoteDays.filter((x) => x.quoteId === b.acceptedQuoteId) : [];
+  const { quoteDays: program } = await quoteParts([b.acceptedQuoteId]);
   const programFrom = programStart(d.quotes.find((q) => q.id === b.acceptedQuoteId), b);
   const services = d.services.filter((s) => s.bookingId === b.id && !isImportCostLine(s));
   const { days, other } = tripDays(b, program, services, programFrom);

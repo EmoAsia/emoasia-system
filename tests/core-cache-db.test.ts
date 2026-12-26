@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined }) }));
+import { saveQuote } from "@/app/actions/quotes";
 import { runDailyJobs } from "@/lib/data/daily";
-import { allBookingViews, CORE_TABLES, db } from "@/lib/data/repo";
+import { allBookingViews, CORE_TABLES, db, quoteParts } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { actAs } from "@/lib/session";
 
 vi.setConfig({ testTimeout: 60_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -10,7 +14,8 @@ const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (awa
 describe("dữ liệu vận hành giữ trong bộ nhớ", () => {
   it("bảng nào nạp vào bộ nhớ cũng có trigger báo thay đổi (thiếu là màn hình hiện dữ liệu cũ)", async () => {
     const rows = await q<{ t: string }>("SELECT c.relname AS t FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_proc p ON p.oid = g.tgfoid WHERE p.proname = 'log_data_change'");
-    expect(rows.map((r) => r.t).sort()).toEqual(Object.keys(CORE_TABLES).sort());
+    const has = new Set(rows.map((r) => r.t));
+    expect(Object.keys(CORE_TABLES).filter((t) => !has.has(t))).toEqual([]);
   });
 
   it("không ai ghi thì dùng lại nguyên bản; ghi 1 bảng thì chỉ bảng đó đọc lại, thấy ngay số mới", async () => {
@@ -36,9 +41,30 @@ describe("dữ liệu vận hành giữ trong bộ nhớ", () => {
     expect((await db()).customers.every((c) => c.name.endsWith(" y y y"))).toBe(true);
   });
 
-  it("cron dọn nhật ký cũ rồi vẫn nhận ra thay đổi sau đó", async () => {
+  it("câu lệnh không đổi dòng nào thì không báo thay đổi", async () => {
+    const n = async () => (await q<{ n: number }>("SELECT count(*)::int AS n FROM app.data_change"))[0].n, before = await n();
+    await q("UPDATE app.booking SET note = 'x' WHERE false");
+    await q("DELETE FROM app.ops_service WHERE false");
+    await q("INSERT INTO app.customer (name) SELECT 'x' WHERE false");
+    expect(await n()).toBe(before);
+  });
+
+  it("tự lưu báo giá: màn khác không phải đọc lại gì ngoài bảng báo giá", async () => {
+    const a = await db(), qt = a.quotes.find((x) => x.status === "DRAFT" && !x.itineraryUrl)!;
+    const { quoteDays, quoteLines, quoteBlocks } = await quoteParts([qt.id]);
+    await actAs(a.users.find((u) => u.role === "ADMIN")!.id, () => saveQuote(qt.id, { ...qt, updatedAt: qt.updatedAt, title: "Sửa", startDate: qt.startDate ?? "", note: qt.note ?? "", days: quoteDays, lines: quoteLines, blocks: quoteBlocks } as never, { quiet: true })).then((r) => expect(r.error).toBeUndefined());
+    const b = await db();
+    expect(b.quotes).not.toBe(a.quotes);
+    expect([b.services === a.services, b.bookings === a.bookings, b.requests === a.requests]).toEqual([true, true, true]);
+    expect((await quoteParts([qt.id])).quoteDays).toHaveLength(quoteDays.length);
+  });
+
+  it("cron dọn nhật ký cũ, giữ dòng mới nhất mỗi bảng, vẫn nhận ra thay đổi sau đó", async () => {
     await q("UPDATE app.data_change SET at = now() - interval '3 days'");
-    await runDailyJobs();
+    const tables = (await q("SELECT DISTINCT tbl FROM app.data_change")).length;
+    expect(await runDailyJobs()).toEqual({ failed: [] });
+    expect((await q("SELECT tbl FROM app.data_change WHERE at < now() - interval '1 day'")).length).toBeLessThanOrEqual(tables);
+    expect((await q("SELECT DISTINCT tbl FROM app.data_change")).length).toBe(tables);
     const a = await db();
     await q("UPDATE app.customer SET name = 'Sau khi dọn' WHERE id = $1", [a.customers[0].id]);
     expect((await db()).customers.some((c) => c.name === "Sau khi dọn")).toBe(true);

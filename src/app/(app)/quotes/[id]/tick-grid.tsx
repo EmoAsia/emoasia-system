@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { setCatalogCostFromQuote } from "@/app/actions/catalog-grid";
 import { AlertTriangle, Check, ChevronDown, ChevronUp, Minimize2, Pencil, Plus, Send, Settings2 } from "lucide-react";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
 import { NumCell as CostCell } from "@/components/num-cell";
+import { useRun } from "@/components/use-run";
 import { lowPrice } from "@/lib/domain/price-edit";
 import { escExitsFull, isTyping } from "@/lib/full-screen-keys";
 import { holidayPatch } from "@/lib/domain/quote-reprice";
@@ -1566,7 +1567,7 @@ function CatalogCostButton({ product, date, pax, catalog, value, onApply }: {
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const n = readNum(text, "VND"), bad = n === undefined ? NUM_ERROR.VND : n ? lowPrice(n) : undefined, v = bad ? 0 : n ?? 0;
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setText(showNum(value || catalog, "VND")); }}>

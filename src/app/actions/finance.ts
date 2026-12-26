@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Module Tài chính (docs/ACCOUNTING-BASIC.md): form "+ Thu / chi", huỷ giao dịch / lô trả gộp,
+ * Module Tài chính (docs/ACCOUNTING-BASIC.md): form "+ Thu / chi", sửa / huỷ giao dịch / lô trả gộp,
  * quỹ & số dư đầu kỳ, trả trước NCC, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
  * Hoàn tiền khách, NCC hoàn: actions/refunds.ts; tạm ứng + quyết toán guide: actions/guide-settle.ts.
  */
@@ -9,13 +9,13 @@ import { findBookingByRef } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { recordTxn, sentBefore, voidTxns } from "@/lib/data/fin-txn";
+import { editTxns, fundFixed, recordTxn, sentBefore, voidTxns, type TxnPatch } from "@/lib/data/fin-txn";
 import { ensurePrepaidFund, fundError } from "@/lib/data/funds";
 import { assertPayable, assertRefundable, assertSupplierRefund, guideHeld, lockBookings, PayError, txOrError } from "@/lib/data/pay-guard";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { rowsOf } from "@/lib/data/core-cache";
 import { audit, computeView, db } from "@/lib/data/repo";
-import { confirmed, customerPayWarning } from "@/lib/domain/pay-check";
+import { confirmed, customerPayWarning, fundWarning } from "@/lib/domain/pay-check";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
@@ -45,6 +45,9 @@ function fe(e: z.ZodError) {
 
 const touch = () => revalidatePath("/", "layout");
 
+const month = z.string().optional().transform((v) => v || undefined).refine((v) => !v || /^\d{4}-(0[1-9]|1[0-2])$/.test(v), "Tháng không hợp lệ");
+const link = z.string().trim().max(1000).optional().transform((v) => v || undefined).refine((v) => !v || /^https?:\/\//.test(v), "Link phải bắt đầu bằng http(s)://");
+
 /** Loại ghi được từ form Thu chi (tiền khách / trả NCC cũng ghi được ở booking / phiếu điều tour) */
 const FORM_KINDS = TXN_KINDS;
 
@@ -65,8 +68,9 @@ const TxnSchema = z.object({
   ref: opt,
   counterparty: opt,
   note: opt,
-  recognizedMonth: z.string().optional().transform((v) => v || undefined).refine((v) => !v || /^\d{4}-(0[1-9]|1[0-2])$/.test(v), "Tháng không hợp lệ"),
+  recognizedMonth: month,
   hasInvoice: z.string().optional(),
+  attachment: link,
   confirmUnverified: z.string().optional(),
   /** Đã xem cảnh báo trùng / số lạ, vẫn ghi */
   confirm: z.string().optional(),
@@ -105,14 +109,13 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   if (v.serviceId && !sv) return { fieldErrors: { serviceId: "Không tìm thấy dịch vụ" } };
   const sent = sentBefore(d.finTxns, v.opId, { kind: v.kind, date: v.date, amount, bookingId: sv?.bookingId ?? bookingId });
   if (sent) return sent;
+  const paidAs = { currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined, fxRate: v.currency === "USD" ? fx : undefined };
+  const warn = [fundWarning({ kind: v.kind, date: v.date, amount, ...paidAs, accountId: v.accountId, toAccountId: v.kind === "TRANSFER" ? v.toAccountId : undefined }, d.finAccounts, d.finTxns, d.settings.usdRate, todayISO())];
   switch (v.kind) {
     case "CUSTOMER_IN":
     case "CUSTOMER_REFUND":
       if (!bk) return { fieldErrors: { bookingCode: "Nhập số booking" } };
-      {
-        const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance);
-        if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
-      }
+      warn.unshift(customerPayWarning({ kind: v.kind, date: v.date, amount, ...paidAs }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance));
       break;
     case "SUPPLIER_PAY": {
       if (!sv) return { fieldErrors: { serviceId: "Chọn dịch vụ cần trả" } };
@@ -152,6 +155,8 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       if (v.kind === "GUIDE_SPEND" && !sv) return { fieldErrors: { serviceId: "Chọn dịch vụ guide đã trả" } };
       break;
   }
+  const odd = warn.filter(Boolean).join(" ");
+  if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
   const s = await sql();
   const res = await txOrError(s, async (q) => {
     if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }], { byGuide: v.kind === "GUIDE_SPEND", withRequested: true });
@@ -163,7 +168,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       if (amount > held + 0.5) throw new PayError(`Guide chỉ còn giữ ${Math.max(0, Math.round(held)).toLocaleString("vi-VN")}đ của tour này`);
     }
     const txnId = await recordTxn(q, {
-      id: v.opId, kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined, fxRate: v.currency === "USD" ? fx : undefined,
+      id: v.opId, kind: v.kind, date: v.date, amount, ...paidAs, attachment: v.attachment,
       accountId: v.accountId, toAccountId: v.kind === "TRANSFER" ? v.toAccountId : undefined,
       categoryId: v.kind === "EXPENSE" || v.kind === "INCOME" ? v.categoryId : undefined,
       bookingId, opsServiceId: v.kind === "SUPPLIER_PAY" || v.kind === "SUPPLIER_REFUND" || v.kind === "GUIDE_SPEND" ? sv?.id : undefined,
@@ -189,8 +194,8 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   return { ok: true };
 }
 
-/** Ghi quỹ cho giao dịch chưa có quỹ (ghi từ trước khi bắt buộc, import). Đã có quỹ thì không đổi ở đây: huỷ rồi ghi lại */
-export async function setTxnFund(ids: string[], accountId: string): Promise<{ error?: string; ok?: boolean }> {
+/** Ghi quỹ cho nhiều giao dịch chưa có quỹ (ghi từ trước khi bắt buộc, import). Đã có quỹ thì sửa từng khoản: `updateTxn` */
+export async function setTxnFund(ids: string[], accountId: string): Promise<{ error?: string; ok?: boolean; count?: number }> {
   const user = await requireUser();
   if (!canManageFinance(user)) return { error: "Bạn không có quyền ghi thu chi" };
   const d = await db();
@@ -207,7 +212,66 @@ export async function setTxnFund(ids: string[], accountId: string): Promise<{ er
   if (!done.length) return { error: "Giao dịch đã có quỹ hoặc vừa bị huỷ — tải lại trang" };
   await audit(user.id, "fin_txn", done[0].id, "set_fund", { ids: done.map((x) => x.id), accountId });
   touch();
+  return { ok: true, count: done.length };
+}
+
+const EditSchema = z.object({ date, accountId: uuidOpt, categoryId: uuidOpt, method: opt, ref: opt, counterparty: opt, note: opt, recognizedMonth: month, hasInvoice: z.string().optional(), attachment: link, confirm: z.string().optional() });
+
+/**
+ * Sửa giao dịch đã ghi: ngày, quỹ, danh mục, chứng từ, ghi chú. Số tiền / booking / dịch vụ ghi sai thì huỷ rồi ghi lại (đã tính vào công nợ, lãi tour).
+ * Lô trả gộp: một lần chuyển khoản nên sửa cả lô.
+ */
+export async function updateTxn(id: string, _: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (!canManageFinance(user)) return { error: "Bạn không có quyền ghi thu chi" };
+  const p = EditSchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return { fieldErrors: fe(p.error) };
+  const v = p.data;
+  const d = await db();
+  const t = d.finTxns.find((x) => x.id === id && !x.voidedAt);
+  if (!t) return { error: "Giao dịch vừa bị huỷ — tải lại trang" };
+  if (t.needsConfirm) return { error: "Khoản này đang chờ xác nhận tiền về: sửa số tiền, ngày, quỹ lúc xác nhận ở Thu chi" };
+  const company = t.kind === "EXPENSE" || t.kind === "INCOME";
+  const ts = t.batchId && t.kind === "SUPPLIER_PAY" ? d.finTxns.filter((x) => x.batchId === t.batchId && x.kind === t.kind && !x.voidedAt && !x.needsConfirm) : [t];
+  // Phí ngân hàng ghi kèm tiền khách: ngày, quỹ theo khoản tiền khách
+  const follows = company && !!t.batchId && d.finTxns.some((x) => x.id === t.batchId);
+  const patch: TxnPatch = { method: v.method, ref: v.ref, note: v.note, attachment: v.attachment };
+  if (!follows) patch.date = v.date;
+  if (!follows && !fundFixed(t, d.finAccounts)) {
+    const bad = v.accountId === t.accountId ? undefined : fundError(d, v.accountId);
+    if (bad) return { fieldErrors: { accountId: bad } };
+    if (v.accountId) patch.accountId = v.accountId;
+  }
+  if (company) {
+    const c = d.finCategories.find((x) => x.id === v.categoryId && (x.active || x.id === t.categoryId));
+    if (!c || c.direction !== (t.kind === "EXPENSE" ? "OUT" : "IN")) return { fieldErrors: { categoryId: t.kind === "EXPENSE" ? "Chọn danh mục chi" : "Chọn danh mục thu" } };
+    Object.assign(patch, { categoryId: c.id, counterparty: v.counterparty, recognizedMonth: v.recognizedMonth, hasInvoice: v.hasInvoice === "on" });
+  }
+  const from: Record<string, unknown> = {}, to: TxnPatch = {};
+  for (const k of Object.keys(patch) as (keyof TxnPatch)[]) if ((patch[k] ?? null) !== (t[k] ?? null) && !(k === "hasInvoice" && !patch[k] && !t[k])) { from[k] = t[k] ?? null; Object.assign(to, { [k]: patch[k] }); }
+  if (!Object.keys(to).length) return { ok: true };
+  if ("date" in to || "accountId" in to) {
+    const sum = (k: "amount" | "originalAmount") => ts.reduce((n, x) => n + (x[k] ?? 0), 0);
+    const odd = fundWarning({ ...t, ...to, amount: sum("amount"), originalAmount: sum("originalAmount") || undefined }, d.finAccounts, d.finTxns, d.settings.usdRate, todayISO(), ts.map((x) => x.id));
+    if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
+  }
+  const res = await txOrError(await sql(), (q) => editTxns(q, ts.map((x) => x.id), to));
+  if ("error" in res) return { error: res.error };
+  await audit(user.id, "fin_txn", t.id, "update", { from, to: Object.fromEntries(Object.keys(to).map((k) => [k, to[k as keyof TxnPatch] ?? null])), ...(ts.length > 1 ? { ids: ts.map((x) => x.id) } : {}) });
+  touch();
   return { ok: true };
+}
+
+/** Đánh dấu đã có hoá đơn / chứng từ cho nhiều khoản Chi / Thu khác */
+export async function setTxnInvoices(ids: string[]): Promise<{ error?: string; ok?: boolean; count?: number }> {
+  const user = await requireUser();
+  if (!canManageFinance(user)) return { error: "Bạn không có quyền ghi thu chi" };
+  const done = await (await sql()).query<{ id: string }>(
+    "UPDATE app.fin_txn SET has_invoice = true, updated_at = now() WHERE id = ANY($1::uuid[]) AND kind IN ('EXPENSE', 'INCOME') AND voided_at IS NULL AND has_invoice IS NOT TRUE RETURNING id", [z.array(z.string().uuid()).max(500).parse(ids)]);
+  if (!done.length) return { error: "Các khoản này đã có hoá đơn hoặc vừa bị huỷ — tải lại trang" };
+  await audit(user.id, "fin_txn", done[0].id, "has_invoice", { ids: done.map((x) => x.id) });
+  touch();
+  return { ok: true, count: done.length };
 }
 
 /** Đề nghị "Đã chi" mà mọi khoản chi bị huỷ → quay về Chờ ngân hàng duyệt (chi lại đúng quỹ / ngày, hoặc từ chối); báo người đề nghị */
@@ -233,6 +297,7 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   // Khoản khách kèm phí ngân hàng công ty chịu (ghi lúc xác nhận tiền về, cùng batchId = id khoản khách): huỷ thì huỷ cả hai
   const ts = d.finTxns.filter((t) => !t.voidedAt && (target.batchId ? t.batchId === target.batchId : t.id === target.id || t.batchId === target.id));
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
+  if (ts.some((t) => t.payrollId)) return { error: "Khoản trả lương: bấm Bỏ đã trả ở Nhân sự › Bảng lương" };
   // Khoản khách kèm phí: quyền xét theo khoản khách. Tiền khách đã xác nhận thì sales không tự huỷ nữa (D26)
   if (!ts.every((t) => canVoidTxn(user, t, d.bookings.find((b) => b.id === t.bookingId)) || (!target.batchId && t.id !== target.id))) return { error: ts.every((t) => t.createdById === user.id) ? "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" : "Chỉ người ghi, Kế toán hoặc Quản lý được huỷ giao dịch này" };
   // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)
@@ -298,7 +363,7 @@ const FundSchema = z.object({
   kind: z.enum(FIN_ACCOUNT_KINDS),
   currency: z.enum(["VND", "USD"]),
   holder: opt,
-  openingBalance: z.coerce.number({ invalid_type_error: "Nhập số" }).default(0),
+  openingBalance: z.preprocess((v) => (v === "" ? 0 : stripThousands(v)), z.coerce.number({ invalid_type_error: "Nhập số" })).default(0),
   openingDate: z.string().optional().transform((v) => v || undefined).refine((v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ"),
   note: opt,
   active: z.string().optional(),

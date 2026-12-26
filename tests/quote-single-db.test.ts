@@ -16,6 +16,7 @@ import { quoteForBooking } from "@/lib/quote-booking";
 import { quoteForEdit } from "@/lib/mcp/edit-data";
 import { pricesInBooking } from "@/lib/domain/finance";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 let admin = "";
@@ -32,7 +33,7 @@ describe("khách ở phòng đơn", () => {
     const r = d0.requests.find((x) => x.id === quote.requestId)!;
     const user = d0.users.find((u) => u.id === admin)!;
     // Lưu lại qua server action (như MCP save_quote): tổng tính ở server vẫn gồm phụ thu
-    const input = quoteForEdit({ d: await dbWithCatalog(), user, baseUrl: "" } as never, quote.id).input;
+    const input = (await quoteForEdit({ d: await dbWithCatalog(), user, baseUrl: "" } as never, quote.id)).input;
     expect(input.singleGuests).toBe(1);
     const { singleGuests: _drop, ...old } = input; // client cũ không gửi → giữ nguyên
     expect(await actAs(admin, () => saveQuote(quote.id, { ...old, currency: "USD" } as never))).toMatchObject({ ok: true });
@@ -41,7 +42,7 @@ describe("khách ở phòng đơn", () => {
     expect(Number(row.total_price) - Number(row.price_per_pax) * 3).toBe(Math.round(quote.singleSupplement! / quote.usdRate) * quote.usdRate);
 
     await q("UPDATE app.quote SET status = 'ACCEPTED' WHERE id = $1", [quote.id]);
-    const d = await db();
+    const d = await dbq();
     const saved = d.quotes.find((x) => x.id === quote.id)!;
     const p = quoteForBooking(saved, d.quoteDays.filter((x) => x.quoteId === quote.id), d.quoteLines.filter((x) => x.quoteId === quote.id));
     const usd = pricesInBooking({ currency: "USD", fxRate: saved.usdRate }, p);
@@ -70,7 +71,7 @@ describe("khách ở phòng đơn", () => {
     expect(rv2.singleGuests).toBe(1);
     expect(await actAs(admin, () => setMainQuote(rv2.id, { services: true }))).toMatchObject({ ok: true });
     await (await sql()).tx((tx) => sendFormVersion(tx, b.id, admin));
-    const d4 = await db();
+    const d4 = await dbq();
     const rv2Lines = new Set(d4.quoteLines.filter((l) => l.quoteId === rv2.id).map((l) => l.id));
     const mine = d4.services.filter((s) => s.bookingId === b.id);
     expect(mine.length).toBeGreaterThan(5);

@@ -5,10 +5,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { guard } from "@/components/use-run";
 import { signInWithPassword } from "../actions/session";
 
 export function PasswordForm() {
-  const [state, action, pending] = useActionState(signInWithPassword, {});
+  const [state, action, pending] = useActionState(guard(signInWithPassword), {});
   return (
     <form action={action} className="space-y-3">
       <div className="space-y-1.5">

@@ -10,9 +10,10 @@ import { fmtMonth, todayISO } from "@/lib/domain/dates";
 import { money, moneyShort } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
 import { DEPARTMENT_LABEL, DEPARTMENTS } from "@/lib/hr/domain";
+import { monthRange } from "@/lib/hr/payroll";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
-import { CreatePayrollButton } from "../hr-client";
+import { CreatePayrollButton } from "./payroll-client";
 import { PAYROLL_STATUS } from "./status";
 
 export const metadata = { title: "Bảng lương" };
@@ -29,7 +30,8 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
   const inYear = payrolls.filter((p) => p.month.startsWith(year)).sort((a, b) => a.month.localeCompare(b.month));
   const slips = (pid: string) => payslips.filter((s) => s.payrollId === pid);
   const sum = (xs: { net: number }[]) => xs.reduce((t, x) => t + x.net, 0);
-  const missing = [prev, current].filter((m) => !payrolls.some((p) => p.month === m));
+  // Mọi tháng còn thiếu từ bảng lương đầu tiên tới nay (chưa có bảng nào: tháng trước + tháng này)
+  const missing = monthRange([prev, ...payrolls.map((p) => p.month)].sort()[0], current).filter((m) => !payrolls.some((p) => p.month === m)).slice(-3);
 
   const byDept = DEPARTMENTS.map((d) => ({
     d,
@@ -60,13 +62,13 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label={`Thực lĩnh năm ${year}`} value={moneyShort(yearTotal)} hint={`${inYear.length} tháng`} />
           <StatCard label="Tổng thu nhập (gross)" value={moneyShort(yearGross)} />
-          <StatCard label="Bảo hiểm người lao động" value={moneyShort(yearIns)} info="10,5% trên lương đóng BH" />
-          <StatCard label="BH công ty đóng" value={moneyShort(yearEmpIns)} info="21,5% trên lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1) — chi phí công ty, vào báo cáo Kết quả kinh doanh" />
+          <StatCard label="Bảo hiểm người lao động" value={moneyShort(yearIns)} info="10,5% lương đóng BH, tới mức trần luật định" />
+          <StatCard label="BH công ty đóng" value={moneyShort(yearEmpIns)} info="21,5% lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1), chưa gồm kinh phí công đoàn. Chi phí công ty, vào Báo cáo tháng" />
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Các tháng<InfoTip>Tạo bảng lương sẽ lấy sẵn ngày nghỉ trừ lương, phép năm, hoa hồng (tour kết thúc trong tháng) và thưởng KPI</InfoTip></CardTitle>
+            <CardTitle>Các tháng<InfoTip>Bảng lương mới tự tính công, phép năm, hoa hồng đã chốt, thưởng KPI, bảo hiểm và thuế TNCN</InfoTip></CardTitle>
           </CardHeader>
           <CardContent>
             {inYear.length === 0 ? (

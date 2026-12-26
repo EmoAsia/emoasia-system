@@ -1,7 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/info-tip";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Ban, ChevronDown, Copy, ExternalLink, FilePlus2, MoreHorizontal, Plus, RotateCcw, Save, Send, Trash2, TriangleAlert } from "lucide-react";
@@ -20,6 +20,7 @@ import { AmountInput } from "@/components/money-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRun } from "@/components/use-run";
 import { fmtDate } from "@/lib/domain/dates";
 import {
   DOC_MODES, DOC_MODE_LABEL, INSTALLMENT_PART_LABEL, INVOICE_CURRENCIES, INVOICE_GROUPS, INVOICE_GROUP_LABEL,
@@ -44,7 +45,7 @@ export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo inv
   label?: string; size?: "sm" | "default"; variant?: "outline" | "default";
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const other = currency === "USD" ? "VND" : "USD";
   const go = (cur: "USD" | "VND") =>
     start(async () => {
@@ -122,7 +123,7 @@ export function InvoiceEditor({
   /** Dạng đang xem và sẽ gửi — khách chỉ thấy đổi khi bấm Gửi / Sao chép link */
   const [mode, setMode] = useState<DocMode>(inv.docMode);
   const [sending, setSending] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   // Bản đang sửa dựa trên lần lưu nào (chống lưu đè). Trang tải lại có bản mới hơn mà chưa sửa gì thì lấy theo bản đó;
   // bản cũ hơn (lần tải lại của lần lưu trước về muộn) thì bỏ qua
   const [seen, setSeen] = useState(inv.updatedAt);

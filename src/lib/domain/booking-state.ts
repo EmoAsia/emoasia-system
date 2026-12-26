@@ -42,6 +42,14 @@ export function cancelPlan<S extends Pick<OpsService, "id" | "status" | "categor
   return { drop: live.filter(untouched), ask: live.filter((s) => !untouched(s)) };
 }
 
+export const CUTOFF_DAYS = 7;
+/** Hạn chốt dịch vụ mặc định: N ngày trước ngày đến; booking chốt sát ngày thì từ hôm nay (không vừa tạo đã báo quá hạn). Tour đã qua thì thôi */
+export const defaultCutOff = (startDate: ISODate, today: ISODate, days = CUTOFF_DAYS): ISODate | undefined => {
+  if (startDate < today) return undefined;
+  const d = addDays(startDate, -days);
+  return d < today ? today : d;
+};
+
 export const CLOSED_AT_BACK_DAYS = 7;
 /** Ngày chốt quyết định tháng tính KPI: không ghi trước cho tương lai; sales chỉ lùi vài ngày (quên nhập), quản lý lùi tự do */
 export function closedAtError(v: ISODate, today: ISODate, free: boolean): string | undefined {

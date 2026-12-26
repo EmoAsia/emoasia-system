@@ -22,8 +22,10 @@ describe("báo cáo tháng: đầu kỳ + thu − chi = cuối kỳ", () => {
   const ok = (r: ReturnType<typeof cash>) => {
     const c = r.cash;
     expect(c.opening + c.inflow - c.outflow).toBe(c.closing);
-    expect(r.flows.filter((x) => x.amount > 0).reduce((t, x) => t + x.amount, 0)).toBe(c.inflow);
-    expect(r.flows.filter((x) => x.amount < 0).reduce((t, x) => t - x.amount, 0)).toBe(c.outflow);
+    for (const k of ["vnd", "usd"] as const) {
+      const m = k === "vnd" ? r.cash : r.cashUsd, sum = (inn: boolean) => r.flows.filter((x) => x.in === inn).reduce((t, x) => t + x[k], 0);
+      expect([m.opening + m.inflow - m.outflow, sum(true), sum(false)].map((x) => x.toFixed(2))).toEqual([m.closing, m.inflow, m.outflow].map((x) => x.toFixed(2)));
+    }
     return c;
   };
   it("đổi VND ↔ USD là tiền ra / vào quỹ VND; chuyển giữa hai quỹ VND thì không", () => {
@@ -32,6 +34,19 @@ describe("báo cáo tháng: đầu kỳ + thu − chi = cuối kỳ", () => {
       txn({ kind: "TRANSFER", accountId: "v", toAccountId: "v2", amount: 5 }),
     ]));
     expect(c).toEqual({ opening: 100, inflow: 20, outflow: 51, closing: 69 });
+  });
+  it("tiền quỹ USD theo USD; khoản chưa ghi quỹ / guide đang giữ ở cột ngoài quỹ; tổng = tổng loại đó ở Sổ thu chi", () => {
+    const txns = [
+      txn({ kind: "CUSTOMER_IN", accountId: "u", amount: 26_000_000, currency: "USD", originalAmount: 1000, fxRate: 26_000 }),
+      txn({ kind: "CUSTOMER_IN", accountId: "v", amount: 5_000_000 }), txn({ kind: "CUSTOMER_IN", amount: 7_000_000 }), txn({ kind: "CUSTOMER_IN", amount: 9_000_000, needsConfirm: true }),
+      txn({ kind: "TRANSFER", accountId: "u", toAccountId: "v", amount: 2_600_000, currency: "USD", originalAmount: 100, fxRate: 26_000 }),
+    ];
+    const r = cash([acc({ openingBalance: 100 }), acc({ id: "u", currency: "USD", openingBalance: 50 })], txns);
+    ok(r);
+    expect(r.cashUsd).toEqual({ opening: 50, inflow: 1000, outflow: 100, closing: 950 });
+    expect(r.cashTotal).toBe(100 + 7_600_000 + 950 * 25_000);
+    expect(r.flows.find((x) => x.kind === "CUSTOMER_IN")).toEqual({ kind: "CUSTOMER_IN", in: true, vnd: 5_000_000, usd: 1000, outside: 7_000_000, total: 38_000_000 });
+    expect(r.flows.filter((x) => x.kind === "TRANSFER").map((x) => [x.in, x.vnd, x.usd, x.total])).toEqual(expect.arrayContaining([[true, 2_600_000, 0, 0], [false, 0, 100, 0]]));
   });
   it("quỹ mở giữa tháng: số dư ban đầu ở đầu kỳ, giao dịch trước ngày mở không tính", () => {
     const c = ok(cash([acc({ openingBalance: 100, openingDate: "2026-12-15" })], [txn({ accountId: "v", amount: 30, date: "2026-12-05" }), txn({ accountId: "v", amount: 7, date: "2026-12-20" })]));

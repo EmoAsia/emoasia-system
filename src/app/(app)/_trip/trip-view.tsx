@@ -13,7 +13,7 @@ import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
 import { headCount, partyText } from "@/lib/domain/guests";
 import { QUOTE_STATUS_LABEL, priceUnit } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
-import { NotesAutoRefresh } from "@/components/internal-notes-client";
+import { AutoRefresh } from "@/components/live";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { messageVars, needsBooking } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
@@ -24,7 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
-import { computeView, db } from "@/lib/data/repo";
+import { computeView, db, withQuotes } from "@/lib/data/repo";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
@@ -139,7 +139,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
   /** RV đã gửi / đã chốt (request chưa có booking) — nguồn giá ở "Tạo booking", bản đầu chọn sẵn */
-  const bookable = quotesOn && !r.bookingId ? quotesForBooking(d, r.id, today, quoteId) : [];
+  const bookable = quotesOn && !r.bookingId ? quotesForBooking(await withQuotes(d, d.quotes.filter((x) => x.requestId === r.id && !x.bookingId && x.status !== "DRAFT").map((x) => x.id)), r.id, today, quoteId) : [];
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
@@ -481,7 +481,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
       <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
       <PageBody>
-        <NotesAutoRefresh />
+        <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">
           {/* Đầu trang: tên · trạng thái (1 Pill, bấm để đổi) · dòng phụ có chọn sales · thao tác */}
           <div className="flex flex-col gap-x-6 gap-y-3 lg:flex-row lg:items-start lg:justify-between">

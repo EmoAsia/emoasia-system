@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { TourCodeField, useTourCode } from "@/components/tour-code-field";
 import { TravelDatesFields } from "@/components/travel-dates-fields";
 import { useFocusError } from "@/components/use-focus-error";
+import { guard } from "@/components/use-run";
 
 interface SalesOpt {
   id: string;
@@ -64,7 +65,7 @@ export function NewRequestDialog({
   open?: boolean;
   onOpenChange?: (o: boolean) => void;
 }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(createRequest, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(guard(createRequest), {});
   const cus = useCustomerForm({ customer });
   const { name, setName, phone, setPhone, email, setEmail, nat } = cus;
   const [salesId, setSalesId] = useState(canAssign ? "" : me.id);

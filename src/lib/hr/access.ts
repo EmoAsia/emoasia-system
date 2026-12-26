@@ -14,3 +14,9 @@ export const canApproveLeave = (u: User, e: Pick<Employee, "department" | "userI
   u.active && e.userId !== u.id && (canManageHR(u) || (u.role === "SALES_MANAGER" && e.department === "SALES") || (u.role === "OPS_MANAGER" && e.department === "OPERATIONS"));
 
 export const isLeaveApprover = (u: User) => canManageHR(u) || (u.active && (u.role === "SALES_MANAGER" || u.role === "OPS_MANAGER"));
+
+/** Phòng của người duyệt (Sales Manager / Ops Manager); null = mọi phòng (Quản trị, Quản lý) */
+export const leaveScope = (u: User): Employee["department"] | null => (canManageHR(u) ? null : u.role === "OPS_MANAGER" ? "OPERATIONS" : "SALES");
+
+/** Lương, thưởng, phép của chính mình thì không tự sửa — trừ Quản trị */
+export const canEditPay = (u: User, e: Pick<Employee, "userId"> | undefined) => canManageHR(u) && (u.role === "ADMIN" || e?.userId !== u.id);

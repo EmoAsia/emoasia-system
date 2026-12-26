@@ -6,6 +6,7 @@ import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
 import { canManageTours, canViewBookingQuotes, canViewCatalog, canViewQuotes, canViewRequests, canViewSuppliers, canViewTours } from "../rbac";
 import { quoteHref } from "../trip-nav";
 import { quoteTrip } from "../domain/quote-owner";
+import { quoteParts } from "../data/repo";
 import { ToolError, type ToolCtx } from "./tools";
 
 /**
@@ -17,13 +18,12 @@ const link = (c: ToolCtx, path: string) => c.baseUrl.replace(/\/$/, "") + path;
 const bySort = <T extends { sort?: number }>(a: T, b: T) => (a.sort ?? 0) - (b.sort ?? 0);
 
 /** Báo giá ở dạng save_quote nhận (giống trình soạn báo giá gửi lên) */
-export function quoteForEdit(c: ToolCtx, quoteId: string) {
+export async function quoteForEdit(c: ToolCtx, quoteId: string) {
   const q = c.d.quotes.find((x) => x.id === quoteId.trim());
   const { r, b } = q ? quoteTrip(c.d, q) : {};
   if (!q || (q.bookingId ? !b || !canViewBookingQuotes(c.user, b) : !r || !canViewQuotes(c.user, r, b))) throw new ToolError(`Không tìm thấy báo giá "${quoteId}" (hoặc bạn không có quyền xem)`);
-  const days = c.d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, z) => a.dayNo - z.dayNo);
-  const lines = c.d.quoteLines.filter((x) => x.quoteId === q.id).sort(bySort);
-  const blocks = c.d.quoteBlocks.filter((x) => x.quoteId === q.id).sort(bySort);
+  const { quoteDays: days, quoteLines, quoteBlocks } = await quoteParts([q.id]);
+  const lines = [...quoteLines].sort(bySort), blocks = [...quoteBlocks].sort(bySort);
   return {
     quoteId: q.id,
     revision: q.revision,

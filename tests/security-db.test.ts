@@ -21,6 +21,7 @@ import { sql } from "@/lib/data/sql";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 vi.setConfig({ testTimeout: 30_000 });
 const T = todayISO();
@@ -84,7 +85,7 @@ describe("chat Pancake: chỉ người được gán và quản lý", () => {
 
 describe("tour đã hoàn tất / booking đã huỷ: không đổi giá bán, bản chính, không gửi điều hành", () => {
   it.each([["COMPLETED", { ops_status: "COMPLETED" }], ["CANCELLED", { status: "CANCELLED" }]])("%s: cả 3 đường đều chặn, số không đổi", async (_k, patch) => {
-    const d = await db();
+    const d = await dbq();
     const b = d.bookings.find((x) => x.acceptedQuoteId && x.status === "ACTIVE" && x.opsStatus === "IN_PROGRESS" && d.quoteLines.some((l) => l.quoteId === x.acceptedQuoteId))!;
     const sales = d.users.find((u) => u.id === b.salesId)!;
     const main = d.quotes.find((x) => x.id === b.acceptedQuoteId)!;

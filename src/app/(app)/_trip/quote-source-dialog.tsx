@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { createQuoteFrom, findOtherQuotes, loadQuoteSources, previewQuoteSource } from "@/app/actions/quotes";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InfoTip } from "@/components/info-tip";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { REV_NAME_MAX } from "@/lib/domain/quote";
 import { foldText } from "@/lib/domain/catalog-grid";
 import type { QuoteSource, QuoteSources, SourceItem, SourcePreview } from "@/lib/domain/quote-source";
@@ -42,7 +43,7 @@ export function QuoteSourceDialog({ owner, open, onOpenChange, fromId }: {
   const [revName, setRevName] = useState("");
   /** Revision trước khác chuyến hiện tại: giữ ngày đến, số khách, giá cũ thay vì tính lại */
   const [keepTrip, setKeepTrip] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   // owner là object tạo mới mỗi lần render → giữ trong ref để không tải lại
   const own = useRef(owner);
   own.current = owner;

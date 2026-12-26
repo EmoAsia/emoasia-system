@@ -19,6 +19,7 @@ import { pricesInBooking } from "@/lib/domain/finance";
 import { quoteForEdit } from "@/lib/mcp/edit-data";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 const fd = (o: Record<string, unknown>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null) f.set(k, String(v)); return f; };
@@ -29,8 +30,8 @@ beforeAll(async () => {
 }, 120_000);
 vi.setConfig({ testTimeout: 60_000 });
 
-const inputOf = async (id: string) => { const d = await dbWithCatalog(); return quoteForEdit({ d, user: d.users.find((u) => u.id === admin)!, baseUrl: "" } as never, id).input; };
-const prefill = async (quote: Quote) => { const d = await db(); return quoteForBooking(quote, d.quoteDays.filter((x) => x.quoteId === quote.id), d.quoteLines.filter((x) => x.quoteId === quote.id)); };
+const inputOf = async (id: string) => { const d = await dbWithCatalog(); return (await quoteForEdit({ d, user: d.users.find((u) => u.id === admin)!, baseUrl: "" } as never, id)).input; };
+const prefill = async (quote: Quote) => { const d = await dbq(); return quoteForBooking(quote, d.quoteDays.filter((x) => x.quoteId === quote.id), d.quoteLines.filter((x) => x.quoteId === quote.id)); };
 const byId = async (id: string) => (await db()).quotes.find((x) => x.id === id)!;
 let seq = 0;
 async function convert(quote: Quote, over: Record<string, unknown> = {}): Promise<Booking> {

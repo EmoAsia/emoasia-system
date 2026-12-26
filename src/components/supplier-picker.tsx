@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { quickCreateSupplier } from "@/app/actions/suppliers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRun } from "@/components/use-run";
 import { GUIDE_PREFIX, SUPPLIER_STATUS_LABEL, SUPPLIER_TYPE_LABEL, SUPPLIER_TYPES, supplierKey, type SupplierStatus, type SupplierType } from "@/lib/domain/suppliers";
 import { cn } from "@/lib/utils";
 
@@ -31,8 +32,10 @@ export function pickSupplierIn(form: HTMLFormElement | null | undefined, s: { id
  * Gửi trong form: `supplierId` (hồ sơ) + `supplierName` (chữ hiển thị — tên gõ tay nếu chưa chọn).
  */
 export function SupplierPicker({
-  id = "supplierName", options, types = [], defaultId, defaultName, canCreate, error, onPick,
+  id = "supplierName", options, types = [], defaultId, defaultName, canCreate, error, onPick, autoFocus,
 }: {
+  /** Mở ra là gõ tìm được ngay (chữ cũ được bôi đen) */
+  autoFocus?: boolean;
   id?: string;
   options: SupplierOption[];
   /** Loại NCC hợp với dịch vụ — xếp lên đầu, loại mặc định khi tạo nhanh */
@@ -55,7 +58,7 @@ export function SupplierPicker({
   const [hi, setHi] = useState(0);
   const [create, setCreate] = useState<{ type: SupplierType; similar?: { id: string; name: string; code: string } }>();
   const [msg, setMsg] = useState<string>();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const ref = useRef<HTMLInputElement>(null);
   const selected = list.find((x) => x.id === sel);
 
@@ -122,7 +125,8 @@ export function SupplierPicker({
         aria-controls={`${id}-list`}
         aria-invalid={!!error || undefined}
         placeholder={list.some((s) => s.id.startsWith(GUIDE_PREFIX)) ? "Tìm NCC hoặc guide…" : "Tìm tên / mã NCC…"}
-        onFocus={() => setOpen(true)}
+        autoFocus={autoFocus}
+        onFocus={(e) => { setOpen(true); if (autoFocus) e.target.select(); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onChange={(e) => {
           setQ(e.target.value);

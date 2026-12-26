@@ -16,5 +16,7 @@ describe("công nợ & dòng tiền", () => {
       ["2026-12-07", 50, 0, 120],
       ["2026-12-14", 0, 0, 120],
     ]);
+    // Biết tiền đang có thì luỹ kế là số dư dự kiến
+    expect(cashflowWeeks([], [{ dueDate: "2026-12-02", amount: 30 }], today, 2, 20).map((x) => x.cumulative)).toEqual([-10, -10]);
   });
 });

@@ -26,6 +26,8 @@ export interface Assignment {
   dateFrom: ISODate;
   dateTo: ISODate;
   note?: string;
+  /** Link phiếu guide riêng của phân công này (/g/<token>) */
+  guideToken?: string;
 }
 
 const overlap = (a: Pick<Assignment, "dateFrom" | "dateTo">, b: Pick<Assignment, "dateFrom" | "dateTo">) => a.dateFrom <= b.dateTo && b.dateFrom <= a.dateTo;

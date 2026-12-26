@@ -2,7 +2,7 @@
 
 import { InfoTip } from "@/components/info-tip";
 import { zoneVehicleWarnings } from "@/lib/domain/vehicle-zones";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { unpackRows, type PackedRows } from "@/lib/pack-rows";
 import { loadDayTours } from "@/app/actions/day-tours";
 import { useRouter } from "next/navigation";
@@ -50,6 +50,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { actionErrorText, needsUser, toastActionError, useRun } from "@/components/use-run";
 import {
   PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASON_LABEL, UNIT_LABEL, effectivePrice, type Product, type ProductCategory, type ProductPrice, type Region, type Unit,
   priceVnd,
@@ -226,7 +227,7 @@ export function QuoteEditor({
   const [dirty, setDirty] = useState(false);
   // Ref chứ không phải state: bấm Back lúc đang tự lưu thì lượt lưu cuối chạy sau khi màn đã đóng, vẫn phải có mốc mới
   const updatedAt = useRef(quote.updatedAt);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
 
   const pricesBy = useMemo(() => {
     const m = new Map<string, ProductPrice[]>();
@@ -778,7 +779,12 @@ export function QuoteEditor({
       setSaving(true);
       const snap = snapRef.current;
       const r: Awaited<ReturnType<typeof saveQuote>> & { offline?: boolean } = await (tourMode ? saveTour(tourMode.tour.id, tourPayload(), { quiet }) : saveQuote(quote.id, payloadRef.current(), { quiet }))
-        .catch(() => ({ error: navigator.onLine ? "không tới được máy chủ, đang thử lại" : "mất mạng, có mạng sẽ tự lưu", offline: true }));
+        .catch((e) => {
+          const need = needsUser(e);
+          if (need === "login") toastActionError(e);
+          if (need) return { error: actionErrorText(e), stale: need === "reload", offline: need === "login" };
+          return { error: navigator.onLine ? "không tới được máy chủ, đang thử lại" : "mất mạng, có mạng sẽ tự lưu", offline: true };
+        });
       savingRef.current = false;
       setSaving(false);
       if (r.error) {
@@ -1997,7 +2003,7 @@ function TiersCompare({
 function UseTourButton({ tourId, options, beforeUse }: { tourId: string; options: { id: string; label: string }[]; beforeUse: () => Promise<boolean> }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const terms = fold(q).split(/\s+/).filter(Boolean);
   const list = options.filter((o) => terms.every((t) => fold(o.label).includes(t))).slice(0, 30);
   return (
@@ -2440,7 +2446,7 @@ const viewFmt = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh",
 /** Bật / sao chép / tắt link chương trình cho khách */
 function ShareButton({ quoteId, token, onChange, viewCount, lastViewedAt, draft }: { quoteId: string; token?: string; onChange: (t?: string) => void; viewCount: number; lastViewedAt?: string; draft?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [copied, setCopied] = useState(false);
   const url = token ? `${typeof window === "undefined" ? "" : window.location.origin}/p/${token}` : "";
   return (

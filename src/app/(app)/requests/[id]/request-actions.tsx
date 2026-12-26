@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { MoneyInput } from "@/components/money-input";
 import { TourPackageField, type TourOption } from "../tour-package-field";
 import { NationalitySelect } from "@/components/nationality-select";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowRightLeft, Pencil, UserRoundPen } from "lucide-react";
@@ -28,6 +28,7 @@ import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
 import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-currency-fields";
+import { useRun } from "@/components/use-run";
 import type { QuoteForBooking } from "@/lib/quote-booking";
 
 /** Đổi trạng thái: các bước còn mở kèm ngày hẹn follow-up, Không chốt kèm lý do. Request đã Không chốt → mở lại */
@@ -449,7 +450,7 @@ function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, st
 
 /** Chia sales ngay ở thẻ Chuyến đi (Tổng quan request) */
 export function AssignSalesSelect({ requestId, value, options, className }: { requestId: string; value?: string; options: { id: string; name: string }[]; className?: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <NativeSelect
       aria-label="Sales phụ trách"

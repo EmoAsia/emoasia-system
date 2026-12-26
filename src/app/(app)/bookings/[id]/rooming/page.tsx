@@ -42,7 +42,7 @@ export default async function RoomingPage({ params }: { params: Promise<{ id: st
         {hotels.length === 0 && <p className="text-sm text-muted-foreground">{b.opsStatus === "NOT_SENT" ? "Rooming list theo từng khách sạn có sau khi điều hành nhập dịch vụ khách sạn / tàu." : "Booking chưa có dịch vụ khách sạn / tàu."}</p>}
         {hotels.map((h) => (
           <Card key={h.id} className="gap-3 break-inside-avoid">
-            <CardHeader>
+            <CardHeader className="print:block">
               <CardTitle>{h.description}{h.supplierName && <span className="font-normal text-muted-foreground"> · {h.supplierName}</span>}</CardTitle>
               <CardDescription>
                 Đoàn {b.customerName} ({b.code}) · Check-in {fmtDate(h.date)} · Check-out {fmtDate(h.checkOut)}

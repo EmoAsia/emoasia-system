@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { guard, toastActionError } from "@/components/use-run";
 import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 
@@ -50,11 +51,11 @@ export function QuickActionsProvider({ perms, children }: { perms: QuickPerms; c
   // Mỗi lần mở tải lại: khung app không tải lại khi chuyển trang, giữ bản cũ sẽ thiếu booking mới / sai số còn phải thu
   const actions = useMemo(() => {
     const a: PaletteAction[] = [];
-    if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPay(null); setPayOpen(true); quickPayContext().then(setPay); } });
-    if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReq(null); setReqOpen(true); quickRequestContext().then((x) => x && setReq(x)); } });
+    if (perms.pay) a.push({ id: "pay", label: "Ghi tiền khách về", hint: "Chọn booking → số tiền, quỹ", keywords: "ghi tien thu coc thanh toan payment", run: () => { setPay(null); setPayOpen(true); quickPayContext().then(setPay, (e) => { setPayOpen(false); toastActionError(e); }); } });
+    if (perms.request) a.push({ id: "request", label: "Request mới", hint: "Khách, nguồn, thời gian", keywords: "tao request lead moi", run: () => { setReq(null); setReqOpen(true); quickRequestContext().then((x) => x && setReq(x), (e) => { setReqOpen(false); toastActionError(e); }); } });
     if (perms.request) a.push({ id: "followup", label: "Follow-up đến hạn", hint: "Ghi lần lượt từng request quá hạn / hôm nay", keywords: "follow up lien he nhac khach", run: () => setFuOpen(true) });
     if (perms.note) a.push({ id: "note", label: "Ghi chú nội bộ", hint: "Chọn request / booking → ghi chú, gọi @người", keywords: "ghi chu note nhac", run: () => setNoteOpen(true) });
-    a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr") });
+    a.push({ id: "leave", label: "Xin nghỉ phép", hint: "Nhân sự", keywords: "nghi phep leave", run: () => router.push("/hr?new=1") });
     return a;
   }, [perms, router]);
 
@@ -126,7 +127,7 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
   const [trips, setTrips] = useState<SearchItem[] | null>(null);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState<SearchItem | null>(null);
-  useEffect(() => { if (open) searchIndex().then((x) => setTrips(x.trips)); }, [open]);
+  useEffect(() => { if (open) searchIndex().then((x) => setTrips(x.trips), (e) => { setTrips((t) => t ?? []); toastActionError(e); }); }, [open]);
   useEffect(() => { if (!open) { setPick(null); setQ(""); } }, [open]);
   const hit = textMatcher(q);
   const list = (trips ?? []).filter((t) => hit(`${t.title} ${t.hay}`)).slice(0, 20);
@@ -155,7 +156,7 @@ function QuickNote({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
 }
 
 function NoteForm({ target, label, href, onChange, onDone }: { target: { requestId?: string; bookingId?: string }; label: string; href: string; onChange: () => void; onDone: () => void }) {
-  const [state, action, pending] = useActionState(addInternalNote.bind(null, target), {});
+  const [state, action, pending] = useActionState(guard(addInternalNote.bind(null, target)), {});
   const router = useRouter();
   useEffect(() => {
     if (state.ok) {

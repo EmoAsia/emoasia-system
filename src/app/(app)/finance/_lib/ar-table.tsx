@@ -49,8 +49,8 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                   <TableHeader>
                     <TableRow>
                       <TableHead className="pl-4">Booking</TableHead>
-                      <TableHead>Sales</TableHead>
-                      <TableHead>Các đợt còn thu</TableHead>
+                      <TableHead className="hidden sm:table-cell">Sales</TableHead>
+                      <TableHead className="hidden sm:table-cell">Các đợt còn thu</TableHead>
                       <TableHead className="text-right">Còn phải thu</TableHead>
                       <TableHead className="pr-4 text-right">Tuổi nợ</TableHead>
                     </TableRow>
@@ -61,12 +61,12 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                       const worst = r.xs.find((x) => x.daysOverdue === r.worst)!;
                       return (
                         <TableRow key={r.id}>
-                          <TableCell className="pl-4">
+                          <TableCell className="pl-4 whitespace-normal">
                             <Link href={bookingUrl({ id: r.id })} className="font-medium hover:underline">{b.customerName}</Link>
-                            <div className="font-mono text-xs text-muted-foreground">{b.code} · đi {fmtDate(b.startDate)}</div>
+                            <div className="font-mono text-xs text-muted-foreground">{b.bookingNo} · đến {fmtDate(b.startDate)}</div>
                           </TableCell>
-                          <TableCell>{users.get(b.salesId)?.name}</TableCell>
-                          <TableCell className="text-xs">
+                          <TableCell className="hidden sm:table-cell">{users.get(b.salesId)?.name}</TableCell>
+                          <TableCell className="hidden text-xs sm:table-cell">
                             {r.xs.map((x) => (
                               <div key={x.label + x.dueDate}>{x.label}: {money(x.amount)} · hạn {fmtDate(x.dueDate)}{x.waiting && <span className="text-amber-700"> · chờ xác nhận tiền về</span>}</div>
                             ))}
@@ -82,7 +82,8 @@ export function ArTable({ rows, byBucket, total, users, bookings }: { rows: ArRo
                   </TableBody>
                   <TableFooter>
                     <TableRow>
-                      <TableCell colSpan={3} className="pl-4">Tổng</TableCell>
+                      <TableCell className="pl-4">Tổng</TableCell>
+                      <TableCell colSpan={2} className="hidden sm:table-cell" />
                       <TableCell className="text-right tabular-nums">{money(total)}</TableCell>
                       <TableCell />
                     </TableRow>

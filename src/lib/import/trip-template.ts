@@ -275,6 +275,7 @@ function readCell(col: TripColumn, raw: string, c: Ctx, users: Users): { s: stri
     case "money": {
       const n = parseMoney(t);
       if (n === null) { c.err(`${col.key}: số không đọc được "${t}"`); return undefined; }
+      if (n < 0) { c.err(`${col.key}: không nhận số âm "${t}"`); return undefined; }
       if (col.kind === "int" && !Number.isInteger(n)) { c.err(`${col.key}: phải là số nguyên "${t}"`); return undefined; }
       return { s: num(n), v: n };
     }
@@ -637,7 +638,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const end = (read.vals.endDate as string | undefined) ?? prev?.endDate;
       if (start && end && end < start) { c.err(`end_date ${end} trước start_date ${start}`); bookingKnown.set(k, { id: prev?.id }); continue; }
       const closed = (read.vals.closedAt as string | undefined) ?? prev?.closedAt;
-      if (closed && end && closed > end) c.warn(`Ngày chốt ${closed} sau ngày kết thúc ${end} — có thể gõ nhầm năm`);
+      if (closed && end && closed > end) c.warn(`Ngày chốt ${closed} sau ngày về ${end} — có thể gõ nhầm năm`);
       const fields: FieldChange[] = [];
       let values: Vals = read.vals;
       if (prev) {

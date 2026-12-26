@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
+import { chipCls } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { db } from "@/lib/data/repo";
@@ -21,14 +23,15 @@ export const metadata = { title: "Trả nhà cung cấp" };
 export const dynamic = "force-dynamic";
 
 /** Trả NCC gộp theo nhà cung cấp (nhiều booking một lần) + theo dõi hoá đơn */
-export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
-  const openKey = (await searchParams).open;
+export default async function PayablesPage({ searchParams }: { searchParams: Promise<{ open?: string; all?: string }> }) {
+  const { open: openKey, all: showAll } = await searchParams;
   const user = await requireUser();
   if (!canEditOps(user) && !can(user, "finance.view_all")) notFound();
   const d = await db();
   const today = todayISO();
-  // Ops: chỉ khoản của booking mình phụ trách; kế toán / quản lý thấy hết
-  const visible = d.bookings.filter((b) => canSeeBooking(user, b)), seen = new Set(visible.map((b) => b.id));
+  // Ops: mặc định khoản của booking mình phụ trách (kèm số quá hạn, tuổi nợ), bấm Tất cả để xem cả công ty; kế toán / quản lý thấy hết
+  const mineOnly = canEditOps(user) && !can(user, "ops.edit_all") && !canManageFinance(user), mine = mineOnly && !showAll;
+  const visible = d.bookings.filter((b) => canSeeBooking(user, b) && (!mine || canOperateBooking(user, b))), seen = new Set(visible.map((b) => b.id));
   const ex = await supplierExtras();
   const pr = await payRequestsData();
   const requested = requestedByService(pr.requests, pr.lines);
@@ -49,11 +52,12 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
     const bank = sup ? payBank(ex.banksOf.get(sup.id) ?? []) : undefined;
     const bankText = bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` (${bank.accountName})` : ""}${bank.verifiedAt ? "" : " — chưa xác minh"}` : sup?.bankInfo;
     return {
-      key: g.key, name: g.name, phone: contact?.phone ?? sup?.phone ?? guide?.phone, bank: bankText, terms: sup ? paymentTermsLabel(sup) : undefined, total: g.total,
+      key: g.key, name: g.name, phone: contact?.phone ?? sup?.phone ?? guide?.phone, bank: bankText, terms: sup ? paymentTermsLabel(sup) : undefined, depositPct: sup?.depositPct, total: g.total,
       bankUnverified: !!sup && bankUnverified(ex.banksOf.get(sup.id) ?? []),
       prepaid: g.supplierId && (prepaid.get(g.supplierId)?.balance ?? 0) > 0.5 ? prepaid.get(g.supplierId) : undefined, guideId,
       items: g.items.map((i) => ({
         canPay: canManageFinance(user) || canOperateBooking(user, i.booking),
+        owner: d.users.find((u) => u.id === i.booking.opsOwnerId)?.name,
         serviceId: i.service.id, bookingId: i.booking.id, code: i.booking.code, customer: i.booking.customerName, description: i.service.description,
         date: i.service.date, dueDate: i.dueDate, amount: i.amount, paid: i.paid, due: i.due, requested: requested.get(i.service.id) ?? 0, invoiceNo: i.service.invoiceNo, invoiceReceivedAt: i.service.invoiceReceivedAt, status: i.service.status,
       })),
@@ -69,6 +73,12 @@ export default async function PayablesPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader info={<>Hạn = hạn cọc NCC nếu có, không thì tính theo điều khoản thanh toán của NCC (trả sau N ngày, gộp cuối tháng…), chưa có điều khoản thì là ngày dùng dịch vụ. Điều hành chọn các khoản của một NCC (nhiều booking) rồi gửi kế toán một đề nghị thanh toán; kế toán lập lệnh và ghi đã chi ở Thu chi.</>} title="Trả nhà cung cấp" />
       <PageBody>
+        {mineOnly && (
+          <nav aria-label="Phạm vi" className="flex gap-1.5">
+            <Link href="/operations/payables" aria-current={mine ? "page" : undefined} className={chipCls(mine)}>Tôi phụ trách</Link>
+            <Link href="/operations/payables?all=1" aria-current={mine ? undefined : "page"} className={chipCls(!mine)}>Tất cả</Link>
+          </nav>
+        )}
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Còn phải trả" value={moneyShort(sum(all))} hint={`${raw.length} nhà cung cấp · ${all.length} khoản`} />
           <StatCard label="Quá hạn" value={moneyShort(sum(overdue))} tone={overdue.length ? "bad" : "good"} hint={`${overdue.length} khoản`} />

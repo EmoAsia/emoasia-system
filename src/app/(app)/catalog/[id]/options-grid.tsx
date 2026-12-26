@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CalendarPlus, ChevronDown, Plus } from "lucide-react";
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { YearPills } from "@/components/year-price";
+import { useRun } from "@/components/use-run";
 import { DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPE_LABEL, paxTypeOptions, SEASONS, SEASON_LABEL, type DayType, type PaxType, type Season } from "@/lib/domain/catalog";
 import { compareSlots, parsePasted, slotKey, type PriceSlot } from "@/lib/domain/catalog-grid";
 import { lowPrice } from "@/lib/domain/price-edit";
@@ -54,7 +55,7 @@ export function OptionsGrid({
   allowUsd: boolean;
 }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const [extra, setExtra] = useState<Slot[]>([]);
   const cols = useMemo(() => {
     const m = new Map(slots.map((s) => [s.key, s]));
@@ -214,7 +215,7 @@ const stripKey = (s: PriceSlot & { key?: string }): PriceSlot => {
 /** Thêm 1 hạng phòng, hoặc dán nhiều dòng từ Excel: tên hạng phòng + giá theo đúng thứ tự cột đang hiện */
 function AddRooms({ supplierId, category, noun, year, cols, onDone }: { supplierId: string; category: "HOTEL" | "CRUISE"; noun: string; year: number; cols: Slot[]; onDone: () => void }) {
   const [text, setText] = useState("");
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const slots: PriceSlot[] = cols.length ? cols.map(stripKey) : [{ season: "NORMAL", validFrom: `${year}-01-01`, validTo: `${year}-12-31`, dayType: "ALL", paxType: "ALL", currency: "VND" }];
   const rows = parsePasted(text).map((r) => ({ label: r[0]?.trim() ?? "", costs: slots.map((s, i) => { const n = readNum(r[i + 1] ?? "", s.currency); return n && lowPrice(n, s.currency) ? undefined : n; }) })).filter((r) => r.label);
   const bad = rows.reduce((t, r) => t + r.costs.filter((c) => c === undefined).length, 0);

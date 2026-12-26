@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
 import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
-import { NotesAutoRefresh } from "@/components/internal-notes-client";
+import { AutoRefresh } from "@/components/live";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { SendMessageDialog } from "@/components/send-message-dialog";
 import { TripBar } from "@/components/trip-bar";
@@ -93,12 +93,12 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
 
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
-      <PageHeader
-        title={b.customerName}
-        crumbs={[{ href: "/bookings", label: "Bookings" }]}
-      />
+      {/* Bản in của từng mục có tiêu đề riêng */}
+      <div className="contents print:hidden">
+        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} />
+      </div>
       <PageBody>
-        <NotesAutoRefresh />
+        <AutoRefresh watch={`trip:${b.id}${r ? `,${r.id}` : ""}`} />
         <TripBar
           {...bar}
           people={b.note && b.note.length <= 60 ? b.note : bar.people}

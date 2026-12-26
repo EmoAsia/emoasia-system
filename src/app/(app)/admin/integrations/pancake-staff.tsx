@@ -1,18 +1,18 @@
 "use client";
 
-import { useTransition } from "react";
 import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
 import { mapPancakeStaff, syncPancakeStaff } from "@/app/actions/integrations";
 import { NativeSelect } from "@/components/form-field";
 import { ToneBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { useRun } from "@/components/use-run";
 import type { PancakeStaffRow } from "@/lib/integrations/staff";
 
 const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "—");
 
 export function SyncStaffButton({ disabled }: { disabled?: boolean }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"
@@ -34,7 +34,7 @@ export function SyncStaffButton({ disabled }: { disabled?: boolean }) {
 }
 
 function UserPicker({ s, users }: { s: PancakeStaffRow; users: { id: string; name: string }[] }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <NativeSelect
       aria-label={`Người dùng app của ${s.name}`}

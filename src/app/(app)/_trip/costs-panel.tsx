@@ -63,7 +63,7 @@ export async function CostsPanel({ d, b, user, finance, today }: { d: DB; b: Boo
   return (
     <div className="@container space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
-        <StatCard label="Tổng chi phí" value={money(finance.cost)} info="Không tính dịch vụ huỷ" />
+        <StatCard label="Tổng chi phí" value={money(finance.cost)} info="Không tính dịch vụ huỷ; gồm phí ngân hàng, chi khác gắn booking" hint={finance.extraCost ? `chi khác ${money(finance.extraCost)}` : undefined} />
         <StatCard label="Đã trả NCC" value={money(finance.supplierPaid)} />
         <StatCard label="Còn phải trả NCC" info={guideHeld > 0 ? "Không gồm phần đã nằm trong tiền guide đang giữ" : undefined} value={money(finance.supplierDue)} tone={finance.supplierDue > 0.5 ? "warn" : "good"} hint={nextDeposit ? `hạn cọc gần nhất ${fmtDate(nextDeposit.depositDue)}` : undefined} />
         <StatCard label={guideOwed > guideHeld ? "Công ty nợ guide" : "Guide còn giữ"} value={money(Math.max(guideHeld, guideOwed))} tone={guideHeld + guideOwed > 0 ? "warn" : undefined} info="Tạm ứng + thu hộ khách − đã quyết toán − đã hoàn ứng" />

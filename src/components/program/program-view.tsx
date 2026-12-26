@@ -1,5 +1,5 @@
 import { BedDouble, Mail, MessageCircle } from "lucide-react";
-import type { CoreDB as DB } from "@/lib/data/repo";
+import { quoteParts, type CoreDB as DB } from "@/lib/data/repo";
 import { addDays, diffDays, vnDay } from "@/lib/domain/dates";
 import { BLOCK_KIND_EN, depositText, parseDayImages, richBlocks, richInline, sleepsLastNight, stays, type BlockKind } from "@/lib/domain/program";
 import { excludedList, includedFromLines, includedList, isWholeList } from "@/lib/domain/included";
@@ -79,7 +79,7 @@ function splitPrice(rows: PriceRow[], tierCount: number, pax: number): Pick<Pric
  * thanh navy mỏng, tiêu đề + dải route, Day by day dạng timeline, cột phải cố định có khối giá nhiều cỡ nhóm.
  * Toàn bộ nội dung tiếng Anh; không có dữ liệu cá nhân ngoài tên khách.
  */
-export function ProgramView({ d, q, today, preview, names, url }: {
+export async function ProgramView({ d, q, today, preview, names, url }: {
   d: DB;
   q: Quote;
   today: string;
@@ -93,9 +93,7 @@ export function ProgramView({ d, q, today, preview, names, url }: {
   const salesUser = d.users.find((u) => u.id === (b?.salesId ?? r?.salesId));
   // Bỏ ghi chú nội bộ trong ngoặc khỏi tên hiển thị cho khách, vd "(đối tác)"
   const sales = salesUser ? { ...salesUser, name: salesUser.name.replace(/\s*\(.*?\)\s*/g, " ").trim() } : undefined;
-  const days = d.quoteDays.filter((x) => x.quoteId === q.id).sort((a, c) => a.dayNo - c.dayNo);
-  const lines = d.quoteLines.filter((x) => x.quoteId === q.id);
-  const blocks = d.quoteBlocks.filter((x) => x.quoteId === q.id);
+  const { quoteDays: days, quoteLines: lines, quoteBlocks: blocks } = await quoteParts([q.id]);
   const pax = q.adults + q.children;
   const start = q.startDate;
   const end = start ? addDays(start, days.length - 1) : undefined;
@@ -513,7 +511,7 @@ function blockRows(x: { title: string; bodyEn: string }): { title?: string; text
 }
 
 /** Đoạn văn + danh sách gạch đầu dòng */
-function RichText({ text, blocks }: { text?: string; blocks?: ReturnType<typeof richBlocks> }) {
+export function RichText({ text, blocks }: { text?: string; blocks?: ReturnType<typeof richBlocks> }) {
   return <>{(blocks ?? richBlocks(text)).map((b, i) => b.kind === "ul" ? (
     <ul key={i} className="mt-1 list-disc space-y-0.5 pl-5 leading-relaxed">{b.items.map((it, j) => <li key={j}><Rich text={it} /></li>)}</ul>
   ) : (

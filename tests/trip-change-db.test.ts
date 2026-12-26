@@ -20,6 +20,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import { newerQuote } from "@/lib/domain/quote-owner";
 import type { Booking, Lead } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
+import { dbq } from "./db-quotes";
 
 vi.setConfig({ testTimeout: 60_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -35,7 +36,7 @@ const D0 = addDays(todayISO(), 60);
 
 /** Request có báo giá đã gửi khách (link + lượt mở), khách xác nhận → chốt thành booking, gửi điều hành, dịch vụ đã đặt */
 async function trip(o: { send?: boolean } = {}) {
-  const d = await db();
+  const d = await dbq();
   const src = d.quotes.find((x) => x.requestId && d.quoteLines.some((l) => l.quoteId === x.id && l.category === "HOTEL") && d.quoteLines.some((l) => l.quoteId === x.id && (l.category === "TICKET" || l.category === "MEAL")))
     ?? d.quotes.find((x) => x.requestId && d.quoteLines.some((l) => l.quoteId === x.id && l.category === "HOTEL"))!;
   const days = d.quoteDays.filter((x) => x.quoteId === src.id).length;
@@ -192,7 +193,7 @@ describe("đổi số khách, giá", () => {
     await edit(t.id, { adults: 4, startDate: addDays(D0, 7), endDate: addDays(t.end, 7) });
     const m = await main(t.id);
     await expect(actAs(sales, () => Q.createQuote({ bookingId: t.id }, m.id))).rejects.toThrow(/REDIRECT/);
-    const d = await db();
+    const d = await dbq();
     const rv = d.quotes.filter((x) => x.bookingId === t.id).sort((a, c) => c.revision - a.revision)[0];
     expect(rv).toMatchObject({ status: "DRAFT", adults: 4, startDate: addDays(D0, 7), revision: m.revision + 1 });
     expect(rv.shareToken).toBeUndefined();
@@ -299,13 +300,15 @@ describe("Booking form v2 và giá theo RV", () => {
     expect(await span(t.id)).toEqual([]);
   });
 
-  it("bấm đúp Gửi điều hành / Gửi cập nhật: một bản v1, các bản sau không trùng số", async () => {
+  it("bấm đúp Gửi điều hành / Gửi cập nhật: một bản v1, mỗi thay đổi một bản", async () => {
     const t = await trip({ send: false });
     const first = await Promise.all([1, 2, 3].map(() => actAs(sales, () => B.sendToOps(t.id, opsU))));
     expect(first.filter((x) => x.ok)).toHaveLength(1);
     expect((await loadBookingForm(t.id)).versions).toHaveLength(1);
+    await actAs(sales, () => F.saveFormNote(t.id, "Đoàn đi chậm"));
     const next = await Promise.all([1, 2].map(() => actAs(sales, () => F.sendFormUpdate(t.id))));
-    expect(next.map((x) => x.version).sort()).toEqual([2, 3]);
+    expect(next.filter((x) => x.version === 2)).toHaveLength(1);
+    expect(next.filter((x) => x.error)).toHaveLength(1);
   });
 
   it("RV mới có thêm dịch vụ: phiếu có sẵn NCC + giá NCC; giá bán theo RV kéo invoice nháp theo", async () => {

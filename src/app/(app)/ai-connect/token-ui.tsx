@@ -2,13 +2,14 @@
 
 import { keepValues } from "@/components/action-dialog";
 import { Check, Copy } from "lucide-react";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useState } from "react";
 import { toast } from "sonner";
 import { claimMyApiToken, issueApiTokenAction, revokeApiTokenAction, type ClaimTokenState, type IssueTokenState } from "@/app/actions/api-tokens";
 import { Field } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { guard, useRun } from "@/components/use-run";
 import { configSnippets } from "@/lib/mcp/config";
 
 export function CopyBlock({ label, text }: { label: string; text: string }) {
@@ -39,7 +40,7 @@ export interface UserOption {
 
 /** Quản trị cấp token cho người dùng (chờ người đó nhận) */
 export function IssueTokenForm({ users, defaultDays, maxDays }: { users: UserOption[]; defaultDays: number; maxDays: number }) {
-  const [state, action, pending] = useActionState<IssueTokenState, FormData>(issueApiTokenAction, {});
+  const [state, action, pending] = useActionState<IssueTokenState, FormData>(guard(issueApiTokenAction), {});
   return (
     <div className="space-y-3">
       <form onSubmit={keepValues(action)} className="grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_8rem_auto] md:items-end">
@@ -70,7 +71,7 @@ export function IssueTokenForm({ users, defaultDays, maxDays }: { users: UserOpt
 /** Người dùng nhận token được cấp: token hiện 1 lần kèm cấu hình Claude điền sẵn */
 export function ClaimTokenButton({ id, name, url }: { id: string; name: string; url: string }) {
   const [state, setState] = useState<ClaimTokenState>({});
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   const snip = state.token ? configSnippets(url, state.token) : null;
   if (snip) {
     return (
@@ -101,7 +102,7 @@ export function ClaimTokenButton({ id, name, url }: { id: string; name: string; 
 }
 
 export function RevokeButton({ id, name }: { id: string; name: string }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <Button
       size="sm"

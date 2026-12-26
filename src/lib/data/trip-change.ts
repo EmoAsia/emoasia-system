@@ -107,7 +107,7 @@ export async function lockTrip(q: Query, b: Booking): Promise<void> {
 export async function applyTripChange(q: Query, b: Booking, next: TripTarget, opts: TripChangeOpts = {}): Promise<TripImpact> {
   const plan = planTripChange(b, { ...basisOf(b), ...next }, await tripRows(q, b, opts), opts.shift);
   const { impact } = plan;
-  for (const x of plan.services) await updateRow(q, "ops_service", x.id, x.patch);
+  for (const x of plan.services) await updateRow(q, "ops_service", x.id, { ...x.patch, reconfirmedAt: null });
   for (const x of plan.items) await updateRow(q, "booking_form_item", x.id, { ...x.patch, updatedAt: new Date() });
   if (plan.sent) await q("UPDATE app.booking_form_version SET items = $2 WHERE booking_id = $1 AND version = (SELECT max(version) FROM app.booking_form_version WHERE booking_id = $1)", [b.id, JSON.stringify(plan.sent)]);
   for (const x of plan.assignments) await updateRow(q, "resource_assignment", x.id, x.patch);

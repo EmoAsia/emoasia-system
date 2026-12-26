@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Pencil, PhoneCall, Trash2 } from "lucide-react";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { guard, useRun } from "@/components/use-run";
 import { addDays, fmtDate } from "@/lib/domain/dates";
 import {
   FEEDBACK_TEMPLATES, FOLLOW_UP_CHANNEL_LABEL, NEXT_PRESETS, approxTravel, closeHint, isNoReplyTemplate, suggestNextDays,
@@ -48,7 +49,7 @@ export interface FollowUpFormProps {
 /** Ghi follow-up: kết quả · kênh · phản hồi (mẫu nhanh, không bắt buộc) · hẹn lần sau (gợi ý theo ngày đến) */
 export function FollowUpForm({ requestId, today, quoted, streak = 0, travelStart, travelDateText, contact, leadHref, onDone }: FollowUpFormProps) {
   const router = useRouter();
-  const [state, formAction, pending] = useActionState(addFollowUp.bind(null, requestId), {});
+  const [state, formAction, pending] = useActionState(guard(addFollowUp.bind(null, requestId)), {});
   const [outcome, setOutcome] = useState<Outcome>("CONTINUE");
   const [channel, setChannel] = useState<FollowUpChannel | "">("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -198,7 +199,7 @@ export function FollowUpDialog({ title, label = "Ghi", ...props }: FollowUpFormP
 
 /** Sửa / xoá lần follow-up của mình (server kiểm lại: người ghi, trong 24 giờ) */
 export function FollowUpEntryActions({ f }: { f: { id: string; date: string; feedback: string; channel?: FollowUpChannel; noReply?: boolean } }) {
-  const [pending, start] = useTransition();
+  const [pending, start] = useRun();
   return (
     <span className="inline-flex items-center gap-0.5">
       <ActionDialog
