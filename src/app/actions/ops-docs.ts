@@ -15,7 +15,7 @@ import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
-import { canEditTravellers, canManageFinance, canOperateBooking } from "@/lib/rbac";
+import { canEditTravellers, canManageFinance, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { notifyOps } from "@/lib/data/trip-notify";
 import { notifyUnverifiedPay, unverifiedBankSuppliers } from "@/lib/data/supplier-pay-guard";
 import { requireUser } from "@/lib/session";
@@ -51,7 +51,7 @@ export async function saveRooms(bookingId: string, rooms: Record<string, string>
 export async function setInvoice(bookingId: string, serviceId: string, invoiceNo: string, receivedAt: string | null) {
   const user = await requireUser();
   const b = await getBooking(bookingId);
-  if (!b || !canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách được ghi hoá đơn" };
+  if (!b || !canSeeBooking(user, b) || !(canOperateBooking(user, b) || canManageFinance(user))) return { error: "Chỉ điều hành phụ trách và Kế toán ghi được hoá đơn" };
   const sv = (await db()).services.find((x) => x.id === serviceId && x.bookingId === bookingId);
   if (!sv) return { error: "Không tìm thấy dịch vụ" };
   if (receivedAt && !date.test(receivedAt)) return { error: "Ngày không hợp lệ" };
@@ -102,7 +102,7 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   const total = p.data.items.reduce((t, x) => t + x.amount, 0);
   const s = await sql();
   const res = await txOrError(s, async (q) => {
-    await assertPayable(q, p.data.items);
+    await assertPayable(q, p.data.items, { withRequested: true });
     for (const it of p.data.items) {
       const sv = d.services.find((x) => x.id === it.serviceId)!;
       await recordTxn(q, { kind: "SUPPLIER_PAY", opsServiceId: sv.id, bookingId: sv.bookingId, date: p.data.date, amount: it.amount, method: method || undefined, note: p.data.note || undefined, accountId: p.data.accountId || undefined, batchId, createdById: user.id });

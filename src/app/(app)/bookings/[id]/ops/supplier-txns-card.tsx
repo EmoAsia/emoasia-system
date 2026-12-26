@@ -1,4 +1,3 @@
-import { canManageFinance } from "@/lib/rbac";
 import { InfoTip } from "@/components/info-tip";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -10,7 +9,7 @@ import { bookingGuideIds, guideSettle, isUnsettled } from "@/lib/domain/finance/
 import { TXN_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, User } from "@/lib/domain/types";
 import { money } from "@/lib/format";
-import { canVoidTxn } from "@/lib/rbac";
+import { canManageFinance, canVoidTxn, canWithdrawRequest } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL, type PaymentRequest, type PaymentRequestLine } from "@/lib/domain/payment-request";
 import { bookingUrl } from "@/lib/trip-nav";
@@ -92,7 +91,7 @@ export function SupplierTxnsCard({ d, b, user, canPay, funds, today, className, 
                   {r.rejectReason && r.status === "REJECTED" && <span className="block text-xs text-muted-foreground">{r.rejectReason}</span>}
                 </span>
                 <span className="tabular-nums">{money(amount)}{amount !== r.amount && <span className="text-xs text-muted-foreground"> / {money(r.amount)}</span>}</span>
-                {r.status === "PENDING" && (r.requestedById === user.id || canManageFinance(user)) && <WithdrawRequestButton id={r.id} label={`${r.supplierName ?? "đề nghị"} ${money(r.amount)}`} />}
+                {r.status === "PENDING" && canWithdrawRequest(user, r, payReqs!.lines, d.bookings) && <WithdrawRequestButton id={r.id} label={`${r.supplierName ?? "đề nghị"} ${money(r.amount)}`} />}
               </li>
             ))}
           </ul>

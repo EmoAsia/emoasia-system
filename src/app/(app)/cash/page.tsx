@@ -10,7 +10,7 @@ import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { payRequestsData } from "@/lib/data/payment-requests";
 import { supplierExtras } from "@/lib/data/suppliers";
-import { todayISO } from "@/lib/domain/dates";
+import { addDays, todayISO } from "@/lib/domain/dates";
 import { PAY_REQ_KIND_LABEL, PAY_REQ_STATUS_LABEL } from "@/lib/domain/payment-request";
 import { bankUnverified } from "@/lib/domain/supplier-alerts";
 import { payBank } from "@/lib/domain/suppliers";
@@ -41,7 +41,7 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const prepaid = prepaidFunds(d);
   const today = todayISO();
   const incoming = incomingRows(d, today);
-  const doneFrom = new Date(Date.now() - 60 * 86400e3).toISOString().slice(0, 10);
+  const doneFrom = addDays(today, -60), vnDay = (iso: string) => todayISO(new Date(iso));
   const reqRows: RequestRow[] = requests.map((r) => {
     const ls = lines.filter((l) => l.requestId === r.id);
     const bks = [...new Set(ls.map((l) => l.bookingId))].map((id) => bookings.get(id)).filter((b) => !!b);
@@ -66,9 +66,9 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       }).filter((x): x is string => !!x))] : [],
       services: ls.map((l) => (l.opsServiceId ? services.get(l.opsServiceId)?.description : undefined)).filter((x): x is string => !!x),
       amount: r.amount, due: r.dueDate, overdue: !!r.dueDate && r.dueDate < today && (r.status === "PENDING" || r.status === "ORDERED"),
-      by: r.requestedById ? users.get(r.requestedById) : undefined, requestedAt: r.requestedAt.slice(0, 10),
+      by: r.requestedById ? users.get(r.requestedById) : undefined, requestedAt: vnDay(r.requestedAt),
       attachments: r.attachments, note: r.note, reason: r.rejectReason, paidDate: r.paidDate,
-      doneAt: (r.paidAt ?? r.rejectedAt ?? r.requestedAt).slice(0, 10),
+      doneAt: vnDay(r.paidAt ?? r.rejectedAt ?? r.requestedAt),
     };
   });
   const byDue = (a: RequestRow, b: RequestRow) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.requestedAt.localeCompare(b.requestedAt);
