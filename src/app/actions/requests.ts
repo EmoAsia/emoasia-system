@@ -486,7 +486,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status IN ('SENT', 'ACCEPTED')", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
       // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn tính lại theo chuyến thật
-      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate });
+      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate }, bookingData);
       const copy = await copyQuoteTo(q, d, { ...trip.quote, status: "ACCEPTED" }, { bookingId: id }, trip.lines);
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
