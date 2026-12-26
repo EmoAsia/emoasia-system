@@ -11,7 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { computeView } from "@/lib/data/repo";
 import { fmtDate, fmtMonth } from "@/lib/domain/dates";
-import { monthAdd, tourProfit } from "@/lib/domain/finance/reports";
+import { inTourReport, monthAdd, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { money, moneyShort } from "@/lib/format";
 import { canSeeBooking } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
@@ -27,9 +27,11 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
   const st = sp.st === "closed" || sp.st === "open" ? sp.st : "";
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const rows = d.bookings
-    .filter((b) => canSeeBooking(user, b) && b.endDate.startsWith(month) && b.opsStatus !== "NOT_SENT")
-    .map((b) => tourProfit(b, computeView(d, b, today).finance))
-    .filter((p) => (st === "closed" ? p.closed : st === "open" ? !p.closed : true) && (p.booking.status !== "CANCELLED" || p.revenue > 0 || p.cost > 0))
+    .filter((b) => canSeeBooking(user, b) && tourMonth(b) === month)
+    .map((b) => ({ b, f: computeView(d, b, today).finance }))
+    .filter(({ b, f }) => inTourReport(b, f, today))
+    .map(({ b, f }) => tourProfit(b, f))
+    .filter((p) => (st === "closed" ? p.closed : st === "open" ? !p.closed : true))
     .sort((a, b) => a.booking.endDate.localeCompare(b.booking.endDate));
   const sum = rows.reduce((t, r) => ({ revenue: t.revenue + r.revenue, cost: t.cost + r.cost, profit: t.profit + r.profit, paidSup: t.paidSup + r.supplierPaid }), { revenue: 0, cost: 0, profit: 0, paidSup: 0 });
   const months = Array.from({ length: 15 }, (_, i) => monthAdd(thisMonth, 2 - i));
@@ -39,7 +41,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
       <PageBody>
         <FinanceNav tabs={tabs} active="tours" />
         <form method="get" className="flex flex-wrap items-end gap-2" aria-label="Lọc lãi tour">
-          <label className="grid gap-1 text-xs text-muted-foreground">Tháng kết thúc tour
+          <label className="grid gap-1 text-xs text-muted-foreground"><span>Tháng kết thúc tour<InfoTip>Booking đã huỷ tính vào tháng huỷ: doanh thu là phí huỷ giữ lại, chi phí là phí huỷ NCC.</InfoTip></span>
             <NativeSelect name="m" defaultValue={month} className="h-8 w-36">
               {months.map((m) => <option key={m} value={m}>{fmtMonth(m)}</option>)}
             </NativeSelect>
@@ -83,14 +85,14 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                         <Link href={`/bookings/${r.booking.id}`} className="font-medium hover:underline">{r.booking.customerName}</Link>
                         <div className="font-mono text-xs text-muted-foreground">{r.booking.code}{r.booking.status === "CANCELLED" && " · huỷ"}</div>
                       </TableCell>
-                      <TableCell className="whitespace-nowrap">{fmtDate(r.booking.endDate)}</TableCell>
+                      <TableCell className="whitespace-nowrap">{r.booking.status === "CANCELLED" && r.booking.cancelledAt ? `Huỷ ${fmtDate(r.booking.cancelledAt)}` : fmtDate(r.booking.endDate)}</TableCell>
                       <TableCell>{users.get(r.booking.salesId)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.revenue)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.cost)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular-nums", r.profit < 0 && "text-rose-700")}>{money(r.profit)}</TableCell>
                       <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : `${r.marginPct.toFixed(1)}%`}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.supplierPaid)}{r.supplierDue > 0.5 && <div className="text-xs text-amber-700">còn nợ {money(r.supplierDue)}</div>}{r.supplierOver > 0.5 && <div className="text-xs text-rose-700">trả thừa {money(r.supplierOver)}</div>}</TableCell>
-                      <TableCell className="pr-4">{r.closed ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}</TableCell>
+                      <TableCell className="pr-4">{r.closed ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}{r.booking.opsStatus === "NOT_SENT" && r.booking.status !== "CANCELLED" && <div className="mt-0.5 text-xs text-rose-700">Chưa gửi điều hành</div>}</TableCell>
                     </TableRow>
                   );
                 })}

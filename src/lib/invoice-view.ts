@@ -28,7 +28,7 @@ export function bookingInvoiceCalcs(
 /** Dữ liệu dựng invoice / receipt hiện tại (để xem, gửi, lưu phiên bản) */
 export function invoiceDocData(
   v: Pick<InvoiceView, "inv" | "calc">,
-  b: Pick<Booking, "bookingNo" | "customerName" | "email" | "phone" | "nationality">,
+  b: Pick<Booking, "bookingNo" | "customerName" | "email" | "phone" | "nationality"> & { status?: Booking["status"] },
   asOf: ISODate,
   mode: DocMode = v.inv.docMode,
   /** Công nợ booking (BookingFinance.dues): đợt nào khách đã trả đang chờ xác nhận */
@@ -51,6 +51,7 @@ export function invoiceDocData(
     notes: inv.notes,
     calc: verifying.size ? { ...v.calc, installments: v.calc.installments.map((x) => (verifying.has(`${inv.id}:${x.id}`) ? { ...x, verifying: true } : x)) } : v.calc,
     status: inv.status,
+    bookingCancelled: b.status === "CANCELLED" || undefined,
     asOf,
   };
 }

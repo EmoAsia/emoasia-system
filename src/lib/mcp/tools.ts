@@ -1,3 +1,4 @@
+import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, depositState } from "../domain/booking-state";
 import { receivables } from "../domain/cashflow";
 import { findBookingByRef, findRequestByRef } from "../domain/code";
 import { phoneKey } from "../domain/customer";
@@ -211,7 +212,8 @@ const bookingSummary = (c: ToolCtx, b: Booking) => {
     bookingNo: b.bookingNo,
     code: b.code,
     customer: b.customerName,
-    status: BOOKING_STATUS_LABEL[b.status],
+    status: b.status === "CANCELLED" || !f ? BOOKING_STATUS_LABEL[b.status] : DEPOSIT_STATE_LABEL[depositState(f)],
+    ...(b.status === "CANCELLED" ? { cancelledAt: b.cancelledAt ?? null, cancelReason: b.cancelReason ? CANCEL_REASON_LABEL[b.cancelReason] : null, ...(f ? { refundDueVnd: round(f.refundDue) } : {}) } : {}),
     opsStatus: OPS_STATUS_LABEL[b.opsStatus],
     startDate: b.startDate,
     endDate: b.endDate,

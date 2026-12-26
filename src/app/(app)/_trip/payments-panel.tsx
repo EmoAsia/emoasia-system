@@ -43,9 +43,10 @@ export function PaymentsPanel({
   const views = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, today);
   const active = views.filter((x) => x.inv.status !== "VOID");
   const voided = views.filter((x) => x.inv.status === "VOID");
+  const off = b.status === "CANCELLED";
   // Mọi khoản khách trả, kể cả khoản đã báo chờ Kế toán xác nhận (D26 — chưa tính vào đã thu)
   const txns = d.finTxns.filter((t) => t.bookingId === b.id && !t.voidedAt && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"));
-  const gap = active.length ? priceGap(active.reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
+  const gap = active.length && !off ? priceGap(active.reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), finance.price) : undefined;
   const unassigned = active.length > 1 ? txns.filter((t) => !active.some((x) => x.inv.id === t.invoiceId)).length : 0;
   const m = bookingMoney(b, finance);
   const nextDue = finance.dues.find((x) => x.state !== "PAID" && !x.waiting);
@@ -57,16 +58,21 @@ export function PaymentsPanel({
     <div className="@container space-y-4">
       <PriceDriftBanner b={b} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
-        <StatCard {...m.price} />
+        <StatCard {...m.price} label={off ? "Giá bán trước khi huỷ" : m.price.label} />
         <StatCard {...m.paid} />
-        <StatCard {...m.due} tone={finance.receivable > 0 || finance.overpaid > 0 ? "warn" : "good"} />
-        <StatCard label="Đợt sắp tới" value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue && `${nextDue.label} · ${fmtInv(nextDue.currency, nextDue.owed)}`} tone={nextDue && nextDue.dueDate < today ? "warn" : undefined} />
+        {off ? <>
+          <StatCard label="Phí huỷ giữ lại" value={money(finance.revenue - (finance.extraIncome ?? 0))} />
+          <StatCard label="Phải hoàn khách" value={money(finance.refundDue)} tone={finance.refundDue > 0 ? "bad" : "good"} />
+        </> : <>
+          <StatCard {...m.due} tone={finance.receivable > 0 || finance.overpaid > 0 ? "warn" : "good"} />
+          <StatCard label="Đợt sắp tới" value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue && `${nextDue.label} · ${fmtInv(nextDue.currency, nextDue.owed)}`} tone={nextDue && nextDue.dueDate < today ? "warn" : undefined} />
+        </>}
       </div>
       <Card>
         <CardHeader>
           <CardTitle>Tiền khách đã trả</CardTitle>
           {!finance.ended && finance.holding > 0 && <CardDescription>Còn giữ của khách {money(finance.holding)}đ</CardDescription>}
-          {canPay && <CardAction><AddPaymentDialog {...form} trigger={<Button variant="outline" size="sm">+ Ghi thanh toán</Button>} /></CardAction>}
+          {canPay && <CardAction><AddPaymentDialog {...form} trigger={<Button variant="outline" size="sm">{off ? "+ Ghi hoàn tiền" : "+ Ghi thanh toán"}</Button>} /></CardAction>}
         </CardHeader>
         <CardContent>
           {txns.length === 0 && <p className="text-sm text-muted-foreground">Chưa có thanh toán.</p>}
@@ -105,11 +111,11 @@ export function PaymentsPanel({
       <Card>
         <CardHeader>
           <CardTitle>Invoice & đợt thanh toán<InfoTip>Mỗi invoice cho 1 người trả hoặc 1 phần dịch vụ; tiền khách trả khớp lần lượt vào các đợt. Đợt sắp đến hạn / quá hạn có ở Dashboard và Công nợ.</InfoTip></CardTitle>
-          {canPay && <CardAction><NewInvoiceButton bookingId={b.id} currency={b.currency ?? "VND"} more={active.length > 0} /></CardAction>}
+          {canPay && !off && <CardAction><NewInvoiceButton bookingId={b.id} currency={b.currency ?? "VND"} more={active.length > 0} /></CardAction>}
         </CardHeader>
         <CardContent className="space-y-4">
           {active.length === 0 && (
-            <p className="text-sm text-muted-foreground">Chưa có invoice. {canPay && "Bấm “Tạo invoice”: giá lấy từ booking, lịch mặc định cọc + phần còn lại vào ngày đến."}</p>
+            <p className="text-sm text-muted-foreground">Chưa có invoice. {canPay && !off && "Bấm “Tạo invoice”: giá lấy từ booking, lịch mặc định cọc + phần còn lại vào ngày đến."}</p>
           )}
           {active.map(({ inv, calc }) => {
             const f = (n: number) => fmtInv(inv.currency, n);
@@ -129,7 +135,7 @@ export function PaymentsPanel({
                     </div>
                     {(inv.title || inv.billTo?.name) && <p className="truncate text-xs text-muted-foreground">{[inv.title, inv.billTo?.name && `Người trả: ${inv.billTo.name}`].filter(Boolean).join(" · ")}</p>}
                     <p className="text-xs tabular-nums text-muted-foreground">
-                      Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} · còn <b className={cn(calc.balanceDue > 0.5 ? "text-amber-700" : "text-foreground")}>{f(Math.max(0, calc.balanceDue))}</b>
+                      Tổng <b className="text-foreground">{f(calc.total)}</b> · đã nhận {f(calc.received)} {!off && <> · còn <b className={cn(calc.balanceDue > 0.5 ? "text-amber-700" : "text-foreground")}>{f(Math.max(0, calc.balanceDue))}</b></>}
                       {calc.overpaid > 0.5 && <span className="text-amber-700"> · trả thừa {f(calc.overpaid)}</span>}
                     </p>
                   </div>
@@ -146,8 +152,8 @@ export function PaymentsPanel({
                           <div className="text-xs text-muted-foreground">Hạn {fmtDate(x.dueDate)}{x.dueDate === b.startDate ? " (ngày đến)" : ""}</div>
                         </div>
                         <span className="tabular-nums">{f(x.amount)}</span>
-                        {due?.waiting ? <ToneBadge t="amber">Chờ kế toán xác nhận</ToneBadge> : <ToneBadge t={DUE_TONE[state]}>{installmentBadge({ ...x, state }, f)}</ToneBadge>}
-                        {canPay && due && state !== "PAID" && !due.waiting && (
+                        {off && state !== "PAID" ? <ToneBadge t="gray">Không thu nữa</ToneBadge> : due?.waiting ? <ToneBadge t="amber">Chờ kế toán xác nhận</ToneBadge> : <ToneBadge t={DUE_TONE[state]}>{installmentBadge({ ...x, state }, f)}</ToneBadge>}
+                        {canPay && !off && due && state !== "PAID" && !due.waiting && (
                           <AddPaymentDialog
                             {...form}
                             preset={{ kind: x.part, currency: inv.currency, amount: due.owed, invoiceId: inv.id, note: due.label }}

@@ -237,10 +237,6 @@ export function canEditSupplierRates(user: User): boolean {
 export function canEditServiceOptions(user: User, product: { supplierId?: string }): boolean {
   return canManageCatalog(user) || (!!product.supplierId && canEditSupplierRates(user));
 }
-/** Tạo nhanh lựa chọn khi soạn báo giá (CATALOG.md §8b): người soạn báo giá / tour + Ops Manager; lựa chọn mới gắn cờ "cần rà" */
-export function canQuickCreateOption(user: User): boolean {
-  return canEditSupplierRates(user) || (user.active && (user.role === "SALES" || user.role === "SALES_MANAGER"));
-}
 /** Rà lựa chọn tạo nhanh (bỏ cờ cần rà, gộp / ngưng): Quản lý / Quản trị + Ops Manager */
 export function canReviewOptions(user: User): boolean {
   return canEditSupplierRates(user);

@@ -55,7 +55,12 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
       bankFull: bank ? `${bank.bankName} ${bank.accountNo}${bank.accountName ? ` · ${bank.accountName}` : ""}` : undefined,
       accountNo: bank?.accountNo,
       unverified: !!r.supplierId && bankUnverified(banks),
-      bookings: bks.map((b) => ({ id: b.id, no: b.bookingNo, customer: b.customerName })),
+      bookings: bks.map((b) => ({ id: b.id, no: b.bookingNo, customer: b.customerName, cancelled: b.status === "CANCELLED" })),
+      dead: r.status === "PENDING" || r.status === "ORDERED" ? [...new Set(ls.map((l) => {
+        const sv = l.opsServiceId ? services.get(l.opsServiceId) : undefined;
+        if (sv) return sv.status === "CANCELLED" ? `Đã huỷ: ${sv.description}` : sv.pendingAction === "CANCEL" ? `Cần huỷ: ${sv.description}` : undefined;
+        return bookings.get(l.bookingId)?.status === "CANCELLED" ? "Booking đã huỷ" : undefined;
+      }).filter((x): x is string => !!x))] : [],
       services: ls.map((l) => (l.opsServiceId ? services.get(l.opsServiceId)?.description : undefined)).filter((x): x is string => !!x),
       amount: r.amount, due: r.dueDate, overdue: !!r.dueDate && r.dueDate < today && (r.status === "PENDING" || r.status === "ORDERED"),
       by: r.requestedById ? users.get(r.requestedById) : undefined, requestedAt: r.requestedAt.slice(0, 10),

@@ -362,6 +362,8 @@ export interface InvoiceDocData {
   notes?: string;
   calc: InvoiceCalc;
   status?: InvoiceStatus;
+  /** Booking đã huỷ: không mời trả tiền nữa, chỉ hiện khoản đã nhận / đã hoàn */
+  bookingCancelled?: boolean;
   /** Ngày lập bản (receipt: tính tới ngày này) */
   asOf: ISODate;
 }

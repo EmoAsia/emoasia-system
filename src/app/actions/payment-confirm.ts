@@ -11,6 +11,7 @@ import { sql } from "@/lib/data/sql";
 import { notifySales } from "@/lib/data/trip-notify";
 import { todayISO } from "@/lib/domain/dates";
 import type { FinTxn } from "@/lib/domain/finance/types";
+import type { User } from "@/lib/domain/types";
 import { txnMoney } from "@/lib/domain/pay-check";
 import { canManageFinance } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -19,13 +20,12 @@ import { requireUser } from "@/lib/session";
  * D26 — Kế toán xác nhận tiền khách sales đã báo (đối chiếu sao kê): "Xác nhận tiền về" → tính vào đã thu, quỹ, đợt invoice;
  * "Chưa thấy tiền" (kèm lý do) → báo sales, khoản vẫn chờ (sales huỷ / ghi lại).
  */
-async function pending(ids: string[]) {
-  const user = await requireUser();
-  if (!canManageFinance(user)) return { user, error: "Bạn không có quyền" };
+async function pending(user: User, ids: string[]) {
+  if (!canManageFinance(user)) return { error: "Bạn không có quyền" };
   const d = await db();
   const txns = d.finTxns.filter((t) => ids.includes(t.id) && t.needsConfirm && !t.voidedAt);
-  if (txns.length === 0) return { user, error: "Không có khoản nào đang chờ" };
-  return { user, d, txns };
+  if (txns.length === 0) return { error: "Không có khoản nào đang chờ" };
+  return { d, txns };
 }
 
 const ConfirmSchema = z.array(z.object({
@@ -43,12 +43,13 @@ export type ConfirmItem = z.input<typeof ConfirmSchema>[number];
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ error?: string; count?: number }> {
+  const user = await requireUser();
   const p = ConfirmSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message };
   const items = new Map(p.data.map((x) => [x.id, x]));
-  const r = await pending([...items.keys()]);
+  const r = await pending(user, [...items.keys()]);
   if (!r.txns) return { error: r.error };
-  const { user, d } = r;
+  const { d } = r;
   const today = todayISO();
   const feeCategory = d.finCategories.find((c) => c.systemKey === "BANK_FEE" && c.active);
   const log: Record<string, unknown>[] = [];
@@ -100,11 +101,12 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
 }
 
 export async function flagCustomerPayments(ids: string[], reason: string): Promise<{ error?: string; count?: number }> {
+  const user = await requireUser();
   const note = reason.trim().slice(0, 500);
   if (!note) return { error: "Nhập lý do" };
-  const r = await pending(ids);
+  const r = await pending(user, ids);
   if (!r.txns) return { error: r.error };
-  const { user, d, txns } = r;
+  const { d, txns } = r;
   await (await sql()).tx(async (q) => {
     await q("UPDATE app.fin_txn SET flag_note = $2, flagged_at = now(), flagged_by_id = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL", [txns.map((t) => t.id), note, user.id]);
     for (const t of txns) {

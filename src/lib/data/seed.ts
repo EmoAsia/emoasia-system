@@ -213,7 +213,7 @@ export function createSeed(today = todayISO()): DB {
   const b: Booking = {
     id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code, requestId: lead.id, acceptedQuoteId: rv2.id, salesId: me, customerName: name, phone: customer.phone, email: customer.email,
     nationality: "Australia", adults: 2, children: 2, closedAt: confirmed, startDate: start, endDate: addDays(start, days.length - 1),
-    status: "RECEIVED", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
+    status: "ACTIVE", landTourVN: price.landTourVN, landTourIntl: price.landTourIntl, airfare: price.airfare,
     note: "Hanoi - Ninh Binh - Lan Ha Bay", opsStatus: "IN_PROGRESS", sentToOpsAt: addDays(confirmed, 1), opsOwnerId: me, bkkStatus: "Booking",
     cutOffDate: addDays(today, 3),
     flightsInfo: "Cả nhà đi chung 1 PNR, 4 kiện hành lý ký gửi",

@@ -1,7 +1,7 @@
 import "server-only";
 import type { PaymentFormProps } from "@/app/(app)/bookings/[id]/booking-actions";
 import type { IncomingRow, PickBooking } from "@/app/(app)/cash/income-client";
-import type { BookingFinance } from "../domain/finance";
+import { bookingRate, type BookingFinance } from "../domain/finance";
 import { isAwaitingConfirm } from "../domain/finance/txn";
 import { PAYMENT_KIND_LABEL } from "../domain/labels";
 import type { Booking, ID, User } from "../domain/types";
@@ -22,7 +22,10 @@ export function paymentForm(d: CoreDB, user: User, b: Booking, f: BookingFinance
     today,
     invoices: invoices.map((x) => ({ id: x.id, label: [x.invoiceNo, x.title, x.billTo?.name].filter(Boolean).join(" · ") })),
     funds: canManageFinance(user) ? fundOptionsOf(d) : undefined,
-    preset: due
+    // Booking đã huỷ: chỉ còn hoàn tiền khách
+    preset: b.status === "CANCELLED"
+      ? { kind: "REFUND", currency: b.currency ?? "VND", amount: Math.round((f.refundDue / bookingRate(b)) * 100) / 100 || undefined, invoiceId: invoices[0]?.id, note: "Hoàn tiền huỷ tour" }
+      : due
       ? { kind: due.part, currency: due.currency, amount: due.owed, invoiceId: due.invoiceId, note: due.invoiceId ? due.label : undefined }
       : { kind: "BALANCE", currency: invoices.length === 1 ? invoices[0].currency : b.currency ?? "VND" },
   };

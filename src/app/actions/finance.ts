@@ -155,10 +155,6 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
     if (v.kind === "SUPPLIER_PAY" && sv) {
       await insertRow(q, "ops_log", { bookingId: sv.bookingId, date: todayISO(), content: `Trả NCC ${sv.supplierName ?? ""}: ${sv.description} · ${amount.toLocaleString("vi-VN")}đ (Tài chính)`, byId: user.id });
     }
-    if (v.kind === "CUSTOMER_IN" && bookingId && v.payKind === "DEPOSIT") {
-      const b = d.bookings.find((x) => x.id === bookingId);
-      if (b?.status === "PENDING") await updateRow(q, "booking", b.id, { status: "RECEIVED" });
-    }
     return txnId;
   });
   if ("error" in res) return { fieldErrors: { amount: res.error } };
@@ -201,7 +197,11 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   // Khoản khách kèm phí ngân hàng công ty chịu (ghi lúc xác nhận tiền về, cùng batchId = id khoản khách): huỷ thì huỷ cả hai
   const ts = d.finTxns.filter((t) => !t.voidedAt && (target.batchId ? t.batchId === target.batchId : t.id === target.id || t.batchId === target.id));
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
+  // Khoản khách kèm phí: quyền xét theo khoản khách. Tiền khách đã xác nhận thì sales không tự huỷ nữa (D26)
   if (!ts.every((t) => canVoidTxn(user, t) || (!target.batchId && t.id !== target.id))) return { error: ts.every((t) => t.createdById === user.id) ? "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" : "Chỉ người ghi, Kế toán hoặc Quản lý được huỷ giao dịch này" };
+  // Chi / thu gắn booking nằm trong lãi tour đã chốt (cùng luật với lúc ghi)
+  const closed = ts.find((t) => (t.kind === "EXPENSE" || t.kind === "INCOME") && t.bookingId && d.bookings.find((b) => b.id === t.bookingId)?.opsStatus === "COMPLETED");
+  if (closed) return { error: `Tour ${d.bookings.find((b) => b.id === closed.bookingId)?.bookingNo} đã hoàn tất — mở lại tour trước khi huỷ khoản này` };
   const s = await sql();
   const n = await s.tx(async (q) => {
     const count = await voidTxns(q, ts.map((t) => t.id), user.id, why.slice(0, 500));

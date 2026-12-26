@@ -8,7 +8,7 @@ import type { Booking, Payment, Settings } from "@/lib/domain/types";
 const RATE = 25_500, today = "2026-12-20";
 const bk = (p: Partial<Booking> = {}): Booking => ({
   id: "b", bookingNo: "EA27-0001", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-12-01", startDate: "2027-01-10", endDate: "2027-01-15",
-  status: "RECEIVED", landTourVN: 1000, landTourIntl: 0, airfare: 0, currency: "USD", fxRate: RATE, opsStatus: "NOT_SENT", ...p,
+  status: "ACTIVE", landTourVN: 1000, landTourIntl: 0, airfare: 0, currency: "USD", fxRate: RATE, opsStatus: "NOT_SENT", ...p,
 });
 const vndBk = (land: number, p: Partial<Booking> = {}) => bk({ currency: "VND", fxRate: 1, landTourVN: land, ...p });
 const INST: Installment[] = [

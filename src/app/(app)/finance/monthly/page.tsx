@@ -10,7 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { computeView } from "@/lib/data/repo";
 import { fmtMonth } from "@/lib/domain/dates";
-import { monthAdd, monthlyReport, tourProfit, type MonthlyReport } from "@/lib/domain/finance/reports";
+import { inTourReport, monthAdd, monthlyReport, tourProfit, type MonthlyReport } from "@/lib/domain/finance/reports";
 import { PL_GROUP_LABEL, TXN_KIND_LABEL } from "@/lib/domain/labels";
 import { money, moneyShort } from "@/lib/format";
 import { payrollCostByMonth } from "@/lib/hr/repo";
@@ -26,7 +26,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: Prom
   const thisMonth = today.slice(0, 7);
   const sp = await searchParams;
   const month = sp.m && /^\d{4}-\d{2}$/.test(sp.m) ? sp.m : thisMonth;
-  const tours = d.bookings.filter((b) => b.opsStatus !== "NOT_SENT").map((b) => tourProfit(b, computeView(d, b, today).finance));
+  const tours = d.bookings.map((b) => ({ b, f: computeView(d, b, today).finance })).filter(({ b, f }) => inTourReport(b, f, today)).map(({ b, f }) => tourProfit(b, f));
   const payroll = new Map((await payrollCostByMonth()).map((p) => [p.month, { status: p.status, gross: p.byDepartment.reduce((t, x) => t + x.gross + x.employerInsurance, 0) }]));
   const report = (m: string) => monthlyReport({ month: m, tours, txns: d.finTxns, categories: d.finCategories, accounts: d.finAccounts, usdRate: d.settings.usdRate, payroll: payroll.get(m) });
   const r = report(month);

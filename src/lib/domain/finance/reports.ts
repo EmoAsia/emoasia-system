@@ -26,11 +26,6 @@ export function monthEnd(m: string): ISODate {
 /** Đã hoàn tất = opsStatus COMPLETED (điều hành bấm Hoàn tất tour) */
 export const isClosed = (b: Pick<Booking, "opsStatus">) => b.opsStatus === "COMPLETED";
 
-/** Tour chờ hoàn tất: đã gửi điều hành, chưa hoàn tất, đã kết thúc (hoặc đã huỷ) */
-export function isAwaitingClose(b: Pick<Booking, "opsStatus" | "endDate" | "status">, today: ISODate): boolean {
-  return b.opsStatus === "IN_PROGRESS" && (b.endDate < today || b.status === "CANCELLED");
-}
-
 // ---------------- Lãi tour ----------------
 
 export interface TourProfit {
@@ -51,14 +46,20 @@ export interface TourProfit {
   fxDiff: number;
 }
 
-/** Doanh thu tính lãi: tour huỷ = số tiền khách đã trả và không hoàn (phí huỷ giữ lại) */
-export function tourRevenue(b: Pick<Booking, "status">, f: Pick<BookingFinance, "price" | "paid"> & { extraIncome?: number }): number {
-  return (b.status === "CANCELLED" ? Math.max(0, f.paid) : f.price) + (f.extraIncome ?? 0);
+/**
+ * Booking có mặt trong Lãi tour / Báo cáo tháng: đã gửi điều hành, đã kết thúc (kể cả quên gửi điều hành), hoặc đã huỷ mà còn giữ tiền khách.
+ * Tháng tính: tháng kết thúc tour; booking huỷ tính vào tháng huỷ (phí huỷ, phí NCC phát sinh lúc đó, không chờ tới ngày về).
+ */
+export function inTourReport(b: Pick<Booking, "status" | "opsStatus" | "endDate">, f: Pick<BookingFinance, "revenue" | "cost">, today: ISODate): boolean {
+  if (b.status === "CANCELLED") return f.revenue > 0 || f.cost > 0;
+  return b.opsStatus !== "NOT_SENT" || b.endDate < today;
 }
+export const tourMonth = (b: Pick<Booking, "status" | "endDate" | "cancelledAt">): string => monthOf((b.status === "CANCELLED" && b.cancelledAt) || b.endDate);
 
 export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
   const closed = isClosed(b) && !!b.closeSnapshot;
-  const revenue = closed ? b.closeSnapshot!.revenue : tourRevenue(b, f);
+  // Tour huỷ: doanh thu là tiền thật đang giữ, hoàn khách sau khi hoàn tất vẫn phải trừ → không lấy số chụp
+  const revenue = closed && b.status !== "CANCELLED" ? b.closeSnapshot!.revenue : f.revenue;
   const cost = closed ? b.closeSnapshot!.cost : f.cost;
   const profit = revenue - cost;
   return { booking: b, closed: isClosed(b), revenue, cost, profit, marginPct: revenue > 0 ? (profit / revenue) * 100 : null, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierPaid + f.supplierDue - (f.cost - (f.extraCost ?? 0)), paid: f.paid, fxDiff: f.fxDiff };
@@ -110,7 +111,7 @@ export interface MonthlyInput {
 }
 
 export function monthlyReport(i: MonthlyInput): MonthlyReport {
-  const ts = i.tours.filter((t) => monthOf(t.booking.endDate) === i.month && (t.booking.status !== "CANCELLED" || t.revenue > 0 || t.cost > 0));
+  const ts = i.tours.filter((t) => tourMonth(t.booking) === i.month && (t.booking.status !== "CANCELLED" || t.revenue > 0 || t.cost > 0));
   const revenue = ts.reduce((s, t) => s + t.revenue, 0);
   const cost = ts.reduce((s, t) => s + t.cost, 0);
   const cat = new Map(i.categories.map((c) => [c.id, c]));

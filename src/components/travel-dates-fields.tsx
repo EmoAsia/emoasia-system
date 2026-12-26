@@ -74,7 +74,9 @@ export function BookingDatesFields({
   setEnd,
   errors = {},
   required = false,
+  readOnly,
 }: {
+  readOnly?: boolean;
   idPrefix?: string;
   start: string;
   setStart: (v: string) => void;
@@ -89,11 +91,11 @@ export function BookingDatesFields({
   return (
     <>
       <Field label={`Ngày đến${star}`} htmlFor={id("startDate")} error={errors.startDate}>
-        <Input id={id("startDate")} name="startDate" type="date" value={start} onChange={(ev) => setStart(ev.target.value)} />
+        <Input id={id("startDate")} name="startDate" type="date" readOnly={readOnly} value={start} onChange={(ev) => setStart(ev.target.value)} />
       </Field>
       <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-4">
         <Field label={`Ngày đi${star}`} htmlFor={id("endDate")} error={errors.endDate} className="min-w-0">
-          <Input id={id("endDate")} name="endDate" type="date" value={end} min={start || undefined} onChange={(ev) => setEnd(ev.target.value)} />
+          <Input id={id("endDate")} name="endDate" type="date" readOnly={readOnly} value={end} min={start || undefined} onChange={(ev) => setEnd(ev.target.value)} />
         </Field>
         <Field label="Số ngày" htmlFor={id("tripDays")}>
           <Input id={id("tripDays")} value={n ?? ""} placeholder="—" readOnly tabIndex={-1} className="bg-muted/50 tabular-nums" />

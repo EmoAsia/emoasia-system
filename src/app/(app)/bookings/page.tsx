@@ -6,6 +6,7 @@ import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { can, canSeeBooking, canSeeProfit, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { BOOKING_COLUMNS, bookingColumn, payPart } from "@/lib/domain/booking-list";
+import { depositState } from "@/lib/domain/booking-state";
 import { bookingToVnd, sellingPriceRaw } from "@/lib/domain/finance";
 import { BookingsTable, type BookingRow } from "./bookings-table";
 import { NewBookingDialog } from "./new-booking-dialog";
@@ -55,6 +56,9 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         pax: b.adults + b.children,
         nationality: b.nationality ?? "",
         status: b.status,
+        depositState: depositState(f),
+        awaiting: money(f.awaiting, 0),
+        refundDue: money(f.refundDue, 0),
         opsStatus: b.opsStatus,
         price: f.price,
         // Các cột tiền quy VND (cộng tổng được); tiền tệ gốc + tỷ giá ở cột riêng

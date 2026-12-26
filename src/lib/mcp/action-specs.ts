@@ -6,7 +6,7 @@ import { SERVICE_REQUEST_CATEGORIES, hotelRooms } from "../domain/ops";
 import { PRICING_MODES } from "../domain/quote-price";
 import { RESOURCE_KINDS } from "../domain/resources";
 import { CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_STATUSES, SUPPLIER_TYPES } from "../domain/suppliers";
-import { BOOKING_STATUSES, DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES, VAT_OPTIONS, VISA_STATUSES } from "../domain/types";
+import { DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES, VAT_OPTIONS, VISA_STATUSES } from "../domain/types";
 
 /**
  * Danh mục thao tác ghi AI gọi được qua `run_action` (docs/MCP.md "Cầu nối action").
@@ -161,7 +161,7 @@ export const ACTION_SPECS = {
     args: [opt("requestId", "id request"), opt("bookingId", "id booking")],
     fields: [req("kind", undefined, { values: DOCUMENT_KINDS }), f("label"), req("url")],
   },
-  convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId phải là RV đã đánh dấu khách chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
+  convert_to_booking: { group: "Request", desc: "Chốt request thành booking. Lấy giá từ báo giá: quoteId là RV đã gửi khách hoặc khách đã chốt.", args: [requestId], fields: [...CONVERT_FIELDS, f("salesId", "sales phụ trách — chỉ khi request chưa chia sales")] },
   create_direct_booking: {
     group: "Request", desc: "Tạo booking trực tiếp (không qua request).",
     fields: [...CONVERT_FIELDS, f("phone"), f("email"), req("source"), f("salesId")],
@@ -172,10 +172,6 @@ export const ACTION_SPECS = {
   update_booking: {
     group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking).", args: [bookingId], fields: BOOKING_FIELDS,
     prefill: (d, a) => pick(byId(d.bookings, a.bookingId), names(BOOKING_FIELDS)),
-  },
-  set_booking_status: {
-    group: "Booking", desc: "Đổi trạng thái booking (không huỷ được qua AI).", args: [bookingId],
-    fields: [req("status", undefined, { values: BOOKING_STATUSES.filter((x) => x !== "CANCELLED") })], deny: NO_CANCEL("status"),
   },
   change_booking_code: { group: "Booking", desc: "Đổi mã booking.", args: [bookingId], fields: [req("code")] },
   send_to_ops: { group: "Booking", desc: "Gửi booking cho điều hành (khoá code & giá, báo người phụ trách).", args: [bookingId, arg("ownerId", "id người team Ops phụ trách")] },
