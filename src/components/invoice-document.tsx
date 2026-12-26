@@ -43,15 +43,18 @@ export function InvoiceDocument({
   const schedule = isVoid ? [] : t.installments.filter((x) => x.amount > 0);
   const totals: [string, number, boolean][] = [["Total Cost (1) + (2)", t.subtotal, false]];
   if (!data.bookingCancelled) {
-    totals.push(
-      [`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false],
-      ...(t.other ? ([[`Deposit: ${data.depositOtherPct}% payment for other services (airfare…)`, t.depositOther, false]] as [string, number, boolean][]) : []),
-      ["TOTAL DEPOSIT", t.totalDeposit, true],
-      ["REMAINING BALANCE", t.remaining, true],
-      ...data.adjustments.map((a) => [a.label, a.amount, false] as [string, number, boolean]),
-      ...(data.adjustments.length ? ([["TOTAL REMAINING BALANCE", t.totalRemaining, true]] as [string, number, boolean][]) : []),
-    );
+    const deposit = t.totalDeposit > 0;
+    // Số tiền cọc sales tự ghi khác % cọc → chỉ in tổng cọc, khớp lịch thanh toán bên dưới
+    if (deposit && Math.abs(t.totalDeposit - t.depositLand - t.depositOther) <= 0.5) {
+      totals.push([`Deposit: ${data.depositLandPct}% amount of land tour`, t.depositLand, false]);
+      if (t.other) totals.push([`Deposit: ${data.depositOtherPct}% payment for other services (airfare…)`, t.depositOther, false]);
+    }
+    if (deposit) totals.push(["TOTAL DEPOSIT", t.totalDeposit, true], ["REMAINING BALANCE", t.remaining, true]);
+    totals.push(...data.adjustments.map((a) => [a.label, a.amount, false] as [string, number, boolean]));
+    if (data.adjustments.length) totals.push([deposit ? "TOTAL REMAINING BALANCE" : "TOTAL AMOUNT", t.totalRemaining, true]);
   }
+  // Thiếu số lẻ vẫn là đã trả đủ; bản gửi lưu trước 12/2026 chưa có paidInFull
+  const paid = t.paidInFull ?? t.balanceDue <= 0.5;
   return (
     <div className="@container">
     <article className="relative mx-auto [overflow-wrap:anywhere] [print-color-adjust:exact] w-full max-w-3xl space-y-6 bg-white p-6 text-[13px] text-[#1d2a2b] @2xl:p-10 print:p-0">
@@ -116,7 +119,7 @@ export function InvoiceDocument({
                   </span>
                   <span className="text-right tabular-nums">{lineCharged(l)}</span>
                   <span className="text-right tabular-nums">{f(l.unitPrice)}</span>
-                  <span className="text-right tabular-nums">{f(lineTotal(l))}</span>
+                  <span className="text-right tabular-nums">{f(lineTotal(l, cur))}</span>
                 </div>
               ))}
             </div>
@@ -188,8 +191,8 @@ export function InvoiceDocument({
           <dl className="ml-auto max-w-80 space-y-1 pt-2">
             <div className="flex justify-between gap-3"><dt className="text-[#5b6b6c]">Amount received</dt><dd className="tabular-nums">{f(t.received)}</dd></div>
             {!isVoid && <div className="flex justify-between gap-3 border-t pt-1 font-bold">
-              <dt>{t.balanceDue <= 0.5 ? "PAID IN FULL" : "BALANCE DUE"}</dt>
-              <dd className="tabular-nums">{f(Math.max(0, t.balanceDue))}</dd>
+              <dt>{paid ? "PAID IN FULL" : "BALANCE DUE"}</dt>
+              <dd className="tabular-nums">{f(paid ? 0 : t.balanceDue)}</dd>
             </div>}
             {!data.bookingCancelled && t.overpaid > 0.5 && <div className="flex justify-between gap-3 text-[#5b6b6c]"><dt>Credit</dt><dd className="tabular-nums">{f(t.overpaid)}</dd></div>}
           </dl>

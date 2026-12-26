@@ -108,7 +108,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
       if (!bk) return { fieldErrors: { bookingCode: "Nhập số booking" } };
       if (v.date > todayISO()) return { fieldErrors: { date: "Ngày trả không sau hôm nay" } };
       {
-        const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance);
+        const odd = customerPayWarning({ kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined }, rowsOf(d.finTxns, "bookingId", bk.id).filter((x) => !x.voidedAt), computeView(d, bk).finance, bk.status === "CANCELLED");
         if (odd && !confirmed(v.confirm, odd)) return { fieldErrors: { confirm: odd } };
       }
       break;

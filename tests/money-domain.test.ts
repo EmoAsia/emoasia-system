@@ -4,6 +4,7 @@ import { monthlyReport } from "@/lib/domain/finance/reports";
 import { ledgerRows } from "@/lib/domain/finance/txn";
 import type { FinAccount, FinTxn } from "@/lib/domain/finance/types";
 import { computeInvoice, defaultInvoiceLines, fmtUsd, invoiceTotals, type CustomerInvoice } from "@/lib/domain/invoice";
+import { customerPayWarning } from "@/lib/domain/pay-check";
 
 afterEach(() => vi.useRealTimers());
 const txn = (o: Partial<FinTxn>): FinTxn => ({ id: Math.random().toString(), kind: "INCOME", date: "2026-12-10", amount: 1, currency: "VND", ...o }) as FinTxn;
@@ -53,6 +54,20 @@ describe("invoice", () => {
       installments: [{ id: "d", part: "DEPOSIT", label: "D", dueDate: "2026-12-10", amount: null }, { id: "b", part: "BALANCE", label: "B", dueDate: null, amount: null }] } as unknown as CustomerInvoice;
     const c = computeInvoice(inv, { payments: [{ kind: "DEPOSIT", amount: 950 * 25_000, currency: "USD", originalAmount: 950, date: "2026-12-09" }], arrival: "2027-01-10", today: "2026-12-20" });
     expect([c.balanceDue, c.installments[0].state, c.installments[0].amount]).toEqual([0, "PAID", 950]);
+  });
+});
+
+describe("ghi hoàn tiền khách", () => {
+  const f = { price: 25_000_000, receivable: 0, overpaid: 0, refundDue: 0 };
+  const refund = (amount: number) => ({ kind: "CUSTOMER_REFUND" as const, date: "2026-12-10", amount, currency: "VND" as const });
+  it("hoàn nhiều hơn phần trả thừa → nhắc invoice sẽ ghi khách còn nợ", () => {
+    expect(customerPayWarning(refund(2_000_000), [], f)).toMatch(/không trả thừa.*2\.000\.000đ.*Giảm trừ/);
+    expect(customerPayWarning(refund(2_000_000), [], { ...f, overpaid: 500_000 })).toMatch(/trả thừa 500\.000đ.*1\.500\.000đ/);
+    expect(customerPayWarning(refund(2_000_000), [], { ...f, overpaid: 2_000_000 })).toBeUndefined();
+  });
+  it("booking đã huỷ: so với số còn phải hoàn", () => {
+    expect(customerPayWarning(refund(2_000_000), [], { ...f, refundDue: 2_000_000 }, true)).toBeUndefined();
+    expect(customerPayWarning(refund(5_000_000), [], { ...f, refundDue: 2_000_000 }, true)).toMatch(/Chỉ còn phải hoàn khách 2\.000\.000đ/);
   });
 });
 
