@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
+import { NumField } from "@/components/num-cell";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/money-input";
 import { Label } from "@/components/ui/label";
@@ -43,7 +44,7 @@ export function ResourceDialog({ r }: { r?: Resource }) {
           </Field>
           <Field label="Ngôn ngữ (guide)" htmlFor="languages"><Input id="languages" name="languages" defaultValue={r?.languages} placeholder="English, French" /></Field>
           <Field label="Xe / biển số (tài xế)" htmlFor="vehicle"><Input id="vehicle" name="vehicle" defaultValue={r?.vehicle} placeholder="Ford Transit 16 chỗ · 29B-123.45" /></Field>
-          <Field label="Giá / ngày (VND)" htmlFor="dailyRate" error={e.dailyRate}><Input id="dailyRate" name="dailyRate" inputMode="numeric" defaultValue={r?.dailyRate} /></Field>
+          <Field label="Giá / ngày (VND)" htmlFor="dailyRate" error={e.dailyRate}><NumField id="dailyRate" name="dailyRate" defaultValue={r?.dailyRate} /></Field>
           <Field label="Ghi chú" htmlFor="note"><Input id="note" name="note" defaultValue={r?.note} /></Field>
           <div className="flex items-center gap-2"><Checkbox id="active" name="active" defaultChecked={r?.active ?? true} /><Label htmlFor="active">Đang cộng tác</Label></div>
         </>

@@ -14,7 +14,7 @@ import { money } from "@/lib/format";
 import { canEditSupplierRates } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 import { TariffGrid } from "./tariff-grid";
-import { TariffDialog } from "./transport-client";
+import { CopyTariffDialog, TariffDialog } from "./transport-client";
 
 const dmy = (d: string) => d.split("-").reverse().join("/");
 const incl = (v?: boolean) => (v === undefined || v === null ? "chưa rõ" : v ? "đã gồm" : "chưa gồm");
@@ -26,7 +26,7 @@ const incl = (v?: boolean) => (v === undefined || v === null ? "chưa rõ" : v ?
 export async function SupplierTariffsPanel({ user, supplierId, tariffId }: { user: User; supplierId: string; tariffId?: string }) {
   const [{ vehicles, routes, tariffs, segments, routeTolls: rtolls }, d] = await Promise.all([transportData(), db()]);
   const own = tariffs.filter((x) => x.supplierId === supplierId);
-  const t = own.find((x) => x.id === tariffId) ?? own.find((x) => x.active) ?? own[0];
+  const now = todayISO(), t = own.find((x) => x.id === tariffId) ?? own.find((x) => x.active && x.validFrom <= now && x.validTo >= now) ?? own.find((x) => x.active) ?? own[0];
   const detail = t ? await tariffDetail(t.id) : undefined;
   const edit = canEditSupplierRates(user);
   const today = todayISO();
@@ -53,10 +53,10 @@ export async function SupplierTariffsPanel({ user, supplierId, tariffId }: { use
           </Link>
         ))}
         <span className="text-sm text-muted-foreground">
-          <InfoTip>Mỗi biểu giá là bảng giá của nhà xe trong 1 thời kỳ, 1 miền. Nhập đơn giá/km cho từng loại xe (nhà xe tính theo km), km riêng của nhà xe cho tuyến (trống = km chuẩn) và giá trọn cho tuyến × loại xe (ưu tiên hơn km). Ô giá trọn để trống hiện giá tính theo km (mờ). Lưu là giá dịch vụ xe trong danh mục cập nhật ngay. Tuyến, cao tốc, ngày lễ, so giá: Dịch vụ & giá › Xe.</InfoTip>
+          <InfoTip>Mỗi biểu giá là bảng giá của nhà xe trong 1 thời kỳ, 1 miền. Nhập đơn giá/km cho từng loại xe (nhà xe tính theo km), km riêng của nhà xe cho tuyến (trống = km chuẩn) và giá trọn cho tuyến × loại xe (ưu tiên hơn km). Ô giá trọn để trống hiện giá tính theo km (mờ). Lưu là giá dịch vụ xe trong danh mục cập nhật ngay. Tuyến sửa ở Dịch vụ & giá › Xe; cao tốc, ngày lễ, so giá ở Nhà cung cấp › Nhà xe.</InfoTip>
         </span>
         <div className="ml-auto flex gap-2">
-          <Button asChild variant="outline" size="sm"><Link href="/suppliers?tab=transport&sub=compare">Tuyến & so giá</Link></Button>
+          <Button asChild variant="outline" size="sm"><Link href="/suppliers?tab=transport&sub=compare">So với định mức</Link></Button>
           {edit && <TariffDialog suppliers={supplierOpts} supplierId={supplierId} trigger={<Button size="sm"><Plus /> Thêm biểu giá</Button>} />}
         </div>
       </div>
@@ -73,7 +73,7 @@ export async function SupplierTariffsPanel({ user, supplierId, tariffId }: { use
             {t.active && t.validTo < today && <Pill tone="amber">Hết hạn</Pill>}
             <span className="text-muted-foreground">VAT {incl(t.vatIncluded)} · cao tốc {incl(t.tollIncluded)} · lưu đêm {incl(t.overnightIncluded)}</span>
             {fees.length > 0 && <span className="text-muted-foreground">{fees.join(" · ")}</span>}
-            {edit && <span className="ml-auto"><TariffDialog t={t} suppliers={supplierOpts} /></span>}
+            {edit && <span className="ml-auto flex flex-wrap gap-2"><CopyTariffDialog key={t.id} t={t} /><TariffDialog t={t} suppliers={supplierOpts} /></span>}
           </div>
           {t.note && <p className="whitespace-pre-line rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">{t.note}</p>}
           <TariffGrid
