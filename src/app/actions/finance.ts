@@ -168,6 +168,7 @@ export async function voidTxn(target: { id?: string; batchId?: string }, reason:
   const d = await db();
   const ts = d.finTxns.filter((t) => !t.voidedAt && (target.batchId ? t.batchId === target.batchId : t.id === target.id));
   if (!ts.length) return { error: "Không tìm thấy giao dịch" };
+  if (ts.some((t) => t.payrollId)) return { error: "Khoản trả lương: bấm Bỏ đã trả ở Nhân sự › Bảng lương" };
   // D26: tiền khách đã được Kế toán xác nhận — sales không tự huỷ nữa (cùng luật với deletePayment)
   if (!canManageFinance(user) && ts.some((t) => (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND") && !t.needsConfirm)) return { error: "Khoản này đã xác nhận tiền về — nhờ Kế toán huỷ" };
   if (!ts.every((t) => canVoidTxn(user, t))) return { error: "Chỉ người ghi hoặc Quản lý được huỷ giao dịch này" };
