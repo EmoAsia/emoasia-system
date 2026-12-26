@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { salaryAt, type Employee, type Leave, type SalaryLevel } from "@/lib/hr/domain";
 import { baseOf, buildPayslip, diffPayslip, editsOf, isEdited, monthRange, settlePayslip, type CommissionInput, type NewLine, type PayrollInput, type Payslip } from "@/lib/hr/payroll";
+import { payrollWarnings } from "@/lib/hr/payroll-check";
 import { incomeTax, insuranceOf, progressiveTax, statutoryAt } from "@/lib/hr/statutory";
 
 /** Tính bảng lương — số hư cấu, tính tay theo tham số 2026 (docs/HR.md) */
@@ -185,4 +186,26 @@ describe("sửa tay và tính lại", () => {
     expect(diffPayslip(undefined, make()!.row)?.kind).toBe("NEW");
   });
   it("khoảng tháng qua năm", () => expect(monthRange("2026-11", "2027-02")).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]));
+});
+
+describe("danh sách Cần xem", () => {
+  const p = (o: Partial<Payslip> = {}): Payslip => ({ id: "p", payrollId: "r", employeeId: "e", ...make()!.row, ...o });
+  const run = (o: Partial<Parameters<typeof payrollWarnings>[0]> = {}) =>
+    payrollWarnings({ month: "2026-10", today: "2026-11-02", slips: [p()], diff: [], employees: [{ ...EMP, bankAccount: "1" }], salaries: [LV], leaves: [], commissions: [], userName: (id) => id, ...o }).map((w) => w.text);
+  it("bảng lương sạch thì không nhắc gì", () => expect(run()).toEqual([]));
+  it("nhắc từng việc còn thiếu", () => {
+    expect(run({ today: "2026-10-20" })[0]).toContain("Chưa hết tháng");
+    expect(run({ leaves: [leave({ status: "PENDING" })] })[0]).toContain("chờ duyệt: NV");
+    expect(run({ commissions: [com({ state: "ESTIMATED" })] })[0]).toContain("1 tour");
+    expect(run({ commissions: [com({ main: { userId: "la", amount: 5 } })] })[0]).toContain("chưa có hồ sơ nhân viên: la");
+    expect(run({ salaries: [{ ...LV, insuranceBase: undefined }] })[0]).toContain("chưa có lương đóng bảo hiểm");
+    expect(run({ salaries: [{ ...LV, insuranceBase: 5_000_000 }] })[0]).toContain("dưới lương tối thiểu vùng 5.310.000");
+    expect(run({ slips: [p({ net: -1 })] })[0]).toContain("Thực lĩnh âm");
+    expect(run({ employees: [EMP] })[0]).toContain("Thiếu số tài khoản");
+  });
+  it("đang thử việc hoặc khấu trừ 10% thì không nhắc đóng bảo hiểm", () => {
+    const salaries = [{ ...LV, insuranceBase: undefined }];
+    expect(run({ salaries, employees: [{ ...EMP, bankAccount: "1", probationEnd: "2026-12-31" }] })).toEqual([]);
+    expect(run({ salaries, employees: [{ ...EMP, bankAccount: "1", taxMethod: "FLAT10" }] })).toEqual([]);
+  });
 });

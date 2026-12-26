@@ -66,6 +66,22 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
     const r = await flagCustomerPayments([...s.sel], reason);
     if (r.error) toast.error(r.error); else { toast.success("Đã báo người ghi"); s.clear(); setFlagOpen(false); setReason(""); }
   });
+  const cells = (r: IncomingRow) => ({
+    tick: <input type="checkbox" aria-label={`Chọn ${r.bookingNo} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" />,
+    who: <><Link href={r.href} className="font-medium hover:underline">{r.customer}</Link><div className="font-mono text-xs text-muted-foreground">{r.bookingNo}</div></>,
+    what: (
+      <>
+        {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}
+        {r.detail && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</div>}
+        {r.flag && <div className="text-xs text-rose-700">Chưa thấy tiền: {r.flag}</div>}
+        {r.over > 0 && <div className="text-xs text-amber-700">{overText(r.over)}</div>}
+        {r.note && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
+      </>
+    ),
+    amount: <>{moneyCur(r.value, r.currency)}{r.currency === "USD" && <div className="text-xs font-normal text-muted-foreground">{money(r.amount)}đ</div>}</>,
+    fund: r.heldBy ? <span className="text-xs text-muted-foreground">{r.heldBy}</span> : <FundPicker funds={funds ?? []} value={fund(r)} onChange={(v) => setFundOf((x) => ({ ...x, [r.id]: v }))} currency={r.currency} label={`Quỹ ${r.bookingNo}`} />,
+    check: <Button size="sm" variant="outline" className="h-7" onClick={() => setQueue([r])}>Đối chiếu</Button>,
+  });
   return (
     <div className="space-y-3">
       {runner}
@@ -82,7 +98,24 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
           <Button size="sm" disabled={pending || missing.length > 0} onClick={confirm}>Xác nhận đủ số tiền</Button>
         </div>
       )}
-      <div className="relative overflow-x-auto rounded-lg border bg-card">
+      {/* Điện thoại: mỗi khoản một thẻ, số tiền luôn thấy */}
+      <div className="divide-y rounded-lg border bg-card sm:hidden">
+        {rows.map((r) => {
+          const c = cells(r);
+          return (
+            <div key={r.id} className={cn("flex gap-2.5 p-3 text-sm", s.sel.has(r.id) && "bg-primary/5")}>
+              <div className="pt-0.5">{c.tick}</div>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex justify-between gap-3"><div className="min-w-0">{c.who}</div><div className="text-right font-medium whitespace-nowrap tabular-nums">{c.amount}</div></div>
+                <div>{c.what}</div>
+                <div className="text-xs text-muted-foreground">{fmtDate(r.date)}{r.method && ` · ${r.method}`}{r.by && ` · ${r.by}`}</div>
+                <div className="flex flex-wrap items-center gap-2">{!!funds?.length && c.fund}<span className="ml-auto">{c.check}</span></div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="relative hidden overflow-x-auto rounded-lg border bg-card sm:block">
         <table className="w-full min-w-[820px] text-sm [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-nowrap">
           <thead className="text-left text-xs text-muted-foreground">
             <tr className="border-b">
@@ -98,32 +131,22 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
             </tr>
           </thead>
           <tbody className="divide-y">
-            {rows.map((r) => (
-              <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
-                <td className="py-2 pl-2 align-top"><input type="checkbox" aria-label={`Chọn ${r.bookingNo} ${money(r.amount)}`} checked={s.sel.has(r.id)} onChange={() => s.toggle(r.id)} className="size-4 accent-primary" /></td>
-                <td className="py-2 align-top">
-                  <Link href={r.href} className="font-medium hover:underline">{r.customer}</Link>
-                  <div className="font-mono text-xs text-muted-foreground">{r.bookingNo}</div>
-                </td>
-                <td className="py-2 align-top">
-                  {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}
-                  {r.detail && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.detail}>{r.detail}</div>}
-                  {r.flag && <div className="text-xs text-rose-700">Chưa thấy tiền: {r.flag}</div>}
-                  {r.over > 0 && <div className="text-xs text-amber-700">{overText(r.over)}</div>}
-                  {r.note && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
-                </td>
-                <td className="py-2 text-right align-top tabular-nums">{moneyCur(r.value, r.currency)}{r.currency === "USD" && <div className="text-xs text-muted-foreground">{money(r.amount)}đ</div>}</td>
-                <td className="py-2 align-top">{r.method ?? "—"}</td>
-                {!!funds?.length && (
-                  <td className="py-1.5 align-top">
-                    {r.heldBy ? <span className="text-xs text-muted-foreground">{r.heldBy}</span> : <FundPicker funds={funds} value={fund(r)} onChange={(v) => setFundOf((x) => ({ ...x, [r.id]: v }))} currency={r.currency} label={`Quỹ ${r.bookingNo}`} />}
-                  </td>
-                )}
-                <td className="py-2 align-top whitespace-nowrap">{fmtDate(r.date)}</td>
-                <td className="py-2 align-top">{r.by ?? "—"}</td>
-                <td className="py-1.5 pr-2 text-right align-top"><Button size="sm" variant="outline" className="h-7" onClick={() => setQueue([r])}>Đối chiếu</Button></td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const c = cells(r);
+              return (
+                <tr key={r.id} className={s.sel.has(r.id) ? "bg-primary/5" : undefined}>
+                  <td className="py-2 pl-2 align-top">{c.tick}</td>
+                  <td className="py-2 align-top">{c.who}</td>
+                  <td className="py-2 align-top">{c.what}</td>
+                  <td className="py-2 text-right align-top tabular-nums">{c.amount}</td>
+                  <td className="py-2 align-top">{r.method ?? "—"}</td>
+                  {!!funds?.length && <td className="py-1.5 align-top">{c.fund}</td>}
+                  <td className="py-2 align-top whitespace-nowrap">{fmtDate(r.date)}</td>
+                  <td className="py-2 align-top">{r.by ?? "—"}</td>
+                  <td className="py-1.5 pr-2 text-right align-top">{c.check}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

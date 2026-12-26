@@ -4,7 +4,7 @@
  */
 import type { BookingFinance } from "./index";
 import type { Booking, ID, ISODate } from "../types";
-import { fundBalances, isLive, isPrepaid, plMonthOf, TXN_SIGN } from "./txn";
+import { effectOn, fundBalances, isLive, isPrepaid, plMonthOf, TXN_SIGN } from "./txn";
 import type { FinAccount, FinCategory, FinTxn, PlGroup } from "./types";
 
 export const monthOf = (d: ISODate) => d.slice(0, 7);
@@ -94,10 +94,26 @@ export interface MonthlyReport {
   payroll: number;
   payrollStatus?: "DRAFT" | "FINAL" | "PAID" | "MISSING";
   net: number;
-  /** Tiền (VND) tất cả quỹ VND, không gồm tiền trả trước đang ở NCC: đầu tháng, thu, chi, cuối tháng */
-  cash: { opening: number; inflow: number; outflow: number; closing: number };
-  /** Thu (+) / chi (−) theo loại, chỉ các quỹ VND; TRANSFER = đổi với quỹ USD, nạp trả trước NCC (chuyển giữa quỹ VND không tính) */
-  flows: { kind: FinTxn["kind"]; amount: number }[];
+  /** Tiền các quỹ công ty theo từng tiền tệ (không gồm tiền trả trước đang ở NCC). Mỗi tiền tệ tự khớp: đầu tháng + thu − chi = cuối tháng */
+  cash: CashMove;
+  cashUsd: CashMove;
+  /** Tiền cuối tháng quy VND theo tỷ giá Thông số */
+  cashTotal: number;
+  flows: CashFlow[];
+}
+
+export interface CashMove { opening: number; inflow: number; outflow: number; closing: number }
+
+/** Thu / chi trong tháng theo loại; TRANSFER = đổi VND ↔ USD, nạp / rút trả trước NCC (chuyển giữa hai quỹ cùng tiền tệ không tính) */
+export interface CashFlow {
+  kind: FinTxn["kind"];
+  in: boolean;
+  vnd: number;
+  usd: number;
+  /** VND không qua quỹ công ty: chưa ghi quỹ, khách trả cho guide, trừ vào trả trước NCC, trước ngày mở quỹ */
+  outside: number;
+  /** VND theo tỷ giá lúc ghi = tổng của loại này ở Sổ thu chi */
+  total: number;
 }
 
 export interface MonthlyInput {
@@ -135,29 +151,40 @@ export function monthlyReport(i: MonthlyInput): MonthlyReport {
   const incomeTotal = income.reduce((s, x) => s + x.amount, 0);
   const fxDiff = ts.reduce((s, t) => s + t.fxDiff, 0);
   const payroll = i.payroll?.gross ?? 0;
-  // Tiền các quỹ VND: số dư đầu / cuối tháng, thu / chi thật trong tháng (bỏ chuyển giữa các quỹ VND; đổi VND ↔ USD là tiền ra / vào thật
-  // của nhóm quỹ này). Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
-  const vnd = i.accounts.filter((a) => a.currency === "VND" && !isPrepaid(a));
-  const prevEnd = monthEnd(monthAdd(i.month, -1));
-  const end = monthEnd(i.month);
-  const total = (asOf: ISODate) => fundBalances(vnd, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > end ? 0 : x.balance), 0);
-  let inflow = 0;
-  let outflow = 0;
-  // Chuyển quỹ có cả hai chiều (đổi VND → USD, USD → VND): tách theo chiều để các dòng cộng đúng bằng tổng thu / tổng chi
-  const flowsMap = new Map<string, { kind: FinTxn["kind"]; amount: number }>();
+  // Quỹ mở trong tháng: số dư ban đầu tính vào đầu kỳ, giao dịch trước ngày mở không tính → đầu kỳ + thu − chi = cuối kỳ
+  const end = monthEnd(i.month), prevEnd = monthEnd(monthAdd(i.month, -1));
+  const flowsMap = new Map<string, CashFlow>();
+  const flow = (kind: FinTxn["kind"], inn: boolean) => {
+    const k = `${kind}|${inn}`;
+    if (!flowsMap.has(k)) flowsMap.set(k, { kind, in: inn, vnd: 0, usd: 0, outside: 0, total: 0 });
+    return flowsMap.get(k)!;
+  };
+  const move = (currency: "VND" | "USD"): CashMove => {
+    const funds = i.accounts.filter((a) => a.currency === currency && !isPrepaid(a));
+    const total = (asOf: ISODate) => fundBalances(funds, i.txns, i.usdRate, asOf).reduce((s, x) => s + (x.account.openingDate && x.account.openingDate > end ? 0 : x.balance), 0);
+    const r = { opening: total(prevEnd), inflow: 0, outflow: 0, closing: total(end) };
+    for (const t of inMonth) {
+      const n = funds.reduce((s, a) => s + effectOn(t, a, i.usdRate), 0);
+      if (Math.abs(n) < 0.005) continue;
+      if (n > 0) r.inflow += n; else r.outflow -= n;
+      flow(t.kind, n > 0)[currency === "VND" ? "vnd" : "usd"] += Math.abs(n);
+    }
+    return r;
+  };
+  const cash = move("VND"), cashUsd = move("USD");
+  const own = i.accounts.filter((a) => !isPrepaid(a));
   for (const t of inMonth) {
-    const counts = (id?: string) => { const a = id ? vnd.find((x) => x.id === id) : undefined; return !!a && !(a.openingDate && t.date < a.openingDate); };
-    const sign = t.kind === "TRANSFER" ? Number(counts(t.toAccountId)) - Number(counts(t.accountId)) : counts(t.accountId) ? TXN_SIGN[t.kind] : 0;
-    if (sign > 0) inflow += t.amount;
-    else if (sign < 0) outflow += t.amount;
-    if (sign) { const k = `${t.kind}|${sign}`; flowsMap.set(k, { kind: t.kind, amount: (flowsMap.get(k)?.amount ?? 0) + sign * t.amount }); }
+    if (!TXN_SIGN[t.kind]) continue;
+    const f = flow(t.kind, TXN_SIGN[t.kind] > 0);
+    f.total += t.amount;
+    if (!own.some((a) => effectOn(t, a, i.usdRate) !== 0)) f.outside += t.amount;
   }
   return {
     month: i.month, tours: ts.length, estimated: ts.filter((t) => !t.closed).length, revenue, cost, gross: revenue - cost,
     expenses, expenseTotal, income, incomeTotal, fxDiff, payroll, payrollStatus: i.payroll ? i.payroll.status : "MISSING",
     net: revenue - cost - expenseTotal - payroll + incomeTotal + fxDiff,
-    cash: { opening: total(prevEnd), inflow, outflow, closing: total(end) },
-    flows: [...flowsMap.values()],
+    cash, cashUsd, cashTotal: cash.closing + cashUsd.closing * i.usdRate,
+    flows: [...flowsMap.values()].sort((a, b) => b.total + b.vnd + b.usd - (a.total + a.vnd + a.usd)),
   };
 }
 

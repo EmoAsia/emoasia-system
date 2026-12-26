@@ -43,6 +43,8 @@ export interface FinTxn {
   recognizedMonth?: string;
   /** Chi / Thu khác: có hoá đơn / chứng từ */
   hasInvoice?: boolean;
+  /** Link chứng từ (hoá đơn, uỷ nhiệm chi…) */
+  attachment?: string;
   /** D26: tiền vào do người không có quyền tài chính ghi (tiền khách, NCC hoàn, guide hoàn ứng) → chờ Kế toán xác nhận, chưa tính vào số liệu */
   needsConfirm?: boolean;
   confirmedAt?: string;
