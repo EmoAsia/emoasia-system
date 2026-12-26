@@ -279,7 +279,7 @@ export async function sendToOps(id: string, ownerId: string): Promise<FormState>
     if (owner.id !== user.id) {
       await insertRow(t, "notification", {
         userId: owner.id, actorId: user.id, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: b.requestId,
-        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, khởi hành ${b.startDate.split("-").reverse().join("/")} (từ ${user.name})`,
+        text: `Booking mới gửi điều hành: ${b.code} — ${b.customerName}, đến ${b.startDate.split("-").reverse().join("/")} (từ ${user.name})`,
       });
     }
   });

@@ -226,7 +226,7 @@ export function createSeed(today = todayISO()): DB {
   db.bookings.push(b);
   lead.bookingId = b.id;
   db.documents.push({ id: id("doc"), bookingId: b.id, kind: "OTHER", label: "Vé máy bay khách gửi", url: "https://drive.google.com/file/d/demo", createdAt: addDays(confirmed, 2) });
-  db.seedNotifications!.push({ id: id("ntf"), userId: me, actorId: me, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: lead.id, text: `Booking mới gửi điều hành: ${code} — ${name}, khởi hành ${start.split("-").reverse().join("/")}`, createdAt: at(b.sentToOpsAt!, "03:00") });
+  db.seedNotifications!.push({ id: id("ntf"), userId: me, actorId: me, kind: "OPS_ASSIGNED", bookingId: b.id, requestId: lead.id, text: `Booking mới gửi điều hành: ${code} — ${name}, đến ${start.split("-").reverse().join("/")}`, createdAt: at(b.sentToOpsAt!, "03:00") });
 
   // Invoice gửi khách (đòi cọc) — đã gửi, khách đã mở; đợt cọc tự tính, phần còn lại vào ngày đến
   const inv1: CustomerInvoice = {

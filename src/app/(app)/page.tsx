@@ -377,7 +377,7 @@ function OpsTaskList({ tasks }: { tasks: OpsTask[] }) {
   const row = (t: OpsTask) => {
     const follow = t.kind === "UNSENT" || t.kind === "NO_REPLY";
     const tone = t.kind === "COMPLETE" || t.kind === "TODO" || t.kind === "GUIDE" ? "gray" : follow ? "amber" : t.left <= 0 ? "red" : t.left <= 3 ? "amber" : "gray";
-    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đi";
+    const when = t.kind === "HOLD" || t.kind === "DEPOSIT" || follow ? "hạn" : t.kind === "NIGHT" ? "đêm" : t.cancelled && t.kind !== "GUIDE" ? "huỷ" : t.kind === "COMPLETE" || t.kind === "GUIDE" ? "về" : "đến";
     return (
       <TaskRow
         key={`${t.bookingId}-${t.kind}`} href={t.href ?? `/bookings/${t.bookingId}/ops`}
