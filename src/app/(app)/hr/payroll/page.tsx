@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
+import { Metric, MetricRow } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
 import { ToneBadge } from "@/components/status-badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -59,12 +59,12 @@ export default async function PayrollListPage({ searchParams }: { searchParams: 
             </Link>
           ))}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label={`Thực lĩnh năm ${year}`} value={moneyShort(yearTotal)} hint={`${inYear.length} tháng`} />
-          <StatCard label="Tổng thu nhập (gross)" value={moneyShort(yearGross)} />
-          <StatCard label="Bảo hiểm người lao động" value={moneyShort(yearIns)} info="10,5% lương đóng BH, tới mức trần luật định" />
-          <StatCard label="BH công ty đóng" value={moneyShort(yearEmpIns)} info="21,5% lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1), chưa gồm kinh phí công đoàn. Chi phí công ty, vào Báo cáo tháng" />
-        </div>
+        <MetricRow>
+          <Metric label={`Thực lĩnh năm ${year}`} value={moneyShort(yearTotal)} hint={`${inYear.length} tháng`} />
+          <Metric label="Tổng thu nhập (gross)" value={moneyShort(yearGross)} />
+          <Metric label="Bảo hiểm người lao động" value={moneyShort(yearIns)} info="10,5% lương đóng BH, tới mức trần luật định" />
+          <Metric label="BH công ty đóng" value={moneyShort(yearEmpIns)} info="21,5% lương đóng BH (BHXH 17,5 · BHYT 3 · BHTN 1), chưa gồm kinh phí công đoàn. Chi phí công ty, vào Báo cáo tháng" />
+        </MetricRow>
 
         <Card>
           <CardHeader>
