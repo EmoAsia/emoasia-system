@@ -11,7 +11,7 @@ export function ErrorScreen({ error, reset }: { error: Error & { digest?: string
   useEffect(() => { console.error(error); }, [error]);
   const expired = error.digest === SESSION_EXPIRED || error.message === SESSION_EXPIRED;
   return (
-    <main className="mx-auto w-full max-w-md space-y-4 px-4 py-20 text-center">
+    <div className="mx-auto w-full max-w-md space-y-4 px-4 py-20 text-center">
       <h1 className="text-lg font-semibold">{expired ? "Hết phiên đăng nhập" : "Không tải được trang"}</h1>
       <p className="text-sm text-muted-foreground">
         {expired ? "Đăng nhập lại để tiếp tục." : "Mất kết nối, app vừa cập nhật hoặc hệ thống gặp lỗi. Việc vừa làm có thể chưa được lưu, mở lại để kiểm tra."}
@@ -24,6 +24,6 @@ export function ErrorScreen({ error, reset }: { error: Error & { digest?: string
         {!expired && <Button variant="outline" asChild><a href="/">Dashboard</a></Button>}
       </div>
       {error.digest && !expired && <p className="text-xs text-muted-foreground">Mã lỗi {error.digest}</p>}
-    </main>
+    </div>
   );
 }

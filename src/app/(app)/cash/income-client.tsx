@@ -90,7 +90,7 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
         <Button size="sm" variant="outline" onClick={() => setQueue(rows)}>Xử lý lần lượt</Button>
       </div>
       {s.sel.size > 0 && (
-        <div className="sticky top-28 z-10 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
+        <div className="sticky top-14 z-10 md:top-28 flex flex-wrap items-center gap-2 rounded-lg bg-muted px-3 py-2">
           <span className="text-sm"><b>{s.sel.size}</b> khoản · {money(sum(picked))}đ</span>
           {missing.length > 0 && <span className="text-xs text-amber-700">{missing.length} khoản chưa chọn quỹ</span>}
           <span className="flex-1" />

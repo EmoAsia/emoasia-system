@@ -78,7 +78,7 @@ export function OpsInfoDialog({ b, bkkOptions }: { b: Booking; bkkOptions: strin
       {() => (
         <>
           <BkkStatusField value={b.bkkStatus} options={bkkOptions} />
-          <Field label="Hạn chốt dịch vụ" htmlFor="cutOffDate" info="Ngày phải chốt xong mọi dịch vụ với NCC"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
+          <Field label="Cut-off" htmlFor="cutOffDate" info="Ngày phải chốt xong mọi dịch vụ với NCC"><Input id="cutOffDate" name="cutOffDate" type="date" defaultValue={b.cutOffDate} /></Field>
           <Field label="VAT" htmlFor="vatNote"><Textarea id="vatNote" name="vatNote" rows={2} defaultValue={b.vatNote} /></Field>
         </>
       )}

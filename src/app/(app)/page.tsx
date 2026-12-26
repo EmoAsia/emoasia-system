@@ -150,7 +150,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Dashboard" bodyTitle />
       <PageBody>
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Chào {firstName}</h1>

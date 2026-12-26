@@ -26,7 +26,7 @@ export function PinnedHScroll({ wrap, table, className }: {
     if (!el || !t || !b) return;
     const setX = () => el.style.setProperty("--sx", `${b.scrollLeft}px`);
     // Đáy thấp nhất của các header dính (giao diện mới: thanh ngang 48px + đầu trang dính ngay dưới)
-    const headBottom = () => Math.max(0, ...[...document.querySelectorAll<HTMLElement>("header.sticky")].map((h) => h.offsetHeight + (parseFloat(getComputedStyle(h).top) || 0)));
+    const headBottom = () => Math.max(0, ...[...document.querySelectorAll<HTMLElement>("header.sticky")].map((h) => { const c = getComputedStyle(h); return c.position === "sticky" ? h.offsetHeight + (parseFloat(c.top) || 0) : 0; }));
     const measure = () => {
       setW({ content: t.offsetWidth, view: el.clientWidth });
       // Độ trượt tối đa — cột cuối ghim phải (PIN.last) dịch về mép phải khung

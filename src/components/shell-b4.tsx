@@ -77,9 +77,10 @@ export function ShellB4({ sections, gear, personal, user, quick, children }: {
   return (
     <QuickActionsProvider perms={quick}>
       <div className="min-h-svh w-full">
+        <a href="#main" className="sr-only rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-1.5 focus:left-2 focus:z-50">Tới nội dung</a>
         <TopBar sections={sections} gear={gear} personal={personal} user={user} nav={nav} active={active} />
         <Rail sections={sections} active={active} open={railOpen} onNavigate={() => setRailOpen(false)} />
-        <div className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col md:pl-14 print:pl-0">{children}</div>
+        <main id="main" tabIndex={-1} className="flex min-h-[calc(100svh-3rem)] min-w-0 flex-col outline-none md:pl-14 print:pl-0">{children}</main>
       </div>
       <EntityHover />
       <InvoiceSheetHost />
@@ -93,6 +94,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
   const { actions } = useQuickActions();
   const initials = user.name.split(" ").slice(-2).map((w) => w[0]).join("").toUpperCase();
   const gearItems = gear.flatMap((g) => g.items);
+  const inGear = gearItems.some((it) => it.href === active);
   const badges = useCounts()?.badges, waiting = gearItems.reduce((n, it) => n + (badges?.[it.href] ?? 0), 0);
   return (
     <header className="sticky top-0 z-40 grid h-12 print:hidden grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 border-b bg-card px-2 md:grid-cols-[1fr_minmax(0,40rem)_1fr] md:px-4 print:hidden">
@@ -112,7 +114,7 @@ function TopBar({ sections, gear, personal, user, nav, active }: {
         {gearItems.length > 0 && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="relative size-8 text-muted-foreground" aria-label={waiting ? `Cài đặt, ${waiting} việc chờ` : "Cài đặt"}><Settings className="size-[18px]" />{waiting > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-rose-600" />}</Button>
+              <Button variant="ghost" size="icon" className={cn("relative size-8 text-muted-foreground", inGear && "bg-accent text-primary")} aria-label={waiting ? `Cài đặt, ${waiting} việc chờ` : "Cài đặt"}><Settings className="size-[18px]" />{waiting > 0 && <span className="absolute top-1 right-1 size-2 rounded-full bg-rose-600" />}</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-60">
               {gear.map((g, gi) => (
