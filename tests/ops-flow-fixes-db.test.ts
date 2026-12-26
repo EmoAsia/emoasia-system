@@ -197,3 +197,13 @@ describe("phiếu điều tour", () => {
     expect((await as(() => C.restoreBooking(b))).error).toContain("SAMECODE");
   });
 });
+
+it("nhật ký điều hành: việc app tự ghi tách khỏi ghi chú người viết", async () => {
+  const b = await mk({ ops_status: "NOT_SENT" });
+  await send(b);
+  expect(await as(() => B.addOpsLog(b, {}, fd({ content: "Khách xin đón sớm" })))).toMatchObject({ ok: true });
+  const logs = (await db()).opsLogs.filter((l) => l.bookingId === b);
+  expect(logs.filter((l) => l.manual).map((l) => l.content)).toEqual(["Khách xin đón sớm"]);
+  expect(logs.some((l) => !l.manual && /gửi điều hành/i.test(l.content))).toBe(true);
+  expect(typeof logs[0].createdAt).toBe("string");
+});

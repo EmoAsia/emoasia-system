@@ -906,7 +906,7 @@ export async function addOpsLog(bookingId: string, _: FormState, form: FormData)
   const content = String(form.get("content") ?? "").trim();
   if (!content) return { fieldErrors: { content: "Nhập nội dung" } };
   const query = await q();
-  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content, byId: user.id });
+  await insertRow(query, "ops_log", { bookingId, date: todayISO(), content, byId: user.id, manual: true });
   // Sales ghi (chuyển yêu cầu của khách) → báo điều hành; điều hành ghi thì không báo (dùng @tên ở Hoạt động nếu cần)
   if (!canEditOps(user)) await notifyOps(query, b, user, `${user.name} ghi nhật ký điều hành: ${content.slice(0, 200)}`, { log: false });
   touch(b.id);

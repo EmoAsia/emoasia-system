@@ -130,7 +130,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const programDays = acceptedQuote ? d.quoteDays.filter((x) => x.quoteId === acceptedQuote.id).sort((a, c) => a.dayNo - c.dayNo) : [];
   const newerQuote = acceptedQuote ? quotesOfOwner(d.quotes, { bookingId: b.id }).filter((q) => q.revision > acceptedQuote.revision && q.status !== "DRAFT" && q.status !== "DECLINED").at(-1) : undefined;
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
-  const logs = d.opsLogs.filter((l) => l.bookingId === b.id).sort((a, x) => (a.date < x.date ? 1 : -1));
+  const logs = d.opsLogs.filter((l) => l.bookingId === b.id && l.manual).sort((a, x) => (a.date < x.date ? 1 : -1));
   const paidBySvc = new Map<string, number>();
   for (const p of d.supplierPayments) paidBySvc.set(p.opsServiceId, (paidBySvc.get(p.opsServiceId) ?? 0) + p.amount);
   const program = d.documents.filter((x) => x.bookingId === b.id && x.kind === "PROGRAM").at(-1);
