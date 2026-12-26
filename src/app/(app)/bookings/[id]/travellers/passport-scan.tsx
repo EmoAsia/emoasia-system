@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Loader2, RotateCcw, ScanLine, Upload, X } from "lucide-react";
+import { Check, FileText, Loader2, RotateCcw, ScanLine, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { savePassports } from "@/app/actions/bookings";
 import { loadPassportFolder } from "@/app/actions/passports";
@@ -92,14 +92,18 @@ function useScan(bookingId: string, existing: Known[]) {
       if (!j.rows.length) return patch(it.key, { state: "error", error: "Không thấy trang hộ chiếu trong file", url: j.preview ?? it.url });
       patch(it.key, { state: "done", url: j.preview ?? it.url });
       setRows((xs) => {
-        const out = [...xs];
-        j.rows!.forEach((r, i) => {
-          const dup = !!r.passportNo && out.some((x) => x.passportNo === r.passportNo);
+        // Đọc lại: kết quả mới thay đúng chỗ kết quả cũ của file này
+        const at = xs.findIndex((x) => x.item === it.key);
+        const out = xs.filter((x) => x.item !== it.key), fresh: Row[] = [];
+        j.rows!.forEach((r) => {
+          const all = [...out, ...fresh];
+          const dup = !!r.passportNo && all.some((x) => x.passportNo === r.passportNo);
           const hit = matchTraveller(r, existing);
           // Khách đã được hộ chiếu khác ghép thì để người dùng chọn
-          const travellerId = hit && !out.some((x) => x.on && x.travellerId === hit.id) ? hit.id : "";
-          out.push({ ...r, key: `${it.key}-${i}`, item: it.key, on: !dup, travellerId });
+          const travellerId = hit && !all.some((x) => x.on && x.travellerId === hit.id) ? hit.id : "";
+          fresh.push({ ...r, key: `${it.key}-${++seq.current}`, item: it.key, on: !dup, travellerId });
         });
+        out.splice(at < 0 ? out.length : at, 0, ...fresh);
         return out;
       });
     } catch (e) {
@@ -122,7 +126,8 @@ function useScan(bookingId: string, existing: Known[]) {
   const upload = (files: FileList | null) => files?.length && add([...files].map((file) => ({ name: file.name, file, pdf: file.type === "application/pdf", url: URL.createObjectURL(file) })));
 
   const retry = (it: Item) => { patch(it.key, { state: "wait" }); queue.current.push(it); pump(); };
-  const drop = (key: string) => setItems((xs) => xs.filter((y) => y.key !== key));
+  /** Bỏ file lỗi; file đọc lại bị lỗi mà còn kết quả lần trước thì giữ kết quả đó */
+  const drop = (key: string) => (rows.some((r) => r.item === key) ? patch(key, { state: "done", error: undefined }) : setItems((xs) => xs.filter((y) => y.key !== key)));
   /** Đã lưu xong: lần sau mở là phiên mới */
   const reset = () => {
     items.forEach((x) => x.url?.startsWith("blob:") && URL.revokeObjectURL(x.url));
@@ -175,7 +180,7 @@ function Scan({ scan, bookingId, existing, pax, startDate, close }: { scan: Retu
       {rows.map((r) => {
         const it = items.find((x) => x.key === r.item);
         return (
-          <PassportCard key={r.key} r={r} it={it} existing={existing} startDate={startDate} edit={(p, f) => edit(r.key, p, f)}
+          <PassportCard key={r.key} r={r} it={it} existing={existing} startDate={startDate} edit={(p, f) => edit(r.key, p, f)} reread={() => it && scan.retry(it)}
             clash={!r.on ? undefined : sameNo(r) ? "Trùng số hộ chiếu với một ảnh khác" : taken(r) ? "Khách này đã ghép với hộ chiếu khác" : undefined} />
         );
       })}
@@ -195,7 +200,7 @@ function Scan({ scan, bookingId, existing, pax, startDate, close }: { scan: Retu
   );
 }
 
-function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?: Item; existing: Known[]; startDate: string; edit: (p: Partial<Row>, field?: PassportField) => void; clash?: string }) {
+function PassportCard({ r, it, existing, startDate, edit, reread, clash }: { r: Row; it?: Item; existing: Known[]; startDate: string; edit: (p: Partial<Row>, field?: PassportField) => void; reread: () => void; clash?: string }) {
   const [big, setBig] = useState(false);
   const short = passportExpiring([r], startDate).length > 0;
   const field = (k: PassportField, label: string, input: React.ReactNode, note?: string) => (
@@ -230,6 +235,7 @@ function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?
             {existing.map((t) => <option key={t.id} value={t.id}>Cập nhật: {t.name}</option>)}
           </NativeSelect>
           {clash && <span className="text-xs text-destructive">{clash}</span>}
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={it?.state !== "done"} onClick={reread}>{it?.state === "wait" || it?.state === "reading" ? <Loader2 className="animate-spin" /> : <RotateCcw />} Đọc lại</Button>
         </div>
         <div className="sm:col-span-4">{field("name", "Họ tên", text("name"))}</div>
         <div className="sm:col-span-2">{field("sex", "Giới tính", (
@@ -276,16 +282,26 @@ function DriveBox({ bookingId, scan, onPick }: { bookingId: string; scan: Return
           {f.noCode && <p className="text-amber-700 dark:text-amber-300">Tên thư mục không có code tour này, kiểm tra đúng đoàn.</p>}
           {f.files.length === 0 && <p className="text-muted-foreground">Không có ảnh / PDF.</p>}
           <div className="max-h-40 overflow-y-auto">
-            {f.files.map((x) => (
-              <label key={x.id} className="flex items-start gap-2 py-0.5">
+            {f.files.map((x) => {
+              const it = scan.items.find((y) => y.driveId === x.id);
+              const busy = it?.state === "wait" || it?.state === "reading";
+              // Đã đọc / đã lưu: không còn ô tick, đọc nữa thì bấm Đọc lại
+              if (busy || it?.state === "done" || (x.saved && !it)) return (
+                <div key={x.id} className="flex items-center gap-2 py-0.5">
+                  <Check className={cn("size-4 shrink-0 text-emerald-700 dark:text-emerald-300", busy && "invisible")} />
+                  <span className="min-w-0 flex-1 break-all">{x.folder && <span className="text-muted-foreground">{x.folder} / </span>}{x.name}<span className="text-muted-foreground"> · {busy ? "Đang đọc" : it ? "Đã đọc" : "Đã lưu"}</span></span>
+                  <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-2" disabled={busy} aria-label={`Đọc lại ${x.name}`} onClick={() => (it ? scan.retry(it) : onPick([{ ...x, folderId: f.id }]))}><RotateCcw /> Đọc lại</Button>
+                </div>
+              );
+              return <label key={x.id} className="flex items-start gap-2 py-0.5">
                 <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={on.has(x.id)} onChange={(e) => setOn((s) => { const n = new Set(s); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })} />
-                <span className="min-w-0 break-all">{x.folder && <span className="text-muted-foreground">{x.folder} / </span>}{x.name}{x.saved && <span className="text-emerald-700 dark:text-emerald-300"> · Đã lưu</span>}</span>
-              </label>
-            ))}
+                <span className="min-w-0 break-all">{x.folder && <span className="text-muted-foreground">{x.folder} / </span>}{x.name}</span>
+              </label>;
+            })}
           </div>
         </div>
       ))}
-      {files.length > 0 && <Button type="button" size="sm" className="justify-self-start" disabled={!picked.length} onClick={() => { onPick(picked); setOn(new Set()); }}>Đọc {picked.length || ""} file</Button>}
+      {files.some((f) => !f.saved && !scan.items.some((x) => x.driveId === f.id)) && <Button type="button" size="sm" className="justify-self-start" disabled={!picked.length} onClick={() => { onPick(picked); setOn(new Set()); }}>Đọc {picked.length || ""} file</Button>}
     </div>
   );
 }
