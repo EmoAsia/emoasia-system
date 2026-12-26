@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bookingPricesFromManual, manualTotals, programPriceRows, type ManualPriceLine } from "../src/lib/domain/quote-price";
+import { bookingPricesFromManual, manualTotals, programPriceRows, scalePaxLines, unitOddWarning, type ManualPriceLine } from "../src/lib/domain/quote-price";
 import { quoteTotals, type QuoteLine } from "../src/lib/domain/quote";
 
 const q4 = { adults: 4, children: 0, usdRate: 25_000, currency: "USD" as const };
@@ -34,6 +34,25 @@ describe("giá tay — chốt booking", () => {
     expect(p.landTourIntl).toBe(200 * 25_000);
     expect(p.landTourVN).toBe((1156 + 100) * 25_000);
     expect(p.landTourVN + p.landTourIntl + p.airfare).toBe(p.total);
+  });
+});
+
+describe("giá tay — đổi số khách, đơn vị giá", () => {
+  const l = (o: Partial<ManualPriceLine>): ManualPriceLine => ({ category: "LAND_VN", price: 500, per: "PAX", quantity: 3, ...o });
+  it("dòng / khách cho cả đoàn đi theo số khách; dòng cho vài khách và dòng / đoàn giữ nguyên", () => {
+    expect(scalePaxLines([l({}), l({ quantity: 2 }), l({ per: "GROUP", quantity: 1 })], 3, 6).map((x) => x.quantity)).toEqual([6, 2, 1]);
+  });
+  it("gõ giá xong mới đổi đơn vị: nhắc khi giá / khách vô lý", () => {
+    const of = (currency: "USD" | "VND", price: number) => unitOddWarning(manualTotals({ adults: 3, children: 0, usdRate: 25_500, currency }, [l({ price })]));
+    expect(of("USD", 500)).toBeNull();
+    expect(of("VND", 12_000_000)).toBeNull();
+    expect(of("VND", 500)).toMatch(/Đơn vị giá/);
+    expect(of("USD", 12_000_000)).toMatch(/Đơn vị giá/);
+  });
+  it("khách đi một mình: dòng phụ thu phòng đơn sales tách riêng vẫn cộng vào tổng", () => {
+    const q = { adults: 1, children: 0, usdRate: 25_000, currency: "USD" as const, singleSupplement: 2_500_000, singleGuests: 1 };
+    expect(manualTotals(q, [l({ quantity: 1 })]).total).toBe(600);
+    expect(programPriceRows({ ...q, pricingMode: "MANUAL", marginLand: 0, marginFlight: 0, marginOverseas: 0, priceLines: [l({ quantity: 1 })] }, []).at(-1)?.value).toBe("600 USD");
   });
 });
 

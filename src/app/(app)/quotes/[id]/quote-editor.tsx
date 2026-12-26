@@ -26,9 +26,9 @@ import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
 import { DayContent, type Snippet } from "./day-content";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import type { ServiceStatus } from "@/lib/domain/types";
-import { tripNights, coverage, coverageGaps, gapSummary, hasOnDay, type CoverageSkip } from "@/lib/domain/tick-grid";
+import { tripNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, type CoverageSkip } from "@/lib/domain/tick-grid";
 import { costDiffs, lineCoster, repriceMoved, repriceTrip } from "@/lib/domain/quote-reprice";
-import { insertProgramDay, moveProgramDay, movedDayNo, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
+import { autoProduct, doubleGuideDays, insertProgramDay, moveProgramDay, movedDayNo, offPlaceDays, realignAfterInsert, removeProgramDay, resizeProgram, syncAutoDays } from "@/lib/domain/auto-days";
 import { createQuote, declineQuote, deleteQuote, saveQuote, sendQuote, setRequestTourFromQuote, shareQuote, unshareQuote } from "@/app/actions/quotes";
 import { duplicateTour, saveQuoteAsTour, saveTour } from "@/app/actions/tours";
 import {
@@ -232,6 +232,9 @@ export function QuoteEditor({
   }, [prices, h.usdRate]);
   const pax = Math.max(1, h.adults + h.children);
   const productsById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  /** Dịch vụ cho quy tắc tự gán ngày: kèm các thành phố cùng miền (auto-days.ts) */
+  const autoOf = useCallback((p: Product) => autoProduct(p, cities ?? []), [cities]);
+  const autoById = useCallback((id: string) => { const p = productsById.get(id); return p && autoOf(p); }, [productsById, autoOf]);
   const groups = useMemo(() => groupProducts(products), [products]);
   const groupIndex = useMemo(() => new Map(groups.flatMap((g) => g.options.map((o) => [o.product.id, g] as const))), [groups]);
   const groupOf = useCallback((id: string) => groupIndex.get(id), [groupIndex]);
@@ -336,14 +339,14 @@ export function QuoteEditor({
   /** Chèn / xoá ngày giữa chương trình: dời dịch vụ, nối / cắt đêm khách sạn, dòng tự gán tính lại (auto-days.ts) */
   const autoMake = (base: Line, dayNo: number | null, times?: number): Line => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times });
   const addDayAfter = (after: number) => {
-    const r = insertProgramDay(days, lines, after, (id) => productsById.get(id), autoMake);
+    const r = insertProgramDay(days, lines, after, autoById, autoMake);
     daysRef.current = r.days; // dòng tự gán đã tính lại ở trên — không để effect bên dưới tính lần nữa theo ngày cũ
     setDays(r.days); setLines(r.lines); setDirty(true);
     return r;
   };
   /** Xoá ngày; hỏi trước nếu mất dịch vụ không tự gán (dòng tự gán tự tính lại nên không đếm). false = huỷ */
   const dropDay = (dayNo: number) => {
-    const r = removeProgramDay(days, lines, dayNo, (id) => productsById.get(id), autoMake);
+    const r = removeProgramDay(days, lines, dayNo, autoById, autoMake);
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ của ngày đó`, r.trimmed > 0 && `bớt 1 đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Xoá ngày ${dayNo} sẽ ${lost}. Tiếp tục?`)) return false;
     daysRef.current = r.days;
@@ -352,7 +355,7 @@ export function QuoteEditor({
   };
   /** Kéo thả / Chuyển ngày: nội dung + dịch vụ đi theo ngày, ngày tháng giữ theo vị trí (auto-days.ts `moveProgramDay`). false = huỷ */
   const moveDay = (from: number, to: number) => {
-    const r = moveProgramDay(days, lines, from, to, (id) => productsById.get(id), autoMake);
+    const r = moveProgramDay(days, lines, from, to, autoById, autoMake);
     if (r.days === days) return false;
     if (r.trimmed > 0 && !confirm(`Chuyển ngày ${from} thành ngày ${to} sẽ bớt đêm ${r.trimmed} khách sạn / du thuyền (đêm rơi vào ngày cuối). Tiếp tục?`)) return false;
     const at = movedDayNo(days.length, from, to);
@@ -362,7 +365,7 @@ export function QuoteEditor({
   };
   /** Đổi Số ngày: thêm / bớt ở cuối, khách sạn cắt đêm cho vừa (auto-days.ts `resizeProgram`) */
   const changeDayCount = (n: number) => {
-    const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS, (id) => productsById.get(id));
+    const r = resizeProgram(days, lines, n, MAX_QUOTE_DAYS, autoById);
     if (r.days.length === days.length) return true;
     const lost = [r.lost > 0 && `xoá ${r.lost} dịch vụ ở các ngày / đêm ngoài tour`, r.trimmed > 0 && `bớt đêm ${r.trimmed} khách sạn / du thuyền`].filter(Boolean).join(" và ");
     if (lost && !confirm(`Bớt ${r.removedDays} ngày cuối sẽ ${lost}. Tiếp tục?`)) return false;
@@ -380,9 +383,9 @@ export function QuoteEditor({
     daysRef.current = days;
     const sig = (ds: QuoteDay[]) => JSON.stringify(ds.map((d) => [d.cityId ?? null, d.destCityIds ?? []]));
     if (!editable || manual || prev === days || sig(prev) === sig(days)) return;
-    setLines((ls) => syncAutoDays(ls, prev, days, (id) => productsById.get(id),
+    setLines((ls) => syncAutoDays(ls, prev, days, autoById,
       (base, dayNo, times) => ({ ...base, id: undefined, key: newKey(), dayNo, times: times ?? base.times })));
-  }, [days, editable, manual, productsById]);
+  }, [days, editable, manual, autoById]);
 
   const addProduct = (p: Product, dayNo: number | null) => {
     const pr = priceOf(p, dayNo);
@@ -498,9 +501,17 @@ export function QuoteEditor({
   const noted = useMemo(() => (manual ? [] : lines.flatMap((l) => { const c = priceNote(l); return c ? [{ name: l.name, ...c }] : []; })), [manual, lines, priceNote]);
   const olds = noted.filter((x) => x.oldYear);
   const noTets = tourMode ? [] : noted.filter((x) => x.noTet);
+  /** Dịch vụ gán vào ngày chương trình không tới nơi đó (tiễn Nội Bài ở ngày bay về từ Sài Gòn) */
+  const misplaced = useMemo(() => (manual ? [] : gridRows(lines, days.length).flatMap((r) => {
+    const p = r.whole || !r.lines[0].productId ? undefined : autoById(r.lines[0].productId);
+    const bad = p ? offPlaceDays(p, r.days, days) : [];
+    return bad.length ? [`${r.lines[0].name} (ngày ${bad.join(", ")})`] : [];
+  })), [manual, lines, days, autoById]);
+  const twoGuides = manual ? undefined : doubleGuideDays(lines);
   const names = (xs: { name: string }[]) => { const u = [...new Set(xs.map((x) => x.name))]; return `${u.slice(0, 3).join(", ")}${u.length > 3 ? ` và ${u.length - 3} dịch vụ khác` : ""}`; };
   const refreshFix = { label: "Cập nhật giá", onClick: refreshPrices };
   const extraWarnings: QuoteWarn[] = [
+    ...(!manual && !h.startDate ? ["Chưa có ngày đến: giá vốn đang lấy tạm theo hôm nay, chọn ngày thì tính lại"] : []),
     ...(diffs.stale.length ? [{ text: `Danh mục đã đổi giá: ${names(diffs.stale)} đang tính theo giá cũ`, action: refreshFix }] : []),
     ...(cabinOld.length ? [{ text: `${names(cabinOld)}: giá danh mục là giá cả cabin nhưng đang nhân theo số khách (vốn dư)`, action: refreshFix }] : []),
     ...(diffs.noPrice.length ? [`Danh mục chưa có giá cho ngày / cỡ đoàn này: ${names(diffs.noPrice)}, đang giữ giá cũ`] : []),
@@ -513,6 +524,8 @@ export function QuoteEditor({
     ...(doubled.length ? [`${doubled.join(", ")}: đang tính đủ phòng, mà khách ở phòng đơn đã trả nửa phòng qua phụ thu — tính trùng. Xoá trống ô Số phòng để về số tự tính`] : []),
     ...(!tourMode && singles && !h.singleSupplement ? [`${singles} khách ở phòng đơn nhưng chưa có mức phụ thu — công ty đang chịu phần phòng này`] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),
+    ...(misplaced.length ? [`Dịch vụ ở ngày chương trình không tới nơi đó: ${misplaced.join(", ")}`] : []),
+    ...(twoGuides ? [`Ngày ${twoGuides.days.join(", ")} đang tính ${twoGuides.names.length} guide: ${twoGuides.names.join(", ")}`] : []),
     ...(manual ? [] : overnightWarnings(days, lines)),
     ...(!manual && !tourMode && titleDaysWarning(h.title, days.length) ? [titleDaysWarning(h.title, days.length)!] : []),
     ...(manual || tourMode ? [] : tierWarnings({ pax, landUsd: main.landPerPax }, tiers, tierCalc, h.usdRate)),
@@ -527,6 +540,15 @@ export function QuoteEditor({
   const setPart = (v: "itinerary" | "pricing") => {
     setPartState(v);
     localStorage.setItem("quotePart", v);
+  };
+  /** Đêm thiếu nơi nghỉ (bấm ở bảng tính giá) → mở đúng ngày ở Chương trình, con trỏ ở ô Overnight */
+  const openStay = (d: number) => {
+    setTickFull(false); setPart("itinerary"); setStudioDay(d);
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(`[aria-label="Điểm đến ngày ${d}"]`);
+      el?.scrollIntoView({ block: "center" });
+      el?.focus({ preventScroll: true });
+    });
   };
   const cityRegion = useCallback((id: string) => cityById.get(id)?.region, [cityById]);
   /** Thành phố đã chọn ở các ngày (lên đầu ô Điểm đến, làm nút lọc ở Bảng tick) */
@@ -630,7 +652,7 @@ export function QuoteEditor({
     const added = r.lines.filter((l) => !("key" in l) && !hasOnDay(lines, l.productId, null, days.length)).map((l, i) => ({ ...(l as QuoteLine), key: newKey(), sort: lines.length + i }));
     daysRef.current = r.days as QuoteDay[];
     setDays(r.days as QuoteDay[]);
-    setLines([...realignAfterInsert(days, lines, r.days as QuoteDay[], old, (id) => productsById.get(id), autoMake), ...added]);
+    setLines([...realignAfterInsert(days, lines, r.days as QuoteDay[], old, autoById, autoMake), ...added]);
     setDirty(true);
     toast.success(`Đã chèn ${r.added} ngày của “${t.tour.name}” sau ngày ${dayNo}`);
   };
@@ -781,7 +803,7 @@ export function QuoteEditor({
   });
   // Bảng tick: chỗ chương trình cần mà chưa có dịch vụ (không chặn gửi — sales có thể đánh dấu "không cần")
   const cov = useMemo(() => coverage(days, lines, skips), [days, lines, skips]);
-  const covGaps = useMemo(() => (manual || tourMode ? [] : coverageGaps(cov)), [manual, tourMode, cov]);
+  const covGaps = useMemo(() => (manual || tourMode ? [] : coverageGaps(cov, days)), [manual, tourMode, cov, days]);
   const tripWarn = tripOff ? [`${tripName} ghi ${tripNowText}, bản này tính cho ${tripLabel({ startDate: h.startDate, pax })}`] : [];
   const sendWarns: QuoteWarn[] = manual ? [...tripWarn, ...(unitOdd ? [unitOdd] : []), ...(titleWarn ? [titleWarn] : [])] : [...tripWarn, ...warnings, ...(covGaps.length ? [`Còn ${covGaps.length} chỗ chương trình cần mà chưa có dịch vụ: ${gapSummary(covGaps)}`] : [])];
   const [sendOpen, setSendOpen] = useState(false);
@@ -801,7 +823,9 @@ export function QuoteEditor({
     revision: String(quote.revision),
   };
   const confirmSend = async () => {
-    if (dirty && !(await save(true, true))) return false;
+    // Giá cỡ nhóm tự tính theo danh mục lúc này: lưu lại cả khi chưa sửa gì, để khách nhận đúng số đang hiện ở màn soạn
+    for (let i = 0; savingRef.current && i < 100; i++) await new Promise((r) => setTimeout(r, 100));
+    if ((dirtyRef.current || tiers.some((t) => t.auto)) && !(await save(true, true))) return false;
     openComposeFor = quote.id;
     const r = await sendQuote(quote.id);
     if (r.error) {
@@ -931,8 +955,8 @@ export function QuoteEditor({
       {tourMode && <p className="flex items-center text-sm font-medium">Xem thử giá<InfoTip>Không lưu vào tour: số lượng, loại xe và giá vốn tính theo ngày đến + số khách ở đây.</InfoTip></p>}
       {/* Hàng 1: chuyến đi + ghi chú nội bộ */}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <SetFld label="Ngày đến" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
-          <Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
+        <SetFld label="Ngày đến" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : manual ? `${days.length} ngày` : <span className="font-medium text-amber-700 dark:text-amber-300">chưa có, giá tạm theo hôm nay</span>}>
+          <Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className={cn("h-9 w-36", !h.startDate && editable && "border-amber-500")} />
         </SetFld>
         <SetFld label="Số ngày" className="w-14">
           <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
@@ -965,8 +989,8 @@ export function QuoteEditor({
               </SetFld>
             )}
             <SetFld label="Lãi land (trên giá bán)" hint={`= ${markupOf(h.marginLand)} trên vốn · ${h.marginLand === minMargin ? `mức chuẩn đoàn ${pax} khách` : `sửa tay, mức chuẩn ${minMargin}%`}`}>{pctInput(h.marginLand, (v) => setHeader({ marginLand: v }), h.marginLand < minMargin, "% lãi land")}</SetFld>
-            {totals.cost.FLIGHT > 0 && <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>}
-            {totals.cost.OVERSEAS > 0 && <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>}
+            <SetFld label="Lãi vé MB">{pctInput(h.marginFlight, (v) => setHeader({ marginFlight: v }), false, "% lãi vé máy bay")}</SetFld>
+            <SetFld label="Lãi tour NN">{pctInput(h.marginOverseas, (v) => setHeader({ marginOverseas: v }), false, "% lãi tour nước ngoài")}</SetFld>
           </>
         )}
         <SetFld label="Tỉ giá USD"><MoneyInput lazy aria-label="Tỉ giá USD" value={h.usdRate} disabled={!editable} onChange={(v) => v > 0 && setHeader({ usdRate: v })} className="h-9 w-28" /></SetFld>
@@ -1373,6 +1397,8 @@ export function QuoteEditor({
             lines={lines}
             groups={groups}
             productsById={productsById}
+            autoOf={autoOf}
+            onOpenDay={openStay}
             ctx={ctx}
             editable={editable}
             priceOf={priceOf}
