@@ -58,7 +58,7 @@ import {
 import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { singleGuestsOf,
-  type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, toUsd, markupFromMargin, quoteTotals, MAX_QUOTE_DAYS,
+  type ItinerarySource, BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL, dayDate, halfRoomCost, toUsd, markupFromMargin, quoteTotals, MAX_QUOTE_DAYS,
   type Quote, type QuoteDay, type QuoteLine,
 } from "@/lib/domain/quote";
 import {
@@ -71,7 +71,7 @@ import {
 } from "@/lib/domain/quote-auto";
 import { cityNorm, cityOfText, cityTerms, productInCity, productInRegion, type City } from "@/lib/domain/city";
 import { overnightWarnings, staysForNight } from "@/lib/domain/overnight";
-import { money } from "@/lib/format";
+import { money, pct } from "@/lib/format";
 import { NUM_ERROR, numText, parseNumText, readNum, selectAllProps, showNum } from "@/lib/num-text";
 import { cn } from "@/lib/utils";
 
@@ -538,6 +538,7 @@ export function QuoteEditor({
   const addHoliday = () => edit<Line[]>((ls) => ls.map((l) => { const x = priceNote(l)?.holiday; return x ? { ...l, ...holidayPatch(l, x.pct) } : l; }), setLines);
   const refreshFix = { label: "Cập nhật giá", onClick: refreshPrices };
   const titleWarn = tourMode ? null : titleDaysWarning(h.title, days.length);
+  const halfRooms = manual || tourMode || !totals.totalPrice ? 0 : halfRoomCost(lines);
   const extraWarnings: QuoteWarn[] = [
     ...(!manual && !h.startDate ? ["Chưa có ngày đến: giá vốn đang lấy tạm theo hôm nay, chọn ngày thì tính lại"] : []),
     ...(diffs.stale.length ? [{ text: `Danh mục đã đổi giá: ${names(diffs.stale)} đang tính theo giá cũ`, action: refreshFix }] : []),
@@ -549,8 +550,8 @@ export function QuoteEditor({
     ...(olds.length ? [`${olds.length} dòng đang tính theo giá cũ (${[...new Set(olds.map((x) => `giá ${x.oldYear}`))].sort().join(", ")}), chưa có giá mới`] : []),
     ...(manual ? [] : zoneVehicleWarnings(lines, { startDate: h.startDate || undefined, dayCities })),
     ...(nightsWarning ? [nightsWarning] : []),
-    ...(!manual && !tourMode && !singles && lines.some((l) => l.unit === "ROOM_NIGHT" && (l.quantity || 0) % 1 !== 0)
-      ? ["Đoàn lẻ khách, giá phòng đang tính ở ghép đôi: có khách ở một mình thì điền ô Khách ở phòng đơn; ở phòng triple thì bỏ qua"] : []),
+    ...(!singles && halfRooms > 0
+      ? [`Đoàn lẻ khách, giá phòng đang tính ở ghép đôi: đặt đủ phòng thì vốn thêm ${money(halfRooms)}đ, lãi còn ${pct(((totals.totalPrice - totals.totalCost - halfRooms) / totals.totalPrice) * 100)}. Có khách ở một mình thì điền ô Khách ở phòng đơn; ở phòng triple thì bỏ qua`] : []),
     ...(doubled.length ? [`${doubled.join(", ")}: đang tính đủ phòng, mà khách ở phòng đơn đã trả nửa phòng qua phụ thu — tính trùng. Xoá trống ô Số phòng để về số tự tính`] : []),
     ...(!tourMode && singles && !h.singleSupplement ? [`${singles} khách ở phòng đơn nhưng chưa có mức phụ thu — công ty đang chịu phần phòng này`] : []),
     ...new Set(vehicleWarns.map((w) => `Xe “${w.line.name.split(" · ")[0]}”: ${w.text}`)),

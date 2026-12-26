@@ -181,9 +181,9 @@ export async function ProgramView({ d, q, today, preview, names, url }: {
             <span className="flex-1" />
             <PrintButton label="PDF" className="hidden h-8 items-center gap-1.5 rounded-lg border border-inverse-border px-3 text-sm font-medium hover:bg-inverse-accent sm:inline-flex" />
             {ctaLabel && (
-              <a href="#confirm" className="inline-flex h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-inverse hover:opacity-90">{ctaLabel}</a>
+              <a href="#confirm" className="hidden h-8 items-center rounded-lg bg-gold px-3 text-sm font-medium text-inverse hover:opacity-90 lg:inline-flex">{ctaLabel}</a>
             )}
-            {agreed && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ {state === "BOOKED" ? "Booked" : "Confirmed"}</span>}
+            {agreed && <span className="hidden h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold lg:inline-flex">✓ {state === "BOOKED" ? "Booked" : "Confirmed"}</span>}
           </div>
         </div>
         {state === "CANCELLED" && <div className="bg-rose-50 px-4 py-2 text-center text-sm font-medium text-rose-800">This booking has been cancelled. Please contact your travel consultant if you have any questions.</div>}
