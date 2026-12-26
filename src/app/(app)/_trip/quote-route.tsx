@@ -2,10 +2,10 @@ import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { addDays, todayISO, vnDay } from "@/lib/domain/dates";
+import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
-import { messageVars } from "@/lib/domain/message";
+import { messageVars, needsBooking } from "@/lib/domain/message";
 import { quoteValidUntil } from "@/lib/domain/program";
 import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
@@ -16,7 +16,6 @@ import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBook
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { transportHolidayInfo } from "@/lib/data/transport";
-import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { TripView } from "./trip-view";
@@ -77,12 +76,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   const customerName = (inBooking ? b!.customerName : r!.customerName);
   const messaging = canMessage
     ? {
-        templates: d.messageTemplates.filter((t) => t.active),
+        templates: d.messageTemplates.filter((t) => t.active && (b || !needsBooking(t))),
         vars: messageVars({
           customer: customerName,
           sales: owner2?.name,
           bookingNo: b?.bookingNo,
-          code: b?.code ?? r?.code,
           startDate: q.startDate,
           pax: q.adults + q.children,
           days: qDays || r?.days,
@@ -128,7 +126,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
         href: url(base.revision),
         days: d.quoteDays.filter((x) => x.quoteId === base.id),
         lines: d.quoteLines.filter((x) => x.quoteId === base.id).map((l) => ({ dayNo: l.dayNo, category: l.category, name: l.name, productId: l.productId, unit: l.unit, times: l.times })),
-        blocks: d.quoteBlocks.filter((x) => x.quoteId === base.id).map((x) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn })),
+        blocks: d.quoteBlocks.filter((x) => x.quoteId === base.id),
         introEn: base.introEn,
       } : undefined,
     };

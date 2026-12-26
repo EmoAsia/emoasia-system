@@ -11,13 +11,12 @@ export const citiesData = cache(async (): Promise<City[]> => {
 });
 
 /**
- * Lưu 1 ngày: có điểm đến → nơi nghỉ đêm = tên tiếng Anh của thành phố (ngày cuối không nghỉ đêm);
- * chưa chọn → giữ chữ nơi nghỉ cũ. Thành phố không còn → bỏ.
+ * Lưu 1 ngày: có điểm đến → nơi nghỉ đêm = tên tiếng Anh của thành phố; chưa chọn → giữ chữ nơi nghỉ cũ. Thành phố không còn → bỏ.
+ * `leaving`: ngày cuối không ngủ lại — giữ thành phố (nơi kết thúc), bỏ chữ nơi nghỉ đêm khách thấy.
  */
-export function dayCity(x: { dayNo: number; cityId?: string | null; overnight?: string; destCityIds?: string[] }, cityById: Map<string, City>) {
+export function dayCity(x: { cityId?: string | null; overnight?: string; destCityIds?: string[] }, cityById: Map<string, City>, leaving = false) {
   const c = x.cityId ? cityById.get(x.cityId) : undefined;
   // Destinations: chỉ thành phố có thật, không lặp, bỏ Overnight (đã tính sẵn)
   const destCityIds = [...new Set(x.destCityIds ?? [])].filter((id) => cityById.has(id) && id !== c?.id);
-  if (c) return { cityId: c.id, overnight: c.nameEn, destCityIds };
-  return { cityId: null, overnight: x.overnight || null, destCityIds };
+  return { cityId: c?.id ?? null, overnight: leaving ? null : c?.nameEn ?? (x.overnight || null), destCityIds };
 }

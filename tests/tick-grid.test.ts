@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, splitRoom, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, skipsAfterInsert, skipsAfterRemove, splitRoom, withBreakfast, type GridLine } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -129,5 +129,20 @@ describe("dòng nhập tay", () => {
     expect(splitRoom(joinRoom("KS Mẫu – Sapa", ""))).toEqual({ hotel: "KS Mẫu - Sapa", room: "" });
     expect(splitRoom(joinRoom("", "Deluxe"))).toEqual({ hotel: "", room: "Deluxe" });
     expect(splitRoom(joinRoom("", "Deluxe").trim())).toEqual({ hotel: "", room: "Deluxe" });
+  });
+});
+
+describe("thêm / xoá ngày", () => {
+  it("ô “không cần” đi theo ngày của nó", () => {
+    const skips = [{ s: "meal", d: 2 }, { s: "guide", d: 4 }];
+    expect(skipsAfterInsert(skips, 1).map((x) => x.d)).toEqual([3, 5]);
+    expect(skipsAfterInsert(skips, 2, 3).map((x) => x.d)).toEqual([2, 7]);
+    expect(skipsAfterRemove(skips, 2)).toEqual([{ s: "guide", d: 3 }]);
+  });
+  it("ngày mới sau đêm khách sạn chọn sẵn bữa sáng; không đụng ngày cũ và ngày sau đêm chưa có khách sạn", () => {
+    const hotel = { dayNo: 1, category: "HOTEL" as const, unit: "ROOM_NIGHT" as const, times: 2, name: "Lotus" };
+    const days = [1, 2, 3, 4].map((dayNo) => ({ dayNo, meals: undefined as string | undefined }));
+    expect(withBreakfast(days, [hotel], [2, 4]).map((d) => d.meals)).toEqual([undefined, "B", undefined, undefined]);
+    expect(withBreakfast([{ dayNo: 2, meals: "L" }], [hotel], [2])[0].meals).toBe("L");
   });
 });

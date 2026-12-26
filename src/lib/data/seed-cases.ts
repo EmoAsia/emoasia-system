@@ -285,6 +285,22 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const q = mkCatalogQuote(b6, 1, { viewCount: 1 });
     q.paxTiers = [{ pax: 4, price: q.pricePerPaxUsd + 60, auto: false }, { pax: 8, price: Math.max(1, q.pricePerPaxUsd - 35), auto: false }, { pax: 10, price: Math.max(1, q.pricePerPaxUsd - 55), auto: false }];
   }
+  // B6b. Tour xuyên Việt 12 ngày, 9 chặng nghỉ (dải lộ trình dài ở chương trình gửi khách)
+  const b6b = req({ customerName: "Ms. Olivia Brown", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-7), quoteSentAt: T(-5), source: "Website", pax: 2, days: 12, travelStart: T(85), nextFollowUpAt: T(2) }, { email: "olivia.brown@example.com", nationality: "New Zealand" });
+  {
+    const q = mkCatalogQuote(b6b, 1, { title: "12D Vietnam from North to South", viewCount: 0 });
+    const route = ["Hanoi", "Sapa", "Sapa", "Hanoi", "Ninh Binh", "Lan Ha Bay", "Hue", "Hoi An", "Hoi An", "Can Tho", "Ho Chi Minh City"];
+    db.quoteDays = db.quoteDays.filter((d) => d.quoteId !== q.id);
+    // Dịch vụ của bản mẫu 4 ngày về đúng chặng: khách sạn đêm 1, Ninh Bình ngày 5, tàu ngày 6
+    db.quoteLines = db.quoteLines.map((l) => (l.quoteId !== q.id ? l : l.category === "HOTEL" ? { ...l, times: 1 } : l.category === "JOIN_TOUR" ? { ...l, dayNo: 5 } : l.category === "CRUISE" ? { ...l, dayNo: 6 } : l.dayNo === 4 ? { ...l, dayNo: 12 } : l));
+    const t = quoteTotals(q, db.quoteLines.filter((l) => l.quoteId === q.id));
+    Object.assign(q, { totalCost: t.totalCost, totalPrice: t.totalPrice, pricePerPax: t.pricePerPax, pricePerPaxUsd: t.pricePerPaxUsd });
+    db.quoteDays.push(...[...route, undefined].map((place, i) => ({
+      id: id("qd"), quoteId: q.id, dayNo: i + 1, overnight: place, meals: i ? "B" : undefined,
+      title: !i ? "Hanoi arrival" : !place ? "Departure from Ho Chi Minh City" : place === route[i - 1] ? `A full day in ${place}` : `${route[i - 1]} – ${place}`,
+      descriptionEn: place ? `Travel at an easy pace with your guide, with free time to explore ${place} on your own.` : "Free time until your transfer to the airport.",
+    })));
+  }
   // B7. Khách hỏi theo tour mẫu (ô Ref package) — seed-db gắn tour_product theo tên
   req({ customerName: "Ms. Hannah Schmidt", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-3), source: "Website", pax: 2, days: 4, refPackage: "Northern Highlights 4D3N", travelStart: T(45), nextFollowUpAt: T(0) }, { email: "hannah.schmidt@example.com", nationality: "Austria" });
   // B8. Mất khách — có lý do

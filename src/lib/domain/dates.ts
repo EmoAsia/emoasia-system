@@ -31,9 +31,6 @@ export function todayISO(now: Date = new Date()): ISODate {
   return new Date(now.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
 }
 
-/** Ngày giờ Việt Nam của một mốc thời gian (cột timestamptz đọc ra là giờ UTC: 0h–7h sáng cắt 10 ký tự đầu ra hôm trước) */
-export const vnDay = (ts: string): ISODate => (ts.length <= 10 ? ts : todayISO(new Date(ts)));
-
 export function addDays(d: ISODate, n: number): ISODate {
   const [y, m, day] = d.split("-").map(Number);
   return toISODate(new Date(y, m - 1, day + n));
@@ -57,3 +54,6 @@ export const FOLLOW_UP_AFTER_QUOTE_DAYS = 3;
 export function followUpAfterQuote(current: string | undefined | null, today: string): string {
   return current && current >= today ? current : addDays(today, FOLLOW_UP_AFTER_QUOTE_DAYS);
 }
+
+/** Ngày (giờ Việt Nam) của mốc thời gian UTC; chuỗi chỉ có ngày thì giữ nguyên. Không cắt 10 ký tự đầu của mốc UTC: việc làm 0h–7h sáng ra hôm trước */
+export const vnDay = (ts: string): ISODate => (ts.length > 10 ? todayISO(new Date(ts)) : ts);

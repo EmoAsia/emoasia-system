@@ -14,7 +14,7 @@ import { QUOTE_STATUS_LABEL } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { NotesAutoRefresh } from "@/components/internal-notes-client";
 import { SendMessageDialog } from "@/components/send-message-dialog";
-import { messageVars } from "@/lib/domain/message";
+import { messageVars, needsBooking } from "@/lib/domain/message";
 import { markTripRead } from "@/lib/data/notifications";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { CustomerKindBadge, FollowUpAlert, ToneBadge } from "@/components/status-badge";
@@ -118,14 +118,14 @@ export async function TripView({ id, section, scope, content, quoteId }: {
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
     bookingNo: b?.bookingNo,
-    code: b?.code ?? r.code,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
     pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
     ...(b ? await bookingMoneyVars(d, b, today) : {}),
   });
-  const templates = d.messageTemplates.filter((t) => t.active);
+  // Chưa có booking: bỏ mẫu cần thông tin booking (nhắc thanh toán, trước ngày đến…)
+  const templates = d.messageTemplates.filter((t) => t.active && (b || !needsBooking(t)));
   const canMessage = canMessageCustomer(user); // điều hành không liên hệ khách
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const owner = users.get(r.salesId ?? "");

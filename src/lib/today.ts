@@ -95,7 +95,7 @@ export interface TodayInput {
   bookings: Booking[];
   finance: Map<string, BookingFinance>;
   /** Báo giá (để nhắc chốt booking khi khách đã xác nhận chương trình) */
-  quotes?: Pick<Quote, "id" | "requestId" | "bookingId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "viewCount" | "sentAt">[];
+  quotes?: Pick<Quote, "id" | "requestId" | "bookingId" | "revision" | "status" | "customerConfirmedAt" | "customerConfirmName" | "customerConfirmNote" | "viewCount" | "sentAt">[];
   /** Lịch sử follow-up (ngữ cảnh cho việc follow-up: lần thứ mấy, feedback gần nhất) */
   followUps?: Pick<FollowUp, "requestId" | "feedback" | "noReply">[];
   /** Dịch vụ điều hành + danh sách đoàn (để nhắc giữ chỗ, hạn cọc NCC, checklist trước khởi hành) */
@@ -107,6 +107,8 @@ export interface TodayInput {
 
 /** Nhắc sales xin thông tin đoàn khi còn ≤ N ngày khởi hành */
 export const GUEST_INFO_DAYS = 30;
+/** Lời khách nhắn kèm lúc xác nhận */
+const said = (note?: string) => (note?.trim() ? ` · khách nhắn “${note.trim().replace(/\s+/g, " ").slice(0, 160)}${note.trim().length > 160 ? "…" : ""}”` : "");
 const fmtDay = (d: ISODate) => d.split("-").reverse().slice(0, 2).join("/");
 const isManager = (u: User) => managesSales(u);
 const tripHref = (b: Booking) => `/bookings/${b.id}`;
@@ -134,7 +136,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       if (isSales ? !mineB(b) : !mgr) continue;
       tasks.push({
         key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: vnDay(q.customerConfirmedAt), href: quoteHref(q),
-        title: label(b.customerName, b.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận chương trình RV${q.revision} — đặt làm revision chính nếu dùng bản này`,
+        title: label(b.customerName, b.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận chương trình RV${q.revision} — đặt làm revision chính nếu dùng bản này${said(q.customerConfirmNote)}`,
       });
       continue;
     }
@@ -144,7 +146,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
     confirmed.add(r.id);
     tasks.push({
       key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: vnDay(q.customerConfirmedAt), href: quoteHref(q),
-      title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
+      title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking${said(q.customerConfirmNote)}`,
     });
   }
 
@@ -172,7 +174,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       const q = quotes
         .filter((x) => x.requestId === r.id && (x.status === "SENT" || x.status === "ACCEPTED"))
         .sort((a, b) => b.revision - a.revision)[0];
-      const sent = q?.sentAt && vnDay(q.sentAt);
+      const sent = q?.sentAt ? vnDay(q.sentAt) : undefined;
       tasks.push({
         key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: requestUrl(r, "follow-up"),
         title: label(r.customerName, r.code),
