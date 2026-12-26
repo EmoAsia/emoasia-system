@@ -170,9 +170,11 @@ export function AddPaymentDialog({ trigger, open, onOpenChange, head, ...form }:
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
+      className="sm:max-w-md"
       title="Ghi thanh toán của khách"
       info="Số tiền khách thực trả. Sales ghi thì chờ Kế toán đối chiếu sao kê, xác nhận xong mới tính là đã thu."
       action={addPayment.bind(null, form.id)}
+      once
       successMessage="Đã ghi thanh toán"
       formClassName="grid-cols-2"
     >

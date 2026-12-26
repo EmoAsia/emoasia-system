@@ -16,7 +16,7 @@ import { dropFromRequests, payRequestsData } from "@/lib/data/payment-requests";
 import { requestedByService } from "@/lib/domain/payment-request";
 import { audit, computeView, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { fromRow, insertRow, nullify, updateRow } from "@/lib/data/rows";
-import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { recordTxn, sentBefore } from "@/lib/data/fin-txn";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { fundError } from "@/lib/data/funds";
 import { customerPayWarning, txnMoney } from "@/lib/domain/pay-check";
@@ -281,6 +281,8 @@ const PaymentSchema = z.object({
   accountId: z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined),
   /** Đã xem cảnh báo trùng / số lạ, vẫn ghi */
   confirm: z.string().optional(),
+  /** Mã của lần mở form (sentBefore): bấm Lưu lại sau khi mất mạng không ghi hai lần */
+  opId: z.string().uuid().optional().catch(undefined),
 });
 
 const fundId = z.string().uuid().optional().or(z.literal("")).transform((v) => v || undefined);
@@ -309,12 +311,14 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
     originalAmount: v.currency === "USD" ? v.originalAmount : undefined,
     fxRate: v.currency === "USD" ? fx : undefined,
   };
+  const sent = sentBefore(d.finTxns, v.opId, { ...txn, bookingId: b.id });
+  if (sent) return sent;
   const odd = customerPayWarning(txn, rowsOf(d.finTxns, "bookingId", b.id).filter((x) => !x.voidedAt), computeView(d, b).finance);
   if (odd && v.confirm !== "on") return { fieldErrors: { confirm: odd } };
-  const s = await sql();
-  await s.tx(async (t) => {
+  const res = await txOrError(await sql(), async (t) => {
     await recordTxn(t, {
       ...txn,
+      id: v.opId,
       bookingId: b.id,
       method: v.method,
       payKind: v.kind === "REFUND" ? undefined : v.kind,
@@ -328,6 +332,7 @@ export async function addPayment(id: string, _: FormState, form: FormData): Prom
     await claimForOnlyInvoice(t, b.id);
     if (confirmNeeded) await notifyFinance(t, b, user, `${user.name} báo khách trả ${txnMoney(txn)} (${b.bookingNo}) — chờ xác nhận tiền về`);
   });
+  if ("error" in res) return { error: res.error };
   await audit(user.id, "payment", b.id, "create", { amount: v.originalAmount, currency: v.currency, kind: v.kind });
   touch(b.id);
   return { ok: true };
@@ -687,7 +692,8 @@ export async function paySupplier(bookingId: string, serviceId: string, _: FormS
   const d = await db();
   const unverified = await unverifiedBankSuppliers([sv.supplierId]);
   if (unverified.length && form.get("confirmUnverified") !== "on") return { error: "Tài khoản ngân hàng của NCC chưa được xác minh — tick xác nhận để vẫn ghi" };
-  if (parsed.data.accountId && !d.finAccounts.some((x) => x.id === parsed.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
+  const noFund = fundError(d, parsed.data.accountId);
+  if (noFund) return { fieldErrors: { accountId: noFund } };
   const res = await txOrError(await sql(), async (t) => {
     // Không ghi quá phần còn phải trả
     await assertPayable(t, [{ serviceId, amount: parsed.data.amount }]);

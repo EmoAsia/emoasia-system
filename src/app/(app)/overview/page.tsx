@@ -393,7 +393,7 @@ async function CompanyDashboard({ user, month, today }: { user: User; month: str
           value={moneyShort(receivable)}
           tone={receivable > 0 ? "warn" : undefined}
           info="Tất cả booking đang hoạt động, không theo tháng"
-          href="/bookings?quick=receivable"
+          href="/bookings?tab=all&quick=receivable"
         />
       </div>
 

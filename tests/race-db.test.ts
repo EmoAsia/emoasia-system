@@ -73,7 +73,7 @@ describe("cùng lúc", () => {
   it("trả gộp hai danh sách ngược thứ tự: không khoá chéo, không trả quá", async () => {
     for (let i = 0; i < 8; i++) {
       const b = await booking(), ss = await Promise.all([1, 2, 3, 4].map(() => service(b)));
-      const pay = (ids: string[]) => run(OD.paySupplierBatch({ date: "2026-12-20", items: ids.map((serviceId) => ({ serviceId, amount: 1_000_000 })), confirmUnverified: true }));
+      const pay = (ids: string[]) => run(OD.paySupplierBatch({ date: "2026-12-20", items: ids.map((serviceId) => ({ serviceId, amount: 1_000_000 })), accountId: fund, confirmUnverified: true }));
       const rs = await actAs(U.acc.id, () => Promise.all([pay(ss), pay([...ss].reverse())]));
       expect(rs.filter((r) => !r.error)).toHaveLength(1);
       expect(Number((await q<{ s: number }>("SELECT sum(amount) s FROM app.fin_txn WHERE booking_id = $1 AND voided_at IS NULL", [b]))[0].s)).toBe(4_000_000);

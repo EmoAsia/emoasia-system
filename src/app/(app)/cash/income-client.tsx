@@ -45,7 +45,8 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
   const missing = funds?.length ? picked.filter((r) => !fund(r)) : [];
   // Hàng đợi chốt lúc mở: xác nhận xong một khoản thì `rows` ngắn đi, không được làm nhảy thứ tự đang duyệt
   const runner = queue && <IncomingRunner queue={queue} funds={funds} today={today} onClose={() => setQueue(undefined)} />;
-  if (rows.length === 0) return <>{runner}<p className="py-10 text-center text-sm text-muted-foreground">Không có khoản nào chờ xác nhận.</p></>;
+  // `runner` luôn ở cùng vị trí: xác nhận khoản cuối thì bảng rỗng nhưng hộp thoại đang mở không bị dựng lại từ đầu
+  if (rows.length === 0) return <div className="space-y-3">{runner}<p className="py-10 text-center text-sm text-muted-foreground">Không có khoản nào chờ xác nhận.</p></div>;
   const confirm = () => start(async () => {
     const r = await confirmCustomerPayments(picked.map((x) => ({ id: x.id, accountId: fund(x) || undefined })));
     if (r.error) toast.error(r.error); else { toast.success(`Đã xác nhận ${r.count} khoản`); s.clear(); }

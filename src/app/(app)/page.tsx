@@ -242,7 +242,7 @@ export default async function HomePage() {
               <Metric href="/cash?tab=order" label="Đề nghị TT chờ lập lệnh" value={cash.order.n} tone={cash.order.late ? "bad" : undefined}
                 hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-700"> · {cash.order.late} quá hạn</span>}</> : undefined} />
               <Metric href="/cash?tab=bank" label="Chờ ngân hàng duyệt" value={cash.bank.n} hint={cash.bank.n ? moneyShort(cash.bank.total) : undefined} />
-              <Metric href="/finance/debts" label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
+              <Metric href={list("/bookings", { tab: "all", quick: "overdue" })} label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
             </MetricRow>
           </Section>
         )}

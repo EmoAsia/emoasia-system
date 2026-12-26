@@ -52,7 +52,7 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
   const { d } = r;
   const today = todayISO();
   const feeCategory = d.finCategories.find((c) => c.systemKey === "BANK_FEE" && c.active);
-  const log: Record<string, unknown>[] = [];
+  const log: { bookingId?: string; detail: Record<string, unknown> }[] = [];
   const res = await txOrError(await sql(), async (q) => {
     // Khoá rồi đọc lại: sales có thể vừa huỷ khoản này
     const rows = (await q("SELECT * FROM app.fin_txn WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL ORDER BY id FOR UPDATE", [[...items.keys()]])).map((x) => fromRow<FinTxn>(x));
@@ -90,12 +90,12 @@ export async function confirmCustomerPayments(input: ConfirmItem[]): Promise<{ e
       }
       const change = fee ? `, phí ngân hàng ${text(fee)} công ty chịu` : lack > 0 ? ` (sales báo ${text(said)}), khách còn thiếu ${text(lack)}` : lack < 0 ? ` (sales báo ${text(said)})` : "";
       if (b) await notifySales(q, b, user, `${user.name} xác nhận tiền về ${text(value)}${change} (${b.bookingNo})`);
-      log.push({ id: t.id, accountId, ...(got !== said || (usd && fx !== t.fxRate) || date !== t.date ? { said, got, fee: fee || undefined, fxRate: fx, date } : {}) });
+      log.push({ bookingId: t.bookingId, detail: { id: t.id, amount: value, currency: cur, accountId, ...(got !== said || (usd && fx !== t.fxRate) || date !== t.date ? { said, got, fee: fee || undefined, fxRate: fx, date } : {}) } });
     }
     return rows.length;
   });
   if ("error" in res) return { error: res.error };
-  await audit(user.id, "fin_txn", r.txns[0].bookingId ?? "", "confirm", { ids: log.map((x) => x.id), items: log });
+  for (const x of log) await audit(user.id, "fin_txn", x.bookingId, "confirm", x.detail);
   revalidatePath("/", "layout");
   return { count: res.value };
 }
@@ -107,14 +107,17 @@ export async function flagCustomerPayments(ids: string[], reason: string): Promi
   const r = await pending(user, ids);
   if (!r.txns) return { error: r.error };
   const { d, txns } = r;
-  await (await sql()).tx(async (q) => {
-    await q("UPDATE app.fin_txn SET flag_note = $2, flagged_at = now(), flagged_by_id = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL", [txns.map((t) => t.id), note, user.id]);
-    for (const t of txns) {
+  const flagged = await (await sql()).tx(async (q) => {
+    const rows = await q<{ id: string }>("UPDATE app.fin_txn SET flag_note = $2, flagged_at = now(), flagged_by_id = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND needs_confirm AND voided_at IS NULL RETURNING id", [txns.map((t) => t.id), note, user.id]);
+    const done = txns.filter((t) => rows.some((x) => x.id === t.id));
+    for (const t of done) {
       const b = d.bookings.find((x) => x.id === t.bookingId);
       if (b) await notifySales(q, b, user, `Kế toán chưa thấy tiền ${txnMoney(t)} (${b.bookingNo}): ${note}`);
     }
+    return done;
   });
-  await audit(user.id, "fin_txn", txns[0].bookingId ?? "", "flag", { ids: txns.map((t) => t.id), reason: note });
+  if (!flagged.length) return { error: "Khoản này vừa được huỷ hoặc xác nhận — tải lại trang" };
+  for (const t of flagged) await audit(user.id, "fin_txn", t.bookingId, "flag", { id: t.id, amount: t.amount, reason: note });
   revalidatePath("/", "layout");
-  return { count: txns.length };
+  return { count: flagged.length };
 }
