@@ -34,6 +34,8 @@ export interface FinTxn {
   batchId?: ID;
   /** D26: ghi từ đề nghị thanh toán (Đã chi) */
   paymentRequestId?: ID;
+  /** Khoản chi sinh từ "Đã trả lương" — bỏ ở Nhân sự › Bảng lương, không huỷ ở Thu chi */
+  payrollId?: ID;
   ref?: string;
   counterparty?: string;
   note?: string;
@@ -97,5 +99,7 @@ export interface FinCategory {
   active: boolean;
   sort: number;
   systemKey?: string;
+  /** Lương ghi tay: chỉ tính vào lãi lỗ ở tháng chưa có bảng lương */
+  isPayroll?: boolean;
   note?: string;
 }

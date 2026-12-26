@@ -22,8 +22,8 @@ import { quoteBadge } from "@/lib/domain/quote";
 import { salesCalls } from "@/lib/domain/sales-calls";
 import { quotesEnabled } from "@/lib/features";
 import { moneyShort, pct } from "@/lib/format";
-import { canApproveLeave, isLeaveApprover } from "@/lib/hr/access";
-import { hrData } from "@/lib/hr/repo";
+import { isLeaveApprover, leaveScope } from "@/lib/hr/access";
+import { pendingLeaveCount } from "@/lib/hr/repo";
 import { chatLeadPulse, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageFinance, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -140,13 +140,7 @@ export default async function HomePage() {
     : null;
 
   // ── Nghỉ phép chờ duyệt ──
-  const leaves = isLeaveApprover(user)
-    ? await (async () => {
-        const { employees, leaves } = await hrData();
-        const emp = new Map(employees.map((e) => [e.id, e]));
-        return leaves.filter((l) => l.status === "PENDING" && (() => { const e = emp.get(l.employeeId); return !!e && canApproveLeave(user, e); })()).length;
-      })()
-    : null;
+  const leaves = isLeaveApprover(user) ? await pendingLeaveCount(user.id, leaveScope(user)) : null;
 
   const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
   const firstName = user.name.replace(/\(.*\)/, "").trim().split(/\s+/).at(-1);
