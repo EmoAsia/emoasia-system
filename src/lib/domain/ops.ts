@@ -1,3 +1,4 @@
+import { headCount, paxNote } from "./guests";
 import { addDays, diffDays } from "./dates";
 import { flightLabel, flightsOnDay, type Flight } from "./flights";
 import { roomingList } from "./ops-docs";
@@ -102,7 +103,7 @@ const signOff = (operator?: { name: string; phone?: string }) => `Cảm ơn anh/
 
 /** Tin đặt dịch vụ gửi NCC (tiếng Việt — NCC trong nước) */
 export function supplierRequestMessage(input: {
-  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "dietary" | "otherNotes">;
+  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "infants" | "dietary" | "otherNotes">;
   services: RequestLine[];
   travellers: Pick<Traveller, "name">[];
   /** Chuyến bay, khách sạn, chia phòng của booking — `requestExtras` */
@@ -111,10 +112,10 @@ export function supplierRequestMessage(input: {
   link?: string;
 }): string {
   const { booking: b, services, travellers, trip, operator, link } = input;
-  const pax = b.adults + b.children;
+  const note = paxNote(b);
   const parts = [
     "Chào anh/chị,",
-    `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${pax} khách${b.children ? ` (${b.children} trẻ em)` : ""}:`,
+    `EmoAsia Travel xin đặt dịch vụ cho đoàn ${b.customerName} (code ${b.code}), ${b.adults + b.children} khách${note && ` (${note})`}:`,
     ...services.flatMap((s, i) => [`${i + 1}. ${requestLineText(s)}`, ...requestExtras(s, trip ?? {}).map((x) => `   ${x}`)]),
   ];
   if (travellers.length) parts.push(`Danh sách khách: ${travellers.map((t) => t.name).join(", ")}`);
@@ -127,19 +128,19 @@ export function supplierRequestMessage(input: {
 
 /** Tin báo NCC đổi / huỷ dịch vụ đã đặt (dòng Cần đổi / Cần huỷ) */
 export function supplierChangeMessage(input: {
-  booking: Pick<Booking, "code" | "customerName" | "adults" | "children">;
+  booking: Pick<Booking, "code" | "customerName" | "adults" | "children" | "infants">;
   service: OpsService;
   /** "Số lượng: 2 phòng × 3 đêm → 3 phòng × 3 đêm" */
   changes: string[];
   operator?: { name: string; phone?: string };
 }): string {
   const { booking: b, service: s, changes, operator } = input;
-  const cancel = s.pendingAction === "CANCEL";
+  const cancel = s.pendingAction === "CANCEL", note = paxNote(b);
   return [
     "Chào anh/chị,",
     `EmoAsia Travel xin ${cancel ? "HUỶ" : "ĐỔI"} dịch vụ của đoàn ${b.customerName} (code ${b.code})${s.bookingRef ? `, mã đặt chỗ ${s.bookingRef}` : ""}:`,
     requestLineText({ ...s, note: undefined }),
-    ...(cancel ? [] : [...changes.map((c) => c.replace(": — → ", ": ")), `Số khách: ${b.adults + b.children}`]),
+    ...(cancel ? [] : [...changes.map((c) => c.replace(": — → ", ": ")), `Số khách: ${b.adults + b.children}${note && ` (${note})`}`]),
     cancel ? "Anh/chị xác nhận huỷ và báo giúp em phí huỷ (nếu có)." : "Anh/chị xác nhận giúp em, kèm mã đặt chỗ và giá mới nếu thay đổi.",
     signOff(operator),
   ].join("\n");
@@ -186,7 +187,7 @@ export const needsPassport = (s: Pick<OpsService, "category" | "description">) =
 
 /** Danh sách kiểm tra trước khởi hành */
 export function departureChecklist(input: {
-  booking: Pick<Booking, "adults" | "children" | "finalConfirmationAt" | "startDate" | "endDate">;
+  booking: Pick<Booking, "adults" | "children" | "infants" | "finalConfirmationAt" | "startDate" | "endDate">;
   travellers: Pick<Traveller, "name" | "passportNo" | "visaStatus" | "room">[];
   flights: Pick<Flight, "direction" | "depDate" | "arrDate">[];
   services: OpsService[];
@@ -196,7 +197,7 @@ export function departureChecklist(input: {
   today: ISODate;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, paid, today } = input;
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const live = services.filter((s) => s.status !== "CANCELLED");
   const open = live.filter(isOpenService);
   const { outside, pending } = serviceHealth(services, b);
@@ -278,7 +279,7 @@ export const holdExpiring = (s: OpsService, today: ISODate, days = 2) => s.statu
  * (danh sách khách / chuyến bay thường đến sau, bổ sung ở tab Danh sách khách).
  */
 export function handoffChecklist(input: {
-  booking: Pick<Booking, "adults" | "children">;
+  booking: Pick<Booking, "adults" | "children" | "infants">;
   travellers: Pick<Traveller, "name" | "visaStatus">[];
   flights: Pick<Flight, "direction">[];
   services: Pick<OpsService, "status">[];
@@ -287,7 +288,7 @@ export function handoffChecklist(input: {
   paid: number;
 }): CheckItem[] {
   const { booking: b, travellers, flights, services, hasProgram, paid } = input;
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const live = services.filter((s) => s.status !== "CANCELLED").length;
   return [
     { key: "deposit", label: "Đã nhận cọc của khách", ok: paid > 0 },

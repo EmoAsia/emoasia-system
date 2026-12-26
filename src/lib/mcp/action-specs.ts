@@ -2,7 +2,7 @@ import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { paxText } from "../domain/pax-range";
 import { payeeKey } from "@/lib/domain/suppliers";
 import type { CatalogDB } from "../data/repo";
-import { DAY_TYPES, PAX_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "../domain/catalog";
+import { DAY_TYPES, PRICE_PAX_TYPES, PRODUCT_CATEGORIES, REGIONS, SEASONS, UNITS } from "../domain/catalog";
 import { FLIGHT_BOOKED_BY, FLIGHT_DIRECTIONS } from "../domain/flights";
 import { SERVICE_REQUEST_CATEGORIES, hotelRooms } from "../domain/ops";
 import { PRICING_MODES } from "../domain/quote-price";
@@ -79,12 +79,12 @@ const REQUEST_FIELDS = [
 ];
 const CONVERT_FIELDS = [
   req("code", "mã booking (≥ 5 ký tự)"), req("customerName"), req("startDate", DATE), req("endDate", DATE), req("closedAt", `ngày chốt ${DATE}`),
-  req("adults"), f("children"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)", { auto: true }), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency); 3 ô giá phải có ít nhất một ô > 0"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
+  req("adults", "từ 10 tuổi"), f("children", "4–9 tuổi"), f("infants", "em bé dưới 4 tuổi, không tính vào số khách"), f("currency", "tiền tệ giá bán: USD | VND (bỏ trống = VND)", { auto: true }), f("fxRate", "tỷ giá VND / 1 USD khi currency = USD (bỏ trống = theo Thông số)"), f("landTourVN", "giá land tour VN (theo currency); 3 ô giá phải có ít nhất một ô > 0"), f("landTourIntl", "giá tour nước ngoài (theo currency)"), f("airfare", "vé máy bay (theo currency)"),
   f("supportSalesId", "id sales hỗ trợ"), f("nationality"), f("quoteId", "id báo giá khách chốt"),
 ];
 const BOOKING_FIELDS = [
   req("code"), req("customerName"), f("phone"), f("email"), f("nationality"), req("startDate", DATE), req("endDate", DATE), req("closedAt", DATE),
-  req("adults"), f("children"), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("note"),
+  req("adults", "từ 10 tuổi"), f("children", "4–9 tuổi"), f("infants", "em bé dưới 4 tuổi (bỏ trống = giữ)", { auto: true }), f("currency", "USD | VND (bỏ trống = giữ)", { auto: true }), f("fxRate", "VND / 1 USD"), f("landTourVN"), f("landTourIntl"), f("airfare"), f("salesId", "sales chính — chỉ người chia sales đổi được"), f("supportSalesId"), f("note"),
 ];
 const TRAVELLER_FIELDS = [
   req("name"), f("sex"), f("dob", DATE), f("passportNo"), f("nationality"), f("passportExpiry", DATE), f("note"), f("room"),
@@ -112,7 +112,7 @@ const PRODUCT_FIELDS = [
 ];
 const PRICE_FIELDS = [
   req("season", undefined, { values: SEASONS }), req("validFrom", DATE), req("validTo", DATE), req("dayType", undefined, { values: DAY_TYPES }),
-  f("minPax"), f("maxPax"), req("cost", "giá vốn"), f("note"), f("currency", undefined, { values: ["VND", "USD"], auto: true }), f("paxType", undefined, { values: PAX_TYPES, auto: true }),
+  f("minPax"), f("maxPax"), req("cost", "giá vốn"), f("note"), f("currency", undefined, { values: ["VND", "USD"], auto: true }), f("paxType", undefined, { values: PRICE_PAX_TYPES, auto: true }),
   f("vatIncluded", undefined, { values: ["", "yes", "no"] }), f("contractId"), f("supplierId", "giá riêng của NCC; trống = giá chuẩn"),
 ];
 const SUPPLIER_FIELDS = [

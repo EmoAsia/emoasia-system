@@ -14,6 +14,7 @@ import { Pencil, Send } from "lucide-react";
 import { addPayment, previewBookingChange, sendToOps, updateBooking } from "@/app/actions/bookings";
 import { ChangeImpact } from "@/components/change-impact";
 import { ActionDialog, ConfirmCheck } from "@/components/action-dialog";
+import { GuestFields, useGuests } from "@/components/guest-fields";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, suggestFund, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, 
   // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
   const was = {
     code: b.code, customerName: b.customerName, phone: b.phone, email: b.email, nationality: b.nationality, startDate: b.startDate, endDate: b.endDate, closedAt: b.closedAt,
-    adults: b.adults, children: b.children, landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1,
+    adults: b.adults, children: b.children, infants: b.infants ?? 0, landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1,
     salesId: b.salesId, supportSalesId: b.supportSalesId, note: b.note,
   };
   return (
@@ -178,7 +179,7 @@ export function AddPaymentDialog({ trigger, open, onOpenChange, head, ...form }:
       onOpenChange={onOpenChange}
       trigger={trigger}
       className="sm:max-w-md"
-      title="Ghi thanh toán của khách"
+      title="Ghi tiền khách về"
       info="Số tiền khách thực trả. Sales ghi thì chờ Kế toán đối chiếu sao kê, xác nhận xong mới tính là đã thu."
       action={addPayment.bind(null, form.id)}
       once
@@ -276,12 +277,10 @@ function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint, dateL
   const [name, setName] = useState(b.customerName);
   const [start, setStart] = useState(b.startDate);
   const [end, setEnd] = useState(b.endDate);
-  const [adults, setAdults] = useState(String(b.adults ?? ""));
-  const [children, setChildren] = useState(String(b.children ?? ""));
+  const guests = useGuests(b);
   const daysOf = (s?: string, en?: string) => (s && en && en >= s ? diffDays(s, en) + 1 : 0);
   // Code đang có giữ nguyên: đổi tên / ngày / số khách chỉ hiện gợi ý + nút "Theo gợi ý" (không tự đổi code đã dùng)
-  const code = useTourCode({ name, sales: owner, start, days: daysOf(start, end), pax: (Number(adults) || 0) + (Number(children) || 0) }, b.code);
-  const num = (f: (v: string) => void) => (ev: React.ChangeEvent<HTMLInputElement>) => f(ev.target.value.replace(/\D/g, ""));
+  const code = useTourCode({ name, sales: owner, start, days: daysOf(start, end), pax: guests.pax }, b.code);
   const sent = b.opsStatus !== "NOT_SENT";
   return (
     <>
@@ -291,10 +290,7 @@ function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint, dateL
       <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
       <BookingDatesFields start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} readOnly={dateLocked} />
       <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" value={adults} onChange={num(setAdults)} readOnly={dateLocked} /></Field>
-        <Field label="Trẻ em" htmlFor="children" error={e.children}><Input id="children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} readOnly={dateLocked} /></Field>
-      </div>
+      <GuestFields guests={guests} errors={e} readOnly={dateLocked} />
       {codeLocked || sent ? (
         <Field label="Code tour *" htmlFor="code" error={e.code} hint={sent ? "Đã gửi điều hành — đổi code ở Phiếu điều tour (báo sales / NCC)" : "Đã khoá"} className="sm:col-span-2">
           <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly />

@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { fmtDate, fmtMonth, todayISO, vnDay } from "@/lib/domain/dates";
 import { money } from "@/lib/format";
 import { canManageHR } from "@/lib/hr/access";
-import { LEAVE_STATUS_LABEL, isEmployed, leaveBalance, leaveTypeText, type Leave } from "@/lib/hr/domain";
+import { DEPARTMENT_LABEL, LEAVE_STATUS_LABEL, isEmployed, leaveBalance, leaveTypeText, type Leave } from "@/lib/hr/domain";
 import { hrData } from "@/lib/hr/repo";
 import { requireUser } from "@/lib/session";
 import { CancelLeaveButton, LeaveRequestDialog } from "./hr-client";
@@ -67,13 +67,13 @@ export default async function MyHrPage({ searchParams }: { searchParams: Promise
       <PageBody>
         <MetricRow>
           <Metric
-            label="Phép năm còn dùng được" value={dayNum(b.available)} unit="ngày" tone={b.available < 0 ? "warn" : "good"}
+            label="Phép còn dùng được" value={dayNum(b.available)} unit="ngày" tone={b.available < 0 ? "warn" : "good"}
             hint={`Đã tích luỹ ${dayNum(b.accrued)}${b.adjust ? ` · điều chỉnh ${b.adjust > 0 ? "+" : ""}${dayNum(b.adjust)}` : ""} · đã dùng ${dayNum(b.used)}`}
             info={<>{dayNum(me.annualLeaveDays)} ngày / năm, cộng dồn theo tháng làm việc; đủ 5 năm thêm 1 ngày.{adjusts.map((a) => <span key={a.id} className="block">{a.days > 0 ? "+" : ""}{dayNum(a.days)} · {a.note}</span>)}</>}
           />
           <Metric label={`Phép cả năm ${b.year}`} value={dayNum(b.entitlement + b.adjust)} unit="ngày" hint={`Còn lại cuối năm: ${dayNum(b.yearEnd)} ngày`} />
           <Metric label="Đơn chờ duyệt" value={mine.filter((l) => l.status === "PENDING").length} hint={b.pending ? `${dayNum(b.pending)} ngày phép năm đang chờ` : undefined} />
-          <Metric label="Phòng ban · chức danh" value={me.title ?? "—"} hint={me.startDate ? `Vào làm ${fmtDate(me.startDate)}` : undefined} />
+          <Metric label="Vào làm" value={me.startDate ? fmtDate(me.startDate) : "—"} hint={[me.title, DEPARTMENT_LABEL[me.department]].filter(Boolean).join(" · ")} />
         </MetricRow>
 
         <Card>

@@ -161,7 +161,7 @@ export async function syncInvoiceWithBooking(id: string): Promise<{ ok?: boolean
   const { user, b, inv, error } = await loadInvoice(id);
   if (error || !inv || !b || !user) return { error };
   const d = await db();
-  const lines = linesFromBooking(inv, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)).single);
+  const lines = linesFromBooking(inv, b, invoiceDefaults(d.settings, d.quotes.find((x) => x.id === b.acceptedQuoteId)).split);
   if (!lines.length) return { error: "Booking chưa có giá bán" };
   const { calc } = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, todayISO()).find((x) => x.inv.id === id)!;
   const installments = keepPaidInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, b.startDate), calc);

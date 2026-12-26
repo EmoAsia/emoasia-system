@@ -1,3 +1,4 @@
+import { partyShort } from "@/lib/domain/guests";
 import { FLIGHT_DIRECTION_LABEL, flightLabel, flightTravellers } from "@/lib/domain/flights";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { serviceTime } from "@/lib/domain/board";
@@ -56,7 +57,7 @@ export default async function GuideSheetPage({ params }: { params: Promise<{ tok
         <p className="font-semibold text-primary">EmoAsia Travel · Phiếu guide</p>
         <h1 className="text-xl font-semibold">{b.customerName} · <span className="font-mono">{b.code}</span></h1>
         {mine && <p className="font-medium">{mine.r && `${RESOURCE_KIND_LABEL[mine.r.kind]} ${mine.r.name} · `}{fmtDate(mine.a.dateFrom)} → {fmtDate(mine.a.dateTo)}{mine.a.note && <span className="font-normal text-muted-foreground"> · {mine.a.note}</span>}</p>}
-        <p className="text-muted-foreground">{mine && "Cả tour "}{fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {b.adults} NL{b.children ? ` + ${b.children} TE` : ""}{b.nationality && <> · {b.nationality}</>}</p>
+        <p className="text-muted-foreground">{mine && "Cả tour "}{fmtDate(b.startDate)} → {fmtDate(b.endDate)} · {partyShort(b)}{b.nationality && <> · {b.nationality}</>}</p>
         {(owner || phone) && <p>Điều hành: {owner && <b>{owner.name}</b>} {tel(phone)}</p>}
         <p>Khách: {b.phone ? tel(b.phone) : "—"}</p>
       </header>

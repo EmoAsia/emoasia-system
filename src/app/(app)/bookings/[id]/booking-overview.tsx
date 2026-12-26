@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
 import { visibleCommission } from "@/lib/domain/commission";
+import { headCount, partyText } from "@/lib/domain/guests";
 import { returningLabel } from "@/lib/domain/customer";
 import { paymentForm } from "@/lib/data/customer-pay";
 import { bookingMoney } from "@/lib/booking-money";
@@ -166,7 +167,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
           </Section>
           <Section title="Chuyến đi">
             <Dl rows={[
-              ["Khách", <>{b.adults} người lớn{b.children ? ` + ${b.children} trẻ em` : ""}<span className="text-muted-foreground"> · {travellers}/{b.adults + b.children} trong danh sách</span></>],
+              ["Khách", <>{partyText(b)}<span className="text-muted-foreground"> · {travellers}/{headCount(b)} trong danh sách</span></>],
               ["Bay đến", arr ? `${arr.flightNo} ${arr.depAirport}→${arr.arrAirport} · ${ddmm(arr.arrDate)} ${arr.arrTime ?? ""}` : <span className="text-muted-foreground">Chưa có</span>],
               ["Bay về", dep ? `${dep.flightNo} ${dep.depAirport}→${dep.arrAirport} · ${ddmm(dep.depDate)} ${dep.depTime ?? ""}` : <span className="text-muted-foreground">Chưa có</span>],
               ...(flightOff.length ? [["", <span key="fw" className="text-amber-700">{flightOff.join(" · ")}</span>] as Row] : []),

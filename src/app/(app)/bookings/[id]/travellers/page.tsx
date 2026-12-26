@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
+import { headCount } from "@/lib/domain/guests";
 import { addMonths, PASSPORT_MIN_MONTHS, passportExpiring } from "@/lib/domain/ops";
 import { fmtDate } from "@/lib/domain/dates";
 import { canEditTravellers, canSeeBooking } from "@/lib/rbac";
@@ -32,7 +33,7 @@ export default async function TravellersPage({ params }: { params: Promise<{ id:
   const users = await usersMap();
   await markTripRead(user.id, { requestId: b.requestId, bookingId: b.id });
   const travellers = d.travellers.filter((t) => t.bookingId === b.id);
-  const pax = b.adults + b.children;
+  const pax = headCount(b);
   const edit = canEditTravellers(user, b);
   const expiring = new Set(passportExpiring(travellers, b.startDate).map((t) => t.id));
   const noPassport = travellers.filter((t) => !t.passportNo?.trim()).length;

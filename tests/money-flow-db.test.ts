@@ -31,7 +31,9 @@ import { opsCost } from "@/lib/domain/finance";
 import { guideAdvances, guideCover, guideSettle } from "@/lib/domain/finance/guide";
 import { inTourReport, monthlyReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { fundBalances, inAccountCurrency, isLive, TXN_SIGN } from "@/lib/domain/finance/txn";
+import { priceGap } from "@/lib/domain/invoice";
 import { monthFigures } from "@/lib/domain/overview";
+import { vndPerUnit } from "@/lib/domain/receivable";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
@@ -110,7 +112,7 @@ async function screens(id: string) {
 
   // Khách mở link invoice
   const invoices = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, D).filter((x) => x.inv.status !== "VOID").map((x) => invoiceDocData(x, b, D, undefined, f.dues));
-  if (invoices.length === 1 && b.status !== "CANCELLED") {
+  if (invoices.length === 1 && b.status !== "CANCELLED" && !priceGap(invoices[0].calc.total * vndPerUnit(b, d.customerInvoices.find((x) => x.invoiceNo === invoices[0].invoiceNo)!), f.price)) {
     const c = invoices[0].calc;
     expect(c.paidInFull, "Link khách báo đủ ↔ booking hết nợ").toBe(f.receivable === 0);
   }

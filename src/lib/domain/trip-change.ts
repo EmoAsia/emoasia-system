@@ -1,7 +1,8 @@
 import type { FormItem, FormSnap } from "./booking-form";
 import { addDays, diffDays, fmtDate } from "./dates";
 import type { Flight } from "./flights";
-import { invoiceFollowsBooking, invoiceRate, linesFromBooking, sameInvoiceLines, type CustomerInvoice, type InvoiceSingle } from "./invoice";
+import { partyText } from "./guests";
+import { invoiceFollowsBooking, invoiceRate, linesFromBooking, sameInvoiceLines, type CustomerInvoice, type InvoiceSplit } from "./invoice";
 import { outOfTour } from "./ops";
 import type { Quote } from "./quote";
 import { needsReconfirm, shiftDates, type Assignment } from "./resources";
@@ -63,9 +64,10 @@ export interface TripRows {
   invoices: CustomerInvoice[];
   /** Đã có tiền khách (kể cả đang chờ Kế toán xác nhận) */
   hasMoney: boolean;
-  single?: InvoiceSingle;
-  /** Đổi bản chính cùng lúc: phụ thu phòng đơn của bản mới */
-  nextSingle?: InvoiceSingle;
+  /** Bản chính chia dòng invoice thế nào: phụ thu phòng đơn, giá trẻ em, khách miễn phí */
+  split?: InvoiceSplit;
+  /** Đổi bản chính cùng lúc: cách chia của bản mới */
+  nextSplit?: InvoiceSplit;
   /** Đơn giá danh mục ở ngày mới của dòng đang đúng giá danh mục ngày cũ; trống = giữ (giá điều hành tự nhập, không đổi mùa) */
   priceAt?: (s: OpsService, to: { date?: ISODate; checkOut?: ISODate }, pax: number) => number | undefined;
   quotes: Pick<Quote, "id" | "revision" | "status" | "startDate" | "adults" | "children" | "customerConfirmedAt">[];
@@ -217,8 +219,8 @@ export function planTripChange(b: TripBasis & Pick<Booking, "opsStatus" | "accep
       if (n) { patch.installments = list; installments += n; }
     }
     if (!priceSame || paxChanged || datesChanged) {
-      const auto = active.length === 1 && inv.status === "DRAFT" && !inv.versions?.length && !rows.hasMoney && invoiceFollowsBooking(inv, b, rows.single);
-      const lines = linesFromBooking(inv, next, rows.nextSingle ?? rows.single);
+      const auto = active.length === 1 && inv.status === "DRAFT" && !inv.versions?.length && !rows.hasMoney && invoiceFollowsBooking(inv, b, rows.split);
+      const lines = linesFromBooking(inv, next, rows.nextSplit ?? rows.split);
       if (auto) {
         if (!sameInvoiceLines(lines, inv.lines)) {
           patch.lines = lines;
@@ -286,15 +288,17 @@ export function impactText(i: TripImpact): ImpactLine[] {
 }
 
 /** Chương trình chính lệch booking (ngày đến, số ngày, số khách) — trống = khớp */
-export function programMismatch(q: Pick<Quote, "startDate" | "adults" | "children" | "itinerarySource">, programDays: number, b: TripDates & Pax): { program: string; booking: string } | undefined {
+export function programMismatch(q: Pick<Quote, "startDate" | "adults" | "children" | "childPct" | "itinerarySource">, programDays: number, b: TripDates & Pax): { program: string; booking: string } | undefined {
   const days = diffDays(b.startDate, b.endDate) + 1;
   // Bản chưa ghi ngày đến lấy theo booking; chương trình là link ngoài thì app không biết số ngày
   const offDate = !!q.startDate && q.startDate !== b.startDate;
   const offDays = q.itinerarySource !== "LINK" && programDays > 0 && programDays !== days;
-  const offPax = pax(q) !== pax(b);
+  // Trẻ em trả giá riêng: cùng tổng số khách mà khác cách chia thì giá cũng khác
+  const split = pax(q) === pax(b) && q.children !== b.children && (q.childPct ?? 100) < 100;
+  const offPax = split || pax(q) !== pax(b);
   if (!offDate && !offDays && !offPax) return undefined;
-  const say = (start: string | undefined, n: number, p: number) => [offDate && `từ ${fmtDate(start)}`, offDays && `${n} ngày`, offPax && `${p} khách`].filter(Boolean).join(", ");
-  return { program: say(q.startDate, programDays, pax(q)), booking: say(b.startDate, days, pax(b)) };
+  const say = (start: string | undefined, n: number, p: Pax) => [offDate && `từ ${fmtDate(start)}`, offDays && `${n} ngày`, offPax && (split ? partyText({ adults: p.adults, children: p.children }) : `${pax(p)} khách`)].filter(Boolean).join(", ");
+  return { program: say(q.startDate, programDays, q), booking: say(b.startDate, days, b) };
 }
 
 /**

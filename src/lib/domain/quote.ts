@@ -1,6 +1,7 @@
 import type { CoverageSkip } from "./tick-grid";
 import { addDays } from "./dates";
 import { minMarginFor } from "./finance";
+import { paxOf } from "./guests";
 import type { ProductCategory, Unit } from "./catalog";
 import type { ISODate, Settings } from "./types";
 import type { ManualPriceLine, PricingMode, QuoteCurrency } from "./quote-price";
@@ -34,6 +35,12 @@ export interface Quote {
   startDate?: ISODate;
   adults: number;
   children: number;
+  /** Em bé dưới 4 tuổi: miễn phí, không tính vào số khách (db/0186) */
+  infants?: number;
+  /** Khách miễn phí (trưởng đoàn, FOC), nằm trong số người lớn: vẫn tính vốn, không trả tiền */
+  foc?: number;
+  /** Trẻ em trả bao nhiêu % giá land người lớn; trống (bản trước 12/2026) = 100 */
+  childPct?: number;
   rooms: number;
   marginLand: number;
   marginFlight: number;
@@ -159,6 +166,55 @@ export function defaultQuantity(unit: Unit, q: Pick<Quote, "adults" | "children"
 
 const sell = (cost: number, marginPct: number) => (marginPct >= 100 ? cost : cost / (1 - marginPct / 100));
 
+/** % giá trẻ em của báo giá mới khi Thông số kinh doanh chưa đặt */
+export const DEFAULT_CHILD_PCT = 50;
+
+/** Phần của báo giá quyết định ai trả bao nhiêu */
+export type PayingQuote = Pick<Quote, "adults" | "children" | "foc" | "childPct" | "pricingMode">;
+
+/** Đoàn chia theo cách trả tiền */
+export interface GuestSplit {
+  /** Khách tính vốn (gồm khách miễn phí) */
+  pax: number;
+  /** Người lớn trả đủ */
+  adults: number;
+  children: number;
+  foc: number;
+  childPct: number;
+  /** Số phần chia giá land: người lớn 1, trẻ em theo % */
+  shares: number;
+  /** Người trả tiền: vé máy bay ai trả cũng đủ giá */
+  payers: number;
+}
+
+/**
+ * MỘT chỗ quyết định ai trả bao nhiêu — trang khách, booking, invoice, cỡ nhóm đều đi qua đây.
+ * Giá tay: sales tự nhập từng dòng nên không có % trẻ em, khách miễn phí. Luôn còn ít nhất 1 người lớn trả tiền.
+ */
+export function guestSplit(q: PayingQuote): GuestSplit {
+  const pax = Math.max(1, paxOf(q)), children = Math.min(q.children, pax);
+  const manual = q.pricingMode === "MANUAL";
+  const foc = manual ? 0 : Math.min(Math.max(0, Math.round(q.foc ?? 0)), Math.max(0, pax - children - 1));
+  const childPct = manual ? 100 : Math.min(100, Math.max(0, q.childPct ?? 100));
+  const adults = pax - children - foc;
+  return { pax, adults, children, foc, childPct, shares: adults + (children * childPct) / 100, payers: adults + children };
+}
+
+/** Số khách miễn phí khi đoàn đổi cỡ: đông hơn thì giữ, ít hơn thì không còn suất miễn phí */
+export const focFor = (q: PayingQuote, pax: number): number => (pax >= paxOf(q) ? guestSplit(q).foc : 0);
+
+/** % giá trẻ em đang áp dụng, kể cả khi đoàn chưa có trẻ em */
+export const childPctOf = (q: PayingQuote) => guestSplit(q).childPct;
+
+/** Trẻ em trả khác người lớn → bảng giá, invoice có dòng riêng */
+export const hasChildRate = (g: Pick<GuestSplit, "children" | "childPct">) => g.children > 0 && g.childPct < 100;
+
+/** Đơn vị của giá / khách trong app: đoàn có giá trẻ em thì `pricePerPax` là giá người lớn */
+export const priceUnit = (q: PayingQuote) => (hasChildRate(guestSplit(q)) ? "người lớn" : "khách");
+
+/** Số khách cần nửa phòng: trẻ em trả giá trẻ em ngủ chung với bố mẹ, không thêm phòng */
+export const bedGuests = (q: PayingQuote): number => { const g = guestSplit(q); return hasChildRate(g) ? g.pax - g.children : g.pax; };
+
 /** Giá / khách ghép đôi khách thấy trên báo giá, theo tiền tệ báo khách — đã làm tròn, các phần cộng lại đúng tổng */
 export interface PaxPrice {
   currency: QuoteCurrency;
@@ -172,6 +228,12 @@ export interface PaxPrice {
   single: number;
 }
 
+/** Giá trẻ em: land + tour nước ngoài theo %, vé máy bay như người lớn */
+export function childPrice<P extends Pick<PaxPrice, "land" | "overseas" | "flight" | "total">>(per: P, childPct: number): P {
+  const land = Math.round((per.land * childPct) / 100), overseas = Math.round((per.overseas * childPct) / 100);
+  return { ...per, land, overseas, total: land + overseas + per.flight };
+}
+
 export interface QuoteTotals {
   pax: number;
   cost: Record<PriceGroup, number>;
@@ -180,18 +242,21 @@ export interface QuoteTotals {
   singleCost: number;
   singlePrice: number;
   totalCost: number;
-  /** Tổng khách trả (VND) = giá / khách đã làm tròn × số khách + phụ thu phòng đơn */
+  /** Tổng khách trả (VND) = giá đã làm tròn × số người lớn trả tiền + giá trẻ em × số trẻ + phụ thu phòng đơn */
   totalPrice: number;
   profit: number;
   marginPct: number | null;
-  /** Giá / khách (VND); báo giá USD: số USD × tỉ giá */
+  /** Giá / khách, là giá người lớn (VND); báo giá USD: số USD × tỉ giá */
   pricePerPax: number;
   pricePerPaxUsd: number;
   totalUsd: number;
   /** Tổng khách trả theo tiền tệ báo khách */
   clientTotal: number;
-  /** Giá / khách theo tiền tệ báo khách, tách theo phần */
+  /** Giá / khách (người lớn) theo tiền tệ báo khách, tách theo phần */
   per: PaxPrice;
+  /** Giá trẻ em; bằng `per` khi trẻ em trả như người lớn */
+  child: PaxPrice;
+  guests: GuestSplit;
   byDay: Map<number | null, number>;
   warnings: string[];
 }
@@ -235,18 +300,19 @@ export function linesWithSingles<L extends QuoteLine>(q: Pick<Quote, "adults" | 
 }
 
 /** Phần của báo giá quyết định giá bán */
-export type PricedQuote = Pick<Quote, "adults" | "children" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "currency" | "singleSupplement" | "singleGuests">;
+export type PricedQuote = Pick<Quote, "adults" | "children" | "foc" | "childPct" | "marginLand" | "marginFlight" | "marginOverseas" | "usdRate" | "currency" | "singleSupplement" | "singleGuests">;
 
 /**
- * Tổng của báo giá từ danh mục. Giá bán = vốn / (1 − % lãi), chia số khách rồi làm tròn thường theo tiền tệ báo khách (USD: đến đô).
- * Mọi tổng (trang khách, booking, invoice) = giá / khách ĐÃ LÀM TRÒN × số khách — khách nhân ra đúng số phải trả.
+ * Tổng của báo giá từ danh mục. Giá bán = vốn / (1 − % lãi), chia theo cách trả tiền (`guestSplit`: người lớn 1 phần, trẻ em theo %, khách miễn phí 0)
+ * rồi làm tròn thường theo tiền tệ báo khách (USD: đến đô). Vốn và lãi của đoàn không đổi khi đổi % trẻ em, chỉ đổi cách chia.
+ * Mọi tổng (trang khách, booking, invoice) = giá / khách ĐÃ LÀM TRÒN × số khách trả — khách nhân ra đúng số phải trả.
  */
 export function quoteTotals(
   q: PricedQuote,
   lines: QuoteLine[],
   minMargin?: number,
 ): QuoteTotals {
-  const pax = Math.max(1, q.adults + q.children);
+  const g = guestSplit({ ...q, pricingMode: "CATALOG" }), { pax } = g;
   const cost: Record<PriceGroup, number> = { LAND: 0, FLIGHT: 0, OVERSEAS: 0 };
   const byDay = new Map<number | null, number>();
   for (const l of lines) {
@@ -263,19 +329,19 @@ export function quoteTotals(
   // Báo khách bằng USD (mặc định) hay VND; chưa có tỉ giá thì tính VND
   const currency: QuoteCurrency = q.currency === "VND" || !(q.usdRate > 0) ? "VND" : "USD";
   const rate = currency === "USD" ? q.usdRate : 1;
-  const each = (vnd: number) => Math.round(vnd / pax / rate);
-  const total = each(price.LAND + price.FLIGHT + price.OVERSEAS);
-  const flight = each(price.FLIGHT);
-  const overseas = each(price.OVERSEAS);
+  const total = Math.round(((price.LAND + price.OVERSEAS) / g.shares + price.FLIGHT / g.payers) / rate);
+  const flight = Math.round(price.FLIGHT / g.payers / rate);
+  const overseas = Math.round(price.OVERSEAS / g.shares / rate);
   // Khách ở phòng đơn trả thêm phụ thu: vào tổng đoàn, không vào giá / khách (giá ghép đôi)
   const guests = singleGuestsOf(q);
   const per: PaxPrice = { currency, rate, land: Math.max(0, total - flight - overseas), overseas, flight, total, single: Math.round((q.singleSupplement ?? 0) / rate) };
+  const child = childPrice(per, g.childPct);
   // Nửa phòng còn lại là vốn thật dù chưa thu phụ thu
   const singleCost = guests ? singleSupplementCost(lines) * guests : 0;
   const singlePrice = Math.round(per.single * guests * rate);
   const totalCost = cost.LAND + cost.FLIGHT + cost.OVERSEAS + singleCost;
   const pricePerPax = Math.round(total * rate);
-  const clientTotal = total * pax + per.single * guests;
+  const clientTotal = total * g.adults + child.total * g.children + per.single * guests;
   const totalPrice = Math.round(clientTotal * rate);
   const pricePerPaxUsd = currency === "USD" ? total : toUsd(total, q.usdRate);
   const totalUsd = currency === "USD" ? clientTotal : toUsd(clientTotal, q.usdRate);
@@ -284,18 +350,24 @@ export function quoteTotals(
   const warnings: string[] = [];
   if (minMargin !== undefined && cost.LAND > 0 && q.marginLand < minMargin) warnings.push(`Lợi nhuận land ${q.marginLand}% thấp hơn mức tối thiểu ${minMargin}% cho ${pax} khách`);
   if (lines.some((l) => !l.unitCost)) warnings.push(`${lines.filter((l) => !l.unitCost).length} dòng chưa có giá vốn`);
-  return { pax, cost, price, singleCost, singlePrice, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, totalUsd, clientTotal, per, byDay, warnings };
+  return { pax, cost, price, singleCost, singlePrice, totalCost, totalPrice, profit, marginPct, pricePerPax, pricePerPaxUsd, totalUsd, clientTotal, per, child, guests: g, byDay, warnings };
 }
 
 /**
- * % lãi land để giá / khách đúng bằng `perPax` (tiền tệ báo khách, chưa gồm phụ thu phòng đơn) với vốn hiện tại — giá đã thoả thuận, vốn tính lại.
+ * % lãi land để giá người lớn đúng bằng `perPax` (tiền tệ báo khách, chưa gồm phụ thu phòng đơn) với vốn hiện tại — giá đã thoả thuận, vốn tính lại.
  * undefined = không có vốn land, hoặc giá thấp hơn vốn (không có % lãi nào ra được giá đó).
  */
 export function marginForPrice(q: PricedQuote, lines: QuoteLine[], perPax: number): number | undefined {
   const t = quoteTotals(q, lines);
-  const land = perPax * t.pax * t.per.rate - t.price.FLIGHT - t.price.OVERSEAS;
+  const land = (perPax * t.per.rate - t.price.FLIGHT / t.guests.payers) * t.guests.shares - t.price.OVERSEAS;
   const m = land > 0 ? Math.round((1 - t.cost.LAND / land) * 10_000) / 100 : -1;
   return t.cost.LAND > 0 && m >= 0 && m <= 90 ? m : undefined;
+}
+
+/** Giá người lớn ứng với tổng đoàn đã thoả thuận (tiền tệ báo khách, gồm phụ thu phòng đơn) */
+export function adultPriceFor(q: PricedQuote, lines: QuoteLine[], groupTotal: number): number {
+  const { per, guests: g } = quoteTotals(q, lines);
+  return Math.round((groupTotal - per.single * singleGuestsOf(q) - per.flight * g.payers) / g.shares + per.flight);
 }
 
 /** Số ngày tối đa của 1 báo giá (giống lúc tạo báo giá) */
@@ -306,11 +378,11 @@ export function markupFromMargin(marginPct: number): number | null {
   return marginPct < 100 ? (marginPct / (100 - marginPct)) * 100 : null;
 }
 
-/** Giá bán (VND) chia theo ô của booking khi chốt: đúng các dòng khách thấy × số khách; phụ thu phòng đơn cộng vào land tour VN */
+/** Giá bán (VND) chia theo ô của booking khi chốt: đúng các dòng khách thấy × số khách trả; phụ thu phòng đơn cộng vào land tour VN */
 export function bookingPricesFromQuote(q: PricedQuote, lines: QuoteLine[]): { landTourVN: number; landTourIntl: number; airfare: number; total: number } {
-  const { per, pax, totalPrice } = quoteTotals(q, lines);
-  const airfare = Math.round(per.flight * pax * per.rate);
-  const landTourIntl = Math.round(per.overseas * pax * per.rate);
+  const { per, child, guests: g, totalPrice } = quoteTotals(q, lines);
+  const airfare = Math.round(per.flight * g.payers * per.rate);
+  const landTourIntl = Math.round((per.overseas * g.adults + child.overseas * g.children) * per.rate);
   return { landTourVN: Math.max(0, totalPrice - airfare - landTourIntl), landTourIntl, airfare, total: totalPrice };
 }
 

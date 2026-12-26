@@ -47,7 +47,7 @@ describe("RV mới từ revision trước", () => {
     const old = (await quotes())[0];
     const x = await create({ kind: "rev", id: rv1 });
     expect(x).toMatchObject({ startDate: "2027-07-20", adults: 5, children: 0, rooms: 3, title: "Giữ tên này", introEn: "Dear guest" });
-    expect(p.trip!.nowPrice).toBe(`USD ${x.pricePerPaxUsd.toLocaleString("en-US")}`);
+    expect(p.trip!.nowPrice).toBe(`USD ${x.pricePerPaxUsd.toLocaleString("en-US")} / khách`);
     expect(x.paxTiers?.[0]).toMatchObject({ pax: 4, auto: true });
     expect(x.paxTiers![0].price).toBeGreaterThan(1);
     const d = await dbq();

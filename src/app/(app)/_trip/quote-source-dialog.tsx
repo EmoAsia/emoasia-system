@@ -219,12 +219,12 @@ function Preview({ kind, sameCustomer, p, askedDays, pax, hasStart, keepTrip, on
           {([[false, "Theo chuyến hiện tại", p.trip.now, p.trip.nowPrice], [true, `Giữ như ${revision}`, p.trip.old, p.trip.oldPrice]] as const).map(([v, label, trip, price]) => (
             <label key={label} className={cn("flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2", keepTrip === v && "border-primary bg-accent")}>
               <input type="radio" name="keepTrip" className="mt-1 accent-primary" checked={keepTrip === v} onChange={() => onKeepTrip(v)} />
-              <span><b className="font-medium">{label}</b>: {trip}<span className="block text-muted-foreground">{price ? `${price} / khách` : "Chưa có giá"}</span></span>
+              <span><b className="font-medium">{label}</b>: {trip}<span className="block text-muted-foreground">{price || "Chưa có giá"}</span></span>
             </label>
           ))}
         </fieldset>
       ) : <p className="mt-0.5 text-muted-foreground">
-        {p.price ? <><b className="text-foreground">{p.price}</b> / khách{kind === "rev" ? "" : ` cho đoàn ${pax} khách`}</> : "Chưa có giá"}
+        {p.price ? <><b className="text-foreground">{p.price}</b>{kind === "rev" ? "" : ` cho đoàn ${pax} khách`}</> : "Chưa có giá"}
         {p.quoted && <> · giá gốc {p.quoted}</>}
       </p>}
       <ol className="mt-3 divide-y border-y">

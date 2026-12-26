@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { PanelSection } from "@/components/side-panel";
 import { db } from "@/lib/data/repo";
+import { partyText } from "@/lib/domain/guests";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
 import { departureChecklist } from "@/lib/domain/ops";
 import type { Booking, Lead, User } from "@/lib/domain/types";
@@ -76,7 +77,7 @@ async function GuestPanel({ user, b, r }: { user: User; b: Booking; r?: Lead }) 
   const rows: [string, React.ReactNode][] = [
     ["Phone", b.phone ?? r?.phone ?? "—"],
     ["Email", <span key="e" className="break-all">{b.email ?? r?.email ?? "—"}</span>],
-    ["Số khách", `${b.adults} người lớn${b.children ? ` + ${b.children} trẻ em` : ""}`],
+    ["Số khách", partyText(b)],
     ["Bay đến", arr ? `${arr.flightNo} ${arr.arrAirport} · ${dm(arr.arrDate)} ${arr.arrTime ?? ""}` : "—"],
     ["Bay về", dep ? `${dep.flightNo} ${dep.depAirport} · ${dm(dep.depDate)} ${dep.depTime ?? ""}` : "—"],
     ["Ăn uống", b.dietary || "—"],

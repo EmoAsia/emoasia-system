@@ -1,12 +1,14 @@
 import { foldText } from "./catalog-grid";
 import type { ISODate } from "./types";
-import type { QuoteLine } from "./quote";
+import type { PayingQuote, QuoteLine } from "./quote";
+import { headCount, paxOf } from "./guests";
 import { autoCtx, swapVehicles, syncAuto, type ProductGroup, type VehicleRule } from "./quote-auto";
 
 /** Chuyến của 1 bản: số khách, số phòng */
-export interface TripSize {
+export interface TripSize extends Pick<PayingQuote, "foc" | "childPct" | "pricingMode"> {
   adults: number;
   children: number;
+  infants?: number;
   rooms: number;
   singleGuests?: number;
 }
@@ -74,22 +76,23 @@ export interface TripNow {
   paxMax?: number;
   adults?: number;
   children?: number;
+  infants?: number;
   /** Số ngày tour — chỉ để nhắc, không tự thêm / bớt ngày chương trình */
   days?: number;
 }
 
 /** Bản báo giá khác ngày đến / số khách so với request / booking (chỗ nào chuyến chưa ghi thì không tính là khác) */
-export function tripDiffers(q: Pick<TripSize, "adults" | "children"> & { startDate?: ISODate }, now: TripNow): boolean {
+export function tripDiffers(q: Pick<TripSize, "adults" | "children" | "infants"> & { startDate?: ISODate }, now: TripNow): boolean {
   if (now.startDate && now.startDate !== q.startDate) return true;
-  if (now.adults !== undefined) return now.adults !== q.adults || (now.children ?? 0) !== q.children;
-  const n = q.adults + q.children;
-  return !!now.pax && (n < now.pax || n > (now.paxMax ?? now.pax));
+  if (now.adults !== undefined) return now.adults !== q.adults || (now.children ?? 0) !== q.children || (now.infants ?? 0) !== (q.infants ?? 0);
+  // Request chỉ ghi tổng số người: sales tách ra em bé thì tổng kể cả em bé vẫn là khớp
+  return !!now.pax && (headCount(q) < now.pax || paxOf(q) > (now.paxMax ?? now.pax));
 }
 
 /** Người lớn / trẻ em của bản theo chuyến hiện tại. Request chỉ ghi tổng số khách: tổng không đổi thì giữ cách chia của bản */
-export function tripPeople(q: Pick<TripSize, "adults" | "children">, now: TripNow): { adults: number; children: number } {
-  if (now.adults !== undefined) return { adults: Math.max(1, now.adults), children: now.children ?? 0 };
-  return now.pax && tripDiffers(q, { pax: now.pax, paxMax: now.paxMax }) ? { adults: now.pax, children: 0 } : { adults: q.adults, children: q.children };
+export function tripPeople(q: Pick<TripSize, "adults" | "children" | "infants">, now: TripNow): { adults: number; children: number; infants: number } {
+  if (now.adults !== undefined) return { adults: Math.max(1, now.adults), children: now.children ?? 0, infants: now.infants ?? 0 };
+  return now.pax && tripDiffers(q, { pax: now.pax, paxMax: now.paxMax }) ? { adults: now.pax, children: 0, infants: 0 } : { adults: q.adults, children: q.children, infants: q.infants ?? 0 };
 }
 
 export const tripLabel = (t: { startDate?: ISODate; pax: number | string }) =>
