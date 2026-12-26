@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addMonths, allServicesBooked, departureChecklist, describeGuestInfoChanges, groupBySupplier, handoffChecklist, holdExpiring, isOpenService,
+  addMonths, allServicesBooked, departureChecklist, extraDetail, describeGuestInfoChanges, groupBySupplier, handoffChecklist, holdExpiring, isOpenService,
   nightGaps, passportExpiring, reconfirmReset, roomMismatch, supplierChangeMessage, supplierRequestMessage, timeText,
 } from "@/lib/domain/ops";
 import { canCompleteOps } from "@/lib/domain/finance";
@@ -38,6 +38,10 @@ describe("điều hành với nhà cung cấp", () => {
     expect(t).toContain("Alice Walker, Tom Walker");
     expect(t).toContain("1 vegetarian");
     expect(t).toContain("https://x/s/abc");
+  });
+  it("loại xe đã có trong tên thì không ghi lần nữa", () => {
+    expect(extraDetail({ description: "Đón/tiễn sân bay · 16 chỗ", detail: "16 chỗ" })).toBeUndefined();
+    expect(extraDetail({ description: "Guide Hoa", detail: "English" })).toBe("English");
   });
   it("checklist trước khởi hành", () => {
     const today = "2027-03-05";

@@ -50,7 +50,7 @@ export const CORE_TABLES = {
   booking_flight: () => `SELECT *, ${utc(["created_at"])} FROM app.booking_flight ORDER BY dep_date, dep_time`,
   ops_service: () => `SELECT *, ${utc(["requested_at", "confirmed_at", "reconfirmed_at"])} FROM app.ops_service ORDER BY date NULLS LAST`,
   fin_account: () => "SELECT * FROM app.fin_account ORDER BY sort, name",
-  ops_log: () => "SELECT * FROM app.ops_log ORDER BY date, created_at",
+  ops_log: () => `SELECT *, ${utc(["created_at"])} FROM app.ops_log ORDER BY date, app.ops_log.created_at`,
   kpi_tier: () => "SELECT * FROM app.kpi_tier ORDER BY min_revenue",
   setting: () => "SELECT value FROM app.setting WHERE id = 1",
   internal_note: () => `SELECT id, request_id, booking_id, author_id, body, ${utc(["created_at"])} FROM app.internal_note ORDER BY app.internal_note.created_at`,

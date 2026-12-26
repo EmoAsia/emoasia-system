@@ -1,4 +1,5 @@
 import { headCount } from "./domain/guests";
+import { pct } from "./format";
 import { depositMet, isImportCostLine } from "./domain/suppliers";
 import { addDays, diffDays, vnDay } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
@@ -326,7 +327,7 @@ export function todayTasks({ user, today, requests, bookings, finance, quotes = 
       tasks.push({
         key: `mg-${b.id}`, kind: "margin", urgency: 1, href: `/bookings/${b.id}/ops`,
         title: label(b.customerName, b.code),
-        detail: `Margin ${f.marginPct?.toFixed(1)}% — ${f.marginFlag === "HIGH" ? "cao, có thể thiếu chi phí" : `thấp hơn mức tối thiểu ${f.minMargin}%`}`,
+        detail: `Margin ${pct(f.marginPct)} — ${f.marginFlag === "HIGH" ? "cao, có thể thiếu chi phí" : `thấp hơn mức tối thiểu ${f.minMargin}%`}`,
       });
     }
   }

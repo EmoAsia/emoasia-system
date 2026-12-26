@@ -206,7 +206,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       await q("UPDATE app.quote SET share_token = NULL WHERE id = $1", [x.src]);
       await q("UPDATE app.quote c SET share_token = $2, view_count = r.view_count, first_viewed_at = r.first_viewed_at, last_viewed_at = r.last_viewed_at FROM app.quote r WHERE c.id = $1 AND r.id = $3", [x.id, x.token, x.src]);
     }
-    await insertMany(q, "ops_log", seed.opsLogs.map(remap));
+    await insertMany(q, "ops_log", seed.opsLogs.map((x) => ({ manual: false, ...remap(x) })));
     await insertMany(q, "internal_note", seed.internalNotes.map(remap));
     await insertMany(q, "message_log", seed.messageLogs.map(remap));
     await insertMany(q, "notification", (seed.seedNotifications ?? []).map(remap));

@@ -7,7 +7,7 @@ import { markTripRead } from "@/lib/data/notifications";
 import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
 import { addDays, diffDays, fmtDate, vnDay } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
-import { requestQuantityText } from "@/lib/domain/ops";
+import { extraDetail, requestQuantityText } from "@/lib/domain/ops";
 import { programStart } from "@/lib/domain/trip-change";
 import type { OpsService } from "@/lib/domain/types";
 import { canRequestServices, canSeeBooking } from "@/lib/rbac";
@@ -222,8 +222,8 @@ function FormRow({ r, labels, svc, received, draft, menu, showMenuCol }: { r: Fo
           {lab && <span className={cn("mr-2 text-[11px] font-semibold tracking-wide no-underline", lab.cls)}>{lab.text}</span>}
           {x.description}
         </div>
-        <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[x.category], x.region, x.detail].filter(Boolean).join(" · ")}</div>
-        {b && <Old r={r} f={["description", "category", "region", "detail"]}>{[b.description, b.region, b.detail].filter(Boolean).join(" · ")}</Old>}
+        <div className="text-xs text-muted-foreground">{[SERVICE_CATEGORY_LABEL[x.category], x.region, extraDetail(x)].filter(Boolean).join(" · ")}</div>
+        {b && <Old r={r} f={["description", "category", "region", "detail"]}>{[b.description, b.region, extraDetail(b)].filter(Boolean).join(" · ")}</Old>}
         {draft && bookedSvc && (r.kind === "CHANGED" || removed) && (
           <div className="text-xs text-rose-700">Đã đặt với NCC — gửi xong, điều hành sẽ {removed ? "huỷ" : "đổi"}</div>
         )}

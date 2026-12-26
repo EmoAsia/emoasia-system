@@ -303,7 +303,7 @@ export function createSeed(today = todayISO()): DB {
   // Nhật ký điều hành + ghi chú nội bộ
   db.opsLogs.push(
     { id: id("log"), bookingId: b.id, date: b.sentToOpsAt!, content: `Sales gửi điều hành (${ADMIN.name}) · phụ trách: ${ADMIN.name}`, byId: me },
-    { id: id("log"), bookingId: b.id, date: addDays(confirmed, 3), content: "Đã xác nhận khách sạn và xe đón sân bay", byId: me },
+    { id: id("log"), bookingId: b.id, date: addDays(confirmed, 3), content: "Đã xác nhận khách sạn và xe đón sân bay", byId: me, manual: true },
     { id: id("log"), bookingId: b.id, date: addDays(today, -2), content: "Gửi yêu cầu đặt du thuyền + guide cho NCC", byId: me },
   );
   db.internalNotes.push(

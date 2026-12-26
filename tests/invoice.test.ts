@@ -1,3 +1,4 @@
+import { gapMoney } from "@/lib/booking-money";
 import { describe, expect, it } from "vitest";
 import {
   changedSinceSent, computeInvoice, defaultInstallments, defaultInvoiceLines, fmtInv, fmtUsd, invoiceInCurrency, invoiceNumber, invoicePayments, invoiceTotals, keepPaidInstallments, lineTotal, nextInvoiceNumber, priceGap, receivedUsd, uninvoiced,
@@ -139,6 +140,16 @@ describe("bản đã gửi và bản hiện tại", () => {
     const c = computeInvoice({ ...base, lines: [{ group: "PACKAGE", description: "x", pax: 1, unitPrice: 1000 }], installments: list }, ctx([{ date: "2026-11-02", amount: 1000 }]));
     expect(keepPaidInstallments(list, c).map((x) => x.settle)).toEqual([true, undefined]);
   });
+  it("cọc khách đã báo trả, chờ Kế toán: lấy giá mới vẫn giữ đúng số cọc đã báo khách, phần tăng vào đợt sau", () => {
+    const inv = { ...base, depositLandPct: 30, lines: [{ group: "PACKAGE" as const, description: "Tour", pax: 3, unitPrice: 375 }], installments: defaultInstallments("2026-11-01", "2026-12-22") };
+    const none = computeInvoice(inv, ctx()), told = computeInvoice(inv, ctx([{ date: "2026-11-03", amount: 338 }]));
+    const kept = keepPaidInstallments(inv.installments, none, told);
+    expect(kept.map((x) => [x.amount, x.settle])).toEqual([[338, undefined], [null, undefined]]);
+    const next = computeInvoice({ ...inv, lines: [{ ...inv.lines[0], pax: 4, unitPrice: 343 }], installments: kept }, ctx());
+    expect(next.installments.map((x) => x.amount)).toEqual([338, 1034]);
+    // Chưa ai báo trả: cọc tính theo tổng mới
+    expect(keepPaidInstallments(inv.installments, none)).toEqual(inv.installments);
+  });
 });
 
 describe("invoice khách — liên kết", () => {
@@ -184,5 +195,8 @@ describe("invoice khách — liên kết", () => {
     expect(priceGap(100_000_000, 100_000_000)).toBeUndefined();
     expect(priceGap(100_300_000, 100_000_000)).toBeUndefined();
     expect(priceGap(98_000_000, 100_000_000)).toBe(-2_000_000);
+    // Booking USD nói bằng USD như giá bán ngay cạnh đó
+    expect(gapMoney({ currency: "USD", fxRate: 25_500 }, -6_298_500, 34_986_000)).toEqual({ gap: "−247 USD", text: "Tổng các invoice 1,125 USD, giá bán booking 1,372 USD (lệch −247 USD)" });
+    expect(gapMoney({ currency: "VND" }, 2_000_000, 100_000_000).gap).toBe("+2.000.000đ");
   });
 });

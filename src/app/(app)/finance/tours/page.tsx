@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { fmtDate } from "@/lib/domain/dates";
-import { money, moneyShort } from "@/lib/format";
+import { money, moneyShort, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Lãi tour · Tài chính" };
@@ -37,7 +37,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
           <StatCard label="Doanh thu" value={moneyShort(sum.revenue)} hint={`${rows.length} tour · ${rows.filter((r) => !r.closed).length} tạm tính`} />
           <StatCard label="Chi phí (phiếu điều tour)" value={moneyShort(sum.cost)} hint={<>Đã chi thực tế {moneyShort(sum.paidSup)}</>} />
           <StatCard label="Lãi gộp" value={moneyShort(sum.profit)} tone={sum.profit < 0 ? "bad" : "good"} />
-          <StatCard label="Margin" value={sum.revenue ? `${((sum.profit / sum.revenue) * 100).toFixed(1)}%` : "—"} />
+          <StatCard label="Margin" value={sum.revenue ? pct((sum.profit / sum.revenue) * 100) : "—"} />
         </div>
         <Card className="py-0">
           <CardContent className="overflow-x-auto px-0">
@@ -68,7 +68,7 @@ export default async function ToursProfitPage({ searchParams }: { searchParams: 
                       <TableCell className="text-right tabular-nums">{money(r.revenue)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.cost)}</TableCell>
                       <TableCell className={cn("text-right font-medium tabular-nums", r.profit < 0 && "text-rose-700")}>{money(r.profit)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : `${r.marginPct.toFixed(1)}%`}</TableCell>
+                      <TableCell className="text-right tabular-nums">{r.marginPct === null ? "—" : pct(r.marginPct)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(r.supplierPaid)}{r.supplierDue > 0.5 && <div className="text-xs text-amber-700">còn nợ {money(r.supplierDue)}</div>}{r.supplierOver > 0.5 && <div className="text-xs text-rose-700">trả thừa {money(r.supplierOver)}</div>}</TableCell>
                       <TableCell className="pr-4">{r.closed ? <ToneBadge t="green">Đã chốt</ToneBadge> : <ToneBadge t="amber">Tạm tính</ToneBadge>}{r.booking.opsStatus === "NOT_SENT" && r.booking.status !== "CANCELLED" && <div className="mt-0.5 text-xs text-rose-700">Chưa gửi điều hành</div>}</TableCell>
                     </TableRow>
