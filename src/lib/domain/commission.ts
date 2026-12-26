@@ -1,10 +1,27 @@
 import { isSale } from "./booking-state";
-import { monthOf } from "./dates";
+import { addDays, monthOf } from "./dates";
 import { bookingToVnd, type BookingFinance } from "./finance";
 import { isSettled } from "./finance/settle";
-import type { Booking, ID, KpiTier, User } from "./types";
+import type { Booking, ID, KpiTier, RateChange, User } from "./types";
 
 export type CommissionState = "ESTIMATED" | "FINAL" | "NONE";
+
+type Rates = Omit<RateChange, "before">;
+type RateUser = Pick<User, "rateSolo" | "ratePairMain" | "ratePairSub" | "rateHistory">;
+
+/** Tỷ lệ hoa hồng áp cho booking chốt ngày `closedAt`: đổi tỷ lệ không đổi booking đã chốt trước đó (phụ lục hoa hồng) */
+export function ratesAt(u: RateUser, closedAt: string): Rates {
+  const day = closedAt.slice(0, 10), old = day ? u.rateHistory?.find((h) => day < h.before) : undefined;
+  return old ? { solo: old.solo, main: old.main, support: old.support } : { solo: u.rateSolo, main: u.ratePairMain, support: u.ratePairSub };
+}
+
+const sameRates = (a: Rates, b: Rates) => a.solo === b.solo && a.main === b.main && a.support === b.support;
+
+/** Lịch sử tỷ lệ sau khi đặt `next` cho booking chốt từ ngày `from`; chọn lùi ngày = sửa lại tỷ lệ đã nhập nhầm */
+export function changeRates(u: RateUser, next: Rates, from: string): RateChange[] {
+  const before = ratesAt(u, addDays(from, -1)), kept = (u.rateHistory ?? []).filter((h) => h.before < from);
+  return sameRates(before, next) ? kept : [...kept, { before: from, ...before }];
+}
 
 export interface BookingCommission {
   /** Tháng nhận hoa hồng = tháng tour kết thúc (D5) */
@@ -23,6 +40,7 @@ export interface BookingCommission {
  * Hoa hồng tính theo LN hiện tại (chi phí đang có trong Phiếu điều tour — D11).
  * - Sales chính: LN × (cặp-chính nếu có sales hỗ trợ, ngược lại solo)
  * - Sales hỗ trợ: LN × cặp-phụ của người hỗ trợ
+ * - Tỷ lệ theo ngày chốt booking (`ratesAt`), đổi tỷ lệ sau đó không áp cho booking này
  * - Booking huỷ / đang giữ chỗ: chưa có hoa hồng
  * - FINAL khi tour đã kết thúc VÀ tour đã được chốt; dùng snapshot nếu đã chốt.
  */
@@ -52,8 +70,9 @@ export function bookingCommission(
     };
   }
 
-  const mainRate = main ? (support ? main.ratePairMain : main.rateSolo) : 0;
-  const supportRate = support ? support.ratePairSub : 0;
+  const mine = main && ratesAt(main, b.closedAt);
+  const mainRate = mine ? (support ? mine.main : mine.solo) : 0;
+  const supportRate = support ? ratesAt(support, b.closedAt).support : 0;
   const noCost = fin.cost <= 0 && b.opsStatus !== "COMPLETED";
   const profit = noCost ? 0 : fin.profit;
   return {

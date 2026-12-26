@@ -15,7 +15,8 @@ import { phoneKey } from "../domain/customer";
 import { checkTourCode, CODE_ISSUE_LABEL } from "../domain/code";
 import { addDays } from "../domain/dates";
 import { normalizeNationality } from "../domain/countries";
-import type { BookingStatus, CommissionSnapshot, ISODate, OpsStatus, RequestStatus } from "../domain/types";
+import { ratesAt } from "../domain/commission";
+import type { BookingStatus, CommissionSnapshot, ISODate, OpsStatus, RateChange, RequestStatus } from "../domain/types";
 import { codeKey, parseBool, parseDate, parseIntLoose, parseMoney, readTable } from "./parse";
 
 /** Quốc tịch trên Sheet → tên chuẩn; không nhận ra → giữ chữ gốc + cảnh báo (sửa tay trong app sau) */
@@ -42,6 +43,7 @@ export interface ImportUser {
   rateSolo: number;
   ratePairMain: number;
   ratePairSub: number;
+  rateHistory?: RateChange[];
 }
 
 export interface PlanOptions {
@@ -475,7 +477,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
     const sup = b.supportSalesCode ? userByCode.get(b.supportSalesCode.toLowerCase()) : undefined;
     const appCom = b.commissionSnapshot
       ? b.commissionSnapshot.mainAmount + b.commissionSnapshot.supportAmount
-      : appProfit * ((u ? (b.supportSalesCode ? u.ratePairMain : u.rateSolo) : 0) + (sup?.ratePairSub ?? 0));
+      : appProfit * ((u ? ratesAt(u, b.closedAt)[b.supportSalesCode ? "main" : "solo"] : 0) + (sup ? ratesAt(sup, b.closedAt).support : 0));
     row.bookings++;
     row.sheetRevenue += b.sheet.total;
     row.appRevenue += price;

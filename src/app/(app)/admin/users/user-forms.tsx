@@ -16,10 +16,37 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRun } from "@/components/use-run";
 import { ROLE_LABEL, TEAM_LABEL } from "@/lib/domain/labels";
+import { addDays, todayISO } from "@/lib/domain/dates";
 import { ROLES, TEAMS, type User } from "@/lib/domain/types";
 
 /** 0.07 → "7" (không ra 7.000000000000001) */
 const pctText = (r: number) => String(Number((r * 100).toFixed(4)));
+
+/** Tỷ lệ hoa hồng; đổi tỷ lệ của người đang có thì hiện thêm ngày áp dụng */
+function RateFields({ u, e }: { u?: User; e: Record<string, string> }) {
+  const was = [pctText(u?.rateSolo ?? 0.08), pctText(u?.ratePairMain ?? 0.05), pctText(u?.ratePairSub ?? 0.03)];
+  const [now, setNow] = useState(was);
+  const changed = !!u && now.some((x, i) => x.trim().replace(",", ".") !== was[i]);
+  const input = (i: number, name: "rateSolo" | "ratePairMain" | "ratePairSub", label: string) => (
+    <Field label={label} htmlFor={name} error={e[name]}>
+      <Input id={name} name={name} inputMode="decimal" value={now[i]} onChange={(ev) => setNow(now.map((x, k) => (k === i ? ev.target.value : x)))} />
+    </Field>
+  );
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-3 sm:col-span-2">
+        {input(0, "rateSolo", "HH solo (%)")}
+        {input(1, "ratePairMain", "Cặp — chính (%)")}
+        {input(2, "ratePairSub", "Cặp — phụ (%)")}
+      </div>
+      {changed && (
+        <Field label="Áp dụng cho booking chốt từ" htmlFor="ratesFrom" error={e.ratesFrom} info="Booking chốt trước ngày này giữ tỷ lệ cũ. Sửa lại tỷ lệ đã nhập nhầm thì chọn lùi ngày; tour đã Hoàn tất không đổi." className="sm:col-span-2">
+          <Input id="ratesFrom" name="ratesFrom" type="date" defaultValue={addDays(todayISO(), 1)} />
+        </Field>
+      )}
+    </>
+  );
+}
 
 export function UserDialog({ u }: { u?: User }) {
   return (
@@ -53,11 +80,7 @@ export function UserDialog({ u }: { u?: User }) {
             <Field label="Mã sales" htmlFor="salesCode"><Input id="salesCode" name="salesCode" defaultValue={u?.salesCode} placeholder="sales_10" /></Field>
             <Field label="Ký hiệu code" htmlFor="codeTag"><Input id="codeTag" name="codeTag" defaultValue={u?.codeTag} placeholder="S10" /></Field>
           </div>
-          <div className="grid grid-cols-3 gap-3 sm:col-span-2">
-            <Field label="HH solo (%)" htmlFor="rateSolo" error={e.rateSolo}><Input id="rateSolo" name="rateSolo" inputMode="decimal" defaultValue={pctText(u?.rateSolo ?? 0.08)} /></Field>
-            <Field label="Cặp — chính (%)" htmlFor="ratePairMain" error={e.ratePairMain}><Input id="ratePairMain" name="ratePairMain" inputMode="decimal" defaultValue={pctText(u?.ratePairMain ?? 0.05)} /></Field>
-            <Field label="Cặp — phụ (%)" htmlFor="ratePairSub" error={e.ratePairSub}><Input id="ratePairSub" name="ratePairSub" inputMode="decimal" defaultValue={pctText(u?.ratePairSub ?? 0.03)} /></Field>
-          </div>
+          <RateFields u={u} e={e} />
           <Field label="WhatsApp" htmlFor="whatsapp"><Input id="whatsapp" name="whatsapp" defaultValue={u?.whatsapp} placeholder="+84 9xx xxx xxx" /></Field>
           <Field label="KPI doanh thu / tháng" htmlFor="kpiTarget" error={e.kpiTarget}><Input id="kpiTarget" name="kpiTarget" inputMode="numeric" defaultValue={u?.kpiTarget ?? 120000000} /></Field>
           <Field label="Cách đăng nhập" error={e.google}>
