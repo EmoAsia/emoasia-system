@@ -33,9 +33,10 @@ export function fromRow<T>(r: Row): T {
   return o as T;
 }
 
+const isObj = (v: unknown) => !!v && typeof v === "object" && !(v instanceof Date);
+/** Object, mảng chứa object → jsonb. Mảng chữ / số giữ nguyên (cột text[]); mảng chữ cho cột jsonb thì nơi gọi tự JSON.stringify */
 function toParam(v: unknown) {
-  if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date)) return JSON.stringify(v);
-  return v;
+  return isObj(v) && (!Array.isArray(v) || v.some(isObj)) ? JSON.stringify(v) : v;
 }
 
 /** INSERT 1 dòng, trả về id. Bỏ qua trường undefined. */

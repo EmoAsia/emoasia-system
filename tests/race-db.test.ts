@@ -14,10 +14,13 @@ import * as IV from "@/app/actions/invoice";
 import * as OD from "@/app/actions/ops-docs";
 import * as OP from "@/app/actions/ops-pending";
 import * as PC from "@/app/actions/payment-confirm";
+import * as PG from "@/app/actions/program";
+import * as RW from "@/app/actions/request-work";
 import * as RQ from "@/app/actions/requests";
 import { insertRow } from "@/lib/data/rows";
 import { db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
+import { todayISO } from "@/lib/domain/dates";
 import type { User } from "@/lib/domain/types";
 import { actAs } from "@/lib/session";
 
@@ -117,5 +120,20 @@ describe("cùng lúc", () => {
     const rs = await actAs(U.admin.id, () => Promise.all([1, 2, 3, 4, 5].map((i) => run(RQ.convertToBooking(r, {}, fd({ code: `RACE-CONV-${i}`, customerName: "Ms. Convert", startDate: "2027-05-01", endDate: "2027-05-03", closedAt: "2026-12-20", adults: 2, children: 0, landTourVN: 1000, landTourIntl: 0, airfare: 0 }))))));
     expect(rs.filter((x) => !x.error && !(x as { fieldErrors?: object }).fieldErrors)).toHaveLength(1);
     expect(await q("SELECT 1 FROM app.booking WHERE request_id = $1", [r])).toHaveLength(1);
+  });
+
+  it("khách bấm xác nhận đúng lúc sales tạo booking; hai người ghi follow-up hai lô ngược thứ tự: không khoá chéo", async () => {
+    for (let i = 0; i < 6; i++) {
+      const r = await insert("request", { customerName: "Ms. Confirm", receivedAt: "2026-12-01", status: "QUOTED", quoteSentAt: "2026-12-10", salesId: U.admin.id });
+      const token = `${"abcdef"[i]}`.repeat(24);
+      const quoteId = await insert("quote", { requestId: r, revision: 1, status: "SENT", sentAt: new Date(), validUntil: "2099-01-01", shareToken: token, adults: 2, children: 0, startDate: "2027-05-01", pricePerPax: 5_000_000, pricePerPaxUsd: 200, usdRate: 25_000 });
+      const [c, x] = await Promise.all([PG.confirmProgram({ token, name: "Vera" }), actAs(U.admin.id, () => run(RQ.convertToBooking(r, {}, fd({ quoteId, code: `RACE-CF-${i}`, customerName: "Ms. Confirm", startDate: "2027-05-01", endDate: "2027-05-03", closedAt: todayISO(), adults: 2, children: 0, landTourVN: 1000, landTourIntl: 0, airfare: 0 }))))]);
+      expect(c).toEqual({ ok: true });
+      expect(x.error).toBeUndefined();
+      expect(await q("SELECT status FROM app.request WHERE id = $1", [r])).toEqual([{ status: "WON" }]);
+    }
+    const ids = await Promise.all(Array.from({ length: 8 }, () => insert("request", { customerName: "Ms. Lô", receivedAt: "2026-12-01", status: "CONTACTED", salesId: U.admin.id })));
+    const rs = await actAs(U.admin.id, () => Promise.all([RW.markFollowedUp(ids), RW.markFollowedUp([...ids].reverse())]));
+    expect(rs.map((x) => x.n)).toEqual([8, 8]);
   });
 });
