@@ -21,10 +21,10 @@ export const holdText = (until: ISODate, today: ISODate): string =>
 export const HOLD_REQUEST_LABEL = "Đang giữ chỗ";
 /** Số ngày giữ gợi ý khi vừa chọn Giữ chỗ */
 export const HOLD_DAYS = 3;
-/** Hạn giữ gợi ý: vài ngày nữa, không quá ngày đến */
-export const defaultHold = (today: ISODate, startDate?: ISODate): ISODate => {
-  const d = addDays(today, HOLD_DAYS);
-  return startDate && startDate >= today && startDate < d ? startDate : d;
+/** Hạn giữ gợi ý: vài ngày kể từ hôm nay (gia hạn: từ hạn cũ), không quá ngày đến */
+export const defaultHold = (from: ISODate, startDate?: ISODate): ISODate => {
+  const d = addDays(from, HOLD_DAYS);
+  return startDate && startDate >= from && startDate < d ? startDate : d;
 };
 export const holdError = (until: ISODate, today: ISODate, startDate: ISODate): string | undefined =>
   until < today ? "Hạn giữ chỗ từ hôm nay trở đi" : until > startDate ? "Hạn giữ chỗ không sau ngày đến" : undefined;

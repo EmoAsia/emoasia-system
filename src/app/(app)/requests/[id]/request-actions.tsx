@@ -53,7 +53,7 @@ function StatusFields({ r, today, e }: { r: Parameters<typeof StatusDialog>[0]["
   ).nextFollowUpAt;
   return (
     <>
-      <Field label="Trạng thái" htmlFor="status" error={e.status} info="Tự chuyển: gửi báo giá trong app → Đã gửi báo giá; ghi follow-up → Đã liên hệ, hoặc Đang follow up khi đã báo giá; tạo booking → Đã chốt. Chỉ chọn tay khi làm ngoài app (vd. báo giá gửi qua Sheet).">
+      <Field label="Trạng thái" htmlFor="status" error={e.status} info="Tự chuyển: gửi báo giá trong app → Đã gửi báo giá; ghi follow-up → Đã liên hệ, hoặc Đang follow up khi đã báo giá; tạo booking → Đã chốt (giữ chỗ thì đợi khách cọc hoặc bấm Chốt). Chỉ chọn tay khi làm ngoài app (vd. báo giá gửi qua Sheet).">
         <NativeSelect id="status" name="status" value={s} onChange={(ev) => setS(ev.target.value as RequestStatus)}>
           {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", ...(r.status === "LOST" ? [] : ["LOST" as const])] as const).map((x) => (
             <option key={x} value={x}>{REQUEST_STATUS_LABEL[x]}</option>
@@ -304,7 +304,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, q
           ? q.manual
             ? "Giá bán, ngày và số khách lấy từ RV đã chọn (giá tay, quy theo tiền tệ + tỷ giá đang chọn, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
             : "Giá bán, ngày, số khách và chương trình lấy từ RV đã chọn (quy theo tiền tệ + tỷ giá đang chọn, sửa được); RV đó thành Khách chốt. Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
-          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
+          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt (giữ chỗ thì vẫn đang theo); link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}
       defaultOpen={autoOpen}

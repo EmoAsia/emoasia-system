@@ -39,7 +39,7 @@ export function ExtendHoldDialog({ id, until, start, today, ...ctl }: { id: stri
     <ActionDialog {...ctl} title="Gia hạn giữ chỗ" action={extendHold.bind(null, id)} submitLabel="Lưu" successMessage="Đã đổi hạn giữ chỗ">
       {(e) => (
         <Field label="Giữ chỗ tới ngày *" htmlFor="holdUntil" error={e.holdUntil} info="Điều hành được báo; hẹn follow-up của request và hạn cọc trên invoice nháp dời theo.">
-          <Input id="holdUntil" name="holdUntil" type="date" min={today} max={start} defaultValue={until > today ? until : defaultHold(today, start)} required />
+          <Input id="holdUntil" name="holdUntil" type="date" min={today} max={start} defaultValue={defaultHold(until > today ? until : today, start)} required />
         </Field>
       )}
     </ActionDialog>
