@@ -116,8 +116,6 @@ export interface Product {
   perPaxAuto?: boolean;
   /** Cabin chưa rõ giá / cabin hay giá / khách (đang tính theo khách) */
   perPaxUnclear?: boolean;
-  /** Lựa chọn tạo nhanh từ báo giá — chờ Quản lý / Ops Manager rà (CATALOG.md §8b) */
-  needsReview?: boolean;
   /** Dịch vụ xe tự sinh từ tuyến × loại xe (docs/TRANSPORT.md) — giá tính từ biểu giá nhà xe, không sửa tay */
   transportRouteId?: string;
   vehicleTypeId?: string;
@@ -145,8 +143,9 @@ export interface ProductPrice {
   /** Mặc định ALL; ADULT tính như ALL khi tra giá */
   paxType?: PaxType;
   vatIncluded?: boolean;
-  /** Giá sinh từ biểu giá xe (xoá / sinh lại mỗi lần tính) */
+  /** Giá sinh từ biểu giá nhà xe / từ định mức (xoá, sinh lại mỗi lần tính) */
   tariffId?: string;
+  stdAuto?: boolean;
 }
 
 export const PAX_TYPES = ["ALL", "ADULT", "CHILD", "INFANT"] as const;
@@ -253,9 +252,12 @@ export function hasPriceClash(prices: ProductPrice[], today: ISODate): boolean {
   return live.length > 1 && overlappingPrices(live).some(([a, b]) => a.validFrom === b.validFrom && (a.cost !== b.cost || (a.currency ?? "VND") !== (b.currency ?? "VND")));
 }
 
+/** Dòng tự nó đủ để báo giá người lớn mọi ngày trong tuần (dòng chỉ cuối tuần / chỉ trẻ em thì không) */
+const fullRows = (prices: ProductPrice[]) => prices.filter((x) => !x.supplierId && ["ALL", "ADULT"].includes(x.paxType ?? "ALL") && x.dayType !== "WEEKEND");
+
 /** Ngày cuối còn giá chuẩn liền mạch kể từ dòng `from` (kỳ sau đã nhập / đã chép thì tính tiếp) */
-export function pricedUntil(prices: ProductPrice[], from: ProductPrice): ISODate {
-  const xs = prices.filter((x) => !x.supplierId);
+export function pricedUntil(prices: ProductPrice[], from: Pick<ProductPrice, "validTo">): ISODate {
+  const xs = fullRows(prices);
   let end = from.validTo;
   for (let i = 0; i <= xs.length; i++) {
     const next = addDays(end, 1);
@@ -265,6 +267,8 @@ export function pricedUntil(prices: ProductPrice[], from: ProductPrice): ISODate
   }
   return end;
 }
+/** Đã nhập đủ giá cả năm chưa */
+export const pricedYear = (prices: ProductPrice[], year: number): boolean => pricedUntil(prices, { validTo: `${year - 1}-12-31` }) >= `${year}-12-31`;
 
 /** Xe theo tuyến + phụ phí xe: giá do app.sync_transport_catalog() sinh từ định mức / biểu giá, không sửa tay giá chuẩn */
 export const isAutoPriced = (p: Pick<Product, "transportRouteId" | "transportFee">) => !!(p.transportRouteId || p.transportFee);
@@ -301,10 +305,12 @@ export function overlappingPrices(prices: ProductPrice[]): [ProductPrice, Produc
 
 /** Những ngày trong khoảng không có giá nào (để nhắc cập nhật bảng giá) — trả về các đoạn [từ, đến] */
 export function uncoveredRanges(prices: ProductPrice[], from: ISODate, to: ISODate, addDays: (d: ISODate, n: number) => ISODate): [ISODate, ISODate][] {
-  const gaps: [ISODate, ISODate][] = [];
+  const gaps: [ISODate, ISODate][] = [], rows = prices.filter((p) => ["ALL", "ADULT"].includes(p.paxType ?? "ALL"));
   let start: ISODate | null = null;
   for (let d = from; d <= to; d = addDays(d, 1)) {
-    const covered = prices.some((p) => p.validFrom <= d && d <= p.validTo);
+    // Chỉ có giá cuối tuần hoặc chỉ giá trẻ em thì ngày thường vẫn tra không ra giá
+    const on = new Set(rows.filter((p) => p.validFrom <= d && d <= p.validTo).map((p) => p.dayType));
+    const covered = on.has("ALL") || (on.has("WEEKDAY") && on.has("WEEKEND"));
     if (!covered && !start) start = d;
     if (covered && start) {
       gaps.push([start, addDays(d, -1)]);
@@ -320,7 +326,7 @@ export const standardPrices = <P extends Pick<ProductPrice, "supplierId">>(price
 
 /**
  * Giá của một NCC cho dịch vụ (điều tour, D22 §3.7): dịch vụ của chính NCC đó → giá chuẩn của dịch vụ;
- * dịch vụ chung → dòng giá riêng của NCC. Không có → undefined (giữ giá vốn lúc báo giá).
+ * dịch vụ chung → dòng giá riêng của NCC. Hết giá thì lấy giá cũ của chính NCC kèm `oldYear`, như giá chuẩn. NCC chưa từng có giá → undefined (giữ giá vốn lúc báo giá).
  */
 export function supplierPriceFor(
   prices: ProductPrice[],
@@ -331,7 +337,7 @@ export function supplierPriceFor(
   oldPct?: number,
 ): EffectivePrice | undefined {
   if (product.supplierId === supplierId) return effectivePrice(prices, product.unit, date, pax, { oldPct });
-  return priceFor(prices, product.unit, date, pax, { supplierId });
+  return effectivePrice(prices, product.unit, date, pax, { supplierId, oldPct });
 }
 
 /** Giá đổi ra VND (giá USD × tỉ giá) — điều tour ghi VND, ghi chú giá gốc */

@@ -14,7 +14,7 @@ import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
 import { dayDate, lineAmount, markupFromMargin, type QuoteDay, type QuoteLine } from "@/lib/domain/quote";
 import { autoQty, defaultOption, lineName, manualUnit, suggestedOption, withKm, type AutoCtx, type ProductGroup } from "@/lib/domain/quote-auto";
-import { autoDaysFor, sameAutoDays, type AutoDays } from "@/lib/domain/auto-days";
+import { autoDaysFor, offPlaceDays, sameAutoDays, type AutoDays, type AutoProduct } from "@/lib/domain/auto-days";
 import {
   GRID_SECTIONS, SECTION_SHORT, autoRegions, cityNights, coverage, coverageGaps, gapSummary, gridRows, hasOnDay, isNightly, sleepNights, tripNights, joinRoom, lineDays, matchSearch, mealSet, parseDayText, quoteSortOf, rowCity, runs, setRowDays, splitRoom,
   type Cover, type CoverageSkip, type GridRow,
@@ -101,9 +101,9 @@ type CostOf = (l: Pick<QuoteLine, "productId" | "dayNo" | "times" | "km">) => nu
 type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
-  days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
+  days, startDate, tripCities, cityName, lines, groups, productsById, autoOf, ctx, editable, priceOf, catalogOf, priceNote, makeKey, catalogCost,
   setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
-  onMeal, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
+  onMeal, onOpenDay, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
   startDate?: string;
@@ -112,6 +112,8 @@ export function TickGrid({
   lines: Line[];
   groups: ProductGroup[];
   productsById: Map<string, Product>;
+  /** Dịch vụ + miền của nó cho quy tắc tự gán ngày (cùng hàm với màn soạn) */
+  autoOf: (p: Product) => AutoProduct;
   ctx: AutoCtx;
   editable: boolean;
   priceOf: (p: Pick<Product, "id" | "unit">, dayNo: number | null | undefined, nights?: number) => number | undefined;
@@ -147,6 +149,8 @@ export function TickGrid({
   tourMode?: boolean;
   /** Bật / tắt bữa của 1 ngày (đồng bộ với chương trình) */
   onMeal?: (dayNo: number, m: Meal) => void;
+  /** Mở 1 ngày ở tab Chương trình (chọn nơi nghỉ còn thiếu) */
+  onOpenDay?: (dayNo: number) => void;
   /** Có = thanh tổng dính đáy (cả khi không toàn màn hình) */
   summary?: GridSummary;
   onSend?: () => void;
@@ -217,7 +221,7 @@ export function TickGrid({
   }, [full, onFull, gapOpen]);
 
   const cov = useMemo(() => coverage(days, lines, skips), [days, lines, skips]);
-  const gaps = useMemo(() => coverageGaps(cov), [cov]);
+  const gaps = useMemo(() => coverageGaps(cov, days), [cov, days]);
   const lineIdx = useMemo(() => new Map(lines.map((l, i) => [l.key, i])), [lines]);
   /** Dòng của hàng mới / đổi so với bản đã gửi điều hành */
   const changeOf = (r: GridRow<Line>): "NEW" | "CHANGED" | undefined => {
@@ -321,7 +325,7 @@ export function TickGrid({
   const addCruiseGroup = (g: ProductGroup) => {
     if (!editable) return;
     const p = g.options[0].product;
-    const a = autoDaysFor({ category: p.category, unit: p.unit, name: p.name, cityIds: p.cityIds }, days);
+    const a = autoDaysFor(autoOf(p), days);
     setLines((ls) => [...ls, manualLine("CRUISE", a.days[0] ?? null, 1, ls.length, g.name)]);
   };
   /** Đổi khách sạn / tàu của hàng: bỏ hạng phòng cũ, chờ chọn hạng phòng mới */
@@ -357,12 +361,15 @@ export function TickGrid({
       return rest;
     });
   };
+  /** Số ngày đang tính tiền của dòng Cả tour (nước 4 ngày = 4, eVisa = 1) */
+  const wholeTimes = (row: GridRow<Line>) => (isNightly(row.lines[0]) ? Math.max(n - 1, 1) : Math.min(n, Math.ceil(row.lines.filter((l) => !l.dayNo).reduce((t, l) => t + (l.times || 1), 0))));
   const toggle = (row: GridRow<Line>, d: number | "whole") => {
     if (!editable) return;
-    // Bỏ "Cả tour" → chuyển thành mọi ngày (đêm) để bỏ bớt từng ngày, không xoá dòng
-    const all = Array.from({ length: isNightly(row.lines[0]) ? Math.max(n - 1, 1) : n }, (_, i) => i + 1);
+    // Bỏ "Cả tour" → tách ra từng ngày đúng số ngày đang tính (nước, tips) để bỏ bớt; dịch vụ tính 1 lần thì về 1 ngày, không nhân tiền theo số ngày
+    const k = wholeTimes(row);
+    const all = Array.from({ length: k }, (_, i) => i + 1);
     if (d === "whole") return row.whole ? setDays(row, all, false) : setDays(row, [], true);
-    if (row.whole) return setDays(row, all.filter((x) => x !== d), false);
+    if (row.whole) return setDays(row, k > 1 ? all.filter((x) => x !== d) : [d], false);
     const has = row.days.includes(d);
     const ds = has ? row.days.filter((x) => x !== d) : [...row.days, d];
     if (ds.length === 0 && !row.whole) return removeRow(row);
@@ -381,7 +388,7 @@ export function TickGrid({
     if (row) setDays(row, [...row.days, d], false);
     else onAdd(p, d);
   };
-  const removeRow = (row: GridRow<Line>) => {
+  const removeRow = (row: Pick<GridRow<Line>, "lines">) => {
     const keys = new Set(row.lines.map((l) => l.key));
     setLines((ls) => ls.filter((l) => !keys.has(l.key)));
   };
@@ -391,7 +398,7 @@ export function TickGrid({
     const o = p ?? defaultOption(g, ctx.pax, ctx.vehicles).product;
     if (d !== "auto") return onAdd(o, d);
     // Tự gán ngày theo chương trình (nơi nghỉ đêm)
-    const a = autoDaysFor({ category: o.category, unit: o.unit, name: o.name, cityIds: o.cityIds }, days);
+    const a = autoDaysFor(autoOf(o), days);
     if (a.whole) return onAdd(o, null);
     if (!a.days.length) {
       const firstDay = days.find((x) => dayCities(x).some((c) => productInCity(o, cityOf(c))))?.dayNo;
@@ -399,7 +406,8 @@ export function TickGrid({
       const busy = new Set(lines.filter((l) => l.category === "TRANSPORT" || l.category === "JOIN_TOUR").flatMap((l) => (l.dayNo ? [l.dayNo] : [])));
       const trip = (o.category === "TRANSPORT" || o.category === "JOIN_TOUR") && o.region
         ? days.find((x) => x.dayNo > 1 && x.dayNo < n && !busy.has(x.dayNo) && cityOf(x.cityId)?.region === o.region)?.dayNo : undefined;
-      return onAdd(o, firstDay ?? trip ?? null);
+      // Guide miền chương trình chưa tới: đặt tạm ngày 1 (dòng hiện "xem lại"), không để Cả tour
+      return onAdd(o, firstDay ?? trip ?? (o.category === "GUIDE" ? 1 : null));
     }
     setLines((ls) => [...ls, ...(isNightly(o) ? runs(a.days).map(([x, y]) => lineFor(o, x, y - x + 1, ls.length)) : a.days.map((x, i) => lineFor(o, x, undefined, ls.length + i)))]);
   };
@@ -414,6 +422,7 @@ export function TickGrid({
   const jumpGap = () => {
     const g = gaps[0];
     if (!g) return;
+    if (g.noStay && onOpenDay) return onOpenDay(g.dayNo);
     setMode("cat");
     setClosed((s) => { const x = new Set(s); x.delete(g.section); return x; });
     requestAnimationFrame(() => document.getElementById(`tg-sec-${g.section}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
@@ -455,6 +464,9 @@ export function TickGrid({
             <div className="font-medium">{c === "gap" ? `Thiếu ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}` : `Không cần ${SECTION_SHORT[sec]} · Ngày ${d}${dm(d) ? ` ${dm(d)}` : ""}`}</div>
             {c === "gap" ? (
               <>
+                {sec === "hotel" && !dayCity(d) && onOpenDay && (
+                  <div className="mt-1 text-xs text-muted-foreground">Chương trình chưa chọn nơi nghỉ đêm này. <button type="button" className="font-medium text-primary underline-offset-2 hover:underline" onClick={() => onOpenDay(d)}>Chọn nơi nghỉ</button></div>
+                )}
                 <Input autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Lý do (vd. khách tự túc)" className="mt-2 h-8" aria-label="Lý do không cần" onKeyDown={(e) => e.key === "Enter" && setSkip(sec, d, true, note)} />
                 <div className="mt-2 flex gap-2">
                   <Button size="sm" onClick={() => setSkip(sec, d, true, note)}>Không cần</Button>
@@ -485,21 +497,14 @@ export function TickGrid({
       const f = foldText(p.name);
       if (f.includes("ha noi") && f.includes("sapa") && !lines.some((x) => x.category === "TRANSPORT" && x.key !== l.key && foldText(x.name).includes("sapa") && !foldText(x.name).includes("ha noi"))) return `Xe ${p.vehicleSeats} chỗ không vào nội thị Sapa, thêm xe nội thị`;
     }
-    if (!p?.cityIds?.length || r.whole) return undefined;
-    const region = p.region;
-    const nightly = isNightly(l);
-    const bad = r.days.filter((d) => {
-      const cs = dayCities(days.find((x) => x.dayNo === d)).concat(nightly ? [] : dayCities(days.find((x) => x.dayNo === d - 1)).slice(0, 1));
-      if (!cs.length || cs.some((c) => p.cityIds!.includes(c))) return false;
-      // Khách sạn / tàu phải đúng thành phố; dịch vụ đi trong ngày chỉ báo khi khác miền
-      return nightly || !region || !cs.some((c) => cityOf(c)?.region === region);
-    });
-    return bad.length ? `Ngày ${bad.join(", ")} không ở ${p.cityIds.map((c) => cityName(c)).filter(Boolean).join(" / ") || (region ? REGION_LABEL[region] : "nơi của dịch vụ")}, xem lại` : undefined;
+    if (!p || r.whole) return undefined;
+    const bad = offPlaceDays(autoOf(p), r.days, days);
+    return bad.length ? `Ngày ${bad.join(", ")} không ở ${p.cityIds?.map((c) => cityName(c)).filter(Boolean).join(" / ") || (p.region ? REGION_LABEL[p.region] : "nơi của dịch vụ")}, xem lại` : undefined;
   };
   /** Ngày tự gán của dòng (dịch vụ danh mục); undefined = dòng tự nhập */
   const ruleOf = (r: GridRow<Line>): AutoDays | undefined => {
     const p = r.lines[0].productId ? productsById.get(r.lines[0].productId) : undefined;
-    return p ? autoDaysFor({ category: p.category, unit: p.unit, name: p.name, cityIds: p.cityIds }, days) : undefined;
+    return p ? autoDaysFor(autoOf(p), days) : undefined;
   };
   const autoTagOf = (r: GridRow<Line>) => {
     const a = ruleOf(r);
@@ -541,7 +546,7 @@ export function TickGrid({
         )}
         <ul className="max-h-[min(24rem,55vh)] divide-y overflow-y-auto rounded-md border" aria-label={`Chọn ${nightly ? "đêm" : "ngày"}`}>
           {days.filter((d) => !nightly || d.dayNo < n).map((d) => {
-            const on = r.whole || r.days.includes(d.dayNo);
+            const on = (r.whole && wholeTimes(r) > 1) || r.days.includes(d.dayNo);
             const iso = !tourMode && startDate ? dayDate(startDate, d.dayNo) : undefined;
             const wd = iso ? WEEKDAY[new Date(`${iso}T00:00:00`).getDay()] : "";
             const cs = [d.cityId, ...(d.destCityIds ?? [])].filter((c): c is string => !!c);
@@ -920,7 +925,7 @@ export function TickGrid({
                         {ops && <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-medium", OPS_CLS[ops.tone])}>{ops.label}</span>}
                       </td>
                       <td className="border-b max-sm:order-2 max-sm:col-start-2">{others.length > 0 && <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"><span className="sm:hidden">cả ngày </span>{rangeText(others)}</span>}</td>
-                      <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-3 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={unitShort(l)} onPatch={(p) => patchLine(l, p)} /></td>
+                      <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-3 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={qtyUnit(l)} onPatch={(p) => patchLine(l, p)} /></td>
                       <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right tabular-nums max-sm:order-4 max-sm:col-start-4", M_LABEL)}><PriceCell lines={[l]} label={`Giá vốn ${l.name} ngày ${d}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => patchLine(l, p)} /></td>
                       <td className="border-b pr-3 text-right font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(amt)}</td>
                     </tr>
@@ -938,7 +943,7 @@ export function TickGrid({
                   out.push(
                     <tr key={`gap-${sec.key}-${d}`} className={cn("bg-amber-50/60 dark:bg-amber-500/5", M_ROW)}>
                       <td className="border-b" />
-                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 max-sm:col-span-2 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : ""}`}</td>
+                      <td className="border-b py-1.5 pl-1 font-medium text-amber-900 max-sm:col-span-2 dark:text-amber-100"><Tag s={sec.key} />{`${SECTION_SHORT[sec.key][0].toUpperCase()}${SECTION_SHORT[sec.key].slice(1)}${cityId ? ` · ${cityName(cityId) ?? ""}` : sec.key === "hotel" ? " · chưa chọn nơi nghỉ" : ""}`}</td>
                       <td className="border-b py-1 pr-2 max-sm:order-1 max-sm:col-span-3 max-sm:col-start-2">
                         <OptionCombo ariaLabel={`Chọn ${SECTION_SHORT[sec.key]} ngày ${d}`} missing disabled={!editable} options={options} elsewhere={other} elsewhereLabel={hotel ? "nơi khác" : "ít dùng / miền khác"}
                           placeholder={options.length ? `Gõ tìm (${options.length})…` : "Danh mục chưa có, gõ tìm…"} priceOf={(x) => priceOf(x, d)}
@@ -980,11 +985,11 @@ export function TickGrid({
               const l = r.lines.find((x) => !x.dayNo) ?? r.lines[0];
               return (
                 <tr key={`w-${r.key}`} className={M_ROW}>
-                  <td className="border-b text-center max-sm:text-left"><input type="checkbox" checked disabled={!editable} onChange={() => toggle(r, "whole")} aria-label={`Bỏ ${l.name}`} className="size-4" /></td>
+                  <td className="border-b text-center max-sm:text-left"><input type="checkbox" checked disabled={!editable} onChange={() => removeRow({ lines: r.lines.filter((x) => !x.dayNo) })} aria-label={`Bỏ ${l.name}`} className="size-4" /></td>
                   <td className="border-b py-1.5 pl-1 max-sm:col-span-2"><Tag s={sectionOf(l.category)} />{l.name}</td>
                   <td className="border-b max-sm:hidden" />
                   <td className="border-b text-xs text-muted-foreground max-sm:order-1 max-sm:col-start-2">{l.times !== 1 && `× ${l.times.toLocaleString("vi-VN")} ngày`}</td>
-                  <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-2 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={unitShort(l)} onPatch={(p) => patchLine(l, p)} /></td>
+                  <td data-label="Số lượng" className={cn("border-b py-1 pr-2 text-right tabular-nums max-sm:order-2 max-sm:col-start-3", M_LABEL)}><QtyCell l={l} ctx={ctx} editable={editable} unit={qtyUnit(l)} onPatch={(p) => patchLine(l, p)} /></td>
                   <td data-label="Đơn giá" className={cn("border-b py-1 pr-1 text-right tabular-nums max-sm:order-3 max-sm:col-start-4", M_LABEL)}><PriceCell lines={[l]} label={`Giá vốn ${l.name}`} editable={editable} tourMode={tourMode} catalogOf={catalogOf} onPatch={(p) => patchLine(l, p)} /></td>
                   <td className="border-b pr-3 text-right font-medium tabular-nums max-sm:col-start-4 max-sm:row-start-1">{money(lineAmount(l))}</td>
                 </tr>
@@ -1220,8 +1225,10 @@ const COL_SECTIONS: SectionCols[] = [
   { ...secOf("flight"), qty: "Số khách" },
   { ...secOf("overseas"), qty: "Số lượng" },
 ];
+/** Đơn vị của ô Số lượng: dịch vụ giá / ngày thì số lượng là guide, xe hoặc khách (số ngày ở cột riêng) */
+const qtyUnit = (l: Line) => (l.unit === "DAY" ? (l.category === "GUIDE" ? "guide" : l.category === "TRANSPORT" ? "xe" : "khách") : unitShort(l));
 /** Đơn vị ghi cạnh số lượng khi tiêu đề cột chưa nói đủ */
-const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? (l.unit === "DAY" ? "khách" : unitShort(l)) : "");
+const unitTag = (col: SectionCols, l: Line) => (["ticket", "misc", "flight", "overseas"].includes(col.key) || (col.key === "transport" && l.unit !== "VEHICLE_TRIP") || (col.type && col.mid === "Số đêm" && l.unit !== "ROOM_NIGHT") ? qtyUnit(l) : "");
 
 const CELL = "h-7 rounded-md border bg-transparent px-1 text-right tabular-nums disabled:opacity-70";
 const CELL_MAN = "border-amber-500 bg-amber-50 dark:bg-amber-500/10";

@@ -11,6 +11,7 @@ import * as I from "@/app/actions/invoice";
 import { confirmProgram } from "@/app/actions/program";
 import * as Q from "@/app/actions/quotes";
 import * as QR from "@/app/actions/requests";
+import { resolveChange } from "@/app/actions/ops-pending";
 import * as R from "@/app/actions/resources";
 import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db, getBooking } from "@/lib/data/repo";
@@ -129,6 +130,20 @@ describe("sales đổi ngày sau khi gửi điều hành", () => {
     expect((await getBooking(t.id))!.startDate).toBe(addDays(D0, 14));
     expect((await db()).services.filter((s) => s.bookingId === t.id && s.date).map((s) => s.date).sort()[0]).toBe(addDays(D0, 14));
     expect(stale.startDate).toBe(D0);
+  });
+
+  it("đơn giá đang đúng giá danh mục: lấy giá mùa mới; giá điều hành tự nhập và dòng đã trả tiền giữ nguyên", async () => {
+    const t = await trip();
+    const far = addDays(D0, 60);
+    const [p] = await q<{ id: string }>("INSERT INTO app.product (category, name, unit) VALUES ('TICKET', 'Vé theo mùa', 'PAX') RETURNING id");
+    await q("INSERT INTO app.product_price (product_id, valid_from, valid_to, cost, currency) VALUES ($1, $2, $3, 100000, 'VND'), ($1, $4, $5, 150000, 'VND')", [p.id, addDays(D0, -30), addDays(far, -1), far, addDays(far, 60)]);
+    const add = async (price: number) => (await q<{ id: string }>("INSERT INTO app.ops_service (booking_id, category, product_id, description, date, unit_price, quantity, status) VALUES ($1, 'TICKET', $2, 'Vé theo mùa', $3, $4, 2, 'BOOKED') RETURNING id", [t.id, p.id, D0, price]))[0].id;
+    const [std, own, paid] = [await add(100_000), await add(90_000), await add(100_000)];
+    await q("INSERT INTO app.fin_txn (kind, booking_id, ops_service_id, date, amount) VALUES ('SUPPLIER_PAY', $1, $2, current_date, 200000)", [t.id, paid]);
+    const r = await actAs(opsMgr, () => R.shiftTour(t.id, {}, fd({ newStart: far })));
+    expect(r.notice).toContain("Vé theo mùa 100.000 → 150.000");
+    const price = async (id: string) => (await db()).services.find((x) => x.id === id)!.unitPrice;
+    expect([await price(std), await price(own), await price(paid)]).toEqual([150_000, 90_000, 100_000]);
   });
 
   it("ngày vô lý không lưu được", async () => {
@@ -250,5 +265,84 @@ describe("request ↔ booking", () => {
     const c = await mk("CODE-TU-DAT");
     await actAs(admin, () => QR.assignRequestSales(c, sales2));
     expect((await req(c)).code).toBe("CODE-TU-DAT");
+  });
+});
+
+describe("Booking form v2 và giá theo RV", () => {
+  const upd = (id: string, o: Record<string, unknown>) => q(`UPDATE app.ops_service SET ${Object.keys(o).map((k, i) => `${k} = $${i + 2}`).join(", ")} WHERE id = $1`, [id, ...Object.values(o)]);
+  const span = async (id: string) => (await db()).assignments.filter((a) => a.bookingId === id).map((a) => [a.dateFrom, a.dateTo]);
+
+  it("sales đổi ngày dòng Guide: phân công đi theo, cả dòng chưa đặt lẫn dòng Cần đổi", async () => {
+    const t = await trip({ send: false });
+    const guide = (await db()).resources.find((x) => x.kind === "GUIDE" && x.active)!;
+    const day = (n: number) => addDays(D0, n);
+    await actAs(sales, () => F.saveFormItem(t.id, null, {}, fd({ category: "GUIDE", description: "Guide thử", date: day(1), units: 1 })));
+    await actAs(sales, () => B.sendToOps(t.id, opsU));
+    const line = async () => (await db()).services.find((s) => s.bookingId === t.id && s.description === "Guide thử")!;
+    expect(await actAs(opsU, async () => B.patchServices(t.id, [(await line()).id], { payee: `guide:${guide.id}` }))).toMatchObject({ count: 1 });
+    expect(await span(t.id)).toEqual([[day(1), day(1)]]);
+    const item = (await loadBookingForm(t.id)).items.find((x) => x.description === "Guide thử")!;
+    const move = async (n: number) => {
+      await actAs(sales, () => F.saveFormItem(t.id, item.id, {}, fd({ category: "GUIDE", description: "Guide thử", date: day(n), units: 1 })));
+      expect((await actAs(sales, () => F.sendFormUpdate(t.id))).error).toBeUndefined();
+    };
+    await move(2);
+    expect(await span(t.id)).toEqual([[day(2), day(2)]]);
+    await upd((await line()).id, { status: "BOOKED" });
+    await move(0);
+    expect(await span(t.id)).toEqual([[day(2), day(2)]]);
+    expect(await actAs(opsU, async () => resolveChange(t.id, (await line()).id))).toEqual({ notice: undefined });
+    expect(await span(t.id)).toEqual([[day(0), day(0)]]);
+    await actAs(sales, () => F.removeFormItem(t.id, item.id));
+    await upd((await line()).id, { status: "PENDING" });
+    await actAs(sales, () => F.sendFormUpdate(t.id));
+    expect(await span(t.id)).toEqual([]);
+  });
+
+  it("bấm đúp Gửi điều hành / Gửi cập nhật: một bản v1, các bản sau không trùng số", async () => {
+    const t = await trip({ send: false });
+    const first = await Promise.all([1, 2, 3].map(() => actAs(sales, () => B.sendToOps(t.id, opsU))));
+    expect(first.filter((x) => x.ok)).toHaveLength(1);
+    expect((await loadBookingForm(t.id)).versions).toHaveLength(1);
+    const next = await Promise.all([1, 2].map(() => actAs(sales, () => F.sendFormUpdate(t.id))));
+    expect(next.map((x) => x.version).sort()).toEqual([2, 3]);
+  });
+
+  it("RV mới có thêm dịch vụ: phiếu có sẵn NCC + giá NCC; giá bán theo RV kéo invoice nháp theo", async () => {
+    const t = await trip();
+    const d = await db();
+    const [sup] = await q<{ id: string }>("INSERT INTO app.supplier (name, category) VALUES ('NCC vé thử', 'TICKET') RETURNING id");
+    const [p] = await q<{ id: string }>("INSERT INTO app.product (category, name, unit) VALUES ('TICKET', 'Vé có NCC', 'PAX') RETURNING id");
+    await q("INSERT INTO app.supplier_product (supplier_id, product_id, preferred, active) VALUES ($1, $2, true, true)", [sup.id, p.id]);
+    await q("INSERT INTO app.product_price (product_id, supplier_id, valid_from, valid_to, cost, currency) VALUES ($1, null, $2, $3, 100000, 'VND'), ($1, $4, $2, $3, 80000, 'VND')", [p.id, addDays(D0, -30), addDays(D0, 60), sup.id]);
+    await actAs(sales, () => Q.createQuote({ bookingId: t.id }, d.bookings.find((x) => x.id === t.id)!.acceptedQuoteId!)).catch(() => undefined);
+    const rv = (await db()).quotes.filter((x) => x.bookingId === t.id).sort((a, c) => c.revision - a.revision)[0];
+    await q("INSERT INTO app.quote_line (quote_id, day_no, sort, product_id, category, name, unit, unit_cost, quantity, times) VALUES ($1, 2, 99, $2, 'TICKET', 'Vé có NCC', 'PAX', 100000, 2, 1)", [rv.id, p.id]);
+    await q("UPDATE app.quote SET total_price = 26000000, price_per_pax = 13000000, price_per_pax_usd = 500, total_cost = 20000000 WHERE id = $1", [rv.id]);
+    const r = await actAs(sales, () => Q.pushQuoteToOps(rv.id, { price: true }));
+    expect(r).toMatchObject({ version: 2 });
+    const after = await db();
+    expect(after.services.find((s) => s.bookingId === t.id && s.description === "Vé có NCC")).toMatchObject({ supplierId: sup.id, supplierName: "NCC vé thử", unitPrice: 80_000 });
+    const b = after.bookings.find((x) => x.id === t.id)!;
+    expect(b.acceptedQuoteId).toBe(rv.id);
+    expect(b.landTourVN).not.toBe(600);
+    const inv = after.customerInvoices.find((x) => x.bookingId === t.id)!;
+    expect(Math.abs(inv.lines.reduce((s, l) => s + l.unitPrice * l.pax, 0) - b.landTourVN)).toBeLessThan(1);
+    expect(r.notice).toContain(inv.invoiceNo);
+  });
+
+  it("tour đã hoàn tất / booking đã huỷ: gửi cập nhật theo RV và lấy giá theo RV đều dừng, không ghi gì", async () => {
+    const t = await trip();
+    const d = await db();
+    await actAs(sales, () => Q.createQuote({ bookingId: t.id }, d.bookings.find((x) => x.id === t.id)!.acceptedQuoteId!)).catch(() => undefined);
+    const rv = (await db()).quotes.filter((x) => x.bookingId === t.id).sort((a, c) => c.revision - a.revision)[0];
+    for (const set of ["ops_status = 'COMPLETED'", "ops_status = 'IN_PROGRESS', status = 'CANCELLED'"]) {
+      await q(`UPDATE app.booking SET ${set} WHERE id = $1`, [t.id]);
+      expect((await actAs(sales, () => Q.pushQuoteToOps(rv.id, { price: true }))).error).toBeTruthy();
+      expect((await actAs(sales, () => Q.setMainQuote(rv.id, { services: true }))).error).toBeTruthy();
+      expect((await actAs(sales, () => Q.resolvePriceDrift(t.id, true))).error).toBeTruthy();
+      expect(await getBooking(t.id)).toMatchObject({ landTourVN: 600, acceptedQuoteId: d.bookings.find((x) => x.id === t.id)!.acceptedQuoteId });
+      expect((await quoteOf(rv.id)).status).toBe("DRAFT");
+    }
   });
 });

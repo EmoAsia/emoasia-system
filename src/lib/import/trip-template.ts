@@ -3,6 +3,7 @@
  * Phần thuần: định nghĩa mẫu, đọc các tab đã chuyển thành chữ, kiểm tra, so với dữ liệu hiện có và lập kế hoạch ghi.
  * Không đụng DB (writer ở trip-write.ts). Nguyên tắc: tạo mới hoặc sửa theo mã, KHÔNG xoá gì.
  */
+import { SALE_FIELDS, saleLock } from "../domain/booking-state";
 import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { foldText } from "../domain/catalog-grid";
 import { diffDays } from "../domain/dates";
@@ -653,7 +654,15 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           fields.splice(fields.findIndex((x) => x.field === "status"), 1);
           c.warn(`Trạng thái giữ nguyên ${prev.status} — huỷ / khôi phục booking trong app`);
         }
-        if (values.startDate && ex.services.some((s) => s.bookingId === prev!.id && s.date)) c.warn(`Đổi ngày đến ${prev.startDate} → ${values.startDate}: ngày dịch vụ ở Booking form / Phiếu điều tour không dời theo — cần dời theo thì đổi ngày trong app`);
+        // Hoàn tất trong app: lợi nhuận, hoa hồng đã chốt theo số cũ (tour cũ nhập từ sheet không có bản chốt thì vẫn sửa được)
+        const frozen = prev.closeSnapshot || prev.status === "CANCELLED" ? SALE_FIELDS.filter((f) => f in values) : [];
+        if (frozen.length) {
+          for (const f of frozen) delete values[f];
+          const keys = TRIP_COLUMNS.BOOKINGS.filter((x) => (frozen as string[]).includes(x.field ?? "")).map((x) => x.key);
+          fields.splice(0, fields.length, ...fields.filter((x) => !keys.includes(x.field)));
+          c.warn(`${saleLock(prev) ?? "Tour đã chốt"}: giữ nguyên ngày, số khách, giá bán`);
+        }
+        if (values.startDate && ex.services.some((s) => s.bookingId === prev!.id && s.date)) c.warn(`Đổi ngày đến ${prev.startDate} → ${values.startDate}: ${values.endDate ? "dịch vụ, chương trình, phân công dời theo, dịch vụ đã đặt về Chưa đặt" : "dịch vụ giữ ngày cũ (chỉ đổi ngày đến)"}`);
       }
       // Tiền tệ giá bán (db/0150): VND → tỷ giá 1; USD chưa có tỷ giá → theo Thông số kinh doanh
       const cur = (values.currency as string | undefined) ?? prev?.currency ?? "VND";

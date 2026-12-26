@@ -7,9 +7,11 @@ import { z } from "zod";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { recordTxn } from "@/lib/data/fin-txn";
+import { fundError } from "@/lib/data/funds";
 import { assertPayable, txOrError } from "@/lib/data/pay-guard";
 import { sql } from "@/lib/data/sql";
-import { todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { docLinkUntil } from "@/lib/booking-docs";
 import { serviceAmount } from "@/lib/domain/finance";
 import { newShareToken } from "@/lib/domain/program";
 import type { Booking, User } from "@/lib/domain/types";
@@ -81,7 +83,8 @@ export async function paySupplierBatch(input: z.input<typeof BatchSchema>) {
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const d = await db();
   const method = p.data.method;
-  if (p.data.accountId && !d.finAccounts.some((x) => x.id === p.data.accountId && x.active)) return { error: "Quỹ không hợp lệ" };
+  const noFund = fundError(d, p.data.accountId || undefined);
+  if (noFund) return { error: noFund };
   const paid = new Map<string, number>();
   for (const x of d.supplierPayments) paid.set(x.opsServiceId, (paid.get(x.opsServiceId) ?? 0) + x.amount);
   for (const it of p.data.items) {
@@ -127,6 +130,7 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
   if (!canBookingLink(user, b, kind)) return { error: "Bạn không có quyền" };
   const existing = kind === "voucher" ? b.voucherToken : b.guideToken;
   if (existing) return { ok: true, token: existing };
+  if (docLinkUntil(kind, b) < todayISO()) return { error: `Link này chỉ mở được tới ${fmtDate(docLinkUntil(kind, b))} — tour đã kết thúc` };
   const token = newShareToken((n) => randomBytes(n));
   await updateRow((await sql()).query, "booking", bookingId, kind === "voucher" ? { voucherToken: token } : { guideToken: token });
   await audit(user.id, "booking", bookingId, kind === "voucher" ? "voucher_link" : "guide_link", {});

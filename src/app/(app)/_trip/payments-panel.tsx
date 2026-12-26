@@ -63,11 +63,11 @@ export function PaymentsPanel({
     <div className="@container space-y-4">
       <PriceDriftBanner b={b} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 @3xl:grid-cols-4">
-        <StatCard {...m.price} label={off ? "Giá bán trước khi huỷ" : m.price.label} />
+        <StatCard {...m.price} />
         <StatCard {...m.paid} />
         {off ? <>
-          <StatCard label="Phí huỷ giữ lại" value={money(finance.revenue - (finance.extraIncome ?? 0))} />
-          <StatCard label="Phải hoàn khách" value={money(finance.refundDue)} tone={finance.refundDue > 0 ? "bad" : "good"} />
+          <StatCard {...m.kept} />
+          <StatCard {...m.refund} tone={finance.refundDue > 0 ? "bad" : "good"} />
         </> : <>
           <StatCard {...m.due} tone={finance.receivable > 0 || finance.overpaid > 0 ? "warn" : "good"} />
           <StatCard label="Đợt sắp tới" value={nextDue ? fmtDate(nextDue.dueDate) : "—"} hint={nextDue && `${nextDue.label} · ${fmtInv(nextDue.currency, nextDue.owed)}`} tone={nextDue && nextDue.dueDate < today ? "warn" : undefined} />
@@ -152,7 +152,7 @@ export function PaymentsPanel({
                     const state = due?.state ?? x.state;
                     return (
                       <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 sm:px-4">
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 basis-40">
                           <div className="truncate font-medium">{x.label}</div>
                           <div className="text-xs text-muted-foreground">Hạn {fmtDate(x.dueDate)}{x.dueDate === b.startDate ? " (ngày đến)" : ""}</div>
                         </div>

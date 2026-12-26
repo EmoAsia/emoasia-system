@@ -50,7 +50,6 @@ export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo inv
     });
   return (
     <span className="inline-flex items-center">
-      {more && <InfoTip>Invoice mới gồm phần giá bán chưa có trong invoice nào; đã đủ thì là phát sinh ngoài giá bán. Tách theo người trả: sửa invoice đang có còn phần của người thứ nhất, rồi tạo invoice mới cho phần còn lại.</InfoTip>}
       <Button size={size} variant={variant} disabled={pending} className="rounded-r-none" onClick={() => go(currency)}><FilePlus2 /> {label}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -60,6 +59,7 @@ export function NewInvoiceButton({ bookingId, currency, more, label = "Tạo inv
           <DropdownMenuItem onSelect={() => go(other)}>Invoice {other}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {more && <InfoTip>Invoice mới gồm phần giá bán chưa có trong invoice nào; đã đủ thì là phát sinh ngoài giá bán. Tách theo người trả: sửa invoice đang có còn phần của người thứ nhất, rồi tạo invoice mới cho phần còn lại.</InfoTip>}
     </span>
   );
 }

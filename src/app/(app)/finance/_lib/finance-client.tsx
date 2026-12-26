@@ -58,6 +58,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
       title="Ghi thu / chi"
       info="Tiền khách và trả NCC cũng ghi được ngay trong booking / phiếu điều tour. Chi trả lương: chọn danh mục Trả lương (không tính lãi lỗ hai lần — chi phí lương lấy từ bảng lương)."
       action={saveTxn}
+      once
       successMessage="Đã ghi"
       formClassName="sm:grid-cols-2"
       className="sm:max-w-2xl"
@@ -71,7 +72,7 @@ export function TxnDialog({ data }: { data: TxnFormData }) {
           </Field>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={data.today} /></Field>
           {kind !== "GUIDE_SPEND" && (
-            <FundSelect funds={data.funds} value={fund} onChange={setFundId} label={kind === "TRANSFER" ? "Từ quỹ" : kind === "GUIDE_RETURN" || kind === "CUSTOMER_IN" || kind === "INCOME" ? "Vào quỹ" : "Từ quỹ"} required={["CUSTOMER_IN", "CUSTOMER_REFUND", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
+            <FundSelect funds={data.funds} value={fund} onChange={setFundId} label={kind === "TRANSFER" ? "Từ quỹ" : kind === "GUIDE_RETURN" || kind === "CUSTOMER_IN" || kind === "INCOME" ? "Vào quỹ" : "Từ quỹ"} required={["CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"].includes(kind)} />
           )}
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           {kind === "TRANSFER" && (

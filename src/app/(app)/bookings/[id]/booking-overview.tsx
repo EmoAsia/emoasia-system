@@ -17,7 +17,7 @@ import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
 import type { Booking, DocumentKind, User } from "@/lib/domain/types";
 import { quotesEnabled } from "@/lib/features";
-import { bookingRate, type BookingFinance } from "@/lib/domain/finance";
+import type { BookingFinance } from "@/lib/domain/finance";
 import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { money, pct } from "@/lib/format";
 import { canEditBookingSales, canEditRequest, canRecordPayment, canSeeProfit, canViewBookingQuotes, canViewCustomers } from "@/lib/rbac";
@@ -210,15 +210,14 @@ type Row = [string, React.ReactNode];
 
 /** Khối tiền của booking đã huỷ: không còn đợt phải thu, chỉ còn giữ lại bao nhiêu và phải hoàn bao nhiêu */
 function CancelledMoney({ b, f, showProfit, by, openCancel, refund }: { b: Booking; f: BookingFinance; showProfit: boolean; by?: string; openCancel: number; refund: React.ReactNode }) {
-  const kept = f.revenue - (f.extraIncome ?? 0);
-  const usd = (vnd: number) => (b.currency === "USD" && vnd > 0 ? `${money(vnd / bookingRate(b))} USD` : undefined);
+  const m = bookingMoney(b, f);
   return (
     <div className="rounded-xl border bg-card px-4 py-3.5 sm:px-5">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="grid min-w-0 grid-cols-2 gap-x-7 gap-y-3 sm:flex sm:flex-wrap">
-          <Num label="Đã thu" value={money(f.paid)} />
-          <Num label="Phí huỷ giữ lại" value={money(kept)} hint={usd(kept)} />
-          <Num label="Phải hoàn khách" value={money(f.refundDue)} hint={usd(f.refundDue)} cls={f.refundDue > 0 ? "text-rose-700" : undefined} />
+          <Num {...m.paid} />
+          <Num {...m.kept} />
+          <Num {...m.refund} cls={f.refundDue > 0 ? "text-rose-700" : undefined} />
           {showProfit && <Num label={openCancel > 0 ? "Lãi sau huỷ (tạm tính)" : "Lãi sau huỷ"} value={money(f.profit)} cls={f.profit < 0 ? "text-rose-700" : undefined} hint={f.cost > 0 ? `chi phí NCC ${money(f.cost)}` : undefined} />}
         </div>
         {refund}
@@ -227,7 +226,7 @@ function CancelledMoney({ b, f, showProfit, by, openCancel, refund }: { b: Booki
         <span>Huỷ {fmtDate(b.cancelledAt)}{by && ` · ${by}`}{b.cancelReason && ` · ${CANCEL_REASON_LABEL[b.cancelReason]}`}{b.cancelNote && `: ${b.cancelNote}`}</span>
         {f.awaiting > 0 && <span className="text-amber-700">Chờ kế toán xác nhận {money(f.awaiting)}</span>}
         {openCancel > 0 && <Link href={bookingUrl(b, "ops")} className="font-medium text-rose-700 hover:underline">{openCancel} dịch vụ chưa huỷ với NCC →</Link>}
-        <span>Giá bán trước khi huỷ {money(f.price)}</span>
+        <span>{m.price.label} {m.price.value}</span>
         <Link href={bookingUrl(b, "payments")} className="font-medium text-primary hover:underline">Tiền khách →</Link>
       </div>
     </div>

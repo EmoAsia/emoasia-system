@@ -109,9 +109,8 @@ export async function changePassword(_: ChangePasswordState, form: FormData): Pr
   if (next === current) return { fieldErrors: { next: "Mật khẩu mới phải khác mật khẩu cũ" } };
   await s.query(`UPDATE app.app_user SET password_hash = $2, must_change_password = false WHERE id = $1`, [me.id, await hashPassword(next)]);
   await revokeUserSessions(me.id, true);
-  const ai = form.get("revokeAi") === "on";
-  if (ai) await revokeUserApiTokens(s.query, me.id, me.id);
-  await audit(me.id, "auth", me.id, "password_changed", { revokeAi: ai });
+  await revokeUserApiTokens(s.query, me.id, me.id);
+  await audit(me.id, "auth", me.id, "password_changed");
   redirect((await takeReturn()) ?? "/");
 }
 
