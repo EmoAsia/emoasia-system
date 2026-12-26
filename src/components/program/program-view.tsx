@@ -183,12 +183,13 @@ export function ProgramView({ d, q, today, preview }: { d: DB; q: Quote; today: 
             {confirmedAt && <span className="inline-flex h-8 items-center rounded-lg bg-inverse-accent px-3 text-sm font-medium text-gold">✓ Confirmed</span>}
           </div>
         </div>
+        {cancelled && <div className="bg-rose-50 px-4 py-2 text-center text-sm font-medium text-rose-800">This booking has been cancelled. Please contact your travel consultant if you have any questions.</div>}
         {reconfirm && start && end && (
           <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             Your travel dates are now <b>{dateRange(start, end)}</b>. <a className="font-semibold underline" href="#confirm">Please review and confirm</a>
           </div>
         )}
-        {newer && (
+        {newer && !cancelled && (
           <div className="bg-gold px-4 py-2 text-center text-sm text-inverse">
             This version (RV{q.revision}) has been updated.{" "}
             {newer.shareToken ? <a className="font-semibold underline" href={`/p/${newer.shareToken}`}>See the latest version (RV{newer.revision}) →</a> : "Please ask your travel consultant for the latest version."}

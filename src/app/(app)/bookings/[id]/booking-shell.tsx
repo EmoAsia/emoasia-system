@@ -9,23 +9,28 @@ import { SendMessageDialog } from "@/components/send-message-dialog";
 import { TripBar } from "@/components/trip-bar";
 import { handoffChecks } from "@/lib/data/handoff";
 import { markTripRead } from "@/lib/data/notifications";
-import { computeView, db } from "@/lib/data/repo";
+import { computeView, db, type CoreDB } from "@/lib/data/repo";
 import { CODE_ISSUE_LABEL, checkTourCode } from "@/lib/domain/code";
-import { diffDays, todayISO } from "@/lib/domain/dates";
+import { diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { messageVars } from "@/lib/domain/message";
 import { serviceHealth } from "@/lib/domain/ops";
 import { scheduleStatus } from "@/lib/domain/schedule";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
-import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingSales, canReassignBookingSales, canRecordPayment, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { tripBarProps } from "@/lib/trip-bar-data";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
 import { bookingPanel } from "./booking-panel";
-import { BookingStatusPill, EditBookingDialog, SendToOpsButton } from "./booking-actions";
-import type { PillTone } from "@/components/lean";
-import { BOOKING_STATUS_LABEL, OPS_STATUS_LABEL } from "@/lib/domain/labels";
+import { EditBookingDialog, SendToOpsButton } from "./booking-actions";
+import { BookingMoreMenu, type CancelInfo } from "./booking-cancel";
+import { Pill, type PillTone } from "@/components/lean";
+import { OPS_STATUS_LABEL } from "@/lib/domain/labels";
+import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, cancelPlan, depositState } from "@/lib/domain/booking-state";
+import { cancelMoney, inBookingCurrency } from "@/lib/domain/finance";
+import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
+import { rowsOf } from "@/lib/data/core-cache";
 
 /**
  * Khung chung của mọi mục trong 1 booking (/bookings/<id>/*), giữ nguyên vị trí khi chuyển mục:
@@ -46,10 +51,9 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const stage = bookingStage(b, today);
   const step = nextStep(stage, { receivable: f.receivable, quoteSent: !!r?.quoteSentAt });
   const editBk = canEditBookingSales(user, b);
-  const payOk = canRecordPayment(user, b);
   const issues = checkTourCode(b.code, { start: b.startDate, days: diffDays(b.startDate, b.endDate) + 1, pax: b.adults + b.children });
   const bar = await tripBarProps(user, b, "overview");
-  const nextDue = scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, today).find((x) => x.state !== "PAID");
+  const nextDue = b.status === "CANCELLED" ? undefined : scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), f.paid + f.awaiting, today).find((x) => x.state !== "PAID");
   const templates = d.messageTemplates.filter((t) => t.active);
   // Điều hành / marketing không liên hệ khách
   const canMessage = canMessageCustomer(user);
@@ -79,14 +83,15 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
   const noteCount = d.internalNotes.filter((n) => n.bookingId === b.id).length + d.opsLogs.filter((l) => l.bookingId === b.id).length;
   // Đầu trang chỉ 1 trạng thái: gộp trạng thái booking + điều hành (+ số dịch vụ đã xác nhận / ngày thứ mấy)
   const svc = serviceHealth(d.services.filter((s) => s.bookingId === b.id), b);
+  const dep = depositState(f);
   const pill: { tone: PillTone; label: string } =
-    b.status === "CANCELLED" ? { tone: "red", label: BOOKING_STATUS_LABEL.CANCELLED }
+    b.status === "CANCELLED" ? { tone: "red", label: "Đã huỷ" }
     : b.opsStatus === "COMPLETED" ? { tone: "green", label: "Hoàn tất tour" }
-    : b.opsStatus === "NOT_SENT" ? { tone: b.status === "PENDING" ? "amber" : "gray", label: b.status === "PENDING" ? "Chưa cọc · chưa gửi điều hành" : "Chưa gửi điều hành" }
+    : b.opsStatus === "NOT_SENT" ? { tone: dep === "PAID" ? "gray" : "amber", label: dep === "PAID" ? "Chưa gửi điều hành" : `${DEPOSIT_STATE_LABEL[dep]} · chưa gửi điều hành` }
     : tripDay ? { tone: "blue", label: `Đang đi · ngày ${tripDay.n}/${tripDay.of}` }
     : f.ended ? { tone: "amber", label: "Đã kết thúc · chưa hoàn tất" }
     : { tone: svc.ok ? "green" : "amber", label: svc.outside ? `Đang điều · ${svc.outside} dịch vụ ngoài ngày tour` : svc.total ? `Đang điều · ${svc.booked}/${svc.total} xác nhận` : OPS_STATUS_LABEL.IN_PROGRESS };
-  const pillTitle = `Booking: ${BOOKING_STATUS_LABEL[b.status]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
+  const pillTitle = `${DEPOSIT_STATE_LABEL[dep]} · Điều hành: ${OPS_STATUS_LABEL[b.opsStatus]}`;
 
   const panel = await bookingPanel({ user, b, r, paid: f.paid, noteCount, today });
 
@@ -119,11 +124,13 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                   trigger={sendOk ? undefined : <Button size="sm"><MessageSquareText /> Tin nhắn mẫu</Button>}
                 />
               )}
+              {editBk && b.opsStatus !== "COMPLETED" && <BookingMoreMenu c={cancelInfo(d, b)} />}
             </>
           }
           badges={
             <>
-              <BookingStatusPill b={b} tone={pill.tone} label={pill.label} title={pillTitle} canChange={editBk || payOk} />
+              <Pill tone={pill.tone} title={pillTitle}>{pill.label}</Pill>
+              {b.status === "CANCELLED" && b.cancelReason && <span className="text-xs text-muted-foreground">{b.cancelledAt && `${fmtDate(b.cancelledAt)} · `}{CANCEL_REASON_LABEL[b.cancelReason]}</span>}
               {b.opsStatus !== "NOT_SENT" && <span className="text-muted-foreground" title="Đã gửi điều hành: code & giá bán đã khoá"><Lock className="size-3.5" /><span className="sr-only">code & giá đã khoá</span></span>}
               {issues.length > 0 && <span className="text-xs text-amber-700">⚠ {issues.map((i) => CODE_ISSUE_LABEL[i]).join(" · ")}</span>}
             </>
@@ -135,6 +142,21 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
       </PageBody>
     </SidePanelFrame>
   );
+}
+
+/** Số liệu cho hộp thoại Huỷ / Khôi phục (hậu quả báo trước khi bấm) */
+function cancelInfo(d: CoreDB, b: Booking): CancelInfo {
+  const services = rowsOf(d.services, "bookingId", b.id);
+  const paidFor = new Set(services.filter((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id).length).map((s) => s.id));
+  const plan = cancelPlan(services, b.opsStatus !== "NOT_SENT", (id) => paidFor.has(id));
+  const waiting = rowsOf(d.finTxns, "bookingId", b.id).filter((t) => t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t) && !t.flagNote).reduce((t, x) => t + inBookingCurrency(b, x), 0);
+  const cancelledWithSupplier = new Set((b.cancelUndo ?? []).filter((u) => !u.dropped).map((u) => u.id));
+  return {
+    id: b.id, currency: b.currency ?? "VND", cancelled: b.status === "CANCELLED",
+    received: cancelMoney(b, rowsOf(d.payments, "bookingId", b.id)).paid + waiting,
+    ask: plan.ask.length, drop: plan.drop.length, rebook: services.filter((s) => s.status === "CANCELLED" && cancelledWithSupplier.has(s.id)).length,
+    reason: b.cancelReason, note: b.cancelNote, fee: b.cancelFee,
+  };
 }
 
 /** Hàng thao tác riêng của 1 mục (In, Hoàn tất tour…): luôn ở đầu nội dung, canh phải */

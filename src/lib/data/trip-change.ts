@@ -47,14 +47,14 @@ export async function previewTripChange(q: Query, b: Booking, next: TripTarget, 
 }
 
 /**
- * Khoá booking rồi kiểm lại: ngày / số khách / trạng thái điều hành đã bị người khác đổi từ lúc mở form thì dừng
+ * Khoá booking rồi kiểm lại: ngày / số khách / trạng thái đã bị người khác đổi từ lúc mở form thì dừng
  * (số ngày dời tính từ ngày cũ — dời hai lần là sai).
  */
 export async function lockTrip(q: Query, b: Booking): Promise<void> {
-  const [x] = await q<{ start_date: string; end_date: string; adults: number; children: number; ops_status: string }>(
-    "SELECT start_date, end_date, adults, children, ops_status FROM app.booking WHERE id = $1 FOR UPDATE", [b.id],
+  const [x] = await q<{ start_date: string; end_date: string; adults: number; children: number; status: string; ops_status: string }>(
+    "SELECT start_date, end_date, adults, children, status, ops_status FROM app.booking WHERE id = $1 FOR UPDATE", [b.id],
   );
-  if (!x || x.start_date !== b.startDate || x.end_date !== b.endDate || x.adults !== b.adults || x.children !== b.children || x.ops_status !== b.opsStatus)
+  if (!x || x.start_date !== b.startDate || x.end_date !== b.endDate || x.adults !== b.adults || x.children !== b.children || x.status !== b.status || x.ops_status !== b.opsStatus)
     throw new PayError("Booking vừa được người khác sửa, tải lại trang rồi thử lại");
 }
 

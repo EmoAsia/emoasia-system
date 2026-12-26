@@ -1,3 +1,4 @@
+import { isWon } from "./request-list";
 import type { FollowUp, FollowUpChannel, ISODate, RequestStatus } from "./types";
 
 /** Tình trạng lịch follow-up của một request (bộ lọc ở Requests) */
@@ -57,7 +58,7 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.le
  */
 export function followUpBySales(
   salesIds: string[],
-  requests: { id: string; salesId?: string; status: RequestStatus; nextFollowUpAt?: ISODate; receivedAt: ISODate }[],
+  requests: { id: string; salesId?: string; status: RequestStatus; nextFollowUpAt?: ISODate; receivedAt: ISODate; bookingCancelled?: boolean }[],
   followUps: { requestId: string }[],
   today: ISODate,
   month: string,
@@ -70,7 +71,7 @@ export function followUpBySales(
     const open = mine.filter((r) => followUpState(r, today) !== "CLOSED");
     const states = open.map((r) => followUpState(r, today));
     const inMonth = mine.filter((r) => r.receivedAt.startsWith(month));
-    const won = inMonth.filter((r) => r.status === "WON");
+    const won = inMonth.filter(isWon);
     const lost = inMonth.filter((r) => r.status === "LOST");
     return {
       salesId: id,

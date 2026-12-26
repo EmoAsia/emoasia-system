@@ -462,7 +462,7 @@ Giai đoạn 1–4 đã xong (đang chạy trên Vercel + Supabase, đăng nhậ
 | **A1** | Khách hàng (gộp theo SĐT/email), lịch thanh toán theo đợt, **trang Chuyến đi** hợp nhất request → booking → điều hành với dòng thời gian Hoạt động | Xong |
 | **A2** | Trang **Hôm nay** theo vai trò (việc gấp / trong ngày / sắp tới), **Pipeline** (12/2026 chuyển thành view Board của Requests / Bookings) dạng Kanban theo giai đoạn chuyến đi, **Ctrl+K** tìm nhanh (bỏ dấu, theo SĐT), **@nhắc tên** trong ghi chú nội bộ + **Thông báo** | Xong |
 | B | Import từ Sheets (cả OLD requests), gộp khách trùng, đối chiếu số liệu, chạy song song; tách database cho bản preview trước khi import | **Hoãn** — làm khi chủ sản phẩm quyết định |
-| **C** | Năng suất & tự động: booking tự chuyển Done sau tour (cron hằng ngày), request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
+| **C** | Năng suất & tự động: request tự sang "Đã liên hệ" khi gửi tin đầu; **mẫu tin WhatsApp/email** (bấm gửi, tự ghi vào Hoạt động; Sales Manager quản lý mẫu); **Tài chính** (công nợ theo tuổi nợ, phải trả NCC, dòng tiền 8 tuần); **cài như app** (PWA); **lưu bộ lọc** bảng | Xong |
 | **D1** | Danh mục: nhà cung cấp, sản phẩm/dịch vụ (nhóm, vùng, đơn vị tính, loại xe), **giá vốn theo thời kỳ** (mùa Thường/Cao điểm/Tết, ngày thường/cuối tuần, khoảng số khách), lịch giá, cảnh báo dòng chồng/thiếu giá, chép giá sang năm sau, tra giá theo ngày; chọn từ danh mục trong Phiếu điều tour | Xong |
 | **D2** | **Báo giá** theo bản RV1, RV2… trên từng request: lịch trình theo ngày (ngày thực tự tính từ ngày đến; chèn/bỏ ngày tự dồn), dịch vụ chọn từ danh mục (giá vốn theo ngày + số khách, snapshot) hoặc tự nhập, dịch vụ chung cả tour; % lợi nhuận land / vé MB / tour nước ngoài; giá/khách VND & USD; gửi khách thì khoá; tạo RV mới chép từ bản cũ | Xong |
 | **D3** | **Chương trình gửi khách** theo bố cục mục 6.1, sinh từ báo giá: bìa, tóm tắt, giá & điều kiện thanh toán, từng ngày (tuyến, mô tả, Good to know, bữa, nơi nghỉ, ảnh), nơi ở, bao gồm/không bao gồm, chuẩn bị, chính sách, liên hệ. **Link riêng** (mã ngẫu nhiên, không index) + **PDF A4** in từ cùng trang; sales nhận thông báo khi khách mở lần đầu; thư viện đoạn nội dung (Sales Manager / Admin) | Xong |
@@ -615,7 +615,7 @@ Ghi chú D1:
 - Bảng `supplier`, `product`, `product_price` (migration 0007); `ops_service.supplier_id/product_id` có khoá ngoại.
 
 Ghi chú C:
-- Cron `/api/cron/daily` chạy 00:07 giờ VN, xác thực bằng biến `CRON_SECRET` (chỉ trên Vercel). Chỉ chuyển Received → Done khi tour đã kết thúc; Pending chưa cọc không tự chuyển.
+- Cron `/api/cron/daily` chạy 00:07 giờ VN, xác thực bằng biến `CRON_SECRET` (chỉ trên Vercel). Chỉ dọn nhật ký thay đổi bảng (db/0165); trạng thái booking không còn tự chuyển, các chặng suy ra từ tiền + ngày — [`BOOKING.md`](BOOKING.md).
 - Mẫu tin mở WhatsApp (wa.me) / ứng dụng email của người dùng với nội dung soạn sẵn — chưa gửi thẳng từ server (đó là phần E).
 - Bộ lọc bảng lưu trên trình duyệt của từng người (localStorage).
 - Bảng `message_template`, `message_log` (migration 0006).

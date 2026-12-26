@@ -2,13 +2,15 @@
 
 import { Field, NativeSelect } from "@/components/form-field";
 import { MoneyInput } from "@/components/money-input";
+import { fxDriftText } from "@/lib/domain/booking-state";
+import { stripThousands } from "@/lib/domain/money-text";
 import type { BookingCurrency } from "@/lib/domain/types";
 
 /**
  * Tiền tệ của giá bán booking + tỷ giá (db/0150). Giá land tour / tour nước ngoài / vé máy bay nhập theo tiền tệ này;
  * tỷ giá (VND / 1 USD) điền sẵn theo Thông số kinh doanh, sửa được, lưu cố định theo booking.
  */
-export function BookingCurrencyFields({ idPrefix = "", currency, onCurrency, fxRate, onFxRate, errors = {}, readOnly, hint }: {
+export function BookingCurrencyFields({ idPrefix = "", currency, onCurrency, fxRate, onFxRate, errors = {}, readOnly, hint, companyRate }: {
   idPrefix?: string;
   currency: BookingCurrency;
   onCurrency: (c: BookingCurrency) => void;
@@ -17,7 +19,10 @@ export function BookingCurrencyFields({ idPrefix = "", currency, onCurrency, fxR
   errors?: Record<string, string | undefined>;
   readOnly?: boolean;
   hint?: string;
+  /** Tỷ giá ở Thông số kinh doanh — lệch nhiều thì cảnh báo ngay khi nhập */
+  companyRate?: number;
 }) {
+  const drift = !readOnly && companyRate ? fxDriftText(Number(stripThousands(fxRate)) || undefined, companyRate) : undefined;
   return (
     <>
       <Field label="Tiền tệ giá bán" htmlFor={`${idPrefix}currency`} error={errors.currency} hint={hint}
@@ -38,7 +43,7 @@ export function BookingCurrencyFields({ idPrefix = "", currency, onCurrency, fxR
         )}
       </Field>
       {currency === "USD" ? (
-        <Field label="Tỷ giá (VND / 1 USD)" htmlFor={`${idPrefix}fxRate`} error={errors.fxRate}>
+        <Field label="Tỷ giá (VND / 1 USD)" htmlFor={`${idPrefix}fxRate`} error={errors.fxRate} hint={drift && <span className="text-amber-700">{drift}</span>}>
           <MoneyInput id={`${idPrefix}fxRate`} name="fxRate" value={fxRate} onChange={onFxRate} readOnly={readOnly} />
         </Field>
       ) : (

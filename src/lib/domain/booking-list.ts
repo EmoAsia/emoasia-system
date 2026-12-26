@@ -1,4 +1,5 @@
 import { diffDays } from "./dates";
+import type { DepositState } from "./booking-state";
 import type { BookingStatus, ISODate, OpsStatus } from "./types";
 
 /** Nhóm dòng danh sách Bookings theo thời gian đi — theo thứ tự hiện */
@@ -52,11 +53,11 @@ export const BOOKING_COLUMN_LABEL: Record<BookingColumn, string> = {
   COMPLETED: "Hoàn tất",
 };
 
-export function bookingColumn(b: { status: BookingStatus; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
+export function bookingColumn(b: { status: BookingStatus; depositState: DepositState; opsStatus: OpsStatus; startDate: ISODate; endDate: ISODate }, today: ISODate): BookingColumn | null {
   if (b.status === "CANCELLED") return null;
   if (b.opsStatus === "COMPLETED") return "COMPLETED";
   if (b.endDate < today) return "ENDED";
   if (b.startDate <= today) return "TRAVELING";
-  if (b.status === "PENDING") return "UNPAID";
+  if (b.depositState !== "PAID") return "UNPAID";
   return b.opsStatus === "NOT_SENT" ? "NOT_SENT" : "OPERATING";
 }

@@ -6,52 +6,60 @@ import { MoneyInput } from "@/components/money-input";
 import { NationalitySelect } from "@/components/nationality-select";
 import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
+import { saleLock } from "@/lib/domain/booking-state";
 import { diffDays } from "@/lib/domain/dates";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { CalendarClock, ChevronDown, Ellipsis, Pencil, Send, Trash2 } from "lucide-react";
-import { addPayment, deletePayment, previewBookingChange, sendToOps, setBookingStatus, updateBooking } from "@/app/actions/bookings";
+import { Pencil, Send, Trash2 } from "lucide-react";
+import { addPayment, deletePayment, previewBookingChange, sendToOps, updateBooking } from "@/app/actions/bookings";
 import { ChangeImpact } from "@/components/change-impact";
 import { ActionDialog } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { BOOKING_STATUS_LABEL, PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
-import { BOOKING_STATUSES, PAYMENT_KINDS, type Booking, type BookingCurrency } from "@/lib/domain/types";
+import { PAYMENT_KIND_LABEL } from "@/lib/domain/labels";
+import { PAYMENT_KINDS, type Booking, type BookingCurrency } from "@/lib/domain/types";
 import { BookingCurrencyFields } from "@/components/booking-currency-fields";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money } from "@/lib/format";
-import { pillCls, type PillTone } from "@/components/lean";
-import { cn } from "@/lib/utils";
 
-export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
-  const lockHint = priceLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined;
+export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
+  // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò; còn lại chỉ khoá giá sau khi gửi điều hành
+  const lock = saleLock(b);
+  const priceLocked = noPrice || !!lock;
+  const lockHint = lock ?? (noPrice ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined);
   const [currency, setCurrency] = useState<BookingCurrency>(b.currency ?? "VND");
   const [fx, setFx] = useState(String(b.currency === "USD" ? b.fxRate ?? usdRate : usdRate));
+  // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
+  const was = {
+    code: b.code, customerName: b.customerName, phone: b.phone, email: b.email, nationality: b.nationality, startDate: b.startDate, endDate: b.endDate, closedAt: b.closedAt,
+    adults: b.adults, children: b.children, landTourVN: b.landTourVN, landTourIntl: b.landTourIntl, airfare: b.airfare, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1,
+    salesId: b.salesId, supportSalesId: b.supportSalesId, note: b.note,
+  };
   return (
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>}
       title="Sửa booking"
-      description={b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành: thay đổi ngày, số khách, tên, liên hệ, ghi chú sẽ được báo cho điều hành phụ trách." : undefined}
+      description={lock ? `${lock} ngày, số khách, giá bán.` : b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành: thay đổi ngày, số khách, tên, liên hệ, ghi chú sẽ được báo cho điều hành phụ trách." : undefined}
       action={updateBooking.bind(null, b.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
       {(e) => (
         <>
-          <EditBookingCore b={b} e={e} owner={sales.find((s) => s.id === b.salesId)} codeLocked={codeLocked} priceLocked={priceLocked} lockHint={lockHint} />
+          <input type="hidden" name="was" value={JSON.stringify(was)} />
+          <EditBookingCore b={b} e={e} dateLocked={!!lock} owner={sales.find((s) => s.id === b.salesId)} codeLocked={codeLocked} priceLocked={priceLocked} lockHint={lockHint} />
           <BookingCurrencyFields currency={currency} onCurrency={setCurrency} fxRate={fx} onFxRate={setFx} errors={e} readOnly={priceLocked}
+            companyRate={usdRate}
             hint={currency !== (b.currency ?? "VND") ? "Đổi tiền tệ không tự đổi số tiền bên dưới — nhập lại giá theo tiền tệ mới" : undefined} />
           <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN} hint={lockHint}><MoneyInput id="landTourVN" name="landTourVN" defaultValue={b.landTourVN} readOnly={priceLocked} /></Field>
           <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl" error={e.landTourIntl}><MoneyInput id="landTourIntl" name="landTourIntl" defaultValue={b.landTourIntl} readOnly={priceLocked} /></Field>
           <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare" error={e.airfare}><MoneyInput id="airfare" name="airfare" defaultValue={b.airfare} readOnly={priceLocked} /></Field>
           {canReassign && (
             <Field label="Sales chính" htmlFor="salesId" error={e.salesId} info="Chuyển booking cho người khác phụ trách: hoa hồng và doanh thu KPI của booking tính cho người mới. Cả hai người được báo. Tour đã hoàn tất thì không chuyển được.">
-              <input type="hidden" name="salesIdWas" value={b.salesId} />
               <NativeSelect id="salesId" name="salesId" defaultValue={b.salesId}>
                 {sales.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </NativeSelect>
@@ -70,61 +78,6 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked, usdRate, 
         </>
       )}
     </ActionDialog>
-  );
-}
-
-export function BookingStatusDialog({ b, open, onOpenChange }: { b: Booking; open?: boolean; onOpenChange?: (o: boolean) => void }) {
-  return (
-    <ActionDialog
-      trigger={open === undefined ? <Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button> : undefined}
-      open={open}
-      onOpenChange={onOpenChange}
-      title="Trạng thái booking"
-      action={setBookingStatus.bind(null, b.id)}
-    >
-      {() => (
-        <Field label="Trạng thái" htmlFor="status">
-          <NativeSelect id="status" name="status" defaultValue={b.status}>
-            {BOOKING_STATUSES.map((s) => (
-              <option key={s} value={s}>{BOOKING_STATUS_LABEL[s]}</option>
-            ))}
-          </NativeSelect>
-        </Field>
-      )}
-    </ActionDialog>
-  );
-}
-
-/** Menu ··· ở đầu trang booking: thao tác ít dùng (đổi trạng thái booking) */
-export function BookingMoreMenu({ b, status }: { b: Booking; status: boolean }) {
-  const [statusOpen, setStatusOpen] = useState(false);
-  if (!status) return null;
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" aria-label="Thao tác khác"><Ellipsis /></Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setStatusOpen(true)}><CalendarClock /> Đổi trạng thái</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <BookingStatusDialog b={b} open={statusOpen} onOpenChange={setStatusOpen} />
-    </>
-  );
-}
-
-/** Trạng thái duy nhất ở đầu trang booking; ai sửa được thì bấm để đổi trạng thái booking */
-export function BookingStatusPill({ b, tone, label, title, canChange }: { b: Booking; tone: PillTone; label: string; title?: string; canChange: boolean }) {
-  const [open, setOpen] = useState(false);
-  if (!canChange) return <span className={pillCls(tone)} title={title}>{label}</span>;
-  return (
-    <>
-      <button type="button" className={cn(pillCls(tone), "cursor-pointer hover:brightness-95")} title={title} aria-label={`${label} — đổi trạng thái booking`} onClick={() => setOpen(true)}>
-        {label}<ChevronDown className="-ml-0.5 size-3 opacity-60" />
-      </button>
-      <BookingStatusDialog b={b} open={open} onOpenChange={setOpen} />
-    </>
   );
 }
 
@@ -192,7 +145,7 @@ export function SendToOpsButton({ id, opsTeam, defaultOwnerId, checks = [] }: { 
 
 /** Điền sẵn khi ghi tiền từ 1 đợt thanh toán của invoice */
 export interface PaymentPreset {
-  kind?: "DEPOSIT" | "BALANCE";
+  kind?: "DEPOSIT" | "BALANCE" | "REFUND";
   currency?: "VND" | "USD";
   amount?: number;
   invoiceId?: string;
@@ -301,8 +254,8 @@ export function DeletePaymentButton({ bookingId, paymentId }: { bookingId: strin
 }
 
 /** Tên, liên hệ, ngày, số khách, code tour của form sửa booking (code có gợi ý như form tạo booking) */
-function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint }: {
-  b: Booking; e: Record<string, string | undefined>; owner?: CodeSales; codeLocked: boolean; priceLocked?: boolean; lockHint?: string;
+function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint, dateLocked }: {
+  dateLocked: boolean; b: Booking; e: Record<string, string | undefined>; owner?: CodeSales; codeLocked: boolean; priceLocked?: boolean; lockHint?: string;
 }) {
   const [name, setName] = useState(b.customerName);
   const [start, setStart] = useState(b.startDate);
@@ -320,11 +273,11 @@ function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint }: {
       <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={b.nationality} /></Field>
       <Field label="Phone / WhatsApp" htmlFor="phone"><Input id="phone" name="phone" defaultValue={b.phone} /></Field>
       <Field label="Email" htmlFor="email"><Input id="email" name="email" defaultValue={b.email} /></Field>
-      <BookingDatesFields start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
+      <BookingDatesFields start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} readOnly={dateLocked} />
       <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
       <div className="grid grid-cols-2 gap-4">
-        <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" value={adults} onChange={num(setAdults)} /></Field>
-        <Field label="Trẻ em" htmlFor="children"><Input id="children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} /></Field>
+        <Field label="Người lớn" htmlFor="adults" error={e.adults}><Input id="adults" name="adults" inputMode="numeric" value={adults} onChange={num(setAdults)} readOnly={dateLocked} /></Field>
+        <Field label="Trẻ em" htmlFor="children" error={e.children}><Input id="children" name="children" inputMode="numeric" value={children} onChange={num(setChildren)} readOnly={dateLocked} /></Field>
       </div>
       {codeLocked || sent ? (
         <Field label="Code tour *" htmlFor="code" error={e.code} hint={sent ? "Đã gửi điều hành — đổi code ở Phiếu điều tour (báo sales / NCC)" : "Đã khoá"} className="sm:col-span-2">

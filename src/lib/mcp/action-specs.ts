@@ -6,7 +6,7 @@ import { SERVICE_REQUEST_CATEGORIES, hotelRooms } from "../domain/ops";
 import { PRICING_MODES } from "../domain/quote-price";
 import { RESOURCE_KINDS } from "../domain/resources";
 import { CONTACT_ROLES, PAYMENT_METHODS, SUPPLIER_STATUSES, SUPPLIER_TYPES } from "../domain/suppliers";
-import { BOOKING_STATUSES, DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES, VAT_OPTIONS, VISA_STATUSES } from "../domain/types";
+import { DOCUMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES, VAT_OPTIONS, VISA_STATUSES } from "../domain/types";
 
 /**
  * Danh mục thao tác ghi AI gọi được qua `run_action` (docs/MCP.md "Cầu nối action").
@@ -172,10 +172,6 @@ export const ACTION_SPECS = {
   update_booking: {
     group: "Booking", desc: "Sửa thông tin booking (như form Sửa booking). Đổi ngày đến + ngày đi: dịch vụ, Booking form, chương trình, phân công dời theo, dịch vụ đã đặt về Chưa đặt; chỉ đổi ngày đến thì giữ ngày dịch vụ (shift = 1 để dời).", args: [bookingId], fields: [...BOOKING_FIELDS, f("shift", "đổi ngày đến: 1 = dời dịch vụ theo, 0 = giữ ngày; bỏ trống = tự suy", { values: ["1", "0"], auto: true })],
     prefill: (d, a) => pick(byId(d.bookings, a.bookingId), names(BOOKING_FIELDS)),
-  },
-  set_booking_status: {
-    group: "Booking", desc: "Đổi trạng thái booking (không huỷ được qua AI).", args: [bookingId],
-    fields: [req("status", undefined, { values: BOOKING_STATUSES.filter((x) => x !== "CANCELLED") })], deny: NO_CANCEL("status"),
   },
   change_booking_code: { group: "Booking", desc: "Đổi mã booking.", args: [bookingId], fields: [req("code")] },
   send_to_ops: { group: "Booking", desc: "Gửi booking cho điều hành (khoá code & giá, báo người phụ trách).", args: [bookingId, arg("ownerId", "id người team Ops phụ trách")] },

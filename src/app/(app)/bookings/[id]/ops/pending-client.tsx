@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { resolveCancel, resolveChange } from "@/app/actions/ops-pending";
+import { resolveCancel, resolveCancels, resolveChange } from "@/app/actions/ops-pending";
 import { withdrawRequest } from "@/app/actions/payment-requests";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
@@ -49,6 +49,22 @@ export function ResolveCancelButton({ bookingId, serviceId, description }: { boo
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Booking huỷ mà NCC cho huỷ hết, không mất phí: bấm một lần */
+export function ResolveAllCancelButton({ bookingId, serviceIds }: { bookingId: string; serviceIds: string[] }) {
+  const [pending, start] = useTransition();
+  return (
+    <Button size="sm" variant="outline" disabled={pending} onClick={() => {
+      if (!confirm(`Đã huỷ cả ${serviceIds.length} dịch vụ với NCC, không mất phí huỷ?`)) return;
+      start(async () => {
+        const r = await resolveCancels(bookingId, serviceIds);
+        if (r.error) toast.error(r.error); else toast.success(`Đã huỷ ${r.count} dịch vụ`);
+      });
+    }}>
+      Đã huỷ hết, không phí
+    </Button>
   );
 }
 

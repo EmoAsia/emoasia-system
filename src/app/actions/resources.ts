@@ -10,6 +10,7 @@ import { txOrError } from "@/lib/data/pay-guard";
 import { applyTripChange, lockTrip, previewTripChange } from "@/lib/data/trip-change";
 import { notifyOps, notifySales } from "@/lib/data/trip-notify";
 import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
+import { saleLock } from "@/lib/domain/booking-state";
 import { impactText, tripDatesError, type ImpactLine } from "@/lib/domain/trip-change";
 import { RESOURCE_KINDS, activeAssignments, conflictsFor } from "@/lib/domain/resources";
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
@@ -114,7 +115,8 @@ async function shiftTarget(bookingId: string, form: FormData) {
   const b = await getBooking(bookingId);
   if (!b) return { user, state: { error: "Không tìm thấy booking" } };
   if (!canOperateBooking(user, b)) return { user, state: { error: "Chỉ điều hành phụ trách / quản lý được dời ngày tour" } };
-  if (b.opsStatus === "COMPLETED") return { user, state: { error: "Tour đã hoàn tất — điều hành phụ trách / Quản lý mở lại trước khi dời ngày" } };
+  const lock = saleLock(b);
+  if (lock) return { user, state: { error: lock } };
   const p = ShiftSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return { user, state: errors(p.error) };
   const delta = diffDays(b.startDate, p.data.newStart);
