@@ -36,7 +36,7 @@ const SEASON_DOT: Record<Season, string> = { NORMAL: "bg-sky-400/70", PEAK: "bg-
  * dán khối giá, hoặc dán cả tên hạng phòng + giá để thêm nhiều hạng một lần.
  */
 export function OptionsGrid({
-  supplierId, category, noun, options, slots, cells, years, year, canEdit, allowUsd,
+  supplierId, category, noun, options, slots, cells, dups, years, year, canEdit, allowUsd,
 }: {
   supplierId: string;
   category: "HOTEL" | "CRUISE";
@@ -46,6 +46,8 @@ export function OptionsGrid({
   slots: Slot[];
   /** productId → khoá khung → giá */
   cells: Record<string, Record<string, number>>;
+  /** Ô trùng giá: giá thấp hơn đang nằm cùng khung (báo giá lấy giá cao hơn) */
+  dups: Record<string, Record<string, number[]>>;
   years: number[];
   year: number;
   canEdit: boolean;
@@ -165,7 +167,7 @@ export function OptionsGrid({
                   </div>
                 </th>
                 {cols.map((s, j) => {
-                  const v = cells[o.id]?.[s.key];
+                  const v = cells[o.id]?.[s.key], twins = dups[o.id]?.[s.key];
                   return (
                     <td key={s.key} className="px-2 py-1 text-right">
                       {canEdit ? (
@@ -183,6 +185,11 @@ export function OptionsGrid({
                         />
                       ) : (
                         <span className="tabular-nums">{v === undefined ? <span className="text-muted-foreground">—</span> : showNum(v, s.currency)}</span>
+                      )}
+                      {twins && v !== undefined && (
+                        <span className="block text-[11px] text-amber-700 dark:text-amber-300" title="Cùng khung có 2 giá, báo giá lấy giá cao hơn">trùng giá {twins.map((n) => showNum(n, s.currency)).join(", ")}
+                          {canEdit && <> · <button type="button" disabled={pending} className="font-medium underline underline-offset-2" onClick={() => save([{ productId: o.id, slot: s, cost: v }])}>bỏ</button></>}
+                        </span>
                       )}
                     </td>
                   );

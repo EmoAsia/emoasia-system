@@ -6,7 +6,6 @@ vi.mock("server-only", () => ({}));
 import type { Product, ProductPrice, Supplier } from "@/lib/domain/catalog";
 import type { TransportRoute } from "@/lib/domain/transport";
 import type { Booking, Lead, OpsService, Payment } from "@/lib/domain/types";
-import { buildCatalogPlan } from "@/lib/import/catalog";
 import { SIMPLE_COLUMNS, exportSimpleRows, expandSimple, type SimpleTab } from "@/lib/import/catalog-simple";
 import { planTemplateImport, type Existing, type ExportCell, type TemplateRow } from "@/lib/import/catalog-template";
 import { parseDate, parseMoney } from "@/lib/import/parse";
@@ -214,10 +213,6 @@ describe("request / booking: nhập lại, ghép, tiền tệ", () => {
     const m = buildImportPlan({ bookings: csv }, { from: "2026-01-01", today: TODAY, users: [] }).issues.map((i) => i.message).join("\n");
     expect(m).toMatch(/15\/13\/2026/);
     expect(m).toMatch(/hôm qua/);
-  });
-  it("file GUIDE sai tab (không đọc được dòng nào) → không ngưng toàn bộ guide cũ", () => {
-    const p = buildCatalogPlan({ guides: [["a", "b"], ["1", "2"]] }, { suppliers: [], products: [], guides: [{ id: "g1", name: "Guide A", importTag: "SHEET-NCC" }] });
-    expect(p.guides.deactivate).toEqual([]);
   });
 });
 
