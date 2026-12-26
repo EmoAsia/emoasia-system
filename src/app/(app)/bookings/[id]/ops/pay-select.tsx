@@ -81,7 +81,10 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
   const total = oneSupplier ? picked.reduce((t, x) => t + x.left, 0) : c.sel.reduce((t, id) => t + (c.rows.get(id)?.amount ?? 0), 0);
   const request = () => {
     const no = c.sel.filter((id) => !c.items.has(id));
-    if (no.length) return toast.error(`Chưa đề nghị được: ${no.map((id) => c.rows.get(id)?.label).join(", ")} — chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ`);
+    // Chọn cả bảng: bỏ qua dòng không đề nghị được, nói rõ dòng nào
+    const names = no.map((id) => c.rows.get(id)?.label).join(", ");
+    if (!picked.length) return toast.error(`Chưa đề nghị được: ${names} — chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ`);
+    if (no.length) toast.warning(`Không gồm ${no.length} dòng (chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ): ${names}`, { duration: 8000 });
     setOpen(true);
   };
   const apply = (patch: { status: ServiceStatus } | { reconfirmed: true }) =>

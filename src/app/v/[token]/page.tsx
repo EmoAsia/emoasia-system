@@ -22,6 +22,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const CAT_EN: Record<string, string> = { TRANSPORT: "Private transport", GUIDE: "Tour guide", JOIN_TOUR: "Tour", FLIGHT: "Flight / train", TICKET: "Entrance tickets", MEAL: "Meal", VISA: "Visa / fast track" };
 const MEALS: [string, string][] = [["B", "Breakfast"], ["L", "Lunch"], ["D", "Dinner"]];
 const clean = (n?: string) => n?.replace(/\s*\(.*?\)\s*/g, " ").trim();
+const unsure = (s: OpsService) => `${/cruise|du thuyền/i.test(`${s.description} ${s.supplierName ?? ""}`) ? "Cruise cabin" : "Hotel"} to be confirmed`;
 const card = "rounded-xl border bg-card p-4 sm:px-5";
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
@@ -117,7 +118,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
                       ))}
                       {stays.map((s) => {
                         const n = nameOf(s);
-                        return <span key={s.id} className="flex gap-1.5"><BedDouble className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />{isSure(s) ? <span><b>{n.name}</b>{n.option && ` · ${n.option}`}{s.bookingRef && ` · ref ${s.bookingRef}`}</span> : <span className="text-muted-foreground">Hotel to be confirmed</span>}</span>;
+                        return <span key={s.id} className="flex gap-1.5"><BedDouble className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />{isSure(s) ? <span><b>{n.name}</b>{n.option && ` · ${n.option}`}{s.bookingRef && ` · ref ${s.bookingRef}`}</span> : <span className="text-muted-foreground">{unsure(s)}</span>}</span>;
                       })}
                       {!stays.length && program?.overnight && dayNo < days.length && <span className="flex gap-1.5"><BedDouble className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />Overnight: {program.overnight}</span>}
                     </div>
@@ -139,7 +140,7 @@ export default async function VoucherPage({ params }: { params: Promise<{ token:
               return (
                 <div key={s.id} className="avoid-break flex flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-3 text-sm sm:px-5">
                   <div className="min-w-0 flex-1">
-                    <div>{isSure(s) ? <b>{n.name}</b> : <span className="text-muted-foreground">Hotel to be confirmed</span>}{s.selfBooked && <span className="text-muted-foreground"> · booked by yourself</span>}</div>
+                    <div>{isSure(s) ? <b>{n.name}</b> : <span className="text-muted-foreground">{unsure(s)}</span>}{s.selfBooked && <span className="text-muted-foreground"> · booked by yourself</span>}</div>
                     {isSure(s) && rooms && <div>{rooms}</div>}
                     {isSure(s) && supplier?.address && <div className="flex gap-1 text-muted-foreground"><MapPin className="mt-0.5 size-3.5 shrink-0" />{supplier.address}</div>}
                     {isSure(s) && supplier?.phone && !s.selfBooked && <div className="flex gap-1 text-muted-foreground"><Phone className="mt-0.5 size-3.5 shrink-0" />{supplier.phone}</div>}

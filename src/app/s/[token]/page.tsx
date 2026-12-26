@@ -49,7 +49,7 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
       {!closed && services.length === 0 && <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">Yêu cầu này không còn dịch vụ nào (đã gửi lại bằng link mới hoặc đã đổi) — anh/chị xem tin mới nhất hoặc liên hệ điều hành.</p>}
       {!closed && waiting.length > 1 && <ConfirmAll token={token} count={waiting.length} />}
       {services.map((s) => (
-        <section key={s.id} className="space-y-3 rounded-xl border bg-background p-4 shadow-xs">
+        <section key={s.id} className="space-y-3 rounded-xl border bg-card p-4 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="font-medium">{s.description}</h2>
@@ -69,7 +69,7 @@ export default async function SupplierRequestPage({ params }: { params: Promise<
         </section>
       ))}
       {!closed && b.endDate >= todayISO() && travellers.length > 0 && (
-        <section className="rounded-xl border bg-background p-4 text-sm">
+        <section className="rounded-xl border bg-card p-4 text-sm">
           <h2 className="mb-1 font-medium">Danh sách khách</h2>
           <ol className="list-decimal pl-5">{travellers.map((t) => <li key={t.id}>{t.name}{passports && [t.sex, fmtDate(t.dob), t.nationality, t.passportNo && `HC ${t.passportNo}`, t.passportExpiry && `hết hạn ${fmtDate(t.passportExpiry)}`].filter(Boolean).map((x) => <span key={String(x)} className="text-muted-foreground"> · {x}</span>)}</li>)}</ol>
           {b.dietary && <p className="mt-2">Ăn uống: {b.dietary}</p>}
