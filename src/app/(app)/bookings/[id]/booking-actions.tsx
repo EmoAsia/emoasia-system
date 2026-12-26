@@ -7,7 +7,6 @@ import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { saleLock } from "@/lib/domain/booking-state";
 import { diffDays, fmtDate } from "@/lib/domain/dates";
-import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Pencil, Send } from "lucide-react";
@@ -28,14 +27,9 @@ import { useRun } from "@/components/use-run";
 import type { CheckItem } from "@/lib/domain/ops";
 import { money, moneyCur } from "@/lib/format";
 
-export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, usdRate, canReassign, quotesHref }: { /** Được chuyển sales chính */ canReassign?: boolean; /** Mục Itinerary & Pricing: sales đổi giá sau khi gửi điều hành bằng RV mới */ quotesHref?: string; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
-  // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò; còn lại chỉ khoá giá sau khi gửi điều hành
+export function EditBookingDialog({ b, sales, codeLocked, closedAtLocked, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; /** Sales, đã gửi điều hành */ closedAtLocked?: boolean; usdRate: number }) {
+  // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò
   const lock = saleLock(b);
-  const priceLocked = noPrice || !!lock;
-  const lockHint = lock ?? (noPrice ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined);
-  const priceHint = !lock && noPrice && quotesHref
-    ? <>Đã khoá sau khi gửi điều hành. Đổi giá: tạo RV mới ở <Link href={quotesHref} className="font-medium text-primary hover:underline">Itinerary &amp; Pricing</Link></>
-    : lockHint;
   // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
   const was = {
     code: b.code, customerName: b.customerName, phone: b.phone, email: b.email, nationality: b.nationality, startDate: b.startDate, endDate: b.endDate, closedAt: b.closedAt,
@@ -46,7 +40,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, 
     <ActionDialog
       trigger={<Button variant="outline" size="sm"><Pencil /> Sửa</Button>}
       title="Sửa booking"
-      description={lock ? `${lock} ngày, số khách, giá bán.` : b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành: thay đổi ngày, số khách, tên, liên hệ, ghi chú sẽ được báo cho điều hành phụ trách." : undefined}
+      description={lock ? `${lock} ngày, số khách, giá bán.` : b.opsStatus !== "NOT_SENT" ? "Đã gửi điều hành: thay đổi giá bán, ngày, số khách, tên, liên hệ, ghi chú sẽ được báo cho điều hành phụ trách." : undefined}
       action={updateBooking.bind(null, b.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
@@ -54,8 +48,8 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, 
       {(e) => (
         <>
           <input type="hidden" name="was" value={JSON.stringify(was)} />
-          <EditBookingCore b={b} e={e} dateLocked={!!lock} owner={sales.find((s) => s.id === b.salesId)} codeLocked={codeLocked} priceLocked={priceLocked} lockHint={lockHint} />
-          <BookingPriceFields b={b} e={e} usdRate={usdRate} locked={priceLocked} lockHint={priceHint} />
+          <EditBookingCore b={b} e={e} dateLocked={!!lock} owner={sales.find((s) => s.id === b.salesId)} codeLocked={codeLocked} closedAtHint={lock ?? (closedAtLocked ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined)} />
+          <BookingPriceFields b={b} e={e} usdRate={usdRate} locked={!!lock} lockHint={lock} />
           {canReassign && (
             <Field label="Sales chính" htmlFor="salesId" error={e.salesId} info="Chuyển booking cho người khác phụ trách: hoa hồng và doanh thu KPI của booking tính cho người mới. Cả hai người được báo. Tour đã hoàn tất thì không chuyển được.">
               <NativeSelect id="salesId" name="salesId" defaultValue={b.salesId}>
@@ -271,8 +265,8 @@ function BookingPriceFields({ b, e, usdRate, locked, lockHint }: { b: Booking; e
 }
 
 /** Tên, liên hệ, ngày, số khách, code tour của form sửa booking (code có gợi ý như form tạo booking) */
-function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint, dateLocked }: {
-  dateLocked: boolean; b: Booking; e: Record<string, string | undefined>; owner?: CodeSales; codeLocked: boolean; priceLocked?: boolean; lockHint?: string;
+function EditBookingCore({ b, e, owner, codeLocked, closedAtHint, dateLocked }: {
+  dateLocked: boolean; b: Booking; e: Record<string, string | undefined>; owner?: CodeSales; codeLocked: boolean; /** Có = khoá ngày chốt, lý do */ closedAtHint?: string;
 }) {
   const [name, setName] = useState(b.customerName);
   const [start, setStart] = useState(b.startDate);
@@ -292,7 +286,7 @@ function EditBookingCore({ b, e, owner, codeLocked, priceLocked, lockHint, dateL
       {b.holdUntil ? (
         <Field label="Giữ chỗ tới ngày" htmlFor="closedAt" info="Đổi hạn ở menu ⋯ › Gia hạn giữ chỗ"><Input value={fmtDate(b.holdUntil)} readOnly aria-label="Giữ chỗ tới ngày" /><input type="hidden" id="closedAt" name="closedAt" value={b.closedAt} /></Field>
       ) : (
-        <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={lockHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={priceLocked} /></Field>
+        <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={closedAtHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={!!closedAtHint} /></Field>
       )}
       <GuestFields guests={guests} errors={e} readOnly={dateLocked} />
       {codeLocked || sent ? (

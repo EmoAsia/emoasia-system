@@ -34,6 +34,8 @@ Menu ⋯ đầu trang booking › *Huỷ booking* — sales phụ trách, Sales 
 2. Đề nghị thanh toán chờ lập lệnh: gỡ khoản của booking này (hết khoản → Từ chối); lệnh đã lập → báo Kế toán dừng (`dropFromRequests`). Kế toán không lập được lệnh cho khoản đã huỷ; tiền lỡ đi rồi thì *Đã chi* có xác nhận riêng, thành trả thừa NCC.
 3. Báo điều hành, sales, Kế toán (khi khách đã trả tiền). Việc *Booking huỷ* hiện ở Dashboard của điều hành tới khi huỷ xong với NCC.
 
+**Phí huỷ NCC** (chủ app quyết 26/12/2026, db/0193): hồ sơ NCC có *Chính sách huỷ* theo mốc "còn dưới N ngày tới ngày dùng → % thành tiền" (`supplier.cancel_policy`, `src/lib/domain/cancel-policy.ts`; mốc gần hơn không được rẻ hơn). Hộp huỷ dịch vụ điền sẵn phí theo mốc của hôm huỷ, ghi rõ cách tính, sửa được (`cancelFeeOf`); dịch vụ NCC chưa xác nhận hoặc NCC chưa có chính sách thì điền số đã trả. *Đã huỷ hết, phí …* ghi một lần theo phí của từng dòng. Hộp Huỷ booking của sales cho biết phí NCC dự kiến; phí khách chịu vẫn nhập tay.
+
 Số tiền sau huỷ (`cancelMoney`, `bookingFinance`): doanh thu = phí huỷ (không quá số đang giữ), **phải hoàn khách** = đã thu − phí huỷ (`finance.refundDue`), không còn đợt phải thu, không tính KPI / hoa hồng. Lãi tour, Báo cáo tháng tính booking huỷ vào **tháng huỷ** (`tourMonth`). Link khách `/p`, `/i`, `/v` và phiếu guide `/g` báo đã huỷ. Request gốc vẫn `WON` nhưng không tính là chốt được (`markCancelled` + `isWon`).
 
 Bấm lại ⋯ › *Lý do & phí huỷ* để sửa. Import không huỷ / khôi phục booking có sẵn.

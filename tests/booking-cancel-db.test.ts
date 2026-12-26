@@ -12,6 +12,8 @@ import * as P from "@/app/actions/ops-pending";
 import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
 import * as R from "@/app/actions/payment-requests";
 import { refundCustomer } from "@/app/actions/refunds";
+import { saveSupplier } from "@/app/actions/suppliers";
+import { cancelFeeOf } from "@/lib/domain/cancel-policy";
 import { computeView, db, getBooking } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import { depositState } from "@/lib/domain/booking-state";
@@ -162,13 +164,39 @@ describe("huỷ booking", () => {
     expect(await actAs(U.acc.id, () => R.markPaid([id!], { date: T, accountId: fund }, true))).toEqual({ count: 1 });
   });
 
+  it("chính sách huỷ của NCC: lưu ở hồ sơ, phí huỷ theo mốc vào Chi; mở form cũ không xoá mốc vừa nhập", async () => {
+    const form = (o: Record<string, string> = {}) => { const f = fd({ name: "NCC có chính sách", address: "", legalName: "", taxCode: "", website: "", paymentTerms: "", note: "", paymentDays: "", depositPct: "", ...o }); f.append("types", "HOTEL"); return f; };
+    const save = (id: string | undefined, o: Record<string, string> = {}) => actAs(U.manager.id, () => saveSupplier(id, {}, form(o)));
+    expect((await save(undefined, { cancelPolicy: "14:100,7:50" })).fieldErrors?.cancelPolicy).toContain("bằng hoặc cao hơn");
+    const id = (await save(undefined, { cancelPolicy: "7:100,14:50" })).id!;
+    const policy = async () => (await db()).suppliers.find((x) => x.id === id)!.cancelPolicy;
+    expect(await policy()).toEqual([{ under: 14, pct: 50 }, { under: 7, pct: 100 }]);
+    // Form không có ô này (kết nối AI) giữ nguyên; người khác mở form từ trước khi có chính sách rồi lưu cũng không xoá
+    expect(await save(id)).toMatchObject({ ok: true });
+    expect(await save(id, { cancelPolicy: "", note: "x", __opened: JSON.stringify({ name: "NCC có chính sách", address: "", legalName: "", taxCode: "", website: "", paymentTerms: "", note: "", paymentDays: "", depositPct: "", cancelPolicy: "" }) })).toMatchObject({ ok: true });
+    expect((await policy())?.length).toBe(2);
+
+    // KS 4 triệu còn 10 ngày: 50%; tour 6 triệu còn 3 ngày: 100%; NCC khác chưa có chính sách, đã trả 1 triệu
+    const b = await mk();
+    const [s1, s2, s3] = [await svc(b, "BOOKED", { supplier_id: id, date: addDays(T, 10) }), await svc(b, "BOOKED", { supplier_id: id, date: addDays(T, 3), unit_price: 6_000_000 }), await svc(b, "BOOKED", { date: addDays(T, 3) })];
+    await actAs(U.acc.id, () => B.paySupplier(b, s3, {}, fd({ date: T, amount: "1000000", accountId: fund, confirmUnverified: "on" })));
+    await cancel(b, 0);
+    const d = await db();
+    const fees = [s1, s2, s3].map((x) => { const s = d.services.find((y) => y.id === x)!; return { id: x, fee: cancelFeeOf(s, d.suppliers.find((y) => y.id === s.supplierId)?.cancelPolicy, x === s3 ? 1_000_000 : 0, T).fee }; });
+    expect(fees.map((x) => x.fee)).toEqual([2_000_000, 6_000_000, 1_000_000]);
+    expect(await actAs(U.ops.id, () => P.resolveCancels(b, fees))).toEqual({ count: 3 });
+    expect((await view(b)).finance).toMatchObject({ cost: 9_000_000, supplierPaid: 1_000_000, supplierDue: 8_000_000, supplierOver: 0 });
+    expect(await save(id, { cancelPolicy: "" })).toMatchObject({ ok: true });
+    expect(await policy()).toBeFalsy();
+  });
+
   it("huỷ xong với NCC → hoàn tất được dù không còn dịch vụ; hoàn khách sau đó vẫn trừ vào lãi tour", async () => {
     const b = await mk();
     const ids = [await svc(b), await svc(b, "REQUESTED")];
     await pay(U.acc, b, 6_000_000);
     await cancel(b, 6_000_000);
     expect((await actAs(U.ops.id, () => B.completeOps(b))).error).toMatch(/Cần huỷ/);
-    expect(await actAs(U.ops.id, () => P.resolveCancels(b, ids))).toEqual({ count: 2 });
+    expect(await actAs(U.ops.id, () => P.resolveCancels(b, ids.map((id) => ({ id, fee: 0 }))))).toEqual({ count: 2 });
     expect(await actAs(U.ops.id, () => B.completeOps(b))).toMatchObject({ ok: true });
     expect((await cancel(b, 0)).error).toMatch(/hoàn tất/);
     const { tourProfit } = await import("@/lib/domain/finance/reports");

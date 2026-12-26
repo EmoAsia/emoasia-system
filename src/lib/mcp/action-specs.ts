@@ -179,7 +179,7 @@ export const ACTION_SPECS = {
     prefill: (d, a) => pick(byId(d.bookings, a.bookingId), names(BOOKING_FIELDS)),
   },
   change_booking_code: { group: "Booking", desc: "Đổi mã booking.", args: [bookingId], fields: [req("code")] },
-  send_to_ops: { group: "Booking", desc: "Gửi booking cho điều hành (khoá code & giá, báo người phụ trách).", args: [bookingId, arg("ownerId", "id người team Ops phụ trách")] },
+  send_to_ops: { group: "Booking", desc: "Gửi booking cho điều hành (khoá code, báo người phụ trách).", args: [bookingId, arg("ownerId", "id người team Ops phụ trách")] },
   update_guest_info: {
     group: "Booking", desc: "Thông tin khách cho điều hành: chuyến bay (chữ), visa, ăn uống, ghi chú khác.", args: [bookingId],
     fields: [f("flightsInfo"), f("visaInfo"), f("dietary"), f("otherNotes")],

@@ -1,3 +1,4 @@
+import { cancelFeeOf } from "@/lib/domain/cancel-policy";
 import { headCount, partyShort } from "@/lib/domain/guests";
 import { linesWithSingles } from "@/lib/domain/quote";
 import { Fragment } from "react";
@@ -141,7 +142,8 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
   const requested = requestedByService(pr.requests, pr.lines);
   const requestedTotal = services.reduce((t, s) => t + (requested.get(s.id) ?? 0), 0);
   const todo = services.filter((s) => s.pendingAction && s.status !== "CANCELLED");
-  const cancelIds = todo.filter((s) => s.pendingAction === "CANCEL").map((s) => s.id);
+  const cancels = todo.filter((s) => s.pendingAction === "CANCEL");
+  const cancelFee = (s: OpsService) => cancelFeeOf(s, d.suppliers.find((x) => x.id === s.supplierId)?.cancelPolicy, paidBySvc.get(s.id) ?? 0, today);
   const canPay = ops || canManageFinance(user);
   const funds = canPay ? fundOptionsOf(d, user) : undefined;
   const prepaid = prepaidFunds(d), cover = guideCover(d);
@@ -282,7 +284,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
       status: (
         <>
           {s.selfBooked ? <Pill tone={s.status === "CANCELLED" ? "gray" : "green"}>{s.status === "CANCELLED" ? text : "Khách tự đặt"}</Pill>
-            : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} paid={paid} reconfirmed={s.status === "BOOKED" && !s.pendingAction && s.category !== "CANCELLATION" ? !!s.reconfirmedAt : undefined} />
+            : editable ? <StatusCell {...ref} status={s.status} tone={tone} text={text} holdUntil={s.holdUntil} depositDue={s.depositDue} paid={paid} cancelFee={cancelFee(s)} reconfirmed={s.status === "BOOKED" && !s.pendingAction && s.category !== "CANCELLATION" ? !!s.reconfirmedAt : undefined} />
             : <Pill tone={tone}>{text}</Pill>}
           {s.pendingAction && <div className="text-xs font-medium text-rose-700">{s.pendingAction === "CHANGE" ? "Cần đổi" : "Cần huỷ"}</div>}
           {s.reconfirmedAt && s.status === "BOOKED" && <div className="text-xs text-emerald-700">✓ Chốt lại {fmtDate(vnDay(s.reconfirmedAt)).slice(0, 5)}</div>}
@@ -353,7 +355,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                 Cần xử lý với NCC <span className="ml-1.5 text-rose-700">{todo.length}</span>
                 <InfoTip>Booking bị huỷ, hoặc Booking form bản mới đổi / bỏ dòng đã gửi NCC, đã đặt, đã trả tiền. Làm việc với NCC rồi bấm Đã đổi / Đã huỷ (kèm phí huỷ nếu có). Còn dòng ở đây thì chưa hoàn tất tour được.</InfoTip>
               </h2>
-              {editable && cancelIds.length > 1 && <ResolveAllCancelButton bookingId={b.id} serviceIds={cancelIds} />}
+              {editable && cancels.length > 1 && <ResolveAllCancelButton bookingId={b.id} items={cancels.map((s) => ({ id: s.id, name: s.description, suggest: cancelFee(s) }))} />}
             </div>
             <ul className="divide-y rounded-lg border text-sm">
               {todo.map((s) => {
@@ -373,7 +375,7 @@ export default async function OpsSheetPage({ params }: { params: Promise<{ id: s
                         {payeeKey(s) && s.status !== "PENDING" && s.status !== "DECLINED" && <SupplierNoteButton phone={sup?.phone} text={supplierChangeMessage({ booking: b, service: s, changes, operator: { name: user.name, phone: user.whatsapp } })} />}
                         {s.pendingAction === "CHANGE"
                           ? <ResolveChangeButton bookingId={b.id} serviceId={s.id} title={s.description} changes={changes} category={det.category ?? s.category} other={otherService(s, det)} payee={payeeKey(s)} supplierName={s.supplierName} unitPrice={s.unitPrice} bookingRef={s.bookingRef} status={s.status} hotel={(det.category ?? s.category) === "HOTEL"} canCreate={catalog.canCreateSupplier} />
-                          : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} paid={paidBySvc.get(s.id) ?? 0} />}
+                          : <ResolveCancelButton bookingId={b.id} serviceId={s.id} description={s.description} paid={paidBySvc.get(s.id) ?? 0} suggest={cancelFee(s)} />}
                       </div>
                     )}
                   </li>

@@ -123,22 +123,22 @@ export function canOperateBooking(user: User, b: Booking): boolean {
 
 /**
  * Sửa thông tin booking (khách, ngày, số khách, liên hệ, ghi chú). Sales: booking của mình, kể cả sau khi gửi điều hành
- * (điều hành phụ trách được báo phần thay đổi). Giá bán và code thì khoá sau khi gửi — xem canEditBookingPrice / canChangeCode.
+ * (điều hành phụ trách được báo phần thay đổi), gồm cả giá bán. Tour đã hoàn tất / booking huỷ thì khoá — `saleLock`.
+ * Sau khi gửi chỉ còn ngày chốt (`canEditClosedAt`) và code (`canChangeCode`) khoá với sales.
  */
 export function canEditBookingSales(user: User, b: Booking): boolean {
   if (can(user, "booking.edit_any")) return true;
   return user.role === "SALES" && b.salesId === user.id;
 }
 
-/** Sửa giá bán / ngày chốt: sales chỉ trước khi gửi điều hành (D11, mục 5.1); quản lý luôn được */
-export function canEditBookingPrice(user: User, b: Booking): boolean {
-  if (can(user, "booking.edit_any")) return true;
-  return user.role === "SALES" && b.salesId === user.id && b.opsStatus === "NOT_SENT";
+/** Sửa ngày chốt (tháng tính KPI): sales chỉ trước khi gửi điều hành; quản lý luôn được */
+export function canEditClosedAt(user: User, b: Booking): boolean {
+  return can(user, "booking.edit_any") || (canEditBookingSales(user, b) && b.opsStatus === "NOT_SENT");
 }
 
 /** Đổi code sau khi đã gửi điều hành: chỉ Quản lý / Điều hành (mục 5.1). */
 export function canChangeCode(user: User, b: Booking): boolean {
-  if (b.opsStatus === "NOT_SENT") return canEditBookingPrice(user, b);
+  if (b.opsStatus === "NOT_SENT") return canEditBookingSales(user, b);
   return user.role === "ADMIN" || isManagerRole(user.role) || canOperateBooking(user, b);
 }
 

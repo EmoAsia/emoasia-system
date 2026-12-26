@@ -96,7 +96,7 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));
     await insertMany(q, "customer", seed.customers.map(remap));
-    await insertMany(q, "supplier", seed.suppliers.map(remap));
+    await insertMany(q, "supplier", seed.suppliers.map((s) => ({ ...remap(s), cancelPolicy: s.cancelPolicy ? JSON.stringify(s.cancelPolicy) : undefined })));
     // NCC mẫu: liên hệ cũ → người liên hệ chính (như migration 0121) + 1 hợp đồng giả
     await q(`INSERT INTO app.supplier_contact (supplier_id, name, role, phone, email, is_primary)
              SELECT id, COALESCE(contact_name, name), 'RESERVATION', phone, email, true FROM app.supplier

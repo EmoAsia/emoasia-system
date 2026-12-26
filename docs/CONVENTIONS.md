@@ -37,6 +37,7 @@
 - **NCC hoàn tiền** = `SUPPLIER_REFUND` gắn dịch vụ (số âm trong `d.supplierPayments`, `assertSupplierRefund`). **Trả trước NCC** = quỹ loại `PREPAID` có `supplier_id`, không tính vào tiền công ty (`prepaidFunds`, `payFunds`).
 - **Guide** tính theo guide × booking (`src/lib/domain/finance/guide.ts`), quyết toán ở `/bookings/<id>/costs/guide/<guideId>`; guide thu hộ = `CUSTOMER_IN` có `resource_id`, không quỹ; phần guide đang giữ (`guideCover`) không còn nằm trong "còn phải trả".
 - Nợ NCC qua `countsAsSupplierCost` / `owesSupplier`; hạn trả qua `serviceDueDate`; số cọc đề nghị `depositAsk`; thiếu hoá đơn `missingInvoice`.
+- Phí huỷ điền sẵn khi huỷ với NCC lấy từ `cancelFeeOf` (chính sách NCC theo mốc ngày, không có thì số đã trả), không tự nhân %.
 - Xoá dịch vụ đã có giao dịch hoặc đang trong đề nghị: không xoá, chuyển Huỷ kèm phí huỷ (`cancelServiceTx`, `src/lib/data/ops-cancel.ts`).
 - Sửa giao dịch qua `updateTxn` → `editTxns` (không đổi số tiền / booking / dịch vụ); huỷ chỉ qua `voidTxn`, quyền `canVoidTxn(user, t, b)`. Khoản trả lương (`payroll_id`) không sửa / huỷ ở sổ.
 - Ghi / huỷ chi, thu khác gắn booking gọi `assertTourOpen` trong transaction (tour vừa hoàn tất thì lãi, hoa hồng đã chụp); chúng hiện ở booking › Chi cùng phí ngân hàng.
@@ -51,6 +52,7 @@
 
 - **`booking.status`** chỉ còn ACTIVE | CANCELLED (db/0166). Chưa cọc / Cọc chờ xác nhận / Đã cọc suy từ tiền. Huỷ / Khôi phục là thao tác riêng (lý do, phí huỷ); doanh thu booking huỷ = phí huỷ, không tính KPI.
 - Tour đã Hoàn tất khoá ngày, số khách, giá, huỷ với mọi vai trò: kiểm `saleLock(b)` (`src/lib/domain/booking-state.ts`) ở cả server (trong transaction, trên dòng đã khoá — `lockTrip`) và giao diện.
+- Sales phụ trách sửa giá bán được cả sau khi gửi điều hành (`canEditBookingSales`; điều hành được báo giá cũ → giá mới, có nhật ký); chỉ ngày chốt (`canEditClosedAt`) và code (`canChangeCode`) khoá theo việc đã gửi.
 - **Đổi ngày / số khách / giá** ở mọi đường đi qua `lockTrip` + `applyTripChange` (`src/lib/data/trip-change.ts`), hộp thoại báo hậu quả bằng `ChangeImpact`; không `updateRow` thẳng các cột đó. Lịch guide đi theo dòng Guide qua `moveGuideAssignment`.
 - **Gửi Booking form**: `sendFormVersion(q, bookingId, userId, fill)` tự khoá và đọc lại phiếu; ghép dòng bằng `matchRows`. Chỉ sales của booking và quản lý soạn / gửi (`canRequestServices`).
 - **Sửa dòng dịch vụ**: `stillOperating` (`ops-sheet.ts`) rồi `guardedServiceUpdate`; đổi NCC dùng `resolvePayee`. Đổi loại hoặc tên dịch vụ (`otherService`) là dịch vụ khác: bỏ NCC, giá, mã cũ. `reconfirmed_at` tự mất khi đổi NCC / ngày / giờ / số lượng.

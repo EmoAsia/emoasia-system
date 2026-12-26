@@ -24,6 +24,8 @@ export interface CancelInfo {
   ask: number;
   drop: number;
   rebook: number;
+  /** Phí NCC dự kiến của các dịch vụ phải huỷ, theo chính sách NCC (VND); `unknown` = số dịch vụ NCC chưa có chính sách */
+  supplierFee: { total: number; known: number; unknown: number };
   reason?: CancelReason;
   note?: string;
   fee?: number;
@@ -67,6 +69,7 @@ type Ctl = { open: boolean; onOpenChange: (o: boolean) => void };
 function CancelDialog({ c, ...ctl }: { c: CancelInfo } & Ctl) {
   const after = [
     c.ask > 0 && `${c.ask} dịch vụ đã gửi / đã đặt chuyển sang Cần huỷ, điều hành được báo để huỷ với NCC`,
+    c.supplierFee.known > 0 && `Phí huỷ NCC dự kiến ${moneyCur(c.supplierFee.total, "VND")} theo chính sách của ${c.supplierFee.known} dịch vụ${c.supplierFee.unknown ? `, ${c.supplierFee.unknown} dịch vụ NCC chưa có chính sách` : ""}`,
     c.drop > 0 && `${c.drop} dịch vụ chưa đặt huỷ luôn`,
     "Đề nghị thanh toán chờ lập lệnh được rút lại, Kế toán được báo",
     "Link gửi khách (chương trình, invoice, voucher) báo đã huỷ",
