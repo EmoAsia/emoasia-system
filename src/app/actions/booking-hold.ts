@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { closeHold, holdRequest, moveHoldDue } from "@/lib/data/booking-hold";
+import { closeHold, moveHold } from "@/lib/data/booking-hold";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { audit, getBooking } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -44,9 +44,7 @@ export async function extendHold(id: string, _: FormState, form: FormData): Prom
     const [now] = await t<{ hold_until: ISODate }>("SELECT hold_until FROM app.booking WHERE id = $1 AND status <> 'CANCELLED' AND hold_until IS NOT NULL FOR UPDATE", [b.id]);
     if (!now) throw new PayError(GONE);
     if (now.hold_until === until) return undefined;
-    await t("UPDATE app.booking SET hold_until = $2 WHERE id = $1", [b.id, until]);
-    if (b.requestId) await holdRequest(t, b.requestId, until, user.id, now.hold_until);
-    await moveHoldDue(t, b.id, now.hold_until, until);
+    await moveHold(t, b, now.hold_until, until, user.id);
     await notifyOps(t, b, user, `${user.name} ${until > now.hold_until ? "gia hạn" : "rút ngắn"} giữ chỗ tới ${fmtDate(until)}`);
     return now.hold_until;
   });

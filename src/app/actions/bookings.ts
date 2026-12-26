@@ -228,12 +228,9 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
     const now = row && fromRow<Booking>(row);
     if (!now || now.status !== b.status || now.opsStatus !== b.opsStatus || EDIT_KEYS.some((k) => !sameVal(editOf(now)[k], cur[k]))) throw new PayError("Booking vừa được người khác sửa — đóng và mở lại form");
     impact = await applyTripChange(tq, b, v, { shift, cat: d });
-    const holding = isHolding(now);
-    // Dời ngày đến sớm hơn hạn giữ: hạn giữ không thể sau ngày đến
-    const until = holding && now.holdUntil! > v.startDate ? v.startDate : undefined;
-    await updateRow(tq, "booking", b.id, { ...patch, ...(until ? { holdUntil: until } : {}) });
+    await updateRow(tq, "booking", b.id, patch);
     // Giữ chỗ: request còn đang theo nên chuyển sales thì request đi cùng
-    const req = { ...contact, ...(holding && mainId !== b.salesId ? { salesId: mainId } : {}) };
+    const req = { ...contact, ...(isHolding(now) && mainId !== b.salesId ? { salesId: mainId } : {}) };
     if (b.requestId && Object.keys(req).length) await updateRow(tq, "request", b.requestId, req);
     if (cus && Object.keys(cusPatch).length) await updateRow(tq, "customer", cus.id, cusPatch);
     if (mainId !== b.salesId) {

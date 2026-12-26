@@ -8,8 +8,10 @@ vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`
 import { cancelBooking, restoreBooking } from "@/app/actions/booking-cancel";
 import { confirmHold, extendHold } from "@/app/actions/booking-hold";
 import * as B from "@/app/actions/bookings";
+import { voidTxn } from "@/app/actions/finance";
 import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
 import { closeRequests } from "@/app/actions/request-work";
+import { shiftTour } from "@/app/actions/resources";
 import { addFollowUp, convertToBooking, createDirectBooking, setRequestStatus } from "@/app/actions/requests";
 import { allBookingViews, computeView, db, getBooking } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
@@ -141,6 +143,37 @@ describe("hết giữ chỗ", () => {
   });
 });
 
+describe("huỷ khoản tiền đã làm booking tự chốt", () => {
+  it("ghi nhầm booking rồi huỷ: trở lại giữ chỗ, hết tính doanh số; ghi lại thì chốt lại", async () => {
+    const before = await figures();
+    const { r, b } = await hold({}, await request("FOLLOW_UP", { quote_sent_at: T }));
+    await pay(U.acc, b);
+    expect((await figures()).closed).toBe(before.closed + 1);
+    const id = (await db()).finTxns.find((t) => t.bookingId === b)!.id;
+    expect(await actAs(U.acc.id, () => voidTxn({ id }, "Nhầm booking"))).toMatchObject({ ok: true });
+    expect((await bk(b)).holdUntil).toBe(HOLD);
+    expect(await req(r)).toMatchObject({ status: "FOLLOW_UP", nextFollowUpAt: HOLD });
+    const after = await figures();
+    expect([after.revenue, after.closed, after.won, after.kpi]).toEqual([before.revenue, before.closed, before.won, before.kpi]);
+    await pay(U.acc, b);
+    expect([isSale(await bk(b)), (await req(r)).status]).toEqual([true, "WON"]);
+  });
+
+  it("còn khoản khác đã xác nhận, hoặc sales đã bấm Chốt: giữ nguyên booking chốt", async () => {
+    const two = await hold();
+    await pay(U.acc, two.b);
+    await pay(U.acc, two.b);
+    const chot = await hold();
+    await actAs(U.sales.id, () => confirmHold(chot.b));
+    await pay(U.acc, chot.b);
+    for (const { b, r } of [two, chot]) {
+      const id = (await db()).finTxns.find((t) => t.bookingId === b)!.id;
+      expect(await actAs(U.acc.id, () => voidTxn({ id }, "Nhầm"))).toMatchObject({ ok: true });
+      expect([isSale(await bk(b)), (await req(r)).status]).toEqual([true, "WON"]);
+    }
+  });
+});
+
 describe("bấm cùng lúc (song song thật khi chạy trên Postgres)", () => {
   it("Chốt, gia hạn và xác nhận tiền cùng lúc: chốt đúng một lần, request Đã chốt", async () => {
     for (let i = 0; i < 4; i++) {
@@ -179,6 +212,17 @@ describe("gia hạn, nhả chỗ, khôi phục", () => {
     expect((await req(r)).nextFollowUpAt).toBe(to);
     const [inv] = await q<{ installments: { part: string; dueDate: string }[] }>("SELECT installments FROM app.customer_invoice WHERE booking_id = $1", [b]);
     expect(inv.installments.find((i) => i.part === "DEPOSIT")!.dueDate).toBe(to);
+  });
+
+  it("dời ngày đến sớm hơn hạn giữ (điều hành dời tour): hạn giữ, hẹn của request, hạn cọc lùi theo ngày đến", async () => {
+    const { r, b } = await hold({ holdUntil: addDays(T, 20) });
+    await q("UPDATE app.booking SET ops_status = 'IN_PROGRESS', ops_owner_id = $2 WHERE id = $1", [b, U.ops.id]);
+    const start = addDays(T, 10);
+    expect(await actAs(U.ops.id, () => shiftTour(b, {}, fd({ newStart: start })))).toMatchObject({ ok: true });
+    expect(await bk(b)).toMatchObject({ startDate: start, holdUntil: start });
+    expect((await req(r)).nextFollowUpAt).toBe(start);
+    const [inv] = await q<{ installments: { part: string; dueDate: string }[] }>("SELECT installments FROM app.customer_invoice WHERE booking_id = $1", [b]);
+    expect(inv.installments.find((i) => i.part === "DEPOSIT")!.dueDate <= start).toBe(true);
   });
 
   it("đang giữ: không đóng request, không hoàn tất tour; vẫn ghi follow-up", async () => {

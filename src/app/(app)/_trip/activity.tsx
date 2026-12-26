@@ -285,6 +285,7 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
       return <><b>{a.action === "cancel" ? "Huỷ booking" : "Sửa thông tin huỷ"}</b>: {CANCEL_REASON_LABEL[dt.reason as CancelReason] ?? ""}{dt.note ? ` — ${String(dt.note)}` : ""} · phí huỷ {moneyCur(Number(dt.fee) || 0, dt.currency as "VND" | "USD")}</>;
     case "booking.restore": return <><b>Khôi phục booking</b>{Number(dt.rebook) > 0 && <> · {String(dt.rebook)} dịch vụ phải đặt lại</>}</>;
     case "booking.hold_close": return <><b>Chốt booking</b> đang giữ chỗ{dt.paid ? " (khách đã trả tiền)" : ""} · ngày chốt {fmtDate(String(dt.closedAt))}</>;
+    case "booking.hold_reopen": return <><b>Trở lại giữ chỗ</b> tới {fmtDate(String(dt.holdUntil))} (khoản tiền khách bị huỷ)</>;
     case "booking.hold_extend": return <>Đổi hạn giữ chỗ: {fmtDate(String(dt.from))} → <b>{fmtDate(String(dt.to))}</b></>;
     case "booking.update": return diffText("Sửa booking", dt, users, showPrice);
     case "booking.price.from_quote":

@@ -491,7 +491,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     });
     await updateRow(q, "request", r.id, { bookingId: id, ...(v.holdUntil ? {} : { status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null }), ...(r.salesId ? {} : { salesId }) });
     if (v.holdUntil) await holdRequest(q, r.id, v.holdUntil, user.id);
-    await notifyBookingSales(q, { id, requestId: r.id, code: v.code }, user, salesId, v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined);
+    await notifyBookingSales(q, { id, requestId: r.id, code: v.code, holdUntil: v.holdUntil }, user, salesId, v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
     // Hồ sơ khách chưa có quốc tịch → lấy theo booking
     const cus = r.customerId ? d.customers.find((c) => c.id === r.customerId) : undefined;
