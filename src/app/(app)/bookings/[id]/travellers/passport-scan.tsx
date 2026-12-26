@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FileText, Loader2, RotateCcw, ScanLine, Upload, X } from "lucide-react";
+import { Check, FileText, Loader2, RotateCcw, ScanLine, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { savePassports } from "@/app/actions/bookings";
-import { loadPassportFolder, type PassportFolder } from "@/app/actions/passports";
+import { loadPassportFolder } from "@/app/actions/passports";
 import { NativeSelect } from "@/components/form-field";
 import { InfoTip } from "@/components/info-tip";
 import { NationalitySelect } from "@/components/nationality-select";
@@ -19,8 +19,10 @@ import type { Traveller } from "@/lib/domain/types";
 import { cn } from "@/lib/utils";
 
 type Known = Pick<Traveller, "id" | "name" | "dob" | "passportNo">;
-interface Item { key: string; name: string; file?: File; driveId?: string; folderId?: string; state: "wait" | "reading" | "done" | "error"; error?: string; url?: string; pdf?: boolean }
+interface Item { key: string; name: string; file?: File; driveId?: string; folderId?: string; fileKey?: string; state: "wait" | "reading" | "done" | "error"; error?: string; url?: string; pdf?: boolean }
 interface Row extends ScannedPassport { key: string; item: string; on: boolean; travellerId: string }
+
+type DriveState = Awaited<ReturnType<typeof loadPassportFolder>>;
 
 const PARALLEL = 4;
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -45,27 +47,29 @@ async function shrink(file: File): Promise<Blob> {
 /** Đọc hộ chiếu (docs/PASSPORT.md): ảnh từ Drive theo code tour hoặc tải lên → AI đọc → người xem lại → lưu vào danh sách đoàn */
 export function PassportScanDialog({ bookingId, existing, pax, startDate }: { bookingId: string; existing: Known[]; pax: number; startDate: string }) {
   const [open, setOpen] = useState(false);
+  // Kết quả nằm ngoài hộp thoại: lỡ đóng thì mở lại vẫn còn, không phải trả tiền đọc lần nữa
+  const scan = useScan(bookingId, existing);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild><Button variant="outline" size="sm"><ScanLine /> Đọc hộ chiếu</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="outline" size="sm"><ScanLine /> Đọc hộ chiếu{scan.rows.length > 0 && ` (${scan.rows.length} chưa lưu)`}</Button></DialogTrigger>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-5xl" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center">Đọc hộ chiếu<InfoTip>Ảnh được gửi sang Claude API để đọc, app không lưu ảnh. Số hộ chiếu, ngày sinh, ngày hết hạn được kiểm bằng mã MRZ; ô vàng là ô cần xem lại. Bấm Lưu mới ghi vào danh sách đoàn.</InfoTip></DialogTitle>
         </DialogHeader>
-        {open && <Scan bookingId={bookingId} existing={existing} pax={pax} startDate={startDate} close={() => setOpen(false)} />}
+        <Scan scan={scan} bookingId={bookingId} existing={existing} pax={pax} startDate={startDate} close={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: string; existing: Known[]; pax: number; startDate: string; close: () => void }) {
+function useScan(bookingId: string, existing: Known[]) {
   const [items, setItems] = useState<Item[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
-  const [saving, save] = useRun();
+  const [drive, setDrive] = useState<DriveState>();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const queue = useRef<Item[]>([]);
   const running = useRef(0);
   const seq = useRef(0);
-  const picker = useRef<HTMLInputElement>(null);
 
   const patch = (key: string, p: Partial<Item>) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const edit = (key: string, p: Partial<Row>, field?: PassportField) =>
@@ -88,14 +92,18 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
       if (!j.rows.length) return patch(it.key, { state: "error", error: "Không thấy trang hộ chiếu trong file", url: j.preview ?? it.url });
       patch(it.key, { state: "done", url: j.preview ?? it.url });
       setRows((xs) => {
-        const out = [...xs];
-        j.rows!.forEach((r, i) => {
-          const dup = !!r.passportNo && out.some((x) => x.passportNo === r.passportNo);
+        // Đọc lại: kết quả mới thay đúng chỗ kết quả cũ của file này
+        const at = xs.findIndex((x) => x.item === it.key);
+        const out = xs.filter((x) => x.item !== it.key), fresh: Row[] = [];
+        j.rows!.forEach((r) => {
+          const all = [...out, ...fresh];
+          const dup = !!r.passportNo && all.some((x) => x.passportNo === r.passportNo);
           const hit = matchTraveller(r, existing);
           // Khách đã được hộ chiếu khác ghép thì để người dùng chọn
-          const travellerId = hit && !out.some((x) => x.on && x.travellerId === hit.id) ? hit.id : "";
-          out.push({ ...r, key: `${it.key}-${i}`, item: it.key, on: !dup, travellerId });
+          const travellerId = hit && !all.some((x) => x.on && x.travellerId === hit.id) ? hit.id : "";
+          fresh.push({ ...r, key: `${it.key}-${++seq.current}`, item: it.key, on: !dup, travellerId });
         });
+        out.splice(at < 0 ? out.length : at, 0, ...fresh);
         return out;
       });
     } catch (e) {
@@ -117,7 +125,27 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
   }
   const upload = (files: FileList | null) => files?.length && add([...files].map((file) => ({ name: file.name, file, pdf: file.type === "application/pdf", url: URL.createObjectURL(file) })));
 
+  const retry = (it: Item) => { patch(it.key, { state: "wait" }); queue.current.push(it); pump(); };
+  /** Bỏ file lỗi; file đọc lại bị lỗi mà còn kết quả lần trước thì giữ kết quả đó */
+  const drop = (key: string) => (rows.some((r) => r.item === key) ? patch(key, { state: "done", error: undefined }) : setItems((xs) => xs.filter((y) => y.key !== key)));
+  /** Đã lưu xong: lần sau mở là phiên mới */
+  const reset = () => {
+    items.forEach((x) => x.url?.startsWith("blob:") && URL.revokeObjectURL(x.url));
+    setItems([]);
+    setRows([]);
+    setDrive(undefined);
+    setPicked(new Set());
+  };
+  return { items, rows, edit, add, upload, retry, drop, reset, drive, setDrive, picked, setPicked };
+}
+
+function Scan({ scan, bookingId, existing, pax, startDate, close }: { scan: ReturnType<typeof useScan>; bookingId: string; existing: Known[]; pax: number; startDate: string; close: () => void }) {
+  const { items, rows, edit, add, upload } = scan;
+  const [saving, save] = useRun();
+  const picker = useRef<HTMLInputElement>(null);
   const chosen = rows.filter((r) => r.on);
+  /** File Drive đã lưu hết: mọi hộ chiếu trong đó được chọn, hoặc trùng số với hộ chiếu được chọn */
+  const doneFiles = () => items.filter((x) => x.fileKey && x.state === "done" && rows.filter((r) => r.item === x.key).every((r) => r.on || (!!r.passportNo && chosen.some((c) => c.passportNo === r.passportNo)))).map((x) => x.fileKey!);
   const busy = items.filter((x) => x.state === "wait" || x.state === "reading").length;
   const failed = items.filter((x) => x.state === "error");
   const taken = (r: Row) => !!r.travellerId && chosen.some((x) => x.key !== r.key && x.travellerId === r.travellerId);
@@ -128,7 +156,7 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
   return (
     <>
       <div className="grid gap-3 md:grid-cols-2">
-        <DriveBox bookingId={bookingId} onPick={(files) => add(files.filter((f) => !items.some((x) => x.driveId === f.id)).map((f) => ({ name: f.name, driveId: f.id, folderId: f.folderId, pdf: /\.pdf$/i.test(f.name) })))} />
+        <DriveBox bookingId={bookingId} scan={scan} onPick={(files) => add(files.filter((f) => !items.some((x) => x.driveId === f.id)).map((f) => ({ name: f.name, driveId: f.id, folderId: f.folderId, fileKey: f.key, pdf: /\.pdf$/i.test(f.name) })))} />
         <div
           className="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed p-4 text-sm"
           onDragOver={(e) => e.preventDefault()}
@@ -144,15 +172,15 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
       {failed.map((x) => (
         <div key={x.key} className="flex items-center gap-2 rounded-md border border-destructive/40 px-3 py-1.5 text-sm">
           <span className="min-w-0 flex-1"><b className="font-medium break-all">{x.name}</b>: <span className="text-destructive">{x.error}</span></span>
-          <Button type="button" variant="ghost" size="sm" onClick={() => { patch(x.key, { state: "wait" }); queue.current.push(x); pump(); }}><RotateCcw /> Thử lại</Button>
-          <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Bỏ ${x.name}`} onClick={() => setItems((xs) => xs.filter((y) => y.key !== x.key))}><X className="size-4" /></Button>
+          <Button type="button" variant="ghost" size="sm" onClick={() => scan.retry(x)}><RotateCcw /> Thử lại</Button>
+          <Button type="button" variant="ghost" size="icon" className="size-7" aria-label={`Bỏ ${x.name}`} onClick={() => scan.drop(x.key)}><X className="size-4" /></Button>
         </div>
       ))}
 
       {rows.map((r) => {
         const it = items.find((x) => x.key === r.item);
         return (
-          <PassportCard key={r.key} r={r} it={it} existing={existing} startDate={startDate} edit={(p, f) => edit(r.key, p, f)}
+          <PassportCard key={r.key} r={r} it={it} existing={existing} startDate={startDate} edit={(p, f) => edit(r.key, p, f)} reread={() => it && scan.retry(it)}
             clash={!r.on ? undefined : sameNo(r) ? "Trùng số hộ chiếu với một ảnh khác" : taken(r) ? "Khách này đã ghép với hộ chiếu khác" : undefined} />
         );
       })}
@@ -160,10 +188,11 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
       {rows.length > 0 && <DialogFooter className="sticky -bottom-4 -mx-4 -mb-4 items-center border-t bg-background px-4 py-3">
         <span className={cn("text-sm sm:mr-auto", total !== pax && "text-amber-700 dark:text-amber-300")}>Danh sách sau khi lưu: {total}/{pax} khách</span>
         <Button disabled={saving || busy > 0 || !chosen.length || blocked} onClick={() => save(async () => {
-          const res = await savePassports(bookingId, chosen.map(({ name, sex, dob, passportNo, passportExpiry, nationality, travellerId }) => ({ name, sex, dob, passportNo, passportExpiry, nationality, travellerId: travellerId || undefined })));
+          const res = await savePassports(bookingId, chosen.map(({ name, sex, dob, passportNo, passportExpiry, nationality, travellerId, item }) => ({ name, sex, dob, passportNo, passportExpiry, nationality, travellerId: travellerId || undefined, file: items.find((x) => x.key === item)?.fileKey })), doneFiles());
           if (res.error) return void toast.error(res.error);
           toast.success([res.added && `Đã thêm ${res.added} khách`, res.updated && `Đã cập nhật ${res.updated} khách`].filter(Boolean).join(", ") || "Không có gì thay đổi");
           if (res.skipped?.length) toast.warning(`Bỏ qua ${res.skipped.join(", ")}: số hộ chiếu đã có trong đoàn, hoặc khách vừa bị xoá`);
+          scan.reset();
           close();
         })}>{saving ? "Đang lưu…" : `Lưu ${chosen.length || ""} khách`}</Button>
       </DialogFooter>}
@@ -171,7 +200,7 @@ function Scan({ bookingId, existing, pax, startDate, close }: { bookingId: strin
   );
 }
 
-function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?: Item; existing: Known[]; startDate: string; edit: (p: Partial<Row>, field?: PassportField) => void; clash?: string }) {
+function PassportCard({ r, it, existing, startDate, edit, reread, clash }: { r: Row; it?: Item; existing: Known[]; startDate: string; edit: (p: Partial<Row>, field?: PassportField) => void; reread: () => void; clash?: string }) {
   const [big, setBig] = useState(false);
   const short = passportExpiring([r], startDate).length > 0;
   const field = (k: PassportField, label: string, input: React.ReactNode, note?: string) => (
@@ -206,6 +235,7 @@ function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?
             {existing.map((t) => <option key={t.id} value={t.id}>Cập nhật: {t.name}</option>)}
           </NativeSelect>
           {clash && <span className="text-xs text-destructive">{clash}</span>}
+          <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={it?.state !== "done"} onClick={reread}>{it?.state === "wait" || it?.state === "reading" ? <Loader2 className="animate-spin" /> : <RotateCcw />} Đọc lại</Button>
         </div>
         <div className="sm:col-span-4">{field("name", "Họ tên", text("name"))}</div>
         <div className="sm:col-span-2">{field("sex", "Giới tính", (
@@ -221,11 +251,10 @@ function PassportCard({ r, it, existing, startDate, edit, clash }: { r: Row; it?
 }
 
 /** Thư mục Drive của tour: app tìm theo code tour, không thấy thì dán link */
-function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { id: string; name: string; folderId: string }[]) => void }) {
+function DriveBox({ bookingId, scan, onPick }: { bookingId: string; scan: ReturnType<typeof useScan>; onPick: (files: { id: string; name: string; key: string; folderId: string }[]) => void }) {
   const [pending, start] = useRun();
   const [link, setLink] = useState("");
-  const [res, setRes] = useState<{ error?: string; off?: boolean; folders?: PassportFolder[] }>();
-  const [on, setOn] = useState<Set<string>>(new Set());
+  const { drive: res, setDrive: setRes, picked: on, setPicked: setOn } = scan;
   const load = (url?: string) => start(async () => {
     const r = await loadPassportFolder(bookingId, url);
     setRes(r);
@@ -253,16 +282,26 @@ function DriveBox({ bookingId, onPick }: { bookingId: string; onPick: (files: { 
           {f.noCode && <p className="text-amber-700 dark:text-amber-300">Tên thư mục không có code tour này, kiểm tra đúng đoàn.</p>}
           {f.files.length === 0 && <p className="text-muted-foreground">Không có ảnh / PDF.</p>}
           <div className="max-h-40 overflow-y-auto">
-            {f.files.map((x) => (
-              <label key={x.id} className="flex items-start gap-2 py-0.5">
+            {f.files.map((x) => {
+              const it = scan.items.find((y) => y.driveId === x.id);
+              const busy = it?.state === "wait" || it?.state === "reading";
+              // Đã đọc / đã lưu: không còn ô tick, đọc nữa thì bấm Đọc lại
+              if (busy || it?.state === "done" || (x.saved && !it)) return (
+                <div key={x.id} className="flex items-center gap-2 py-0.5">
+                  <Check className={cn("size-4 shrink-0 text-emerald-700 dark:text-emerald-300", busy && "invisible")} />
+                  <span className="min-w-0 flex-1 break-all">{x.folder && <span className="text-muted-foreground">{x.folder} / </span>}{x.name}<span className="text-muted-foreground"> · {busy ? "Đang đọc" : it ? "Đã đọc" : "Đã lưu"}</span></span>
+                  <Button type="button" variant="ghost" size="sm" className="h-6 shrink-0 px-2" disabled={busy} aria-label={`Đọc lại ${x.name}`} onClick={() => (it ? scan.retry(it) : onPick([{ ...x, folderId: f.id }]))}><RotateCcw /> Đọc lại</Button>
+                </div>
+              );
+              return <label key={x.id} className="flex items-start gap-2 py-0.5">
                 <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={on.has(x.id)} onChange={(e) => setOn((s) => { const n = new Set(s); if (e.target.checked) n.add(x.id); else n.delete(x.id); return n; })} />
                 <span className="min-w-0 break-all">{x.folder && <span className="text-muted-foreground">{x.folder} / </span>}{x.name}</span>
-              </label>
-            ))}
+              </label>;
+            })}
           </div>
         </div>
       ))}
-      {files.length > 0 && <Button type="button" size="sm" className="justify-self-start" disabled={!picked.length} onClick={() => { onPick(picked); setOn(new Set()); }}>Đọc {picked.length || ""} file</Button>}
+      {files.some((f) => !f.saved && !scan.items.some((x) => x.driveId === f.id)) && <Button type="button" size="sm" className="justify-self-start" disabled={!picked.length} onClick={() => { onPick(picked); setOn(new Set()); }}>Đọc {picked.length || ""} file</Button>}
     </div>
   );
 }
