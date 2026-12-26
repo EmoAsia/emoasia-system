@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   let data: Parameters<typeof buildTemplateXlsx>[1];
   if (withData) {
     const [td, std] = await Promise.all([transportData(), transportStd()]);
-    data = { ...exportTemplateRows(ex), ...exportSimpleRows(ex, { routes: td.routes, vehicles: td.vehicles, prices: std.prices }, todayISO()) };
+    data = { ...exportTemplateRows(ex), ...exportSimpleRows(ex, { routes: td.routes, vehicles: td.vehicles, ...std }, todayISO()) };
   }
   const file = await buildTemplateXlsx(ex.cities, data);
   if (withData) await audit(user.id, "export", undefined, "catalog", {});

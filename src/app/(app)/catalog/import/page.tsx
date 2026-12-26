@@ -6,12 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { db } from "@/lib/data/repo";
-import { TEMPLATE_TAB_LABEL as TAB_LABEL, TEMPLATE_TABS } from "@/lib/import/catalog-template";
+import { SIMPLE_NAMES, SIMPLE_TABS } from "@/lib/import/catalog-simple";
+import { TEMPLATE_TAB_LABEL, TEMPLATE_TABS } from "@/lib/import/catalog-template";
 import { recentBatches } from "@/lib/import/catalog-template-write";
 import { canExportCatalog, canImportCatalog } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { GuideCsvImport, TemplateImport } from "./template-client";
 
+const TAB_LABEL = { ...TEMPLATE_TAB_LABEL, ...SIMPLE_NAMES };
 export const metadata = { title: "Import / xuất danh mục" };
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -63,7 +65,7 @@ export default async function CatalogImportPage() {
                         <TableCell className="max-w-56 truncate" title={b.fileName}>{b.fileName ?? "—"}</TableCell>
                         <TableCell>{users.get(b.createdById ?? "") ?? "—"}</TableCell>
                         <TableCell className="pr-4 text-sm">
-                          {TEMPLATE_TABS.filter((t) => b.summary[t] && (b.summary[t]!.create || b.summary[t]!.update || b.summary[t]!.deactivate)).map((t) => {
+                          {[...SIMPLE_TABS, ...TEMPLATE_TABS].filter((t) => b.summary[t] && (b.summary[t]!.create || b.summary[t]!.update || b.summary[t]!.deactivate)).map((t) => {
                             const x = b.summary[t]!;
                             return `${TAB_LABEL[t]} ${x.create}/${x.update}/${x.deactivate}`;
                           }).join(" · ") || "Không đổi"}
