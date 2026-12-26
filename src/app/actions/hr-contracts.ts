@@ -107,6 +107,8 @@ async function editTemplate(id: string, action: string, fn: (s: ContractSection[
 
 /** `sectionId` trống = thêm điều khoản mới ngay sau `after`; `was` = lời lúc mở form */
 export async function saveTemplateSection(id: string, sectionId: string | null, after: string | null, was: SectionText | null, data: SectionInput): Promise<FormState> {
+  const me = await hrUser();
+  if (isBad(me)) return me;
   const s = readSection(data);
   if (isBad(s)) return s;
   if (isBlank(s.text)) return { fieldErrors: { body: "Nhập nội dung" } };
