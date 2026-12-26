@@ -80,8 +80,35 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
     } else drops = kpiDrops(rows, built);
   }
   const userName = new Map(d.users.map((u) => [u.id, u.name]));
+  // Tour chờ chốt đã có ô số và danh sách riêng; hộp Chốt bảng lương vẫn nhắc đủ
+  const todo = warnings.filter((w) => w.href !== "#tours");
   const waiting = [...tours.open.map((c) => ({ c, open: true })), ...tours.unsettled.map((c) => ({ c, open: false }))];
   const runs = [...(pending.length ? [{ at: "", by: "", items: pending }] : []), ...(draft ? pr.changes : [])];
+
+  /** Phần chung của dòng bảng (máy tính) và thẻ (điện thoại) */
+  const cells = (s: Payslip) => {
+    const e = emp.get(s.employeeId);
+    const edited: string[] = AUTO_KEYS.filter((k) => isEdited(s, k)).map((k) => AUTO_LABEL[k]);
+    const tour = lines.filter((l) => l.payslipId === s.id && isCommission(l.kind)), adjusted = tour.filter((l) => l.autoAmount !== undefined);
+    if (adjusted.length) edited.push(`hoa hồng ${adjusted.map((l) => l.bookingNo).join(", ")}`);
+    const days = [
+      e?.startDate?.startsWith(pr.month) && s.notEmployedDays > 0 && `Vào làm ${fmtDate(e.startDate)}`,
+      e?.endDate?.startsWith(pr.month) && `Làm tới ${fmtDate(e.endDate)}`,
+      s.unpaidDays > 0 && `Nghỉ trừ lương ${s.unpaidDays}`,
+      s.probationDays > 0 && `Thử việc ${s.probationDays} công × ${s.probationRate}%`,
+    ].filter(Boolean) as string[];
+    return {
+      days, edit: draft && canEditPay(user, e) && <PayslipEditDialog p={s} />,
+      sales: draft && tour.length > 0 && canEditPay(user, e) ? <CommissionDialog p={{ id: s.id, fullName: s.fullName }} lines={tour} /> : money(s.commission),
+      name: (
+        <>
+          <Link href={`/hr/payslips/${s.id}`} className="font-medium underline-offset-4 hover:underline">{s.fullName}</Link>
+          <div className="text-xs text-muted-foreground">{DEPARTMENT_LABEL[s.department as Department] ?? s.department}{s.note ? ` · ${s.note}` : ""}</div>
+          {edited.length > 0 && <div className="text-xs text-violet-700">Sửa tay: {edited.join(", ")}</div>}
+        </>
+      ),
+    };
+  };
 
   return (
     <>
@@ -117,11 +144,11 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
             Khách huỷ sau khi chốt làm giảm thưởng KPI: {drops.map((x) => `${x.fullName} ${money(x.from)} → ${money(x.to)}`).join(", ")}. {manage ? "Mở lại rồi Tính lại để trừ ra" : "Nhờ Quản lý mở lại để trừ ra"}; đã trả thì không thu lại.
           </p>
         )}
-        {warnings.length > 0 && (
+        {todo.length > 0 && (
           <section aria-label="Cần xem" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <h3 className="font-semibold">Cần xem ({warnings.length})</h3>
+            <h3 className="font-semibold">Cần xem ({todo.length})</h3>
             <ul className="mt-1 list-disc space-y-0.5 pl-4">
-              {warnings.map((w) => <li key={w.text}>{w.text}{w.href && (manage || w.href.startsWith("#")) && <> · <Link href={w.href} className="font-medium underline">Mở</Link></>}</li>)}
+              {todo.map((w) => <li key={w.text}>{w.text}{w.href && manage && <> · <Link href={w.href} className="font-medium underline">Mở</Link></>}</li>)}
             </ul>
           </section>
         )}
@@ -134,14 +161,26 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
         </MetricRow>
         <Card>
           <CardContent className="overflow-x-auto">
-            <Table>
+            <ul className="divide-y md:hidden">
+              {rows.map((s) => {
+                const { name, days, sales, edit } = cells(s);
+                return (
+                  <li key={s.id} className="py-2.5 text-sm first:pt-0">
+                    <div className="flex items-start gap-2"><div className="min-w-0 flex-1">{name}</div><b className={`font-semibold tabular-nums${s.net < 0 ? " text-rose-700" : ""}`}>{money(s.net)}</b>{edit}</div>
+                    <div className="mt-1 text-muted-foreground">Công {s.actualDays}/{s.normDays} · Gross {money(s.gross)}{(s.commission !== 0 || lines.some((l) => l.payslipId === s.id && isCommission(l.kind))) && <> · Hoa hồng {sales}</>}</div>
+                    {days.length > 0 && <div className="text-xs text-amber-700">{days.join(" · ")}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+            <Table className="hidden md:table">
               <TableHeader>
                 <TableRow>
                   <TableHead>Nhân viên</TableHead>
                   <TableHead className="text-right">Công</TableHead>
                   <TableHead className="text-right">Lương thực tế</TableHead>
                   <TableHead className="text-right">Phụ cấp, thưởng<InfoTip>Phụ cấp, KPI, làm ngày lễ, review MXH, thưởng cuối năm, phép chưa nghỉ, bù trừ công, điều chỉnh khác</InfoTip></TableHead>
-                  <TableHead className="text-right">Hoa hồng</TableHead>
+                  <TableHead className="text-right">Hoa hồng{draft && manage && <InfoTip>Bấm vào số để xem và sửa theo từng tour</InfoTip>}</TableHead>
                   <TableHead className="text-right">Gross</TableHead>
                   <TableHead className="text-right">BH</TableHead>
                   <TableHead className="text-right">Thuế</TableHead>
@@ -152,36 +191,23 @@ export default async function PayrollPage({ params }: { params: Promise<{ id: st
               </TableHeader>
               <TableBody>
                 {rows.map((s) => {
-                  const e = emp.get(s.employeeId);
-                  const edited: string[] = AUTO_KEYS.filter((k) => isEdited(s, k)).map((k) => AUTO_LABEL[k]);
-                  const tour = lines.filter((l) => l.payslipId === s.id && isCommission(l.kind)), adjusted = tour.filter((l) => l.autoAmount !== undefined);
-                  if (adjusted.length) edited.push(`hoa hồng ${adjusted.map((l) => l.bookingNo).join(", ")}`);
-                  const days = [
-                    e?.startDate?.startsWith(pr.month) && s.notEmployedDays > 0 && `Vào làm ${fmtDate(e.startDate)}`,
-                    e?.endDate?.startsWith(pr.month) && `Làm tới ${fmtDate(e.endDate)}`,
-                    s.unpaidDays > 0 && `Nghỉ trừ lương ${s.unpaidDays}`,
-                    s.probationDays > 0 && `Thử việc ${s.probationDays} công × ${s.probationRate}%`,
-                  ].filter(Boolean) as string[];
+                  const { name, days, sales, edit } = cells(s);
                   return (
                     <TableRow key={s.id}>
-                      <TableCell>
-                        <Link href={`/hr/payslips/${s.id}`} className="font-medium underline-offset-4 hover:underline">{s.fullName}</Link>
-                        <div className="text-xs text-muted-foreground">{DEPARTMENT_LABEL[s.department as Department] ?? s.department}{s.note ? ` · ${s.note}` : ""}</div>
-                        {edited.length > 0 && <div className="text-xs text-violet-700">Sửa tay: {edited.join(", ")}</div>}
-                      </TableCell>
+                      <TableCell>{name}</TableCell>
                       <TableCell className="text-right tabular-nums" title={`Phép năm dùng ${s.annualLeaveUsed} · còn ${s.annualLeaveBalance}`}>
                         {s.actualDays}/{s.normDays}
                         {days.map((x) => <div key={x} className="text-xs whitespace-nowrap text-amber-700">{x}</div>)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{money(s.actualPay)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(other(s))}</TableCell>
-                      <TableCell className="text-right tabular-nums">{draft && tour.length > 0 && canEditPay(user, e) ? <CommissionDialog p={{ id: s.id, fullName: s.fullName }} lines={tour} /> : money(s.commission)}</TableCell>
+                      <TableCell className="text-right tabular-nums">{sales}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(s.gross)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(s.insurance)}</TableCell>
                       <TableCell className="text-right tabular-nums">{money(s.pit)}</TableCell>
                       <TableCell className={`text-right font-medium tabular-nums${s.net < 0 ? " text-rose-700" : ""}`}>{money(s.net)}</TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">{money(s.employerInsurance)}</TableCell>
-                      <TableCell className="text-right">{draft && canEditPay(user, e) && <PayslipEditDialog p={s} />}</TableCell>
+                      <TableCell className="text-right">{edit}</TableCell>
                     </TableRow>
                   );
                 })}

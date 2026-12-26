@@ -105,7 +105,7 @@ export function PayslipEditDialog({ p }: { p: Payslip }) {
     <ActionDialog
       trigger={<Button size="icon" variant="ghost" aria-label={`Sửa phiếu ${p.fullName}`}><Pencil /></Button>}
       title={`Phiếu lương · ${p.fullName}`}
-      info="Bảo hiểm và thuế tự tính lại theo số vừa sửa. Ô có số tự tính: sửa tay thì giữ số đã sửa khi bấm Tính lại, xoá trống thì về số tự tính."
+      info="Hoa hồng sửa theo từng tour: bấm vào số ở cột Hoa hồng. Bảo hiểm và thuế tự tính lại theo số vừa sửa. Ô có số tự tính: sửa tay thì giữ số đã sửa khi bấm Tính lại, xoá trống thì về số tự tính."
       action={savePayslip.bind(null, p.id)}
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"

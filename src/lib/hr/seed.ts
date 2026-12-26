@@ -89,7 +89,7 @@ export async function seedHr(s: Sql) {
       const id = await hrInsert(q, "hr_payroll", { month, normDays: normDays(work, month), status, ...closed });
       if (status === "PAID") { await writePayroll(q, id, await buildPayroll(q, month, sales)); continue; }
       // Kỳ rà soát: lập nháp lúc hoa hồng một tour còn thấp hơn, tính lại thấy số đổi; một tour đã điều chỉnh có lý do
-      const done = sales.commissions.filter((c) => c.state === "FINAL" && c.month <= month && c.main.amount > 0);
+      const done = sales.commissions.filter((c) => c.state === "FINAL" && c.month === month && c.main.amount > 0);
       const before = { ...sales, commissions: sales.commissions.map((c) => (c === done[0] ? { ...c, main: { ...c.main, amount: c.main.amount - 150_000 } } : c)) };
       await writePayroll(q, id, await buildPayroll(q, month, before));
       const [l] = await q<{ employee_id: string; booking_id: string; amount: number }>(

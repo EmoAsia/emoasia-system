@@ -28,7 +28,7 @@ export function payrollWarnings(i: {
   const { open, unsettled } = openTours(i.commissions, i.startMonth, month);
   add(open.length, `${open.length} tour chưa Hoàn tất, hoa hồng dồn sang kỳ sau`, "#tours");
   add(unsettled.length, `${unsettled.length} tour chưa quyết toán, hoa hồng còn có thể đổi`, "#tours");
-  add(i.idleAdjusts?.length, `Điều chỉnh hoa hồng chưa áp dụng, tour đang mở lại hoặc đã đổi sales: ${i.idleAdjusts?.join(", ")}`, "#tours");
+  add(i.idleAdjusts?.length, `Điều chỉnh hoa hồng chưa áp dụng, tour đang mở lại hoặc đã đổi sales: ${i.idleAdjusts?.join(", ")}`);
 
   const accounts = new Set(i.employees.map((e) => e.userId));
   const missing = new Set(i.commissions.filter((c) => c.state === "FINAL" && c.month === month).flatMap((c) => [c.main, c.support].filter((p) => p && p.amount > 0 && !accounts.has(p.userId)).map((p) => p!.userId)));

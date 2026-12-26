@@ -49,7 +49,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
   const num = (n: number) => String(n).replace(".", ",");
   /** Công thực tế gồm những gì: đi làm, ngày lễ, nghỉ có lương */
   const worked = Math.max(0, p.actualDays - p.holidayDays - p.annualLeaveUsed - p.personalLeaveDays);
-  const parts = [`đi làm / worked ${num(worked)}`, p.holidayDays > 0 && `ngày lễ / holidays ${num(p.holidayDays)}`, p.annualLeaveUsed > 0 && `phép năm / annual leave ${num(p.annualLeaveUsed)}`, p.personalLeaveDays > 0 && `việc riêng có lương / personal leave ${num(p.personalLeaveDays)}`].filter(Boolean).join(" · ");
+  const parts = [`đi làm / worked ${num(worked)}`, p.holidayDays > 0 && `ngày lễ / holidays ${num(p.holidayDays)}`, p.annualLeaveUsed > 0 && `phép năm / annual leave ${num(p.annualLeaveUsed)}`, p.personalLeaveDays > 0 && `việc riêng có lương / personal leave ${num(p.personalLeaveDays)}`].filter(Boolean);
 
   const Row = ({ vi, en, v, bold, zero, sub, hint }: { vi: string; en: string; v: React.ReactNode; bold?: boolean; zero?: boolean; sub?: { text: string; amount: number; reason?: string }[]; hint?: string }) => (
     <tr className={cn(bold && "font-semibold", zero && "print:hidden")}>
@@ -104,7 +104,7 @@ export default async function PayslipPage({ params }: { params: Promise<{ id: st
               <Row vi="Công định mức" en="Standard working days" v={num(p.normDays)} hint={p.saturdayDays > 0 ? `Thứ 7 đi làm / Saturdays ${num(p.saturdayDays)}` : undefined} />
               {p.notEmployedDays > 0 && <Row vi="Công ngoài thời gian làm việc" en="Days outside employment" v={num(p.notEmployedDays)} />}
               <Row vi="Nghỉ không lương / ốm" en="Unpaid / sick leave" v={num(p.unpaidDays)} />
-              <Row vi="Công thực tế" en="Actual paid days" v={num(p.actualDays)} hint={parts} />
+              <Row vi="Công thực tế" en="Actual paid days" v={num(p.actualDays)} hint={parts.length > 1 ? `Gồm ${parts.join(" · ")}` : undefined} />
               {p.probationDays > 0 && <Row vi="Trong đó thử việc" en="Of which probation" v={`${num(p.probationDays)} × ${num(p.probationRate)}%`} />}
               <Row vi="Phép năm còn lại" en="Annual leave balance" v={num(p.annualLeaveBalance)} />
 
