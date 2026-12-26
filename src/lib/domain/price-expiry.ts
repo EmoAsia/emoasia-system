@@ -84,12 +84,17 @@ export function copyPlan(products: Product[], byProduct: Map<string, ProductPric
     for (const x of byProduct.get(p.id) ?? []) groups.set(x.supplierId ?? "", [...(groups.get(x.supplierId ?? "") ?? []), x]);
     for (const base of groups.values()) {
       const own = [...base], made: NewPrice[] = [];
-      for (let i = 0; i < 12; i++) {
-        const gap = minus([o.today, end], own.map(span))[0];
-        if (!gap) break;
-        const last = own.reduce<ISODate | undefined>((m, x) => (x.validTo < gap[0] && (!m || x.validTo > m) ? x.validTo : m), undefined);
-        if (!last || (o.recentOnly && i === 0 && last < addDays(o.today, -365))) break;
-        const add = extendOne(own, last, o.percent);
+      // Tìm ngày trống theo từng loại giá (loại ngày, loại khách, cỡ đoàn): năm sau mới có giá cuối tuần thì giá thường vẫn là chưa có
+      const kinds = [...new Map(base.map((x) => [`${x.dayType}|${x.paxType ?? "ALL"}|${x.minPax ?? ""}|${x.maxPax ?? ""}`, x])).values()];
+      for (let i = 0; i < 40; i++) {
+        let add: NewPrice[] = [];
+        for (const k of kinds) {
+          const rows = own.filter((y) => covers(y, k)), gap = minus([o.today, end], rows.map(span))[0];
+          const last = gap && rows.reduce<ISODate | undefined>((m, x) => (x.validTo < gap[0] && (!m || x.validTo > m) ? x.validTo : m), undefined);
+          if (!last || (o.recentOnly && last < addDays(o.today, -365))) continue;
+          add = extendOne(own, last, o.percent);
+          if (add.length) break;
+        }
         if (!add.length) break;
         made.push(...add);
         own.push(...add.map((x, k) => ({ ...x, id: `new-${i}-${k}` })));

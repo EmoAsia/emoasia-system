@@ -56,6 +56,13 @@ describe("lưới giá", () => {
     expect(g.cells.get("b")?.size).toBe(1);
   });
 
+  it("ô trùng giá: hiện giá cao hơn (giá báo khách) dù dòng nào đọc trước, kèm giá thấp hơn", () => {
+    const two = [price("1", "a", { cost: 2_100_000 }), price("2", "a", { cost: 7_400_000 })];
+    for (const ps of [two, [...two].reverse()]) {
+      const g = priceGrid(["a"], ps, 2027), k = g.slots[0].key;
+      expect([g.cells.get("a")!.get(k)!.cost, g.dups.get("a")!.get(k)]).toEqual([7_400_000, [2_100_000]]);
+    }
+  });
   it("khoá khung bỏ qua giá trị mặc định (paxType / currency)", () => {
     expect(slotKey(slotOf(price("x", "a")))).toBe(slotKey(slotOf(price("y", "b", { paxType: "ALL", currency: "VND" }))));
     expect(slotKey(slotOf(price("x", "a")))).not.toBe(slotKey(slotOf(price("y", "b", { minPax: 2 }))));

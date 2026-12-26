@@ -63,7 +63,12 @@ export function catalogTier(
   const gd = guideDays(lines);
   const from = { pax: pax0, rooms: Math.max(1, q.rooms), days: 1, guideDays: gd, vehicles, singles: singleGuestsOf(q) };
   const synced = syncAuto(lines, from, { pax: n, rooms: n === pax0 ? from.rooms : Math.max(1, Math.ceil(n / 2)), days: 1, guideDays: gd, vehicles });
-  const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, (l, p) => repick({ ...l, productId: p.id }, n), vehicles) : synced;
+  // Cỡ nhóm dùng loại xe khác: giá xe mới theo danh mục, giữ tỉ lệ sales đã cộng / bớt (vd. +30% dịp lễ) — không thì nhóm đông thiếu phần đó
+  const otherCar = (l: QuoteLine, id: string) => {
+    const c = repick({ ...l, productId: id }, n), base = l.costManual ? repick(l, pax0) : undefined;
+    return c && base ? Math.round((c * l.unitCost) / base) : c;
+  };
+  const swapped = opts.groupOf ? swapVehicles(synced, opts.groupOf, pax0, n, (l, p) => otherCar(l, p.id), vehicles) : synced;
   const missing: string[] = [];
   const scaled = swapped.map((l, i) => {
     const src = lines[i];

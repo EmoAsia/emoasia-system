@@ -128,8 +128,10 @@ export const slotInYear = (s: Pick<PriceSlot, "validFrom" | "validTo">, year: nu
 
 export interface PriceGrid {
   slots: (PriceSlot & { key: string })[];
-  /** productId → khoá khung → dòng giá */
+  /** productId → khoá khung → dòng giá; khung có vài dòng thì là dòng giá cao hơn, như lúc báo giá */
   cells: Map<string, Map<string, ProductPrice>>;
+  /** Giá còn lại của các ô trùng giá (cùng khung có 2 dòng khác tiền) */
+  dups: Map<string, Map<string, number[]>>;
   /** Năm có giá (để chọn) */
   years: number[];
 }
@@ -141,17 +143,19 @@ export function priceGrid(optionIds: string[], prices: ProductPrice[], year?: nu
   const years = new Set<number>();
   for (const r of rows) for (let y = Number(r.validFrom.slice(0, 4)); y <= Number(r.validTo.slice(0, 4)); y++) years.add(y);
   const slots = new Map<string, PriceSlot & { key: string }>();
-  const cells = new Map<string, Map<string, ProductPrice>>();
+  const cells = new Map<string, Map<string, ProductPrice>>(), dups: PriceGrid["dups"] = new Map();
   for (const r of rows) {
     const s = slotOf(r);
     if (year !== undefined && !slotInYear(s, year)) continue;
     const key = slotKey(s);
     if (!slots.has(key)) slots.set(key, { ...s, key });
     const m = cells.get(r.productId) ?? new Map<string, ProductPrice>();
-    if (!m.has(key)) m.set(key, r);
+    const was = m.get(key), [top, low] = was && dearer(was, r) <= 0 ? [was, r] : [r, was];
+    m.set(key, top);
     cells.set(r.productId, m);
+    if (low && low.cost !== top.cost) { const d = dups.get(r.productId) ?? new Map<string, number[]>(); d.set(key, [...(d.get(key) ?? []), low.cost]); dups.set(r.productId, d); }
   }
-  return { slots: [...slots.values()].sort(compareSlots), cells, years: [...years].sort((a, b) => a - b) };
+  return { slots: [...slots.values()].sort(compareSlots), cells, dups, years: [...years].sort((a, b) => a - b) };
 }
 
 /** Bảng dán từ Excel / Sheet: dòng tách \n, cột tách tab */
