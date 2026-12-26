@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityNights, cleanSkips, coverage, coverageGaps, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, skipsAfterInsert, skipsAfterRemove, splitRoom, withBreakfast, type GridLine } from "@/lib/domain/tick-grid";
+import { cityNights, cleanSkips, coverage, coverageGaps, freshMornings, gapSummary, gridRows, joinRoom, lineDays, mealSet, parseDayText, rowCity, runs, setRowDays, skipsAfterInsert, skipsAfterRemove, splitRoom, withBreakfast, type GridLine } from "@/lib/domain/tick-grid";
 
 const L = (p: Partial<GridLine> & { key: string }): GridLine => ({ category: "TRANSPORT", unit: "VEHICLE_TRIP", name: "Xe", times: 1, dayNo: null, productId: "x", ...p });
 
@@ -144,5 +144,9 @@ describe("thêm / xoá ngày", () => {
     const days = [1, 2, 3, 4].map((dayNo) => ({ dayNo, meals: undefined as string | undefined }));
     expect(withBreakfast(days, [hotel], [2, 4]).map((d) => d.meals)).toEqual([undefined, "B", undefined, undefined]);
     expect(withBreakfast([{ dayNo: 2, meals: "L" }], [hotel], [2])[0].meals).toBe("L");
+    // Chọn khách sạn cho đêm mới: chỉ sáng sau đêm đó, đêm đã có chỗ ngủ thì thôi
+    expect(freshMornings([], [hotel], 5)).toEqual([2, 3]);
+    expect(freshMornings([hotel], [{ ...hotel, times: 3 }], 5)).toEqual([4]);
+    expect(freshMornings([hotel], [{ ...hotel, name: "Khách sạn khác" }], 5)).toEqual([]);
   });
 });

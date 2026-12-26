@@ -50,6 +50,8 @@ export function opsServicesForQuote(
   cities: City[],
 ) {
   const names = new Map(cities.map((c) => [c.id, c.nameVi]));
+  // Vùng: dịch vụ gắn đúng một thành phố thì theo dịch vụ (tiễn Nội Bài ngày bay vào Hội An vẫn là Hà Nội), còn lại theo nơi nghỉ đêm của ngày
+  const ownCity = (id: string | undefined) => { const c = d.products.find((p) => p.id === id)?.cityIds; return c?.length === 1 ? names.get(c[0]) : undefined; };
   const dayCities = new Map(d.quoteDays.filter((x) => x.quoteId === quote.id && x.cityId && names.has(x.cityId)).map((x) => [x.dayNo, names.get(x.cityId!)!]));
   return opsServicesFromQuote(
     lines,
@@ -59,7 +61,7 @@ export function opsServicesForQuote(
     { links: d.supplierProducts, prices: d.productPrices, usdRate: quote.usdRate || d.settings.usdRate, pax },
     dayCities,
     { beds: bedGuests(quote), rooms: quote.rooms, singles: singleGuestsOf(quote) },
-  );
+  ).map((s) => ({ ...s, region: ownCity(s.productId) ?? s.region }));
 }
 
 /** Dịch vụ của bản chính theo dòng báo giá: dòng mới trên phiếu điều tour lấy sẵn NCC + giá NCC như lúc chốt (`sendFormVersion`) */

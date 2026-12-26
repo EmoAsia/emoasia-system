@@ -56,7 +56,7 @@ describe("invoice và tiền khách đã trả", () => {
     S.user = U.sales;
     const i1 = (await IV.createInvoice(b)).id!;
     S.user = U.acc;
-    // Nút Ghi thanh toán chung không gửi invoiceId
+    // Nút Ghi tiền về chung không gửi invoiceId
     expect(await pay(b, { originalAmount: "300", accountId: usdFund })).toEqual({ ok: true });
     expect((await load(b)).txns[0].invoiceId).toBe(i1);
     S.user = U.sales;

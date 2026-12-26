@@ -40,19 +40,33 @@ export function lineCoster(o: {
 }
 export type LineCoster = ReturnType<typeof lineCoster>;
 
-/** Cộng % dịp lễ của nhà xe vào đơn giá: thành giá sửa tay (đổi ngày không tự tính lại, xoá trống ô giá để về giá danh mục) */
+/** Cộng % dịp lễ của nhà xe vào đơn giá: thành giá sửa tay (xoá trống ô giá để về giá danh mục); đổi ngày thì cộng lại / bỏ theo ngày mới (`rehold`) */
 export const holidayPatch = (l: Pick<QuoteLine, "unitCost">, pct: number): Pick<QuoteLine, "unitCost" | "costManual"> => ({ unitCost: Math.round((l.unitCost * (100 + pct)) / 100_000) * 1000, costManual: true });
 
 /** Giá danh mục dùng cho 1 dòng, undefined = không có */
 type CostOf = (l: CostLine) => number | undefined;
+/** % lễ của nhà xe cho dòng xe, undefined = ngày thường / không phải xe */
+type PctOf = (l: CostLine) => number | undefined;
+
+/** Dòng đang đúng bằng giá danh mục cũ + % lễ đã bấm cộng → giá cho ngày mới: còn dịp lễ thì cộng lại, ra khỏi lễ thì về giá danh mục */
+function rehold<L extends CostLine & Pick<QuoteLine, "unitCost" | "costManual">>(l: L, was: number | undefined, wasPct: number | undefined, now: number | undefined, nowPct: number | undefined): L {
+  if (!l.costManual || !wasPct || was === undefined || now === undefined || l.unitCost !== holidayPatch({ unitCost: was }, wasPct).unitCost) return l;
+  const next = nowPct ? holidayPatch({ unitCost: now }, nowPct) : { unitCost: now, costManual: undefined };
+  return next.unitCost === l.unitCost && nowPct ? l : { ...l, ...next };
+}
 
 /**
  * Đổi ngày đến / số khách / tỉ giá: dòng danh mục có giá đổi theo chuyến → lấy giá mới. Giá sửa tay giữ nguyên;
  * danh mục chưa có giá cho chuyến mới → giữ giá đang có (màn soạn cảnh báo). Trả về chính mảng cũ nếu không có gì đổi.
  */
-export function repriceTrip<L extends CostLine & Pick<QuoteLine, "unitCost" | "costManual">>(lines: L[], was: CostOf, now: CostOf): L[] {
+export function repriceTrip<L extends CostLine & Pick<QuoteLine, "unitCost" | "costManual">>(lines: L[], was: CostOf, now: CostOf, pct?: { was: PctOf; now: PctOf }): L[] {
   let changed = false;
   const out = lines.map((l) => {
+    if (l.productId && l.costManual && pct) {
+      const x = rehold(l, was(l), pct.was(l), now(l), pct.now(l));
+      changed ||= x !== l;
+      return x;
+    }
     if (!l.productId || l.costManual) return l;
     const c = now(l);
     if (c === undefined || c === l.unitCost || c === was(l)) return l;
@@ -63,12 +77,17 @@ export function repriceTrip<L extends CostLine & Pick<QuoteLine, "unitCost" | "c
 }
 
 /** Dòng vừa thêm / tách / dời ngày, đổi số đêm, đổi km: lấy giá danh mục theo ngày mới (Tết, cuối tuần, giao mùa) */
-export function repriceMoved<L extends CostLine & Pick<QuoteLine, "unit" | "unitCost" | "costManual"> & { key: string }>(before: L[], after: L[], now: CostOf): L[] {
+export function repriceMoved<L extends CostLine & Pick<QuoteLine, "unit" | "unitCost" | "costManual"> & { key: string }>(before: L[], after: L[], now: CostOf, pct?: PctOf): L[] {
   if (before === after) return after;
   const old = new Map(before.map((l) => [l.key, l]));
   let changed = false;
   const out = after.map((l) => {
     const o = old.get(l.key);
+    if (l.productId && l.costManual && pct && o && o.productId === l.productId && o.dayNo !== l.dayNo) {
+      const x = rehold(l, now({ ...o, km: l.km }), pct(o), now(l), pct(l));
+      changed ||= x !== l;
+      return x;
+    }
     if (!l.productId || l.costManual || (o && o.productId === l.productId && o.dayNo === l.dayNo && (o.times === l.times || l.unit !== "ROOM_NIGHT") && o.km === l.km)) return l;
     const c = now(l);
     if (c === undefined || c === l.unitCost) return l;
