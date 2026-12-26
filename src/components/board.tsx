@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, CircleDollarSign, ClipboardList, PhoneCall, Users, XCircle } from "lucide-react";
+import { AlertTriangle, CircleDollarSign, ClipboardList, PhoneCall, Star, Users, XCircle } from "lucide-react";
 import { ToneBadge } from "@/components/status-badge";
 import type { QuoteBadge } from "@/lib/domain/quote";
 import { moneyShort } from "@/lib/format";
@@ -16,7 +16,10 @@ export interface BoardCard {
   name: string;
   code?: string;
   when?: string;
-  pax?: number;
+  /** Số khách, có thể là khoảng "4–6" */
+  pax?: number | string;
+  /** Request ưu tiên */
+  star?: boolean;
   /** Người phụ trách; `whoMissing`: chưa có người (chữ cam) */
   who?: string;
   whoMissing?: boolean;
@@ -132,7 +135,7 @@ function Card({ c }: { c: BoardCard }) {
   return (
     <Link href={c.href} draggable={false} className="block rounded-lg border bg-card p-3 text-sm shadow-xs transition hover:border-primary/40 hover:shadow-sm">
       <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 leading-tight font-medium break-words">{c.name}</span>
+        <span className="min-w-0 leading-tight font-medium break-words">{c.star && <Star aria-label="Ưu tiên" className="mr-1 inline size-3.5 fill-current text-amber-500" />}{c.name}</span>
         {c.value ? <span className="shrink-0 text-xs font-medium">{moneyShort(c.value)}</span> : null}
       </div>
       {c.code && <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={c.code}>{c.code}</div>}

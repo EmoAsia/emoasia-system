@@ -1,29 +1,13 @@
-import { addDays, todayISO } from "../domain/dates";
 import { phoneKey } from "../domain/customer";
 import { mentionedIds } from "../domain/mention";
-import type { Booking, FollowUpChannel, ISODate, Lead, User } from "../domain/types";
-import { insertRow, updateRow } from "./rows";
+import type { Booking, ISODate, Lead, User } from "../domain/types";
+import { insertRow } from "./rows";
 import type { Query } from "./sql";
 
 /**
- * Tạo request / ghi follow-up / ghi chú nội bộ — dùng chung cho giao diện (server action) và AI (MCP), chạy trong transaction `q`.
- * Kiểm quyền do nơi gọi làm (canEditRequest / canSeeTrip).
+ * Tạo request / ghi chú nội bộ — dùng chung cho giao diện (server action) và AI (MCP), chạy trong transaction `q`.
+ * Ghi follow-up: `writeFollowUp` ở request-state.ts. Kiểm quyền do nơi gọi làm (canEditRequest / canSeeTrip).
  */
-
-export async function writeFollowUp(
-  q: Query,
-  user: Pick<User, "id">,
-  r: Pick<Lead, "id" | "status">,
-  v: { date: ISODate; feedback: string; nextFollowUpAt?: ISODate; channel?: FollowUpChannel; noReply?: boolean },
-  today: ISODate = todayISO(),
-) {
-  await insertRow(q, "follow_up", { requestId: r.id, date: v.date, feedback: v.feedback, byId: user.id, channel: v.channel, noReply: v.noReply ?? false });
-  await updateRow(q, "request", r.id, {
-    status: ["NEW", "CONTACTED", "QUOTED"].includes(r.status) ? "FOLLOW_UP" : undefined,
-    // Ghi bù cho ngày đã qua: hẹn lần sau vẫn tính từ hôm nay (không hẹn vào quá khứ)
-    nextFollowUpAt: v.nextFollowUpAt ?? addDays(v.date > today ? v.date : today, 3),
-  });
-}
 
 /** Ghi chú nội bộ (chỉ thêm mới); "@Tên" người trong `audience` → thông báo. Trả về số người được nhắc */
 export async function writeInternalNote(
@@ -52,6 +36,7 @@ export interface NewRequestInput {
   travelDateText?: string;
   travelStart?: ISODate;
   pax?: number;
+  paxMax?: number;
   days?: number;
   source?: string;
   customerNotes?: string;

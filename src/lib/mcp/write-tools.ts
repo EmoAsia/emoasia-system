@@ -1,11 +1,12 @@
-import { writeFollowUp, writeInternalNote, writeNewRequest } from "../data/trip-writes";
+import { newBatch, writeFollowUp } from "../data/request-state";
+import { writeInternalNote, writeNewRequest } from "../data/trip-writes";
 import { notifyRequestAssigned } from "../data/trip-notify";
 import { buildTourCode, salesTag } from "../domain/code";
 import { normalizeNationality } from "../domain/countries";
 import { resolveCustomer } from "../data/customers";
 import type { Query } from "../data/sql";
 import type { ISODate, User } from "../domain/types";
-import { can, canEditRequest, canSeeTrip, isSalesTeam } from "../rbac";
+import { can, canEditRequest, canOpenTrip, canSeeTrip, isSalesTeam } from "../rbac";
 import { bookingUrl, leadUrl } from "../trip-nav";
 import { ToolError, bookingByRef, requestByRef, type ToolCtx } from "./tools";
 
@@ -22,7 +23,7 @@ export interface AddFollowUpArgs {
   feedback: string;
   /** Ngày follow-up (mặc định hôm nay) */
   date?: ISODate;
-  /** Hẹn lần sau (mặc định hôm nay + 3 ngày) */
+  /** Hẹn lần sau (mặc định theo ngày đến của khách — suggestNextDays) */
   nextFollowUpAt?: ISODate;
 }
 
@@ -35,8 +36,9 @@ export async function addFollowUp(c: ToolCtx, tx: Tx, a: AddFollowUpArgs) {
   if (feedback.length < 2) throw new ToolError("Thiếu nội dung feedback của khách");
   const date = a.date ?? c.today;
   if (a.nextFollowUpAt && a.nextFollowUpAt < date) throw new ToolError("Ngày hẹn follow-up lần sau phải sau ngày follow-up");
-  await tx((q) => writeFollowUp(q, c.user, r, { date, feedback, nextFollowUpAt: a.nextFollowUpAt }, c.today));
-  return { ok: true, request: r.code ?? r.id, date, url: link(c, leadUrl(r, "follow-up")) };
+  const fu = await tx((q) => writeFollowUp(q, c.user, r.id, { date, feedback, nextFollowUpAt: a.nextFollowUpAt }, c.today, { batch: newBatch() }));
+  if (!fu) throw new ToolError("Request vừa được đóng (đã chốt / không chốt) — không ghi follow-up được");
+  return { ok: true, request: r.code ?? r.id, date, nextFollowUpAt: fu.nextFollowUpAt, url: link(c, leadUrl(r, "follow-up")) };
 }
 
 export interface AddNoteArgs {
@@ -49,12 +51,13 @@ export async function addInternalNote(c: ToolCtx, tx: Tx, a: AddNoteArgs) {
   if (!!a.requestIdOrCode === !!a.bookingIdOrCode) throw new ToolError("Chọn đúng 1 trong 2: request hoặc booking");
   const b = a.bookingIdOrCode ? bookingByRef(c, a.bookingIdOrCode) : undefined;
   const r = a.requestIdOrCode ? requestByRef(c, a.requestIdOrCode, (x) => canSeeTrip(c.user, x, c.d.bookings.find((y) => y.id === x.bookingId))) : b?.requestId ? c.d.requests.find((x) => x.id === b.requestId) : undefined;
-  if ((a.bookingIdOrCode && !b) || (a.requestIdOrCode && !r) || !canSeeTrip(c.user, r, b)) {
+  const won = !b && r?.bookingId ? c.d.bookings.find((x) => x.id === r.bookingId) : undefined;
+  if ((!b && !r) || !canOpenTrip(c.user, r, b, won)) {
     throw new ToolError(`Không tìm thấy "${a.bookingIdOrCode ?? a.requestIdOrCode}" (hoặc bạn không có quyền xem)`);
   }
   const body = a.body.trim();
   if (!body) throw new ToolError("Thiếu nội dung ghi chú");
-  const audience = c.d.users.filter((u) => u.active && canSeeTrip(u, r, b));
+  const audience = c.d.users.filter((u) => canOpenTrip(u, r, b, won));
   const mentioned = await tx((q) => writeInternalNote(q, c.user, { r, b }, body, audience));
   return { ok: true, mentioned, url: link(c, b ? bookingUrl(b) : leadUrl(r!)) };
 }
@@ -67,6 +70,8 @@ export interface CreateRequestArgs {
   travelStart?: ISODate;
   travelDateText?: string;
   pax?: number;
+  /** Khách nói một khoảng ("4–6 người"): số nhiều nhất */
+  paxMax?: number;
   days?: number;
   source?: string;
   refPackage?: string;
@@ -107,7 +112,7 @@ export async function createRequest(c: ToolCtx, tx: Tx, a: CreateRequestArgs) {
 
   const v = {
     customerName, email, phone: a.phone?.trim() || undefined, nationality, source,
-    travelStart: a.travelStart, travelDateText: a.travelDateText?.trim() || undefined, pax: a.pax, days: a.days,
+    travelStart: a.travelStart, travelDateText: a.travelDateText?.trim() || undefined, pax: a.pax, paxMax: a.pax && a.paxMax && a.paxMax > a.pax ? a.paxMax : undefined, days: a.days,
     refPackage: a.refPackage?.trim() || undefined, customerNotes: a.customerNotes?.trim() || undefined,
   };
   const code = sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: customerName, days: v.days, pax: v.pax }) : undefined;

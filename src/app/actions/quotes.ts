@@ -14,6 +14,8 @@ import { PRODUCT_CATEGORIES, UNITS } from "@/lib/domain/catalog";
 import { BLOCK_KINDS, blocksForQuote, newShareToken } from "@/lib/domain/program";
 import { randomBytes } from "node:crypto";
 import { diffDays, followUpAfterQuote, todayISO } from "@/lib/domain/dates";
+import { stateAfter } from "@/lib/domain/request-list";
+import { lockRequest, saveState } from "@/lib/data/request-state";
 import { ITINERARY_SOURCES, defaultMargins, quoteTotals, QUOTE_STATUS_LABEL, cleanRevName, type Quote } from "@/lib/domain/quote";
 import { cleanTiers, MAX_TIERS } from "@/lib/domain/quote-tiers";
 import { cleanSkips } from "@/lib/domain/tick-grid";
@@ -329,7 +331,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   return { ok: true, updatedAt: fresh[0]?.u };
 }
 
-/** Gửi khách: khoá bản. Bản của request: ghi ngày gửi báo giá (Mới / Đã liên hệ → Đã gửi báo giá); bản của booking: báo điều hành */
+/** Gửi khách: khoá bản. Bản của request: ghi ngày gửi báo giá (Mới / Đã liên hệ / Không chốt → Đã gửi báo giá); bản của booking: báo điều hành */
 export async function sendQuote(id: string) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };
   const { user, d, q, r, b } = await loadQuote(id);
@@ -345,15 +347,14 @@ export async function sendQuote(id: string) {
       if (b && b.status !== "CANCELLED") await notifyOps(tx, b, user, `${user.name} gửi khách chương trình RV${q.revision} — chưa phải revision chính, chờ khách xác nhận`);
       return;
     }
-    const patch: Record<string, unknown> = {};
-    if (!r!.quoteSentAt) patch.quoteSentAt = todayISO();
-    if (r!.status === "NEW" || r!.status === "CONTACTED") patch.status = "QUOTED";
-    // Tự hẹn follow-up sau khi gửi báo giá (giữ lịch đã hẹn nếu còn hạn)
-    if (r!.status !== "WON" && r!.status !== "LOST") {
-      const next = followUpAfterQuote(r!.nextFollowUpAt, todayISO());
-      if (next !== r!.nextFollowUpAt) patch.nextFollowUpAt = next;
-    }
-    if (Object.keys(patch).length) await updateRow(tx, "request", r!.id, patch);
+    // Request: ghi ngày gửi + hẹn follow-up (giữ lịch còn hạn). Đã Không chốt mà gửi báo giá mới = mở lại
+    const cur = await lockRequest(tx, r!.id);
+    if (!cur || cur.state.status === "WON") return;
+    const reopen = cur.state.status === "LOST";
+    const next = stateAfter(cur.state, "QUOTED", { nextFollowUpAt: followUpAfterQuote(cur.state.nextFollowUpAt, todayISO()) }, todayISO());
+    if (cur.state.status === "FOLLOW_UP") next.status = "FOLLOW_UP";
+    if (reopen) await saveState(tx, r!.id, cur.state, next, "status", { userId: user.id }, { auto: true });
+    else await updateRow(tx, "request", r!.id, { ...next });
   });
   await auditOwner(user.id, q, "quote.send", { revision: q.revision, pricePerPax: q.pricePerPax, pricePerPaxUsd: q.pricePerPaxUsd });
   touch();
@@ -430,7 +431,7 @@ export async function shareQuote(id: string) {
 
 /**
  * Request: đánh dấu / bỏ đánh dấu RV khách đã chốt (chưa tạo booking). Mỗi request 1 bản chốt — chốt bản khác thì bản cũ về "Đã gửi khách".
- * Convert thành booking chỉ từ bản đã chốt.
+ * Tạo booking theo báo giá chỉ từ bản đã chốt.
  */
 export async function chooseQuote(id: string, on: boolean) {
   if (!(await quotesOn())) return { error: QUOTES_DISABLED };

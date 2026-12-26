@@ -27,7 +27,7 @@ export function newQuoteInfo(own: QuoteOwnerRef, r?: Lead, b?: Booking) {
 export function tripNow(own: QuoteOwnerRef, r?: Lead, b?: Booking): TripNow {
   return b && own.bookingId
     ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children }
-    : { startDate: r?.travelStart, pax: r?.pax };
+    : { startDate: r?.travelStart, pax: r?.pax, paxMax: r?.paxMax };
 }
 
 type PriceData = Pick<DB, "products" | "productPrices" | "settings">;

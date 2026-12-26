@@ -67,7 +67,8 @@ export interface MessageContext {
   code?: string;
   startDate?: string;
   endDate?: string;
-  pax?: number;
+  /** Số khách, có thể là khoảng "4–6" */
+  pax?: number | string;
   days?: number;
   /** Số tiền (VND) — booking tính bằng USD thì hiện USD theo tỷ giá của booking (db/0150) */
   total?: number;

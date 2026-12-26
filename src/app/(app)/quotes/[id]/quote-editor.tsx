@@ -19,6 +19,7 @@ import { TickGrid, type OpsTag } from "./tick-grid";
 import type { QuoteWarn } from "./quote-warn";
 import { pushQuoteToOps, quoteOpsChanges, useTourForRequest } from "@/app/actions/quotes";
 import type { OpsChanges } from "@/lib/data/booking-quote";
+import { paxText } from "@/lib/domain/pax-range";
 import { tripDiffers, tripLabel, tripPeople, type TripNow } from "@/lib/domain/quote-source";
 import { QuoteSourceDialog } from "../../_trip/quote-source-dialog";
 import { ProgramStudio, dayFlag, type StudioSel } from "./program-studio";
@@ -427,7 +428,7 @@ export function QuoteEditor({
   // Request / booking đã đổi ngày đến hoặc số khách so với bản này
   const tripOff = !!trip && !tourMode && tripDiffers({ startDate: h.startDate, adults: h.adults, children: h.children }, trip);
   const tripName = quote.bookingId ? "Booking" : "Request";
-  const tripNowText = trip ? tripLabel({ startDate: trip.startDate ?? h.startDate, pax: trip.pax ?? pax }) : "";
+  const tripNowText = trip ? tripLabel({ startDate: trip.startDate ?? h.startDate, pax: paxText(trip) || pax }) : "";
   /** Lấy ngày đến + số khách theo request / booking — như sales tự sửa 2 ô đó: số lượng, loại xe, giá chưa sửa tay tính lại ở effect trên */
   const applyTrip = () => {
     if (!trip) return;

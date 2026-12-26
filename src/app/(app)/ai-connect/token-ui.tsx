@@ -1,5 +1,6 @@
 "use client";
 
+import { keepValues } from "@/components/action-dialog";
 import { Check, Copy } from "lucide-react";
 import { useActionState, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -41,7 +42,7 @@ export function IssueTokenForm({ users, defaultDays, maxDays }: { users: UserOpt
   const [state, action, pending] = useActionState<IssueTokenState, FormData>(issueApiTokenAction, {});
   return (
     <div className="space-y-3">
-      <form action={action} className="grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_8rem_auto] md:items-end">
+      <form onSubmit={keepValues(action)} className="grid gap-3 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_8rem_auto] md:items-end">
         <Field label="Người dùng" htmlFor="token-user">
           <select id="token-user" name="userId" required defaultValue="" className="h-9 w-full rounded-md border bg-card px-2 text-sm">
             <option value="" disabled>Chọn người dùng</option>
