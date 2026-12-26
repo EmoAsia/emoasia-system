@@ -4,6 +4,8 @@
  * Ngày lưu dạng chuỗi ISO `YYYY-MM-DD` (không giờ) để tránh lệch múi giờ.
  */
 
+import type { LostCode } from "./lost";
+
 export type ISODate = string;
 export type ID = string;
 
@@ -56,12 +58,14 @@ export interface Lead {
   refPackage?: string;
   /** Tour / chương trình mẫu khách quan tâm (ô Ref package) */
   tourProductId?: string;
-  /** Ngày đi khách ghi tự do: "dec", "April 19 to 25" */
+  /** Thời gian đi khách ghi tự do: "dec", "April 19 to 25" */
   travelDateText?: string;
   travelStart?: ISODate;
   customerType?: string;
   receivedAt: ISODate;
+  /** Số khách; khách nói một khoảng "4–6" thì đây là số ít nhất, `paxMax` là số nhiều nhất */
   pax?: number;
+  paxMax?: number;
   days?: number;
   star?: string;
   customerNotes?: string;
@@ -71,7 +75,12 @@ export interface Lead {
   quoteSentAt?: ISODate;
   status: RequestStatus;
   nextFollowUpAt?: ISODate;
+  /** Nhóm lý do không chốt (domain/lost.ts), kèm ghi chú và ngày đóng */
+  lostCode?: LostCode;
   lostReason?: string;
+  lostAt?: ISODate;
+  /** Sao: sales tự đánh dấu khách ưu tiên */
+  priority?: boolean;
   bookingId?: ID;
   customerId?: ID;
   legacySource?: "OLD" | "2026";

@@ -122,7 +122,7 @@ describe("tạo mới chỉ gửi ô bắt buộc", () => {
     await run("update_booking", { bookingId }, { note: "ghi chú AI" });
   });
   it("create_direct_booking chỉ ô bắt buộc", async () => {
-    await run("create_direct_booking", {}, { code: "MCP-DIRECT-1", customerName: "Mr. Direct", startDate: "2027-04-01", endDate: "2027-04-04", closedAt: "2026-12-20", adults: 2, source: "Website", salesId: sales.id });
+    await run("create_direct_booking", {}, { code: "MCP-DIRECT-1", customerName: "Mr. Direct", startDate: "2027-04-01", endDate: "2027-04-04", closedAt: "2026-12-20", adults: 2, landTourVN: 12_000_000, source: "Website", salesId: sales.id });
     expect(await q("SELECT currency FROM app.booking WHERE code = 'MCP-DIRECT-1'")).toEqual([{ currency: "VND" }]);
   });
 });
