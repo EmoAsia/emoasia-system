@@ -1,5 +1,4 @@
-import { Lock, MessageSquareText } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Lock } from "lucide-react";
 import { cookies } from "next/headers";
 import { PanelSheetButton, SidePanelFrame } from "@/components/side-panel";
 import { PANEL_COOKIE, parsePanelPref } from "@/lib/side-panel";
@@ -95,13 +94,12 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)}>
       {/* Bản in của từng mục có tiêu đề riêng */}
       <div className="contents print:hidden">
-        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} />
+        <PageHeader title={b.customerName} crumbs={[{ href: "/bookings", label: "Bookings" }]} bodyTitle />
       </div>
       <PageBody>
         <AutoRefresh watch={`trip:${b.id}${r ? `,${r.id}` : ""}`} />
         <TripBar
           {...bar}
-          people={b.note && b.note.length <= 60 ? b.note : bar.people}
           link={bar.link ? { ...bar.link, label: "Request gốc" } : undefined}
           active={undefined}
           actions={
@@ -117,7 +115,6 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
                   phone={b.phone ?? r?.phone}
                   email={b.email ?? r?.email}
                   target={{ bookingId: b.id }}
-                  trigger={sendOk ? undefined : <Button size="sm"><MessageSquareText /> Tin nhắn mẫu</Button>}
                 />
               )}
               {editBk && b.opsStatus !== "COMPLETED" && <BookingMoreMenu c={cancelInfo(d, b)} />}

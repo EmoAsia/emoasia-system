@@ -173,7 +173,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
               ...(flightOff.length ? [["", <span key="fw" className="text-amber-700">{flightOff.join(" · ")}</span>] as Row] : []),
               ...(b.dietary ? [["Ăn uống", b.dietary] as Row] : []),
               ...(b.otherNotes ? [["Lưu ý", <span key="n" className="text-amber-700">{b.otherNotes}</span>] as Row] : []),
-              ...(b.note && b.note.length > 60 ? [["Ghi chú", b.note] as Row] : []),
+              ...(b.note ? [["Ghi chú", <span key="bn" className="whitespace-pre-line">{b.note}</span>] as Row] : []),
               ["Ngày chốt", fmtDate(b.closedAt)],
             ]} />
           </Section>

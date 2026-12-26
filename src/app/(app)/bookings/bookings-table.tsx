@@ -57,9 +57,9 @@ export interface BookingRow {
   opsOwnerName: string;
   /** Hạn chốt dịch vụ (cut-off), "" nếu chưa có */
   cutOffDate: string;
-  /** Ghi chú booking — hiện trên thanh tour ở Calendar */
+  /** Ghi chú nội bộ của booking (dòng phụ ở cột Lưu ý) */
   note: string;
-  /** Lưu ý khác của điều hành */
+  /** Lưu ý khác của đoàn: có trên phiếu guide và tin gửi NCC */
   otherNotes: string;
   cost: number;
   profit: number | null;
@@ -169,12 +169,12 @@ function stage(r: BookingRow, today: string): { label: string; tone: PillTone; r
   const col = bookingColumn(r, today);
   if (!col) return { label: "Đã huỷ", tone: "gray", rank: 9 };
   if (col === "COMPLETED") return { label: "Hoàn tất", tone: "green", rank: 8 };
-  if (col === "ENDED") return { label: "Đã kết thúc", tone: "gray", rank: 7 };
+  if (col === "ENDED") return { label: "Chưa hoàn tất", tone: "amber", rank: 7 };
   if (col === "TRAVELING") return { label: "Đang đi", tone: "violet", rank: 6 };
   const late = !!r.cutOffDate && r.cutOffDate < today;
   if (r.opsStatus === "IN_PROGRESS" && r.servicesPending > 0 && late) return { label: `${r.servicesPending} DV chưa xác nhận`, tone: "red", rank: 0 };
   if (col === "UNPAID") return { label: DEPOSIT_STATE_LABEL[r.depositState], tone: "amber", rank: 1 };
-  if (col === "NOT_SENT") return { label: "Chưa gửi điều hành", tone: "gray", rank: 2 };
+  if (col === "NOT_SENT") return { label: OPS_STATUS_LABEL.NOT_SENT, tone: "gray", rank: 2 };
   if (r.servicesTotal > 0) {
     const ok = r.servicesTotal - r.servicesPending;
     return { label: `Đang điều · ${ok}/${r.servicesTotal}`, tone: ok >= r.servicesTotal ? "blue" : "amber", rank: ok >= r.servicesTotal ? 4 : 3 };
@@ -187,7 +187,7 @@ function StagePill({ r, today }: { r: BookingRow; today: string }) {
   return <Pill tone={st.tone}>{st.label}</Pill>;
 }
 
-const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes}`;
+const searchText = (r: BookingRow) => `${r.bookingNo} ${r.code} ${r.customerName} ${r.find} ${r.salesName} ${r.nationality} ${r.otherNotes} ${r.note}`;
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 
 /** Cut-off: "quá N ngày" (đỏ) / "dd/mm · còn N ngày" (cam, ≤ 7 ngày) / dd/mm */
@@ -290,7 +290,7 @@ function BookingCard({ r, today, showFinance }: { r: BookingRow; today: string; 
       )}
       <div className="flex justify-between gap-3 border-t pt-2 text-xs text-muted-foreground">
         <span className="min-w-0 truncate">{r.salesName || "Chưa có sales"} · {r.opsOwnerName ? `ĐH ${r.opsOwnerName}` : <span className={cn(open && r.endDate >= today && "text-amber-700")}>Chưa giao điều hành</span>}</span>
-        {open && r.cutOffDate && <span className="shrink-0">Hạn chốt DV <CutOffCell r={r} today={today} /></span>}
+        {open && r.cutOffDate && <span className="shrink-0">Cut-off <CutOffCell r={r} today={today} /></span>}
       </div>
     </div>
   );
@@ -420,20 +420,21 @@ export function BookingsTable({
     { accessorKey: "pax", header: "Pax", meta: { label: "Số khách", align: "right", total: (r) => total(r, "pax") } },
     {
       accessorKey: "cutOffDate",
-      header: "Hạn chốt DV",
-      meta: { label: "Hạn chốt dịch vụ (cut-off)" },
+      header: "Cut-off",
+      meta: { label: "Cut-off (hạn chốt dịch vụ)" },
       sortingFn: (a, b) => (a.original.cutOffDate || "9999").localeCompare(b.original.cutOffDate || "9999"),
       cell: ({ row }) => <CutOffCell r={row.original} today={today} />,
     },
     {
       accessorKey: "otherNotes",
-      header: "Ghi chú",
-      meta: { label: "Ghi chú" },
+      header: "Lưu ý",
+      meta: { label: "Lưu ý · ghi chú" },
       enableSorting: false,
-      cell: ({ row }) =>
-        row.original.otherNotes ? (
-          <div className="line-clamp-3 w-28 text-xs whitespace-pre-line" title={row.original.otherNotes}>
-            {row.original.otherNotes}
+      cell: ({ row: { original: { otherNotes, note } } }) =>
+        otherNotes || note ? (
+          <div className="w-28 text-xs whitespace-pre-line" title={[otherNotes, note].filter(Boolean).join("\n")}>
+            {otherNotes && <div className="line-clamp-3">{otherNotes}</div>}
+            {note && <div className={cn("text-muted-foreground", otherNotes ? "line-clamp-1" : "line-clamp-3")}>{note}</div>}
           </div>
         ) : <span className="text-muted-foreground">—</span>,
     },
@@ -474,7 +475,7 @@ export function BookingsTable({
     },
   ];
   if (showFinance) {
-    // Sau "Ghi chú": Đặt cọc · Thanh toán còn lại (gộp cả đã thu / còn phải thu)
+    // Sau "Lưu ý": Đặt cọc · Thanh toán còn lại (gộp cả đã thu / còn phải thu)
     columns.splice(columns.findIndex((c) => (c as { accessorKey?: string }).accessorKey === "otherNotes") + 1, 0,
       {
         id: "deposit",

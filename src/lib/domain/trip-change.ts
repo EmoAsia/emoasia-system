@@ -283,7 +283,7 @@ export function impactText(i: TripImpact): ImpactLine[] {
   add(i.invoicesSynced.length, `Invoice nháp ${i.invoicesSynced.join(", ")} tính lại theo booking`, false, true);
   add(i.invoicesOff.length, `Invoice ${i.invoicesOff.join(", ")} giữ nguyên, kiểm lại số tiền`, true, true);
   add(i.installments, `${i.installments} đợt thanh toán lấy hạn theo ngày đến mới`, false, true);
-  add(i.cutOffDate, `Hạn chốt dịch vụ sang ${fmtDate(i.cutOffDate)}`);
+  add(i.cutOffDate, `Cut-off sang ${fmtDate(i.cutOffDate)}`);
   return out;
 }
 

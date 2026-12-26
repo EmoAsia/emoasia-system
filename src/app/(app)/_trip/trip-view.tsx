@@ -481,7 +481,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
   ];
   return (
     <SidePanelFrame sections={panel} initial={parsePanelPref((await cookies()).get(PANEL_COOKIE)?.value)} requestTab={activeTab}>
-      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} />
+      <PageHeader title={r.customerName} crumbs={[{ href: "/requests", label: "Requests" }]} bodyTitle />
       <PageBody>
         <AutoRefresh watch={`trip:${r.id}${r.bookingId ? `,${r.bookingId}` : ""}`} />
         <div className="space-y-4 print:hidden">

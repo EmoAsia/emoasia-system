@@ -37,7 +37,7 @@ export function roomingCsv(b: Pick<Booking, "code" | "customerName">, hotel: Pic
     ["Room", "#", "Guest name", "Sex", "Nationality", "Passport", "Note"],
   ];
   for (const r of rooms) r.guests.forEach((g, i) => rows.push([i === 0 ? r.room : "", i + 1, g.name, g.sex, g.nationality, g.passportNo, g.note]));
-  for (const g of unassigned) rows.push(["(chưa xếp)", "", g.name, g.sex, g.nationality, g.passportNo, g.note]);
+  for (const g of unassigned) rows.push(["(unassigned)", "", g.name, g.sex, g.nationality, g.passportNo, g.note]);
   return toCsv(rows);
 }
 

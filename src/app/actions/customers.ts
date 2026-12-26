@@ -11,6 +11,7 @@ import { MERGE_FIELDS, mergeCustomer, phoneKey, withoutContactConflicts } from "
 import type { Customer } from "@/lib/domain/types";
 import { nationalityField } from "@/lib/nationality-field";
 import { canEditCustomer, canMergeCustomers } from "@/lib/rbac";
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { requireUser } from "@/lib/session";
 
 const opt = z.string().trim().optional().transform((v) => v || undefined);
@@ -38,6 +39,8 @@ export async function updateCustomer(id: string, _: ActionState, form: FormData)
   const parsed = CustomerSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])) };
   const v = parsed.data;
+  const clash = keepNewer(form, CustomerSchema, v, pickOf(c, ["name", "phone", "email", "nationality", "note"]));
+  if (clash) return clash;
   const { conflicts } = withoutContactConflicts({ phone: v.phone, email: v.email }, id, d.customers);
   if (conflicts.length) return { fieldErrors: Object.fromEntries(conflicts.map((x) => [x.field, `Đã thuộc khách ${x.owner}${canMergeCustomers(user) ? " — cùng một người thì gộp hồ sơ" : " — cùng một người thì nhờ Sales Manager gộp hồ sơ"}`])) };
   await (await sql()).tx(async (q) => {

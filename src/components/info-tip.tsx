@@ -15,8 +15,9 @@ export function InfoTip({ children, label = "Giải thích", className }: { chil
         <button
           type="button"
           data-slot="info-tip"
+          // -my-1: dòng nhãn có ⓘ không cao hơn dòng không có (các ô số cạnh nhau thẳng hàng)
           aria-label={label}
-          className={cn("ml-1 inline-flex size-5 shrink-0 translate-y-px items-center justify-center rounded-full align-middle text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
+          className={cn("-my-1 ml-1 inline-flex size-5 shrink-0 translate-y-px items-center justify-center rounded-full align-middle text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
         >
           <Info className="size-3.5" />
         </button>
