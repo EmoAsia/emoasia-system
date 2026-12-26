@@ -1,6 +1,7 @@
 import { diffDays } from "../dates";
 import type { CustomerInvoice } from "../invoice";
 import { customerAr, type CustomerAr } from "../receivable";
+import { owesSupplier } from "../suppliers";
 import type { Booking, ISODate, OpsService, Payment, Settings, SupplierPayment } from "../types";
 import { bookingToVnd, sellingPrice, type BookingMoney } from "./price";
 
@@ -15,9 +16,9 @@ export function opsCost(services: OpsService[]): number {
   return services.filter((s) => s.status !== "CANCELLED").reduce((t, s) => t + serviceAmount(s), 0);
 }
 
-/** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ = 0, phí huỷ là dòng riêng) */
+/** Phần NCC phải hoàn của 1 dịch vụ: đã trả nhiều hơn số phải trả (dịch vụ huỷ / NCC từ chối = 0, phí huỷ là dòng riêng) */
 export function overpaidOf(s: Pick<OpsService, "status" | "unitPrice" | "quantity">, paid: number): number {
-  const over = paid - (s.status === "CANCELLED" ? 0 : serviceAmount(s));
+  const over = paid - (s.status === "CANCELLED" || s.status === "DECLINED" ? 0 : serviceAmount(s));
   return over > 0.5 ? over : 0;
 }
 
@@ -117,7 +118,7 @@ export function bookingFinance(
   for (const p of supplierPayments) if (ids.has(p.opsServiceId)) paidOf.set(p.opsServiceId, (paidOf.get(p.opsServiceId) ?? 0) + p.amount);
   const supplierPaid = [...paidOf.values()].reduce((t, n) => t + n, 0);
   // Còn phải trả tính theo từng dịch vụ (như màn Trả NCC): tiền trả thừa / tiền của dịch vụ đã huỷ không bù cho NCC khác
-  const supplierDue = services.reduce((t, s) => t + (s.status === "CANCELLED" ? 0 : Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0) - (extras.cover?.get(s.id) ?? 0))), 0);
+  const supplierDue = services.reduce((t, s) => t + (!owesSupplier(s) ? 0 : Math.max(0, serviceAmount(s) - (paidOf.get(s.id) ?? 0) - (extras.cover?.get(s.id) ?? 0))), 0);
   const supplierOver = services.reduce((t, s) => t + overpaidOf(s, paidOf.get(s.id) ?? 0), 0);
   return {
     price,

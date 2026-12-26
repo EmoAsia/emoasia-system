@@ -85,7 +85,7 @@ export function Section({
   count?: React.ReactNode;
   info?: React.ReactNode;
   action?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
 }) {
@@ -95,9 +95,9 @@ export function Section({
         <h3 className="text-[15px] font-semibold">{title}</h3>
         {count != null && <span className="text-sm text-muted-foreground tabular-nums">{count}</span>}
         {info && <InfoTip>{info}</InfoTip>}
-        {action && <div className="ml-auto flex items-center gap-2">{action}</div>}
+        {action && <div className="ml-auto flex flex-wrap items-center gap-2">{action}</div>}
       </div>
-      <div className={bodyClassName}>{children}</div>
+      {children && <div className={bodyClassName}>{children}</div>}
     </section>
   );
 }

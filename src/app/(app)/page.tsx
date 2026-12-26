@@ -112,7 +112,8 @@ export default async function HomePage() {
         const refused = new Set(pr.requests.filter((r) => r.status === "REJECTED").map((r) => r.id));
         const maybe = new Set(pr.lines.filter((l) => l.opsServiceId && refused.has(l.requestId)).map((l) => l.opsServiceId!));
         const rejectedOf = (xs: typeof d.services) => xs.filter((s) => maybe.has(s.id) && s.status !== "CANCELLED" && serviceAmount(s) - (covered.get(s.id) ?? 0) > 0.5 && serviceRequestState(s.id, pr.requests, pr.lines)?.status === "REJECTED").map((s) => s.supplierName ?? s.description);
-        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id) }; }), today);
+        const supById = new Map(d.suppliers.map((x) => [x.id, x]));
+        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered, booking, (id) => supById.get(id)), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id) }; }), today);
         const near = scope.map((v) => v.booking).filter((b) => b.opsStatus !== "NOT_SENT");
         const transfers = [today, addDays(today, 1)].flatMap((day) => {
           const there = near.filter((b) => b.startDate === day || b.endDate === day);
