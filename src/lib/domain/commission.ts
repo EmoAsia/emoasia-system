@@ -67,14 +67,21 @@ export function visibleCommission(c: BookingCommission, viewerId: ID, all: boole
   return main === undefined && support === undefined ? undefined : { main, support, total: (main ?? 0) + (support ?? 0) };
 }
 
-/**
- * Doanh thu KPI tháng: Σ giá bán land tour (VN + quốc tế) các booking CHỐT trong tháng (D5),
- * KHÔNG tính vé máy bay, không tính Cancelled, theo sales chính.
- */
-export function kpiRevenue(bookings: Booking[], salesId: ID, month: string): number {
-  return bookings
-    .filter((b) => b.salesId === salesId && b.status !== "CANCELLED" && b.closedAt.startsWith(month))
-    .reduce((t, b) => t + bookingToVnd(b, (b.landTourVN || 0) + (b.landTourIntl || 0)), 0);
+/** Doanh thu KPI của 1 booking (VND): giá bán land tour (VN + quốc tế), KHÔNG tính vé máy bay; đã huỷ = 0 */
+const kpiAmount = (b: Booking): number => (b.status === "CANCELLED" ? 0 : bookingToVnd(b, (b.landTourVN || 0) + (b.landTourIntl || 0)));
+
+/** Doanh thu KPI tháng: các booking CHỐT trong tháng (D5), theo sales chính */
+export const kpiRevenue = (bookings: Booking[], salesId: ID, month: string): number =>
+  bookings.filter((b) => b.salesId === salesId && b.closedAt.startsWith(month)).reduce((t, b) => t + kpiAmount(b), 0);
+
+/** Thưởng KPI của mọi sales × mọi tháng chốt, khoá `<salesId>|<YYYY-MM>` — cho bảng lương */
+export function kpiBonuses(bookings: Booking[], tiers: KpiTier[]): Map<string, number> {
+  const revenue = new Map<string, number>();
+  for (const b of bookings) {
+    const k = `${b.salesId}|${b.closedAt.slice(0, 7)}`;
+    revenue.set(k, (revenue.get(k) ?? 0) + kpiAmount(b));
+  }
+  return new Map([...revenue].map(([k, v]) => [k, kpiTier(v, tiers).bonus]));
 }
 
 export interface KpiResult {

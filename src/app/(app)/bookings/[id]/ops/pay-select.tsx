@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { fmtDate } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
+import { DEFAULT_DEPOSIT_PCT, depositAsk } from "@/lib/domain/suppliers";
 import { SERVICE_STATUSES, type ServiceCategory, type ServiceStatus } from "@/lib/domain/types";
 import { money } from "@/lib/format";
 import { ServiceDialog, type ServiceDialogProps } from "./service-form";
@@ -30,7 +31,8 @@ export type PayPick = {
   supplierName: string;
   bankUnverified?: boolean;
   dueDate?: string;
-  /** % cọc ở hồ sơ NCC */
+  /** Thành tiền; % cọc ở hồ sơ NCC → số điền sẵn khi chọn loại Cọc */
+  amount: number;
   depositPct?: number;
 };
 
@@ -127,8 +129,7 @@ export function PayRequestOne({ id, bookingNo, today, onClose }: { id: string; b
 }
 
 type ReqKind = "DEPOSIT" | "FULL";
-/** Cọc mặc định theo % ở hồ sơ NCC (chưa có thì 50%), làm tròn nghìn */
-const depositOf = (p: PayPick) => Math.min(p.left, Math.round((p.left * (p.depositPct || 50)) / 100 / 1000) * 1000);
+const depositOf = (p: PayPick) => depositAsk(p.amount, p.left, p.depositPct || DEFAULT_DEPOSIT_PCT);
 
 /** Đề nghị thanh toán cho các dòng đang chọn: mỗi NCC một đề nghị (loại, hạn riêng), gửi kế toán một lần */
 function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPick[]; bookingNo: string; today: string; onClose: (done: boolean) => void }) {
@@ -178,7 +179,7 @@ function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPi
                 <Label htmlFor={`pr-kind-${g.key}`}>Loại</Label>
                 <select id={`pr-kind-${g.key}`} value={kind[g.key] ?? "FULL"} onChange={(e) => pickKind(g, e.target.value as ReqKind)} className="h-9 rounded-md border bg-card px-2 text-sm">
                   <option value="FULL">Trả đủ</option>
-                  <option value="DEPOSIT">Cọc{g.items[0].depositPct ? ` ${g.items[0].depositPct}%` : ""}</option>
+                  <option value="DEPOSIT">Cọc {g.items[0].depositPct || DEFAULT_DEPOSIT_PCT}%</option>
                 </select>
               </div>
               <div className="grid gap-1"><Label htmlFor={`pr-due-${g.key}`}>Hạn trả</Label><Input id={`pr-due-${g.key}`} type="date" value={due[g.key]} onChange={(e) => setDue((x) => ({ ...x, [g.key]: e.target.value }))} /></div>

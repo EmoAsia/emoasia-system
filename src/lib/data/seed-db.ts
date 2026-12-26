@@ -220,9 +220,8 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
       open: pick((r) => r.status === "QUOTED" || r.status === "FOLLOW_UP"), lost: pick((r) => r.status === "LOST"),
     });
   });
-  // Nhân sự mẫu (lương hư cấu) — tạo lại sau khi có tài khoản
-  const { seedHr } = await import("../hr/seed");
-  await seedHr(s);
+  // Nhân sự mẫu (lương tính từ booking mẫu) nạp ở lần đọc đầu tiên — src/lib/hr/repo.ts
+  (globalThis as { hrSeeded?: unknown }).hrSeeded = undefined;
   return true;
 }
 

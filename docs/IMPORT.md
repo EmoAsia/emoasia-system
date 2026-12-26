@@ -57,7 +57,7 @@ Quy tắc chung:
   còn lại đã qua ngày đi hoặc > 90 ngày không hoạt động → LOST; ≤ 3 ngày → NEW; khác → CONTACTED.
 - Booking: Cancel → CANCELLED, còn lại → ACTIVE (đã cọc hay chưa suy từ tiền — [`BOOKING.md`](BOOKING.md)). Booking có sẵn trong app: import không đổi trạng thái, huỷ / khôi phục trong app. Giữ đúng **Tổng giá bán** (chênh dồn vào Land tour VN).
 - Tiền: cọc (số tiền / ngày / phương thức); tour đã kết thúc coi như đã thu đủ phần còn lại (dòng BALANCE).
-- Chi phí: 1 dòng COSTS "Chi phí chuẩn (import)" / booking; tour sắp đi điều hành nhập chi tiết sau (trang Điều hành gợi ý xoá dòng này khi thêm chi tiết).
+- Chi phí: 1 dòng COSTS "Chi phí chuẩn (import)" / booking; tour sắp đi điều hành nhập chi tiết sau (trang Điều hành gợi ý xoá dòng này khi thêm chi tiết). Dòng này tính vào chi phí / lãi tour, **không** tính là nợ NCC và không trả tiền thẳng được (`owesSupplier`), trừ khi gắn NCC.
 - Tour đã kết thúc: điều hành COMPLETED, **hoa hồng chốt đúng số trên sheet**.
 - Quốc tịch map về tên quốc gia tiếng Anh chuẩn (`src/lib/domain/countries.ts`). *Notes của Lead* → cột `internal_note`.
 - Không chuyển được (cảnh báo): request không có code (mẫu sửa theo code), request trùng code (lấy dòng đầu), booking trùng code (giữ dòng chưa huỷ).

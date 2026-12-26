@@ -324,7 +324,7 @@ function ServiceFields({ e, bookingId, category, s, base, date0, importCost }: {
           {!spec.detail && <input type="hidden" name="detail" value={detail} />}
           {!spec.ref && refField}
           {!spec.contact && contactField}
-          <Field label="Hạn cọc / thanh toán NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
+          <Field label="Hạn cọc" info="Hết hạn này khi đã trả đủ cọc; phần còn lại theo điều khoản thanh toán của NCC" htmlFor="depositDue"><Input id="depositDue" name="depositDue" type="date" defaultValue={s?.depositDue} /></Field>
           <Field label="VAT" htmlFor="vat">
             <NativeSelect id="vat" name="vat" defaultValue={s?.vat ?? ""}>
               <option value="">— Chưa rõ —</option>

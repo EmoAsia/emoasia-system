@@ -10,6 +10,7 @@ import { canManageBusinessSettings } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { pickTab } from "@/lib/tabs";
 import { CityList } from "./city-list";
+import { HolidayList } from "./holiday-list";
 import { CompanySettingsForm, ListSettingsForm, PricingSettingsForm } from "./settings-forms";
 import { VehicleRulesForm } from "./vehicle-rules-form";
 
@@ -59,6 +60,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </TabsContent>
           <TabsContent value="lists" className="space-y-4">
             <CityList />
+            <HolidayList />
             <Card>
               <CardHeader><CardTitle>Danh mục chọn<InfoTip>Các lựa chọn trong form request / thanh toán</InfoTip></CardTitle></CardHeader>
               <CardContent><ListSettingsForm s={d.settings} /></CardContent>

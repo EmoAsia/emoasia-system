@@ -332,6 +332,7 @@ export function todayTaskList(c: ToolCtx) {
     finance: new Map(d.bookings.map((b) => [b.id, financeOf(d, b, c.today)])),
     quotes: quotesEnabled(d.settings) ? d.quotes : [],
     services: d.services,
+    supplierPayments: d.supplierPayments,
     travellers: d.travellers,
     flights: d.flights,
     followUps: d.followUps,

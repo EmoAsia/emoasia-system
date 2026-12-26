@@ -22,8 +22,8 @@ import { quoteBadge } from "@/lib/domain/quote";
 import { salesCalls } from "@/lib/domain/sales-calls";
 import { quotesEnabled } from "@/lib/features";
 import { moneyShort, pct } from "@/lib/format";
-import { canApproveLeave, isLeaveApprover } from "@/lib/hr/access";
-import { hrData } from "@/lib/hr/repo";
+import { isLeaveApprover, leaveScope } from "@/lib/hr/access";
+import { pendingLeaveCount } from "@/lib/hr/repo";
 import { chatLeadPulse, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageFinance, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -112,7 +112,8 @@ export default async function HomePage() {
         const refused = new Set(pr.requests.filter((r) => r.status === "REJECTED").map((r) => r.id));
         const maybe = new Set(pr.lines.filter((l) => l.opsServiceId && refused.has(l.requestId)).map((l) => l.opsServiceId!));
         const rejectedOf = (xs: typeof d.services) => xs.filter((s) => maybe.has(s.id) && s.status !== "CANCELLED" && serviceAmount(s) - (covered.get(s.id) ?? 0) > 0.5 && serviceRequestState(s.id, pr.requests, pr.lines)?.status === "REJECTED").map((s) => s.supplierName ?? s.description);
-        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id) }; }), today);
+        const supById = new Map(d.suppliers.map((x) => [x.id, x]));
+        const tasks = opsTasks(scope.map(({ booking }) => { const services = rowsOf(d.services, "bookingId", booking.id); return { booking, services, deadlines: supplierDeadlines(services, covered, booking, (id) => supById.get(id)), rejected: maybe.size ? rejectedOf(services) : [], guides: unsettled.get(booking.id) }; }), today);
         const near = scope.map((v) => v.booking).filter((b) => b.opsStatus !== "NOT_SENT");
         const transfers = [today, addDays(today, 1)].flatMap((day) => {
           const there = near.filter((b) => b.startDate === day || b.endDate === day);
@@ -140,13 +141,7 @@ export default async function HomePage() {
     : null;
 
   // ── Nghỉ phép chờ duyệt ──
-  const leaves = isLeaveApprover(user)
-    ? await (async () => {
-        const { employees, leaves } = await hrData();
-        const emp = new Map(employees.map((e) => [e.id, e]));
-        return leaves.filter((l) => l.status === "PENDING" && (() => { const e = emp.get(l.employeeId); return !!e && canApproveLeave(user, e); })()).length;
-      })()
-    : null;
+  const leaves = isLeaveApprover(user) ? await pendingLeaveCount(user.id, leaveScope(user)) : null;
 
   const hello = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", weekday: "long", day: "numeric", month: "numeric" }).format(new Date());
   const firstName = user.name.replace(/\(.*\)/, "").trim().split(/\s+/).at(-1);

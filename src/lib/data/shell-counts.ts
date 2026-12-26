@@ -1,6 +1,6 @@
 import "server-only";
-import { hrData } from "../hr/repo";
-import { canApproveLeave, isLeaveApprover } from "../hr/access";
+import { isLeaveApprover, leaveScope } from "../hr/access";
+import { pendingLeaveCount } from "../hr/repo";
 import type { User } from "../domain/types";
 import { countNewChatLeads, hasChatChannels } from "../integrations/leads";
 import { can, chatLeadScope } from "../rbac";
@@ -29,14 +29,6 @@ async function cashBadge(): Promise<number> {
   return Number(r?.n ?? 0);
 }
 
-async function leaveBadge(user: User): Promise<number> {
-  const { employees, leaves } = await hrData();
-  return leaves.filter((l) => {
-    const e = l.status === "PENDING" && employees.find((x) => x.id === l.employeeId);
-    return e && canApproveLeave(user, e);
-  }).length;
-}
-
 export async function shellCounts(user: User): Promise<ShellCounts> {
   const scope = chatLeadScope(user);
   const [unread, [n], chat, cash, leave] = await Promise.all([
@@ -44,7 +36,7 @@ export async function shellCounts(user: User): Promise<ShellCounts> {
     listNotifications(user.id, { unreadOnly: true, limit: 1 }),
     scope ? hasChatChannels().then((has) => (has ? countNewChatLeads(scope === "MINE" ? user.id : undefined) : undefined)) : undefined,
     can(user, "finance.manage") ? cashBadge() : undefined,
-    isLeaveApprover(user) ? leaveBadge(user) : undefined,
+    isLeaveApprover(user) ? pendingLeaveCount(user.id, leaveScope(user)) : undefined,
   ]);
   const badges = Object.fromEntries(([["/leads", chat], ["/cash", cash], ["/hr/leaves", leave]] as const).flatMap(([k, v]) => (v === undefined ? [] : [[k, v]])));
   return {
