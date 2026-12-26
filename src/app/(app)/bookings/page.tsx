@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { agesOf } from "@/lib/domain/guests";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { bookingUrl } from "@/lib/trip-nav";
 import { rowsOf } from "@/lib/data/core-cache";
@@ -132,6 +133,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
           {can(user, "request.create") && user.role !== "MARKETING" ? (
             <NewBookingDialog
               usdRate={(await db()).settings.usdRate}
+              ages={agesOf((await db()).settings)}
               sources={(await db()).settings.requestSources}
               sales={(await db()).users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }))}
               me={user.id}

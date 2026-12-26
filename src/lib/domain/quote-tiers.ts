@@ -206,7 +206,7 @@ export function tierBookingPrices(
       const n = t.pax - focFor(q, t.pax);
       const land = Math.round(t.price * rate) * n;
       const landTourIntl = Math.min(Math.round((main.landTourIntl / g.shares) * n), land);
-      return { pax: t.pax, landTourVN: Math.round(land - landTourIntl + single), landTourIntl, airfare: Math.round((main.airfare / g.payers) * n) };
+      return { pax: t.pax, landTourVN: Math.round(land - landTourIntl + single), landTourIntl, airfare: Math.round((main.airfare / g.airShares) * n) };
     });
 }
 

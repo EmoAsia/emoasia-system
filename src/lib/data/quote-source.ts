@@ -2,7 +2,7 @@ import "server-only";
 import { diffDays } from "@/lib/domain/dates";
 import { BLOCK_KIND_LABEL } from "@/lib/domain/program";
 import { bookingToVnd, minMarginFor, sellingPriceRaw } from "@/lib/domain/finance";
-import { DEFAULT_CHILD_PCT, adultPriceFor, bedGuests, childPctOf, defaultMargins, focFor, marginForPrice, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
+import { DEFAULT_CHILD_PCT, adultPriceFor, bedGuests, childPricedApart, defaultMargins, focFor, marginForPrice, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { defaultRooms, shiftRooms } from "@/lib/domain/quote-auto";
 import { manualTotals, scalePaxLines } from "@/lib/domain/quote-price";
 import { lineCoster } from "@/lib/domain/quote-reprice";
@@ -17,11 +17,11 @@ import type { tourDetail } from "./tours";
 export type NewQuoteInfo = ReturnType<typeof newQuoteInfo>;
 
 /** Thông tin mặc định của bản mới: booking → theo booking (ngày, số khách); request → theo request; % giá trẻ em theo Thông số kinh doanh */
-export function newQuoteInfo(own: QuoteOwnerRef, settings: Pick<DB["settings"], "childPct">, r?: Lead, b?: Booking) {
+export function newQuoteInfo(own: QuoteOwnerRef, settings: Pick<DB["settings"], "childPct" | "childAirPct">, r?: Lead, b?: Booking) {
   const base = b && own.bookingId
     ? { pax: Math.max(1, b.adults + b.children), adults: Math.max(1, b.adults), children: b.children, infants: b.infants ?? 0, start: b.startDate as ISODate | undefined, days: diffDays(b.startDate, b.endDate) + 1 as number | undefined, tourId: r?.tourProductId, ref: r?.refPackage }
     : { pax: Math.max(1, r!.pax ?? 2), adults: Math.max(1, r!.pax ?? 2), children: 0, infants: 0, start: r!.travelStart, days: r!.days, tourId: r!.tourProductId, ref: r!.refPackage };
-  const people = { ...base, childPct: settings.childPct ?? DEFAULT_CHILD_PCT };
+  const people = { ...base, childPct: settings.childPct ?? DEFAULT_CHILD_PCT, childAirPct: settings.childAirPct ?? 100 };
   return { ...people, rooms: defaultRooms(people) };
 }
 
@@ -65,7 +65,7 @@ export function draftFromTour(d: DB, src: NonNullable<Awaited<ReturnType<typeof 
     vehicleRules: d.settings.vehicleRules,
   });
   const margins = defaultMargins(info.pax, d.settings);
-  return { ...draft, margins, singleSupplement: supplement(draft.lines, margins.marginLand), money: money({ adults: info.adults, children: info.children, childPct: info.childPct, usdRate: d.settings.usdRate, ...margins }, draft.lines) };
+  return { ...draft, margins, singleSupplement: supplement(draft.lines, margins.marginLand), money: money({ adults: info.adults, children: info.children, childPct: info.childPct, childAirPct: info.childAirPct, usdRate: d.settings.usdRate, ...margins }, draft.lines) };
 }
 
 const linesOf = (d: Pick<DB, "quoteLines">, q: Quote) => d.quoteLines.filter((x) => x.quoteId === q.id).sort((a, b) => a.sort - b.sort);
@@ -143,7 +143,7 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
     nameDays: customerName ? days.filter((x) => mentionsName(`${x.title ?? ""} ${x.descriptionEn ?? ""}`, customerName)).map((x) => x.dayNo) : [],
     nameBlocks: customerName ? d.quoteBlocks.filter((x) => x.quoteId === src.id && mentionsName(`${x.title} ${x.bodyEn}`, customerName)).map((x) => x.title || BLOCK_KIND_LABEL[x.kind]) : [],
     singleSupplement: supplement(lines, margins.marginLand),
-    money: money({ adults: info.adults, children: info.children, childPct: info.childPct, usdRate: d.settings.usdRate, currency: src.currency, ...margins }, lines),
+    money: money({ adults: info.adults, children: info.children, childPct: info.childPct, childAirPct: info.childAirPct, usdRate: d.settings.usdRate, currency: src.currency, ...margins }, lines),
   };
 }
 
@@ -158,9 +158,9 @@ export function quoteForTrip(
 ): { quote: Quote; lines: QuoteLine[] } {
   const pax = Math.max(1, trip.adults + trip.children);
   // Bản không có giá trẻ em riêng: 3 người lớn hay 2 + 1 trẻ vẫn cùng dịch vụ, cùng giá
-  const same = trip.adults + trip.children === q.adults + q.children && (trip.children === q.children || childPctOf(q) === 100);
+  const same = trip.adults + trip.children === q.adults + q.children && (trip.children === q.children || !childPricedApart(q));
   if (same && trip.startDate === q.startDate) return { quote: { ...q, ...trip }, lines: linesOf(d, q) };
-  const to = { ...trip, foc: focFor(q, pax), childPct: q.childPct, pricingMode: q.pricingMode, rooms: shiftRooms(q.rooms, q, { ...q, ...trip }), singleGuests: Math.min(q.singleGuests ?? 0, pax) };
+  const to = { ...trip, foc: focFor(q, pax), childPct: q.childPct, childAirPct: q.childAirPct, pricingMode: q.pricingMode, rooms: shiftRooms(q.rooms, q, { ...q, ...trip }), singleGuests: Math.min(q.singleGuests ?? 0, pax) };
   if (q.pricingMode === "MANUAL") {
     const { money: m, ...rest } = manualTrip(q, to);
     return { quote: { ...q, ...to, ...rest, ...m }, lines: linesOf(d, q) };

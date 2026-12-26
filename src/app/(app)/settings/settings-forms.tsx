@@ -7,6 +7,7 @@ import { Field, NativeSelect } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_CHILD_PCT } from "@/lib/domain/quote";
+import { agesOf } from "@/lib/domain/guests";
 import { PROFIT_RATE_LABEL } from "@/lib/domain/labels";
 import { PROFIT_RATES, type Settings } from "@/lib/domain/types";
 
@@ -30,7 +31,10 @@ export function PricingSettingsForm({ s }: { s: Settings }) {
           <Field label="Margin tối thiểu đoàn > 20 khách (%)" htmlFor="minMarginGroup20" error={e.minMarginGroup20}><Input id="minMarginGroup20" name="minMarginGroup20" inputMode="decimal" defaultValue={s.minMarginGroup20} /></Field>
           <Field label="Cộng thêm cho giá cũ (% mỗi năm)" htmlFor="oldPricePct" error={e.oldPricePct} info="Dịch vụ chưa có giá cho ngày sử dụng thì báo giá tự lấy giá cùng ngày năm trước, cộng thêm % này cho mỗi năm. 0 = giữ nguyên giá cũ."><Input id="oldPricePct" name="oldPricePct" inputMode="decimal" defaultValue={s.oldPricePct ?? 0} /></Field>
           <Field label="% cọc" info="Gợi ý cho báo giá mới, tính trên land tour" htmlFor="depositPercent" error={e.depositPercent}><Input id="depositPercent" name="depositPercent" inputMode="decimal" defaultValue={s.depositPercent ?? 30} /></Field>
-          <Field label="Giá trẻ em (% giá người lớn)" htmlFor="childPct" error={e.childPct} info="Gợi ý cho báo giá mới, trẻ từ 4 đến 9 tuổi ngủ chung với bố mẹ. Tính trên land tour, vé máy bay như người lớn. Kê thêm giường hoặc trẻ trả giá khác thì sửa ngay trong báo giá."><Input id="childPct" name="childPct" inputMode="decimal" defaultValue={s.childPct ?? DEFAULT_CHILD_PCT} /></Field>
+          <Field label="Tuổi trẻ em từ" htmlFor="childFrom" error={e.childFrom} info="Nhỏ hơn là em bé: miễn phí, không tính vào số khách. Báo giá, booking đã tạo giữ mốc cũ."><Input id="childFrom" name="childFrom" inputMode="numeric" defaultValue={agesOf(s).childFrom} /></Field>
+          <Field label="Tuổi người lớn từ" htmlFor="adultFrom" error={e.adultFrom} info="Từ tuổi này tính như người lớn. Báo giá, booking đã tạo giữ mốc cũ."><Input id="adultFrom" name="adultFrom" inputMode="numeric" defaultValue={agesOf(s).adultFrom} /></Field>
+          <Field label="Vé máy bay trẻ em (% vé người lớn)" htmlFor="childAirPct" error={e.childAirPct} info="Cho báo giá mới từ danh mục; báo giá đã tạo giữ mức cũ."><Input id="childAirPct" name="childAirPct" inputMode="decimal" defaultValue={s.childAirPct ?? 100} /></Field>
+          <Field label="Giá trẻ em (% giá người lớn)" htmlFor="childPct" error={e.childPct} info="Gợi ý cho báo giá mới, trẻ em ngủ chung với bố mẹ. Tính trên land tour. Kê thêm giường hoặc trẻ trả giá khác thì sửa ngay trong báo giá."><Input id="childPct" name="childPct" inputMode="decimal" defaultValue={s.childPct ?? DEFAULT_CHILD_PCT} /></Field>
           <Field label="Hiệu lực báo giá (ngày)" htmlFor="quoteValidDays" error={e.quoteValidDays} info="Hiện trên chương trình gửi khách"><Input id="quoteValidDays" name="quoteValidDays" inputMode="numeric" defaultValue={s.quoteValidDays ?? 14} /></Field>
           <Field label="Cut-off (số ngày trước ngày đến)" htmlFor="serviceCutoffDays" error={e.serviceCutoffDays} info="Hạn chốt dịch vụ với NCC. Booking mới tự có hạn này; quá hạn mà còn dịch vụ chưa xác nhận thì báo đỏ. Sửa cho từng booking ở Thông tin điều hành."><Input id="serviceCutoffDays" name="serviceCutoffDays" inputMode="numeric" defaultValue={s.serviceCutoffDays ?? CUTOFF_DAYS} /></Field>
         </>
