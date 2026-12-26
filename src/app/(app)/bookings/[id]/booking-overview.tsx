@@ -14,7 +14,7 @@ import { paymentForm } from "@/lib/data/customer-pay";
 import { bookingMoney, gapMoney, profitInfo } from "@/lib/booking-money";
 import { diffDays, fmtDate, fmtMonth } from "@/lib/domain/dates";
 import { isAwaitingConfirm } from "@/lib/domain/finance/txn";
-import { fmtInv, priceGap } from "@/lib/domain/invoice";
+import { fmtInv, goodsTotal, priceGap } from "@/lib/domain/invoice";
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import { DOCUMENT_KIND_LABEL } from "@/lib/domain/labels";
@@ -62,7 +62,7 @@ export async function BookingOverview({ user, b, today }: { user: User; b: Booki
   const waitingSum = awaiting.filter((x) => !x.flagNote).reduce((t, x) => t + x.amount, 0);
   const flaggedSum = awaiting.filter((x) => x.flagNote).reduce((t, x) => t + x.amount, 0);
   const m = bookingMoney(b, f);
-  const gap = invoices.length ? priceGap(bookingInvoiceCalcs(b, invoices, [], today).reduce((t, x) => t + x.calc.total * vndPerUnit(b, x.inv), 0), f.price) : undefined;
+  const gap = invoices.length ? priceGap(bookingInvoiceCalcs(b, invoices, [], today).reduce((t, x) => t + goodsTotal(x.calc) * vndPerUnit(b, x.inv), 0), f.price) : undefined;
 
   // Chuyến bay đến / về
   const fl = d.flights.filter((x) => x.bookingId === b.id).sort((a, z) => (a.depDate < z.depDate ? -1 : 1));

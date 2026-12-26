@@ -20,12 +20,14 @@ import { quoteForEdit } from "@/lib/mcp/edit-data";
 import { quoteForBooking } from "@/lib/quote-booking";
 import { actAs } from "@/lib/session";
 import { dbq } from "./db-quotes";
+import { noInvoiceFee } from "./no-fee";
 
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 const fd = (o: Record<string, unknown>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null) f.set(k, String(v)); return f; };
 let admin = "";
 beforeAll(async () => {
   admin = (await db()).users.find((u) => u.role === "ADMIN")!.id;
+  await noInvoiceFee();
   await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
 }, 120_000);
 vi.setConfig({ testTimeout: 60_000 });

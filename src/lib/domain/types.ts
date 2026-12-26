@@ -234,8 +234,9 @@ export interface CloseSnapshot {
   revenue: number;
   cost: number;
   profit: number;
-  /** Chênh tỷ giá nằm trong `revenue` */
+  /** Chênh tỷ giá, phí thanh toán đã thu nằm trong `revenue` */
   fx?: number;
+  fee?: number;
   /** Tiền khách đã trả / đã trả NCC lúc chốt (để so) */
   paid: number;
   supplierPaid: number;
@@ -414,6 +415,15 @@ export interface KpiTier {
 export const PROFIT_RATES = ["RECEIVED", "BOOKING"] as const;
 export type ProfitRate = (typeof PROFIT_RATES)[number];
 
+/** Phí thanh toán thu thêm khách khi trả bằng phương thức này (bù phí cổng thanh toán); phương thức không có trong danh sách = không thu */
+export interface PaymentFee {
+  method: string;
+  /** % số tiền phải trả */
+  pct: number;
+  /** Số cố định, VND */
+  fixed: number;
+}
+
 export interface Settings {
   usdRate: number;
   /** Ngưỡng cảnh báo margin cao khi chưa điều xong (%) */
@@ -425,6 +435,9 @@ export interface Settings {
   oldPricePct?: number;
   requestSources: string[];
   paymentMethods: string[];
+  paymentFees?: PaymentFee[];
+  /** Phương thức có phí tự thêm vào invoice mới; trống = không tự thêm */
+  invoiceFeeMethod?: string;
   /** Người giữ quỹ chọn được ở form quỹ (Danh mục chọn) */
   fundHolders?: string[];
   /** % land tour gợi ý cho đợt cọc khi tạo lịch thanh toán (mặc định 30) */

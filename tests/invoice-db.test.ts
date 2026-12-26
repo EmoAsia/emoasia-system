@@ -17,6 +17,7 @@ import { addDays, todayISO } from "@/lib/domain/dates";
 import type { CustomerInvoice } from "@/lib/domain/invoice";
 import { messageVars, renderTemplate } from "@/lib/domain/message";
 import type { User } from "@/lib/domain/types";
+import { noInvoiceFee } from "./no-fee";
 
 vi.setConfig({ testTimeout: 60_000 });
 const D = todayISO();
@@ -38,6 +39,7 @@ const pay = async (b: string, invoiceId: string, usd: number, o: Record<string, 
 
 beforeAll(async () => {
   await db();
+  await noInvoiceFee();
   const id = await insertRow((await sql()).query, "app_user", { email: "iv@x", name: "IV", role: "SALES", teams: ["SALES"] });
   sales = (await db()).users.find((u) => u.id === id)!;
   S.user = sales;

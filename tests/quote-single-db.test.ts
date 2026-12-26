@@ -17,11 +17,13 @@ import { quoteForEdit } from "@/lib/mcp/edit-data";
 import { pricesInBooking } from "@/lib/domain/finance";
 import { actAs } from "@/lib/session";
 import { dbq } from "./db-quotes";
+import { noInvoiceFee } from "./no-fee";
 
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 let admin = "";
 beforeAll(async () => {
   admin = (await db()).users.find((u) => u.role === "ADMIN")!.id;
+  await noInvoiceFee();
   await q(`UPDATE app.setting SET value = jsonb_set(value, '{features}', coalesce(value->'features', '{}'::jsonb) || '{"quotes": true}') WHERE id = 1`);
 }, 120_000);
 vi.setConfig({ testTimeout: 30_000 });

@@ -9,7 +9,7 @@ import { recordInvoiceSent } from "@/lib/data/invoice-doc";
 import { PayError, txOrError } from "@/lib/data/pay-guard";
 import { sql, type Query } from "@/lib/data/sql";
 import { todayISO } from "@/lib/domain/dates";
-import { DOC_MODES, INVOICE_CURRENCIES, INVOICE_GROUPS, defaultInstallments, invoiceRate, keepPaidInstallments, linesFromBooking, uninvoiced, type CustomerInvoice, type DocMode } from "@/lib/domain/invoice";
+import { DOC_MODES, FEE_PARTS, INVOICE_CURRENCIES, INVOICE_GROUPS, defaultInstallments, invoiceRate, invoiceTotals, keepPaidInstallments, linesFromBooking, resolvedAdjustments, uninvoiced, type CustomerInvoice, type DocMode } from "@/lib/domain/invoice";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
 import type { Booking, Payment, User } from "@/lib/domain/types";
 import { waitingPayments } from "@/lib/domain/finance/txn";
@@ -112,7 +112,14 @@ const SaveSchema = z.object({
   })).min(1, "Cần ít nhất 1 dòng").max(50),
   depositLandPct: z.number().min(0).max(100),
   depositOtherPct: z.number().min(0).max(100),
-  adjustments: z.array(z.object({ label: z.string().trim().min(1, "Nhập tên khoản giảm trừ / phụ thu").max(200), amount: money })).max(20),
+  adjustments: z.array(z.object({ label: z.string().trim().min(1, "Nhập tên khoản giảm trừ / phụ thu").max(200), amount: money,
+    fee: z.object({
+      method: z.string().trim().min(1, "Chọn phương thức thanh toán").max(100),
+      pct: z.number().min(0, "Phí thanh toán từ 0 đến 20%").max(20, "Phí thanh toán từ 0 đến 20%").nullable().optional(),
+      fixed: z.number().min(0).max(100_000_000).optional(),
+      on: z.enum(FEE_PARTS),
+    }).optional(),
+  })).max(20).refine((xs) => xs.filter((a) => a.fee).length <= 1, "Mỗi invoice chỉ có 1 dòng phí thanh toán"),
   installments: z.array(z.object({
     id: z.string().min(1).max(40),
     part: z.enum(["DEPOSIT", "BALANCE"]),
@@ -131,6 +138,7 @@ export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>,
   const p = SaveSchema.safeParse(input);
   if (!p.success) return { error: p.error.issues[0]?.message ?? "Dữ liệu không hợp lệ" };
   const v = p.data;
+  if (v.adjustments.some((a) => a.fee && a.amount < 0)) return { error: "Phí thanh toán không âm — giảm cho khách thì thêm dòng Giảm trừ" };
   if (v.lines.some((l) => (l.foc ?? 0) > l.pax)) return { error: "Số FOC không được lớn hơn số khách" };
   for (const part of ["DEPOSIT", "BALANCE"] as const) {
     if (v.installments.filter((x) => x.part === part && (x.amount === null || x.amount === undefined)).length > 1) {
@@ -145,7 +153,7 @@ export async function saveInvoice(id: string, input: z.input<typeof SaveSchema>,
       title: v.title || null,
       billTo: v.billTo?.name ? v.billTo : null,
       lines: JSON.stringify(v.lines),
-      adjustments: JSON.stringify(v.adjustments),
+      adjustments: JSON.stringify(resolvedAdjustments(v, invoiceTotals(v))),
       installments: JSON.stringify(v.installments.map((x) => ({ ...x, dueDate: x.dueDate || null, amount: x.amount ?? null }))),
       notes: v.notes || null,
       updatedAt: now,
@@ -168,10 +176,24 @@ export async function syncInvoiceWithBooking(id: string): Promise<{ ok?: boolean
   const installments = keepPaidInstallments(inv.installments.length ? inv.installments : defaultInstallments(inv.issuedDate, b.startDate), calcOf(d.payments), calcOf([...d.payments, ...waitingPayments(d.finTxns.filter((t) => t.bookingId === b.id))]));
   const res = await txOrError(await sql(), async (q) => {
     await lockInvoice(q, id, inv.updatedAt);
-    await updateRow(q, "customer_invoice", id, { lines: JSON.stringify(lines), installments: JSON.stringify(installments), fxRate: invoiceRate(inv, b), updatedAt: new Date() });
+    await updateRow(q, "customer_invoice", id, { lines: JSON.stringify(lines), adjustments: JSON.stringify(resolvedAdjustments(inv, invoiceTotals({ ...inv, lines }))), installments: JSON.stringify(installments), fxRate: invoiceRate(inv, b), updatedAt: new Date() });
   });
   if ("error" in res) return { error: res.error };
   await audit(user.id, "booking", b.id, "invoice.sync", { invoiceNo: inv.invoiceNo, before: inv.lines, after: lines });
+  touch();
+  return { ok: true };
+}
+
+/** Khách không trả bằng phương thức mất phí: bỏ dòng phí thanh toán */
+export async function dropInvoiceFee(id: string): Promise<{ ok?: boolean; error?: string }> {
+  const { user, inv, error } = await loadInvoice(id);
+  if (error || !inv || !user) return { error };
+  const res = await txOrError(await sql(), async (q) => {
+    await lockInvoice(q, id, inv.updatedAt);
+    await updateRow(q, "customer_invoice", id, { adjustments: JSON.stringify(inv.adjustments.filter((a) => !a.fee)), updatedAt: new Date() });
+  });
+  if ("error" in res) return { error: res.error };
+  await audit(user.id, "booking", inv.bookingId, "invoice.drop_fee", { invoiceNo: inv.invoiceNo, amount: inv.adjustments.find((a) => a.fee)?.amount, currency: inv.currency });
   touch();
   return { ok: true };
 }

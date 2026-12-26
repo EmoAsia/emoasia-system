@@ -32,17 +32,19 @@ import { isHolding, isSale } from "@/lib/domain/booking-state";
 import { addDays, todayISO } from "@/lib/domain/dates";
 import { opsCost } from "@/lib/domain/finance";
 import { awaitsSettle, isSettled } from "@/lib/domain/finance/settle";
-import { saveSettings } from "@/app/actions/settings";
+import { savePaymentFees, saveSettings } from "@/app/actions/settings";
 import { settleView } from "@/lib/data/tour-settle";
 import { guideAdvances, guideCover, guideSettle } from "@/lib/domain/finance/guide";
 import { inTourReport, monthlyReport, tourMonth, tourProfit } from "@/lib/domain/finance/reports";
 import { fundBalances, inAccountCurrency, isLive, TXN_SIGN } from "@/lib/domain/finance/txn";
-import { priceGap } from "@/lib/domain/invoice";
+import { feeLine, goodsTotal, priceGap, type FeePart, type InvoiceAdjustment } from "@/lib/domain/invoice";
+import { kpiRevenue } from "@/lib/domain/commission";
 import { monthFigures } from "@/lib/domain/overview";
 import { vndPerUnit } from "@/lib/domain/receivable";
 import { isOutstanding, supplierLines, supplierOverpaid } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
 import { bookingInvoiceCalcs, invoiceDocData } from "@/lib/invoice-view";
+import { noInvoiceFee } from "./no-fee";
 
 vi.setConfig({ testTimeout: 60_000 });
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
@@ -67,6 +69,10 @@ const cancel = (b: string, fee: number) => as(U.sales, () => cancelBooking(b, {}
 const edit = async (id: string, o: Record<string, unknown>) => {
   const x = (await db()).bookings.find((y) => y.id === id)!;
   return as(U.boss, () => BK.updateBooking(id, {}, fd({ code: x.code, customerName: x.customerName, closedAt: x.closedAt, adults: x.adults, children: x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare, currency: x.currency ?? "VND", fxRate: x.fxRate ?? 1, startDate: x.startDate, endDate: x.endDate, ...o })));
+};
+const setFee = async (id: string, line?: InvoiceAdjustment) => {
+  const { title, issuedDate, currency, fxRate, lines, depositLandPct, depositOtherPct, installments, adjustments, updatedAt } = (await db()).customerInvoices.find((x) => x.id === id)!;
+  return IV.saveInvoice(id, { title, issuedDate, currency, fxRate, lines, depositLandPct, depositOtherPct, installments, adjustments: [...adjustments.filter((a) => !a.fee), ...(line ? [line] : [])] }, updatedAt);
 };
 const lastTxn = async (b: string, kind: string) => (await db()).finTxns.filter((t) => t.bookingId === b && t.kind === kind && !t.voidedAt).sort((x, y) => (x.createdAt ?? "").localeCompare(y.createdAt ?? "")).at(-1)!;
 const lastReq = async (b: string) => (await q<{ id: string; kind: string; status: string; amount: number }>("SELECT p.id, p.kind, p.status, p.amount FROM app.payment_request p JOIN app.payment_request_line l ON l.request_id = p.id WHERE l.booking_id = $1 ORDER BY p.requested_at DESC LIMIT 1", [b]))[0];
@@ -118,12 +124,12 @@ async function screens(id: string) {
   const held = guideAdvances(txns).reduce((t, g) => t + g.outstanding, 0);
   const cash = txns.reduce((t, x) => t + (x.kind === "CUSTOMER_IN" && x.resourceId ? 0 : TXN_SIGN[x.kind] * x.amount), 0); // guide thu hộ: tiền ở guide, chưa vào quỹ
   const services = d.services.filter((s) => s.bookingId === id);
-  const hang = f.credited - f.sold + (opsCost(services) - f.supplierPaid);
+  const hang = f.credited - f.sold - f.feesIn + (opsCost(services) - f.supplierPaid);
   near(cash, f.profit + f.unbooked + hang - held, "Tiền trong quỹ ↔ lãi + khoản còn treo", 2);
 
   // Khách mở link invoice
   const invoices = bookingInvoiceCalcs(b, d.customerInvoices, d.payments, D).filter((x) => x.inv.status !== "VOID").map((x) => invoiceDocData(x, b, D, undefined, f.dues));
-  if (invoices.length === 1 && b.status !== "CANCELLED" && !priceGap(invoices[0].calc.total * vndPerUnit(b, d.customerInvoices.find((x) => x.invoiceNo === invoices[0].invoiceNo)!), f.price)) {
+  if (invoices.length === 1 && b.status !== "CANCELLED" && !priceGap(goodsTotal(invoices[0].calc) * vndPerUnit(b, d.customerInvoices.find((x) => x.invoiceNo === invoices[0].invoiceNo)!), f.price)) {
     const c = invoices[0].calc;
     expect(c.paidInFull, "Link khách báo đủ ↔ booking hết nợ").toBe(f.receivable === 0);
   }
@@ -140,6 +146,7 @@ const balance = async (id: string) => { const d = await db(); return fundBalance
 
 beforeAll(async () => {
   await db();
+  await noInvoiceFee();
   const mk = async (role: string, teams: string[]) => {
     const id = await insert("app_user", { email: `mf${++n}@x`, name: `MF${n}`, role, teams, rateSolo: 0.08, ratePairMain: 0.05, ratePairSub: 0.03 });
     return (await db()).users.find((u) => u.id === id)!;
@@ -515,6 +522,63 @@ describe("cách tính lãi: theo tỷ giá booking", () => {
   });
 });
 
+describe("phí thanh toán", () => {
+  const kpi = async () => kpiRevenue((await db()).bookings.filter((b) => b.code.startsWith("MF-FEE")), U.sales.id, D.slice(0, 7));
+
+  it("(14) OnePay 3,5%: phí vào invoice và công nợ, bù phí ngân hàng trong lãi, không vào KPI; đổi sang phần cọc, bỏ dòng", async () => {
+    const b = await booking({ code: "MF-FEE1", currency: "USD", fxRate: 25_000, landTourVN: 2000 });
+    await service(b, 30 * M);
+    await as(U.boss, () => savePaymentFees({}, fd({ paymentFees: JSON.stringify({ fees: [{ method: "OnePay", pct: 3.5, fixed: 0 }, { method: "Wise", pct: 0, fixed: 0 }], auto: "OnePay" }) })));
+    const { id } = await as(U.sales, () => IV.createInvoice(b));
+    await noInvoiceFee();
+    let s = await screens(b), c = s.invoices[0].calc;
+    expect([c.subtotal, c.fee, c.total, c.totalDeposit, c.totalRemaining, s.f.receivable]).toEqual([2000, 70, 2070, 621, 1449, 2070 * 25_000]);
+    expect(s.invoices[0].adjustments[0]).toMatchObject({ label: "Payment fee – OnePay 3.5%", amount: 70 });
+    // Khách trả cọc 621 USD, OnePay giữ 3,5% = 21,73 USD
+    await as(U.sales, () => customerPays(b, 621, usd(25_000)));
+    await as(U.acc, async () => confirmCustomerPayments([{ id: (await lastTxn(b, "CUSTOMER_IN")).id, accountId: wise, received: 599.27 }]));
+    s = await screens(b);
+    const profit = 20 * M + 21 * 25_000 - 21.73 * 25_000;
+    expect([s.f.receivable, s.f.dues[0].state, s.f.feesIn, s.f.profit, await kpi()]).toEqual([1449 * 25_000, "PAID", 21 * 25_000, profit, 50 * M]);
+
+    // Phần còn lại khách trả tiền mặt: chỉ thu phí phần cọc
+    expect((await as(U.sales, async () => setFee(id!, feeLine((await db()).settings.paymentFees, "OnePay", "DEPOSIT")))).error).toBeUndefined();
+    s = await screens(b); c = s.invoices[0].calc;
+    expect([c.fee, c.total, c.totalDeposit, s.f.receivable]).toEqual([21, 2021, 621, 1400 * 25_000]);
+    await as(U.acc, () => customerPays(b, 1400, { ...usd(25_000), kind: "BALANCE" }));
+    s = await screens(b);
+    expect([s.f.receivable, s.f.feesIn, s.f.profit, s.invoices[0].calc.paidInFull]).toEqual([0, 21 * 25_000, profit, true]);
+  });
+
+  it("(15) khách trả bằng cách khác, còn thiếu đúng phần phí: bỏ phí thì hết nợ; sửa số tiền tay; giá đổi thì phí tính lại", async () => {
+    const b = await booking({ code: "MF-FEE2", landTourVN: 40 * M });
+    await service(b, 10 * M);
+    const { id } = await as(U.sales, () => IV.createInvoice(b));
+    const line = feeLine([{ method: "OnePay", pct: 3.5, fixed: 10_000 }], "OnePay")!;
+    await as(U.sales, () => setFee(id!, line));
+    expect((await screens(b)).f.receivable).toBe(41_410_000);
+    expect(await edit(b, { landTourVN: 50 * M })).toMatchObject(ok);
+    expect([(await screens(b)).invoices[0].calc.total]).toEqual([51_760_000]);
+    await as(U.acc, () => customerPays(b, 50 * M));
+    expect((await screens(b)).f.receivable).toBe(1_760_000);
+    expect((await as(U.ops, () => IV.dropInvoiceFee(id!))).error).toBeTruthy();
+    expect(await as(U.sales, () => IV.dropInvoiceFee(id!))).toEqual(ok);
+    let s = await screens(b);
+    expect([s.f.receivable, s.f.feesIn, s.f.profit]).toEqual([0, 0, 40 * M]);
+    await as(U.sales, () => setFee(id!, { ...line, amount: 700_000, fee: { ...line.fee!, pct: null } }));
+    s = await screens(b);
+    expect([s.f.receivable, s.invoices[0].adjustments[0].label]).toEqual([700_000, "Payment fee – OnePay"]);
+    for (const bad of [{ pct: 25 }, { pct: -1 }]) expect((await as(U.sales, () => setFee(id!, { ...line, fee: { ...line.fee!, ...bad } }))).error).toContain("từ 0 đến 20%");
+  });
+
+  it("(16) cấu hình: chặn ngoài khoảng, phương thức tự thêm phải có mức phí, chỉ Quản lý sửa", async () => {
+    const save = (u: User, fees: object[], auto = "") => as(u, () => savePaymentFees({}, fd({ paymentFees: JSON.stringify({ fees, auto }) })));
+    expect((await save(U.boss, [{ method: "OnePay", pct: 21, fixed: 0 }])).fieldErrors?.paymentFees).toContain("0 đến 20");
+    expect((await save(U.boss, [{ method: "Wise", pct: 0, fixed: 0 }], "Wise")).fieldErrors?.paymentFees).toContain("chưa có mức phí");
+    for (const u of [U.sales, U.acc]) expect((await save(u, [])).error).toBeTruthy();
+  });
+});
+
 describe("huỷ giao dịch", () => {
   it("(9) ghi rồi huỷ từng loại: mọi số quay lại như cũ", async () => {
     const b = await booking({ currency: "USD", fxRate: 25_000, landTourVN: 2000 });
@@ -616,6 +680,11 @@ describe("bấm ngẫu nhiên", () => {
         "quyết toán tour": () => as(U.acc, () => TS.settleTours([b])),
         "mở lại": () => as(U.ops, () => BK.reopenOps(b, {}, fd({ reason: "x" }))),
         "tạo invoice": () => as(U.sales, () => IV.createInvoice(b, pick(["USD", "VND"] as const))),
+        "phí thanh toán": async () => {
+          const { d } = await now(), x = d.customerInvoices.find((i) => i.bookingId === b && i.status !== "VOID"), on = pick(["ALL", "DEPOSIT", "BALANCE"] as FeePart[]);
+          const line = pick([undefined, feeLine(d.settings.paymentFees, "OnePay", on)!, { label: "x", amount: x?.currency === "VND" ? 500_000 : 20, fee: { method: "OnePay", on } }]);
+          return x && as(U.sales, () => setFee(x.id, line));
+        },
         "huỷ invoice": async () => { const x = (await now()).d.customerInvoices.find((i) => i.bookingId === b && i.status !== "VOID"); return x && as(U.sales, () => IV.voidInvoice(x.id, true)); },
         "huỷ khoản": async () => { const { tx } = await now(); return tx.length ? voidOf(pick(tx)) : undefined; },
       };

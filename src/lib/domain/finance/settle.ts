@@ -14,7 +14,7 @@ export const isSettled = (b: Pick<Booking, "opsStatus" | "settledAt">) => isClos
 export const awaitsSettle = (b: Pick<Booking, "opsStatus" | "settledAt">) => isClosed(b) && !b.settledAt;
 
 /** Điều nên xử lý trước khi quyết toán (số tính lại lúc này); rỗng = tour sạch, chọn nhiều tour để quyết toán một lần được */
-export function settleIssues(b: Pick<Booking, "endDate" | "status">, f: BookingFinance, i: { guideOpen?: number; noInvoice?: number } = {}): string[] {
+export function settleIssues(b: Pick<Booking, "endDate" | "status">, f: BookingFinance, i: { guideOpen?: number; noInvoice?: number; /** Phí ngân hàng đã ghi cho tour */ bankFee?: number } = {}): string[] {
   return [
     !f.ended && b.status !== "CANCELLED" && `Tour tới ${fmtDate(b.endDate)} mới kết thúc`,
     f.awaiting > 0 && `Tiền khách chờ xác nhận ${money(f.awaiting)}`,
@@ -24,12 +24,13 @@ export function settleIssues(b: Pick<Booking, "endDate" | "status">, f: BookingF
     f.supplierDue > 0.5 && `Còn phải trả NCC ${money(f.supplierDue)}`,
     f.supplierOver > 0.5 && `NCC phải hoàn ${money(f.supplierOver)}`,
     !!i.guideOpen && "Guide chưa quyết toán",
+    f.feeProfit > 0.5 && !i.bankFee && `Đã thu phí thanh toán ${money(f.feeProfit)}, chưa ghi phí ngân hàng`,
     !!i.noInvoice && `${i.noInvoice} dịch vụ thiếu hoá đơn`,
   ].filter((x): x is string => !!x);
 }
 
 export const closeSnapshotOf = (f: BookingFinance, at: string): CloseSnapshot => ({
-  closedAt: at, revenue: f.revenue, cost: f.cost, profit: f.profit, fx: f.fxProfit, paid: f.paid, supplierPaid: f.supplierPaid,
+  closedAt: at, revenue: f.revenue, cost: f.cost, profit: f.profit, fx: f.fxProfit, fee: f.feeProfit, paid: f.paid, supplierPaid: f.supplierPaid,
 });
 
 export const commissionSnapshotOf = (c: BookingCommission, day: ISODate): CommissionSnapshot => ({

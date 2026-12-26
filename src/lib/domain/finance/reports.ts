@@ -43,8 +43,9 @@ export interface TourProfit {
   supplierDue: number;
   supplierOver: number;
   paid: number;
-  /** Chênh tỷ giá đã nằm trong doanh thu */
+  /** Chênh tỷ giá, phí thanh toán đã thu nằm trong doanh thu */
   fxProfit: number;
+  feeProfit: number;
   /** Chênh tỷ giá, tiền về sau lúc chốt chưa nằm trong lãi tour — dòng riêng ở Báo cáo tháng */
   unbooked: number;
 }
@@ -62,7 +63,7 @@ export function inTourReport(b: Pick<Booking, "status" | "opsStatus" | "endDate"
 export const tourMonth = (b: Pick<Booking, "status" | "endDate" | "cancelledAt">): string => monthOf((b.status === "CANCELLED" && b.cancelledAt) || b.endDate);
 
 export function tourProfit(b: Booking, f: BookingFinance): TourProfit {
-  return { booking: b, closed: isClosed(b), revenue: f.revenue, cost: f.cost, profit: f.profit, marginPct: f.marginPct, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid, fxProfit: f.fxProfit, unbooked: f.unbooked };
+  return { booking: b, closed: isClosed(b), revenue: f.revenue, cost: f.cost, profit: f.profit, marginPct: f.marginPct, supplierPaid: f.supplierPaid, supplierDue: f.supplierDue, supplierOver: f.supplierOver, paid: f.paid, fxProfit: f.fxProfit, feeProfit: f.feeProfit, unbooked: f.unbooked };
 }
 
 /** Các tour tính vào tháng — một tập, một cách tính cho Lãi tour, Tổng quan, Báo cáo tháng */

@@ -74,7 +74,7 @@ export interface BookingFinance extends CustomerAr {
   price: number;
   /** Phần bán được theo tỷ giá booking: giá bán, booking huỷ là phí huỷ giữ lại */
   sold: number;
-  /** Doanh thu tính lãi: `sold` + chênh tỷ giá đã thực hiện (`fxProfit`) + thu khác gắn booking. Tour đã hoàn tất / quyết toán: số đã chụp */
+  /** Doanh thu tính lãi: `sold` + phí thanh toán đã thu (`feeProfit`) + chênh tỷ giá đã thực hiện (`fxProfit`) + thu khác gắn booking. Tour đã hoàn tất / quyết toán: số đã chụp */
   revenue: number;
   cost: number;
   profit: number;
@@ -82,6 +82,8 @@ export interface BookingFinance extends CustomerAr {
   marginPct: number | null;
   /** Chênh tỷ giá nằm trong `revenue` (cấu hình tính theo tỷ giá booking = 0) */
   fxProfit: number;
+  /** Phí thanh toán khách đã trả nằm trong `revenue` (bù cho phí ngân hàng ở chi phí) */
+  feeProfit: number;
   /** Đã phát sinh nhưng chưa nằm trong lãi: chênh tỷ giá khi tính theo tỷ giá booking, tiền về sau lúc chụp số liệu — Báo cáo tháng ghi dòng riêng */
   unbooked: number;
   /** Tour đã chụp số: tính lại bây giờ thì lãi lệch bấy nhiêu so với số chụp */
@@ -126,13 +128,14 @@ export function bookingFinance(
   const customer = customerAr(b, ar.invoices ?? [], payments, today, ar.waiting);
   const sold = off ? bookingToVnd(b, off.kept) : price;
   const refundDue = off ? bookingToVnd(b, off.refundDue) : 0;
-  const live = { fx: realizedFx(customer, refundDue || customer.overpaid, settings), cost: servicesCost + extras.cost };
-  const liveProfit = sold + live.fx + extras.income - live.cost;
+  const live = { fx: realizedFx(customer, refundDue || customer.overpaid, settings), fee: customer.feesIn, cost: servicesCost + extras.cost };
+  const liveRevenue = sold + live.fee + live.fx + extras.income, liveProfit = liveRevenue - live.cost;
   // Tour huỷ: doanh thu là tiền thật đang giữ, hoàn khách sau khi hoàn tất vẫn phải trừ → không lấy số chụp
   const snap = !off && b.opsStatus === "COMPLETED" ? b.closeSnapshot : undefined;
   const cost = snap?.cost ?? live.cost;
   const fxProfit = snap ? snap.fx ?? 0 : live.fx;
-  const revenue = snap?.revenue ?? sold + live.fx + extras.income;
+  const feeProfit = snap ? snap.fee ?? 0 : live.fee;
+  const revenue = snap?.revenue ?? liveRevenue;
   const profit = revenue - cost;
   const marginPct = revenue > 0 ? (profit / revenue) * 100 : null;
   const pax = b.adults + b.children;
@@ -161,6 +164,7 @@ export function bookingFinance(
     profit,
     marginPct,
     fxProfit,
+    feeProfit,
     unbooked: customer.fxDiff - live.fx + liveProfit - profit,
     drift: snap ? liveProfit - profit : 0,
     minMargin,

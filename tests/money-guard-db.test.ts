@@ -20,6 +20,7 @@ import { fundBalances } from "@/lib/domain/finance/txn";
 import { outstandingBySupplier } from "@/lib/domain/supplier-ledger";
 import type { User } from "@/lib/domain/types";
 import { bookingInvoiceCalcs } from "@/lib/invoice-view";
+import { noInvoiceFee } from "./no-fee";
 
 const q = async <T = Record<string, unknown>,>(t: string, p?: unknown[]) => (await sql()).query<T>(t, p);
 const fd = (o: Record<string, unknown>) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.set(k, String(v)); return f; };
@@ -56,6 +57,7 @@ const pay = (b: string, sv: string, amount: number, extra = {}) => BK.paySupplie
 
 beforeAll(async () => {
   await db();
+  await noInvoiceFee();
   const mk = async (role: string, teams: string[]) => {
     const id = await insert("app_user", { email: `zz${++n}@x`, name: `U${n}`, role, teams, rate_solo: 0.05, rate_pair_main: 0.03, rate_pair_sub: 0.02 });
     return (await db()).users.find((u) => u.id === id)!;

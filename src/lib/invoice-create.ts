@@ -1,6 +1,6 @@
 import "server-only";
 import { todayISO } from "./domain/dates";
-import { defaultInstallments, defaultInvoiceLines, nextInvoiceNumber, type InvoiceCurrency, type InvoiceLine, type InvoiceSplit } from "./domain/invoice";
+import { defaultInstallments, defaultInvoiceLines, feeLine, invoiceTotals, nextInvoiceNumber, resolvedAdjustments, type InvoiceAdjustment, type InvoiceCurrency, type InvoiceLine, type InvoiceSplit } from "./domain/invoice";
 import { guestSplit, singleGuestsOf, toUsd, type Quote } from "./domain/quote";
 import type { Booking, ISODate, Settings } from "./domain/types";
 import { insertRow } from "./data/rows";
@@ -15,8 +15,8 @@ function splitForInvoice(q: InvoiceQuote): InvoiceSplit {
 }
 
 /** Tỷ giá + % cọc cho invoice: theo báo giá khách chốt (nếu có), không thì theo Thông số kinh doanh */
-export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPercent">, quote?: InvoiceQuote) {
-  return { usdRate: quote?.usdRate || settings.usdRate, depositPercent: quote?.depositPercent ?? settings.depositPercent, split: quote && splitForInvoice(quote) };
+export function invoiceDefaults(settings: Pick<Settings, "usdRate" | "depositPercent" | "paymentFees" | "invoiceFeeMethod">, quote?: InvoiceQuote) {
+  return { fee: feeLine(settings.paymentFees, settings.invoiceFeeMethod), usdRate: quote?.usdRate || settings.usdRate, depositPercent: quote?.depositPercent ?? settings.depositPercent, split: quote && splitForInvoice(quote) };
 }
 
 /** Invoice thêm: phần giá bán chưa có invoice, hoặc phát sinh ngoài giá bán (dòng trống, thu 100%) */
@@ -28,7 +28,7 @@ const extraLines = (x: ExtraInvoice): InvoiceLine[] =>
 export async function insertDefaultInvoice(
   q: Query,
   b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & { bookingNo?: string },
-  settings: Pick<Settings, "usdRate" | "depositPercent"> & { split?: InvoiceSplit },
+  settings: Pick<Settings, "usdRate" | "depositPercent"> & { split?: InvoiceSplit; /** Dòng phí thanh toán tự thêm */ fee?: InvoiceAdjustment },
   opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string; extra?: ExtraInvoice; /** Hạn cọc khi giữ chỗ = hạn giữ */ depositDue?: ISODate },
 ): Promise<{ id: string; invoiceNo: string }> {
   const issued = todayISO();
@@ -39,16 +39,18 @@ export async function insertDefaultInvoice(
   const bookingNo = b.bookingNo ?? (await q<{ booking_no: string }>("SELECT booking_no FROM app.booking WHERE id = $1", [b.id]))[0]?.booking_no;
   if (!bookingNo) throw new Error("Booking chưa có số booking");
   const invoiceNo = nextInvoiceNumber(bookingNo, opts.existingNos);
+  const body = {
+    currency, fxRate, adjustments: settings.fee ? [settings.fee] : [], lines: opts.extra ? extraLines(opts.extra) : defaultInvoiceLines(b, fxRate, currency, settings.split),
+    depositLandPct: settings.depositPercent ?? 30, depositOtherPct: 100,
+  };
   const id = await insertRow(q, "customer_invoice", {
+    ...body,
     bookingId: b.id,
     invoiceNo,
     title: opts.title,
     issuedDate: issued,
-    currency,
-    fxRate,
-    lines: JSON.stringify(opts.extra ? extraLines(opts.extra) : defaultInvoiceLines(b, fxRate, currency, settings.split)),
-    depositLandPct: settings.depositPercent ?? 30,
-    depositOtherPct: 100,
+    lines: JSON.stringify(body.lines),
+    adjustments: JSON.stringify(resolvedAdjustments(body, invoiceTotals(body))),
     installments: JSON.stringify(defaultInstallments(issued, b.startDate).map((x) => (opts.depositDue && x.part === "DEPOSIT" ? { ...x, dueDate: opts.depositDue } : x))),
     createdById: opts.userId,
   });
