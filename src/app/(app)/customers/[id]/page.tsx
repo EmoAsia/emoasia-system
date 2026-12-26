@@ -1,4 +1,5 @@
 import { isSale } from "@/lib/domain/booking-state";
+import { agesOf } from "@/lib/domain/guests";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -62,6 +63,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             {canCreate && user.role !== "MARKETING" && (
               <NewBookingDialog
                 usdRate={d.settings.usdRate}
+                ages={agesOf(d.settings)}
                 sources={d.settings.requestSources}
                 sales={salesList}
                 me={user.id}

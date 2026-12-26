@@ -297,7 +297,7 @@ export async function saveQuote(id: string, input: SaveQuoteInput, opts?: { quie
   const singleGuests = Math.min(v.singleGuests ?? q.singleGuests ?? 0, v.adults + v.children);
   const childPct = v.childPct === undefined ? q.childPct : v.childPct ?? undefined, foc = v.foc ?? q.foc ?? 0;
   if (foc >= v.adults) return { error: "Khách miễn phí phải ít hơn số người lớn" };
-  const head = { ...v, childPct, foc, pricingMode: mode, singleSupplement: v.singleSupplement ?? undefined, singleGuests, currency };
+  const head = { ...v, childPct, childAirPct: q.childAirPct, childFrom: q.childFrom, adultFrom: q.adultFrom, foc, pricingMode: mode, singleSupplement: v.singleSupplement ?? undefined, singleGuests, currency };
   // Tổng lưu vào quote (danh sách, báo cáo): bản giá tay lấy theo bảng giá, không có giá vốn
   const t = mode === "MANUAL" ? { totalCost: 0, ...manualTotals(head, priceLines) } : quoteTotals(head, lines);
   // Giá theo cỡ nhóm: bản từ danh mục tính lại các cỡ nhóm "tự tính" theo danh mục ngay lúc lưu (snapshot); giá tay giữ số sales nhập
@@ -729,7 +729,7 @@ export async function previewQuoteSource(owner: Owner, source: QuoteSource): Pro
       title: q.title || `RV${q.revision}`, days: titles(d.quoteDays.filter((x) => x.quoteId === q.id)), services: d.quoteLines.filter((x) => x.quoteId === q.id).length,
       price: eachText(q.pricePerPaxUsd, q), kept: x?.kept.map((l) => l.name) ?? [], nameDays: [],
       trip: x && {
-        now: tripLabel({ startDate: x.startDate, pax: x.adults + x.children }), nowPrice: eachText(x.money.pricePerPaxUsd, { ...x, childPct: copyChildPct(q, d.settings), pricingMode: q.pricingMode }),
+        now: tripLabel({ startDate: x.startDate, pax: x.adults + x.children }), nowPrice: eachText(x.money.pricePerPaxUsd, { ...x, childPct: copyChildPct(q, d.settings), childAirPct: q.childAirPct, pricingMode: q.pricingMode }),
         old: tripLabel({ startDate: q.startDate, pax: q.adults + q.children }), oldPrice: eachText(q.pricePerPaxUsd, q),
       },
     };

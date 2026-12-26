@@ -6,12 +6,12 @@ import type { Booking, ISODate, Settings } from "./domain/types";
 import { insertRow } from "./data/rows";
 import type { Query } from "./data/sql";
 
-type InvoiceQuote = Pick<Quote, "usdRate" | "depositPercent" | "adults" | "children" | "singleSupplement" | "singleGuests" | "foc" | "childPct" | "pricingMode">;
+type InvoiceQuote = Pick<Quote, "usdRate" | "depositPercent" | "adults" | "children" | "singleSupplement" | "singleGuests" | "foc" | "childPct" | "childAirPct" | "pricingMode">;
 
 /** Cách chia dòng invoice theo báo giá chốt: phụ thu phòng đơn riêng, giá trẻ em riêng, khách miễn phí */
 function splitForInvoice(q: InvoiceQuote): InvoiceSplit {
-  const guests = singleGuestsOf(q), { childPct, foc } = guestSplit(q);
-  return { childPct, foc, single: guests > 0 && (q.singleSupplement ?? 0) > 0 ? { guests, vnd: q.singleSupplement!, usd: toUsd(q.singleSupplement!, q.usdRate) } : undefined };
+  const guests = singleGuestsOf(q), { childPct, childAirPct, foc } = guestSplit(q);
+  return { childPct, childAirPct, foc, single: guests > 0 && (q.singleSupplement ?? 0) > 0 ? { guests, vnd: q.singleSupplement!, usd: toUsd(q.singleSupplement!, q.usdRate) } : undefined };
 }
 
 /** Tỷ giá + % cọc cho invoice: theo báo giá khách chốt (nếu có), không thì theo Thông số kinh doanh */
@@ -27,7 +27,7 @@ const extraLines = (x: ExtraInvoice): InvoiceLine[] =>
 /** Tạo 1 invoice nháp từ giá booking (lịch mặc định: cọc tự tính + phần còn lại ngày đến), theo tiền tệ booking nếu không chọn khác */
 export async function insertDefaultInvoice(
   q: Query,
-  b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & { bookingNo?: string },
+  b: Pick<Booking, "id" | "startDate" | "endDate" | "adults" | "children" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate" | "childFrom" | "adultFrom"> & { bookingNo?: string },
   settings: Pick<Settings, "usdRate" | "depositPercent"> & { split?: InvoiceSplit; /** Dòng phí thanh toán tự thêm */ fee?: InvoiceAdjustment },
   opts: { existingNos: string[]; userId?: string; currency?: InvoiceCurrency; title?: string; extra?: ExtraInvoice; /** Hạn cọc khi giữ chỗ = hạn giữ */ depositDue?: ISODate },
 ): Promise<{ id: string; invoiceNo: string }> {

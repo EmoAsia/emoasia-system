@@ -10,7 +10,7 @@ import {
 import { InfoTip } from "@/components/info-tip";
 import { ListBox, Pill, pillCls, Section, type PillTone } from "@/components/lean";
 import { TripSubTabs, TripTabs } from "@/components/trip-tabs";
-import { headCount, partyText } from "@/lib/domain/guests";
+import { agesOf, headCount, partyText } from "@/lib/domain/guests";
 import { QUOTE_STATUS_LABEL, priceUnit } from "@/lib/domain/quote";
 import { REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { AutoRefresh } from "@/components/live";
@@ -526,6 +526,7 @@ export async function TripView({ id, section, scope, content, quoteId }: {
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   usdRate={d.settings.usdRate}
+                  ages={agesOf(d.settings)}
                   // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
                   key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}

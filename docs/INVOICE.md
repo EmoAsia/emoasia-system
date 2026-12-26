@@ -4,7 +4,7 @@ Theo mẫu invoice của sales: thông tin công ty, Supplier / Customer, **Pack
 
 ## Mô hình
 - **Nhiều invoice / booking**: mỗi invoice cho 1 người trả (Người thanh toán khác khách chính) hoặc 1 phần dịch vụ (vd. vé máy bay riêng). Tiêu đề tuỳ chọn. Tiền tệ **USD hoặc VND** theo từng invoice; tỷ giá để quy đổi tiền khách trả và quy VND cho báo cáo.
-- **Dòng dịch vụ** có **FOC**: 14 khách, 1 FOC → tính 13 (hiện "– 1 FOC (14 pax)"). Tạo từ booking thì FOC, dòng trẻ em (`… – child (4–9 years)`) và phụ thu phòng đơn lấy theo báo giá chốt (`InvoiceSplit`, `defaultInvoiceLines`).
+- **Dòng dịch vụ** có **FOC**: 14 khách, 1 FOC → tính 13 (hiện "– 1 FOC (14 pax)"). Tạo từ booking thì FOC, dòng trẻ em (`… – child (x–y years)` theo mốc tuổi của booking; vé máy bay trẻ em khác người lớn thì dòng Flights cũng tách) và phụ thu phòng đơn lấy theo báo giá chốt (`InvoiceSplit`, `defaultInvoiceLines`).
 - **Giảm trừ / phụ thu** sau Remaining balance (vd. "Offered bank fee" −50) → **Total remaining balance**. Chọn *Giảm trừ* / *Phụ thu* rồi ghi số dương.
 - **Làm tròn**: USD giữ 2 số lẻ (đơn giá, giảm trừ, tiền nhận, còn phải trả), VND nguyên. Hai ngoại lệ: thành tiền gần số chẵn do chia đầu khách thì lấy số chẵn (3 × 333,33 = 1.000 — `lineTotal`); cọc theo % làm tròn chẵn đô (cọc 100% giữ đúng số).
 - **Sales tự ghi số tiền mọi đợt cọc** khác % cọc: *Total deposit* / *Remaining balance* trên chứng từ theo số đó, ẩn dòng "Deposit: X%".

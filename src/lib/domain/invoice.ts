@@ -11,7 +11,7 @@
  */
 import { addDays, diffDays } from "./dates";
 import { bookingToVnd, sellingPrice } from "./finance/price";
-import { CHILD_AGE_EN } from "./guests";
+import { childAgeEn, type Ages } from "./guests";
 import { guestSplit, hasChildRate, type GuestSplit } from "./quote";
 import type { Booking, ID, ISODate, Payment, PaymentFee } from "./types";
 import { isSmallRest, type DueState } from "./schedule";
@@ -368,29 +368,33 @@ export interface InvoiceSingle {
 }
 
 /** Báo giá chốt quyết định dòng invoice: phụ thu phòng đơn, % giá trẻ em, khách miễn phí */
-export interface InvoiceSplit extends Partial<Pick<GuestSplit, "childPct" | "foc">> {
+export interface InvoiceSplit extends Partial<Pick<GuestSplit, "childPct" | "childAirPct" | "foc">> {
   single?: InvoiceSingle;
 }
 
-/** Đơn giá người lớn + trẻ em nhân lên đúng `total`: giá chẵn như trên báo giá nếu khớp, không thì phần lẻ dồn vào giá trẻ em */
-function childUnits(total: number, g: GuestSplit, cents: boolean): [number, number] {
+/** Đơn giá người lớn + trẻ em (bằng `pct` % người lớn) nhân lên đúng `total`: giá chẵn như trên báo giá nếu khớp, không thì phần lẻ dồn vào giá trẻ em */
+function childUnits(total: number, adults: number, children: number, pct: number, cents: boolean): [number, number] {
   const r = (n: number) => (cents ? Math.round(n * 100) / 100 : round(n));
-  const kid = (a: number) => round((a * g.childPct) / 100);
-  const near = round(total / g.shares);
-  const a = [near, near - 1, near + 1].find((x) => Math.abs(x * g.adults + kid(x) * g.children - total) < 0.005);
+  const kid = (a: number) => round((a * pct) / 100);
+  const shares = adults + (children * pct) / 100;
+  const near = round(total / shares);
+  const a = [near, near - 1, near + 1].find((x) => Math.abs(x * adults + kid(x) * children - total) < 0.005);
   if (a !== undefined) return [a, kid(a)];
-  const adult = r(total / g.shares);
-  return [adult, g.childPct > 0 ? r((total - adult * g.adults) / g.children) : 0];
+  const adult = r(total / shares);
+  return [adult, pct > 0 ? r((total - adult * adults) / children) : 0];
 }
+
+const childSuffix = (ages: Ages) => ` – child (${childAgeEn(ages)})`;
+const CHILD_SUFFIX_RE = / – child \(\d+–\d+ years\)$/;
 
 /** Dòng mặc định từ booking (giá theo tiền tệ booking → tiền tệ invoice); sales sửa lại mô tả / tách dòng trước khi gửi */
 export function defaultInvoiceLines(
-  b: Pick<Booking, "adults" | "children" | "startDate" | "endDate" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">,
+  b: Pick<Booking, "adults" | "children" | "startDate" | "endDate" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate"> & Ages,
   fxRate: number,
   currency: InvoiceCurrency = "USD",
   split?: InvoiceSplit,
 ): InvoiceLine[] {
-  const g = guestSplit({ adults: b.adults || 0, children: b.children || 0, foc: split?.foc, childPct: split?.childPct });
+  const g = guestSplit({ adults: b.adults || 0, children: b.children || 0, foc: split?.foc, childPct: split?.childPct, childAirPct: split?.childAirPct });
   const days = Math.round((Date.parse(b.endDate) - Date.parse(b.startDate)) / 86_400_000) + 1;
   const from = b.currency ?? "VND";
   // Cùng tiền tệ: giữ nguyên; khác: qua VND (tỷ giá booking để ra VND, tỷ giá invoice để ra USD)
@@ -400,14 +404,15 @@ export function defaultInvoiceLines(
   const all = { pax: g.pax, ...(g.foc ? { foc: g.foc } : {}) };
   const each = (total: number) => (cents ? Math.round((total / g.payers) * 100) / 100 : round(total / g.payers));
   // Trẻ em trả khác người lớn → dòng Child riêng ngay dưới dòng người lớn
-  const tour = (description: string, total: number): InvoiceLine[] => {
-    if (!hasChildRate(g)) return [{ group: "PACKAGE", description, ...all, unitPrice: each(total) }];
-    const [adult, child] = childUnits(total, g, cents);
+  const byAge = (group: InvoiceLine["group"], description: string, total: number, pct: number): InvoiceLine[] => {
+    if (!g.children || pct >= 100) return [{ group, description, ...all, unitPrice: each(total) }];
+    const [adult, child] = childUnits(total, g.adults, g.children, pct, cents);
     return [
-      { group: "PACKAGE", description, ...all, pax: g.adults + g.foc, unitPrice: adult },
-      { group: "PACKAGE", description: `${description}${CHILD_SUFFIX}`, pax: g.children, unitPrice: child },
+      { group, description, ...all, pax: g.adults + g.foc, unitPrice: adult },
+      { group, description: `${description}${childSuffix(b)}`, pax: g.children, unitPrice: child },
     ];
   };
+  const tour = (description: string, total: number) => byAge("PACKAGE", description, total, g.childPct);
   const lines: InvoiceLine[] = [];
   // Giá land của booking gồm cả phụ thu phòng đơn → tách dòng riêng, phần còn lại chia theo khách (tổng giữ nguyên)
   const { single } = split ?? {};
@@ -417,7 +422,7 @@ export function defaultInvoiceLines(
   if (extra > 0 && land > extra) lines.push(...tour(name, land - extra), { group: "PACKAGE", description: "Single supplement", pax: single!.guests, unitPrice: unit });
   else if (b.landTourVN > 0) lines.push(...tour(name, land));
   if (b.landTourIntl > 0) lines.push(...tour("Land tour (international)", conv(b.landTourIntl)));
-  if (b.airfare > 0) lines.push({ group: "OTHER", description: "Flights", ...all, unitPrice: each(conv(b.airfare)) });
+  if (b.airfare > 0) lines.push(...byAge("OTHER", "Flights", conv(b.airfare), g.childAirPct));
   return lines;
 }
 
@@ -450,8 +455,7 @@ type InvoiceBasis = Parameters<typeof defaultInvoiceLines>[0];
 export const invoiceRate = (inv: Pick<CustomerInvoice, "fxRate">, b: Pick<Booking, "currency" | "fxRate">) => (b.currency === "USD" && b.fxRate ? b.fxRate : inv.fxRate);
 
 /** Dòng app tự sinh từ giá booking (defaultInvoiceLines); còn lại là dòng sales tự thêm */
-const CHILD_SUFFIX = ` – child (${CHILD_AGE_EN})`;
-const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|Flights|International flight)$/.test(l.description.replace(CHILD_SUFFIX, ""));
+const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|Flights|International flight)$/.test(l.description.replace(CHILD_SUFFIX_RE, ""));
 
 /** Dòng invoice dựng lại theo giá, số khách, số ngày hiện tại của booking; giữ dòng sales tự thêm */
 export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate">, b: InvoiceBasis, split?: InvoiceSplit): InvoiceLine[] =>

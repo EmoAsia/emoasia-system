@@ -468,7 +468,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const currency = v.currency ?? "VND";
   const fxRate = currency === "USD" ? v.fxRate ?? settings.usdRate : 1;
   const { quoteId: _qid, ...rest } = v;
-  const bookingData = { ...rest, infants: v.infants ?? quote?.infants ?? 0, currency, fxRate };
+  const bookingData = { ...rest, infants: v.infants ?? quote?.infants ?? 0, childFrom: quote?.childFrom, adultFrom: quote?.adultFrom, currency, fxRate };
   // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn, số khách miễn phí tính lại theo chuyến thật
   const trip = quote && quoteForTrip(d, quote, { adults: v.adults, children: v.children, infants: bookingData.infants, startDate: v.startDate }, bookingData);
   const cities = await citiesData();

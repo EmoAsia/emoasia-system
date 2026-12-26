@@ -130,6 +130,9 @@ const SettingsSchema = z.object({
   fundHolders: z.string(),
   depositPercent: pct.optional(),
   childPct: pct.optional(),
+  childAirPct: pct.optional(),
+  childFrom: numIn("Tuổi từ 1 đến 17", 1, 17, { int: true }).optional(),
+  adultFrom: numIn("Tuổi từ 2 đến 18", 2, 18, { int: true }).optional(),
   quoteValidDays: numIn("Số ngày từ 1 đến 365", 1, 365, { int: true }).optional(),
   serviceCutoffDays: numIn("Số ngày từ 0 đến 60", 0, 60, { int: true }).optional(),
   companyWhatsapp: z.string().trim().max(50).optional(),
@@ -155,6 +158,8 @@ export async function saveSettings(_: FormState, form: FormData): Promise<FormSt
   const parsed = SettingsSchema.safeParse(raw);
   if (!parsed.success) return { fieldErrors: fe(parsed.error) };
   const list = (s: string) => [...new Set(s.split("\n").map((x) => x.trim()).filter(Boolean))];
+  const { childFrom, adultFrom } = parsed.data;
+  if (childFrom !== undefined && adultFrom !== undefined && adultFrom <= childFrom) return { fieldErrors: { adultFrom: "Phải lớn hơn tuổi bắt đầu tính trẻ em" } };
   const patch: Record<string, unknown> = {};
   for (const [k, val] of Object.entries(parsed.data)) if (k in raw) patch[k] = k === "requestSources" || k === "paymentMethods" || k === "fundHolders" ? list(String(val)) : val;
   if (!Object.keys(patch).length) return { error: "Không có thông số nào để lưu" };

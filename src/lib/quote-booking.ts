@@ -1,7 +1,7 @@
 import { addDays } from "./domain/dates";
 import { isExpired, quoteValidUntil } from "./domain/program";
 import { quotesOfOwner } from "./domain/quote-owner";
-import { bookingPricesFromQuote, childPctOf, priceUnit, type Quote, type QuoteDay, type QuoteLine } from "./domain/quote";
+import { bookingPricesFromQuote, childPricedApart, priceUnit, type Quote, type QuoteDay, type QuoteLine } from "./domain/quote";
 import { bookingPricesFromManual } from "./domain/quote-price";
 import { tierBookingPrices } from "./domain/quote-tiers";
 
@@ -25,7 +25,9 @@ export function quoteForBooking(q: Quote, days: QuoteDay[], lines: QuoteLine[]) 
     children: q.children,
     infants: q.infants ?? 0,
     /** Trẻ em trả giá riêng (dưới 100% người lớn): đổi cách chia người lớn / trẻ em thì tổng cũng đổi */
-    childRate: childPctOf(q) < 100,
+    childRate: childPricedApart(q),
+    childFrom: q.childFrom,
+    adultFrom: q.adultFrom,
     landTourVN: p.landTourVN,
     landTourIntl: p.landTourIntl,
     airfare: p.airfare,

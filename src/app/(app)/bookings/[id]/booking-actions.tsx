@@ -288,7 +288,7 @@ function EditBookingCore({ b, e, owner, codeLocked, closedAtHint, dateLocked }: 
       ) : (
         <Field label="Ngày chốt" htmlFor="closedAt" error={e.closedAt} hint={closedAtHint}><Input id="closedAt" name="closedAt" type="date" defaultValue={b.closedAt} readOnly={!!closedAtHint} /></Field>
       )}
-      <GuestFields guests={guests} errors={e} readOnly={dateLocked} />
+      <GuestFields guests={guests} errors={e} readOnly={dateLocked} ages={b} />
       {codeLocked || sent ? (
         <Field label="Code tour *" htmlFor="code" error={e.code} hint={sent ? "Đã gửi điều hành — đổi code ở Phiếu điều tour (báo sales / NCC)" : "Đã khoá"} className="sm:col-span-2">
           <Input id="code" name="code" className="font-mono" defaultValue={b.code} readOnly />

@@ -10,6 +10,7 @@ import { Plus } from "lucide-react";
 import { createDirectBooking } from "@/app/actions/requests";
 import { ActionDialog } from "@/components/action-dialog";
 import { GuestFields, useGuests } from "@/components/guest-fields";
+import type { Ages } from "@/lib/domain/guests";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ type SalesOpt = { id: string; name: string } & CodeSales;
 
 /** Tạo booking không qua request (khách quen, B2B, giới thiệu…) — app tự tạo request kèm nguồn rồi chốt */
 export function NewBookingDialog({
-  sources, sales, me, meTag, canAssign, today, customer, trigger, usdRate,
+  sources, sales, me, meTag, canAssign, today, customer, trigger, usdRate, ages,
 }: {
   sources: string[];
   sales: SalesOpt[];
@@ -38,6 +39,8 @@ export function NewBookingDialog({
   trigger?: ReactNode;
   /** Tỷ giá điền sẵn (Thông số kinh doanh) */
   usdRate: number;
+  /** Mốc tuổi ở Thông số kinh doanh */
+  ages: Ages;
 }) {
   return (
     <ActionDialog
@@ -49,12 +52,12 @@ export function NewBookingDialog({
       className="sm:max-w-2xl"
       formClassName="sm:grid-cols-2"
     >
-      {(e) => <NewBookingFields e={e} sources={sources} sales={sales} me={me} meTag={meTag} canAssign={canAssign} today={today} customer={customer} usdRate={usdRate} />}
+      {(e) => <NewBookingFields e={e} sources={sources} sales={sales} me={me} meTag={meTag} canAssign={canAssign} today={today} customer={customer} usdRate={usdRate} ages={ages} />}
     </ActionDialog>
   );
 }
 
-function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, customer, usdRate }: { e: Record<string, string | undefined>; sources: string[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption; usdRate: number }) {
+function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, customer, usdRate, ages }: { ages: Ages; e: Record<string, string | undefined>; sources: string[]; sales: SalesOpt[]; me: string; meTag: CodeSales; canAssign: boolean; today: string; customer?: CustomerOption; usdRate: number }) {
   const cus = useCustomerForm({ customer });
   const { name, setName, phone, setPhone, email, setEmail, nat } = cus;
   const [salesId, setSalesId] = useState(sales.some((s) => s.id === me) ? me : "");
@@ -103,7 +106,7 @@ function NewBookingFields({ e, sources, sales, me, meTag, canAssign, today, cust
           ) : <div />}
           <BookingDatesFields required idPrefix="nb-" start={start} setStart={setStart} end={end} setEnd={setEnd} errors={e} />
           <ClosedAtField idPrefix="nb-" today={today} start={start} errors={e} />
-          <GuestFields guests={guests} errors={e} idPrefix="nb-" />
+          <GuestFields guests={guests} errors={e} idPrefix="nb-" ages={ages} />
           <TourCodeField code={code} id="nb-code" label="Code tour *" error={e.code} noSalesHint="Chọn sales phụ trách để có tag sales trong code" />
           <BookingCurrencyFields idPrefix="nb-" currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={setFx} companyRate={usdRate} errors={e} />
           <Field label={`Land tour VN (${currency})`} htmlFor="nb-vn" error={e.landTourVN}><MoneyInput id="nb-vn" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
