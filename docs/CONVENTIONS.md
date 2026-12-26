@@ -38,6 +38,9 @@
 - Nợ NCC qua `countsAsSupplierCost` / `owesSupplier`; hạn trả qua `serviceDueDate`; số cọc đề nghị `depositAsk`; thiếu hoá đơn `missingInvoice`.
 - Xoá dịch vụ đã có giao dịch hoặc đang trong đề nghị: không xoá, chuyển Huỷ kèm phí huỷ (`cancelServiceTx`, `src/lib/data/ops-cancel.ts`).
 - Sửa giao dịch qua `updateTxn` → `editTxns` (không đổi số tiền / booking / dịch vụ); huỷ chỉ qua `voidTxn`, quyền `canVoidTxn(user, t, b)`. Khoản trả lương (`payroll_id`) không sửa / huỷ ở sổ.
+- Ghi / huỷ chi, thu khác gắn booking gọi `assertTourOpen` trong transaction (tour vừa hoàn tất thì lãi, hoa hồng đã chụp); chúng hiện ở booking › Chi cùng phí ngân hàng.
+- **Tour tính vào tháng** (Lãi tour, Tổng quan, Báo cáo tháng) lấy qua `monthTours` / `inTourReport` + `tourProfit` (`finance/reports.ts`): một tập, một cách tính, booking huỷ tính phí giữ lại vào tháng huỷ.
+- `tests/money-flow-db.test.ts`: hàm `screens` đọc số theo đúng cách từng màn rồi đối chiếu chéo (kể cả tiền trong quỹ = lãi + khoản còn treo). Thêm màn / cách tính tiền mới thì thêm vào đó; thêm thao tác tiền mới thì thêm vào phần bấm ngẫu nhiên.
 - Sổ thu chi lọc đúng 1 quỹ = sổ quỹ có số dư luỹ kế (`fundLedger`). Báo cáo tháng tách quỹ VND / USD / ngoài quỹ.
 - Tài khoản ngân hàng NCC: `canVerifySupplierBank` (người vừa nhập không tự xác minh, trừ Quản lý).
 
@@ -50,6 +53,7 @@
 - **Sửa dòng dịch vụ**: `stillOperating` (`ops-sheet.ts`) rồi `guardedServiceUpdate`; đổi NCC dùng `resolvePayee`. Đổi loại hoặc tên dịch vụ (`otherService`) là dịch vụ khác: bỏ NCC, giá, mã cũ. `reconfirmed_at` tự mất khi đổi NCC / ngày / giờ / số lượng.
 - Hoàn tất tour: `canCompleteOps(...).zero` = dịch vụ giá 0, phải xác nhận `zeroOk`.
 - **Giấy tờ**: `bookingDocData` cho `/v` và `/g`; phiếu guide theo phân công `resource_assignment.guide_token`; tên tiếng Anh cho khách qua `customerNames` / `serviceNameEn`; link hết hạn theo `docLinkUntil`. Đếm lượt mở link chỉ khi `isOutsideVisitor()`.
+- **Hoa hồng hiện cho ai** qua `visibleCommission(c, viewerId, all)`: sales chỉ thấy phần của mình. Chưa có chi phí (`noCost`) thì hoa hồng 0, không lấy cả giá bán làm lãi.
 - **Hoa hồng**: `commission_snapshot` chụp lúc Hoàn tất tour; FINAL khi tour đã kết thúc; tour đã hoàn tất không đổi sales hỗ trợ.
 - **Bàn giao**: chuyển sales chính ở Sửa booking (`canReassignBookingSales`); khoá tài khoản còn việc thì nhắc số việc (`open-work.ts`), không tự chuyển.
 
