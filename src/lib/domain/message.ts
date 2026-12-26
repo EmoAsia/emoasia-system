@@ -46,6 +46,7 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
   { key: "next_due_date", label: "Hạn đợt kế tiếp" },
   { key: "invoice_link", label: "Link invoice" },
   { key: "program_link", label: "Link chương trình (báo giá)" },
+  { key: "voucher_link", label: "Link xác nhận cuối" },
   { key: "price_per_pax", label: "Giá / khách (báo giá)" },
   { key: "valid_until", label: "Hạn báo giá" },
   { key: "revision", label: "Số bản báo giá (RV)" },
@@ -53,7 +54,7 @@ export const MESSAGE_VARS: { key: string; label: string }[] = [
 
 /** Mẫu tin chỉ dùng được khi đã có booking (số booking, tiền, đợt thanh toán; hoặc gợi ý cho giai đoạn sau chốt) */
 export const needsBooking = (t: Pick<MessageTemplate, "stage" | "body">): boolean =>
-  (!!t.stage && t.stage !== "LEAD" && t.stage !== "QUOTE") || /\{\{\s*(booking_no|total|paid|balance|next_due_amount|next_due_date|invoice_link)\s*\}\}/i.test(t.body);
+  (!!t.stage && t.stage !== "LEAD" && t.stage !== "QUOTE") || /\{\{\s*(booking_no|voucher_link|total|paid|balance|next_due_amount|next_due_date|invoice_link)\s*\}\}/i.test(t.body);
 
 /** Tên gọi: bỏ danh xưng, lấy từ đầu tiên ("Ms. Alice Walker" → "Alice") */
 export function firstName(name: string): string {
@@ -86,6 +87,8 @@ export interface MessageContext {
   fxRate?: number;
   /** Gửi báo giá: link chương trình, giá / khách đã định dạng, hạn báo giá, số RV */
   programLink?: string;
+  /** Link xác nhận cuối (/v/…) của booking */
+  voucherLink?: string;
   pricePerPax?: string;
   validUntil?: string;
   revision?: number;
@@ -112,6 +115,7 @@ export function messageVars(c: MessageContext): Record<string, string> {
     next_due_date: c.nextDue ? enDate(c.nextDue.dueDate) : "",
     invoice_link: c.invoiceLink ?? "",
     program_link: c.programLink ?? "",
+    voucher_link: c.voucherLink ?? "",
     price_per_pax: c.pricePerPax ?? "",
     valid_until: c.validUntil ? enDate(c.validUntil) : "",
     revision: c.revision ? String(c.revision) : "",

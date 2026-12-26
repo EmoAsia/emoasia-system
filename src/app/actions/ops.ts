@@ -129,6 +129,8 @@ const ReplySchema = z
     holdUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
     note: z.string().trim().max(1000).optional(),
     by: z.string().trim().max(120).optional(),
+    /** Dòng xe: nhà xe tự điền lái xe, SĐT, biển số */
+    driverInfo: z.string().trim().max(200).optional(),
   })
   .refine((v) => v.reply !== "HOLD" || !!v.holdUntil, { message: "Vui lòng chọn ngày giữ chỗ đến", path: ["holdUntil"] });
 
@@ -156,20 +158,24 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
     const booked = now.status === "BOOKED";
     // Đã xác nhận (có thể đã trả tiền, đã báo khách): link chỉ nhận thêm mã / ghi chú, muốn đổi thì gọi điều hành
     if (booked && v.reply !== "CONFIRM") throw new PayError("Dịch vụ đã xác nhận — vui lòng liên hệ điều hành nếu có thay đổi");
-    if (booked && (!v.bookingRef || v.bookingRef === now.ref) && (!v.note || v.note === now.note)) return;
+    const driver = sv.category === "TRANSPORT" && v.reply === "CONFIRM" && v.driverInfo && v.driverInfo !== sv.driverInfo ? v.driverInfo : undefined;
+    if (booked && !driver && (!v.bookingRef || v.bookingRef === now.ref) && (!v.note || v.note === now.note)) return;
     await updateRow(q, "ops_service", sv.id, {
       status,
       bookingRef: v.reply === "CONFIRM" && v.bookingRef ? v.bookingRef : sv.bookingRef ?? null,
       holdUntil: v.reply === "HOLD" ? v.holdUntil : null,
       ...(booked ? {} : { confirmedAt: v.reply === "CONFIRM" ? new Date() : null }),
       supplierNote: v.note || (booked ? now.note : null),
+      // Nhà xe đã cử lái = đã nhận lịch
+      ...(driver ? { driverInfo: driver, reconfirmedAt: new Date() } : {}),
     });
     await q("UPDATE app.supplier_request SET responded_at = now() WHERE id = $1", [req.id]);
-    const text = `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${sv.description}${v.reply === "CONFIRM" && v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${v.note ? ` · “${v.note}”` : ""}`;
-    await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: text });
+    const what = `${sv.description}${v.reply === "CONFIRM" && v.bookingRef ? ` · mã ${v.bookingRef}` : ""}${driver ? ` · lái xe ${driver}` : ""}${v.note ? ` · “${v.note}”` : ""}`;
+    await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: `${req.supplierName}${v.by ? ` (${v.by})` : ""} ${label}: ${what}` });
     // Báo điều hành phụ trách; chưa phân công thì báo người gửi yêu cầu; cả hai đã khoá tài khoản → người phân công được
     const owner = [b.opsOwnerId, req.createdById].find((id) => id && d.users.some((u) => u.id === id && u.active));
-    await sendNotice(q, b, undefined, owner ? [owner] : await opsRecipients(q, b), text, "SUPPLIER_REPLY");
+    // NCC trả lời lần lượt nhiều dòng: gom thành 1 tin mỗi kiểu trả lời
+    await sendNotice(q, b, undefined, owner ? [owner] : await opsRecipients(q, b), what, "SUPPLIER_REPLY", `${req.supplierName} ${label}`);
     // Báo sales: hết chỗ / chờ chỗ (báo khách phương án thay thế) và khi đã đặt xong toàn bộ (gửi xác nhận cuối)
     if (v.reply === "DECLINE" || v.reply === "WAITLIST") {
       await notifySales(q, b, undefined, `${req.supplierName} ${label}: ${sv.description} — điều hành đang tìm phương án thay thế, sales báo khách nếu cần`, { kind: "SUPPLIER_REPLY" });
@@ -180,6 +186,23 @@ export async function supplierRespond(input: z.input<typeof ReplySchema>): Promi
   if ("error" in res) return res;
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** NCC xác nhận mọi dịch vụ còn chờ trong yêu cầu bằng 1 mã. Dòng đang giữ / báo hết chỗ / đang đổi thì trả lời riêng */
+export async function supplierConfirmAll(input: { token: string; bookingRef?: string; by?: string }): Promise<{ ok?: boolean; count?: number; error?: string }> {
+  const p = ReplySchema.innerType().pick({ token: true, bookingRef: true, by: true }).safeParse(input);
+  if (!p.success) return { error: "Dữ liệu không hợp lệ" };
+  const d = await db();
+  const req = d.supplierRequests.find((x) => x.token === p.data.token);
+  const rows = req ? d.services.filter((s) => s.supplierRequestId === req.id && s.status === "REQUESTED" && !s.pendingAction) : [];
+  if (!rows.length) return { error: "Không còn dịch vụ nào chờ xác nhận, vui lòng tải lại trang" };
+  let count = 0;
+  for (const s of rows) {
+    const r = await supplierRespond({ ...p.data, serviceId: s.id, reply: "CONFIRM" });
+    if (r.error) return { error: count ? `Đã xác nhận ${count} dịch vụ. ${r.error}` : r.error, count };
+    count++;
+  }
+  return { ok: true, count };
 }
 
 /** Ghi nhận NCC đã mở link (lần đầu) */

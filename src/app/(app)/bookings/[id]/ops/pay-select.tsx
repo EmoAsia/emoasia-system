@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, useState, useTransition } from "rea
 import { toast } from "sonner";
 import { ChevronDown, Plus, Wallet } from "lucide-react";
 import { patchServices } from "@/app/actions/bookings";
-import { createPaymentRequest } from "@/app/actions/payment-requests";
+import { createPaymentRequests } from "@/app/actions/payment-requests";
 import { MoneyInput } from "@/components/money-input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,6 +29,8 @@ export type PayPick = {
   supplierName: string;
   bankUnverified?: boolean;
   dueDate?: string;
+  /** % cọc ở hồ sơ NCC */
+  depositPct?: number;
 };
 
 /** Dòng chọn được: đề nghị thanh toán và / hoặc đổi tình trạng */
@@ -39,7 +41,7 @@ const PayCtx = createContext<Ctx | null>(null);
 
 /**
  * Phiếu điều tour: tick dịch vụ → thanh nổi: Đổi tình trạng (mọi dòng đang chọn) và Đề nghị thanh toán (gửi kế toán).
- * 1 đề nghị = 1 NCC: chọn lẫn NCC thì nút Đề nghị báo lý do.
+ * 1 đề nghị = 1 NCC: chọn lẫn NCC thì hộp thoại chia theo NCC, gửi một lần.
  */
 export function PaySelectProvider({ items, rows, children }: { items: PayPick[]; rows: RowPick[]; children: React.ReactNode }) {
   const map = useMemo(() => new Map(items.map((i) => [i.serviceId, i])), [items]);
@@ -79,8 +81,10 @@ export function PaySelectBar({ bookingId, bookingNo, today, canStatus, canReques
   const total = oneSupplier ? picked.reduce((t, x) => t + x.left, 0) : c.sel.reduce((t, id) => t + (c.rows.get(id)?.amount ?? 0), 0);
   const request = () => {
     const no = c.sel.filter((id) => !c.items.has(id));
-    if (no.length) return toast.error(`Chưa đề nghị được: ${no.map((id) => c.rows.get(id)?.label).join(", ")} — chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ`);
-    if (!oneSupplier) return toast.error("Một đề nghị chỉ gồm dịch vụ của 1 nhà cung cấp");
+    // Chọn cả bảng: bỏ qua dòng không đề nghị được, nói rõ dòng nào
+    const names = no.map((id) => c.rows.get(id)?.label).join(", ");
+    if (!picked.length) return toast.error(`Chưa đề nghị được: ${names} — chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ`);
+    if (no.length) toast.warning(`Không gồm ${no.length} dòng (chưa gắn NCC, chưa có giá hoặc đã trả / đề nghị đủ): ${names}`, { duration: 8000 });
     setOpen(true);
   };
   const apply = (patch: { status: ServiceStatus } | { reconfirmed: true }) =>
@@ -121,60 +125,73 @@ export function PayRequestOne({ id, bookingNo, today, onClose }: { id: string; b
   return <PayRequestDialog picked={[it]} bookingNo={bookingNo} today={today} onClose={onClose} />;
 }
 
+type ReqKind = "DEPOSIT" | "FULL";
+/** Cọc mặc định theo % ở hồ sơ NCC (chưa có thì 50%), làm tròn nghìn */
+const depositOf = (p: PayPick) => Math.min(p.left, Math.round((p.left * (p.depositPct || 50)) / 100 / 1000) * 1000);
+
+/** Đề nghị thanh toán cho các dòng đang chọn: mỗi NCC một đề nghị (loại, hạn riêng), gửi kế toán một lần */
 function PayRequestDialog({ picked, bookingNo, today, onClose }: { picked: PayPick[]; bookingNo: string; today: string; onClose: (done: boolean) => void }) {
+  const groups = useMemo(() => [...new Set(picked.map((p) => p.supplierKey))].map((key) => ({ key, items: picked.filter((p) => p.supplierKey === key) })), [picked]);
   const [amt, setAmt] = useState<Record<string, number>>(() => Object.fromEntries(picked.map((p) => [p.serviceId, p.left])));
-  const [kind, setKind] = useState<"DEPOSIT" | "FULL">("FULL");
-  const [dueDate, setDueDate] = useState(() => picked.map((p) => p.dueDate).filter((x): x is string => !!x).sort()[0] ?? today);
+  const [kind, setKind] = useState<Record<string, ReqKind>>({});
+  const [due, setDue] = useState<Record<string, string>>(() => Object.fromEntries(groups.map((g) => [g.key, g.items.map((p) => p.dueDate).filter(Boolean).sort()[0] ?? today])));
   const [attachment, setAttachment] = useState("");
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
   const total = Object.values(amt).reduce((t, x) => t + (x || 0), 0);
-  const sup = picked[0];
+  const pickKind = (g: (typeof groups)[number], k: ReqKind) => {
+    setKind((x) => ({ ...x, [g.key]: k }));
+    setAmt((x) => ({ ...x, ...Object.fromEntries(g.items.map((p) => [p.serviceId, k === "DEPOSIT" ? depositOf(p) : p.left])) }));
+  };
+  const send = () => start(async () => {
+    const r = await createPaymentRequests(groups.map((g) => ({
+      items: g.items.filter((p) => (amt[p.serviceId] ?? 0) > 0).map((p) => ({ serviceId: p.serviceId, amount: amt[p.serviceId] })), kind: kind[g.key] ?? "FULL", dueDate: due[g.key], note, attachment,
+    })).filter((x) => x.items.length));
+    if (r.error) return void toast.error(r.error);
+    toast.success(`Đã gửi kế toán${r.ids && r.ids.length > 1 ? ` ${r.ids.length} đề nghị` : ""} · ${money(total)}đ`);
+    onClose(true);
+  });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose(false)}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>Đề nghị thanh toán · {sup.supplierName}</DialogTitle></DialogHeader>
-        {sup.bankUnverified && <p className="text-sm text-amber-700">TK ngân hàng của NCC chưa xác minh — kế toán sẽ kiểm tra trước khi chi</p>}
-        <ul className="divide-y text-sm">
-          {picked.map((p) => (
-            <li key={p.serviceId} className="flex items-center justify-between gap-3 py-1.5">
-              <span className="min-w-0"><span className="font-mono text-xs text-muted-foreground">{bookingNo}</span> {p.description}{p.date && <span className="text-xs text-muted-foreground"> · {fmtDate(p.date)}</span>}</span>
-              <MoneyInput
-                aria-label={`Số tiền ${p.description}`}
-                className="h-8 w-32 shrink-0 text-right"
-                value={String(amt[p.serviceId] ?? 0)}
-                onChange={(v) => setAmt((s) => ({ ...s, [p.serviceId]: Math.min(p.left, Number(v) || 0) }))}
-              />
-            </li>
-          ))}
-        </ul>
+        <DialogHeader><DialogTitle>Đề nghị thanh toán · {groups.length > 1 ? `${groups.length} nhà cung cấp` : picked[0].supplierName}</DialogTitle></DialogHeader>
+        {groups.map((g) => (
+          <section key={g.key} aria-label={g.items[0].supplierName} className={groups.length > 1 ? "space-y-2 rounded-lg border p-3" : "space-y-2"}>
+            {groups.length > 1 && <h3 className="text-sm font-semibold">{g.items[0].supplierName}</h3>}
+            {g.items[0].bankUnverified && <p className="text-sm text-amber-700">TK ngân hàng của NCC chưa xác minh, kế toán sẽ kiểm tra trước khi chi</p>}
+            <ul className="divide-y text-sm">
+              {g.items.map((p) => (
+                <li key={p.serviceId} className="flex items-center justify-between gap-3 py-1.5">
+                  <span className="min-w-0"><span className="font-mono text-xs text-muted-foreground">{bookingNo}</span> {p.description}{p.date && <span className="text-xs text-muted-foreground"> · {fmtDate(p.date)}</span>}</span>
+                  <MoneyInput
+                    aria-label={`Số tiền ${p.description}`}
+                    className="h-8 w-32 shrink-0 text-right"
+                    value={String(amt[p.serviceId] ?? 0)}
+                    onChange={(v) => setAmt((s) => ({ ...s, [p.serviceId]: Math.min(p.left, Number(v) || 0) }))}
+                  />
+                </li>
+              ))}
+            </ul>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1">
+                <Label htmlFor={`pr-kind-${g.key}`}>Loại</Label>
+                <select id={`pr-kind-${g.key}`} value={kind[g.key] ?? "FULL"} onChange={(e) => pickKind(g, e.target.value as ReqKind)} className="h-9 rounded-md border bg-card px-2 text-sm">
+                  <option value="FULL">Trả đủ</option>
+                  <option value="DEPOSIT">Cọc{g.items[0].depositPct ? ` ${g.items[0].depositPct}%` : ""}</option>
+                </select>
+              </div>
+              <div className="grid gap-1"><Label htmlFor={`pr-due-${g.key}`}>Hạn trả</Label><Input id={`pr-due-${g.key}`} type="date" value={due[g.key]} onChange={(e) => setDue((x) => ({ ...x, [g.key]: e.target.value }))} /></div>
+            </div>
+            {kind[g.key] === "DEPOSIT" && g.items.every((p) => (amt[p.serviceId] ?? 0) >= p.left - 0.5) && <p className="text-xs text-amber-700">Loại Cọc mà số tiền đang bằng 100%</p>}
+          </section>
+        ))}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1">
-            <Label htmlFor="pr-kind">Loại</Label>
-            <select id="pr-kind" value={kind} onChange={(e) => setKind(e.target.value as "DEPOSIT" | "FULL")} className="h-9 rounded-md border bg-card px-2 text-sm">
-              <option value="FULL">Trả đủ</option>
-              <option value="DEPOSIT">Cọc</option>
-            </select>
-          </div>
-          <div className="grid gap-1"><Label htmlFor="pr-due">Hạn trả</Label><Input id="pr-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>
-          <div className="grid gap-1 sm:col-span-2"><Label htmlFor="pr-att">Link chứng từ</Label><Input id="pr-att" value={attachment} onChange={(e) => setAttachment(e.target.value)} placeholder="https://…" /></div>
-          <div className="grid gap-1 sm:col-span-2"><Label htmlFor="pr-note">Ghi chú cho kế toán</Label><Input id="pr-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Không bắt buộc" /></div>
+          <div className="grid gap-1"><Label htmlFor="pr-att">Link chứng từ</Label><Input id="pr-att" value={attachment} onChange={(e) => setAttachment(e.target.value)} placeholder="https://…" /></div>
+          <div className="grid gap-1"><Label htmlFor="pr-note">Ghi chú cho kế toán</Label><Input id="pr-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Không bắt buộc" /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onClose(false)}>Huỷ</Button>
-          <Button
-            disabled={pending || total <= 0}
-            onClick={() =>
-              start(async () => {
-                const items = Object.entries(amt).filter(([, a]) => a > 0).map(([serviceId, amount]) => ({ serviceId, amount }));
-                const r = await createPaymentRequest({ items, kind, dueDate, note, attachment });
-                if (r.error) toast.error(r.error);
-                else { toast.success(`Đã gửi kế toán · ${money(total)}đ`); onClose(true); }
-              })
-            }
-          >
-            Gửi kế toán {money(total)}đ
-          </Button>
+          <Button disabled={pending || total <= 0} onClick={send}>Gửi kế toán {money(total)}đ</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -139,6 +139,20 @@ export async function createBookingLink(bookingId: string, kind: "voucher" | "gu
   return { ok: true, token };
 }
 
+/** Link phiếu guide của 1 phân công: người đó chỉ thấy ngày mình đi. Gỡ phân công thì link tắt theo */
+export async function createGuideLink(bookingId: string, assignmentId: string): Promise<{ error?: string; token?: string }> {
+  const user = await requireUser();
+  const b = await getBooking(bookingId);
+  if (!b || !canOperateBooking(user, b)) return { error: "Bạn không có quyền" };
+  if (docLinkUntil("guide", b) < todayISO()) return { error: `Link này chỉ mở được tới ${fmtDate(docLinkUntil("guide", b))} — tour đã kết thúc` };
+  // Hai người cùng bấm: giữ link đầu tiên
+  const [r] = await (await sql()).query<{ t: string }>("UPDATE app.resource_assignment SET guide_token = coalesce(guide_token, $3) WHERE id = $1 AND booking_id = $2 RETURNING guide_token AS t", [assignmentId, bookingId, newShareToken((n) => randomBytes(n))]);
+  if (!r) return { error: "Phân công vừa bị gỡ, tải lại trang" };
+  await audit(user.id, "booking", bookingId, "guide_link", { assignmentId });
+  touch();
+  return { token: r.t };
+}
+
 export async function revokeBookingLink(bookingId: string, kind: "voucher" | "guide") {
   const user = await requireUser();
   const b = await getBooking(bookingId);
