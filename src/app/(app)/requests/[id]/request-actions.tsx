@@ -7,47 +7,62 @@ import { NationalitySelect } from "@/components/nationality-select";
 import { useEffect, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowRightLeft, CalendarClock, Pencil, UserRoundPen } from "lucide-react";
-import { addDocument, addFollowUp, assignRequestSales, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
+import { ArrowRightLeft, Pencil, UserRoundPen } from "lucide-react";
+import { addDocument, assignRequestSales, changeRequestCustomer, convertToBooking, setRequestStatus, updateRequest } from "@/app/actions/requests";
 import { CustomerPicker, type CustomerPick } from "@/components/customer-picker";
 import { BookingDatesFields, TravelDatesFields } from "@/components/travel-dates-fields";
-import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
+import { ActionDialog } from "@/components/action-dialog";
+import { LostReasonFields, useLostReason } from "@/components/lost-reason";
 import { Field, NativeSelect } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { addDays, diffDays } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
+import { paxOf, paxText } from "@/lib/domain/pax-range";
+import { stateAfter } from "@/lib/domain/request-list";
 import { TourCodeField, suggestTourCode, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { DOCUMENT_KIND_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { DOCUMENT_KINDS, type BookingCurrency, type Lead, type RequestStatus } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
-import { BookingCurrencyFields } from "@/components/booking-currency-fields";
+import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-currency-fields";
+import type { QuoteForBooking } from "@/lib/quote-booking";
 
-export function StatusDialog({ id, status, trigger }: { id: string; status: RequestStatus; trigger?: React.ReactNode }) {
-  const [s, setS] = useState<RequestStatus>(status);
+/** Đổi trạng thái: các bước còn mở kèm ngày hẹn follow-up, Không chốt kèm lý do. Request đã Không chốt → mở lại */
+export function StatusDialog({ r, today, trigger }: { r: Pick<Lead, "id" | "status" | "quoteSentAt" | "nextFollowUpAt" | "lostCode" | "lostReason">; today: string; trigger: React.ReactNode }) {
+  const closed = r.status === "LOST";
   return (
-    <ActionDialog
-      trigger={trigger ?? <Button variant="outline" size="sm"><CalendarClock /> Trạng thái</Button>}
-      title="Cập nhật trạng thái"
-      action={setRequestStatus.bind(null, id)}
-    >
-      {(e) => (
-        <>
-          <Field label="Trạng thái" htmlFor="status" error={e.status} info="Tự chuyển: gửi báo giá trong app → Đã gửi báo giá; ghi follow-up → Đang follow up; chốt booking → Đã chốt. Chỉ chọn tay khi làm ngoài app (vd. báo giá gửi qua Sheet).">
-            <NativeSelect id="status" name="status" value={s} onChange={(ev) => setS(ev.target.value as RequestStatus)}>
-              {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", "LOST"] as const).map((x) => (
-                <option key={x} value={x}>{REQUEST_STATUS_LABEL[x]}</option>
-              ))}
-            </NativeSelect>
-          </Field>
-          {s === "LOST" && (
-            <Field label="Lý do không chốt *" htmlFor="lostReason" error={e.lostReason}>
-              <Textarea id="lostReason" name="lostReason" rows={2} />
-            </Field>
-          )}
-        </>
-      )}
+    <ActionDialog trigger={trigger} title={closed ? "Mở lại request" : "Trạng thái"} submitLabel={closed ? "Mở lại" : "Lưu"} action={setRequestStatus.bind(null, r.id)}>
+      {(e) => <StatusFields r={r} today={today} e={e} />}
     </ActionDialog>
+  );
+}
+
+function StatusFields({ r, today, e }: { r: Parameters<typeof StatusDialog>[0]["r"]; today: string; e: Record<string, string> }) {
+  const [s, setS] = useState<RequestStatus>(r.status !== "LOST" ? r.status : r.quoteSentAt ? "FOLLOW_UP" : "CONTACTED");
+  const [date, setDate] = useState<string | null>(null);
+  const lost = useLostReason();
+  // Điền sẵn đúng ngày server sẽ hẹn khi để nguyên
+  const planned = stateAfter(
+    { status: r.status, quoteSentAt: r.quoteSentAt ?? null, nextFollowUpAt: r.nextFollowUpAt ?? null, lostCode: r.lostCode ?? null, lostReason: r.lostReason ?? null, lostAt: null },
+    s, {}, today,
+  ).nextFollowUpAt;
+  return (
+    <>
+      <Field label="Trạng thái" htmlFor="status" error={e.status} info="Tự chuyển: gửi báo giá trong app → Đã gửi báo giá; ghi follow-up → Đã liên hệ, hoặc Đang follow up khi đã báo giá; tạo booking → Đã chốt. Chỉ chọn tay khi làm ngoài app (vd. báo giá gửi qua Sheet).">
+        <NativeSelect id="status" name="status" value={s} onChange={(ev) => setS(ev.target.value as RequestStatus)}>
+          {(["NEW", "CONTACTED", "QUOTED", "FOLLOW_UP", ...(r.status === "LOST" ? [] : ["LOST" as const])] as const).map((x) => (
+            <option key={x} value={x}>{REQUEST_STATUS_LABEL[x]}</option>
+          ))}
+        </NativeSelect>
+      </Field>
+      {s === "LOST" ? (
+        <LostReasonFields {...lost} errors={e} />
+      ) : (
+        <Field label="Hẹn follow-up" htmlFor="nextFollowUpAt" error={e.nextFollowUpAt}>
+          <Input id="nextFollowUpAt" name="nextFollowUpAt" type="date" value={date ?? planned ?? ""} onChange={(ev) => setDate(ev.target.value)} className="w-44" />
+        </Field>
+      )}
+    </>
   );
 }
 
@@ -86,20 +101,33 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   const [name, setName] = useState(r.customerName);
   const [salesId, setSalesId] = useState(r.salesId ?? "");
   const [start, setStart] = useState(r.travelStart ?? "");
-  const [pax, setPax] = useState(r.pax ? String(r.pax) : "");
+  const [pax, setPax] = useState(paxText(r));
   const [days, setDays] = useState(r.days ? String(r.days) : "");
   const [source, setSource] = useState(r.source ?? "");
   const s = sales.find((x) => x.id === salesId);
   // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
-  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: Number(pax) || 0 }, r.code);
+  const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) }, r.code);
+  const autoCode = suggestTourCode({ name: r.customerName, sales: sales.find((x) => x.id === r.salesId), start: r.travelStart, days: r.days, pax: r.pax });
+  // Chuyển sales mà code chưa ai sửa tay → code chạy theo tag của sales mới
+  const pickSales = (id: string) => {
+    setSalesId(id);
+    if (r.code === autoCode && code.value === r.code) code.reset();
+  };
+  // Giá trị lúc mở form: server chỉ ghi ô người dùng đổi, không đè lên phần người khác vừa sửa
+  const [was] = useState(() => JSON.stringify({
+    customerName: r.customerName, salesId: r.salesId ?? "", source: r.source ?? "", adId: r.adId ?? "", phone: r.phone ?? "", email: r.email ?? "", nationality: r.nationality ?? "",
+    receivedAt: r.receivedAt, pax: paxText(r), travelDateText: r.travelDateText ?? "", travelStart: r.travelStart ?? "", days: r.days ? String(r.days) : "",
+    tourProductId: r.tourProductId ?? "", refPackage: r.refPackage ?? "", code: r.code ?? "", customerNotes: r.customerNotes ?? "",
+  }));
   return (
         <>
+          <input type="hidden" name="was" value={was} />
           <Field label="Tên khách *" htmlFor="customerName" error={e.customerName} className="sm:col-span-2">
             <Input id="customerName" name="customerName" value={name} onChange={(ev) => setName(ev.target.value)} />
           </Field>
-          {canAssign ? (
-            <Field label="Sales phụ trách" htmlFor="salesId">
-              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
+          {canAssign && !r.bookingId ? (
+            <Field label="Sales phụ trách" htmlFor="salesId" error={e.salesId}>
+              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => pickSales(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>
@@ -126,7 +154,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           <Field label="Email" htmlFor="email" error={e.email}><Input id="email" name="email" defaultValue={r.email} /></Field>
           <Field label="Quốc tịch" htmlFor="nationality" error={e.nationality}><NationalitySelect id="nationality" defaultValue={r.nationality} /></Field>
           <Field label="Ngày nhận" htmlFor="receivedAt"><Input id="receivedAt" name="receivedAt" type="date" defaultValue={r.receivedAt} /></Field>
-          <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" inputMode="numeric" value={pax} onChange={(ev) => setPax(ev.target.value)} /></Field>
+          <Field label="Số khách" htmlFor="pax" error={e.pax}><Input id="pax" name="pax" value={pax} placeholder="2 hoặc 4-6" onChange={(ev) => setPax(ev.target.value)} /></Field>
           <TravelDatesFields className="sm:col-span-2" start={start} setStart={setStart} days={days} setDays={setDays} defaultText={r.travelDateText} errors={e} />
           {tours ? (
             <TourPackageField tours={tours} defaultTourId={r.tourProductId} defaultRef={r.refPackage} days={Number(days) || undefined} error={e.tourProductId} />
@@ -171,30 +199,11 @@ export function AddDocumentForm({ requestId, bookingId }: { requestId?: string; 
   );
 }
 
-export interface QuoteForBooking {
-  id: string;
-  revision: number;
-  /** Bản giá tay: không sinh dòng Phiếu điều tour */
-  manual?: boolean;
-  startDate?: string;
-  endDate?: string;
-  adults: number;
-  children: number;
-  landTourVN: number;
-  landTourIntl: number;
-  airfare: number;
-  usdRate?: number;
-  /** Tiền tệ đã báo khách — mặc định tiền tệ booking */
-  currency?: BookingCurrency;
-  /** Giá điền sẵn cho các cỡ nhóm khác của báo giá */
-  tiers?: { pax: number; landTourVN: number; landTourIntl: number; airfare: number }[];
-}
-
 /**
- * Chốt booking. Có báo giá đã gửi → sales chọn: giá theo báo giá (từ danh mục: sinh dòng Phiếu điều tour; giá tay: không)
- * hoặc không theo báo giá, tự nhập giá (vd. số từ Sheet). Không có báo giá → tự nhập giá.
+ * Chốt booking. Có báo giá đã gửi → chọn sẵn RV khách đồng ý (không có thì bản gửi mới nhất): giá, ngày, số khách, chương trình,
+ * dịch vụ lấy từ RV đó; RV mới ở "Đã gửi" tự thành khách chốt. Hoặc tự nhập giá (vd. số từ Sheet).
  */
-export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, fromQuote, showSource, variant, label, usdRate }: {
+export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, quotes = [], variant, label, usdRate }: {
   r: Lead;
   sales: { id: string; name: string }[];
   /** Sales phụ trách (tag trong code) */
@@ -202,10 +211,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   /** Request chưa chia sales → chọn sales phụ trách ngay trong dialog (danh sách người được chọn) */
   assignable?: SalesWithTag[];
   today: string;
-  /** RV khách đã chốt (chọn sẵn làm nguồn giá) */
-  fromQuote?: QuoteForBooking;
-  /** Hiện ô chọn nguồn (RV đã chốt / tự nhập) — tắt khi module báo giá tắt */
-  showSource?: boolean;
+  /** RV đã gửi / đã chốt (`quotesForBooking`), bản đầu tiên được chọn sẵn; trống = tự nhập giá */
+  quotes?: (QuoteForBooking & { expired?: boolean })[];
   variant?: "default" | "outline" | "ghost";
   label?: string;
   /** Tỷ giá điền sẵn (Thông số kinh doanh) */
@@ -222,8 +229,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const [pickedSales, setPickedSales] = useState(assignable?.length === 1 ? assignable[0].id : "");
   const picked = assignable?.find((s) => s.id === pickedSales);
   const owner = ownerProp ?? (picked ? { tag: picked.tag, salesCode: picked.salesCode } : undefined);
-  const [useQuote, setUseQuote] = useState(!!fromQuote);
-  const q = useQuote ? fromQuote : undefined;
+  const fromQuote = quotes[0];
+  const [sourceId, setSourceId] = useState<string | undefined>(fromQuote?.id);
+  const q = quotes.find((x) => x.id === sourceId);
   // Tiền tệ giá bán: theo tiền tệ đã báo khách (không có báo giá: USD); giá báo giá (VND) quy theo tỷ giá đang nhập
   const [currency, setCurrency] = useState<BookingCurrency>(fromQuote?.currency ?? "USD");
   const [fx, setFx] = useState(String(fromQuote?.usdRate || usdRate));
@@ -236,8 +244,8 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
   const [children, setChildren] = useState(String(fromQuote?.children ?? 0));
   const paxNow = (Number(adults) || 0) + (Number(children) || 0);
   const [name, setName] = useState(r.customerName);
-  const [start, setStart] = useState(fromQuote?.startDate ?? r.travelStart ?? "");
-  const [end, setEnd] = useState(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
+  const [start, setStart] = useState<string>(fromQuote?.startDate ?? r.travelStart ?? "");
+  const [end, setEnd] = useState<string>(fromQuote?.endDate ?? (r.travelStart && r.days ? addDays(r.travelStart, r.days - 1) : ""));
   // Code của request chưa sửa tay → tính lại theo ngày / số khách lúc chốt; đã sửa tay → giữ, chỉ gợi ý
   const code = useTourCode(
     { name, sales: owner, start, days: start && end && end >= start ? diffDays(start, end) + 1 : 0, pax: paxNow },
@@ -245,8 +253,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     suggestTourCode({ name: r.customerName, sales: owner, start: r.travelStart, days: r.days, pax: r.pax }),
   );
   // Giá theo cỡ nhóm: số khách lúc chốt khớp 1 cỡ nhóm của báo giá → gợi ý giá của cỡ đó
-  const quotePax = fromQuote ? fromQuote.adults + fromQuote.children : 0;
-  const options = fromQuote ? [{ pax: quotePax, landTourVN: fromQuote.landTourVN, landTourIntl: fromQuote.landTourIntl, airfare: fromQuote.airfare }, ...(fromQuote.tiers ?? [])] : [];
+  const optionsOf = (x?: QuoteForBooking) => (x ? [{ pax: x.adults + x.children, landTourVN: x.landTourVN, landTourIntl: x.landTourIntl, airfare: x.airfare }, ...(x.tiers ?? [])] : []);
+  const quotePax = q ? q.adults + q.children : 0;
+  const options = optionsOf(q);
   const match = q ? options.find((o) => o.pax === paxNow) : undefined;
   const matchApplied = match && Number(vn) === conv(match.landTourVN) && Number(intl) === conv(match.landTourIntl) && Number(air) === conv(match.airfare);
   const applyTier = (o: (typeof options)[number], cur = currency, rate = fx) => {
@@ -254,17 +263,25 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     setIntl(String(conv(o.landTourIntl, cur, rate)));
     setAir(String(conv(o.airfare, cur, rate)));
   };
-  const pick = (fromApp: boolean) => {
-    setUseQuote(fromApp);
-    setVn(fromApp && fromQuote ? String(conv(fromQuote.landTourVN)) : "");
-    setIntl(fromApp && fromQuote ? String(conv(fromQuote.landTourIntl)) : "");
-    setAir(fromApp && fromQuote ? String(conv(fromQuote.airfare)) : "");
+  /** Đổi nguồn: RV khác → lấy lại giá, ngày, số khách, tiền tệ theo RV đó; tự nhập → chỉ xoá giá */
+  const pick = (x?: QuoteForBooking) => {
+    setSourceId(x?.id);
+    if (!x) { setVn(""); setIntl(""); setAir(""); return; }
+    setAdults(String(x.adults)); setChildren(String(x.children));
+    if (x.startDate) setStart(x.startDate);
+    if (x.endDate) setEnd(x.endDate);
+    const rate = String(x.usdRate || usdRate);
+    setCurrency(x.currency);
+    setFx(rate);
+    applyTier(optionsOf(x)[0], x.currency, rate);
   };
-  // Đổi tiền tệ / tỷ giá khi đang lấy giá theo báo giá → quy lại giá (giá tự nhập giữ nguyên)
+  const convert = usePriceConvert();
+  // Đổi tiền tệ → quy lại giá: đang lấy theo báo giá thì tính từ giá gốc VND, tự nhập thì quy số trong ô. Đổi tỷ giá chỉ quy lại giá của báo giá
   const base = q ? (matchApplied && match ? match : options[0]) : undefined;
   const onCurrency = (c: BookingCurrency) => {
     setCurrency(c);
     if (base) applyTier(base, c, fx);
+    else { setVn(convert(vn, c, fx)); setIntl(convert(intl, c, fx)); setAir(convert(air, c, fx)); }
   };
   const onFx = (v: string) => {
     setFx(v);
@@ -277,9 +294,9 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
       info={
         q
           ? q.manual
-            ? "Giá bán, ngày và số khách lấy từ RV đã chốt (giá tay, quy theo tiền tệ + tỷ giá đang chọn, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
-            : "Giá bán, ngày và số khách lấy từ RV đã chốt (quy theo tiền tệ + tỷ giá đang chọn, sửa được). Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
-          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking. Muốn lấy giá từ báo giá: đánh dấu Khách chốt ở RV đó trước."
+            ? "Giá bán, ngày và số khách lấy từ RV đã chọn (giá tay, quy theo tiền tệ + tỷ giá đang chọn, sửa được). Điều hành tự thêm dịch vụ vào Phiếu điều tour."
+            : "Giá bán, ngày, số khách và chương trình lấy từ RV đã chọn (quy theo tiền tệ + tỷ giá đang chọn, sửa được); RV đó thành Khách chốt. Dịch vụ trong RV tự thành dòng Phiếu điều tour (Pending) để điều hành xác nhận."
+          : "Nhập giá bán (vd. từ báo giá trên Sheet) — booking tính doanh thu theo số này. Request chuyển Đã chốt; link tài liệu chuyển sang booking."
       }
       action={convertToBooking.bind(null, r.id)}
       defaultOpen={autoOpen}
@@ -289,18 +306,25 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
     >
       {(e) => (
         <>
-          {(showSource || fromQuote) && (
+          {quotes.length > 0 && (
             <fieldset className="sm:col-span-2">
               <legend className="mb-2 text-sm font-medium">Nguồn giá</legend>
-              <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                <label className={cn("flex items-center gap-2", !fromQuote && "text-muted-foreground")}>
-                  <input type="radio" name="priceSource" disabled={!fromQuote} checked={useQuote} onChange={() => pick(true)} />
-                  {fromQuote ? <>RV{fromQuote.revision} (đã chốt)</> : "RV đã chốt — chưa có"}
-                </label>
+              <div className="grid gap-2 text-sm">
+                {quotes.map((x) => (
+                  <label key={x.id} className="flex items-center gap-2">
+                    <input type="radio" name="priceSource" checked={sourceId === x.id} onChange={() => pick(x)} />
+                    <span>
+                      <b className="font-medium">RV{x.revision}</b>{x.priceText && ` · ${x.priceText}`} · {x.adults + x.children} khách
+                      {x.agreed && <span className="text-emerald-700"> · {x.agreed}</span>}
+                      {x.expired && !x.agreed && <span className="text-amber-700"> · báo giá đã hết hạn</span>}
+                    </span>
+                  </label>
+                ))}
                 <label className="flex items-center gap-2">
-                  <input type="radio" name="priceSource" checked={!useQuote} onChange={() => pick(false)} /> Tự nhập giá
+                  <input type="radio" name="priceSource" checked={!q} onChange={() => pick(undefined)} /> Tự nhập giá
                 </label>
               </div>
+              {!q && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Booking sẽ không có chương trình, dịch vụ và phiếu điều tour từ báo giá.</p>}
             </fieldset>
           )}
           {q && <input type="hidden" name="quoteId" value={q.id} />}
@@ -329,7 +353,6 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm sm:col-span-2">
                 <span>
                   Báo giá có giá cho nhóm <b>{match.pax} khách</b>: tổng {moneyCur(conv(match.landTourVN + match.landTourIntl + match.airfare), currency)}
-                  {!q.manual && match.pax !== quotePax && <span className="block text-xs text-muted-foreground">Dòng Phiếu điều tour vẫn theo số lượng của nhóm {quotePax} khách — điều hành chỉnh lại.</span>}
                 </span>
                 <Button type="button" size="sm" variant="outline" onClick={() => applyTier(match)}>Dùng giá nhóm {match.pax} khách</Button>
               </div>
@@ -341,11 +364,17 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
               </p>
             )
           ))}
+          {q && !q.manual && paxNow > 0 && (paxNow !== quotePax || (!!start && start !== q.startDate)) && (
+            <p className="rounded-lg bg-muted px-3 py-2 text-sm sm:col-span-2">
+              Dịch vụ, số phòng, loại xe và giá vốn sẽ tính lại cho <b>{paxNow} khách</b>{start && start !== q.startDate && <>, ngày đến <b>{fmtDate(start)}</b></>}.
+              {!!q.handCosts && ` ${q.handCosts} dòng giá vốn sửa tay / tự nhập giữ nguyên giá — kiểm lại ở Booking form.`}
+            </p>
+          )}
           <TourCodeField code={code} label="Code tour *" error={e.code} />
-          <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} errors={e} />
-          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN"><MoneyInput id="landTourVN" name="landTourVN" value={vn} onChange={setVn} /></Field>
-          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" value={intl} onChange={setIntl} /></Field>
-          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" value={air} onChange={setAir} /></Field>
+          <BookingCurrencyFields currency={currency} onCurrency={onCurrency} fxRate={fx} onFxRate={onFx} companyRate={usdRate} errors={e} />
+          <Field label={`Land tour VN (${currency})`} htmlFor="landTourVN" error={e.landTourVN}><MoneyInput id="landTourVN" name="landTourVN" currency={currency} value={vn} onChange={setVn} /></Field>
+          <Field label={`Land tour nước ngoài (${currency})`} htmlFor="landTourIntl"><MoneyInput id="landTourIntl" name="landTourIntl" currency={currency} value={intl} onChange={setIntl} /></Field>
+          <Field label={`Vé máy bay — giá bán (${currency})`} htmlFor="airfare"><MoneyInput id="airfare" name="airfare" currency={currency} value={air} onChange={setAir} /></Field>
           <Field label="Sales hỗ trợ" htmlFor="supportSalesId" info="Có sales hỗ trợ → hoa hồng 5% + 3%">
             <NativeSelect id="supportSalesId" name="supportSalesId" defaultValue="">
               <option value="">— Không —</option>
@@ -355,7 +384,7 @@ export function ConvertDialog({ r, sales, owner: ownerProp, assignable, today, f
             </NativeSelect>
           </Field>
           <div className="rounded-lg bg-muted px-4 py-3 text-sm sm:col-span-2">
-            Tổng giá bán: <b className="tabular-nums">{moneyCur(total, currency)}</b>
+            Tổng giá bán: <b className={cn("tabular-nums", total === 0 && "text-amber-700")}>{moneyCur(total, currency)}</b>
             {currency === "USD" && Number(fx) > 0 && <span className="text-muted-foreground"> ≈ {money(Math.round(total * Number(fx)))}đ</span>}
           </div>
         </>
@@ -371,7 +400,7 @@ export function ChangeCustomerDialog({
   hasBooking,
 }: {
   requestId: string;
-  /** Khách đang gắn; `otherTrips` = số chuyến khác của khách này (0 → cho xoá hồ sơ cũ) */
+  /** Khách đang gắn; `otherTrips` = số request khác của khách này (0 → cho xoá hồ sơ cũ) */
   current?: { id: string; name: string; otherTrips: number };
   hasBooking: boolean;
 }) {
@@ -395,7 +424,7 @@ function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, st
     <>
       {current && (
         <p className="text-sm text-muted-foreground">
-          Đang gắn: <b className="text-foreground">{current.name}</b> ({current.otherTrips ? `còn ${current.otherTrips} chuyến khác` : "không có chuyến khác"})
+          Đang gắn: <b className="text-foreground">{current.name}</b> ({current.otherTrips ? `còn ${current.otherTrips} request khác` : "không có request khác"})
         </p>
       )}
       <Field label="Khách hàng mới *" htmlFor="cc-customer" error={e.customerId} className="min-w-0">
@@ -403,12 +432,12 @@ function ChangeCustomerFields({ e, current, hasBooking }: { e: Record<string, st
       </Field>
       {target && (
         <p className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
-          Request{hasBooking ? " và booking" : ""} chuyển sang <b>{target.name}</b>. Tên / SĐT / email{hasBooking ? " / quốc tịch" : ""} lấy theo hồ sơ mới.
+          Request{hasBooking ? " và booking" : ""} chuyển sang <b>{target.name}</b>. Tên / SĐT / email{hasBooking ? " / quốc tịch" : ""} lấy theo hồ sơ mới; hồ sơ mới thiếu ô nào thì giữ thông tin đang có.
         </p>
       )}
       {current && current.otherTrips === 0 && (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="deleteOld" value="1" defaultChecked /> Xoá hồ sơ cũ “{current.name}” (không còn chuyến nào)
+          <input type="checkbox" name="deleteOld" value="1" defaultChecked /> Xoá hồ sơ cũ “{current.name}” (không còn request nào)
         </label>
       )}
     </>

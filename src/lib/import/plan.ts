@@ -9,6 +9,8 @@
  *  - Manage Bookings › All Bookings          → booking, thanh toán, chi phí chuẩn, hoa hồng
  *  - LIST OF BOOKINGS › 2026                 → trạng thái điều hành, cut-off, ghi chú
  */
+import type { LostCode } from "../domain/lost";
+import { parsePaxRange } from "../domain/pax-range";
 import { phoneKey } from "../domain/customer";
 import { checkTourCode, CODE_ISSUE_LABEL } from "../domain/code";
 import { addDays } from "../domain/dates";
@@ -76,12 +78,14 @@ export interface PlanRequest {
   customerType?: string;
   receivedAt: ISODate;
   pax?: number;
+  paxMax?: number;
   days?: number;
   star?: string;
   customerNotes?: string;
   leadNotes?: string;
   source?: string;
   status: RequestStatus;
+  lostCode?: LostCode;
   lostReason?: string;
   quoteSentAt?: ISODate;
   bookingKey?: string;
@@ -160,10 +164,8 @@ export const LEGACY_SIGNATURES: [keyof ImportFiles, string[]][] = [
   ["followUps", FU_COLS],
 ];
 
-const BOOKING_STATUS: Record<string, BookingStatus> = {
-  done: "DONE", cancel: "CANCELLED", cancelled: "CANCELLED", canceled: "CANCELLED", huỷ: "CANCELLED", hủy: "CANCELLED",
-  operating: "RECEIVED", booked: "RECEIVED", received: "RECEIVED", pending: "PENDING",
-};
+const CANCELLED_WORDS = ["cancel", "cancelled", "canceled", "huỷ", "hủy"];
+const RUNNING_WORDS = ["done", "operating", "booked", "received", "pending"];
 
 const STALE_DAYS = 90;
 
@@ -206,11 +208,8 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const salesCode = r.get("Sales");
       if (!salesCode) { err("Thiếu sales"); skipped.bookings++; continue; }
       const rawStatus = r.get("Status").toLowerCase();
-      let status: BookingStatus | undefined = BOOKING_STATUS[rawStatus];
-      if (!status) {
-        if (rawStatus) warn(`Trạng thái "${r.get("Status")}" chưa biết — tự suy theo ngày`);
-        status = endDate < opt.today ? "DONE" : "RECEIVED";
-      }
+      const status: BookingStatus = CANCELLED_WORDS.includes(rawStatus) ? "CANCELLED" : "ACTIVE";
+      if (rawStatus && status === "ACTIVE" && !RUNNING_WORDS.includes(rawStatus)) warn(`Trạng thái "${r.get("Status")}" chưa biết — coi như booking đang chạy`);
       const money = (col: string) => {
         const raw = r.get(col);
         const v = parseMoney(raw);
@@ -236,7 +235,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       }
       const price = landTourVN + intl + air;
       const ended = endDate < opt.today;
-      if (status !== "CANCELLED" && (status === "DONE" || ended) && price - deposit > 0) {
+      if (status !== "CANCELLED" && (rawStatus === "done" || ended) && price - deposit > 0) {
         payments.push({ date: endDate, amount: price - deposit, kind: "BALANCE", note: "Import: tour đã xong, coi như đã thu đủ" });
       }
       const extra = parseMoney(r.get("Số tiền phát sinh"));
@@ -403,16 +402,16 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const fu = k ? fuByCode.get(k) : undefined;
       const fuStatus = (fu?.status ?? "").toLowerCase();
       let status: RequestStatus;
-      let lostReason: string | undefined;
+      let lostReason: string | undefined, lostCode: LostCode | undefined;
       if (b && b.status !== "CANCELLED") status = "WON";
-      else if (b?.status === "CANCELLED") { status = "LOST"; lostReason = "Booking đã huỷ (import)"; }
+      else if (b?.status === "CANCELLED") { status = "LOST"; lostCode = "OTHER"; lostReason = "Booking đã huỷ (import)"; }
       else if (fuStatus.includes("confirmed")) status = "WON";
-      else if (fuStatus.includes("booked with others")) { status = "LOST"; lostReason = "Khách đặt bên khác"; }
-      else if (fuStatus.includes("no reply")) { status = "LOST"; lostReason = "Không phản hồi sau follow-up"; }
+      else if (fuStatus.includes("booked with others")) { status = "LOST"; lostCode = "COMPETITOR"; }
+      else if (fuStatus.includes("no reply")) { status = "LOST"; lostCode = "NO_REPLY"; }
       else if (fu) status = "FOLLOW_UP";
       else if (parseBool(r.get("Converted"))) status = "WON";
-      else if (travelStart && travelStart < opt.today) { status = "LOST"; lostReason = "Đã qua ngày đi (import)"; staleLost++; }
-      else if (receivedAt < addDays(opt.today, -STALE_DAYS)) { status = "LOST"; lostReason = `Không có hoạt động > ${STALE_DAYS} ngày (import)`; staleLost++; }
+      else if (travelStart && travelStart < opt.today) { status = "LOST"; lostCode = "NO_REPLY"; lostReason = "Đã qua ngày đến (import)"; staleLost++; }
+      else if (receivedAt < addDays(opt.today, -STALE_DAYS)) { status = "LOST"; lostCode = "NO_REPLY"; lostReason = `Không có hoạt động > ${STALE_DAYS} ngày (import)`; staleLost++; }
       else status = receivedAt >= addDays(opt.today, -3) ? "NEW" : "CONTACTED";
       if (status === "WON" && !b) warn("Ghi là đã chốt nhưng không tìm thấy booking cùng code");
       const phone = r.get("Phone") || undefined;
@@ -421,9 +420,9 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
         key: `r${r.line}`, line: r.line, code: code || undefined, salesCode, customerKey: customerKeyOf(name || code, phone, email),
         customerName: name || code, email, phone, refPackage: r.get("Ref Packages") || undefined,
         travelStart, travelDateText: travelStart ? undefined : travelRaw || undefined, customerType: r.get("Loại khách") || undefined,
-        receivedAt, pax: parseIntLoose(r.get("No of pax")), days: parseIntLoose(r.get("Days")), star: r.get("Star") || undefined,
+        receivedAt, ...(parsePaxRange(r.get("No of pax")) ?? { pax: parseIntLoose(r.get("No of pax")) }), days: parseIntLoose(r.get("Days")), star: r.get("Star") || undefined,
         customerNotes: r.get("Notes của khách") || undefined, leadNotes: r.get("Notes của Lead") || undefined, source: r.get("Nguồn Request") || undefined,
-        status, lostReason, quoteSentAt: fu?.dates[0] ? addDays(fu.dates[0], -1) : undefined,
+        status, lostCode, lostReason, quoteSentAt: fu?.dates[0] ? addDays(fu.dates[0], -1) : undefined,
         bookingKey: b && b.status !== "CANCELLED" ? b.key : undefined,
       };
       if (k && reqByCode.has(k)) warn(`Trùng code với request dòng ${reqByCode.get(k)!.line} — vẫn nhập cả hai`);
@@ -433,8 +432,8 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       useCode(salesCode, "requests");
       if (fu) {
         fu.dates.forEach((date, i) => {
-          const last = i === fu.dates.length - 1;
-          followUps.push({ requestKey: req.key, date, salesCode: fu.salesCode ?? salesCode, feedback: last && fu.notes ? fu.notes : `Follow up ${i + 1} (import)` });
+          // Sheet cũ chỉ có ngày từng lần + một ô Notes chung → ghi chú vào lần cuối, các lần trước để trống (chưa phản hồi)
+          followUps.push({ requestKey: req.key, date, salesCode: fu.salesCode ?? salesCode, feedback: i === fu.dates.length - 1 ? fu.notes ?? "" : "" });
         });
         if (!fu.dates.length && fu.notes) followUps.push({ requestKey: req.key, date: receivedAt, salesCode: fu.salesCode ?? salesCode, feedback: fu.notes });
       }

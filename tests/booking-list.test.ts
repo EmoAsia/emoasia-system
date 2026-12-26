@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { timeGroup } from "@/lib/domain/booking-list";
 
 const T = "2026-12-18";
-const b = (startDate: string, endDate: string, status: "PENDING" | "CANCELLED" = "PENDING") => ({ status, startDate, endDate });
+const b = (startDate: string, endDate: string, status: "ACTIVE" | "CANCELLED" = "ACTIVE") => ({ status, startDate, endDate });
 
 describe("timeGroup", () => {
   it("theo ngày đi so với hôm nay", () => {
@@ -61,14 +61,15 @@ describe("tiền tệ booking (db/0150)", () => {
 import { bookingColumn, BOOKING_COLUMNS } from "@/lib/domain/booking-list";
 import { BOARD_LIMIT, boardCols, pickView } from "@/lib/list-view";
 describe("view Board", () => {
-  const row = (o: Partial<Parameters<typeof bookingColumn>[0]> = {}) => ({ status: "RECEIVED" as const, opsStatus: "IN_PROGRESS" as const, startDate: "2027-01-10", endDate: "2027-01-15", ...o });
+  const row = (o: Partial<Parameters<typeof bookingColumn>[0]> = {}) => ({ status: "ACTIVE" as const, depositState: "PAID" as const, opsStatus: "IN_PROGRESS" as const, startDate: "2027-01-10", endDate: "2027-01-15", ...o });
   it("mỗi booking đúng một cột theo chặng", () => {
-    expect(bookingColumn(row({ status: "PENDING", opsStatus: "NOT_SENT" }), T)).toBe("UNPAID");
-    expect(bookingColumn(row({ status: "PENDING" }), T)).toBe("UNPAID");
+    expect(bookingColumn(row({ depositState: "NONE", opsStatus: "NOT_SENT" }), T)).toBe("UNPAID");
+    // Sales mới báo, Kế toán chưa xác nhận → vẫn chưa cọc
+    expect(bookingColumn(row({ depositState: "WAITING" }), T)).toBe("UNPAID");
     expect(bookingColumn(row({ opsStatus: "NOT_SENT" }), T)).toBe("NOT_SENT");
     expect(bookingColumn(row(), T)).toBe("OPERATING");
     // Đang đi / đã về xét trước tiền cọc
-    expect(bookingColumn(row({ status: "PENDING", startDate: T, endDate: "2026-12-20" }), T)).toBe("TRAVELING");
+    expect(bookingColumn(row({ depositState: "NONE", startDate: T, endDate: "2026-12-20" }), T)).toBe("TRAVELING");
     expect(bookingColumn(row({ startDate: "2026-12-10", endDate: T }), T)).toBe("TRAVELING");
     expect(bookingColumn(row({ startDate: "2026-12-10", endDate: "2026-12-17" }), T)).toBe("ENDED");
     expect(bookingColumn(row({ startDate: "2026-12-10", endDate: "2026-12-17", opsStatus: "COMPLETED" }), T)).toBe("COMPLETED");

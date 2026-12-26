@@ -5,10 +5,10 @@ import { bookingCommission, type BookingCommission } from "../domain/commission"
 import { withCabinPax } from "../domain/cabin-price";
 import { todayISO } from "../domain/dates";
 import { bookingFinance, type BookingFinance } from "../domain/finance";
-import { bookingExtras, toPayments, toSupplierPayments } from "../domain/finance/txn";
+import { bookingExtras, toPayments, toSupplierPayments, waitingPayments } from "../domain/finance/txn";
 import type { FinAccount, FinCategory, FinTxn } from "../domain/finance/types";
 import type {
-  Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, PaymentDue, KpiTier, Lead, OpsLog, OpsService, Settings, Traveller, User,
+  Booking, Customer, DocumentLink, FollowUp, ID, InternalNote, KpiTier, Lead, OpsLog, OpsService, Settings, Traveller, User,
 } from "../domain/types";
 import type { MessageLog, MessageTemplate } from "../domain/message";
 import type { Product, ProductPrice, Supplier, SupplierProduct } from "../domain/catalog";
@@ -18,7 +18,6 @@ import type { SupplierRequest } from "../domain/ops";
 import type { Flight } from "../domain/flights";
 import type { Assignment, Resource } from "../domain/resources";
 import type { CustomerInvoice } from "../domain/invoice";
-import { bookingInvoiceCalcs } from "../invoice-view";
 import { groupProducts, type ProductGroup } from "../domain/quote-auto";
 import { fromRow, insertRow, type Table } from "./rows";
 import type { DB } from "./seed";
@@ -54,7 +53,7 @@ export const CORE_TABLES = {
   message_template: () => "SELECT * FROM app.message_template ORDER BY sort, name",
   message_log: () => `SELECT id, request_id, booking_id, user_id, template_id, channel, body, email_status, email_to, ${utc(["created_at"])} FROM app.message_log ORDER BY app.message_log.created_at`,
   supplier: () => "SELECT * FROM app.supplier ORDER BY name",
-  quote: () => `SELECT *, ${utc(["created_at", "updated_at", "sent_at", "first_viewed_at", "last_viewed_at", "customer_confirmed_at"])} FROM app.quote ORDER BY request_id, revision`,
+  quote: () => `SELECT *, ${utc(["created_at", "updated_at", "sent_at", "first_viewed_at", "last_viewed_at", "customer_confirmed_at", "dates_changed_at"])} FROM app.quote ORDER BY request_id, revision`,
   quote_day: () => "SELECT * FROM app.quote_day ORDER BY quote_id, day_no",
   quote_line: () => "SELECT * FROM app.quote_line ORDER BY quote_id, day_no NULLS LAST, sort",
   content_block: () => "SELECT * FROM app.content_block ORDER BY kind, sort, title",
@@ -98,19 +97,10 @@ export const db = cache(async (): Promise<CoreDB> => {
   // Tiền khách / trả NCC đọc từ bảng giao dịch chung fin_txn (module Tài chính)
   const payments = freeze(toPayments(finTxns));
   const supplierPayments = freeze(toSupplierPayments(finTxns));
-  // Tính khi màn nào đọc tới (không tốn ở màn không dùng). Lịch thu dự kiến sinh từ các đợt trong invoice
-  let dues: PaymentDue[] | undefined;
   const out: CoreDB = {
     users, requests, followUps, documents, bookings, payments, travellers, flights, services, supplierPayments, opsLogs, kpiTiers, internalNotes, customers, messageTemplates, messageLogs, suppliers, quotes, quoteDays, quoteLines, contentBlocks, quoteBlocks, supplierRequests, resources, assignments,
     customerInvoices, finTxns, finAccounts, finCategories,
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
-    get paymentDues(): PaymentDue[] {
-      dues ??= freeze(bookings.flatMap((b) => {
-        const inv = rowsOf(customerInvoices, "bookingId", b.id);
-        return inv.length ? bookingInvoiceCalcs(b, inv, rowsOf(payments, "bookingId", b.id), today).flatMap((x) => x.dues) : [];
-      }));
-      return dues;
-    },
   };
   if (key) assembled.set(s, { key, data: out });
   return out;
@@ -191,8 +181,7 @@ export function productGroupIndex(products: Product[]): Map<string, ProductGroup
 /** Dữ liệu vận hành + danh mục — cho màn cần cả hai (báo giá, điều tour, NCC…) */
 export const dbWithCatalog = cache(async (): Promise<DB> => {
   const [core, cat] = await Promise.all([db(), catalogData()]);
-  // Giữ getter tính trễ (paymentDues) thay vì spread
-  return Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(core), ...Object.getOwnPropertyDescriptors(cat) }) as DB;
+  return { ...core, ...cat };
 });
 
 const DEFAULT_SETTINGS: Settings = {
@@ -235,7 +224,8 @@ export function computeView(d: CoreDB, b: Booking, today = todayISO()): BookingV
   const services = rowsOf(d.services, "bookingId", b.id);
   const payments = rowsOf(d.payments, "bookingId", b.id);
   const paid = services.flatMap((s) => rowsOf(d.supplierPayments, "opsServiceId", s.id));
-  const finance = bookingFinance(b, services, payments, paid, d.settings, today, bookingExtras(rowsOf(d.finTxns, "bookingId", b.id), b.id));
+  const txns = rowsOf(d.finTxns, "bookingId", b.id);
+  const finance = bookingFinance(b, services, payments, paid, d.settings, today, bookingExtras(txns, b.id), { invoices: rowsOf(d.customerInvoices, "bookingId", b.id), waiting: waitingPayments(txns) });
   const commission = bookingCommission(b, finance, usersById(d.users));
   return { booking: b, finance, commission };
 }
@@ -255,18 +245,21 @@ export async function allBookingViews(today = todayISO()): Promise<BookingView[]
   return views;
 }
 
+/** Quản trị đang "đăng nhập thay" → { impersonatedBy }: thêm vào nhật ký. Gọi trước khi mở transaction */
+export async function impersonatorTag(): Promise<{ impersonatedBy: string } | undefined> {
+  try {
+    const { sessionInfo } = await import("../auth/session");
+    const by = (await sessionInfo())?.impersonatorId;
+    return by ? { impersonatedBy: by } : undefined;
+  } catch {
+    return undefined; // ngoài request (cron…)
+  }
+}
+
 /** Ghi lịch sử thay đổi */
 export async function audit(userId: ID | undefined, entity: string, entityId: ID | undefined, action: string, detail?: unknown) {
-  if (entity !== "impersonation") {
-    // Thao tác trong lúc quản trị "đăng nhập thay": ghi kèm id quản trị thật
-    try {
-      const { sessionInfo } = await import("../auth/session");
-      const by = (await sessionInfo())?.impersonatorId;
-      if (by) detail = { ...(detail && typeof detail === "object" ? detail : detail === undefined ? {} : { value: detail }), impersonatedBy: by };
-    } catch {
-      /* ngoài request (cron…) */
-    }
-  }
+  const tag = entity === "impersonation" ? undefined : await impersonatorTag();
+  if (tag) detail = { ...(detail && typeof detail === "object" ? detail : detail === undefined ? {} : { value: detail }), ...tag };
   const s = await sql();
   await insertRow(s.query, "audit_log", { userId, entity, entityId, action, detail: detail ?? undefined });
 }

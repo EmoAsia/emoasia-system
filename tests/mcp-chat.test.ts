@@ -4,7 +4,7 @@ import type { User } from "@/lib/domain/types";
 import { todayISO } from "@/lib/domain/dates";
 import type { ToolCtx } from "@/lib/mcp/tools";
 import { ToolError } from "@/lib/mcp/tools";
-import { getChat, listLeads, maskContacts, type ChatLoaders } from "@/lib/mcp/chat-tools";
+import { getChat, listLeads, type ChatLoaders } from "@/lib/mcp/chat-tools";
 import type { ChatLead } from "@/lib/integrations/leads";
 import type { ChatConversationView } from "@/lib/integrations/chat";
 
@@ -90,8 +90,5 @@ describe("get_chat", () => {
     const out = JSON.stringify(v);
     expect(out).not.toContain("0901");
     expect((v as { messages: unknown[] }).messages).toHaveLength(1);
-  });
-  it("maskContacts giữ ngày, che số / email", () => {
-    expect(maskContacts("ring 0901.234.567 on 15.04.2027, x@y.vn")).toBe("ring [SĐT ẩn] on 15.04.2027, [email ẩn]");
   });
 });

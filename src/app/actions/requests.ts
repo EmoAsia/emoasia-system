@@ -9,13 +9,16 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { quotesEnabled } from "@/lib/features";
 import { copyQuoteTo, opsServicesForQuote } from "@/lib/data/quote-copy";
+import { quoteForTrip } from "@/lib/data/quote-source";
 import { insertServicesWithForm } from "@/lib/data/booking-form";
 import { citiesData } from "@/lib/data/cities";
-import { audit, db, dbWithCatalog, getBooking, getRequest, getUser } from "@/lib/data/repo";
+import { audit, db, dbWithCatalog, getBooking, getRequest, getUser, impersonatorTag } from "@/lib/data/repo";
 import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
-import { writeFollowUp, writeNewRequest } from "@/lib/data/trip-writes";
-import { notifyBookingSales, notifyRequestAssigned, notifySharedCustomer } from "@/lib/data/trip-notify";
+import { writeNewRequest } from "@/lib/data/trip-writes";
+import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
+import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales, notifySharedCustomer } from "@/lib/data/trip-notify";
+import { closedAtError } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { customerPatch, searchCustomers, tripProfilePatch, withoutContactConflicts } from "@/lib/domain/customer";
 import {
@@ -24,8 +27,13 @@ import {
 } from "@/lib/data/customers";
 import { ChatTaken, attachChat, attachSamePerson } from "@/lib/data/chat-writes";
 import { insertDefaultInvoice, invoiceDefaults } from "@/lib/invoice-create";
-import { followUpAfterQuote, todayISO } from "@/lib/domain/dates";
-import { BOOKING_CURRENCIES, DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
+import { todayISO } from "@/lib/domain/dates";
+import { LOST_CODES, lostError } from "@/lib/domain/lost";
+import { parsePaxRange } from "@/lib/domain/pax-range";
+import { stateAfter } from "@/lib/domain/request-list";
+import { BOOKING_CURRENCIES, DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES, type Lead } from "@/lib/domain/types";
+import { describeBookingChanges } from "@/lib/domain/resources";
+import { tripDatesError } from "@/lib/domain/trip-change";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -46,6 +54,9 @@ const optDate = z
   .transform((v) => (v ? v : undefined))
   .refine((v) => v === undefined || /^\d{4}-\d{2}-\d{2}$/.test(v), "Ngày không hợp lệ");
 
+/** Số khách: một số hoặc một khoảng "4-6" */
+const paxField = opt.refine((v) => parsePaxRange(v) !== null, 'Ghi số, hoặc khoảng "4-6"');
+
 const RequestSchema = z.object({
   customerName: z.string().trim().min(2, "Nhập tên khách"),
   salesId: opt,
@@ -57,13 +68,18 @@ const RequestSchema = z.object({
   tourProductId: opt.refine((v) => v === undefined || /^[0-9a-f-]{36}$/i.test(v), "Tour không hợp lệ"),
   travelDateText: opt,
   travelStart: optDate,
-  pax: optInt,
+  pax: paxField,
   days: optInt,
   source: opt,
   customerNotes: opt,
   receivedAt: optDate,
   adId: opt.refine((v) => !v || /^[A-Za-z0-9_-]{3,40}$/.test(v), "Ads ID không hợp lệ"),
 });
+
+/** Ô nhập → cột của request (số khách tách pax / paxMax) */
+function requestInput({ pax, ...v }: z.infer<typeof RequestSchema>) {
+  return { ...v, ...parsePaxRange(pax) };
+}
 
 function fieldErrors(e: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
@@ -75,14 +91,14 @@ function touch(_id?: string) {
   revalidatePath("/", "layout");
 }
 
-const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "days", "source", "customerNotes", "adId"] as const;
+const OPTIONAL_FIELDS = ["salesId", "code", "email", "phone", "nationality", "refPackage", "tourProductId", "travelDateText", "travelStart", "pax", "paxMax", "days", "source", "customerNotes", "adId"] as const;
 
 export async function createRequest(_: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   if (!can(user, "request.create")) return { error: "Bạn không có quyền tạo request" };
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const v = parsed.data;
+  const v = requestInput(parsed.data);
   if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
   const salesId = can(user, "request.assign") ? v.salesId : user.id;
   const sales = await getUser(salesId);
@@ -122,45 +138,99 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   redirect(`/requests/${made.id}`);
 }
 
+/** Code của request đang đúng bằng code app sinh theo sales hiện tại (chưa ai sửa tay) */
+async function isAutoCode(r: Pick<Lead, "code" | "salesId" | "travelStart" | "customerName" | "days" | "pax">): Promise<boolean> {
+  const owner = r.salesId ? await getUser(r.salesId) : undefined;
+  return !!owner && codeEq(r.code, buildTourCode({ start: r.travelStart, tag: salesTag(owner), name: r.customerName, days: r.days, pax: r.pax }));
+}
+
+/**
+ * Sửa request. Form gửi kèm `was` (giá trị các ô lúc mở): chỉ ghi ô người dùng thực sự đổi, người khác vừa sửa ô khác
+ * (vd. chia sales) thì giữ nguyên. Không có `was` (AI / MCP) → ghi mọi ô gửi lên.
+ */
 export async function updateRequest(id: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const r = await getRequest(id);
   if (!r || !canSeeRequest(user, r) || !canEditRequest(user, r)) return { error: "Bạn không có quyền sửa request này" };
   const parsed = RequestSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const v = parsed.data;
-  const salesId = can(user, "request.assign") ? v.salesId : r.salesId;
-  if (salesId && salesId !== r.salesId && salesId !== user.id) {
-    const to = await getUser(salesId);
-    if (!to || !isSalesTeam(to)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+  const v = requestInput(parsed.data);
+  type Key = keyof typeof v;
+  const was = openedWith(form);
+  const changed = (k: Key) => !was || (v[k] ?? null) !== (was[k] ?? null);
+
+  let salesId = r.salesId;
+  if (can(user, "request.assign") && changed("salesId") && v.salesId !== r.salesId) {
+    if (r.bookingId) return { fieldErrors: { salesId: "Request đã chốt booking — đổi sales ở booking" } };
+    if (was && (was.salesId ?? null) !== (r.salesId ?? null)) return { fieldErrors: { salesId: "Request vừa được chia lại — tải lại trang rồi chọn lại" } };
+    if (v.salesId && v.salesId !== user.id) {
+      const to = await getUser(v.salesId);
+      if (!to || !isSalesTeam(to)) return { fieldErrors: { salesId: "Người này không thuộc team Sales" } };
+    }
+    salesId = v.salesId;
   }
-  // Request chưa có code (tạo lúc chưa chia sales) → có sales thì tự sinh code
-  const sales = !v.code && salesId ? await getUser(salesId) : undefined;
-  const code = v.code ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
-  if (v.tourProductId && !(await toursData()).tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
-  const patch = nullify({ ...v, code, salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
-  // Form không có ô chọn tour (báo giá đang tắt) → giữ tour đã chọn
-  if (!form.has("tourProductId")) delete (patch as Record<string, unknown>).tourProductId;
-  // Form không có ô Ads ID (vd. AI / MCP) → giữ nguyên
-  if (!form.has("adId")) delete (patch as Record<string, unknown>).adId;
-  // Quốc tịch là thông tin của khách hàng → ghi vào hồ sơ khách
-  delete (patch as Record<string, unknown>).nationality;
+  // Request chưa có code (tạo lúc chưa chia sales), hoặc chuyển sales mà code cũ chưa ai sửa tay → sinh code theo sales
+  const own = changed("code") ? v.code : r.code;
+  const typed = own === r.code && salesId !== r.salesId && (await isAutoCode(r)) ? undefined : own;
+  const sales = !typed && salesId ? await getUser(salesId) : undefined;
+  const code = typed ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
+  const { tours } = v.tourProductId || r.tourProductId ? await toursData() : { tours: [] };
+  if (v.tourProductId && !tours.some((t) => t.id === v.tourProductId)) return { fieldErrors: { tourProductId: "Không tìm thấy tour" } };
+
+  const input: Record<string, unknown> = nullify({ ...v, code, salesId, receivedAt: v.receivedAt ?? r.receivedAt }, [...OPTIONAL_FIELDS]);
+  const patch: Record<string, unknown> = {};
+  const diff: Record<string, [unknown, unknown]> = {};
+  for (const [k, val] of Object.entries(input)) {
+    // Quốc tịch là thông tin của khách hàng → ghi vào hồ sơ khách. Form không có ô chọn tour / Ads ID → giữ nguyên
+    if (k === "nationality" || ((k === "tourProductId" || k === "adId") && !form.has(k))) continue;
+    if (k !== "code" && k !== "salesId" && !changed(k as Key)) continue;
+    const old = (r as unknown as Record<string, unknown>)[k] ?? null;
+    if ((val ?? null) === old) continue;
+    patch[k] = val;
+    const name = (x: unknown) => (k === "tourProductId" && x ? tours.find((t) => t.id === x)?.name ?? null : x);
+    diff[k] = [name(old), name(val ?? null)];
+  }
   // SĐT / email sửa ở request → cập nhật hồ sơ khách (ô trống không xoá; trùng khách khác thì bỏ + báo); tên chỉ điền khi hồ sơ trống
   const d = await db(), all = d.customers;
   const cus = r.customerId ? all.find((c) => c.id === r.customerId) : undefined;
-  const { patch: cusPatch, conflicts } = cus ? tripProfilePatch(cus, { name: v.customerName, phone: v.phone, email: v.email }, all) : { patch: {}, conflicts: [] };
+  const { patch: cusPatch, conflicts } = cus
+    ? tripProfilePatch(cus, { name: v.customerName, phone: changed("phone") ? v.phone : undefined, email: changed("email") ? v.email : undefined }, all)
+    : { patch: {}, conflicts: [] };
+  const nat = cus && form.has("nationality") && changed("nationality") && (v.nationality ?? null) !== (cus.nationality ?? null);
+  if (nat) diff.nationality = [cus.nationality ?? null, v.nationality ?? null];
+  const bk = r.bookingId ? await getBooking(r.bookingId) : undefined;
   await (await sql()).tx(async (q) => {
     await updateRow(q, "request", id, patch);
-    if (r.customerId && (Object.keys(cusPatch).length || form.has("nationality")))
-      await updateRow(q, "customer", r.customerId, { ...cusPatch, ...(form.has("nationality") ? { nationality: v.nationality ?? null } : {}) });
-    if (salesId !== r.salesId) await notifyRequestAssigned(q, user, salesId, { id, customerName: v.customerName, code });
+    if (cus && (Object.keys(cusPatch).length || nat)) await updateRow(q, "customer", cus.id, { ...cusPatch, ...(nat ? { nationality: v.nationality ?? null } : {}) });
+    // SĐT / email là của cùng một khách: booking đã chốt theo request (ô xoá trắng thì không xoá ở booking)
+    const contact = Object.fromEntries((["phone", "email"] as const).filter((k) => patch[k] && patch[k] !== bk?.[k]).map((k) => [k, patch[k]]));
+    if (bk && Object.keys(contact).length) {
+      await updateRow(q, "booking", bk.id, contact);
+      const text = `${user.name} sửa liên hệ khách: ${describeBookingChanges({ phone: bk.phone, email: bk.email }, { phone: bk.phone, email: bk.email, ...contact }).join(" · ")}`;
+      await notifyOps(q, bk, user, text);
+      await notifySales(q, bk, user, text);
+    }
+    if ("salesId" in patch) await notifyRequestAssigned(q, user, salesId, { id, customerName: v.customerName, code }, "", r.salesId);
   });
-  await audit(user.id, "request", id, "update", r.code !== code ? { code: [r.code, code] } : undefined);
+  if (Object.keys(diff).length) await audit(user.id, "request", id, "update", diff);
   touch(id);
   return { ok: true, ...conflictNotice(user, d, conflicts) };
 }
 
-/** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — request chưa có code thì sinh code theo sales */
+/** Giá trị các ô lúc mở form (ô ẩn `was`) — đọc bằng đúng schema của form để so được. Ô cũ sai định dạng (dữ liệu import) = coi như trống */
+function openedWith(form: FormData) {
+  try {
+    const raw = JSON.parse(String(form.get("was") ?? ""));
+    const x = RequestSchema.safeParse(raw);
+    if (x.success) return requestInput(x.data);
+    const y = RequestSchema.safeParse({ ...raw, ...Object.fromEntries(x.error.issues.map((i) => [i.path[0], undefined])), customerName: String(raw.customerName ?? "").padEnd(2) });
+    return y.success ? requestInput(y.data) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — code chưa có hoặc chưa ai sửa tay thì sinh theo sales mới */
 export async function assignRequestSales(id: string, salesId: string | null): Promise<FormState> {
   const user = await requireUser();
   const r = await getRequest(id);
@@ -169,82 +239,91 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
-  const code = r.code ?? (sales ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : undefined);
+  const code = sales && (!r.code || (await isAutoCode(r))) ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : r.code;
   await (await sql()).tx(async (q) => {
-    await updateRow(q, "request", id, { salesId: salesId ?? null, ...(code && !r.code ? { code } : {}) });
-    await notifyRequestAssigned(q, user, salesId, { id, customerName: r.customerName, code });
+    await updateRow(q, "request", id, { salesId: salesId ?? null, code });
+    await notifyRequestAssigned(q, user, salesId, { id, customerName: r.customerName, code }, "", r.salesId);
   });
-  await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code && !r.code ? { code: [null, code] } : {}) });
+  await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code !== r.code ? { code: [r.code ?? null, code] } : {}) });
   touch(id);
   return { ok: true };
 }
 
-const StatusSchema = z.object({
-  status: z.enum(REQUEST_STATUSES),
-  lostReason: opt,
-  nextFollowUpAt: optDate,
-});
+const PAST_DATE = "Ngày hẹn phải từ hôm nay";
+const lostFields = { lostCode: z.enum(LOST_CODES).optional().or(z.literal("").transform(() => undefined)), lostReason: opt };
+const StatusSchema = z.object({ status: z.enum(REQUEST_STATUSES), nextFollowUpAt: optDate, ...lostFields });
 
-export async function setRequestStatus(id: string, _: FormState, form: FormData): Promise<FormState> {
+/** Đổi trạng thái, đóng (kèm lý do), hoặc mở lại request đã đóng. Trả `batch` để hoàn tác */
+export async function setRequestStatus(id: string, _: FormState, form: FormData): Promise<FormState & { batch?: string }> {
   const user = await requireUser();
   const r = await getRequest(id);
   if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
   const parsed = StatusSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { status, lostReason, nextFollowUpAt } = parsed.data;
-  if (status === "WON" && !r.bookingId) return { error: "Dùng nút \"Chuyển thành booking\" để chốt" };
-  if (status === "LOST" && !lostReason) return { fieldErrors: { lostReason: "Nhập lý do không chốt" } };
-  // Đã có booking: trạng thái đi theo booking (giao diện cũng ẩn nút) — đổi ở đây thì booking đang chạy mà request lại Không chốt / đang mở
-  if (r.bookingId && status !== "WON") return { error: "Request đã chốt booking — không đổi trạng thái ở request" };
-  const closed = status === "WON" || status === "LOST";
-  await updateRow((await sql()).query, "request", id, {
-    status,
-    lostReason: status === "LOST" ? lostReason : null,
-    quoteSentAt: status === "QUOTED" && !r.quoteSentAt ? todayISO() : undefined,
-    nextFollowUpAt: closed
-      ? null
-      : nextFollowUpAt ?? (status === "QUOTED" && r.status !== "QUOTED" ? followUpAfterQuote(r.nextFollowUpAt, todayISO()) : r.nextFollowUpAt ?? null),
+  const { status, ...v } = parsed.data;
+  if (status === "WON" && !r.bookingId) return { error: "Dùng nút \"Tạo booking\" để chốt" };
+  // Chỉ gửi chữ, không chọn nhóm (AI / MCP) → nhóm Khác
+  if (status === "LOST" && !v.lostCode && v.lostReason) v.lostCode = "OTHER";
+  const lost = status === "LOST" ? lostError(v.lostCode, v.lostReason) : undefined;
+  if (lost) return { fieldErrors: lost };
+  const batch = newBatch();
+  const log = { userId: user.id, batch, detail: await impersonatorTag() };
+  const err = await (await sql()).tx(async (q) => {
+    const cur = await lockRequest(q, id);
+    if (!cur) return "Không tìm thấy request";
+    // Đã có booking: trạng thái đi theo booking (giao diện cũng ẩn nút) — đổi ở đây thì booking đang chạy mà request lại Không chốt / đang mở
+    if (cur.bookingId && status !== "WON") return "Request đã chốt booking — không đổi trạng thái ở request";
+    // Để nguyên ngày đang quá hạn thì được, chọn ngày mới phải từ hôm nay
+    if (v.nextFollowUpAt && v.nextFollowUpAt < todayISO() && v.nextFollowUpAt !== cur.state.nextFollowUpAt) return PAST_DATE;
+    // Cùng trạng thái = chỉ dời hẹn (nhật ký không ghi "Mới → Mới")
+    const action = status === cur.state.status && status !== "LOST" ? "reschedule" : "status";
+    await saveState(q, id, cur.state, stateAfter(cur.state, status, v, todayISO()), action, log);
   });
-  await audit(user.id, "request", id, "status", { from: r.status, to: status });
+  if (err === PAST_DATE) return { fieldErrors: { nextFollowUpAt: err } };
+  if (err) return { error: err };
   touch(id);
-  return { ok: true };
+  return { ok: true, batch };
 }
 
-const FollowUpSchema = z.object({
+const followUpFields = {
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),
-  feedback: z.string().trim().min(2, "Ghi feedback của khách"),
-  nextFollowUpAt: optDate,
+  /** Trống = đã liên hệ, khách chưa phản hồi */
+  feedback: z.string().trim().max(5000, "Tối đa 5000 ký tự").default(""),
   channel: z.enum(FOLLOW_UP_CHANNELS).optional().or(z.literal("").transform(() => undefined)),
   noReply: z.string().optional().transform((v) => v === "1" || v === "on"),
-  /** CONTINUE: hẹn lần sau · WON: khách đồng ý → sang chốt booking · LOST: không chốt (feedback = lý do) */
+};
+const FollowUpSchema = z.object({
+  ...followUpFields,
+  nextFollowUpAt: optDate,
+  /** CONTINUE: hẹn lần sau · WON: khách đồng ý → sang chốt booking · LOST: không chốt (feedback = ghi chú của lý do) */
   outcome: z.enum(["CONTINUE", "WON", "LOST"]).default("CONTINUE"),
+  lostCode: lostFields.lostCode,
 });
 
 export async function addFollowUp(requestId: string, _: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const r = await getRequest(requestId);
   if (!r || !canEditRequest(user, r)) return { error: "Bạn không có quyền" };
-  if (r.status === "WON" || r.status === "LOST") return { error: "Request đã đóng" };
   const parsed = FollowUpSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
-  const { outcome, ...v } = parsed.data;
-  const s = await sql();
+  const { outcome, lostCode, ...v } = parsed.data;
+  const lost = outcome === "LOST" ? lostError(lostCode, v.feedback) : undefined;
+  if (lost) return { fieldErrors: { ...lost, ...(lost.lostReason ? { feedback: lost.lostReason } : {}) } };
   const today = todayISO();
-  await s.tx(async (q) => {
-    await writeFollowUp(q, user, r, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt }, today);
-    if (outcome === "LOST") await updateRow(q, "request", r.id, { status: "LOST", lostReason: v.feedback, nextFollowUpAt: null });
+  if (v.nextFollowUpAt && v.nextFollowUpAt < today && outcome === "CONTINUE") return { fieldErrors: { nextFollowUpAt: PAST_DATE } };
+  const batch = newBatch(), tag = await impersonatorTag();
+  const done = await (await sql()).tx(async (q) => {
+    const fu = await writeFollowUp(q, user, r.id, { ...v, nextFollowUpAt: outcome === "WON" ? today : v.nextFollowUpAt }, today, { batch, detail: tag });
+    if (fu && outcome === "LOST")
+      await saveState(q, r.id, fu.state, stateAfter(fu.state, "LOST", { lostCode, lostReason: v.feedback || undefined }, today), "status", { userId: user.id, detail: tag }, { via: "follow_up" });
+    return !!fu;
   });
-  if (outcome === "LOST") await audit(user.id, "request", r.id, "status", { from: r.status, to: "LOST", via: "follow_up" });
+  if (!done) return { error: "Request đã đóng" };
   touch(requestId);
   return { ok: true };
 }
 
-const FollowUpEditSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày"),
-  feedback: z.string().trim().min(2, "Ghi feedback của khách"),
-  channel: z.enum(FOLLOW_UP_CHANNELS).optional().or(z.literal("").transform(() => undefined)),
-  noReply: z.string().optional().transform((v) => v === "1" || v === "on"),
-});
+const FollowUpEditSchema = z.object(followUpFields);
 
 async function ownFollowUp(id: string) {
   const user = await requireUser();
@@ -268,11 +347,11 @@ export async function updateFollowUp(id: string, _: FormState, form: FormData): 
   return { ok: true };
 }
 
-/** Xoá lần follow-up ghi nhầm (người ghi, trong 24 giờ) — bản cũ giữ trong audit_log */
+/** Xoá lần follow-up ghi nhầm (người ghi, trong 24 giờ): lịch hẹn + trạng thái về như trước lần đó, bản cũ giữ trong audit_log */
 export async function deleteFollowUp(id: string): Promise<FormState> {
   const o = await ownFollowUp(id);
   if ("error" in o) return { error: o.error };
-  await (await sql()).query(`DELETE FROM app.follow_up WHERE id = $1`, [id]);
+  await (await sql()).tx((q) => deleteFollowUpEntry(q, o.user, o.f));
   await audit(o.user.id, "follow_up", id, "delete", { requestId: o.f.requestId, before: { date: o.f.date, feedback: o.f.feedback, channel: o.f.channel, noReply: o.f.noReply } });
   touch();
   return { ok: true };
@@ -304,7 +383,7 @@ const ConvertSchema = z
     code: z.string().trim().min(5, "Nhập code"),
     customerName: z.string().trim().min(2),
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày đến"),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày đi"),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày về"),
     closedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Chọn ngày chốt"),
     adults: z.coerce.number().int().min(1, "Ít nhất 1 người lớn"),
     children: z.coerce.number().int().min(0),
@@ -321,7 +400,11 @@ const ConvertSchema = z
     /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
     quoteId: opt,
   })
-  .refine((v) => v.endDate >= v.startDate, { message: "Ngày đi phải sau ngày đến", path: ["endDate"] });
+  .superRefine((v, ctx) => {
+    for (const [path, message] of Object.entries(tripDatesError(v, todayISO()) ?? {})) ctx.addIssue({ code: "custom", path: [path], message });
+  })
+  // Ô giá trống đọc thành 0: không chặn thì booking ra đời "không còn phải thu", invoice tổng 0
+  .refine((v) => v.landTourVN + v.landTourIntl + v.airfare > 0, { message: "Nhập giá bán", path: ["landTourVN"] });
 
 /** Khoá request trong transaction rồi xem đã nối booking chưa — 2 người chốt / nối cùng lúc thì chỉ 1 người được */
 async function requestTaken(q: Query, requestId: string): Promise<boolean> {
@@ -343,6 +426,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const parsed = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
+  const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
+  if (badDate) return { fieldErrors: { closedAt: badDate } };
   // Request chưa chia sales → chọn ngay lúc chốt (người không có quyền chia chỉ tự nhận)
   let salesId = r.salesId;
   if (!salesId) {
@@ -363,7 +448,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   if (v.quoteId && !quotesEnabled(d.settings)) v.quoteId = undefined;
   const quote = v.quoteId ? d.quotes.find((x) => x.id === v.quoteId && x.requestId === r.id) : undefined;
   if (v.quoteId && !quote) return { error: "Không tìm thấy báo giá của request này" };
-  if (quote && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} chưa được đánh dấu khách chốt` };
+  // Bản đã gửi khách tự thành khách chốt lúc tạo booking (không phải bấm Khách chốt trước)
+  if (quote && quote.status !== "SENT" && quote.status !== "ACCEPTED") return { error: `RV${quote.revision} ${quote.status === "DRAFT" ? "còn là bản nháp — gửi khách trước khi tạo booking" : "đã đánh dấu không dùng"}` };
   const currency = v.currency ?? "VND";
   const fxRate = currency === "USD" ? v.fxRate ?? settings.usdRate : 1;
   const { quoteId: _qid, ...rest } = v;
@@ -379,11 +465,13 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       salesId,
       supportSalesId: v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined,
       phone: r.phone,
+      // Lời nhắn khách gửi kèm lúc xác nhận (ăn chay, loại giường…) → Lưu ý khác: điều hành, phiếu guide đều thấy
+      otherNotes: quote?.customerConfirmNote ? `Khách nhắn: ${quote.customerConfirmNote}` : undefined,
       email: r.email,
-      status: "PENDING",
+      status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
-    await updateRow(q, "request", r.id, { bookingId: id, status: "WON", nextFollowUpAt: null, ...(r.salesId ? {} : { salesId }) });
+    await updateRow(q, "request", r.id, { bookingId: id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null, ...(r.salesId ? {} : { salesId }) });
     await notifyBookingSales(q, { id, requestId: r.id, code: v.code }, user, salesId, v.supportSalesId && v.supportSalesId !== salesId ? v.supportSalesId : undefined);
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2", [id, r.id]);
     // Hồ sơ khách chưa có quốc tịch → lấy theo booking
@@ -392,15 +480,17 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
     // Invoice nháp INV1 từ giá booking: lịch thu (cọc + còn lại) để nhắc trên Hôm nay; sales sửa / gửi ở tab Thanh toán
     await insertDefaultInvoice(q, { ...bookingData, id }, invoiceDefaults(settings, quote), { existingNos: d.customerInvoices.map((x) => x.invoiceNo), userId: user.id });
     if (quote) {
-      // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi khác coi như không dùng
+      // Báo giá được chốt (lịch sử chào giá của request); các bản đã gửi / từng chốt khác coi như không dùng
       await updateRow(q, "quote", quote.id, { status: "ACCEPTED" });
-      await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND id <> $2 AND status = 'SENT'", [r.id, quote.id]);
+      await q("UPDATE app.quote SET status = 'DECLINED' WHERE request_id = $1 AND booking_id IS NULL AND id <> $2 AND status IN ('SENT', 'ACCEPTED')", [r.id, quote.id]);
       // Chép thành chương trình của booking (bản chính); từ đây sửa chương trình ở booking, request giữ nguyên lịch sử
-      const copy = await copyQuoteTo(q, d, { ...quote, status: "ACCEPTED" }, { bookingId: id });
+      // Số khách / ngày đến lúc chốt khác báo giá → dịch vụ, giá vốn tính lại theo chuyến thật
+      const trip = quoteForTrip(d, quote, { adults: v.adults, children: v.children, startDate: v.startDate });
+      const copy = await copyQuoteTo(q, d, { ...trip.quote, status: "ACCEPTED" }, { bookingId: id }, trip.lines);
       await updateRow(q, "booking", id, { acceptedQuoteId: copy.id });
       // Bản giá tay không có dịch vụ danh mục → không sinh dòng Phiếu điều tour
       if (quote.pricingMode !== "MANUAL") {
-        const services = opsServicesForQuote(d, quote, copy.lines, v.startDate, v.adults + v.children, cities);
+        const services = opsServicesForQuote(d, trip.quote, copy.lines, v.startDate, v.adults + v.children, cities);
         await insertServicesWithForm(q, id, services);
       }
     }
@@ -439,7 +529,8 @@ export async function linkRequestBooking(requestId: string, bookingId: string): 
     const [free] = await q("SELECT 1 FROM app.booking WHERE id = $1 AND request_id IS NULL FOR UPDATE", [b.id]);
     if (!free) return false;
     await updateRow(q, "booking", b.id, { requestId: r.id });
-    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostReason: null, nextFollowUpAt: null });
+    // Request chưa chia sales → tính cho sales chính của booking (tỷ lệ chốt theo sales)
+    await updateRow(q, "request", r.id, { bookingId: b.id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null, ...(r.salesId ? {} : { salesId: b.salesId }) });
     await q("UPDATE app.document_link SET booking_id = $1 WHERE request_id = $2 AND booking_id IS NULL", [b.id, r.id]);
     return true;
   });
@@ -467,6 +558,8 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const main = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!extra.success || !main.success) return { fieldErrors: { ...(extra.success ? {} : fieldErrors(extra.error)), ...(main.success ? {} : fieldErrors(main.error)) } };
   const v = { ...main.data, ...extra.data };
+  const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
+  if (badDate) return { fieldErrors: { closedAt: badDate } };
   const d = await db();
   if (d.bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;
@@ -513,7 +606,7 @@ export async function findCustomers(query: string): Promise<CustomerOption[]> {
 
 /**
  * Đổi khách hàng của request: request (và booking nếu có) lấy tên / SĐT / email theo hồ sơ khách mới. Hồ sơ mới thiếu ô nào
- * thì giữ của chuyến và điền luôn vào hồ sơ (không để mất SĐT đang dùng để liên hệ).
+ * thì giữ của chuyến và điền luôn vào hồ sơ (không để mất SĐT đang dùng để liên hệ), trừ khi SĐT / email đó là của hồ sơ khác.
  * `deleteOld` → xoá hồ sơ khách cũ khi không còn chuyến nào.
  */
 export async function changeRequestCustomer(requestId: string, _: FormState, form: FormData): Promise<FormState> {
@@ -521,6 +614,9 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
   const d = await db();
   const r = d.requests.find((x) => x.id === requestId);
   if (!r || !canSeeRequest(user, r) || !canEditRequest(user, r)) return { error: "Bạn không có quyền sửa request này" };
+  // Đổi khách ghi đè cả tên / liên hệ của booking → phải sửa được booking đó
+  const booked = r.bookingId ? await getBooking(r.bookingId) : undefined;
+  if (booked && !canEditBookingSales(user, booked)) return { error: "Request đã chốt booking — người phụ trách booking đổi khách" };
   const toId = String(form.get("customerId") ?? "").trim();
   const to = d.customers.find((c) => c.id === toId);
   if (!to || !canSeeCustomer(user, to.id, d)) return { fieldErrors: { customerId: "Chọn khách hàng" } };
@@ -539,7 +635,9 @@ export async function changeRequestCustomer(requestId: string, _: FormState, for
     // SĐT của chính hồ sơ cũ vừa xoá thì hồ sơ mới nhận được
     const fill = withoutContactConflicts(customerPatch(to, { phone, email, nationality: b?.nationality ?? old?.nationality }, "fill"), to.id, d.customers.filter((c) => !deleted || c.id !== old!.id));
     await updateRow(q, "customer", to.id, fill.patch);
-    return fill;
+    if (b && to.name !== b.customerName) await notifyOps(q, b, user, `${user.name} đổi khách của booking: ${b.customerName} → ${to.name}`);
+    // SĐT / email của chính hồ sơ cũ (đổi vì gắn nhầm người) không phải trùng khách
+    return { conflicts: fill.conflicts.filter((c) => c.ownerId !== old?.id) };
   });
   await audit(user.id, "request", r.id, "change_customer", {
     from: old ? { id: old.id, name: old.name } : undefined,

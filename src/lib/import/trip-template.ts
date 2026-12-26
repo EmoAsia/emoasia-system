@@ -3,6 +3,7 @@
  * Phần thuần: định nghĩa mẫu, đọc các tab đã chuyển thành chữ, kiểm tra, so với dữ liệu hiện có và lập kế hoạch ghi.
  * Không đụng DB (writer ở trip-write.ts). Nguyên tắc: tạo mới hoặc sửa theo mã, KHÔNG xoá gì.
  */
+import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { foldText } from "../domain/catalog-grid";
 import { diffDays } from "../domain/dates";
 import { findCustomer, otherPerson, phoneKey } from "../domain/customer";
@@ -27,6 +28,7 @@ export const TRIP_TAB_LABEL: Record<TripTab, string> = {
 /** Danh sách chọn cố định ở tab _REF */
 export const TRIP_REF_LISTS = {
   request_status: REQUEST_STATUSES,
+  lost_code: LOST_CODES,
   booking_status: BOOKING_STATUSES,
   ops_status: OPS_STATUSES,
   follow_up_channel: FOLLOW_UP_CHANNELS,
@@ -74,14 +76,17 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("source", "text", { field: "source", ref: "source" }),
     C("ref_package", "text", { field: "refPackage" }),
     C("travel_start", "date", { field: "travelStart" }),
-    C("travel_date_text", "text", { field: "travelDateText", help: "Ngày đi ghi tự do khi chưa có ngày cụ thể" }),
-    C("pax", "int", { field: "pax" }),
+    C("travel_date_text", "text", { field: "travelDateText", help: "Thời gian đi ghi tự do khi chưa có ngày cụ thể" }),
+    C("pax", "int", { field: "pax", help: "Khách nói một khoảng (4–6 người): ghi số ít nhất, số nhiều nhất ở pax_max" }),
+    C("pax_max", "int", { field: "paxMax" }),
     C("days", "int", { field: "days" }),
     C("star", "text", { field: "star" }),
     C("customer_type", "text", { field: "customerType" }),
     C("customer_notes", "text", { field: "customerNotes" }),
     E("status", "status", "request_status", { keep: true, def: "NEW", help: "Trống = NEW (tạo) / giữ nguyên (sửa)" }),
-    C("lost_reason", "text", { field: "lostReason" }),
+    E("lost_code", "lostCode", "lost_code", { help: `Lý do khi status = LOST: ${LOST_CODES.map((c) => `${c} = ${LOST_LABEL[c]}`).join(", ")}` }),
+    C("lost_reason", "text", { field: "lostReason", help: "Ghi chú thêm cho lost_code" }),
+    C("priority", "bool", { field: "priority", ref: "bool", keep: true, def: false, help: "TRUE = khách ưu tiên (sao)" }),
     C("quote_sent_at", "date", { field: "quoteSentAt" }),
     C("internal_note", "special", { help: "Thêm 1 ghi chú nội bộ (không sửa / xoá được); bỏ qua nếu request đã có ghi chú cùng nội dung" }),
   ],
@@ -89,7 +94,7 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("request_id", "special", { help: "Mã request (có sẵn khi xuất). Trống = tìm theo request_code" }),
     C("request_code", "special"),
     C("date", "date", { field: "date", required: true }),
-    C("feedback", "text", { field: "feedback", required: true }),
+    C("feedback", "text", { field: "feedback", keep: true, def: "", help: "Trống = đã liên hệ, khách chưa phản hồi" }),
     C("by_code", "user", { field: "byId", ref: "user_code", help: "Người follow-up (mã sales / email)" }),
     E("channel", "channel", "follow_up_channel"),
     C("no_reply", "bool", { field: "noReply", ref: "bool", keep: true, def: false }),
@@ -111,7 +116,7 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("closed_at", "date", { field: "closedAt", required: true, keep: true, help: "Ngày chốt booking" }),
     C("start_date", "date", { field: "startDate", required: true, keep: true }),
     C("end_date", "date", { field: "endDate", required: true, keep: true }),
-    E("status", "status", "booking_status", { keep: true, def: "RECEIVED", help: "Trống = RECEIVED (tạo) / giữ nguyên (sửa). CANCELLED = huỷ booking" }),
+    E("status", "status", "booking_status", { keep: true, def: "ACTIVE", help: "ACTIVE = đang chạy, CANCELLED = booking cũ đã huỷ. Chỉ dùng khi tạo; booking có sẵn huỷ / khôi phục trong app" }),
     E("ops_status", "opsStatus", "ops_status", { keep: true, def: "NOT_SENT" }),
     E("currency", "currency", "currency", { keep: true, def: "VND", help: "Tiền tệ của 3 cột giá bán (USD / VND). Trống = VND (tạo) / giữ nguyên (sửa)" }),
     C("fx_rate", "money", { field: "fxRate", keep: true, help: "Tỷ giá VND / 1 USD khi currency = USD; trống = giữ nguyên / tỷ giá trong Thông số kinh doanh" }),
@@ -508,7 +513,14 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       const note = present.has("internal_note") ? text(r.internal_note).slice(0, 5000) : "";
       if (!read) continue;
       if (read.vals.status === "WON" && !prev?.bookingId) wonUnlinked.push({ k, row: c.row });
-      if (read.vals.status === "LOST" && present.has("lost_reason") && !(r.lost_reason ?? "").trim()) c.warn("LOST nhưng chưa có lost_reason");
+      if (read.vals.status === "LOST" && !read.vals.lostCode && !prev?.lostCode) {
+        if (present.has("lost_code") || present.has("lost_reason")) c.warn("LOST nhưng chưa có lost_code, tạm ghi OTHER");
+        read.vals.lostCode = "OTHER"; read.strs.lost_code = "OTHER";
+      }
+      // pax_max chỉ có nghĩa khi lớn hơn pax (DB cũng chặn)
+      const pax = (read.vals.pax ?? prev?.pax) as number | undefined;
+      if (read.vals.paxMax && !(pax && Number(read.vals.paxMax) > pax)) { c.warn("pax_max không lớn hơn pax, bỏ qua"); read.vals.paxMax = null; read.strs.pax_max = ""; }
+      else if (prev?.paxMax && !("paxMax" in read.vals) && !(pax && prev.paxMax > pax)) { read.vals.paxMax = null; read.strs.pax_max = ""; }
       const noteNew = note && !ex.notes.some((n) => n.requestId === prev?.id && text(n.body) === note) ? note : undefined;
       if (!prev) {
         const customer = customerRef(c, "request", String(read.vals.customerName), read.vals.phone, read.vals.email, natRaw);
@@ -568,7 +580,8 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       if (!req) { c.err(`Không có request "${rc}" (trong app hoặc tab REQUESTS)`); continue; }
       const read = readFields("FOLLOW_UPS", r, c, users, present, true);
       if (!read) continue;
-      if (!read.vals.date || !read.vals.feedback) { if (!read.vals.date) c.err("Thiếu date"); if (!read.vals.feedback) c.err("Thiếu feedback"); continue; }
+      if (!read.vals.date) { c.err("Thiếu date"); continue; }
+      read.vals.feedback ??= "";
       const key = `${req.k}|${read.vals.date}|${String(read.vals.feedback).trim().toLowerCase()}`;
       const dupInFile = seen.get(key) ?? 0;
       seen.set(key, dupInFile + 1);
@@ -606,8 +619,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       if (bookingKnown.has(k)) { c.err(prev ? `Booking ${prev.bookingNo} đã có ở dòng khác trong file` : `Trùng code "${code}" trong file`); continue; }
       const ck = codeKey(code);
       if (!setAlias(bkAlias, ck, k, !!prev && codeEq(code, prev.code))) { c.err(`Trùng code "${code}" trong file`); continue; }
-      const revive = prev?.status === "CANCELLED" && !["", "CANCELLED"].includes(cellOf(r, present, "status").toUpperCase());
-      if ((!prev || revive || !codeEq(prev.code, code)) && ex.bookings.some((x) => x.id !== prev?.id && x.status !== "CANCELLED" && codeEq(x.code, code))) {
+      if ((!prev || !codeEq(prev.code, code)) && ex.bookings.some((x) => x.id !== prev?.id && x.status !== "CANCELLED" && codeEq(x.code, code))) {
         c.err(`Code "${code}" đã dùng cho booking khác trong app`); bookingKnown.set(k, { id: prev?.id }); continue;
       }
       const read = readFields("BOOKINGS", r, c, users, present, !prev);
@@ -635,7 +647,12 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           fields.push({ field: "code", from: prev.code, to: code });
           c.warn(`Đổi code ${prev.code} → ${code} (file cũ sẽ ghi đè code đã đổi trong app)`);
         }
-        if (values.status === "CANCELLED") c.warn("Booking sẽ chuyển sang Huỷ");
+        // Huỷ / khôi phục trong app còn xử lý dịch vụ với NCC, đề nghị thanh toán, phí huỷ — import chỉ đổi trạng thái là bỏ sót
+        if (values.status) {
+          delete values.status;
+          fields.splice(fields.findIndex((x) => x.field === "status"), 1);
+          c.warn(`Trạng thái giữ nguyên ${prev.status} — huỷ / khôi phục booking trong app`);
+        }
         if (values.startDate && ex.services.some((s) => s.bookingId === prev!.id && s.date)) c.warn(`Đổi ngày đến ${prev.startDate} → ${values.startDate}: ngày dịch vụ ở Booking form / Phiếu điều tour không dời theo — cần dời theo thì đổi ngày trong app`);
       }
       // Tiền tệ giá bán (db/0150): VND → tỷ giá 1; USD chưa có tỷ giá → theo Thông số kinh doanh
@@ -970,8 +987,8 @@ export function legacyToTripRows(p: ImportPlan): { rows: Record<TripTab, Record<
     REQUESTS.push({
       code: r.code, received_at: r.receivedAt, sales_code: r.salesCode ?? null, customer_name: r.customerName, phone: r.phone ?? null, email: r.email ?? null,
       nationality: r.nationality ?? null, source: r.source ?? null, ref_package: r.refPackage ?? null, travel_start: r.travelStart ?? null,
-      travel_date_text: r.travelDateText ?? null, pax: r.pax ?? null, days: r.days ?? null, star: r.star ?? null, customer_type: r.customerType ?? null,
-      customer_notes: r.customerNotes ?? null, status: r.status, lost_reason: r.lostReason ?? null, quote_sent_at: r.quoteSentAt ?? null,
+      travel_date_text: r.travelDateText ?? null, pax: r.pax ?? null, pax_max: r.paxMax ?? null, days: r.days ?? null, star: r.star ?? null, customer_type: r.customerType ?? null,
+      customer_notes: r.customerNotes ?? null, status: r.status, lost_code: r.lostCode ?? null, lost_reason: r.lostReason ?? null, quote_sent_at: r.quoteSentAt ?? null,
       internal_note: r.leadNotes?.trim() ? `Notes của Lead (Sheet): ${r.leadNotes.trim()}`.slice(0, 5000) : null,
     });
   }

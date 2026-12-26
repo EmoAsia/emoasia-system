@@ -31,7 +31,7 @@ const warns = (p: { issues: { level: string; message: string }[] }) => p.issues.
 
 const BK: Booking = {
   id: "b1", bookingNo: "EA26-0007", code: "101226-S5-BOB-6D-4P", salesId: "u5", customerName: "Bob Stone", adults: 4, children: 0, closedAt: "2026-11-05", startDate: "2026-12-10", endDate: "2026-12-15",
-  status: "RECEIVED", landTourVN: 30_000_000, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", currency: "VND", fxRate: 1,
+  status: "ACTIVE", landTourVN: 30_000_000, landTourIntl: 0, airfare: 0, opsStatus: "NOT_SENT", currency: "VND", fxRate: 1,
 };
 const REQ: Lead = { id: "aaaaaaaa-0000", code: "NA0127-S2-ALICE-5D-2P", salesId: "u5", customerId: "c1", customerName: "Alice Walker", phone: "+63 917 000 1111", receivedAt: "2026-11-20", status: "CONTACTED" };
 const existing = (over: Partial<TripExisting> = {}): TripExisting => ({
@@ -192,9 +192,11 @@ describe("request / booking: nhập lại, ghép, tiền tệ", () => {
     const svc = { id: "cccccccc-1", bookingId: "b1", category: "HOTEL", description: "H", date: "2026-12-10", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;
     expect(warns(planTripImport({ BOOKINGS: sheet([{ code: BK.code, start_date: "2026-12-11" }]) }, existing({ services: [svc] }), TODAY))).toMatch(/không dời/);
   });
-  it("khôi phục booking huỷ khi code đã cấp cho booking khác → lỗi ở chạy thử", () => {
+  it("import không khôi phục booking huỷ: giữ trạng thái, báo làm trong app", () => {
     const old = { ...BK, id: "b0", bookingNo: "EA26-0001", status: "CANCELLED" as const };
-    expect(errs(planTripImport({ BOOKINGS: sheet([{ booking_no: "EA26-0001", code: BK.code, status: "RECEIVED" }]) }, existing({ bookings: [old, BK] }), TODAY))).toEqual([expect.stringMatching(/đã dùng/)]);
+    const p = planTripImport({ BOOKINGS: sheet([{ booking_no: "EA26-0001", code: BK.code, status: "ACTIVE" }]) }, existing({ bookings: [old, BK] }), TODAY);
+    expect(errs(p)).toEqual([]);
+    expect(warns(p)).toMatch(/giữ nguyên CANCELLED/);
   });
   it("chi phí đang trả guide, file ghi NCC → bỏ guide (không để 2 người nhận tiền)", () => {
     const svc = { id: "cccccccc-1", bookingId: "b1", category: "GUIDE", description: "G", resourceId: "g1", unitPrice: 1, quantity: 1, status: "BOOKED" } as OpsService;

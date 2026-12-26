@@ -1,5 +1,5 @@
 import { todayISO } from "@/lib/domain/dates";
-import type { Booking, User } from "@/lib/domain/types";
+import type { Booking, Role, User } from "@/lib/domain/types";
 import { insertRow } from "./rows";
 import { rolesWith } from "@/lib/rbac";
 
@@ -100,8 +100,8 @@ export async function notifyBookingSales(
 }
 
 /**
- * Báo sales được giao request (tạo mới / chia sales / đổi sales / tạo từ Pancake / AI).
- * Người tự giao cho mình thì không báo.
+ * Báo sales được giao request (tạo mới / chia sales / đổi sales / tạo từ Pancake / AI); đổi sales thì báo cả người cũ (`from`),
+ * không gắn request vì họ không mở được nữa. Người tự giao / tự nhường thì không báo mình.
  */
 export async function notifyRequestAssigned(
   q: Query,
@@ -109,15 +109,27 @@ export async function notifyRequestAssigned(
   salesId: string | null | undefined,
   r: { id: string; customerName: string; code?: string | null },
   via = "",
+  from?: string | null,
 ) {
-  if (!salesId || salesId === actor.id) return;
-  await insertRow(q, "notification", {
-    userId: salesId,
-    actorId: actor.id,
-    kind: "LEAD_ASSIGNED",
-    requestId: r.id,
-    text: `${actor.name} giao bạn request${via}: ${r.customerName}${r.code ? ` (${r.code})` : ""}`,
-  });
+  const who = `${r.customerName}${r.code ? ` (${r.code})` : ""}`;
+  if (salesId && salesId !== actor.id)
+    await insertRow(q, "notification", { userId: salesId, actorId: actor.id, kind: "LEAD_ASSIGNED", requestId: r.id, text: `${actor.name} giao bạn request${via}: ${who}` });
+  if (from && from !== actor.id && from !== salesId && (await activeUsers(q, [from])).length) {
+    const [to] = salesId ? await q<{ name: string }>("SELECT name FROM app.app_user WHERE id = $1", [salesId]) : [];
+    await insertRow(q, "notification", { userId: from, actorId: actor.id, kind: "LEAD_ASSIGNED", text: to ? `${actor.name} chuyển request ${who} của bạn sang ${to.name}` : `${actor.name} rút request ${who} khỏi bạn, chưa chia lại` });
+  }
+}
+
+/** Tin không gắn chuyến đi (bảo mật tài khoản, tài khoản ngân hàng NCC…), bấm vào mở `link`; còn tin giống hệt chưa đọc thì không gửi lại */
+export async function notifyUsers(q: Query, to: string[], actorId: string | undefined, text: string, link: string) {
+  for (const uid of await activeUsers(q, [...new Set(to)].filter((x) => x && x !== actorId))) {
+    if ((await q("SELECT 1 FROM app.notification WHERE user_id = $1 AND kind = 'SYSTEM' AND text = $2 AND read_at IS NULL LIMIT 1", [uid, text])).length) continue;
+    await insertRow(q, "notification", { userId: uid, actorId, kind: "SYSTEM", text, link });
+  }
+}
+/** Như notifyUsers, gửi cho mọi người đang hoạt động có vai trò trong `roles` */
+export async function notifyRoles(q: Query, roles: Role[], actorId: string | undefined, text: string, link: string) {
+  await notifyUsers(q, (await q<{ id: string }>("SELECT id FROM app.app_user WHERE active AND role = ANY($1)", [roles])).map((r) => r.id), actorId, text, link);
 }
 
 /**

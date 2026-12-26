@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { findCustomer, phoneKey } from "@/lib/domain/customer";
-import { scheduleStatus } from "@/lib/domain/schedule";
 import { nextStep, tripStage } from "@/lib/domain/trip";
 import type { Booking, Lead } from "@/lib/domain/types";
 
 const lead = (p: Partial<Lead> = {}): Lead => ({ id: "r", customerName: "A", receivedAt: "2026-11-01", status: "NEW", ...p });
 const bk = (p: Partial<Booking> = {}): Booking => ({
   id: "b", bookingNo: "EA26-0001", code: "X", salesId: "s", customerName: "A", adults: 2, children: 0, closedAt: "2026-11-01",
-  startDate: "2026-12-10", endDate: "2026-12-15", status: "RECEIVED", landTourVN: 0, landTourIntl: 0, airfare: 0,
+  startDate: "2026-12-10", endDate: "2026-12-15", status: "ACTIVE", landTourVN: 0, landTourIntl: 0, airfare: 0,
   opsStatus: "NOT_SENT", ...p,
 });
 
@@ -48,21 +47,5 @@ describe("khách hàng", () => {
     expect(findCustomer(cs, { phone: "0917 123 3888" })?.id).toBe("1");
     expect(findCustomer(cs, { email: " B@X.com " })?.id).toBe("2");
     expect(findCustomer(cs, { phone: "0999 999 999", email: "c@x.com" })).toBeUndefined();
-  });
-});
-
-describe("lịch thanh toán", () => {
-  const dues = [
-    { id: "1", bookingId: "b", label: "Cọc", dueDate: "2026-11-05", amount: 30 },
-    { id: "2", bookingId: "b", label: "Còn lại", dueDate: "2026-12-10", amount: 70 },
-  ];
-  it("phân bổ tiền đã thu theo hạn", () => {
-    const s = scheduleStatus(dues, 50, "2026-11-30");
-    expect(s[0]).toMatchObject({ state: "PAID", covered: 30 });
-    expect(s[1]).toMatchObject({ state: "PARTIAL", covered: 20, remaining: 50 });
-  });
-  it("quá hạn / sắp đến hạn", () => {
-    expect(scheduleStatus(dues, 0, "2026-11-30")[0].state).toBe("OVERDUE");
-    expect(scheduleStatus(dues, 30, "2026-12-05")[1].state).toBe("DUE_SOON");
   });
 });

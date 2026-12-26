@@ -17,7 +17,6 @@ import type { FinAccount, FinTxn } from "../domain/finance/types";
 import { retiredEmail } from "../domain/account-handover";
 import { bookingCommission } from "../domain/commission";
 import { bookingFinance } from "../domain/finance";
-import { tourRevenue } from "../domain/finance/reports";
 import { bookingExtras } from "../domain/finance/txn";
 import { tetDay } from "../domain/tet";
 import { demoItinerary } from "./seed-quotes";
@@ -26,6 +25,8 @@ import type { DB } from "./seed";
 
 /** Booking có bản Booking form v2 (seed-latest.ts) */
 export const FORM_V2_CUSTOMER = "Mr. Pieter de Vries";
+/** Thêm 1 khách sau khi đã gửi điều hành (seed-latest) */
+export const PAX_CHANGE_CUSTOMER = "Mr. David Cohen";
 
 type Ctx = { id: (p: string) => string; today: ISODate; adminId: ID };
 
@@ -194,13 +195,13 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     return { inv, deposit: t.totalDeposit, remaining: t.totalRemaining };
   };
   // Quỹ mẫu (module Tài chính) — tên trùng với "tài khoản" ghi ở các khoản thu / trả dưới đây
-  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number][] = [
-    ["TK công ty VND", "BANK", "VND", 900_000_000], ["TK công ty USD", "BANK", "USD", 2_000], ["Wise", "BANK", "USD", 0],
-    ["OnePay", "GATEWAY", "VND", 0], ["9Pay", "GATEWAY", "VND", 0], ["Tiền mặt", "CASH", "VND", 20_000_000],
+  const FUNDS: [string, FinAccount["kind"], FinAccount["currency"], number, string[]][] = [
+    ["TK công ty VND", "BANK", "VND", 900_000_000, ["Bank Transfer (cty)"]], ["TK công ty USD", "BANK", "USD", 2_000, ["Bank Transfer (cty)"]], ["Wise", "BANK", "USD", 0, ["Wise"]],
+    ["OnePay", "GATEWAY", "VND", 0, ["OnePay"]], ["9Pay", "GATEWAY", "VND", 0, ["9pay"]], ["Tiền mặt", "CASH", "VND", 20_000_000, ["Tiền mặt"]],
   ];
   const fundId = new Map<string, ID>();
-  FUNDS.forEach(([name, kind, currency, openingBalance], i) => {
-    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
+  FUNDS.forEach(([name, kind, currency, openingBalance, methods], i) => {
+    const f: FinAccount = { id: id("fund"), name, kind, currency, openingBalance, methods, openingDate: T(-200), active: true, sort: (i + 1) * 10, holder: kind === "CASH" ? "Kế toán" : "Công ty" };
     db.finAccounts.push(f);
     fundId.set(name, f.id);
   });
@@ -232,7 +233,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   };
   // B1. Mới vào, chưa gán sales
   req({ customerName: "Mr. Oliver Bennett", status: "NEW", receivedAt: T(0), source: "FB Ads", pax: 2, days: 10, travelDateText: "March next year", customerNotes: "Honeymoon, likes beaches and food tours" }, { phone: "+44 7700 900456", nationality: "United Kingdom" });
-  req({ customerName: "Ms. Chloe Martin", status: "NEW", receivedAt: T(-1), source: "Website", pax: 4, days: 8, customerNotes: "Family with 2 teens, North + Central" }, { email: "chloe.martin@example.com", nationality: "France" });
+  req({ customerName: "Ms. Chloe Martin", status: "NEW", receivedAt: T(-1), source: "Website", pax: 4, paxMax: 6, days: 8, customerNotes: "Family with 2 teens, maybe grandparents too, North + Central" }, { email: "chloe.martin@example.com", nationality: "France" });
   // B2. Đã liên hệ, hẹn gọi lại
   const b2 = req({ customerName: "Mr. Daniel Weber", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-2), source: "Whatsapp", pax: 3, days: 6, travelStart: T(75), nextFollowUpAt: T(1) }, { phone: "+49 151 2345 6789", nationality: "Germany" });
   db.followUps.push({ id: id("fu"), requestId: b2.id, date: T(-1), feedback: "Gọi WhatsApp, khách muốn thêm 1 ngày Sapa — hẹn gửi lịch trình", byId: U.sales2.id });
@@ -240,7 +241,9 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const b3 = req({ customerName: "Mrs. Sarah Johnson", status: "FOLLOW_UP", salesId: U.sales3.id, receivedAt: T(-15), quoteSentAt: T(-12), source: "Tripadvisor", pax: 2, days: 4, travelStart: T(40), nextFollowUpAt: T(-3) }, { email: "sarah.johnson@example.com", nationality: "United States" });
   db.followUps.push(
     { id: id("fu"), requestId: b3.id, date: T(-12), feedback: "Gửi báo giá RV1", byId: U.sales3.id },
-    { id: id("fu"), requestId: b3.id, date: T(-7), feedback: "Nhắc lần 1 qua email, chưa trả lời", byId: U.sales3.id },
+    { id: id("fu"), requestId: b3.id, date: T(-9), feedback: "Khách xin giảm giá, đang cân nhắc", byId: U.sales3.id, channel: "EMAIL" },
+    { id: id("fu"), requestId: b3.id, date: T(-6), feedback: "", byId: U.sales3.id, channel: "EMAIL" },
+    { id: id("fu"), requestId: b3.id, date: T(-3), feedback: "Không trả lời", noReply: true, byId: U.sales3.id, channel: "EMAIL" },
   );
   const mkCatalogQuote = (r: Lead, rev: number, extra: Partial<Quote>) => {
     const it = demoItinerary(db, r.travelStart ?? T(30), r.pax ?? 2);
@@ -258,7 +261,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   };
   mkCatalogQuote(b3, 1, { viewCount: 0 });
   // B4. Đã báo giá, khách đang xem link
-  const b4 = req({ customerName: "Mr. Lucas Silva", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-6), quoteSentAt: T(-4), source: "Fanpage", pax: 2, days: 4, travelStart: T(50), nextFollowUpAt: T(2) }, { phone: "+55 11 98765 4321", nationality: "Brazil" });
+  const b4 = req({ customerName: "Mr. Lucas Silva", status: "QUOTED", salesId: U.sales2.id, receivedAt: T(-6), quoteSentAt: T(-4), source: "Fanpage", pax: 2, days: 4, travelStart: T(50), nextFollowUpAt: T(2), priority: true }, { phone: "+55 11 98765 4321", nationality: "Brazil" });
   mkCatalogQuote(b4, 1, { viewCount: 4, firstViewedAt: at(T(-4), "13:00"), lastViewedAt: at(T(-1), "15:20") });
   db.seedNotifications!.push({ id: id("ntf"), userId: U.sales2.id, kind: "QUOTE_VIEWED", requestId: b4.id, createdAt: at(T(-1), "15:20") });
   // B5. Báo giá giá tay (USD), nhiều dòng — bản cũ: request không tạo bản giá tay mới nữa, bản đã có vẫn xem / chốt được
@@ -283,10 +286,14 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // B7. Khách hỏi theo tour mẫu (ô Ref package) — seed-db gắn tour_product theo tên
   req({ customerName: "Ms. Hannah Schmidt", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-3), source: "Website", pax: 2, days: 4, refPackage: "Northern Highlights 4D3N", travelStart: T(45), nextFollowUpAt: T(0) }, { email: "hannah.schmidt@example.com", nationality: "Austria" });
   // B8. Mất khách — có lý do
-  const b8 = req({ customerName: "Mr. Ethan Brooks", status: "LOST", salesId: U.sales3.id, receivedAt: T(-40), quoteSentAt: T(-37), source: "FB Ads", pax: 2, days: 7, lostReason: "Khách chọn công ty khác (giá rẻ hơn)" }, { phone: "+1 415 555 0142", nationality: "United States" });
+  const b8 = req({ customerName: "Mr. Ethan Brooks", status: "LOST", salesId: U.sales3.id, receivedAt: T(-40), quoteSentAt: T(-37), source: "FB Ads", pax: 2, days: 7, lostCode: "COMPETITOR", lostReason: "giá rẻ hơn", lostAt: T(-25) }, { phone: "+1 415 555 0142", nationality: "United States" });
   mkCatalogQuote(b8, 1, { status: "DECLINED", viewCount: 2 });
-  req({ customerName: "Ms. Mia Rossi", status: "LOST", salesId: U.sales2.id, receivedAt: T(-100), source: "Fanpage", pax: 3, lostReason: "Không phản hồi sau 90 ngày" }, { phone: "+39 347 123 4567", nationality: "Italy" });
-  req({ customerName: "Mr. Noah Wilson", status: "LOST", salesId: U.salesManager.id, receivedAt: T(-20), source: "Whatsapp", pax: 5, lostReason: "Khách hoãn chuyến sang năm sau" }, { phone: "+61 400 111 222", nationality: "Australia" });
+  req({ customerName: "Ms. Mia Rossi", status: "LOST", salesId: U.sales2.id, receivedAt: T(-100), source: "Fanpage", pax: 3, lostCode: "NO_REPLY", lostAt: T(-10) }, { phone: "+39 347 123 4567", nationality: "Italy" });
+  req({ customerName: "Mr. Noah Wilson", status: "LOST", salesId: U.salesManager.id, receivedAt: T(-20), source: "Whatsapp", pax: 5, lostCode: "POSTPONED", lostReason: "sang năm sau", lostAt: T(-5) }, { phone: "+61 400 111 222", nationality: "Australia" });
+  req({ customerName: "Unknown Seller", status: "LOST", salesId: U.sales2.id, receivedAt: T(-4), source: "FB Ads", lostCode: "JUNK", lostAt: T(-4) });
+  // B8b. Đang làm dở mà chưa hẹn follow-up · request nguội đã qua ngày đến
+  req({ customerName: "Mr. Peter Novak", status: "CONTACTED", salesId: U.sales2.id, receivedAt: T(-12), source: "Tripadvisor", pax: 2, days: 8, travelDateText: "March" }, { email: "peter.novak@example.com", nationality: "Czech Republic" });
+  req({ customerName: "Ms. Laura Costa", status: "FOLLOW_UP", salesId: U.sales3.id, receivedAt: T(-110), quoteSentAt: T(-105), source: "Email", pax: 2, days: 6, travelStart: T(-8), nextFollowUpAt: T(-80) }, { email: "laura.costa@example.com", nationality: "Portugal" });
   // B9. Khách cũ quay lại (cùng hồ sơ khách với booking Emma)
   const emma = db.customers[0];
   const back = req({ customerName: emma.name, status: "CONTACTED", salesId: adminId, receivedAt: T(-1), source: "Khách cũ", pax: 2, days: 6, travelDateText: "Next autumn", customerNotes: "Lần này 2 vợ chồng, muốn đi miền Trung", customerId: emma.id, phone: emma.phone, email: emma.email, nationality: emma.nationality, nextFollowUpAt: T(4) });
@@ -297,24 +304,24 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // =====================================================================
   // C1. Chốt nhưng CHƯA cọc — hạn cọc đã quá
   {
-    const { b } = mkTrip({ name: "Mr. James Taylor", nationality: "United Kingdom", phone: "+44 7700 900789", email: "james.taylor@example.com", sales: U.sales2, source: "Website", received: -20, closed: -6, start: 40, adults: 2, plan: NORTH_4, margin: 0.22, status: "PENDING", opsStatus: "NOT_SENT" });
+    const { b } = mkTrip({ name: "Mr. James Taylor", nationality: "United Kingdom", phone: "+44 7700 900789", email: "james.taylor@example.com", sales: U.sales2, source: "Website", received: -20, closed: -6, start: 40, adults: 2, plan: NORTH_4, margin: 0.22, status: "ACTIVE", opsStatus: "NOT_SENT" });
     mkInvoice(b, T(-6), { installments: [{ id: "dep1", part: "DEPOSIT", label: "Deposit", dueDate: T(-3), amount: null }, { id: "bal", part: "BALANCE", label: "Remaining balance", dueDate: null, amount: null }] });
   }
   // C2. Chốt hôm qua, hạn cọc sắp tới; invoice còn nháp
   {
-    const { b } = mkTrip({ name: "Ms. Olivia Brown", nationality: "Canada", phone: "+1 604 555 0199", email: "olivia.brown@example.com", sales: U.sales3, source: "Tripadvisor", received: -10, closed: -1, start: 60, adults: 2, children: 1, plan: CENTRAL_5, margin: 0.2, status: "PENDING", opsStatus: "NOT_SENT" });
+    const { b } = mkTrip({ name: "Ms. Olivia Brown", nationality: "Canada", phone: "+1 604 555 0199", email: "olivia.brown@example.com", sales: U.sales3, source: "Tripadvisor", received: -10, closed: -1, start: 60, adults: 2, children: 1, plan: CENTRAL_5, margin: 0.2, status: "ACTIVE", opsStatus: "NOT_SENT" });
     mkInvoice(b, T(-1), { sent: false });
   }
   // C3. Đã cọc (chuyển khoản VND), chưa gửi điều hành
   {
-    const { b } = mkTrip({ name: "Mr. Minh Tran", nationality: "Vietnam", phone: "+84 912 345 678", sales: U.salesManager, source: "Giới thiệu", received: -18, closed: -8, start: 25, adults: 4, plan: NORTH_4, margin: 0.18, status: "RECEIVED", opsStatus: "NOT_SENT", note: "Việt kiều về thăm quê, cần hoá đơn VAT công ty" });
+    const { b } = mkTrip({ name: "Mr. Minh Tran", nationality: "Vietnam", phone: "+84 912 345 678", sales: U.salesManager, source: "Giới thiệu", received: -18, closed: -8, start: 25, adults: 4, plan: NORTH_4, margin: 0.18, status: "ACTIVE", opsStatus: "NOT_SENT", note: "Việt kiều về thăm quê, cần hoá đơn VAT công ty" });
     const { inv } = mkInvoice(b, T(-8), { currency: "VND" });
     pay(b, { invoiceId: inv.id, date: T(-6), currency: "VND", amount: Math.round(b.landTourVN * 0.3 / 1000) * 1000, kind: "DEPOSIT", method: "Bank Transfer (cty)" });
     Object.assign(b, { vatRequired: true, invoiceBuyerName: "Công ty TNHH Mẫu Minh Trần", invoiceTaxCode: "0100000001", invoiceAddress: "1 Đường Ví Dụ, Hà Nội", invoiceEmail: "ketoan@example.com" });
   }
   // C5. Khởi hành sau 2 ngày — còn dịch vụ chưa xác nhận, NCC cọc quá hạn
   {
-    const { b, services } = mkTrip({ name: "Mr. Carlos Garcia", nationality: "Spain", phone: "+34 612 345 678", email: "garcia.family@example.com", sales: U.sales2, ops: U.ops1, source: "FB Ads", received: -35, closed: -25, start: 2, adults: 2, plan: NORTH_7, margin: 0.21, status: "RECEIVED", opsStatus: "IN_PROGRESS", svcStatus: ["BOOKED", "BOOKED", "BOOKED", "PENDING", "BOOKED", "REQUESTED", "PENDING", "BOOKED", "BOOKED", "ON_HOLD", "BOOKED"] });
+    const { b, services } = mkTrip({ name: "Mr. Carlos Garcia", nationality: "Spain", phone: "+34 612 345 678", email: "garcia.family@example.com", sales: U.sales2, ops: U.ops1, source: "FB Ads", received: -35, closed: -25, start: 2, adults: 2, plan: NORTH_7, margin: 0.21, status: "ACTIVE", opsStatus: "IN_PROGRESS", svcStatus: ["BOOKED", "BOOKED", "BOOKED", "PENDING", "BOOKED", "REQUESTED", "PENDING", "BOOKED", "BOOKED", "ON_HOLD", "BOOKED"] });
     const { inv, deposit } = mkInvoice(b, T(-25));
     usd(b, inv.id, T(-23), deposit, "DEPOSIT", "Wise", "Wise");
     const cruise = services.find((s) => s.status === "ON_HOLD")!;
@@ -326,7 +333,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // C6. Đang đi tour hôm nay — guide được tạm ứng, sẽ thu hộ phần còn lại
   {
-    const { b } = mkTrip({ name: "Ms. Emily Davis", nationality: "United States", phone: "+1 212 555 0175", email: "emily.davis@example.com", sales: U.sales3, ops: U.ops2, source: "Website", received: -50, closed: -40, start: -2, adults: 3, plan: CENTRAL_5, margin: 0.23, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
+    const { b } = mkTrip({ name: "Ms. Emily Davis", nationality: "United States", phone: "+1 212 555 0175", email: "emily.davis@example.com", sales: U.sales3, ops: U.ops2, source: "Website", received: -50, closed: -40, start: -2, adults: 3, plan: CENTRAL_5, margin: 0.23, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     const { inv, deposit } = mkInvoice(b, T(-40));
     usd(b, inv.id, T(-38), deposit, "DEPOSIT", "OnePay", "OnePay");
     assign(b, centralGuide.id, centralDriver.id);
@@ -334,7 +341,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // C7. Vừa kết thúc — khách còn nợ balance, NCC chưa trả hết, chưa chốt
   {
-    const { b, services } = mkTrip({ name: "Mr. William Clark", nationality: "Australia", phone: "+61 400 333 444", email: "william.clark@example.com", sales: U.sales2, ops: U.ops1, source: "Fanpage", received: -45, closed: -35, start: -9, adults: 2, plan: NORTH_7, margin: 0.2, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
+    const { b, services } = mkTrip({ name: "Mr. William Clark", nationality: "Australia", phone: "+61 400 333 444", email: "william.clark@example.com", sales: U.sales2, ops: U.ops1, source: "Fanpage", received: -45, closed: -35, start: -9, adults: 2, plan: NORTH_7, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     const { inv, deposit } = mkInvoice(b, T(-35));
     usd(b, inv.id, T(-33), deposit, "DEPOSIT", "Wise", "Wise");
     paySupplier(services.slice(0, 4), T(-12), "TK công ty VND");
@@ -346,7 +353,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const batch = id("batch");
   let c8: OpsService[] = [];
   {
-    const { b, services } = mkTrip({ name: "Mrs. Isabella Moore", nationality: "United Kingdom", phone: "+44 7700 900321", email: "isabella.moore@example.com", sales: U.salesManager, ops: U.ops2, source: "Email", received: -70, closed: -55, start: -26, adults: 2, children: 2, plan: NORTH_4, margin: 0.22, status: "DONE", opsStatus: "COMPLETED" });
+    const { b, services } = mkTrip({ name: "Mrs. Isabella Moore", nationality: "United Kingdom", phone: "+44 7700 900321", email: "isabella.moore@example.com", sales: U.salesManager, ops: U.ops2, source: "Email", received: -70, closed: -55, start: -26, adults: 2, children: 2, plan: NORTH_4, margin: 0.22, status: "ACTIVE", opsStatus: "COMPLETED" });
     c8 = services;
     const { inv, deposit } = mkInvoice(b, T(-55));
     usd(b, inv.id, T(-53), deposit, "DEPOSIT", "Wise", "Wise");
@@ -359,7 +366,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // C9. Kết thúc tháng trước — đã chốt (cùng đợt trả gộp với C8 cho du thuyền)
   {
-    const { b, services } = mkTrip({ name: "Mr. Thomas Müller", nationality: "Germany", phone: "+49 160 9876 5432", email: "thomas.mueller@example.com", sales: U.sales3, ops: U.ops1, source: "Tripadvisor", received: off(monthDay(1, 1)) - 40, closed: off(monthDay(1, 1)) - 30, start: off(monthDay(1, 8)), adults: 2, plan: NORTH_4, margin: 0.24, status: "DONE", opsStatus: "COMPLETED" });
+    const { b, services } = mkTrip({ name: "Mr. Thomas Müller", nationality: "Germany", phone: "+49 160 9876 5432", email: "thomas.mueller@example.com", sales: U.sales3, ops: U.ops1, source: "Tripadvisor", received: off(monthDay(1, 1)) - 40, closed: off(monthDay(1, 1)) - 30, start: off(monthDay(1, 8)), adults: 2, plan: NORTH_4, margin: 0.24, status: "ACTIVE", opsStatus: "COMPLETED" });
     const { inv, deposit, remaining } = mkInvoice(b, b.closedAt);
     usd(b, inv.id, addDays(b.closedAt, 2), deposit, "DEPOSIT", "Wise", "Wise");
     usd(b, inv.id, b.startDate, remaining, "BALANCE", "Tiền mặt USD", "TK công ty USD");
@@ -379,11 +386,12 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     db.services.push({ id: id("svc"), bookingId: b.id, category: "CANCELLATION", region: "Đà Nẵng", supplierName: services[1].supplierName, supplierId: services[1].supplierId, description: "Phí huỷ phòng khách sạn", date: T(-5), unitPrice: fee, quantity: 1, status: "BOOKED" });
     const keep = Math.round(dep.amount * 0.4);
     pay(b, { invoiceId: inv.id, date: T(-3), currency: "USD", originalAmount: Math.round(deposit * 0.6), fxRate: rate, amount: dep.amount - keep, kind: "REFUND", method: "Wise", note: "Hoàn 60% cọc" });
+    Object.assign(b, { cancelReason: "HEALTH", cancelNote: "Khách nhập viện", cancelFee: keep, cancelledAt: T(-6), cancelledById: b.salesId });
     db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-5), content: "Khách huỷ tour — đã báo huỷ toàn bộ NCC, khách sạn thu phí huỷ 1 đêm", byId: U.ops2.id });
   }
   // C11. Đoàn B2B 20 khách — 2 sales (chính + hỗ trợ), invoice VND, cần VAT
   {
-    const { b } = mkTrip({ name: "Sunrise Travel Co. (group)", nationality: "Korea", phone: "+82 10 1234 5678", email: "ops@sunrise-travel.example", sales: U.salesManager, support: U.sales2, ops: U.ops1, source: "B2B", received: -30, closed: -20, start: 18, adults: 20, plan: NORTH_4, margin: 0.13, status: "RECEIVED", opsStatus: "IN_PROGRESS", note: "Đoàn công ty, 1 FOC trưởng đoàn" });
+    const { b } = mkTrip({ name: "Sunrise Travel Co. (group)", nationality: "Korea", phone: "+82 10 1234 5678", email: "ops@sunrise-travel.example", sales: U.salesManager, support: U.sales2, ops: U.ops1, source: "B2B", received: -30, closed: -20, start: 18, adults: 20, plan: NORTH_4, margin: 0.13, status: "ACTIVE", opsStatus: "IN_PROGRESS", note: "Đoàn công ty, 1 FOC trưởng đoàn" });
     const { inv } = mkInvoice(b, T(-20), { currency: "VND" });
     pay(b, { invoiceId: inv.id, date: T(-15), currency: "VND", amount: Math.round(b.landTourVN * 0.5 / 1000) * 1000, kind: "DEPOSIT", method: "Bank Transfer (cty)" });
     Object.assign(b, { vatRequired: true, invoiceBuyerName: "Sunrise Travel Co., Ltd", invoiceTaxCode: "1234567890", invoiceAddress: "Seoul, Korea", invoiceEmail: "account@sunrise-travel.example" });
@@ -393,7 +401,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     const start = monthDay(5, 10);
     const b: Booking = {
       id: id("bkg"), bookingNo: nextBookingNo(db.bookings.map((x) => x.bookingNo), start), code: buildTourCode({ start, tag: salesTag(U.sales2), name: "Mr. Peter Novak", days: 5, pax: 2 }), salesId: U.sales2.id, customerName: "Mr. Peter Novak",
-      nationality: "Czech Republic", adults: 2, children: 0, closedAt: addDays(start, -40), startDate: start, endDate: addDays(start, 4), status: "DONE",
+      nationality: "Czech Republic", adults: 2, children: 0, closedAt: addDays(start, -40), startDate: start, endDate: addDays(start, 4), status: "ACTIVE",
       landTourVN: 42_000_000, landTourIntl: 0, airfare: 0, opsStatus: "COMPLETED", opsCompletedAt: addDays(start, 6),
     };
     db.bookings.push(b);
@@ -402,15 +410,26 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
     pay(b, { date: start, currency: "VND", amount: 29_400_000, kind: "BALANCE", method: "Tiền mặt" });
   }
   // C13. Margin thấp (dưới mức tối thiểu) — cảnh báo
-  mkTrip({ name: "Mr. Arjun Patel", nationality: "India", phone: "+91 98765 43210", email: "arjun.patel@example.com", sales: U.sales3, ops: U.ops2, source: "Email", received: -25, closed: -14, start: 30, adults: 4, plan: NORTH_7, margin: 0.08, status: "PENDING", opsStatus: "IN_PROGRESS" });
+  mkTrip({ name: "Mr. Arjun Patel", nationality: "India", phone: "+91 98765 43210", email: "arjun.patel@example.com", sales: U.sales3, ops: U.ops2, source: "Email", received: -25, closed: -14, start: 30, adults: 4, plan: NORTH_7, margin: 0.08, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
   // C14. Margin cao bất thường khi đang điều (thiếu chi phí?) — cảnh báo
   {
-    const { b, services } = mkTrip({ name: "Ms. Sophie Dubois", nationality: "France", phone: "+33 6 12 34 56 78", email: "sophie.dubois@example.com", sales: U.sales2, ops: U.ops1, source: "Website", received: -28, closed: -16, start: 12, adults: 2, plan: NORTH_4, margin: 0.25, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
+    const { b, services } = mkTrip({ name: "Ms. Sophie Dubois", nationality: "France", phone: "+33 6 12 34 56 78", email: "sophie.dubois@example.com", sales: U.sales2, ops: U.ops1, source: "Website", received: -28, closed: -16, start: 12, adults: 2, plan: NORTH_4, margin: 0.25, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     db.services.splice(db.services.indexOf(services[4]), 1); // chưa nhập du thuyền → lãi đang cao
     // Giá bán bằng USD (db/0150): booking mẫu tính tiền tệ USD + tỷ giá riêng
     Object.assign(b, { currency: "USD", fxRate: rate, landTourVN: Math.round(b.landTourVN / rate), airfare: Math.round(b.airfare / rate) });
     const { inv, deposit } = mkInvoice(b, T(-16));
     usd(b, inv.id, T(-14), deposit, "DEPOSIT", "9pay", "9Pay");
+  }
+  // C15. Vừa huỷ — điều hành còn phải huỷ với NCC, còn phải hoàn khách một phần cọc
+  {
+    const { b, services } = mkTrip({ name: "Ms. Ingrid Larsen", nationality: "Norway", phone: "+47 412 34 567", email: "ingrid.larsen@example.com", sales: U.sales2, ops: U.ops1, source: "Website", received: -30, closed: -20, start: 24, adults: 2, plan: NORTH_4, margin: 0.2, status: "CANCELLED", opsStatus: "IN_PROGRESS" });
+    Object.assign(b, { currency: "USD", fxRate: rate, landTourVN: Math.round(b.landTourVN / rate) });
+    const { inv, deposit } = mkInvoice(b, T(-20));
+    usd(b, inv.id, T(-19), deposit, "DEPOSIT", "Wise", "Wise");
+    b.cancelUndo = services.map((s) => ({ id: s.id, status: s.status }));
+    for (const s of services) s.pendingAction = "CANCEL";
+    Object.assign(b, { cancelReason: "PLAN", cancelNote: "Khách dời sang năm sau", cancelFee: Math.round(deposit / 2), cancelledAt: T(-1), cancelledById: b.salesId });
+    db.opsLogs.push({ id: id("log"), bookingId: b.id, date: T(-1), content: `${U.sales2.name} HUỶ booking: Khách đổi kế hoạch — Khách dời sang năm sau · ${services.length} dịch vụ cần huỷ với NCC`, byId: U.sales2.id });
   }
   // E. Rải các tháng trước: tour đã xong, thu đủ, trả NCC đủ, đã chốt (để báo cáo tháng / hoa hồng / KPI có số)
   const past: [User, User, string, string, string, number, number][] = [
@@ -423,7 +442,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   ];
   past.forEach(([sales, ops, name, nat, phone, back, adults], i) => {
     const start = off(monthDay(back, 5 + i * 3));
-    const { b, services } = mkTrip({ name, nationality: nat, phone, email: `${name.split(" ").at(-1)!.toLowerCase()}@example.com`, sales, ops, source: ["Website", "FB Ads", "Tripadvisor", "Khách cũ"][i % 4], received: start - 50, closed: start - 35, start, adults, plan: i % 2 ? CENTRAL_5 : NORTH_4, margin: 0.18 + (i % 3) * 0.03, status: "DONE", opsStatus: "COMPLETED" });
+    const { b, services } = mkTrip({ name, nationality: nat, phone, email: `${name.split(" ").at(-1)!.toLowerCase()}@example.com`, sales, ops, source: ["Website", "FB Ads", "Tripadvisor", "Khách cũ"][i % 4], received: start - 50, closed: start - 35, start, adults, plan: i % 2 ? CENTRAL_5 : NORTH_4, margin: 0.18 + (i % 3) * 0.03, status: "ACTIVE", opsStatus: "COMPLETED" });
     const { inv, deposit, remaining } = mkInvoice(b, b.closedAt);
     usd(b, inv.id, addDays(b.closedAt, 2), deposit, "DEPOSIT", i % 2 ? "OnePay" : "Wise", i % 2 ? "OnePay" : "Wise");
     usd(b, inv.id, b.startDate, remaining, "BALANCE", "Tiền mặt USD", "TK công ty USD");
@@ -514,7 +533,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   // G4. Sắp đi, điều hành đang làm: khách tự đặt 1 khách sạn, guide trong danh bạ nhận tiền, ghi chú dịch vụ, Việc còn lại.
   //     seed-db gửi thêm bản Booking form v2 cho booking này (1 dòng cần đổi, 1 dòng cần huỷ, 1 dòng mới)
   {
-    const { b, services } = mkTrip({ name: FORM_V2_CUSTOMER, nationality: "Netherlands", phone: "+31 6 1234 5678", email: "devries@example.com", sales: U.sales2, ops: U.ops1, source: "Tripadvisor", received: -32, closed: -22, start: 8, adults: 2, plan: NORTH_7, margin: 0.21, status: "RECEIVED", opsStatus: "IN_PROGRESS" });
+    const { b, services } = mkTrip({ name: FORM_V2_CUSTOMER, nationality: "Netherlands", phone: "+31 6 1234 5678", email: "devries@example.com", sales: U.sales2, ops: U.ops1, source: "Tripadvisor", received: -32, closed: -22, start: 8, adults: 2, plan: NORTH_7, margin: 0.21, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     const { inv, deposit } = mkInvoice(b, T(-22));
     usd(b, inv.id, T(-20), deposit, "DEPOSIT", "Wise", "Wise");
     const by = (n: string) => services.find((s) => s.description.startsWith(n))!;
@@ -527,7 +546,7 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   }
   // G5. Chương trình làm ngoài app: bản giá tay + Itinerary là link, kèm link ở Tài liệu
   {
-    const { b } = mkTrip({ name: "Mr. David Cohen", nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "PENDING", opsStatus: "IN_PROGRESS" });
+    const { b } = mkTrip({ name: PAX_CHANGE_CUSTOMER, nationality: "Israel", phone: "+972 50 123 4567", email: "david.cohen@example.com", sales: U.salesManager, ops: U.ops2, source: "Giới thiệu", received: -24, closed: -13, start: 21, adults: 4, plan: CENTRAL_5, margin: 0.2, status: "ACTIVE", opsStatus: "IN_PROGRESS" });
     mkInvoice(b, T(-13));
     const url = "https://docs.google.com/document/d/demo-program";
     const q: Quote = {
@@ -548,8 +567,8 @@ export function seedCases(db: DB, { id, today, adminId }: Ctx) {
   const users = new Map(db.users.map((u) => [u.id, u]));
   for (const b of db.bookings.filter((x) => x.opsStatus === "COMPLETED")) {
     const f = bookingFinance(b, db.services.filter((s) => s.bookingId === b.id), db.payments.filter((p) => p.bookingId === b.id), db.supplierPayments, db.settings, today, bookingExtras(db.finTxns, b.id));
-    const c = bookingCommission(b, f, users), day = b.opsCompletedAt ?? b.endDate, revenue = tourRevenue(b, f);
+    const c = bookingCommission(b, f, users), day = b.opsCompletedAt ?? b.endDate;
     b.commissionSnapshot = { finalizedAt: day, profit: c.profit, mainRate: c.main.rate, mainAmount: c.main.amount, supportRate: c.support?.rate ?? 0, supportAmount: c.support?.amount ?? 0 };
-    b.closeSnapshot = { closedAt: at(day), revenue, cost: f.cost, profit: revenue - f.cost, paid: f.paid, supplierPaid: f.supplierPaid };
+    b.closeSnapshot = { closedAt: at(day), revenue: f.revenue, cost: f.cost, profit: f.profit, paid: f.paid, supplierPaid: f.supplierPaid };
   }
 }

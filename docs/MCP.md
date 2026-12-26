@@ -15,7 +15,7 @@ Mỗi vai trò có 2 ô, lưu ở `app.setting.value.mcpAccess` (`{ ROLE: { read
 - Chưa lưu lần nào: Đọc bật, Ghi tắt. Trang `/ai-connect` hiện "AI của bạn: Tắt / Chỉ đọc / Đọc + ghi".
 
 Tool ghi dùng chung hàm ghi với giao diện (`src/lib/data/trip-writes.ts`: `writeNewRequest`, `writeFollowUp`, `writeInternalNote`) — cùng quy tắc
-(request mới trạng thái Mới, trùng SĐT / email gắn khách cũ; follow-up chuyển request sang Đang follow-up, hẹn mặc định +3 ngày; ghi chú @Tên → thông báo),
+(request mới trạng thái Mới, trùng SĐT / email gắn khách cũ; follow-up: request đã báo giá → Đang follow up, chưa → Đã liên hệ, không ghi ngày hẹn thì tự tính theo ngày đến; ghi chú @Tên → thông báo),
 kiểm `request.create` / `request.assign` / `canEditRequest` / `canSeeTrip`. AI được dặn chỉ gọi tool ghi khi người dùng yêu cầu rõ và nhắc lại nội dung trước khi ghi.
 
 ## Cầu nối action — AI ghi như bấm nút (`list_actions` / `run_action`)
@@ -131,7 +131,7 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 | `upcoming_departures` | Booking khởi hành trong N ngày tới (mặc định 14) + số dịch vụ chưa xác nhận | như trên |
 | `today_tasks` | Việc cần làm — cùng logic trang Hôm nay (`todayTasks`); tối đa 12 dòng mỗi loại + `countByKind` | Mọi người |
 | `receivables` | Công nợ phải thu theo booking, quá hạn (cùng logic trang Tài chính, `receivables()`) | `finance.view_all`: toàn công ty; Sales: booking của mình |
-| `create_request` (ghi) | Tạo request mới: tên khách, liên hệ, quốc tịch, ngày đi, số khách / ngày, nguồn (phải có trong danh sách), yêu cầu; sales phụ trách (mặc định mình) | `request.create`; giao cho người khác cần `request.assign` |
+| `create_request` (ghi) | Tạo request mới: tên khách, liên hệ, quốc tịch, ngày đến, số khách / ngày, nguồn (phải có trong danh sách), yêu cầu; sales phụ trách (mặc định mình) | `request.create`; giao cho người khác cần `request.assign` |
 | `add_follow_up` (ghi) | Ghi 1 lần follow-up: feedback, ngày (mặc định hôm nay), hẹn lần sau | Người sửa được request đó |
 | `add_internal_note` (ghi) | Ghi chú nội bộ vào request **hoặc** booking (chỉ thêm) | Người xem được request / booking đó |
 

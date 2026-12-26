@@ -71,7 +71,8 @@ describe("gộp 2 hồ sơ khách", () => {
   });
   it("tìm hồ sơ trùng liên hệ", () => {
     const xs = [{ id: "1", name: "A", phone: "0911 111 111" }, { id: "2", name: "B", phone: "+84 911 111 111" }, { id: "3", name: "C", phone: "+61 911 111 111" }, { id: "4", name: "D", email: "d@x.com" }, { id: "5", name: "E", email: "D@x.com " }];
-    expect(Object.fromEntries(duplicateContacts(xs))).toEqual({ 1: ["2"], 2: ["1"], 4: ["5"], 5: ["4"] });
+    // Số không ghi mã nước (1) có thể là cả hai; +84 (2) và +61 (3) thì chắc chắn khác nhau
+    expect(Object.fromEntries(duplicateContacts(xs))).toEqual({ 1: ["2", "3"], 2: ["1"], 3: ["1"], 4: ["5"], 5: ["4"] });
   });
   it("tên khác hẳn thì không tự ghép", () => {
     expect([otherPerson("Mr. Test Bravo", "Mr. Noah Wilson"), otherPerson("Noah W", "Mr. Noah Wilson"), otherPerson("Trần Đạt", "Mr. Dat Tran")]).toEqual([true, false, false]);

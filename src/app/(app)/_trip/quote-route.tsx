@@ -11,7 +11,7 @@ import { BOOKING_QUOTE_STATUS_LABEL, QUOTE_STATUS_LABEL } from "@/lib/domain/quo
 import { quoteTrip, quotesOfOwner, type QuoteOwnerRef } from "@/lib/domain/quote-owner";
 import { quotesEnabled } from "@/lib/features";
 import { quoteForBooking } from "@/lib/quote-booking";
-import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canQuickCreateOption, canViewBookingQuotes, canViewQuotes, can, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
 import { fmtDate } from "@/lib/domain/dates";
@@ -19,13 +19,14 @@ import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-n
 import { requireUser } from "@/lib/session";
 import { TripView } from "./trip-view";
 import { ChooseQuoteButton } from "./choose-quote";
-import { ConvertDialog } from "../requests/[id]/request-actions";
 import { QuoteEditor, type BookingCtx } from "../quotes/[id]/quote-editor";
 import { opsChangesForQuote } from "@/lib/data/booking-quote";
 import { SetMainQuoteDialog } from "./set-main-quote";
+import { ProgramMismatchBanner } from "./program-mismatch";
 import { RevisionPicker } from "./revision-picker";
 import { loadBookingForm } from "@/lib/data/booking-form";
 import { opsServicesForQuote } from "@/lib/data/quote-copy";
+import { tripNow } from "@/lib/data/quote-source";
 import { formItemFromService, planFormFromQuote } from "@/lib/domain/booking-form";
 
 /** /requests/<id>/quotes/<rv>: lịch sử chào giá trong hồ sơ request; đã chốt thì chỉ xem (sửa chương trình ở booking) */
@@ -59,10 +60,9 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   const canEdit = inBooking ? canEditBookingQuotes(user, b!) : canEditQuotes(user, r!) && !r!.bookingId;
   const editable = canEdit && q.status === "DRAFT";
   const isMain = inBooking && b!.acceptedQuoteId === q.id;
-  // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Convert thành booking" (giá của bản này) / "Bỏ chốt"
+  // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Bỏ chốt". Tạo booking ở đầu trang (chọn sẵn bản này)
   const canChoose = !inBooking && canEdit && user.role !== "MARKETING";
   const chosenQ = !inBooking ? quotes.find((x) => x.status === "ACCEPTED") : undefined;
-  const salesList = r ? d.users.filter((u) => isSalesTeam(u) && u.id !== r.salesId).map((u) => ({ id: u.id, name: u.name })) : [];
   /** Booking đã có revision chính khác bản đang xem → dải "Đang xem RVx · revision chính là RVy" */
   const mainQ = inBooking && !isMain && b!.acceptedQuoteId ? quotes.find((x) => x.id === b!.acceptedQuoteId) : undefined;
   const today = todayISO();
@@ -100,7 +100,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Booking: so với bản đã gửi điều hành (Tính giá) + bản khách đã xác nhận / đã gửi (Chương trình)
   let bookingCtx: BookingCtx | undefined;
   if (inBooking) {
-    const pax = Math.max(1, b!.adults + b!.children);
     const main = d.quotes.find((x) => x.id === b!.acceptedQuoteId);
     const others = quotes.filter((x) => x.id !== q.id && x.status !== "DRAFT" && x.status !== "DECLINED");
     const base = others.filter((x) => x.customerConfirmedAt).sort((a, z) => z.revision - a.revision)[0]
@@ -113,7 +112,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       opsSent: b!.opsStatus !== "NOT_SENT",
       soldVnd: sellingPrice(b!),
       // Booking tính bằng USD: lấy thẳng giá USD; VND: quy theo tỷ giá của báo giá
-      soldUsd: b!.currency === "USD" ? Math.round(sellingPriceRaw(b!) / pax) : q.usdRate ? Math.round(sellingPrice(b!) / pax / q.usdRate) : 0,
+      soldTotalUsd: b!.currency === "USD" ? sellingPriceRaw(b!) : q.usdRate ? sellingPrice(b!) / q.usdRate : 0,
       mainCost: main && main.id !== q.id ? main.totalCost : undefined,
       changes: await opsChangesForQuote(d, q, b!, await citiesData()),
       opsHref: bookingUrl(b!, "ops"),
@@ -131,7 +130,7 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Giá theo bản này, quy sang tiền tệ booking để so với giá bán
   const newPrice = inBooking ? pricesInBooking(b!, quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))) : undefined;
 
-  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đi / hôm nay
+  // Danh mục gửi xuống màn soạn: bỏ cột thừa, chỉ giá chuẩn còn hiệu lực từ ~1 tháng trước ngày đến / hôm nay
   const usedIds = new Set(d.quoteLines.filter((l) => l.quoteId === q.id && l.productId).map((l) => l.productId!));
   const stars = supplierStars(d.suppliers);
   const editorProducts = d.products.filter((p) => p.active || usedIds.has(p.id)).map((p) => slimProduct(p, stars));
@@ -151,16 +150,15 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           editable={editable}
           canRevise={canEdit}
           margins={d.settings}
-          tripHref={inBooking ? bookingUrl(b!, "quotes") : leadUrl(r!, "quotes")}
           customerName={customerName}
           messaging={messaging}
           validUntilDefault={quoteValidUntil(undefined, q.sentAt ?? today, d.settings.quoteValidDays ?? 14)}
           dayTourCount={editable ? await activeTourCount() : 0}
           cities={await citiesData()}
           canSaveAsTour={canManageTours(user) && canEdit}
-          canQuickOption={canQuickCreateOption(user)}
           catalogEdit={editable ? { all: canManageCatalog(user), supplier: canEditSupplierRates(user) } : undefined}
           bookingCtx={bookingCtx}
+          trip={tripNow(own, r, b)}
           opsServices={inBooking
             ? d.services.filter((x) => x.bookingId === b!.id).map((x) => ({ quoteLineId: x.quoteLineId, productId: x.productId, description: x.description, date: x.date, status: x.status, pendingAction: x.pendingAction }))
             : undefined}
@@ -196,26 +194,12 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
                 locks={q.status === "DRAFT"}
               />}
             </div>
-          ) : undefined}
-          // Request: bản đã gửi → "Khách chốt"; bản đã chốt → "Convert thành booking" (cùng hộp thoại với "Tạo booking" ở đầu trang)
+          ) : isMain ? <ProgramMismatchBanner key="notice" b={b!} /> : undefined}
           acceptSlot={
             !inBooking ? (canChoose && q.status === "SENT" ? (
               <ChooseQuoteButton id={q.id} revision={q.revision} chosenRevision={chosenQ?.revision} on />
             ) : canChoose && q.status === "ACCEPTED" ? (
-              <>
-                <ChooseQuoteButton id={q.id} revision={q.revision} on={false} />
-                <ConvertDialog
-                  usdRate={d.settings.usdRate}
-                  r={r!}
-                  label="Convert thành booking"
-                  sales={salesList}
-                  owner={owner2 ? { tag: owner2.codeTag, salesCode: owner2.salesCode } : undefined}
-                  assignable={r!.salesId ? undefined : can(user, "request.assign") ? d.users.filter((u) => isSalesTeam(u)).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode })) : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
-                  today={today}
-                  showSource
-                  fromQuote={quoteForBooking(q, d.quoteDays.filter((x) => x.quoteId === q.id), d.quoteLines.filter((x) => x.quoteId === q.id))}
-                />
-              </>
+              <ChooseQuoteButton id={q.id} revision={q.revision} on={false} />
             ) : null)
             : isMain || mainQ ? (
               null
@@ -238,5 +222,5 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
   // Trong booking: đầu trang + thanh chuyến đi là khung chung (bookings/[id]/layout.tsx)
   if (inBooking) return inner;
   // Request: cụm đầu trang + hàng mục giống các mục khác của hồ sơ request
-  return <TripView id={r!.id} section="quotes" scope="request" content={inner} />;
+  return <TripView id={r!.id} section="quotes" scope="request" content={inner} quoteId={q.id} />;
 }

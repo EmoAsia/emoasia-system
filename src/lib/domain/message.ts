@@ -71,11 +71,14 @@ export interface MessageContext {
   code?: string;
   startDate?: string;
   endDate?: string;
-  pax?: number;
+  /** Số khách, có thể là khoảng "4–6" */
+  pax?: number | string;
   days?: number;
   /** Số tiền (VND) — booking tính bằng USD thì hiện USD theo tỷ giá của booking (db/0150) */
   total?: number;
+  /** Đã thu / còn phải thu quy theo tỷ giá booking (BookingFinance.credited / receivable) */
   paid?: number;
+  balance?: number;
   nextDue?: { amount: number; dueDate: string };
   currency?: "VND" | "USD";
   fxRate?: number;
@@ -87,7 +90,7 @@ export interface MessageContext {
 }
 
 export function messageVars(c: MessageContext): Record<string, string> {
-  const balance = c.total !== undefined ? c.total - (c.paid ?? 0) : undefined;
+  const balance = c.balance ?? (c.total !== undefined ? c.total - (c.paid ?? 0) : undefined);
   const vnd = (n: number) => customerMoney(n, c);
   return {
     first_name: firstName(c.customer),

@@ -1,5 +1,5 @@
 import { quotesEnabled } from "@/lib/features";
-import { quoteForBooking } from "@/lib/quote-booking";
+import { quotesForBooking } from "@/lib/quote-booking";
 import { tourOptions, toursData } from "@/lib/data/tours";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,8 +23,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Contact } from "@/components/contact";
 import { otherTripsOf } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
+import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { addDays, diffDays, fmtDate, fmtMonth, todayISO } from "@/lib/domain/dates";
-import { scheduleStatus } from "@/lib/domain/schedule";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { priceHint } from "@/lib/domain/finance";
 import { money, pct } from "@/lib/format";
@@ -36,6 +36,10 @@ import {
 import { requireUser } from "@/lib/session";
 import { cn, FLAT_CARDS } from "@/lib/utils";
 import { FollowUpEntryActions, FollowUpForm } from "@/components/follow-up-form";
+import { PriorityStar, ReschedulePopover } from "@/components/follow-up-quick";
+import { lostText } from "@/lib/domain/lost";
+import { paxText } from "@/lib/domain/pax-range";
+import { hasQuote } from "@/lib/domain/request-list";
 import { FOLLOW_UP_CHANNEL_LABEL, canEditFollowUpEntry, noReplyStreak } from "@/lib/domain/follow-up";
 import { AddDocumentForm, AssignSalesSelect, ChangeCustomerDialog, ConvertDialog, EditRequestDialog, StatusDialog } from "../requests/[id]/request-actions";
 import { NewQuoteButton } from "./new-quote-button";
@@ -67,12 +71,14 @@ export type TripScope = "request" | "booking";
  * `scope = "booking"` cho /bookings/<id>[/quotes|/payments|/chat]. `id` là id request.
  * Nhật ký tách riêng: request = trước khi chốt (+ báo giá cũ), booking = từ lúc chốt.
  */
-export async function TripView({ id, section, scope, content }: {
+export async function TripView({ id, section, scope, content, quoteId }: {
   id: string;
   section: TripViewSection;
   scope: TripScope;
   /** Hồ sơ request: nội dung thay phần của mục (trang soạn báo giá RVn) — cụm đầu trang + hàng mục giữ như các mục khác */
   content?: React.ReactNode;
+  /** RV đang mở ở `content` — "Tạo booking" chọn sẵn bản này khi khách chưa chốt bản nào */
+  quoteId?: string;
 }) {
   const user = await requireUser();
   const activeTab = section;
@@ -104,9 +110,9 @@ export async function TripView({ id, section, scope, content }: {
   const kind = customer ? customerKindOf(customer.id, d.requests, new Map(d.bookings.map((x) => [x.id, x]))) : customerKind(b ? [b] : []);
   const fus = d.followUps.filter((f) => f.requestId === r.id);
   const docs = b ? d.documents.filter((x) => x.bookingId === b.id) : d.documents.filter((x) => x.requestId === r.id && !x.bookingId);
-  const dues = b ? scheduleStatus(d.paymentDues.filter((x) => x.bookingId === b.id), view!.finance.paid, today) : [];
+  const dues = view?.finance.dues ?? [];
   const nextDue = dues.find((x) => x.state !== "PAID");
-  const overdue = dues.find((x) => x.state === "OVERDUE");
+  const overdue = dues.find((x) => x.state === "OVERDUE" && !x.waiting);
   const msgVars = messageVars({
     customer: b?.customerName ?? r.customerName,
     sales: users.get(b?.salesId ?? r.salesId ?? "")?.name,
@@ -114,7 +120,7 @@ export async function TripView({ id, section, scope, content }: {
     code: b?.code ?? r.code,
     startDate: b?.startDate ?? r.travelStart,
     endDate: b?.endDate,
-    pax: b ? b.adults + b.children : r.pax,
+    pax: b ? b.adults + b.children : paxText(r) || undefined,
     days: b ? diffDays(b.startDate, b.endDate) + 1 : r.days,
     total: view?.finance.price,
     paid: view?.finance.paid,
@@ -134,8 +140,8 @@ export async function TripView({ id, section, scope, content }: {
   // Trang booking: chương trình của booking; trang request: lịch sử chào giá
   const quotes = quotesOfOwner(d.quotes, b ? { bookingId: b.id } : { requestId: r.id });
   const quotesOn = quotesEnabled(d.settings);
-  /** RV khách đã chốt (request chưa có booking) — chọn sẵn ở "Tạo booking" */
-  const chosenQuote = quotesOn && !r.bookingId ? d.quotes.find((x) => x.requestId === r.id && !x.bookingId && x.status === "ACCEPTED") : undefined;
+  /** RV đã gửi / đã chốt (request chưa có booking) — nguồn giá ở "Tạo booking", bản đầu chọn sẵn */
+  const bookable = quotesOn && !r.bookingId ? quotesForBooking(d, r.id, today, quoteId) : [];
   const showQuotes = quotesOn && canViewQuotes(user, r, bk);
   // Bản đã gửi mới nhất (ưu tiên bản khách đã xác nhận) để chốt booking
   // Sau khi chốt chỉ tạo / sửa chương trình ở trang booking
@@ -157,10 +163,11 @@ export async function TripView({ id, section, scope, content }: {
   const dm = (x: string) => fmtDate(x).slice(0, 5);
   const fuLate = r.nextFollowUpAt ? diffDays(r.nextFollowUpAt, today) : undefined; // > 0: quá hạn
   const recvAgo = diffDays(r.receivedAt, today);
-  const reqTone: PillTone = !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
+  const bkOff = bk?.status === "CANCELLED";
+  const reqTone: PillTone = bkOff ? "gray" : !bk && r.status !== "LOST" && fuLate !== undefined && fuLate > 0 ? "red"
     : ({ NEW: "blue", CONTACTED: "violet", QUOTED: "amber", FOLLOW_UP: "amber", WON: "green", LOST: "gray" } as const)[r.status];
   const reqPillText = [
-    REQUEST_STATUS_LABEL[r.status],
+    bkOff ? "Booking đã huỷ" : REQUEST_STATUS_LABEL[r.status],
     bk ? bk.bookingNo
       : r.status === "LOST" ? undefined
       : r.status === "NEW" && !r.nextFollowUpAt ? (recvAgo > 0 ? `nhận ${recvAgo} ngày trước` : "nhận hôm nay")
@@ -174,11 +181,11 @@ export async function TripView({ id, section, scope, content }: {
           title={<span className="flex items-center gap-2">Khách {returning ? <Pill tone={returning.tone}>{returning.text}</Pill> : <Pill>Khách mới</Pill>}</span>}
           action={
             <>
-              {editReq && (
+              {editReq && (!bk || canEditBookingSales(user, bk)) && (
                 <ChangeCustomerDialog
                   requestId={r.id}
                   current={customer ? { id: customer.id, name: customer.name, otherTrips: others.requests } : undefined}
-                  hasBooking={false}
+                  hasBooking={!!bk}
                 />
               )}
               {customer && canViewCustomers(user) && <Button asChild variant="ghost" size="sm"><Link href={`/customers/${customer.id}`}>Hồ sơ <ArrowRight /></Link></Button>}
@@ -194,7 +201,7 @@ export async function TripView({ id, section, scope, content }: {
         <Section title="Nhu cầu">
           <Dl rows={[
             ["Thời gian", [r.travelDateText, r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `đến ${fmtDate(r.travelStart)}`) : undefined, r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
-            ["Khách", r.pax ? `${r.pax} khách` : "—"],
+            ["Khách", r.pax ? `${paxText(r)} khách` : "—"],
             ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
             ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
             ...(r.adId ? [["Quảng cáo", adText] as [string, React.ReactNode]] : []),
@@ -202,7 +209,7 @@ export async function TripView({ id, section, scope, content }: {
           ]} />
         </Section>
       </div>
-      {r.lostReason && <p className="text-sm text-rose-700">Lý do không chốt: {r.lostReason}</p>}
+      {r.status === "LOST" && <p className="text-sm text-rose-700">Không chốt{r.lostAt && ` ${fmtDate(r.lostAt)}`}: {lostText(r) || "chưa ghi lý do"}</p>}
       {showQuotes && (quotes.length > 0 || canQuote) && (
         <Section
           title="Báo giá"
@@ -285,8 +292,8 @@ export async function TripView({ id, section, scope, content }: {
                     </div>
                     <Dl rows={[
                       ["Tên", r.customerName],
-                      ["Phone", <Contact key="p" kind="phone" value={r.phone ?? b?.phone} />],
-                      ["Email", <Contact key="e" kind="email" value={r.email ?? b?.email} />],
+                      ["Phone", <Contact key="p" kind="phone" value={b?.phone ?? r.phone} />],
+                      ["Email", <Contact key="e" kind="email" value={b?.email ?? r.email} />],
                       ["Quốc tịch", b?.nationality ?? customer?.nationality ?? r.nationality ?? "—"],
                       ["Lịch sử", returning ? <ToneBadge t={returning.tone}>{returning.text}</ToneBadge> : "Khách mới"],
                     ]} />
@@ -306,7 +313,7 @@ export async function TripView({ id, section, scope, content }: {
                     ] : [
                       ...(r.travelDateText ? [["Khoảng thời gian", r.travelDateText] as [string, React.ReactNode]] : []),
                       ["Ngày", r.travelStart ? (r.days ? `${fmtDate(r.travelStart)} → ${fmtDate(addDays(r.travelStart, r.days - 1))}` : `Đến ${fmtDate(r.travelStart)}`) : "—"],
-                      ["Số khách", `${r.pax ?? "?"} khách · ${r.days ?? "?"} ngày`],
+                      ["Số khách", `${paxText(r) || "?"} khách · ${r.days ?? "?"} ngày`],
                       ["Ref package", reqTour ? <Link href={`/tours/${reqTour.id}`} className="text-primary hover:underline">{reqTour.name}{r.refPackage ? ` · ${r.refPackage}` : ""}</Link> : r.refPackage ?? "—"],
                       ["Sales", !bk && editReq && can(user, "request.assign") ? <AssignSalesSelect requestId={r.id} value={r.salesId} options={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList} /> : users.get(r.salesId ?? "")?.name ?? "Chưa chia"],
                       ["Nguồn", `${r.source ?? "—"} · nhận ${fmtDate(r.receivedAt)}`],
@@ -314,11 +321,6 @@ export async function TripView({ id, section, scope, content }: {
                       ["Notes khách", r.customerNotes ?? "—"],
                     ]} />
                   </section>
-                  {!b && r.lostReason && (
-                    <div className="space-y-1 border-t p-4 text-sm md:col-span-2 md:border-r-0 md:px-5">
-                      <p className="text-rose-700">Lý do không chốt: {r.lostReason}</p>
-                    </div>
-                  )}
                 </CardContent>
               </Card>
               )}
@@ -332,13 +334,15 @@ export async function TripView({ id, section, scope, content }: {
                   title={
                     <span className="flex flex-wrap items-center gap-2">
                       Ghi follow-up
-                      {r.nextFollowUpAt ? <ToneBadge t="gray">Đang hẹn {fmtDate(r.nextFollowUpAt)}</ToneBadge> : <ToneBadge t="amber">Chưa đặt lịch</ToneBadge>}
+                      <ReschedulePopover requestId={r.id} name={r.customerName} value={r.nextFollowUpAt} today={today}>
+                        {r.nextFollowUpAt ? <ToneBadge t="gray">Đang hẹn {fmtDate(r.nextFollowUpAt)}</ToneBadge> : <ToneBadge t="amber">Chưa hẹn</ToneBadge>}
+                      </ReschedulePopover>
                       <FollowUpAlert date={r.nextFollowUpAt} today={today} />
                     </span>
                   }
                 >
                   <ListBox className="p-4">
-                    <FollowUpForm requestId={r.id} today={today} streak={noReplyStreak(fus)} leadHref={leadUrl(r)} />
+                    <FollowUpForm requestId={r.id} today={today} quoted={hasQuote(r)} streak={noReplyStreak(fus)} travelStart={r.travelStart} travelDateText={r.travelDateText} contact={canMessage ? { phone: r.phone, email: r.email, name: r.customerName } : undefined} leadHref={leadUrl(r)} />
                   </ListBox>
                 </Section>
               )}
@@ -366,19 +370,19 @@ export async function TripView({ id, section, scope, content }: {
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <b className="text-foreground">Lần {n}</b> · {fmtDate(f.date)}
                                 {f.channel && <ToneBadge t="gray">{FOLLOW_UP_CHANNEL_LABEL[f.channel]}</ToneBadge>}
-                                {f.noReply && <ToneBadge t="amber">Không trả lời</ToneBadge>}
+                                {(f.noReply || !f.feedback) && <ToneBadge t="amber">Chưa phản hồi</ToneBadge>}
                               </span>
                               <span className="flex items-center gap-1">
                                 {f.byId && users.get(f.byId)?.name}
                                 {canEditFollowUpEntry(f, user.id) && editReq && <FollowUpEntryActions f={f} />}
                               </span>
                             </div>
-                            <p className="mt-1 whitespace-pre-wrap">{f.feedback}</p>
+                            {f.feedback && <p className="mt-1 whitespace-pre-wrap">{f.feedback}</p>}
                           </li>
                         ))}
                     </ol>
                   )}
-                  {!b && r.status === "LOST" && r.lostReason && <p className="mt-3 text-sm"><span className="text-muted-foreground">Lý do không chốt:</span> {r.lostReason}</p>}
+                  {!b && r.status === "LOST" && <p className="mt-3 text-sm"><span className="text-muted-foreground">Không chốt:</span> {lostText(r) || "—"}</p>}
                 </div>
               </Section>
             </TabsContent>
@@ -386,7 +390,7 @@ export async function TripView({ id, section, scope, content }: {
             {b && view && (
               <>
                 <TabsContent value="payments">
-                  <PaymentsPanel d={d} b={b} finance={view.finance} today={today} canPay={payOk} />
+                  <PaymentsPanel d={d} user={user} b={b} finance={view.finance} today={today} canPay={payOk} />
                 </TabsContent>
                 {activeTab === "costs" && (
                   <TabsContent value="costs">
@@ -439,10 +443,10 @@ export async function TripView({ id, section, scope, content }: {
 
   // Hồ sơ request (trước hay sau khi chốt)
   const salesOpts = owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name }] : salesList;
-  const canStatus = !bk && editReq && r.status !== "LOST";
+  const canStatus = !bk && editReq;
   const pillTitle = `Giai đoạn: ${TRIP_STAGE_LABEL[stage]}`;
   const sub = [
-    r.pax ? `${r.pax} khách` : undefined,
+    r.pax ? `${paxText(r)} khách` : undefined,
     r.travelDateText ?? (r.travelStart ? fmtDate(r.travelStart) : undefined),
     r.days ? `${r.days} ngày` : undefined,
     r.source,
@@ -461,9 +465,13 @@ export async function TripView({ id, section, scope, content }: {
             ["Email", <Contact key="e" kind="email" value={r.email} />],
             ["Quốc tịch", customer?.nationality ?? r.nationality ?? "—"],
             ["Thời gian", [r.travelDateText ?? (r.travelStart ? fmtDate(r.travelStart) : undefined), r.days ? `${r.days} ngày` : undefined].filter(Boolean).join(" · ") || "—"],
-            ["Khách", r.pax ? `${r.pax} khách` : "—"],
+            ["Khách", r.pax ? `${paxText(r)} khách` : "—"],
             ["Ref package", reqTour?.name ?? r.refPackage ?? "—"],
-            ...(!closedLead ? [["Follow-up tới", r.nextFollowUpAt ? <span key="f" className={cn(fuLate! > 0 && "text-rose-700")}>{fmtDate(r.nextFollowUpAt)}{fuLate! > 0 && ` · quá hạn ${fuLate} ngày`}</span> : <span key="f" className="text-amber-700">Chưa hẹn</span>] as [string, React.ReactNode]] : []),
+            ...(!closedLead ? [["Follow-up tới", (() => {
+              const text = r.nextFollowUpAt ? `${fmtDate(r.nextFollowUpAt)}${fuLate! > 0 ? ` · quá hạn ${fuLate} ngày` : ""}` : "Chưa hẹn";
+              const cls = !r.nextFollowUpAt ? "text-amber-700" : fuLate! > 0 ? "text-rose-700" : undefined;
+              return editReq ? <ReschedulePopover key="f" requestId={r.id} name={r.customerName} value={r.nextFollowUpAt} today={today} className={cls}>{text}</ReschedulePopover> : <span key="f" className={cls}>{text}</span>;
+            })()] as [string, React.ReactNode]] : []),
             ["Ghi chú", <span key="n" className="whitespace-pre-line">{r.customerNotes ?? "—"}</span>],
           ]} />
         </div>
@@ -481,11 +489,12 @@ export async function TripView({ id, section, scope, content }: {
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <h1 className="text-2xl leading-tight font-semibold tracking-tight">{r.customerName}</h1>
+                {!closedLead && editReq && <PriorityStar requestId={r.id} name={r.customerName} on={!!r.priority} className="-ml-2" />}
                 {canStatus ? (
                   <StatusDialog
-                    id={r.id}
-                    status={r.status}
-                    trigger={<button type="button" title={pillTitle} aria-label={`Trạng thái: ${reqPillText} — đổi trạng thái`} className={cn(pillCls(reqTone), "cursor-pointer hover:brightness-95")}>{reqPillText} <ChevronDown className="-mr-0.5 size-3 opacity-60" /></button>}
+                    r={{ id: r.id, status: r.status, quoteSentAt: r.quoteSentAt, nextFollowUpAt: r.nextFollowUpAt, lostCode: r.lostCode, lostReason: r.lostReason }}
+                    today={today}
+                    trigger={<button type="button" title={pillTitle} aria-label={`Trạng thái: ${reqPillText} — ${r.status === "LOST" ? "mở lại" : "đổi trạng thái"}`} className={cn(pillCls(reqTone), "cursor-pointer hover:brightness-95")}>{reqPillText} <ChevronDown className="-mr-0.5 size-3 opacity-60" /></button>}
                   />
                 ) : (
                   <Pill tone={reqTone} title={pillTitle}>{reqPillText}</Pill>
@@ -510,16 +519,16 @@ export async function TripView({ id, section, scope, content }: {
             <div className="flex shrink-0 flex-wrap items-center gap-2 lg:pt-1 max-sm:[&_:is(button,a)]:gap-1 max-sm:[&_:is(button,a)]:px-2">
               <PanelSheetButton count={noteCount} />
               {editReq && <EditRequestDialog r={rCus} canAssign={can(user, "request.assign")} sales={owner && !salesList.some((x) => x.id === owner.id) ? [...salesList, { id: owner.id, name: owner.name, ...ownerTag }] : salesList} sources={d.settings.requestSources} tours={await tourOptions()} />}
-              {/* Tạo booking: chọn sẵn RV khách đã chốt; chưa có → tự nhập giá (cùng hộp thoại với "Convert thành booking" ở RV) */}
+              {/* Tạo booking: chọn sẵn RV đang xem / khách đồng ý / gửi mới nhất; chưa gửi bản nào → tự nhập giá */}
               {!bk && (stage === "LEAD" || stage === "QUOTE") && editReq && user.role !== "MARKETING" && (
                 <ConvertDialog
                   usdRate={d.settings.usdRate}
-                  key={chosenQuote?.id ?? "manual"}
+                  // Sửa request / gửi RV mới → hộp thoại điền lại theo số liệu mới
+                  key={JSON.stringify([bookable.map((x) => [x.id, x.agreed]), r.customerName, r.travelStart, r.days, r.pax, r.code, r.salesId, rCus.nationality])}
                   r={rCus}
                   label="Tạo booking"
                   variant="outline"
-                  showSource={quotesOn}
-                  fromQuote={chosenQuote ? quoteForBooking(chosenQuote, d.quoteDays.filter((x) => x.quoteId === chosenQuote.id), d.quoteLines.filter((x) => x.quoteId === chosenQuote.id)) : undefined}
+                  quotes={bookable}
                   sales={salesList.filter((s) => s.id !== r.salesId)}
                   owner={ownerTag}
                   assignable={r.salesId ? undefined : can(user, "request.assign") ? salesList : [{ id: user.id, name: user.name, tag: user.codeTag, salesCode: user.salesCode }]}
@@ -534,10 +543,10 @@ export async function TripView({ id, section, scope, content }: {
 
           {/* Request đã chốt: hồ sơ lead, việc tiếp theo ở booking */}
           {bk && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] border-l-emerald-500 bg-card px-4 py-3">
+            <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-l-[3px] bg-card px-4 py-3 ${bkOff ? "border-l-muted-foreground/40" : "border-l-emerald-500"}`}>
               <div className="min-w-0 flex-1 basis-60">
                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  Đã chốt · {fmtDate(bk.closedAt)}
+                  {bkOff ? <>Đã huỷ{bk.cancelledAt && ` · ${fmtDate(bk.cancelledAt)}`}{bk.cancelReason && ` · ${CANCEL_REASON_LABEL[bk.cancelReason]}`}</> : <>Đã chốt · {fmtDate(bk.closedAt)}</>}
                   <InfoTip>Khách, điều hành, thanh toán và sửa chương trình làm ở booking; trang này là hồ sơ lead (vẫn sửa được).</InfoTip>
                 </div>
                 <div className="font-semibold">Booking <span className="font-mono">{bk.bookingNo}</span></div>
