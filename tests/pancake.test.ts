@@ -30,7 +30,7 @@ describe("webhook Pancake", () => {
   });
 });
 
-import { findEmails, findPhones, parseChatEvent, pancakeTime } from "@/lib/integrations/pancake";
+import { bestPhone, findEmails, findPhones, parseChatEvent, parseChatMessage, pancakeTime } from "@/lib/integrations/pancake";
 
 describe("dựng hội thoại từ webhook Pancake", () => {
   const ev = (from: Record<string, unknown>, message = "Hi") => ({
@@ -57,8 +57,35 @@ describe("dựng hội thoại từ webhook Pancake", () => {
     expect(findPhones("call 0912.345.678 or 0912 345 678 on 12/03/2027")).toEqual(["0912345678"]);
     expect(findPhones("+61 412 555 018")).toEqual(["+61412555018"]);
     expect(findPhones("2 pax 5 days")).toEqual([]);
+    expect(findPhones("+44 (0)7700 900123")).toEqual(["+447700900123"]);
     expect(findEmails("A@B.co, a@b.co")).toEqual(["a@b.co"]);
     expect(pancakeTime("2026-12-03T05:13:24")).toBe("2026-12-03T05:13:24.000Z");
+  });
+});
+
+describe("SĐT trong tin: không nhầm ngày đi / ngân sách", () => {
+  it("khoảng ngày và số tiền không phải SĐT", () => {
+    for (const t of [
+      "25.12.2026 - 05.01.2027", "20-12-2026 - 28-12-2026", "from 2026-12-20 - 2026-12-28", "10/01/2027-17/01/2027", "10.01.27 - 17.01.27",
+      "budget 150.000.000 VND", "budget 45.000.000 - 50.000.000", "around $3,500 - $4,000", "3500 USD - 4000 USD", "1.500.000đ - 2.000.000đ", "120200000000000001",
+      "10-20 2027 5 pax", "15 - 25 12 2026 2 adults",
+    ]) expect(findPhones(t), t).toEqual([]);
+  });
+  it("số thật cạnh ngày / tiền vẫn nhận, giữ nguyên cách viết phổ biến", () => {
+    expect(findPhones("10.01.2027 - 17.01.2027, my whatsapp +44 7700 900999")).toEqual(["+447700900999"]);
+    expect(findPhones("arrive 20/12/2026 call 0912.345.678, budget 45.000.000 VND")).toEqual(["0912345678"]);
+    expect(findPhones("tel 415-555-0123")).toEqual(["4155550123"]);
+    expect(findPhones("84 912 345 678")).toEqual(["84912345678"]);
+    expect(findPhones("+45 12.34.56.78")).toEqual(["+4512345678"]);
+  });
+  it("nhiều số: ưu tiên số có mã nước", () => {
+    expect(bestPhone(["0912345678", "+447700900999"])).toBe("+447700900999");
+    expect(bestPhone(["0912345678"])).toBe("0912345678");
+  });
+  it("tin trang không có nhân viên gửi = tin tự động", () => {
+    const from = (f: Record<string, unknown>) => parseChatMessage({ id: "m", message: "x", from: f }, "P1").auto;
+    expect([from({ id: "P1", name: "Trang" }), from({ id: "P1", admin_id: "a1", admin_name: "Sales" }), from({ id: "P1", uid: "u1" }), from({ id: "P1", uid: "u1", is_automated: true }), from({ id: "U1" })])
+      .toEqual([true, false, false, true, false]);
   });
 });
 

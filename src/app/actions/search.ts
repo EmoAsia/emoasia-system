@@ -4,7 +4,9 @@ import { db } from "@/lib/data/repo";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
-import { canSeeBooking, canSeeRequest, canSeeTrip, canViewCustomers } from "@/lib/rbac";
+import { customerOption, visibleCustomerIds } from "@/lib/data/customers";
+import { customerHistory } from "@/lib/domain/customer";
+import { canSeeBooking, canSeeTrip, canViewCustomers } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 
 export interface SearchItem {
@@ -43,14 +45,14 @@ export async function searchIndex(): Promise<{ trips: SearchItem[]; customers: S
   }
   const customers: SearchItem[] = [];
   if (canViewCustomers(user)) {
+    const ids = visibleCustomerIds(user, d);
     for (const c of d.customers) {
-      const reqs = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r));
-      if (reqs.length === 0) continue;
+      if (ids && !ids.has(c.id)) continue;
       customers.push({
         id: c.id,
         href: `/customers/${c.id}`,
         title: c.name,
-        sub: [c.phone, c.email, `${reqs.length} chuyến`].filter(Boolean).join(" · "),
+        sub: [c.phone, c.email, customerHistory(customerOption(c, d))].filter(Boolean).join(" · "),
         hay: [c.name, c.phone, c.email, c.nationality].filter(Boolean).join(" "),
       });
     }

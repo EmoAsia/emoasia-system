@@ -154,7 +154,7 @@ export function createSeed(today = todayISO()): DB {
   const start = addDays(today, 10);
   const pax = 4;
   const received = addDays(today, -21);
-  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia" };
+  const customer: Customer = { id: id("cus"), name, phone: "+61 412 555 018", phoneKey: phoneKey("+61 412 555 018"), email: "emma.carter@example.com", nationality: "Australia", note: "Kỷ niệm ngày cưới tháng 5; chồng dị ứng hải sản có vỏ" };
   db.customers.push(customer);
   const code = buildTourCode({ start, tag: salesTag(ADMIN), name, days: 4, pax });
   const lead: Lead = {

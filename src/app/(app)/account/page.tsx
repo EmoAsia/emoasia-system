@@ -46,7 +46,7 @@ export default async function AccountPage() {
           </Section>
         )}
         {!imp && user.hasPassword && user.loginMethods.includes("password") && (
-          <Section title="Đổi mật khẩu">
+          <Section title="Đổi mật khẩu" info="Đổi xong thì mọi thiết bị khác bị đăng xuất và kết nối AI bị ngắt; nối lại ở Kết nối AI.">
             <div className="max-w-md rounded-xl border bg-card p-4"><ChangePasswordForm /></div>
           </Section>
         )}

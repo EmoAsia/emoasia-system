@@ -63,6 +63,7 @@ export function DateInput({ className, value, defaultValue, onChange, onBlur, id
       data-slot="date-input"
       className={cn(
         "relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input bg-card text-base transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-[input:disabled]:bg-input/50 has-[input:disabled]:opacity-50 md:text-sm",
+        readOnly && "bg-muted/60 text-muted-foreground",
         (bad || (invalid && invalid !== "false")) && "border-destructive ring-3 ring-destructive/20",
         className
       )}

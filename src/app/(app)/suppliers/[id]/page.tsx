@@ -26,7 +26,7 @@ import {
 } from "@/lib/domain/suppliers";
 import { money, moneyShort } from "@/lib/format";
 import {
-  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canReviewOptions, canSeeBooking, canSeeSupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
+  canChangeSupplierCode, canEditSupplierRates, canEditSuppliers, canManageSupplierBank, canManageSupplierStatus, canReviewOptions, canSeeBooking, canSeeSupplierBank, canVerifySupplierBank, canViewCatalog, canViewSuppliers, canViewTransport,
 } from "@/lib/rbac";
 import { optionLabelOf, priceGrid, serviceBaseName } from "@/lib/domain/catalog-grid";
 import { OptionsGrid } from "../../catalog/[id]/options-grid";
@@ -132,7 +132,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
 
   const history = (await auditFor([s.id])).reverse().slice(0, 50);
   const cityOpts = cities.filter((c) => c.active || c.id === s.cityId).map((c) => ({ id: c.id, label: `${c.nameEn} (${c.code})` }));
-  const bankViews: BankView[] = banks.map((b) => ({ id: b.id, bankName: b.bankName, accountNo: b.accountNo, accountName: b.accountName, branch: b.branch, currency: b.currency, isDefault: b.isDefault, note: b.note, verified: b.verifiedAt }));
+  const bankViews: BankView[] = banks.map((b) => ({ id: b.id, bankName: b.bankName, accountNo: b.accountNo, accountName: b.accountName, branch: b.branch, currency: b.currency, isDefault: b.isDefault, note: b.note, verified: b.verifiedAt, canVerify: canVerifySupplierBank(user, b) }));
 
   return (
     <>
@@ -209,7 +209,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
             {seeBank && (
               <Card className="lg:col-span-2">
                 <CardHeader className="flex flex-row items-center justify-between gap-2">
-                  <CardTitle className="text-base">Tài khoản ngân hàng<InfoTip>Chỉ Kế toán / Quản lý thêm, sửa và xác minh. Đổi số tài khoản thì phải xác minh lại (gọi lại NCC qua số đã biết) — chống giả mạo đổi tài khoản.</InfoTip></CardTitle>
+                  <CardTitle className="text-base">Tài khoản ngân hàng<InfoTip>Chỉ Kế toán / Quản lý thêm, sửa và xác minh. Đổi số tài khoản thì phải xác minh lại: gọi NCC qua số đã có trong hồ sơ. Người vừa nhập không tự xác minh, trừ Quản lý; mỗi lần thêm, đổi đều báo Kế toán và Quản lý.</InfoTip></CardTitle>
                   {manageBank && <BankDialog supplierId={s.id} />}
                 </CardHeader>
                 <CardContent className="divide-y">

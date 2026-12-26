@@ -7,6 +7,7 @@ import { BookingDatesFields } from "@/components/travel-dates-fields";
 import { TourCodeField, useTourCode, type CodeSales } from "@/components/tour-code-field";
 import { saleLock } from "@/lib/domain/booking-state";
 import { diffDays } from "@/lib/domain/dates";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Pencil, Send } from "lucide-react";
@@ -25,11 +26,14 @@ import { BookingCurrencyFields, usePriceConvert } from "@/components/booking-cur
 import type { CheckItem } from "@/lib/domain/ops";
 import { money, moneyCur } from "@/lib/format";
 
-export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, usdRate, canReassign }: { /** Được chuyển sales chính */ canReassign?: boolean; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
+export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, usdRate, canReassign, quotesHref }: { /** Được chuyển sales chính */ canReassign?: boolean; /** Mục Itinerary & Pricing: sales đổi giá sau khi gửi điều hành bằng RV mới */ quotesHref?: string; b: Booking; sales: ({ id: string; name: string } & CodeSales)[]; codeLocked: boolean; priceLocked?: boolean; usdRate: number }) {
   // Tour đã hoàn tất / booking đã huỷ: khoá ngày, số khách, giá với mọi vai trò; còn lại chỉ khoá giá sau khi gửi điều hành
   const lock = saleLock(b);
   const priceLocked = noPrice || !!lock;
   const lockHint = lock ?? (noPrice ? "Đã khoá sau khi gửi điều hành — nhờ Quản lý sửa" : undefined);
+  const priceHint = !lock && noPrice && quotesHref
+    ? <>Đã khoá sau khi gửi điều hành. Đổi giá: tạo RV mới ở <Link href={quotesHref} className="font-medium text-primary hover:underline">Itinerary &amp; Pricing</Link></>
+    : lockHint;
   // Giá trị lúc mở form: server chỉ ghi ô vừa đổi, không đè phần người khác sửa trong lúc form đang mở
   const was = {
     code: b.code, customerName: b.customerName, phone: b.phone, email: b.email, nationality: b.nationality, startDate: b.startDate, endDate: b.endDate, closedAt: b.closedAt,
@@ -49,7 +53,7 @@ export function EditBookingDialog({ b, sales, codeLocked, priceLocked: noPrice, 
         <>
           <input type="hidden" name="was" value={JSON.stringify(was)} />
           <EditBookingCore b={b} e={e} dateLocked={!!lock} owner={sales.find((s) => s.id === b.salesId)} codeLocked={codeLocked} priceLocked={priceLocked} lockHint={lockHint} />
-          <BookingPriceFields b={b} e={e} usdRate={usdRate} locked={priceLocked} lockHint={lockHint} />
+          <BookingPriceFields b={b} e={e} usdRate={usdRate} locked={priceLocked} lockHint={priceHint} />
           {canReassign && (
             <Field label="Sales chính" htmlFor="salesId" error={e.salesId} info="Chuyển booking cho người khác phụ trách: hoa hồng và doanh thu KPI của booking tính cho người mới. Cả hai người được báo. Tour đã hoàn tất thì không chuyển được.">
               <NativeSelect id="salesId" name="salesId" defaultValue={b.salesId}>
@@ -170,9 +174,11 @@ export function AddPaymentDialog({ trigger, open, onOpenChange, head, ...form }:
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
+      className="sm:max-w-md"
       title="Ghi thanh toán của khách"
       info="Số tiền khách thực trả. Sales ghi thì chờ Kế toán đối chiếu sao kê, xác nhận xong mới tính là đã thu."
       action={addPayment.bind(null, form.id)}
+      once
       successMessage="Đã ghi thanh toán"
       formClassName="grid-cols-2"
     >
@@ -231,7 +237,7 @@ function PaymentFields({ e, methods, usdRate, today, invoices, preset, funds }: 
 }
 
 /** Tiền tệ + 3 ô giá bán của form sửa booking (state riêng: mỗi lần mở form lấy lại giá đang lưu) */
-function BookingPriceFields({ b, e, usdRate, locked, lockHint }: { b: Booking; e: Record<string, string>; usdRate: number; locked?: boolean; lockHint?: string }) {
+function BookingPriceFields({ b, e, usdRate, locked, lockHint }: { b: Booking; e: Record<string, string>; usdRate: number; locked?: boolean; lockHint?: React.ReactNode }) {
   const [currency, setCurrency] = useState<BookingCurrency>(b.currency ?? "VND");
   const [fx, setFx] = useState(String(b.currency === "USD" ? b.fxRate ?? usdRate : usdRate));
   const [vn, setVn] = useState(String(b.landTourVN || 0));

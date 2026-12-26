@@ -30,26 +30,42 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - `app.integration_channel`: trang, `token_enc` (mã hoá), `token_hint`, `webhook_secret_hash`, trạng thái kiểm tra, lần cuối nhận sự kiện.
 - `app.chat_event`: sự kiện webhook thô (`payload` jsonb), `processed_at` cho bước xử lý sau.
 
-## GĐ1 — Pancake chat (`/leads`)
+## GĐ1 — Pancake Leads (`/leads`)
 
 **Giao diện hộp thư 3 cột** (`src/app/(app)/leads/leads-inbox.tsx`):
 
-- **Trái — danh sách**: tìm (tên, SĐT, nội dung), lọc Mới / Đã xử lý / Bỏ qua / Tất cả và Inbox / Comment. Mỗi dòng: avatar, tên, thời gian, tin cuối ("Trang: …" nếu là tin của trang), chấm xanh = khách đang chờ trả lời, nhãn request đã tạo / gắn, "có liên hệ" khi đã có SĐT / email.
-- **Giữa — chat**: toàn bộ tin, ô trả lời (bản nháp giữ riêng từng hội thoại), tải tin cũ từ Pancake.
-- **Phải — xử lý**: cảnh báo trùng lead / khách hàng kèm nút **Gắn** 1 click; form **Tạo request** điền sẵn (gợi ý SĐT / email tìm thấy trong tin, chọn sales kèm số request đang mở của từng người để chia đều; chi tiết ít dùng gom vào "Thêm chi tiết"); **Gắn vào request…** (code / link); **Bỏ qua** (có Hoàn tác). Hội thoại đã xử lý: tóm tắt request, sales, người xử lý.
-- Xử lý xong → tự mở hội thoại kế tiếp. Hội thoại đang mở nằm trên địa chỉ `?c=<id>` (back / chia sẻ được; `/leads/<id>` cũ chuyển về đây). Phím **J / K**: hội thoại sau / trước. Tự tải tin mới mỗi 20 giây.
-- **Ai thấy** (`chatLeadScope` trong `src/lib/rbac.ts`): Quản trị / Quản lý / Sales Manager thấy mọi hội thoại và chia cho sales. **Sales** chỉ thấy hội thoại Pancake đang gán cho mình (nhân viên Pancake đã ghép với người dùng ở Quản trị › Tích hợp): tạo request giao cho chính mình, gắn vào request của mình, bỏ qua, trả lời khách. Badge menu và banner Hôm nay đếm theo phạm vi đó.
-- Màn < 1280px: cột xử lý thành ngăn trượt (nút "Tạo request" trên đầu khung chat). Điện thoại: danh sách → chạm mở chat (nút ← về danh sách).
+- **Trái — danh sách**: lọc Mới / Đã xử lý / Bỏ qua / Tất cả, Inbox / Comment và chip *Chờ trả lời quá 2 giờ* (`?wait=1`, chờ lâu nhất trước). Ô tìm chạy ở server (`?q=`, `chatSearchSql`): mọi trạng thái, không dấu (`app.fold_text`), theo tên, SĐT (viết kiểu nào cũng ra), email, code request, tag, người được gán, nội dung tin. Mỗi lần nạp 100 hội thoại, *Xem thêm* ở cuối.
+- **Giữa — chat**: toàn bộ tin, ô trả lời (bản nháp giữ riêng từng hội thoại; chọn mẫu tin thì chèn vào chỗ con trỏ, không ghi đè), tải tin cũ từ Pancake, nút *Đã trả lời* để bỏ dấu chờ khi đã trả lời qua WhatsApp / không cần trả lời.
+- **Phải — xử lý**: form **Tạo request** (khách hàng + báo trùng như form Request mới, `src/components/customer-form.tsx`), **Gắn request**, **Bỏ qua** kèm lý do 1 lần chạm. Hội thoại đã xử lý: tóm tắt chuyến + nút *Chuyến mới*.
+- Nút *Chọn nhiều hội thoại* cạnh ô tìm: tick nhiều dòng Mới → Bỏ qua một lượt.
+- Xử lý xong → tự mở hội thoại kế tiếp. Hội thoại đang mở, bộ lọc, từ khoá đều nằm trên địa chỉ. Phím **J / K**: hội thoại sau / trước. Tự tải tin mới mỗi 20 giây.
+- Màn < 1280px: cột xử lý thành ngăn trượt. Điện thoại: danh sách → chạm mở chat (nút ← về danh sách).
 
-- **Xử lý sự kiện** (`src/lib/integrations/process.ts`): webhook lưu `chat_event` rồi xử lý ngay; trang `/leads` xử lý nốt sự kiện còn tồn (sự kiện lỗi trong 1 ngày đầu vẫn để chờ xử lý lại). Mỗi sự kiện → upsert `chat_conversation` (theo kênh + id hội thoại Pancake) và `chat_message` (theo id tin, không trùng). Tin của trang / nhân viên (`from.id` = page_id hoặc có `admin_id`) không tính là tin của khách.
-- **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones`, `findEmails` — bỏ qua chuỗi giống ngày tháng). Chỉ là gợi ý, người tạo request kiểm tra lại.
-- **Ai dùng**: Sales Manager / Quản lý / Quản trị (`canManageChatLeads`). Menu "Pancake chat" (đầu nhóm Bán hàng, badge số mới) chỉ hiện khi đã nối ít nhất 1 trang; trang Hôm nay hiện "N tin mới ở Pancake chat".
-- **Chỉ hiện hội thoại có tin của khách.** Lọc trạng thái Mới / Đã tạo request / Đã gắn request / Đã bỏ qua / Tất cả, và loại Inbox / Comment.
-- **Tạo request** (trước gọi là "Tạo lead" — chính là tạo request `NEW`): form điền sẵn tên, SĐT, email, nguồn (theo nền tảng, từ danh sách nguồn ở Thông số kinh doanh), ngày nhận = tin đầu của khách, notes = tin của khách. **Bắt buộc chọn sales**; sales được gán nhận thông báo `LEAD_ASSIGNED`. Tạo khách (hoặc dùng khách cũ trùng SĐT / email) + request `NEW` như form Request mới. Khoá hàng hội thoại để 2 người không tạo trùng.
-- **Chống trùng**: nếu SĐT / email trùng người có sẵn → ghi rõ là **lead** hay **khách hàng** (đã đặt N chuyến), gợi ý các request của người đó, nút **Gắn vào request** (chọn gợi ý hoặc nhập code / dán link request) → trạng thái `LINKED`.
-- **Bỏ qua** (tin rác) → `IGNORED`, khôi phục được. Mọi thao tác ghi `audit_log`.
-- Không tự tạo request; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>` (cần kiểm tra lại định dạng).
-- Dữ liệu: `db/0109_chat.sql`. Dữ liệu mẫu local có 1 trang mẫu (`demo-fanpage`) + 3 hội thoại (1 trùng SĐT khách mẫu).
+**Ai thấy** (`chatLeadScope`): Quản trị / Quản lý / Sales Manager thấy mọi hội thoại và chia cho sales. **Sales** thấy hội thoại Pancake gán cho mình (nhân viên Pancake đã ghép ở Quản trị › Tích hợp) **hoặc của chuyến mình phụ trách** (request, sales chính / hỗ trợ của booking — `mineSql`). Sales chưa ghép: màn báo rõ + nút *Báo Quản trị*; Quản trị thấy danh sách sales chưa ghép ở thẻ Nhân viên Pancake.
+
+**Trạng thái hội thoại** — mỗi khách chỉ có 1 hội thoại với 1 trang, dùng cho mọi chuyến:
+
+| Trạng thái | Nghĩa |
+|---|---|
+| `NEW` | Chưa xử lý. Có `request_id` = **khách quay lại**: chuyến đang gắn đã đóng mà khách nhắn thêm |
+| `LEAD` / `LINKED` | Đã tạo request từ chat / gắn vào request có sẵn |
+| `IGNORED` | Bỏ qua, `ignored_reason`: Rác · Hỏi vu vơ · Ngoài dịch vụ · Trùng · Tuyển dụng (tab Bỏ qua có số 30 ngày qua) |
+
+- **Khách nhắn thêm** (`customerWrote` trong `process.ts`, chỉ tin mới, không áp dụng khi tải lịch sử): hội thoại bỏ qua (trừ Rác) → về Mới; chuyến đang gắn đã đóng (`TRIP_OPEN`: request Không chốt, booking huỷ, hoặc đã về quá 14 ngày) → về Mới, giữ `request_id`. Có sales phụ trách → thông báo, 1 thông báo chưa đọc / hội thoại (gộp).
+- **Khách quay lại**: *Tạo request* → chuyến mới, chuyến cũ vẫn xem được đoạn chat của mình (`chat_conversation_request.until`); *Mở lại request cũ* (request Không chốt → Đã liên hệ, follow-up hôm nay); *Bỏ qua* → chat trở về chuyến cũ. Chuyến cũ còn chạy mà khách hỏi thêm chuyến khác: nút *Chuyến mới*.
+- **Chờ trả lời** = tin cuối của khách sau `last_reply_at`. Tin trang gửi tự động (`chat_message.auto`: `is_automated` / `ai_generated`, hoặc tin của trang không có nhân viên gửi) **không tính** là đã trả lời. Cùng một điều kiện cho dấu chấm ở danh sách, chip lọc và ô *Khách chờ trả lời* ở Dashboard.
+- **Ngày nhận + Notes** chỉ lấy đợt trao đổi hiện tại (`currentThread` trong `src/lib/inbox.ts`): từ tin khách đầu tiên sau lần xử lý trước hoặc sau khoảng lặng trên 30 ngày. Dùng chung cho Pancake Leads, form Request mới, AI (`leadThread`).
+- **Cùng một người vừa comment vừa inbox** (`SAME_PERSON`: cùng trang + cùng mã khách Pancake / mã người dùng): tạo / gắn request thì gắn cả các hội thoại còn tự do của người đó; đã gắn request thì gợi ý *Gắn*.
+- **Trùng khách** (`matchCustomer`): báo là lead hay khách hàng, các chuyến còn chạy và **sales nào đang theo** (khách của sales khác: không kèm link, tiền, liên hệ). Không chặn; tạo request cho khách đang có sales khác theo thì Sales Manager nhận thông báo (`notifySharedCustomer`).
+
+**Xử lý sự kiện** (`src/lib/integrations/process.ts`): webhook lưu `chat_event` rồi xử lý ngay; trang `/leads` xử lý nốt sự kiện còn tồn (sự kiện lỗi trong 1 ngày đầu vẫn để chờ xử lý lại). Mỗi sự kiện → upsert `chat_conversation` và `chat_message` (theo id tin, không trùng). Cron hằng ngày xoá sự kiện đã xử lý quá 30 ngày, sự kiện lỗi quá 90 ngày.
+
+- **SĐT / email**: lấy từ `phone_info` của Pancake hoặc dò trong tin của khách (`findPhones` — bỏ ngày tháng, khoảng ngày, số tiền trước khi dò; số không có `+` chỉ nhận khi bắt đầu bằng 0 hoặc dài 9–12 số). Số có mã nước thay số đoán không có mã nước. Chỉ là gợi ý, người tạo request kiểm tra lại.
+- **Webhook im lặng** (`catch-up.ts`): trang đang bật không nhận sự kiện quá 6 giờ ban ngày (8–22h) → dải cảnh báo ở `/leads`; quá 1 ngày → cron báo Quản trị + Sales Manager. Mở `/leads` khi webhook im quá 30 phút: app hỏi API danh sách hội thoại (`GET v2/…/conversations?since=`, 15 phút / lần / trang) và tải tin bị lỡ — cần token nên chỉ chạy ở production.
+- **Gắn hội thoại vào request đi qua một hàm** `attachChat` (`src/lib/data/chat-writes.ts`): khoá dòng, lịch sử chuyến, điền ô còn trống (SĐT, email, Ads ID), báo sales phụ trách; nơi gọi ghi `audit_log` entity `request` (`chat.link` / `chat.unlink`).
+- Mọi thao tác ghi `audit_log`. Không tự tạo request; comment cũng tạo bằng tay. Nút "Mở trên Pancake" dựng link `pancake.vn/<page_id>?c_id=<id hội thoại>`.
+- **Gỡ trang**: trang đã có hội thoại chỉ *Ngừng dùng* (bỏ token + URL webhook, giữ chat); xoá hẳn chỉ khi chưa có hội thoại nào (DB chặn thêm bằng khoá ngoại).
+- Dữ liệu: `db/0109_chat.sql`, `db/0174_leads_customers.sql`. Dữ liệu mẫu local có trang mẫu `demo-fanpage` đủ ca: từ quảng cáo, trùng SĐT, vừa comment vừa inbox, đã gắn và chờ trả lời, khách quay lại, đã bỏ qua.
 
 ## GĐ2 — Chat trong request / booking (`/requests/<id>/chat`, `/bookings/<id>/chat`)
 
@@ -61,10 +77,10 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 ## Gắn / gỡ / chuyển chat (`src/app/actions/chat-link.ts`, `src/lib/integrations/link.ts`)
 
 - **Ai** (`canLinkChat`): Sales Manager / Quản lý / Quản trị, hoặc sales phụ trách request / booking (kể cả sales hỗ trợ). Điều hành, kế toán, marketing: không.
-- **Gắn từ chuyến đi**: mục Chat › *Gắn chat Pancake* → danh sách hội thoại: trùng SĐT (9 số cuối, không khác mã nước — `samePhone`) / email của khách lên đầu, rồi chưa xử lý, rồi mới nhất; tìm theo tên / SĐT / email / code request / nội dung tin. Hội thoại đang gắn request khác → *Chuyển về đây* (cần quyền ở cả request cũ).
+- **Gắn từ chuyến đi**: mục Chat › *Gắn chat Pancake* → danh sách hội thoại: trùng SĐT (`samePhone`) / email của khách, hoặc cùng người trên Facebook với chat đã gắn, lên đầu, rồi chưa xử lý, rồi mới nhất; tìm theo tên / SĐT / email / code request / nội dung tin. Hội thoại đang gắn request khác → *Chuyển về đây* (cần quyền ở cả request cũ). Sales chỉ thấy hội thoại của mình (Pancake gán, hoặc chuyến mình phụ trách), hoặc trùng SĐT / email của khách chuyến này (`findLinkableChats` `mine`, `mayHandleChat`).
 - **Dán link / mã hội thoại Pancake** (`https://pancake.vn/<page_id>?c_id=<mã>` hoặc mã `<page_id>_<id>`): đã có trong app → gắn; chưa có (chat cũ trước khi nối webhook) → tải tin qua API Get messages bằng token trang rồi tạo hội thoại (inbox nếu mã bắt đầu bằng `<page_id>_`, khác → comment). Cần token → chỉ chạy trên production.
 - **Menu từng hội thoại** (⋯): *Chuyển sang request khác…* (nhập code / link request hoặc booking), *Gỡ khỏi chuyến đi* (về "Mới" ở `/leads`).
-- **Form "Request mới"** (khi đã nối Pancake): *Chọn hội thoại…* (chọn được hội thoại chưa gắn; hội thoại đã gắn request khác hiện mờ kèm code / trạng thái / sales + nút *Mở request* để tránh tạo trùng) → điền các ô còn trống (tên, SĐT, email, nguồn theo kênh, notes = tin của khách) + ngày nhận = ngày khách nhắn đầu tiên; tạo xong hội thoại thành *LEAD* của request (cùng transaction — người khác vừa xử lý thì không tạo request). Gõ SĐT / email trùng hội thoại chưa gắn → gợi ý "Khách này đang nhắn trên Pancake → Gắn vào request này"; trùng hội thoại **đã gắn** request khác → khung vàng cảnh báo (request nào, trạng thái, sales, *Mở request đó*).
+- **Form "Request mới"** (khi đã nối Pancake, người có `chatLeadScope`; Marketing không): phạm vi như Pancake Leads. Hội thoại của sales khác chỉ hiện khi trùng SĐT / email vừa nhập, báo Pancake đang gán ai, không kèm SĐT và nội dung, không chọn được. *Chọn hội thoại…* (chọn được hội thoại chưa gắn; hội thoại đã gắn request khác hiện mờ kèm code / trạng thái / sales + nút *Mở request* để tránh tạo trùng) → điền các ô còn trống (tên, SĐT, email, nguồn theo kênh, notes = tin của khách) + ngày nhận = ngày mở đầu đợt trao đổi hiện tại; tạo xong hội thoại thành *LEAD* của request (cùng transaction — người khác vừa xử lý thì không tạo request). Gõ SĐT / email trùng hội thoại chưa gắn → gợi ý "Khách này đang nhắn trên Pancake → Gắn vào request này"; trùng hội thoại **đã gắn** request khác → khung vàng cảnh báo (request nào, trạng thái, sales, *Mở request đó*).
 - Nhật ký: `audit_log` entity `request`, action `chat.link` / `chat.unlink` (hiện trong Hoạt động; sau khi chốt → nhật ký booking).
 
 ## GĐ3 — Trả lời khách từ app
@@ -74,8 +90,9 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
 - Ô trả lời dưới khung chat (tab Chat của chuyến đi; trang `/leads/<id>` cho hội thoại chưa gắn để Sales Manager hỏi thêm thông tin).
 - Ai trả lời (`canReplyChat`): Quản trị, Quản lý, Sales Manager; Sales phụ trách request / booking hoặc sales hỗ trợ. Điều hành (kể cả Ops Manager), Kế toán, Marketing: không.
 - Gửi qua `POST /pages/<page_id>/conversations/<id>/messages`: inbox → `reply_inbox`; comment → `reply_comment` (trả lời **công khai** dưới comment gần nhất của khách). Pancake trả HTTP 200 vẫn có thể `success: false` → báo lỗi, ghi `audit_log` (`reply_failed`).
+- Tin được giữ chỗ trong `chat_message` trước khi gọi Pancake: bấm gửi 2 lần cùng nội dung trong 15 giây chỉ gửi 1 tin; Pancake báo lỗi thì xoá chỗ giữ.
 - Gửi được → lưu tin vào `chat_message` (`sent_by_id` = người gửi, id tin Pancake trả về nên khi webhook báo lại tin này không bị trùng); `audit_log` action `reply`.
-- **Mẫu tin**: dùng mẫu ở *Mẫu nội dung › Tin nhắn*, điền sẵn biến của chuyến đi; còn biến trống thì cảnh báo.
+- **Mẫu tin**: dùng mẫu ở *Mẫu nội dung › Tin nhắn*, điền sẵn biến của chuyến đi; còn biến trống thì cảnh báo. Khách chưa có booking thì ẩn mẫu cần thông tin booking (`needsBooking`).
 - **Quy tắc 24h** (inbox): quá 24h kể từ tin cuối của khách → cảnh báo (Facebook có thể từ chối), vẫn cho gửi; nên chuyển WhatsApp / email. Comment không áp dụng.
 - Dữ liệu: `db/0110_chat_reply.sql` (`chat_message.sent_by_id`, `chat_conversation.history_synced_at`).
 
@@ -109,8 +126,8 @@ Mọi thao tác ghi `audit_log` (entity `integration`), không ghi token.
   Môi trường không giải mã được token (preview / local) không đánh dấu đã tải. Mã tag không còn trên trang → ghi `#mã`, `removed`.
 - Webhook đến không theo thứ tự (~4%): `chat_conversation.meta_at` (thời điểm sự kiện `timestamp`) — người gán / tag chỉ ghi đè từ sự kiện không cũ hơn (`db/0154_chat_meta_at.sql`).
 - `/leads`: tag hiện ở danh sách + đầu panel, tìm được theo tên tag; tag dạng `7D6N` (`daysFromTag`) điền sẵn ô Ref package khi tạo request (không điền Số ngày).
-- Form tạo request ở `/leads` có các ô như form Request mới: Ref package / tour mẫu, Code tour (gợi ý, sửa tay được), Quốc tịch (hiện sẵn), báo khách cũ khi rời ô SĐT / email.
+- Form tạo request ở `/leads` có các ô như form Request mới: Ref package / tour mẫu, Code tour (gợi ý, sửa tay được), Quốc tịch (hiện sẵn), báo khách trùng khi rời ô SĐT / email.
 
 ## Tiếp theo (chưa làm)
 
-Gửi ảnh / tệp (cần API upload_contents), trả lời riêng (private reply) cho comment, thông báo cho sales khi khách nhắn thêm vào hội thoại đã gắn.
+Gửi ảnh / tệp (cần API upload_contents), trả lời riêng (private reply) cho comment.

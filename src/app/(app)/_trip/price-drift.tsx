@@ -30,7 +30,7 @@ export async function PriceDriftBanner({ b }: { b: Booking }) {
       <span className="min-w-0 flex-1">
         Giá bán khác {rvLink} chính: <b className="tabular-nums">{drift.diff > 0 ? "+" : "−"}{moneyCur(Math.abs(drift.diff), b.currency)}</b>
         <span className="text-amber-800/80 dark:text-amber-200/80"> · giá bán {moneyCur(drift.soldTotal, b.currency)} · theo RV {moneyCur(drift.quoteTotal, b.currency)}</span>
-        <InfoTip>Cập nhật: giá bán booking lấy theo RV chính (invoice đã tạo không tự đổi). Giữ: giữ giá bán, ghi nhật ký — cảnh báo hiện lại khi giá RV chính hoặc giá bán đổi.</InfoTip>
+        <InfoTip>Cập nhật: giá bán booking lấy theo RV chính (invoice nháp tính lại theo, invoice đã gửi giữ nguyên). Giữ: giữ giá bán, ghi nhật ký — cảnh báo hiện lại khi giá RV chính hoặc giá bán đổi.</InfoTip>
       </span>
       {canAct && <PriceDriftActions bookingId={b.id} />}
     </div>

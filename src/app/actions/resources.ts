@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-dialog";
-import { audit, db, getBooking } from "@/lib/data/repo";
+import { audit, db, dbWithCatalog, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { txOrError } from "@/lib/data/pay-guard";
@@ -131,7 +131,7 @@ async function shiftTarget(bookingId: string, form: FormData) {
 export async function previewShift(bookingId: string, form: FormData): Promise<ChangePreview | null> {
   const t = await shiftTarget(bookingId, form);
   if (!t.b) return null;
-  return { lines: impactText(await previewTripChange((await sql()).query, t.b, t.next, true)) };
+  return { lines: impactText(await previewTripChange((await sql()).query, t.b, t.next, { shift: true, cat: await dbWithCatalog() })) };
 }
 
 /** Dời cả tour sang ngày đến mới, giữ số ngày: cùng cách với đổi ngày ở Sửa booking (`applyTripChange`) */
@@ -140,9 +140,10 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
   if (!t.b) return t.state;
   const { user, b, next, delta } = t;
   let lines: ImpactLine[] = [];
+  const cat = await dbWithCatalog();
   const saved = await txOrError(await sql(), async (q) => {
     await lockTrip(q, b);
-    lines = impactText(await applyTripChange(q, b, next, true));
+    lines = impactText(await applyTripChange(q, b, next, { shift: true, cat }));
     await updateRow(q, "booking", bookingId, next);
     const say = (xs: ImpactLine[]) => [`${user.name} dời tour ${delta > 0 ? "+" : ""}${delta} ngày: ${fmtDate(b.startDate)} → ${fmtDate(next.startDate)}`, ...xs.map((x) => x.text)].join(". ");
     await notifyOps(q, b, user, say(lines.filter((x) => !x.sales)));

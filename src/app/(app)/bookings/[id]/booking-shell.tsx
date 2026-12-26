@@ -16,8 +16,9 @@ import { messageVars } from "@/lib/domain/message";
 import { serviceHealth } from "@/lib/domain/ops";
 import { bookingStage, nextStep } from "@/lib/domain/trip";
 import type { Booking, User } from "@/lib/domain/types";
-import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
+import { canMessageCustomer, canChangeCode, canEditBookingPrice, canEditBookingQuotes, canEditBookingSales, canReassignBookingSales, isOpsTeam, isSalesTeam } from "@/lib/rbac";
 import { tripBarProps } from "@/lib/trip-bar-data";
+import { quotesEnabled } from "@/lib/features";
 import { bookingUrl } from "@/lib/trip-nav";
 import { cn } from "@/lib/utils";
 import { TripActivity } from "../../_trip/activity";
@@ -111,7 +112,7 @@ export async function BookingShell({ user, b, children }: { user: User; b: Booki
           actions={
             <>
               <PanelSheetButton count={noteCount} />
-              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} />}
+              {editBk && <EditBookingDialog b={b} sales={salesList} codeLocked={!canChangeCode(user, b)} priceLocked={!canEditBookingPrice(user, b)} canReassign={canReassignBookingSales(user) && b.opsStatus !== "COMPLETED" && !b.commissionSnapshot} usdRate={d.settings.usdRate} quotesHref={quotesEnabled(d.settings) && canEditBookingQuotes(user, b) ? bookingUrl(b, "quotes") : undefined} />}
               {sendOk && <SendToOpsButton id={b.id} opsTeam={d.users.filter(isOpsTeam).map((u) => ({ id: u.id, name: u.name }))} defaultOwnerId={b.opsOwnerId} checks={handoffChecks(d, b, f.paid)} />}
               {canMessage && templates.length > 0 && (
                 <SendMessageDialog

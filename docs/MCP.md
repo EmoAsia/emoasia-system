@@ -36,9 +36,9 @@ Khi vai trò được **Ghi**, ngoài 3 tool ghi riêng (`create_request`, `add_
   **nhân sự & lương**; thêm: trả lời khách qua Pancake (gửi ra ngoài) và thao tác hàng loạt (chép giá sang năm sau, tự gắn thành phố).
 - Tool đọc phục vụ ghi: `get_quote_for_edit` / `get_tour_for_edit` (đúng dạng `save_quote` / `save_tour` nhận), `search_catalog` (dịch vụ + giá vốn chuẩn),
   `list_items` (id người dùng, tour, thành phố, NCC, guide / tài xế, đoạn nội dung, mẫu tin); `get_request` / `get_booking` trả id báo giá, dịch vụ, khách, chuyến bay.
-- Tool đọc chat Pancake (`src/lib/mcp/chat-tools.ts`, loader nối ở `route.ts`): `list_leads` (hội thoại như trang Pancake chat — lọc NEW / DONE / IGNORED / ALL,
+- Tool đọc chat Pancake (`src/lib/mcp/chat-tools.ts`, loader nối ở `route.ts`): `list_leads` (hội thoại như trang Pancake Leads — lọc NEW / DONE / IGNORED / ALL,
   tìm theo tên / mã request / nội dung) và `get_chat` (tin nhắn theo `conversationId` hoặc mọi hội thoại gắn 1 request, tối đa 300 tin gần nhất).
-  Quyền như giao diện: `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại gán cho mình trên Pancake), chat đã gắn request theo `canViewChat`;
+  Quyền như giao diện: `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại Pancake gán cho mình + chat của chuyến mình phụ trách), chat đã gắn request theo `canViewChat`;
   Marketing không xem. Không trả SĐT / email khách; số điện thoại / email trong nội dung tin bị che (`maskContacts`). Test `tests/mcp-chat.test.ts`.
 - Thêm thao tác mới: viết spec trong `action-specs.ts` + 1 dòng trong `RUN` (`actions.ts`); test `tests/mcp-actions.test.ts`.
 
@@ -80,7 +80,7 @@ Không cần token, không cài gì trên máy; connector gắn với tài kho�
   1. `POST /api/mcp` không token → 401 `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/api/mcp"`.
   2. `/.well-known/oauth-protected-resource[/api/mcp]` (RFC 9728) → `/.well-known/oauth-authorization-server` (RFC 8414).
   3. `POST /api/oauth/register` — đăng ký client động (RFC 7591), bảng `app.oauth_client`. Mặc định client công khai (PKCE);
-     xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` phải https (hoặc http://localhost).
+     xin `client_secret_post` / `client_secret_basic` thì cấp secret. `redirect_uri` chỉ nhận claude.ai, claude.com, chatgpt.com, chat.openai.com và http://localhost (`redirectTarget` trong `src/lib/auth/oauth.ts`; thêm ứng dụng khác thì thêm ở đó); tên hiện cho người dùng lấy theo nơi nhận quyền. MCP tắt thì không nhận đăng ký; cron hằng ngày xoá ứng dụng bỏ không.
   4. `GET /oauth/authorize` (`src/app/oauth/authorize/page.tsx`, server action `answerOAuth`): kiểm client + redirect_uri khớp đã đăng ký
      (yêu cầu sai → báo lỗi tại trang, không chuyển đi), PKCE S256 bắt buộc, `resource` (nếu có) phải là `/api/mcp` của app.
      Cho phép → mã dùng 1 lần, 10 phút (`app.oauth_code`). Từ chối → `error=access_denied`.
@@ -137,7 +137,8 @@ claude mcp add --transport http emoasia https://<domain-production>/api/mcp --he
 
 Quy tắc dữ liệu:
 - Lọc quyền bằng đúng các hàm của giao diện (`src/lib/rbac.ts`); không thấy = báo "không tìm thấy (hoặc không có quyền)".
-- **Không trả** email, số điện thoại của khách, thông tin hộ chiếu / danh sách tên khách (chỉ số lượng). Email / SĐT chỉ dùng để tìm.
+- **Không trả** email, số điện thoại của khách, thông tin hộ chiếu / danh sách tên khách (chỉ số lượng). Email / SĐT chỉ dùng để tìm. Trong ô chữ tự do (tin nhắn, ghi chú, follow-up) thì che bằng `maskContacts` (`src/lib/mcp/mask.ts`, giữ ngày, giờ, số tiền, mã booking); AI gửi ghi lại chữ đã che thì từ chối (`hasHidden`).
+- Kết quả có chữ do khách / người ngoài viết kèm `notice: FROM_OUTSIDE`; `run_action` khai `destructiveHint` để Claude / ChatGPT hỏi người dùng trước khi chạy.
 - Mỗi kết quả có `url` mở thẳng trang trong app.
 - Dữ liệu tool trả về được gửi sang nhà cung cấp AI của người dùng — công ty cần chấp thuận trước khi bật.
 

@@ -20,7 +20,7 @@ import { quotesEnabled } from "@/lib/features";
 import { moneyShort, pct } from "@/lib/format";
 import { canApproveLeave, isLeaveApprover } from "@/lib/hr/access";
 import { hrData } from "@/lib/hr/repo";
-import { countNewChatLeads } from "@/lib/integrations/leads";
+import { chatLeadPulse, hasChatChannels } from "@/lib/integrations/leads";
 import { can, canManageFinance, canSeeBooking, canSeeRequest, canViewRequests, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { TASK_KIND_LABEL, todayTasks, type Task } from "@/lib/today";
@@ -71,7 +71,7 @@ export default async function HomePage() {
           fuDue: open.filter((r) => followUpDue(r, today)).length,
           fuOverdue: open.filter((r) => followUpState(r, today) === "OVERDUE").length,
           quoteWait: open.filter((r) => { const b = quoteBadge(qBy.get(r.id) ?? []); return b?.state === "SENT" || b?.state === "VIEWED"; }).length,
-          chats: scope ? await countNewChatLeads(scope === "MINE" ? user.id : undefined) : null,
+          chats: scope && (await hasChatChannels()) ? (await chatLeadPulse(today, scope === "MINE" ? user.id : undefined)).waiting : null,
           // Việc của riêng mình (không phải việc cả đội khi là Sales Manager / Quản lý) → tính như vai trò Sales
           calls: salesCalls(todayTasks({
             user: { ...user, role: "SALES" }, today, requests: myReq, bookings: views.filter((v) => v.booking.salesId === user.id).map((v) => v.booking),
@@ -152,16 +152,16 @@ export default async function HomePage() {
             <div className="space-y-3">
               <Figures f={mine.f} month={month} q={{ "f.salesId": user.id }} req={seeReq} />
               <MetricRow>
-                <Metric href={list("/requests", { quick: "new", "f.salesId": user.id })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
-                <Metric href={list("/requests", { quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
-                <Metric href={list("/requests", { quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
+                <Metric href={list("/requests", { tab: "open", quick: "new", "f.salesId": user.id })} label="Request mới chưa liên hệ" value={mine.newReq} tone={mine.newReq ? "warn" : undefined} />
+                <Metric href={list("/requests", { tab: "open", quick: "fu_due", "f.salesId": user.id })} label="Follow-up đến hạn" value={mine.fuDue} tone={mine.fuOverdue ? "bad" : undefined} hint={mine.fuOverdue ? `${mine.fuOverdue} quá hạn` : undefined} />
+                <Metric href={list("/requests", { tab: "open", quick: "quote_wait", "f.salesId": user.id })} label="Báo giá chờ khách" value={mine.quoteWait} />
                 {mine.notSent > 0 && <Metric href={list("/bookings", { tab: "all", quick: "notsent", "f.salesId": user.id })} label="Booking chưa gửi điều hành" value={mine.notSent} tone="warn" />}
-                {mine.chats !== null && <Metric href="/leads" label="Chat Pancake mới" value={mine.chats} tone={mine.chats ? "warn" : undefined} />}
+                {mine.chats !== null && <Metric href="/leads?wait=1" label="Khách chờ trả lời" value={mine.chats} tone={mine.chats ? "warn" : undefined} info="Hội thoại Pancake khách nhắn cuối, quá 2 giờ chưa ai trả lời (tin tự động của trang không tính)" />}
               </MetricRow>
               {mine.calls.length > 0 && (
                 <div className="space-y-2">
                   <h3 className="text-sm font-semibold">Khách cần liên hệ <span className="font-normal text-muted-foreground">{mine.calls.length}</span></h3>
-                  <SalesCallList tasks={mine.calls} today={today} moreHref={list("/requests", { quick: "fu_due", "f.salesId": user.id })} />
+                  <SalesCallList tasks={mine.calls} today={today} moreHref={list("/requests", { tab: "open", quick: "fu_due", "f.salesId": user.id })} />
                 </div>
               )}
             </div>
@@ -172,8 +172,8 @@ export default async function HomePage() {
           <Section title={`${mShort(month)} · request`} action={<Link href="/overview" className="text-sm text-primary hover:underline">Tổng quan</Link>}>
             <MetricRow>
               <Metric href={list("/requests", { tab: "all", per, pf: "receivedAt" })} label="Request nhận" value={marketing.received} hint={marketing.winRate === null ? undefined : `chốt ${pct(marketing.winRate)}`} />
-              <Metric href={list("/requests", { quick: "unassigned" })} label="Chưa chia sales" value={marketing.unassigned} tone={marketing.unassigned ? "warn" : undefined} />
-              <Metric href={list("/requests", { quick: "new" })} label="Chưa liên hệ" value={marketing.fresh} />
+              <Metric href={list("/requests", { tab: "open", quick: "unassigned" })} label="Chưa chia sales" value={marketing.unassigned} tone={marketing.unassigned ? "warn" : undefined} />
+              <Metric href={list("/requests", { tab: "open", quick: "new" })} label="Chưa liên hệ" value={marketing.fresh} />
             </MetricRow>
           </Section>
         )}
@@ -242,7 +242,7 @@ export default async function HomePage() {
               <Metric href="/cash?tab=order" label="Đề nghị TT chờ lập lệnh" value={cash.order.n} tone={cash.order.late ? "bad" : undefined}
                 hint={cash.order.n ? <>{moneyShort(cash.order.total)}{cash.order.late > 0 && <span className="text-rose-700"> · {cash.order.late} quá hạn</span>}</> : undefined} />
               <Metric href="/cash?tab=bank" label="Chờ ngân hàng duyệt" value={cash.bank.n} hint={cash.bank.n ? moneyShort(cash.bank.total) : undefined} />
-              <Metric href="/finance/debts" label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
+              <Metric href={list("/bookings", { tab: "all", quick: "overdue" })} label="Khách nợ quá hạn" value={cash.overdue.count} unit="booking" tone={cash.overdue.count ? "bad" : undefined} hint={cash.overdue.count ? moneyShort(cash.overdue.amount) : undefined} />
             </MetricRow>
           </Section>
         )}

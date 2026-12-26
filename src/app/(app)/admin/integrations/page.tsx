@@ -9,7 +9,7 @@ import { sql } from "@/lib/data/sql";
 import { listChannels } from "@/lib/integrations/store";
 import { listPancakeStaff } from "@/lib/integrations/staff";
 import { db } from "@/lib/data/repo";
-import { isAdmin } from "@/lib/rbac";
+import { isAdmin, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { ChannelDialog, IntegrationsPanel } from "./integrations";
 import { PancakeStaffPanel, SyncStaffButton } from "./pancake-staff";
@@ -23,6 +23,9 @@ export default async function AdminIntegrationsPage() {
   if (!isAdmin(user)) notFound();
   const [channels, { staff, unknownIds }, d] = await Promise.all([listChannels(), listPancakeStaff(), db()]);
   const users = d.users.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, "vi"));
+  // Sales chưa ghép không thấy hội thoại được gán cho mình ở Pancake Leads
+  const mapped = new Set(staff.map((s) => s.userId));
+  const missing = d.users.filter((u) => u.role === "SALES" && isSalesTeam(u) && !mapped.has(u.id)).map((u) => u.name);
   const canStoreToken = encryptionAvailable();
   const mail = emailConfig();
   const mailOn = emailSendEnabled(d.settings);
@@ -72,13 +75,13 @@ export default async function AdminIntegrationsPage() {
             <CardTitle>
               Nhân viên Pancake
               <InfoTip>
-                Người được gán hội thoại trên Pancake. Ghép với người dùng app để hiện đúng tên ở Lead / Chat và chọn sẵn sales khi tạo request từ chat.
+                Người được gán hội thoại trên Pancake. Ghép với người dùng app để sales thấy hội thoại của mình ở Pancake Leads, hiện đúng tên và chọn sẵn sales khi tạo request từ chat.
                 Khi tải danh sách, nhân viên chưa ghép được tự ghép với người dùng trùng tên (bỏ dấu).
               </InfoTip>
             </CardTitle>
             <CardAction><SyncStaffButton disabled={!channels.some((c) => c.hasToken)} /></CardAction>
           </CardHeader>
-          <CardContent><PancakeStaffPanel staff={staff} unknownIds={unknownIds} users={users} /></CardContent>
+          <CardContent><PancakeStaffPanel staff={staff} unknownIds={unknownIds} users={users} missing={missing} /></CardContent>
         </Card>
       </PageBody>
     </>

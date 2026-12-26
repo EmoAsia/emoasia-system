@@ -1,14 +1,15 @@
 import "server-only";
 import type { PaymentFormProps } from "@/app/(app)/bookings/[id]/booking-actions";
 import type { IncomingRow, PickBooking } from "@/app/(app)/cash/income-client";
-import { bookingRate, type BookingFinance } from "../domain/finance";
-import { isAwaitingConfirm } from "../domain/finance/txn";
+import { bookingRate, inBookingCurrency, type BookingFinance } from "../domain/finance";
+import { isAwaitingConfirm, waitingPayments } from "../domain/finance/txn";
+import { priceTolerance } from "../domain/invoice";
 import { PAYMENT_KIND_LABEL } from "../domain/labels";
 import type { Booking, ID, User } from "../domain/types";
 import { canManageFinance, canRecordPayment } from "../rbac";
 import { rowsOf } from "./core-cache";
 import { fundOptionsOf } from "./funds";
-import { allBookingViews, type CoreDB } from "./repo";
+import { allBookingViews, computeView, type CoreDB } from "./repo";
 import type { Query } from "./sql";
 
 /** Dữ liệu form Ghi tiền khách: invoice còn hiệu lực, điền sẵn theo đợt gần nhất chưa trả. Quỹ chỉ hỏi người có quyền tài chính */
@@ -42,10 +43,22 @@ export async function claimForOnlyInvoice(q: Query, bookingId: ID) {
 }
 
 /** Khoản tiền khách đã báo, chờ Kế toán xác nhận (Thu chi) — cũ nhất lên đầu */
-export function incomingRows(d: CoreDB): IncomingRow[] {
+export function incomingRows(d: CoreDB, today: string): IncomingRow[] {
   const bookings = new Map(d.bookings.map((b) => [b.id, b]));
   const users = new Map(d.users.map((u) => [u.id, u.name]));
   const invNo = new Map(d.customerInvoices.map((i) => [i.id, i.invoiceNo]));
+  // Các khoản đang chờ cộng lại vượt số khách còn phải trả → thường là ghi trùng (Kế toán đã tự ghi, sales báo hai lần)
+  const overOf = new Map<ID, number>();
+  const over = (b: Booking) => {
+    let n = overOf.get(b.id);
+    if (n === undefined) {
+      const f = computeView(d, b, today).finance;
+      const wait = waitingPayments(rowsOf(d.finTxns, "bookingId", b.id)).reduce((t, p) => t + inBookingCurrency(b, p) * bookingRate(b), 0);
+      const x = b.status === "CANCELLED" ? 0 : Math.round(wait - f.receivable);
+      overOf.set(b.id, (n = x > priceTolerance(f.price) ? x : 0));
+    }
+    return n;
+  };
   return d.finTxns
     .filter((t) => isAwaitingConfirm(t) && t.bookingId && (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND"))
     .map((t) => {
@@ -55,7 +68,7 @@ export function incomingRows(d: CoreDB): IncomingRow[] {
         value: t.currency === "USD" ? t.originalAmount ?? 0 : t.amount, fxRate: t.fxRate, refund: t.kind === "CUSTOMER_REFUND",
         kind: t.kind === "CUSTOMER_REFUND" ? PAYMENT_KIND_LABEL.REFUND : t.payKind ? PAYMENT_KIND_LABEL[t.payKind] : "Thanh toán",
         invoice: t.invoiceId ? invNo.get(t.invoiceId) : undefined, method: t.method, by: t.createdById ? users.get(t.createdById) : undefined,
-        accountId: t.accountId, flag: t.flagNote, note: t.note,
+        accountId: t.accountId, flag: t.flagNote, note: t.note, over: b && t.kind === "CUSTOMER_IN" && !t.flagNote ? over(b) : 0,
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -63,7 +76,7 @@ export function incomingRows(d: CoreDB): IncomingRow[] {
 
 /** Ghi tiền khách về (Thu chi, thao tác nhanh): booking người dùng ghi được, còn phải thu lên đầu; kèm khoản đang chờ xác nhận để không ghi trùng */
 export async function incomeForm(d: CoreDB, user: User, today: string) {
-  const waiting = incomingRows(d);
+  const waiting = incomingRows(d, today);
   const views = (await allBookingViews(today)).filter((v) => v.booking.status !== "CANCELLED" && canRecordPayment(user, v.booking));
   const bookings: PickBooking[] = views
     .map(({ booking: b, finance: f }) => {

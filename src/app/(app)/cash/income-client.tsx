@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { fmtDate } from "@/lib/domain/dates";
 import { money, moneyCur } from "@/lib/format";
+import { textMatcher } from "@/lib/search-text";
 import { cn } from "@/lib/utils";
 import { AddPaymentDialog, type PaymentFormProps } from "../bookings/[id]/booking-actions";
 import { useSelection } from "./cash-client";
@@ -29,8 +30,11 @@ export interface IncomingRow {
   value: number;
   fxRate?: number;
   kind: string; refund: boolean; invoice?: string; method?: string; by?: string; accountId?: string; flag?: string; note?: string;
+  /** Các khoản đang chờ của booking vượt số khách còn phải trả bao nhiêu (VND), 0 = không vượt */
+  over: number;
 }
 
+const overText = (n: number) => `Vượt số khách còn phải trả ${money(n)}đ, có thể ghi trùng`;
 const signedSum = (rows: IncomingRow[]) => rows.reduce((t, r) => t + (r.refund ? -r.amount : r.amount), 0);
 
 export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; funds?: FundOption[]; today: string }) {
@@ -45,7 +49,8 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
   const missing = funds?.length ? picked.filter((r) => !fund(r)) : [];
   // Hàng đợi chốt lúc mở: xác nhận xong một khoản thì `rows` ngắn đi, không được làm nhảy thứ tự đang duyệt
   const runner = queue && <IncomingRunner queue={queue} funds={funds} today={today} onClose={() => setQueue(undefined)} />;
-  if (rows.length === 0) return <>{runner}<p className="py-10 text-center text-sm text-muted-foreground">Không có khoản nào chờ xác nhận.</p></>;
+  // `runner` luôn ở cùng vị trí: xác nhận khoản cuối thì bảng rỗng nhưng hộp thoại đang mở không bị dựng lại từ đầu
+  if (rows.length === 0) return <div className="space-y-3">{runner}<p className="py-10 text-center text-sm text-muted-foreground">Không có khoản nào chờ xác nhận.</p></div>;
   const confirm = () => start(async () => {
     const r = await confirmCustomerPayments(picked.map((x) => ({ id: x.id, accountId: fund(x) || undefined })));
     if (r.error) toast.error(r.error); else { toast.success(`Đã xác nhận ${r.count} khoản`); s.clear(); }
@@ -96,6 +101,7 @@ export function IncomingTable({ rows, funds, today }: { rows: IncomingRow[]; fun
                 <td className="py-2 align-top">
                   {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}
                   {r.flag && <div className="text-xs text-rose-700">Chưa thấy tiền: {r.flag}</div>}
+                  {r.over > 0 && <div className="text-xs text-amber-700">{overText(r.over)}</div>}
                   {r.note && <div className="max-w-64 truncate text-xs text-muted-foreground" title={r.note}>{r.note}</div>}
                 </td>
                 <td className={cn("py-2 text-right align-top tabular-nums", r.refund && "text-rose-700")}>{r.refund && "−"}{moneyCur(r.value, r.currency)}{r.currency === "USD" && <div className="text-xs text-muted-foreground">{money(r.amount)}đ</div>}</td>
@@ -222,6 +228,7 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
         <div className="text-sm"><b>{r.customer}</b> <span className="font-mono text-xs text-muted-foreground">{r.bookingNo}</span> · {r.kind}{r.invoice && <span className="ml-1 font-mono text-xs text-muted-foreground">{r.invoice}</span>}</div>
         {r.note && <div className="text-sm text-muted-foreground">{r.note}</div>}
         {r.flag && <div className="text-sm text-rose-700">Đã báo chưa thấy tiền: {r.flag}</div>}
+        {r.over > 0 && <div className="text-sm text-amber-700">{overText(r.over)}. <Link href={`/bookings/${r.bookingId}/payments`} className="font-medium underline" target="_blank">Xem tiền khách</Link></div>}
       </div>
       <div className="grid grid-cols-2 items-end gap-3">
         <Field label={`Thực nhận (${r.currency})`} htmlFor="in-got"><MoneyInput id="in-got" currency={r.currency} value={got} onChange={setGot} /></Field>
@@ -280,9 +287,8 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
   const [q, setQ] = useState("");
   const [b, setB] = useState<PickBooking | null>(null);
   const [check, setCheck] = useState<IncomingRow[]>();
-  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const nq = norm(q.trim());
-  const list = (nq ? bookings.filter((x) => norm(`${x.no} ${x.code ?? ""} ${x.customer}`).includes(nq)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
+  const hit = textMatcher(q);
+  const list = (q.trim() ? bookings.filter((x) => hit(`${x.no} ${x.code ?? ""} ${x.customer}`)) : bookings.filter((x) => x.receivable > 0)).slice(0, 30);
   return (
     <>
       {open === undefined && <Button size="sm" onClick={() => { setQ(""); setPickOpen(true); }}><Banknote /> Ghi tiền về</Button>}
@@ -296,7 +302,7 @@ export function RecordIncomeButton({ bookings, methods, today, funds, canConfirm
             <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
             <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Số booking, tên khách, code…" className="pl-8" aria-label="Tìm booking" />
           </div>
-          {!nq && <p className="text-xs text-muted-foreground">Booking còn phải thu</p>}
+          {!q.trim() && <p className="text-xs text-muted-foreground">Booking còn phải thu</p>}
           <ul className="max-h-80 divide-y overflow-y-auto rounded-lg border text-sm">
             {list.length === 0 && <li className="px-3 py-6 text-center text-muted-foreground">Không có booking nào khớp</li>}
             {list.map((x) => (
