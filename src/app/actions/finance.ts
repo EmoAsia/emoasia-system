@@ -5,6 +5,7 @@
  * quỹ & số dư đầu kỳ, trả trước NCC, danh mục thu chi, số HĐ VAT đầu ra. Mọi khoản tiền ghi qua recordTxn() (lib/data/fin-txn.ts).
  * Hoàn tiền khách, NCC hoàn: actions/refunds.ts; tạm ứng + quyết toán guide: actions/guide-settle.ts.
  */
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { findBookingByRef } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
@@ -237,6 +238,8 @@ export async function updateTxn(id: string, _: FormState, form: FormData): Promi
   if (t.payrollId) return { error: PAYROLL_TXN };
   if (t.needsConfirm) return { error: "Khoản này đang chờ xác nhận tiền về: sửa số tiền, ngày, quỹ lúc xác nhận ở Thu chi" };
   const company = t.kind === "EXPENSE" || t.kind === "INCOME";
+  const clash = keepNewer(form, EditSchema, v, pickOf(t, ["date", "method", "ref", "note", "attachment", "accountId", ...(company ? ["categoryId", "counterparty", "recognizedMonth"] as const : [])]));
+  if (clash) return clash;
   const ts = t.batchId && t.kind === "SUPPLIER_PAY" ? d.finTxns.filter((x) => x.batchId === t.batchId && x.kind === t.kind && !x.voidedAt && !x.needsConfirm) : [t];
   // Phí ngân hàng ghi kèm tiền khách: ngày, quỹ theo khoản tiền khách
   const follows = company && !!t.batchId && d.finTxns.some((x) => x.id === t.batchId);

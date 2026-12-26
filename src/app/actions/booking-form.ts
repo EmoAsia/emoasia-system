@@ -1,5 +1,6 @@
 "use server";
 
+import { keepNewer, pickOf } from "@/lib/form-merge";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { loadBookingForm, sendFormVersion } from "@/lib/data/booking-form";
@@ -57,14 +58,17 @@ export async function saveFormItem(bookingId: string, itemId: string | null, _: 
     for (const i of parsed.error.issues) out[String(i.path[0])] ??= i.message;
     return { fieldErrors: out };
   }
+  const { items } = await loadBookingForm(b.id);
+  const old = itemId ? items.find((x) => x.id === itemId) : undefined;
+  if (itemId && !old) return { error: "Không tìm thấy dòng" };
+  const clash = old && keepNewer(form, ItemSchema, parsed.data, pickOf(old, ["description", "region", "date", "checkOut", "detail", "note", ...(form.has("startTime") ? ["startTime" as const] : [])]));
+  if (clash) return clash;
   const { units, ...v } = parsed.data;
   if (v.date && (v.date < b.startDate || v.date > b.endDate)) return { fieldErrors: { date: `Ngày nằm ngoài tour (${fmtDate(b.startDate)} – ${fmtDate(b.endDate)})` } };
   const quantity = requestQuantity(v.category, units ?? 1, v.date, v.checkOut);
   const q = (await sql()).query;
-  const { items } = await loadBookingForm(b.id);
   const values = { ...v, quantity, region: v.region ?? null, date: v.date ?? null, checkOut: v.checkOut ?? null, detail: v.detail ?? null, note: v.note ?? null, ...(form.has("startTime") ? { startTime: v.startTime ?? null } : {}) };
   if (itemId) {
-    if (!items.some((x) => x.id === itemId)) return { error: "Không tìm thấy dòng" };
     await updateRow(q, "booking_form_item", itemId, { ...values, updatedAt: new Date() });
   } else {
     await insertRow(q, "booking_form_item", { bookingId: b.id, ...v, quantity, sort: Math.max(0, ...items.map((x) => x.sort)) + 1 });
