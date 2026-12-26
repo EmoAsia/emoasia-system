@@ -223,7 +223,7 @@ function IncomingItem({ r, funds, today, skip, onNext }: { r: IncomingRow; funds
         {r.note && <div className="text-sm text-muted-foreground">{r.note}</div>}
         {r.flag && <div className="text-sm text-rose-700">Đã báo chưa thấy tiền: {r.flag}</div>}
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 items-end gap-3">
         <Field label={`Thực nhận (${r.currency})`} htmlFor="in-got"><MoneyInput id="in-got" currency={r.currency} value={got} onChange={setGot} /></Field>
         <Field label="Ngày về" htmlFor="in-date"><Input id="in-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} /></Field>
         {usd && (
