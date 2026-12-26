@@ -52,6 +52,22 @@ describe("cùng lúc", () => {
     expect(await q("SELECT 1 FROM app.ops_service WHERE booking_id = $1 AND category = 'CANCELLATION'", [b])).toHaveLength(1);
   });
 
+  it("bấm đúp Huỷ ở nhãn tình trạng dòng đã trả tiền, cùng lúc Kế toán trả thêm / đổi NCC: một dòng phí, tiền không lạc", async () => {
+    const other = await insert("supplier", { name: `ZZ Đổi ${++n}`, code: `ZD${n}` });
+    for (let i = 0; i < 5; i++) {
+      const b = await booking(), s = await service(b), g = await service(b, { category: "MEAL", supplierId: null, resourceId: guide });
+      await actAs(U.admin.id, () => run(BK.paySupplier(b, s, {}, fd({ date: "2026-12-20", amount: 300_000, confirmUnverified: "on", accountId: fund }))));
+      const cancel = () => run(BK.patchServices(b, [s], { status: "CANCELLED", cancelFee: 200_000 }));
+      const rs = await actAs(U.admin.id, () => Promise.all([
+        cancel(), cancel(), run(BK.paySupplier(b, s, {}, fd({ date: "2026-12-20", amount: 100_000, confirmUnverified: "on", accountId: fund }))), run(BK.patchServices(b, [s], { payee: other })),
+        run(BK.patchServices(b, [g, s], { status: "REQUESTED" })), run(OD.paySupplierBatch({ date: "2026-12-20", items: [{ serviceId: g, amount: 1_000 }], accountId: fund })),
+      ]));
+      expect(JSON.stringify(rs)).not.toContain("deadlock");
+      expect((await q("SELECT 1 FROM app.ops_service WHERE booking_id = $1 AND category = 'CANCELLATION'", [b])).length, JSON.stringify(rs)).toBeLessThanOrEqual(1);
+      expect(await q("SELECT 1 FROM app.fin_txn t JOIN app.ops_service o ON o.id = t.ops_service_id WHERE o.booking_id = $1 AND o.supplier_id = $2", [b, other])).toHaveLength(0);
+    }
+  });
+
   it("nhiều người huỷ dòng Guide cùng lúc: không cạn kết nối (pool 5)", async () => {
     const xs = await Promise.all(Array.from({ length: 12 }, async () => { const b = await booking(); return [b, await service(b, { category: "GUIDE", supplierId: null, resourceId: guide, pendingAction: "CANCEL" })] as const; }));
     const rs = await actAs(U.admin.id, () => Promise.all(xs.map(([b, s]) => run(OP.resolveCancel(b, s, 0)))));

@@ -188,12 +188,13 @@ export function canManageFunds(user: User): boolean {
 
 /**
  * Huỷ giao dịch tiền (có nhật ký): Quản lý / Quản trị huỷ mọi khoản; Kế toán huỷ tiền khách, khoản mình ghi hoặc mình xác nhận;
- * sales / điều hành huỷ khoản mình ghi khi Kế toán chưa xác nhận.
+ * sales / điều hành huỷ khoản mình ghi khi Kế toán chưa xác nhận; `b`: sales của booking huỷ được cả khoản chờ xác nhận người trước ghi (nhận bàn giao).
  */
-export function canVoidTxn(user: User, t: { kind: TxnKind; createdById?: string; confirmedById?: string; confirmedAt?: string; needsConfirm?: boolean }): boolean {
+export function canVoidTxn(user: User, t: { kind: TxnKind; createdById?: string; confirmedById?: string; confirmedAt?: string; needsConfirm?: boolean }, b?: Booking): boolean {
   if (canManageFunds(user)) return true;
   const customer = t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND";
   if (canManageFinance(user)) return customer || t.createdById === user.id || t.confirmedById === user.id;
+  if (t.kind === "CUSTOMER_IN" && t.needsConfirm && b && canRecordPayment(user, b)) return true;
   return user.active && !!t.createdById && t.createdById === user.id && (customer ? !!t.needsConfirm : !t.confirmedAt);
 }
 

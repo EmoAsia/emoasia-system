@@ -327,7 +327,7 @@ export function PrepaidDialog({ supplierId, name, balance, funds, methods, today
             <NativeSelect id="direction" name="direction" value={dir} onChange={(ev) => setDir(ev.target.value as "IN" | "OUT")}><option value="IN">Nạp trả trước</option>{balance > 0.5 && <option value="OUT">NCC trả lại</option>}</NativeSelect>
           </Field>
           <Field label="Số tiền (VND)" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" /></Field>
-          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
+          <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} max={today} /></Field>
           <FundSelect funds={funds} label={dir === "IN" ? "Từ quỹ" : "Vào quỹ"} required />
           {e.accountId && <p className="text-sm text-destructive sm:col-span-2">{e.accountId}</p>}
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
