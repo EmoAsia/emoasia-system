@@ -65,7 +65,7 @@ export async function previewTemplateImport(form: FormData): Promise<TemplatePre
     // Người dùng nhìn theo tên, không theo mã
     const nameOf = new Map([...ex.products.map((x) => [x.code, x.name] as const), ...p.ops.products.filter((x) => !x.id).map((x) => [x.code, String(x.values.name)] as const)]);
     const supOf = new Map([...ex.suppliers.map((x) => [x.code.toUpperCase(), x.name] as const), ...p.ops.suppliers.map((x) => [x.code, String(x.values.name ?? x.code)] as const)]);
-    const named = (t: string) => t.replace(/[A-Z0-9]+(?:-[A-Z0-9]+)+/g, (c) => nameOf.get(c) ?? c);
+    const named = (t: string) => t.replace(/[A-Z0-9_]+(?:-[A-Z0-9_]+)+/g, (c) => nameOf.get(c) ?? supOf.get(c) ?? c);
     const tabs: TemplatePreview["tabs"] = { ...p.tabs };
     for (const k of ["PRODUCTS", "SUPPLIER_PRODUCTS", "RATES", "ROOMS", "SERVICES"]) if (tabs[k]) tabs[k] = { ...tabs[k]!, changes: tabs[k]!.changes.map((c) => ({ ...c, key: named(c.key), fields: c.fields?.map((f) => (f.field === "NCC" ? { ...f, to: supOf.get(f.to) ?? f.to } : f)) })) };
     return { ok: true, fileName: file.name, tabs, issues: topIssues(issues).map((i) => ({ ...i, message: named(i.message) })), ignoredSheets: ignored, canImport: !hasErrors };
