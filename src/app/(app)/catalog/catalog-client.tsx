@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPES, PAX_TYPE_LABEL, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
+  DAY_TYPES, DAY_TYPE_LABEL, PAX_TYPE_LABEL, paxTypeOptions, PRODUCT_CATEGORIES, PRODUCT_CATEGORY_LABEL, REGIONS, REGION_LABEL, SEASONS, SEASON_LABEL, UNITS, UNIT_LABEL,
   isAutoPriced, type Product, type ProductCategory, type ProductPrice, type Region, type Supplier,
 } from "@/lib/domain/catalog";
 import { serviceBaseName } from "@/lib/domain/catalog-grid";
@@ -165,7 +165,7 @@ export function PriceDialog({
           </Field>
           <Field label="Loại khách" htmlFor="paxType">
             <NativeSelect id="paxType" name="paxType" defaultValue={price?.paxType ?? "ALL"}>
-              {PAX_TYPES.map((t) => <option key={t} value={t}>{PAX_TYPE_LABEL[t]}</option>)}
+              {paxTypeOptions(price?.paxType).map((t) => <option key={t} value={t}>{PAX_TYPE_LABEL[t]}</option>)}
             </NativeSelect>
           </Field>
           <Field label="VAT" htmlFor="vatIncluded">

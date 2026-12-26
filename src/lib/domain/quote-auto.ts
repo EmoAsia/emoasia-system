@@ -1,18 +1,20 @@
 import type { Product, ProductCategory, Region, Unit } from "./catalog";
 import { serviceBaseName } from "./catalog-grid";
-import { singleGuestsOf, type QuoteLine } from "./quote";
+import { bedGuests, singleGuestsOf, type PayingQuote, type QuoteLine } from "./quote";
 
 /**
  * Số lượng tự tính cho dòng báo giá từ danh mục — theo quy tắc của "Bảng tính giá template" (sheet):
  * - xe: loại xe + số xe theo số khách — bảng quy tắc cấu hình ở Thông số kinh doanh (`Settings.vehicleRules`),
  *   mặc định như sheet (≤3: 7 chỗ, ≤9: 16, ≤17: 29, ≤28: 35, ≤40: 45; 41–50: 2 xe 35; 51–89: 2 xe 45; ≥90: 3 xe 45);
  * - guide: 1 / 2 / 3 guide theo mốc 40 / 90 khách;
- * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo số phòng, đoàn lẻ tính nửa phòng (`costRooms`);
+ * - tour ghép, vé, bữa, bảo hiểm, eVisa: theo số khách; phòng/đêm: theo số phòng, đoàn lẻ tính nửa phòng (`costRooms`), trẻ em trả giá trẻ em ngủ chung nên không thêm phòng;
  * - nước: số khách × số ngày tour; tips: số khách × số ngày có guide (đón/tiễn bay tính nửa ngày).
  * Đổi số khách / số phòng / số ngày → dòng nào đang đúng bằng số tự tính cũ thì đổi theo, dòng đã sửa tay giữ nguyên.
  */
 export interface AutoCtx {
   pax: number;
+  /** Số khách cần nửa phòng (`bedGuests`: trẻ em ngủ chung không tính); trống = cả đoàn */
+  beds?: number;
   rooms: number;
   /** Số khách ở phòng đơn (nửa phòng còn lại do phụ thu trả) */
   singles?: number;
@@ -109,8 +111,8 @@ export function guideDays(lines: Pick<QuoteLine, "category" | "name" | "times">[
   return lines.filter((l) => l.category === "GUIDE").reduce((t, l) => t + (l.times || 0) * guideDayWeight(l.name), 0);
 }
 
-export function autoCtx(q: { adults: number; children: number; rooms: number; singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
-  return { pax: Math.max(1, q.adults + q.children), rooms: Math.max(1, q.rooms), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
+export function autoCtx(q: PayingQuote & { rooms: number; singleGuests?: number }, days: number, lines: Pick<QuoteLine, "category" | "name" | "times">[], vehicles?: VehicleRule[]): AutoCtx {
+  return { pax: Math.max(1, q.adults + q.children), beds: bedGuests(q), rooms: Math.max(1, q.rooms), singles: singleGuestsOf(q) || undefined, days: Math.max(1, days), guideDays: guideDays(lines), vehicles };
 }
 
 /**
@@ -124,10 +126,13 @@ export function costRooms(pax: number, rooms: number, singles = 0): number {
   return pax > 1 && pax % 2 === 1 && r === Math.ceil(pax / 2) ? pax / 2 : r;
 }
 
-/** Số phòng khi đổi số khách: ghép đôi + số phòng sales đã thêm / bớt so với ghép đôi, ít nhất 1 phòng / 3 khách */
-export const shiftRooms = (rooms: number, from: number, to: number): number => (rooms > 0 ? Math.max(1, Math.ceil(to / 3), Math.ceil(to / 2) + rooms - Math.ceil(from / 2)) : 0);
+/** Số phòng ghép đôi: 2 khách / phòng, trẻ em ngủ chung nhưng mỗi phòng tối đa 3 người */
+export const defaultRooms = (q: PayingQuote): number => Math.max(1, Math.ceil(bedGuests(q) / 2), Math.ceil((q.adults + q.children) / 3));
 
-/** Số cabin đôi để tính giá vốn: như khách sạn (nửa cabin khi đoàn lẻ), ít nhất 1 cabin / 2 khách vì cabin không ở 3–4 người như phòng gia đình */
+/** Số phòng khi đổi khách: ghép đôi + số phòng sales đã thêm / bớt so với ghép đôi, ít nhất 1 phòng / 3 khách */
+export const shiftRooms = (rooms: number, from: PayingQuote, to: PayingQuote): number => (rooms > 0 ? Math.max(1, Math.ceil((to.adults + to.children) / 3), defaultRooms(to) + rooms - defaultRooms(from)) : 0);
+
+/** Số cabin đôi để tính giá vốn: như khách sạn (nửa cabin khi đoàn lẻ), ít nhất 1 cabin / 2 khách cần giường vì cabin không ở 3–4 người như phòng gia đình */
 export const costCabins = (pax: number, rooms: number, singles = 0): number => costRooms(pax, Math.max(rooms, Math.ceil(pax / 2)), singles);
 
 /** Đơn vị của dòng tự nhập: phòng / đêm; vé máy bay, tour ghép, tour nước ngoài theo khách (đổi số khách / cỡ nhóm thì tính lại); còn lại 1 lần */
@@ -141,7 +146,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
   // "1 đơn vị / N khách": số lượng theo số khách, số lần vẫn theo quy tắc của nhóm (nước, tips)
   if (l.perPax && l.perPax >= 1) {
     const base = l.category === "WATER" || l.category === "TIPS" ? autoQty({ ...l, perPax: null }, c).times : undefined;
-    if (l.category === "CRUISE" && l.perPax === 2) return { quantity: costCabins(c.pax, c.rooms, c.singles) };
+    if (l.category === "CRUISE" && l.perPax === 2) return { quantity: costCabins(c.beds ?? c.pax, c.rooms, c.singles) };
     return { quantity: Math.ceil(c.pax / l.perPax), times: base };
   }
   switch (l.category) {
@@ -156,7 +161,7 @@ export function autoQty(l: Pick<QuoteLine, "category" | "unit" | "perPax"> & { n
       return { quantity: c.pax, times: c.guideDays > 0 ? c.guideDays : c.days };
   }
   if (l.unit === "PAX" || l.unit === "TICKET" || l.unit === "MEAL") return { quantity: c.pax };
-  if (l.unit === "ROOM_NIGHT") return { quantity: costRooms(c.pax, c.rooms, c.singles) };
+  if (l.unit === "ROOM_NIGHT") return { quantity: costRooms(c.beds ?? c.pax, c.rooms, c.singles) };
   return { quantity: 1 };
 }
 

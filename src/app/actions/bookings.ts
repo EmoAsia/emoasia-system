@@ -95,6 +95,8 @@ const BookingSchema = z
     closedAt: date,
     adults: z.coerce.number().int().min(1),
     children: z.coerce.number().int().min(0),
+    /** Không gửi (kết nối AI) = giữ */
+    infants: z.preprocess((x) => (x === "" || x == null ? undefined : x), z.coerce.number().int().min(0).optional()),
     landTourVN: money,
     landTourIntl: money,
     airfare: money,
@@ -134,7 +136,7 @@ const EDIT_LABEL: Partial<Record<keyof Edit, string>> = { landTourVN: "Land tour
 /** Các ô phải đi cùng nhau: người khác đổi một ô trong nhóm thì ô mình đang sửa cũng không còn đúng nghĩa (vd. đổi VND → USD) */
 const EDIT_GROUPS: (keyof Edit)[][] = [["currency", "fxRate", "landTourVN", "landTourIntl", "airfare"], ["startDate", "endDate"]];
 const sameVal = (x: unknown, y: unknown) => String(x ?? "") === String(y ?? "");
-const editOf = (b: Booking): Edit => ({ ...Object.fromEntries(EDIT_KEYS.map((k) => [k, b[k as keyof Booking]])), currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1 }) as Edit;
+const editOf = (b: Booking): Edit => ({ ...Object.fromEntries(EDIT_KEYS.map((k) => [k, b[k as keyof Booking]])), infants: b.infants ?? 0, currency: b.currency ?? "VND", fxRate: b.currency === "USD" ? b.fxRate : 1 }) as Edit;
 
 /**
  * Form mở từ trước rồi mới lưu (`was` = giá trị lúc mở): ô người dùng không đổi lấy theo bản mới nhất, ô mình đổi mà người khác
@@ -165,6 +167,7 @@ export async function updateBooking(id: string, _: FormState, form: FormData): P
   if (v.currency === "USD" && !v.fxRate) return { fieldErrors: { fxRate: "Nhập tỷ giá" } };
   const cur = editOf(b);
   v.salesId ??= b.salesId;
+  v.infants ??= b.infants ?? 0;
   if (form.has("was")) {
     const clash = mergeEdit(v, JSON.parse(String(form.get("was"))) as Partial<Edit>, cur);
     if (Object.keys(clash).length) return { fieldErrors: clash };

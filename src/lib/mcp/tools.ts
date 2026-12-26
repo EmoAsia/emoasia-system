@@ -272,6 +272,7 @@ export function getBooking(c: ToolCtx, key: string) {
     ...bookingSummary(c, b),
     adults: b.adults,
     children: b.children,
+    infants: b.infants ?? 0,
     nationality: b.nationality ?? null,
     closedAt: b.closedAt,
     supportSales: nameOf(c.d, b.supportSalesId) ?? null,

@@ -25,7 +25,7 @@ export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
 };
 
 /** Ngày, số khách, giá bán: khoá với mọi vai trò khi số liệu đã chốt (hoàn tất) hoặc booking đã huỷ */
-export const SALE_FIELDS = ["startDate", "endDate", "adults", "children", "landTourVN", "landTourIntl", "airfare", "currency", "fxRate", "closedAt"] as const;
+export const SALE_FIELDS = ["startDate", "endDate", "adults", "children", "infants", "landTourVN", "landTourIntl", "airfare", "currency", "fxRate", "closedAt"] as const;
 export function saleLock(b: Pick<Booking, "status" | "opsStatus">): string | undefined {
   if (b.opsStatus === "COMPLETED") return "Tour đã hoàn tất — mở lại tour trước khi sửa";
   if (b.status === "CANCELLED") return "Booking đã huỷ — khôi phục trước khi sửa";

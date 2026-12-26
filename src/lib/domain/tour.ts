@@ -97,6 +97,8 @@ export interface QuoteDraft {
 
 interface BuildOpts {
   pax: number;
+  /** Số khách cần nửa phòng (`bedGuests`); trống = cả đoàn */
+  beds?: number;
   rooms: number;
   /** Số khách ở phòng đơn */
   singles?: number;
@@ -118,6 +120,7 @@ export function linesFromTour(tourLines: TourLine[], days: number, o: BuildOpts)
   const timesOf = (l: TourLine) => l.times ?? 1;
   const ctx: AutoCtx = {
     pax: Math.max(1, o.pax),
+    beds: o.beds,
     rooms: Math.max(1, o.rooms),
     singles: o.singles,
     // Dòng đặt vào 1 ngày cụ thể: nước / tips… tính cho ngày đó, không phải cả hành trình

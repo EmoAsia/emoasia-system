@@ -11,6 +11,8 @@
  */
 import { addDays, diffDays } from "./dates";
 import { bookingToVnd, sellingPrice } from "./finance/price";
+import { CHILD_AGE_EN } from "./guests";
+import { guestSplit, hasChildRate, type GuestSplit } from "./quote";
 import type { Booking, ID, ISODate, Payment } from "./types";
 import { isSmallRest, type DueState } from "./schedule";
 
@@ -321,31 +323,57 @@ export interface InvoiceSingle {
   usd: number;
 }
 
+/** Báo giá chốt quyết định dòng invoice: phụ thu phòng đơn, % giá trẻ em, khách miễn phí */
+export interface InvoiceSplit extends Partial<Pick<GuestSplit, "childPct" | "foc">> {
+  single?: InvoiceSingle;
+}
+
+/** Đơn giá người lớn + trẻ em nhân lên đúng `total`: giá chẵn như trên báo giá nếu khớp, không thì phần lẻ dồn vào giá trẻ em */
+function childUnits(total: number, g: GuestSplit, cents: boolean): [number, number] {
+  const r = (n: number) => (cents ? Math.round(n * 100) / 100 : round(n));
+  const kid = (a: number) => round((a * g.childPct) / 100);
+  const near = round(total / g.shares);
+  const a = [near, near - 1, near + 1].find((x) => Math.abs(x * g.adults + kid(x) * g.children - total) < 0.005);
+  if (a !== undefined) return [a, kid(a)];
+  const adult = r(total / g.shares);
+  return [adult, g.childPct > 0 ? r((total - adult * g.adults) / g.children) : 0];
+}
+
 /** Dòng mặc định từ booking (giá theo tiền tệ booking → tiền tệ invoice); sales sửa lại mô tả / tách dòng trước khi gửi */
 export function defaultInvoiceLines(
   b: Pick<Booking, "adults" | "children" | "startDate" | "endDate" | "landTourVN" | "landTourIntl" | "airfare" | "currency" | "fxRate">,
   fxRate: number,
   currency: InvoiceCurrency = "USD",
-  single?: InvoiceSingle,
+  split?: InvoiceSplit,
 ): InvoiceLine[] {
-  const pax = Math.max(1, (b.adults || 0) + (b.children || 0));
+  const g = guestSplit({ adults: b.adults || 0, children: b.children || 0, foc: split?.foc, childPct: split?.childPct });
   const days = Math.round((Date.parse(b.endDate) - Date.parse(b.startDate)) / 86_400_000) + 1;
   const from = b.currency ?? "VND";
   // Cùng tiền tệ: giữ nguyên; khác: qua VND (tỷ giá booking để ra VND, tỷ giá invoice để ra USD)
   const conv = (n: number) => (from === currency ? n : currency === "VND" ? bookingToVnd(b, n) : n / (fxRate || 1));
   // USD giữ đúng số booking: giá / khách lẻ thì để 2 số thập phân (1.000 / 3 = 333,33 → tổng vẫn 1.000), không làm tròn chẵn đô
-  const per = (n: number) => (currency === "USD" && from === "USD" ? Math.round((n / pax) * 100) / 100 : round(conv(n) / pax));
+  const cents = currency === "USD" && from === "USD";
+  const all = { pax: g.pax, ...(g.foc ? { foc: g.foc } : {}) };
+  const each = (total: number) => (cents ? Math.round((total / g.payers) * 100) / 100 : round(total / g.payers));
+  // Trẻ em trả khác người lớn → dòng Child riêng ngay dưới dòng người lớn
+  const tour = (description: string, total: number): InvoiceLine[] => {
+    if (!hasChildRate(g)) return [{ group: "PACKAGE", description, ...all, unitPrice: each(total) }];
+    const [adult, child] = childUnits(total, g, cents);
+    return [
+      { group: "PACKAGE", description, ...all, pax: g.adults + g.foc, unitPrice: adult },
+      { group: "PACKAGE", description: `${description}${CHILD_SUFFIX}`, pax: g.children, unitPrice: child },
+    ];
+  };
   const lines: InvoiceLine[] = [];
-  // Giá land của booking gồm cả phụ thu phòng đơn → tách dòng riêng, phần còn lại chia đều theo khách (tổng giữ nguyên)
+  // Giá land của booking gồm cả phụ thu phòng đơn → tách dòng riêng, phần còn lại chia theo khách (tổng giữ nguyên)
+  const { single } = split ?? {};
   const unit = single ? (currency === "USD" ? single.usd : Math.round(single.vnd)) : 0;
   const extra = single ? unit * single.guests : 0;
-  if (extra > 0 && conv(b.landTourVN) > extra) {
-    const land = (conv(b.landTourVN) - extra) / pax;
-    lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: currency === "USD" && from === "USD" ? Math.round(land * 100) / 100 : round(land) });
-    lines.push({ group: "PACKAGE", description: "Single supplement", pax: single!.guests, unitPrice: unit });
-  } else if (b.landTourVN > 0) lines.push({ group: "PACKAGE", description: `${days}-day tour Vietnam`, pax, unitPrice: per(b.landTourVN) });
-  if (b.landTourIntl > 0) lines.push({ group: "PACKAGE", description: "Land tour (international)", pax, unitPrice: per(b.landTourIntl) });
-  if (b.airfare > 0) lines.push({ group: "OTHER", description: "Flights", pax, unitPrice: per(b.airfare) });
+  const land = conv(b.landTourVN), name = `${days}-day tour Vietnam`;
+  if (extra > 0 && land > extra) lines.push(...tour(name, land - extra), { group: "PACKAGE", description: "Single supplement", pax: single!.guests, unitPrice: unit });
+  else if (b.landTourVN > 0) lines.push(...tour(name, land));
+  if (b.landTourIntl > 0) lines.push(...tour("Land tour (international)", conv(b.landTourIntl)));
+  if (b.airfare > 0) lines.push({ group: "OTHER", description: "Flights", ...all, unitPrice: each(conv(b.airfare)) });
   return lines;
 }
 
@@ -378,18 +406,19 @@ type InvoiceBasis = Parameters<typeof defaultInvoiceLines>[0];
 export const invoiceRate = (inv: Pick<CustomerInvoice, "fxRate">, b: Pick<Booking, "currency" | "fxRate">) => (b.currency === "USD" && b.fxRate ? b.fxRate : inv.fxRate);
 
 /** Dòng app tự sinh từ giá booking (defaultInvoiceLines); còn lại là dòng sales tự thêm */
-const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|Flights|International flight)$/.test(l.description);
+const CHILD_SUFFIX = ` – child (${CHILD_AGE_EN})`;
+const isAutoLine = (l: Pick<InvoiceLine, "description">) => /^(\d+-day tour Vietnam|Single supplement|Land tour \(international\)|Flights|International flight)$/.test(l.description.replace(CHILD_SUFFIX, ""));
 
 /** Dòng invoice dựng lại theo giá, số khách, số ngày hiện tại của booking; giữ dòng sales tự thêm */
-export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate">, b: InvoiceBasis, single?: InvoiceSingle): InvoiceLine[] =>
-  [...defaultInvoiceLines(b, invoiceRate(inv, b), inv.currency, single), ...inv.lines.filter((l) => !isAutoLine(l))];
+export const linesFromBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate">, b: InvoiceBasis, split?: InvoiceSplit): InvoiceLine[] =>
+  [...defaultInvoiceLines(b, invoiceRate(inv, b), inv.currency, split), ...inv.lines.filter((l) => !isAutoLine(l))];
 
 const lineKey = (l: InvoiceLine) => [l.group, l.description, l.pax, l.foc || 0, l.unitPrice].join("|");
 export const sameInvoiceLines = (a: InvoiceLine[], b: InvoiceLine[]) => a.length === b.length && a.every((l, i) => lineKey(l) === lineKey(b[i]));
 
 /** Invoice còn đúng bản app tự sinh từ booking (chưa ai sửa dòng, giảm trừ) → đổi giá booking thì tính lại được */
-export const invoiceFollowsBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate" | "adjustments">, b: InvoiceBasis, single?: InvoiceSingle) =>
-  !inv.adjustments?.length && sameInvoiceLines(inv.lines, defaultInvoiceLines(b, inv.fxRate, inv.currency, single));
+export const invoiceFollowsBooking = (inv: Pick<CustomerInvoice, "lines" | "currency" | "fxRate" | "adjustments">, b: InvoiceBasis, split?: InvoiceSplit) =>
+  !inv.adjustments?.length && sameInvoiceLines(inv.lines, defaultInvoiceLines(b, inv.fxRate, inv.currency, split));
 
 /** Số invoice: <code booking>-INV<n> */
 export const invoiceNumber = (code: string, n: number) => `${code}-INV${n}`;
