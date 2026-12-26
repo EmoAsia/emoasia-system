@@ -5,6 +5,8 @@ import { incomeForm, incomingRows } from "@/lib/data/customer-pay";
 import { db } from "@/lib/data/repo";
 import { fundOptionsOf, prepaidFunds } from "@/lib/data/funds";
 import { pickTab } from "@/lib/tabs";
+import { TxnDialog } from "../finance/_lib/finance-client";
+import { txnFormData } from "../finance/_lib/txn-form";
 import { canManageFinance } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -76,10 +78,10 @@ export default async function CashPage({ searchParams }: { searchParams: Promise
   const bank = reqRows.filter((r) => r.status === "ORDERED").sort(byDue);
   const done = reqRows.filter((r) => (r.status === "PAID" || r.status === "REJECTED") && r.doneAt >= doneFrom).sort((a, b) => b.doneAt.localeCompare(a.doneAt));
   const counts: Record<Tab, number> = { in: incoming.length, order: order.length, bank: bank.length, done: done.length };
-  const funds = fundOptionsOf(d);
+  const funds = fundOptionsOf(d, user);
   return (
     <>
-      <PageHeader title="Thu chi" actions={<RecordIncomeButton {...await incomeForm(d, user, today)} />} info="Tiền khách, NCC hoàn, guide hoàn ứng do sales / điều hành báo: đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị chi (NCC, guide, hoàn tiền khách): lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
+      <PageHeader title="Thu chi" actions={<><RecordIncomeButton {...await incomeForm(d, user, today)} />{!!funds?.length && <TxnDialog data={await txnFormData(d, user, today)} />}</>} info="Tiền khách, NCC hoàn, guide hoàn ứng do sales / điều hành báo: đối chiếu sao kê rồi xác nhận — chỉ khoản đã xác nhận mới tính vào số đã thu, quỹ và đợt invoice. Đề nghị chi (NCC, guide, hoàn tiền khách): lập lệnh trên ngân hàng → Quản lý duyệt → bấm Đã chi để ghi vào sổ." />
       <PageBody>
         <nav className="flex gap-1 overflow-x-auto border-b text-sm whitespace-nowrap" aria-label="Thu chi">
           {TABS.map((t) => (
