@@ -138,7 +138,7 @@ describe("mốc tuổi và % vé trẻ em là cấu hình (db/0194)", () => {
     expect((await mine())[0]).toMatchObject({ childFrom: 4, adultFrom: 10, childAirPct: 100 });
 
     await actAs(admin, () => saveSettings({}, fd({ childFrom: 4, adultFrom: 10, childAirPct: 100 })));
-    const b = await convert(await byId(made.id), { adults: 2, children: 1, startDate: "2027-03-01", endDate: "2027-03-04", landTourVN: 1000 });
+    const b = await convert(await byId(made.id), { adults: 2, children: 1, startDate: "2027-03-01", endDate: "2027-03-04", landTourVN: 1000, salesId: (await db()).users.find((u) => u.role === "SALES" && u.teams?.includes("SALES" as never))!.id });
     expect(b).toMatchObject({ childFrom: 3, adultFrom: 12 });
     await actAs(admin, () => createQuote({ bookingId: b.id }, undefined, undefined, undefined, "blank")).catch(() => undefined);
     const inBooking = (await db()).quotes.filter((x) => x.bookingId === b.id).sort((a, c) => c.revision - a.revision)[0];
