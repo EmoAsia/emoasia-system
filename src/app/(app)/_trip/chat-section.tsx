@@ -39,14 +39,15 @@ export async function ChatSection({ user, r, b, templates }: { user: User; r: Le
           <ChatThread
             key={c.id}
             conv={c}
-            canReply={canReply}
-            canSync
+            canReply={canReply && !c.moved}
+            canSync={!c.moved}
+            readOnlyNote={c.moved ? "Khách quay lại hỏi chuyến khác: hội thoại đã sang request mới, ở đây giữ đoạn chat của chuyến này." : undefined}
             outside24h={w.outside24h}
             hoursSince={w.hours}
             templates={canReply ? templates : []}
             pancakeUrl={pancakeConversationUrl(c.pageId, c.externalId)}
             sendDisabledReason={replyOn ? undefined : REPLY_OFF}
-            headerEnd={canLink ? <ChatThreadMenu key={`menu-${c.id}`} conversationId={c.id} name={c.customerName} /> : undefined}
+            headerEnd={canLink && !c.moved ? <ChatThreadMenu key={`menu-${c.id}`} conversationId={c.id} name={c.customerName} /> : undefined}
           />
         );
       })}

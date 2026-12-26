@@ -2,6 +2,7 @@
 
 import { findRequestByRef } from "@/lib/domain/code";
 import { revalidatePath } from "next/cache";
+import { ChatTaken, attachChat } from "@/lib/data/chat-writes";
 import { audit, db } from "@/lib/data/repo";
 import { sql } from "@/lib/data/sql";
 import type { Booking, Lead, User } from "@/lib/domain/types";
@@ -76,7 +77,8 @@ async function withRequestInfo(user: User, items: LinkableChat[]): Promise<Linka
   const d = await db();
   return items.map((c) => {
     const r = c.requestId ? d.requests.find((x) => x.id === c.requestId) : undefined;
-    if (!r) return c;
+    // Khách quay lại sau khi chuyến cũ đã đóng (hội thoại về Mới): gắn được vào request mới, không coi là đang gắn
+    if (!r || c.status === "NEW") return { ...c, requestId: undefined };
     const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
     return {
       ...c,
@@ -129,7 +131,8 @@ async function attach(conversationId: string, requestId: string, pasted = false)
   if (!c) return { error: "Không tìm thấy hội thoại" };
   const { r, b } = await trip(requestId);
   if (!r || !canLinkChat(user, r, b)) return { error: "Bạn không có quyền gắn chat cho chuyến đi này" };
-  if (c.request_id === r.id) return { ok: true };
+  // Đang gắn đúng request này; khách quay lại (về Mới) thì gắn lại là đã xử lý
+  if (c.request_id === r.id && c.status !== "NEW") return { ok: true };
   const from = await trip(c.request_id);
   if (from.r && !canLinkChat(user, from.r, from.b)) return { error: `Hội thoại đang gắn với request ${from.r.code ?? from.r.customerName} — chỉ sales phụ trách hoặc quản lý chuyển được` };
   if (!from.r && !pasted && !(await mayHandleChat(user, c.id))) {
@@ -137,15 +140,14 @@ async function attach(conversationId: string, requestId: string, pasted = false)
     const { phones, emails } = await contactsOf(r, b);
     if (!phones.some((p) => samePhone(p, c.phone)) && !(c.email && emails.some((e) => e?.trim().toLowerCase() === c.email!.toLowerCase()))) return { error: NOT_MINE };
   }
-  const rows = await (await sql()).query(
-    `UPDATE app.chat_conversation SET status = 'LINKED', request_id = $2::uuid, handled_by_id = $3::uuid, handled_at = now(), updated_at = now()
-      WHERE id = $1::uuid AND request_id IS NOT DISTINCT FROM $4::uuid RETURNING id`,
-    [c.id, r.id, user.id, c.request_id],
-  );
-  if (rows.length === 0) return { error: "Hội thoại vừa được người khác xử lý — tải lại trang" };
+  const done = await (await sql()).tx((q) => attachChat(q, user, { conversationId: c.id, requestId: r.id, status: "LINKED", from: c.request_id, fill: "all" })).catch((e) => {
+    if (e instanceof ChatTaken) return { error: e.message };
+    throw e;
+  });
+  if ("error" in done) return done;
   const info = { conversationId: c.id, name: c.customer_name ?? undefined, channel: c.channel_name };
-  await audit(user.id, "request", r.id, "chat.link", { ...info, from: from.r ? from.r.code ?? from.r.customerName : undefined });
-  if (from.r) await audit(user.id, "request", from.r.id, "chat.unlink", { ...info, to: r.code ?? r.customerName });
+  await audit(user.id, "request", r.id, "chat.link", { ...info, from: from.r && from.r.id !== r.id ? from.r.code ?? from.r.customerName : undefined, filled: done.filled.length ? done.filled : undefined });
+  if (from.r && from.r.id !== r.id) await audit(user.id, "request", from.r.id, "chat.unlink", { ...info, to: r.code ?? r.customerName });
   touch();
   return { ok: true };
 }
@@ -162,7 +164,7 @@ export async function moveChat(conversationId: string, requestRef: string): Prom
   return linkChat(conversationId, r.id);
 }
 
-/** Gỡ hội thoại khỏi chuyến đi → quay về "Mới" ở Pancake chat */
+/** Gỡ hội thoại khỏi chuyến đi → quay về "Mới" ở Pancake Leads */
 export async function unlinkChat(conversationId: string): Promise<Result> {
   const user = await requireUser();
   const c = await loadConv(conversationId);
@@ -170,10 +172,10 @@ export async function unlinkChat(conversationId: string): Promise<Result> {
   const { r, b } = await trip(c.request_id);
   if (!r) return { error: "Hội thoại chưa gắn chuyến đi nào" };
   if (!canLinkChat(user, r, b)) return { error: "Bạn không có quyền gỡ chat của chuyến đi này" };
-  await (await sql()).query(
-    "UPDATE app.chat_conversation SET status = 'NEW', request_id = NULL, handled_by_id = NULL, handled_at = NULL, updated_at = now() WHERE id = $1::uuid",
-    [c.id],
-  );
+  await (await sql()).tx(async (q) => {
+    await q("UPDATE app.chat_conversation SET status = 'NEW', request_id = NULL, handled_by_id = NULL, handled_at = NULL, updated_at = now() WHERE id = $1::uuid", [c.id]);
+    await q("DELETE FROM app.chat_conversation_request WHERE conversation_id = $1::uuid AND request_id = $2::uuid", [c.id, r.id]);
+  });
   await audit(user.id, "request", r.id, "chat.unlink", { conversationId: c.id, name: c.customer_name ?? undefined, channel: c.channel_name });
   touch();
   return { ok: true };
@@ -211,14 +213,13 @@ export async function importChatToRequest(requestId: string, input: string): Pro
   // Hội thoại inbox: mã = <page_id>_<id khách>; khác → comment
   const type = ref.conversationId.startsWith(`${ch.page_id}_`) ? "INBOX" : "COMMENT";
   const [row] = await s.query<{ id: string }>(
-    `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name, status, request_id, handled_by_id, handled_at)
-     VALUES ($1::uuid, $2, $3, $4, 'LINKED', $5::uuid, $6::uuid, now())
-     ON CONFLICT (channel_id, external_id) DO NOTHING RETURNING id`,
-    [ch.id, ref.conversationId, type, firstCustomer?.senderName ?? null, r.id, user.id],
+    `INSERT INTO app.chat_conversation (channel_id, external_id, type, customer_name) VALUES ($1::uuid, $2, $3, $4) ON CONFLICT (channel_id, external_id) DO NOTHING RETURNING id`,
+    [ch.id, ref.conversationId, type, firstCustomer?.senderName ?? null],
   );
   if (!row) return { error: "Hội thoại vừa được thêm — thử lại" };
   const added = await storeMessages(row.id, got.messages);
-  await audit(user.id, "request", r.id, "chat.link", { conversationId: row.id, name: firstCustomer?.senderName, channel: ch.name, imported: added });
+  const { filled } = await s.tx((q) => attachChat(q, user, { conversationId: row.id, requestId: r.id, status: "LINKED", from: "OPEN", fill: "all" }));
+  await audit(user.id, "request", r.id, "chat.link", { conversationId: row.id, name: firstCustomer?.senderName, channel: ch.name, imported: added, filled: filled.length ? filled : undefined });
   touch();
   return { ok: true, added };
 }

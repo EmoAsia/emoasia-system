@@ -93,6 +93,11 @@ export function canViewCustomers(user: User): boolean {
   return canViewRequests(user) && user.role !== "MARKETING";
 }
 
+/** Sửa hồ sơ khách: sales (khách của mình — kiểm thêm canSeeCustomer), người quản lý bán hàng */
+export const canEditCustomer = (user: User): boolean => user.active && (user.role === "SALES" || managesSales(user));
+/** Gộp / xoá hồ sơ khách, thấy cả hồ sơ chưa có chuyến: người chia sales (Sales Manager, Quản lý, Quản trị) */
+export const canMergeCustomers = (user: User): boolean => managesSales(user);
+
 /** Vai trò Sales: request của mình. Người đã đổi sang vai trò khác không còn quyền trên request cũ dù tên vẫn ở ô sales */
 export function canSeeRequest(user: User, r: Lead): boolean {
   return can(user, "request.view_all") || (user.active && user.role === "SALES" && r.salesId === user.id);

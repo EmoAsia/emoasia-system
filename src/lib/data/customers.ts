@@ -1,13 +1,29 @@
 import type { Query } from "./sql";
+import { rowsOf } from "./index-by";
 import { fromRow, insertRow, updateRow } from "./rows";
-import { customerKindOf, customerPatch, emailKey, findCustomer, phoneKey, withoutContactConflicts, type CustomerFields, type CustomerKind } from "../domain/customer";
-import type { Customer, Lead, User } from "../domain/types";
-import { can, canSeeRequest } from "../rbac";
+import {
+  contactConflictNotice, customerKind, customerPatch, emailKey, findCustomer, otherPerson, phoneKey, withoutContactConflicts, type ContactConflict, type CustomerFields, type CustomerKind,
+} from "../domain/customer";
+import { fmtDate } from "../domain/dates";
+import { REQUEST_STATUS_LABEL } from "../domain/labels";
+import type { Booking, Customer, Lead, User } from "../domain/types";
+import { can, canLinkChat, canSeeBooking, canSeeTrip } from "../rbac";
+import { bookingUrl, leadUrl } from "../trip-nav";
 
-/** Ai được chọn / xem khách này: thấy mọi request → mọi khách; còn lại → khách có chuyến mình được xem (như trang Khách hàng) */
-export function canSeeCustomer(user: User, customerId: string, requests: Lead[]): boolean {
-  if (can(user, "request.view_all")) return true;
-  return requests.some((r) => r.customerId === customerId && canSeeRequest(user, r));
+type Trips = { requests: Lead[]; bookings: Booking[] };
+export interface CustomerTrip { r: Lead; b?: Booking }
+
+const bookingOf = (d: Trips, r: Lead) => (r.bookingId ? rowsOf(d.bookings, "id", r.bookingId)[0] : undefined);
+
+/** Mọi chuyến của khách: request + booking đã chốt của nó */
+export const tripsOfCustomer = (d: Trips, customerId: string): CustomerTrip[] => rowsOf(d.requests, "customerId", customerId).map((r) => ({ r, b: bookingOf(d, r) }));
+
+/**
+ * Ai được chọn / xem khách này: thấy mọi request → mọi khách; còn lại → khách có chuyến mình được xem — phụ trách request,
+ * hoặc sales chính / hỗ trợ của booking (nhận bàn giao booking thì mở được hồ sơ khách)
+ */
+export function canSeeCustomer(user: User, customerId: string, d: Trips): boolean {
+  return can(user, "request.view_all") || tripsOfCustomer(d, customerId).some((t) => canSeeTrip(user, t.r, t.b));
 }
 
 export interface CustomerOption {
@@ -16,26 +32,100 @@ export interface CustomerOption {
   phone: string;
   email: string;
   nationality: string;
-  trips: number;
+  requests: number;
+  /** Booking không huỷ */
+  bookings: number;
   kind: CustomerKind;
 }
 
-export function customerOption(c: Customer, d: { requests: Lead[]; bookings: { id: string; status: string }[] }): CustomerOption {
+const liveBookings = (trips: CustomerTrip[]) => trips.filter((t) => t.b && t.b.status !== "CANCELLED").map((t) => t.b!);
+
+export function customerOption(c: Customer, d: Trips): CustomerOption {
+  const trips = tripsOfCustomer(d, c.id), booked = liveBookings(trips);
   return {
     id: c.id,
     name: c.name,
     phone: c.phone ?? "",
     email: c.email ?? "",
     nationality: c.nationality ?? "",
-    trips: d.requests.filter((r) => r.customerId === c.id).length,
-    kind: customerKindOf(c.id, d.requests, new Map(d.bookings.map((b) => [b.id, b]))),
+    requests: trips.length,
+    bookings: booked.length,
+    kind: customerKind(booked),
   };
 }
 
+/** Số chuyến khác của khách, ngoài chuyến đang xem */
+export function otherTripsOf(d: Trips, customerId: string | undefined, requestId: string | undefined): { requests: number; bookings: number } {
+  const trips = customerId ? tripsOfCustomer(d, customerId).filter((t) => t.r.id !== requestId) : [];
+  return { requests: trips.length, bookings: liveBookings(trips).length };
+}
+
+/** Câu báo SĐT / email không ghi được vào hồ sơ vì đã thuộc khách khác, kèm link hồ sơ kia khi người dùng mở được */
+export function conflictNotice(user: User, d: Trips, conflicts: ContactConflict[] = []): { notice?: string; noticeHref?: string } {
+  const other = conflicts.find((c) => canSeeCustomer(user, c.ownerId, d));
+  return { notice: contactConflictNotice(conflicts), noticeHref: other && `/customers/${other.ownerId}` };
+}
+
 /** Khách người dùng được xem (undefined = tất cả) */
-export function visibleCustomerIds(user: User, requests: Lead[]): Set<string> | undefined {
+export function visibleCustomerIds(user: User, d: Trips): Set<string> | undefined {
   if (can(user, "request.view_all")) return undefined;
-  return new Set(requests.filter((r) => r.customerId && canSeeRequest(user, r)).map((r) => r.customerId!));
+  return new Set(d.requests.filter((r) => r.customerId && canSeeTrip(user, r, bookingOf(d, r))).map((r) => r.customerId!));
+}
+
+/** Chuyến còn chạy: request chưa đóng, hoặc booking chưa huỷ và chưa về */
+const isOpenTrip = ({ r, b }: CustomerTrip, today: string): boolean => (b ? b.status !== "CANCELLED" && b.endDate >= today : r.status !== "LOST" && r.status !== "WON");
+const tripSalesId = ({ r, b }: CustomerTrip): string | undefined => b?.salesId ?? r.salesId;
+/** Sales đang theo khách này ở các chuyến còn chạy */
+export const openTripSales = (d: Trips & { users: User[] }, customerId: string, today: string) =>
+  tripsOfCustomer(d, customerId).filter((t) => isOpenTrip(t, today)).map((t) => ({ salesId: tripSalesId(t), sales: d.users.find((u) => u.id === tripSalesId(t))?.name }));
+
+export interface CustomerMatchTrip {
+  requestId: string;
+  label: string;
+  open: boolean;
+  sales?: string;
+  /** Mình đang phụ trách */
+  mine: boolean;
+  /** Có khi người dùng mở được */
+  href?: string;
+  /** Người dùng gắn chat vào chuyến này được */
+  linkable: boolean;
+}
+
+/** Khách trùng SĐT / email với thông tin đang nhập: là ai, ai đang theo. Không kèm tiền / liên hệ — có thể là khách của sales khác */
+export interface CustomerMatch {
+  name: string;
+  kind: CustomerKind;
+  requests: number;
+  bookings: number;
+  /** Hồ sơ để chọn thẳng, khi người dùng được xem khách này */
+  option?: CustomerOption;
+  /** Chuyến còn chạy (của ai cũng báo) + chuyến cũ người dùng xem được, tối đa 5 */
+  trips: CustomerMatchTrip[];
+}
+
+export function matchCustomer(user: User, d: Trips & { customers: Customer[]; users: User[] }, contact: { phone?: string; email?: string }, today: string): CustomerMatch | undefined {
+  const c = findCustomer(d.customers, contact);
+  if (!c) return undefined;
+  const { requests, bookings, kind, ...option } = customerOption(c, d);
+  const at = (t: CustomerTrip) => t.b?.startDate ?? t.r.receivedAt;
+  const trips = tripsOfCustomer(d, c.id)
+    .map((t) => ({ t, open: isOpenTrip(t, today), see: canSeeTrip(user, t.r, t.b) }))
+    .filter((x) => x.open || x.see)
+    .sort((a, b) => Number(b.open) - Number(a.open) || at(b.t).localeCompare(at(a.t)))
+    .slice(0, 5)
+    .map(({ t, open, see }): CustomerMatchTrip => ({
+      requestId: t.r.id,
+      open,
+      label: t.b
+        ? `${t.b.status === "CANCELLED" ? "Booking đã huỷ" : t.b.endDate < today ? "Đã đi" : "Đã chốt booking"} · đi ${fmtDate(t.b.startDate)}`
+        : `${REQUEST_STATUS_LABEL[t.r.status]} · nhận ${fmtDate(t.r.receivedAt)}`,
+      sales: d.users.find((u) => u.id === tripSalesId(t))?.name,
+      mine: tripSalesId(t) === user.id,
+      linkable: canLinkChat(user, t.r, t.b),
+      href: !see ? undefined : t.b && canSeeBooking(user, t.b) ? bookingUrl(t.b) : leadUrl(t.r),
+    }));
+  return { name: c.name, requests, bookings, kind, option: canSeeCustomer(user, c.id, d) ? { ...option, requests, bookings, kind } : undefined, trips };
 }
 
 /**
@@ -50,28 +140,56 @@ async function justCreated(q: Query, input: CustomerFields): Promise<Customer | 
   return findCustomer(rows.map((r) => fromRow<Customer>(r)), input);
 }
 
+/** Người dùng chọn gì ở ô Khách hàng của form tạo request / booking / lead */
+export interface CustomerChoice {
+  /** Khách có sẵn */
+  customerId?: string;
+  /** Bấm "Khách mới" */
+  isNew?: boolean;
+  /** Đã thấy cảnh báo trùng liên hệ mà vẫn chọn (dùng hồ sơ trùng, hoặc vẫn tạo hồ sơ mới) */
+  confirmed?: boolean;
+}
+export const customerChoice = (form: FormData): CustomerChoice => ({
+  customerId: String(form.get("customerId") ?? "").trim() || undefined,
+  isNew: form.get("newCustomer") === "1",
+  confirmed: form.get("customerConfirmed") === "1",
+});
+
+/** SĐT / email đã thuộc hồ sơ khác mà người dùng chưa chọn dùng hồ sơ đó hay tạo mới */
+export class DuplicateCustomer extends Error {
+  constructor(name: string) {
+    super(`SĐT / email này đã thuộc khách ${name} — chọn dùng hồ sơ đó hoặc tạo khách mới`);
+  }
+}
+/** Bọc transaction tạo request / booking: trùng khách chưa xác nhận → lỗi ở ô Khách hàng, không lưu gì */
+export const duplicateCustomerError = (e: unknown): { fieldErrors: Record<string, string> } => {
+  if (e instanceof DuplicateCustomer) return { fieldErrors: { customerId: e.message } };
+  throw e;
+};
+
 /**
  * Gắn khách cho request / booking mới:
- * - `customerId` (người dùng chọn khách có sẵn) → dùng khách đó, ô có nhập mà khác hồ sơ thì cập nhật hồ sơ;
- * - `forceNew` (người dùng bấm "Khách mới") → luôn tạo khách mới;
- * - không chọn → trùng SĐT / email thì dùng khách cũ (chỉ điền ô hồ sơ đang trống), không thì tạo khách mới.
+ * - chọn khách có sẵn → dùng khách đó, ô có nhập mà khác hồ sơ thì cập nhật hồ sơ;
+ * - "Khách mới" → tạo khách mới; trùng SĐT / email mà chưa xác nhận → `DuplicateCustomer`;
+ * - không chọn → trùng SĐT / email thì dùng khách cũ (chỉ điền ô hồ sơ đang trống; tên khác hẳn thì phải xác nhận), không thì tạo khách mới.
  * Kiểm quyền thấy khách do nơi gọi làm (`canSeeCustomer`).
  */
 export async function resolveCustomer(
   q: Query,
   customers: Customer[],
   input: CustomerFields & { name: string },
-  customerId?: string,
-  forceNew = false,
-): Promise<{ id: string; matched: boolean; created: boolean; updated: string[]; conflicts?: { field: "phone" | "email"; owner: string }[] }> {
-  const picked = customerId ? customers.find((c) => c.id === customerId) : undefined;
-  const existing = picked ?? (forceNew ? undefined : findCustomer(customers, input) ?? (await justCreated(q, input)));
+  choice: CustomerChoice = {},
+): Promise<{ id: string; name: string; matched: boolean; created: boolean; updated: string[]; conflicts?: ContactConflict[] }> {
+  const picked = choice.customerId ? customers.find((c) => c.id === choice.customerId) : undefined;
+  const hit = picked ? undefined : findCustomer(customers, input) ?? (await justCreated(q, input));
+  if (hit && !choice.confirmed && (choice.isNew || otherPerson(input.name, hit.name))) throw new DuplicateCustomer(hit.name);
+  const existing = picked ?? (choice.isNew ? undefined : hit);
   if (!existing) {
     const id = await insertRow(q, "customer", { name: input.name, email: input.email, phone: input.phone, phoneKey: phoneKey(input.phone), nationality: input.nationality });
-    return { id, matched: false, created: true, updated: [] };
+    return { id, name: input.name, matched: false, created: true, updated: [] };
   }
   // Chọn khách có sẵn rồi sửa SĐT / email trùng khách khác → không ghi vào hồ sơ (tránh 2 hồ sơ cùng liên hệ)
   const { patch, conflicts } = withoutContactConflicts(customerPatch(existing, input, picked ? "overwrite" : "fill"), existing.id, customers);
   await updateRow(q, "customer", existing.id, patch);
-  return { id: existing.id, matched: true, created: false, updated: Object.keys(patch).filter((k) => k !== "phoneKey"), conflicts };
+  return { id: existing.id, name: existing.name, matched: true, created: false, updated: Object.keys(patch).filter((k) => k !== "phoneKey"), conflicts };
 }

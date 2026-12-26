@@ -9,7 +9,7 @@ import { DEPOSIT_STATE_LABEL, depositState } from "@/lib/domain/booking-state";
 import { OPS_STATUS_LABEL, REQUEST_STATUS_LABEL } from "@/lib/domain/labels";
 import { money } from "@/lib/format";
 import { can, canEditOps, canEditRequest, canMessageCustomer, canSeeBooking, canSeeTrip, canViewCustomers, canViewSuppliers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
-import { canSeeCustomer } from "@/lib/data/customers";
+import { canSeeCustomer, customerOption, tripsOfCustomer } from "@/lib/data/customers";
 import { supplierLines, isOutstanding } from "@/lib/domain/supplier-ledger";
 import { SUPPLIER_TYPE_LABEL, supplierTypes } from "@/lib/domain/suppliers";
 import { tripStage, TRIP_STAGE_LABEL } from "@/lib/domain/trip";
@@ -164,19 +164,21 @@ export async function peekEntity(href: string): Promise<PeekData | null> {
     };
   }
   const c = d.customers.find((x) => x.id === m[2]);
-  if (!c || !canViewCustomers(user) || !canSeeCustomer(user, c.id, d.requests)) return null;
-  const reqs = d.requests.filter((r) => r.customerId === c.id).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
-  const last = reqs[0];
-  const lastB = last?.bookingId ? d.bookings.find((b) => b.id === last.bookingId) : undefined;
+  if (!c || !canViewCustomers(user) || !canSeeCustomer(user, c.id, d)) return null;
+  const trips = tripsOfCustomer(d, c.id).sort((a, b) => b.r.receivedAt.localeCompare(a.r.receivedAt));
+  const option = customerOption(c, d);
+  // Chuyến gần nhất người dùng mở được (khách có thể còn chuyến của sales khác)
+  const last = trips.find((t) => canSeeTrip(user, t.r, t.b));
   return {
     href: `/customers/${c.id}`, kind: "customer", title: c.name, sub: c.nationality ?? "", status: "",
     facts: [
-      { label: "Request", value: String(reqs.length) },
-      { label: "Booking", value: String(reqs.filter((r) => r.bookingId).length) },
-      ...(last ? [{ label: "Gần nhất", value: `${fmtDate(last.receivedAt)} · ${TRIP_STAGE_LABEL[tripStage(last, lastB, today)]}` }] : []),
+      { label: "Request", value: String(option.requests) },
+      { label: "Booking", value: String(option.bookings) },
+      ...(last ? [{ label: "Gần nhất", value: `${fmtDate(last.r.receivedAt)} · ${TRIP_STAGE_LABEL[tripStage(last.r, last.b, today)]}` }] : []),
+      ...(c.note ? [{ label: "Ghi chú", value: c.note.slice(0, 200) }] : []),
     ],
     todo: [], notes: [],
-    links: last ? [{ label: "Chuyến gần nhất", href: lastB ? `/bookings/${lastB.id}` : `/requests/${last.id}` }] : undefined,
+    links: last ? [{ label: "Chuyến gần nhất", href: last.b && canSeeBooking(user, last.b) ? `/bookings/${last.b.id}` : `/requests/${last.r.id}` }] : undefined,
   };
 }
 

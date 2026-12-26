@@ -134,7 +134,7 @@ export function SidePanelFrame({ sections, initial, requestTab, children }: {
       </div>
       {/* Điện thoại / tablet dọc: cùng nội dung trong ngăn */}
       <Sheet open={sheet} onOpenChange={setSheet}>
-        <SheetContent className="w-full gap-0 overflow-y-auto sm:max-w-md">
+        <SheetContent className="gap-0 overflow-y-auto">
           <SheetHeader className="sr-only">
             <SheetTitle>Việc & ghi chú</SheetTitle>
             <SheetDescription>Việc cần làm, ghi chú nội bộ và nhật ký</SheetDescription>

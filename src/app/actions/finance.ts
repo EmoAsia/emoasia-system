@@ -10,9 +10,9 @@ import { findBookingByRef } from "@/lib/domain/code";
 import { stripThousands } from "@/lib/domain/money-text";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { recordTxn, voidTxns } from "@/lib/data/fin-txn";
+import { recordTxn, sentBefore, voidTxns } from "@/lib/data/fin-txn";
 import { fundError } from "@/lib/data/funds";
-import { assertPayable, txOrError } from "@/lib/data/pay-guard";
+import { assertPayable, PayError, txOrError } from "@/lib/data/pay-guard";
 import { claimForOnlyInvoice } from "@/lib/data/customer-pay";
 import { rowsOf } from "@/lib/data/core-cache";
 import { audit, computeView, db } from "@/lib/data/repo";
@@ -67,10 +67,12 @@ const TxnSchema = z.object({
   confirmUnverified: z.string().optional(),
   /** Đã xem cảnh báo trùng / số lạ, vẫn ghi */
   confirm: z.string().optional(),
+  /** Mã của lần mở form (sentBefore): bấm Lưu lại sau khi mất mạng không ghi hai lần */
+  opId: z.string().uuid().optional().catch(undefined),
 });
 
 /** Cần chọn quỹ (tiền thật vào / ra quỹ nào) */
-const NEEDS_FUND: TxnKind[] = ["CUSTOMER_IN", "CUSTOMER_REFUND", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"];
+const NEEDS_FUND: TxnKind[] = ["CUSTOMER_IN", "CUSTOMER_REFUND", "SUPPLIER_PAY", "EXPENSE", "INCOME", "TRANSFER", "GUIDE_ADVANCE", "GUIDE_RETURN"];
 
 /** Form "+ Thu / chi" ở Tài chính › Thu chi */
 export async function saveTxn(_: FormState, form: FormData): Promise<FormState> {
@@ -98,6 +100,8 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   let unverified: string[] = [];
   const sv = v.serviceId ? d.services.find((x) => x.id === v.serviceId) : undefined;
   if (v.serviceId && !sv) return { fieldErrors: { serviceId: "Không tìm thấy dịch vụ" } };
+  const sent = sentBefore(d.finTxns, v.opId, { kind: v.kind, date: v.date, amount, bookingId: sv?.bookingId ?? bookingId });
+  if (sent) return sent;
   switch (v.kind) {
     case "CUSTOMER_IN":
     case "CUSTOMER_REFUND":
@@ -142,7 +146,7 @@ export async function saveTxn(_: FormState, form: FormData): Promise<FormState> 
   const res = await txOrError(s, async (q) => {
     if (sv && (v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND")) await assertPayable(q, [{ serviceId: sv.id, amount }]);
     const txnId = await recordTxn(q, {
-      kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined, fxRate: v.currency === "USD" ? fx : undefined,
+      id: v.opId, kind: v.kind, date: v.date, amount, currency: v.currency, originalAmount: v.currency === "USD" ? v.amount : undefined, fxRate: v.currency === "USD" ? fx : undefined,
       accountId: v.accountId, toAccountId: v.kind === "TRANSFER" ? v.toAccountId : undefined,
       categoryId: v.kind === "EXPENSE" || v.kind === "INCOME" ? v.categoryId : undefined,
       bookingId, opsServiceId: v.kind === "SUPPLIER_PAY" || v.kind === "GUIDE_SPEND" ? sv?.id : undefined,
@@ -333,10 +337,17 @@ export async function saveGuideTxn(bookingId: string, _: FormState, form: FormDa
     touch();
     return { ok: true };
   }
+  if (v.kind === "GUIDE_RETURN" && !canManageFinance(user)) return { error: "Hoàn ứng do Kế toán ghi khi nhận tiền" };
   if (v.kind !== "GUIDE_SPEND" && !v.accountId) return { fieldErrors: { accountId: "Chọn quỹ" } };
   if (v.accountId && !d.finAccounts.some((a) => a.id === v.accountId && a.active)) return { fieldErrors: { accountId: "Quỹ không hợp lệ" } };
-  const s = await sql();
-  const id = await s.tx(async (q) => {
+  const res = await txOrError(await sql(), async (q) => {
+    if (v.kind === "GUIDE_RETURN" || (v.kind === "GUIDE_SPEND" && !canManageFinance(user))) {
+      // Không quá số guide đang giữ của tour này, tính lại sau khi khoá
+      await q("SELECT id FROM app.booking WHERE id = $1 FOR UPDATE", [b.id]);
+      const [h] = await q<{ n: number }>(`SELECT coalesce(sum(CASE kind WHEN 'GUIDE_ADVANCE' THEN amount ELSE -amount END), 0) AS n FROM app.fin_txn
+        WHERE booking_id = $1 AND resource_id = $2 AND kind IN ('GUIDE_ADVANCE', 'GUIDE_SPEND', 'GUIDE_RETURN') AND voided_at IS NULL`, [b.id, v.resourceId]);
+      if (v.amount > Number(h.n) + 0.5) throw new PayError(`Guide chỉ còn giữ ${Math.max(0, Math.round(Number(h.n))).toLocaleString("vi-VN")}đ của tour này`);
+    }
     const txnId = await recordTxn(q, {
       kind: v.kind, date: v.date, amount: Math.round(v.amount), resourceId: v.resourceId, bookingId: b.id,
       accountId: v.kind === "GUIDE_SPEND" ? undefined : v.accountId, method: v.method, note: v.note,
@@ -346,7 +357,8 @@ export async function saveGuideTxn(bookingId: string, _: FormState, form: FormDa
     await insertRow(q, "ops_log", { bookingId: b.id, date: todayISO(), content: `${TXN_KIND_LABEL[v.kind]} ${guide}: ${Math.round(v.amount).toLocaleString("vi-VN")}đ`, byId: user.id });
     return txnId;
   });
-  await audit(user.id, "fin_txn", id, "create", { kind: v.kind, amount: v.amount, bookingId: b.id, resourceId: v.resourceId });
+  if ("error" in res) return { fieldErrors: { amount: res.error } };
+  await audit(user.id, "fin_txn", res.value, "create", { kind: v.kind, amount: v.amount, bookingId: b.id, resourceId: v.resourceId });
   touch();
   return { ok: true };
 }

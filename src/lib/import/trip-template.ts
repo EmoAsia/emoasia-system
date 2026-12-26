@@ -6,7 +6,8 @@
 import { SALE_FIELDS, saleLock } from "../domain/booking-state";
 import { LOST_CODES, LOST_LABEL } from "../domain/lost";
 import { foldText } from "../domain/catalog-grid";
-import { findCustomer, phoneKey } from "../domain/customer";
+import { diffDays } from "../domain/dates";
+import { findCustomer, otherPerson, phoneKey } from "../domain/customer";
 import type { DocumentLink, Booking, Customer, FollowUp, Lead, OpsService, Payment } from "../domain/types";
 import {
   BOOKING_STATUSES, FOLLOW_UP_CHANNELS, OPS_STATUSES, PAYMENT_KINDS, REQUEST_STATUSES, SERVICE_CATEGORIES, SERVICE_STATUSES,
@@ -251,13 +252,6 @@ const same = (a: unknown, b: unknown) => text(a).toLowerCase() === text(b).toLow
 const MIN_USD_RATE = 1000;
 /** Mã trong file (id rút gọn) khớp bản ghi: đủ 8 ký tự hoặc đúng cả id — ngắn hơn dễ khớp bừa */
 const refHits = (id: string, ref: string) => id.toLowerCase() === ref.toLowerCase() || (ref.length >= 8 && id.toLowerCase().startsWith(ref.toLowerCase()));
-/** Hai tên không có chữ nào chung → có thể là 2 người dùng chung SĐT / email */
-const otherPerson = (a: string, b: string) => {
-  const words = (s: string) => foldText(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !/^(mr|mrs|ms|miss|dr)$/.test(w));
-  const bs = new Set(words(b));
-  return !words(a).some((w) => bs.has(w));
-};
-
 class Ctx {
   constructor(public issues: TripIssue[], public tab: TripTab, public row: number) {}
   err(m: string) { this.issues.push({ level: "error", tab: this.tab, row: this.row, message: m }); }
@@ -471,6 +465,25 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
   /* ---------- REQUESTS ---------- */
   const wonUnlinked: { k: string; row: number }[] = [];
   const newCustomers: { id: string; key: string; name: string; phone?: string; email?: string; phoneKey?: string }[] = [];
+  /** Khách của request mới: ghép theo SĐT / email với khách đã có, rồi khách mới ở dòng trên, không thấy thì tạo */
+  const customerRef = (c: Ctx, what: "request" | "booking", name: string, phoneRaw: unknown, emailRaw: unknown, nat?: string): { id?: string; key?: string } => {
+    const phone = (phoneRaw as string | null) || undefined, email = (emailRaw as string | null) || undefined;
+    const hit = findCustomer(ex.customers, { phone, email });
+    if (hit) {
+      if (otherPerson(name, hit.name)) c.warn(`Trùng SĐT / email với khách "${hit.name}" — ${what} sẽ gắn vào khách này; khác người thì sửa SĐT / email trong file`);
+      if (nat && !hit.nationality) ops.customerPatches.push({ id: hit.id, values: { nationality: nat } });
+      return { id: hit.id };
+    }
+    const nk = findCustomer(newCustomers, { phone, email });
+    if (nk) {
+      if (otherPerson(name, nk.name)) c.warn(`Trùng SĐT / email với khách "${nk.name}" ở dòng trên — hai dòng sẽ chung một khách`);
+      return { key: nk.key };
+    }
+    const key = `c${newCustomers.length + 1}`;
+    newCustomers.push({ id: key, key, name, phone, email, phoneKey: phoneKey(phone) });
+    ops.customers.push({ key, values: { name, phone, email, phoneKey: phoneKey(phone), nationality: nat || undefined } });
+    return { key };
+  };
   const t1 = sheet("REQUESTS");
   if (t1) {
     const { sh, present, sum } = t1;
@@ -511,27 +524,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       else if (prev?.paxMax && !("paxMax" in read.vals) && !(pax && prev.paxMax > pax)) { read.vals.paxMax = null; read.strs.pax_max = ""; }
       const noteNew = note && !ex.notes.some((n) => n.requestId === prev?.id && text(n.body) === note) ? note : undefined;
       if (!prev) {
-        // Khách: ghép theo SĐT / email với khách đã có hoặc khách mới trong file
-        const phone = read.vals.phone as string | undefined;
-        const email = read.vals.email as string | undefined;
-        const hit = findCustomer(ex.customers, { phone: phone ?? undefined, email: email ?? undefined });
-        let customer: { id?: string; key?: string };
-        if (hit) {
-          customer = { id: hit.id };
-          if (otherPerson(String(read.vals.customerName), hit.name)) c.warn(`Trùng SĐT / email với khách "${hit.name}" — request sẽ gắn vào khách này; khác người thì sửa SĐT / email trong file`);
-          if (natRaw && !hit.nationality) ops.customerPatches.push({ id: hit.id, values: { nationality: natRaw } });
-        } else {
-          const nk = findCustomer(newCustomers, { phone: phone ?? undefined, email: email ?? undefined });
-          if (nk) {
-            customer = { key: nk.key };
-            if (otherPerson(String(read.vals.customerName), nk.name)) c.warn(`Trùng SĐT / email với khách "${nk.name}" ở dòng trên — 2 request sẽ chung một khách`);
-          } else {
-            const key = `c${newCustomers.length + 1}`;
-            newCustomers.push({ id: key, key, name: String(read.vals.customerName), phone: phone ?? undefined, email: email ?? undefined, phoneKey: phoneKey(phone ?? undefined) });
-            ops.customers.push({ key, values: { name: read.vals.customerName, phone: phone ?? undefined, email: email ?? undefined, phoneKey: phoneKey(phone ?? undefined), nationality: natRaw || undefined } });
-            customer = { key };
-          }
-        }
+        const customer = customerRef(c, "request", String(read.vals.customerName), read.vals.phone, read.vals.email, natRaw);
         ops.requests.push({ key: k, code, values: { ...read.vals, code }, customer, note: noteNew });
         sum.create++;
         pushChange(sum, { row: c.row, key: code, kind: "create" });
@@ -749,6 +742,19 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       }
       bookingKnown.set(k, { id: prev?.id, requestId: prev?.requestId, status: (values.status as string | undefined) ?? prev?.status });
       if (!prev) {
+        // Booking không ghi request: tạo request gốc (như Tạo booking trực tiếp trong app) — khách, chat, follow-up đều nối qua request
+        if (!linkRequestKey) {
+          const v = values as { customerName: string; phone?: string; email?: string; nationality?: string; salesId?: unknown; startDate: string; endDate: string; closedAt: string; adults: number; children?: number };
+          linkRequestKey = `h:${k}`;
+          ops.requests.push({
+            key: linkRequestKey, code,
+            values: {
+              code, customerName: v.customerName, phone: v.phone, email: v.email, salesId: v.salesId, status: "WON",
+              receivedAt: v.closedAt, travelStart: v.startDate, days: diffDays(v.startDate, v.endDate) + 1, pax: v.adults + (v.children ?? 0),
+            },
+            customer: customerRef(c, "booking", v.customerName, v.phone, v.email, v.nationality),
+          });
+        }
         ops.bookings.push({ key: k, code, values: { ...values, code }, linkRequestKey, programUrl });
         sum.create++;
         pushChange(sum, { row: c.row, key: code, kind: "create" });
