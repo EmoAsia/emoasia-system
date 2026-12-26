@@ -19,6 +19,7 @@ import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
 import * as PR from "@/app/actions/payment-requests";
 import * as RF from "@/app/actions/refunds";
 import { bookingMoney } from "@/lib/booking-money";
+import { refundForm } from "@/lib/data/customer-pay";
 import { ledgerView } from "@/lib/data/finance-ledger";
 import { prepaidFunds } from "@/lib/data/funds";
 import { allBookingViews, computeView, db } from "@/lib/data/repo";
@@ -202,8 +203,12 @@ describe("tiền khách", () => {
     expect([s.f.revenue, s.f.refundDue, s.f.receivable, s.f.fxDiff]).toEqual([400 * 26_000, 600 * 26_000, 0, -1000 * 1000]);
     expect(await as(U.ops, () => OP.resolveCancel(b, sv, 3 * M))).toEqual({ refund: 0 });
     expect(await as(U.sales, () => RF.refundCustomer(b, {}, fd({ currency: "USD", originalAmount: 600, fxRate: 25_500, note: "Hoàn huỷ tour", payeeInfo: "Wise" })))).toEqual(ok);
-    expect((await screens(b)).f.refundDue).toBe(600 * 26_000); // mới đề nghị, tiền chưa đi
+    s = await screens(b);
+    expect(s.f.refundDue).toBe(600 * 26_000); // mới đề nghị, tiền chưa đi
     const req = await lastReq(b);
+    // Đã đề nghị đủ 600 USD (tỷ giá hoàn khác tỷ giá booking): nút Hoàn tiền không mời hoàn thêm phần lệch tỷ giá
+    const form = async (open: { amount: number; currency: "VND" | "USD"; originalAmount?: number }[]) => refundForm(await db(), U.acc, s.b, s.f, D, open).amount;
+    expect([await form([]), await form([{ amount: 600 * 25_500, currency: "USD", originalAmount: 600 }])]).toEqual([600, undefined]);
     expect(await as(U.acc, () => PR.markPaid([req.id], { date: D, accountId: wise }))).toEqual({ count: 1 });
     s = await screens(b);
     expect([s.f.refundDue, s.f.revenue, s.f.profit, s.f.supplierDue]).toEqual([0, 400 * 26_000, 400 * 26_000 - 3 * M, 3 * M]);

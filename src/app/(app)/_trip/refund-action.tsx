@@ -10,6 +10,6 @@ import { RefundDialog } from "./refund-dialog";
 export async function RefundAction({ d, user, b, f, today, whenDue, trigger }: { d: CoreDB; user: User; b: Booking; f: BookingFinance; today: string; whenDue?: boolean; trigger?: React.ReactNode }) {
   const { requests, lines } = await payRequestsData();
   const ids = new Set(lines.filter((l) => l.bookingId === b.id).map((l) => l.requestId));
-  const form = refundForm(d, user, b, f, today, requests.filter((r) => r.kind === "REFUND" && isOpenRequest(r) && ids.has(r.id)).reduce((t, r) => t + r.amount, 0));
+  const form = refundForm(d, user, b, f, today, requests.filter((r) => r.kind === "REFUND" && isOpenRequest(r) && ids.has(r.id)));
   return whenDue && !form.amount ? null : <RefundDialog {...form} trigger={trigger} />;
 }

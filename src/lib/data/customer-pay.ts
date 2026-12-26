@@ -7,6 +7,7 @@ import { bookingGuideIds } from "../domain/finance/guide";
 import { isAwaitingConfirm, waitingPayments } from "../domain/finance/txn";
 import { priceTolerance } from "../domain/invoice";
 import { PAYMENT_KIND_LABEL, TXN_KIND_LABEL } from "../domain/labels";
+import type { PaymentRequest } from "../domain/payment-request";
 import type { Booking, ID, User } from "../domain/types";
 import { canManageFinance, canRecordPayment } from "../rbac";
 import { rowsOf } from "./core-cache";
@@ -34,12 +35,13 @@ export function paymentForm(d: CoreDB, user: User, b: Booking, f: BookingFinance
 
 /**
  * Dữ liệu form Hoàn tiền khách: điền sẵn phần phải hoàn (booking huỷ: đã thu − phí huỷ; đang chạy: khách trả thừa),
- * trừ `asked` = VND đang có đề nghị hoàn
+ * trừ các đề nghị hoàn đang chạy (`asking`, quy theo tiền tệ booking như phần phải hoàn — so VND ở hai tỷ giá thì đề nghị đủ rồi vẫn còn dư vài đô)
  */
-export function refundForm(d: CoreDB, user: User, b: Booking, f: BookingFinance, today: string, asked = 0): RefundFormProps {
+export function refundForm(d: CoreDB, user: User, b: Booking, f: BookingFinance, today: string, asking: Pick<PaymentRequest, "amount" | "currency" | "originalAmount">[] = []): RefundFormProps {
   const { methods, invoices, funds } = paymentForm(d, user, b, f, today);
   const off = b.status === "CANCELLED", usd = b.currency === "USD", rate = bookingRate(b);
-  const spare = Math.max(0, (off ? f.refundDue : f.overpaid) - asked);
+  const left = (off ? f.refundDue : f.overpaid) - asking.reduce((t, r) => t + inBookingCurrency(b, r) * rate, 0);
+  const spare = left >= (usd ? rate : 1000) ? left : 0;
   return {
     bookingId: b.id, methods, invoices, funds, today, requestOnly: !canManageFinance(user), currency: b.currency ?? "VND",
     usdRate: usd ? rate : d.settings.usdRate, amount: (usd ? Math.round((spare / rate) * 100) / 100 : Math.round(spare)) || undefined, note: off ? "Hoàn tiền huỷ tour" : undefined, cancelled: off,
