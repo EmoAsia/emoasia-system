@@ -1105,7 +1105,7 @@ export function TickGrid({
       {!sum.fromPrices && (
         <button type="button" onClick={() => setFootOpen(!footOpen)} aria-expanded={footOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left sm:hidden">
           {footOpen ? <ChevronDown className="size-4 shrink-0" /> : <ChevronUp className="size-4 shrink-0" />}
-          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80"> / khách</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
+          <span className="truncate"><b className="tabular-nums">{sum.price.perPax}</b><span className="text-xs opacity-80 max-[430px]:hidden"> / khách</span> · lãi <b className={cn("tabular-nums", profitCls)}>{pctText}</b></span>
         </button>
       )}
       {bk && bk.soldUsd > 0 && (
@@ -1295,7 +1295,7 @@ function ByDayCell({ row, text, editable, tourMode, ctx, dm, nDays, catalogOf, o
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={`Giá và số lượng từng ngày ${name}`} className="inline-flex h-7 items-center gap-0.5 rounded-md border px-1.5 text-xs font-medium hover:bg-muted">{text}<ChevronDown className="size-3.5 opacity-60" /></button>
+        <button type="button" aria-label={`Giá và số lượng từng ngày ${name}`} className="inline-flex min-h-7 items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-right text-xs leading-tight font-medium hover:bg-muted">{text}<ChevronDown className="size-3.5 shrink-0 opacity-60" /></button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[26rem] max-w-[calc(100vw-2rem)] p-3 text-sm">
         <div className="mb-2 font-medium">{name}</div>
