@@ -102,6 +102,6 @@ describe("tìm trong danh sách", () => {
   it("số điện thoại viết liền / cách quãng / có 00, chữ không dấu", () => {
     const hay = "Mr. Ethan Brooks NA-S3-ETHAN-7D-2P +1 415 555 0142 Đà Nẵng";
     for (const q of ["+14155550142", "4155550142", "0014155550142", "(415) 555-0142", "+1 415 555 0142", "da nang", "ethan đà"]) expect(textMatcher(q)(hay), q).toBe(true);
-    for (const q of ["4155550143", "ethan huế"]) expect(textMatcher(q)(hay), q).toBe(false);
+    for (const q of ["4155550143", "214155", "ethan huế"]) expect(textMatcher(q)(hay), q).toBe(false);
   });
 });

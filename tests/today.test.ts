@@ -49,7 +49,7 @@ describe("việc hôm nay", () => {
   it("khách đã xác nhận chương trình: nhắc 1 lần (không lặp ở follow-up); request đã Không chốt thì thôi", () => {
     const quote = (requestId: string) => ({ id: `q-${requestId}`, requestId, revision: 1, status: "ACCEPTED", customerConfirmedAt: "2026-11-30 09:00:00", customerConfirmName: "Vera" }) as Quote;
     const tasks = todayTasks({
-      user: user({}), today, bookings: [], finance: new Map(), paymentDues: [],
+      user: user({}), today, bookings: [], finance: new Map(),
       requests: [lead({ id: "r1", salesId: "u", nextFollowUpAt: today }), lead({ id: "r2", salesId: "u", status: "LOST" })],
       quotes: [quote("r1"), quote("r2")],
     });
