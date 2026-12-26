@@ -1,5 +1,5 @@
 import { REGIONS, REGION_LABEL, type ProductCategory, type Region, type Unit } from "./catalog";
-import type { BlockKind, QuoteBlock } from "./program";
+import { blockRow, type QuoteBlock } from "./program";
 import { quoteTotals, singleSupplementCost, singleSupplementSell, type QuoteDay, type QuoteLine, type QuoteRounding } from "./quote";
 import { autoQty, guideDays, kmCost, suggestedOption, type AutoCtx, type ProductGroup, type VehicleRule } from "./quote-auto";
 
@@ -17,7 +17,6 @@ export interface TourProduct {
   /** Các miền tour đi qua (cột region cũ không dùng nữa) */
   regions?: Region[];
   introEn?: string;
-  coverImageUrl?: string;
   note?: string;
   active: boolean;
   /** Lần cuối bấm "Cập nhật giá" (lấy lại giá vốn dự phòng từ danh mục) */
@@ -55,13 +54,18 @@ export interface TourLine {
   note?: string;
 }
 
-export interface TourBlock {
-  id?: string;
-  tourProductId?: string;
-  kind: BlockKind;
-  title: string;
-  bodyEn: string;
-  sort: number;
+export type TourBlock = Omit<QuoteBlock, "quoteId"> & { tourProductId?: string };
+
+/** Tên của tour vừa tạo, chưa đặt */
+export const NEW_TOUR_NAME = "Tour mới";
+
+/** Tour còn thiếu gì để đưa vào dùng (hiện ở Ref package + nguồn báo giá của mọi sales) */
+export function tourMissing(t: { name: string; days: Pick<QuoteDay, "title">[]; lines: unknown[] }): string[] {
+  return [
+    !t.name.trim() || t.name.trim() === NEW_TOUR_NAME ? "tên tour" : "",
+    t.days.some((d) => d.title?.trim()) ? "" : "tiêu đề ít nhất 1 ngày",
+    t.lines.length ? "" : "dịch vụ",
+  ].filter(Boolean);
 }
 
 /** Số ngày lịch trình của tour (½ ngày → 1 ngày) */
@@ -161,7 +165,7 @@ export function quoteFromTour(tour: Pick<TourProduct, "durationDays">, days: Tou
       };
     }),
     lines: linesFromTour(lines.filter((l) => !l.dayNo || l.dayNo <= n), n, o),
-    blocks: [...blocks].sort((a, b) => a.sort - b.sort).map((b, i) => ({ kind: b.kind, title: b.title, bodyEn: b.bodyEn, sort: i })),
+    blocks: [...blocks].sort((a, b) => a.sort - b.sort).map((b, i) => blockRow(b, i)),
   };
 }
 

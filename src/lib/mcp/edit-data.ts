@@ -1,7 +1,8 @@
 import { effectivePrice } from "@/lib/domain/catalog";
 import type { City } from "../domain/city";
 import { ROLE_LABEL, TEAM_LABEL } from "../domain/labels";
-import type { TourDay, TourLine, TourProduct } from "../domain/tour";
+import { blockRow } from "../domain/program";
+import type { TourBlock, TourDay, TourLine, TourProduct } from "../domain/tour";
 import { canManageTours, canViewBookingQuotes, canViewCatalog, canViewQuotes, canViewRequests, canViewSuppliers, canViewTours } from "../rbac";
 import { quoteHref } from "../trip-nav";
 import { quoteTrip } from "../domain/quote-owner";
@@ -29,13 +30,13 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
     status: q.status,
     editable: q.status === "DRAFT",
     url: link(c, quoteHref(q)),
-    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
+    hint: "Sửa trong input rồi gọi run_action save_quote { quoteId, input }. Mục Bao gồm khách thấy tự suy từ dịch vụ: blocks INCLUDED chỉ cần cho mục khác dịch vụ. unitCost = giá vốn 1 đơn vị (VND) — lấy từ search_catalog; productId null = dòng tự nhập. Tổng / giá bán server tự tính.",
     input: {
       updatedAt: q.updatedAt,
       title: q.title ?? "", startDate: q.startDate ?? "", adults: q.adults, children: q.children, rooms: q.rooms,
       marginLand: q.marginLand, marginFlight: q.marginFlight, marginOverseas: q.marginOverseas, usdRate: q.usdRate,
       singleSupplement: q.singleSupplement ?? null, singleGuests: q.singleGuests ?? 0, note: q.note ?? "",
-      introEn: q.introEn ?? "", coverImageUrl: q.coverImageUrl ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
+      introEn: q.introEn ?? "", showPrice: q.showPrice ?? true, validUntil: q.validUntil ?? "",
       pricingMode: q.pricingMode ?? "CATALOG", currency: q.currency ?? "USD", rounding: "SHEET",
       depositPercent: q.depositPercent ?? null,
       days: days.map((x) => ({
@@ -46,7 +47,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
         dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
         unitCost: l.unitCost, quantity: l.quantity, times: l.times, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
       })),
-      blocks: blocks.map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
+      blocks: blocks.map((x, i) => blockRow(x, i)),
       priceLines: (q.priceLines ?? []).map((l) => ({ ...l, label: l.label ?? "" })),
       paxTiers: (q.paxTiers ?? []).map((t) => ({ pax: t.pax, price: t.price, auto: !!t.auto })),
     },
@@ -54,7 +55,7 @@ export function quoteForEdit(c: ToolCtx, quoteId: string) {
 }
 
 /** Tour mẫu ở dạng save_tour nhận */
-export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: { kind: string; title: string; bodyEn: string; sort?: number }[] } | undefined, tourId: string) {
+export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[]; lines: TourLine[]; blocks: TourBlock[] } | undefined, tourId: string) {
   if (!canViewTours(c.user) || !t) throw new ToolError(`Không tìm thấy tour "${tourId}" (hoặc bạn không có quyền xem)`);
   return {
     tourId: t.tour.id,
@@ -64,7 +65,7 @@ export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[];
     input: {
       updatedAt: t.tour.updatedAt ?? "",
       code: t.tour.code ?? "", name: t.tour.name, durationDays: t.tour.durationDays, regions: t.tour.regions ?? [],
-      introEn: t.tour.introEn ?? "", coverImageUrl: t.tour.coverImageUrl ?? "", note: t.tour.note ?? "", active: t.tour.active,
+      introEn: t.tour.introEn ?? "", note: t.tour.note ?? "", active: t.tour.active,
       days: [...t.days].sort((a, z) => a.dayNo - z.dayNo).map((x) => ({
         dayNo: x.dayNo, title: x.title ?? "", meals: x.meals ?? "", overnight: x.overnight ?? "", cityId: x.cityId ?? null, destCityIds: x.destCityIds ?? [],
         descriptionEn: x.descriptionEn ?? "", imageUrl: x.imageUrl ?? "",
@@ -73,7 +74,7 @@ export function tourForEdit(c: ToolCtx, t: { tour: TourProduct; days: TourDay[];
         dayNo: l.dayNo ?? null, sort: i, productId: l.productId ?? null, category: l.category, name: l.name, unit: l.unit,
         unitCost: l.unitCost, quantity: l.quantity ?? null, times: l.times ?? null, perPax: l.perPax ?? null, km: l.km ?? null, note: l.note ?? "",
       })),
-      blocks: [...t.blocks].sort(bySort).map((x, i) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn, sort: i })),
+      blocks: [...t.blocks].sort(bySort).map((x, i) => blockRow(x, i)),
     },
   };
 }

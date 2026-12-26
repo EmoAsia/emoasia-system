@@ -2,7 +2,7 @@ import Link from "next/link";
 import { pricesInBooking, sellingPrice, sellingPriceRaw } from "@/lib/domain/finance";
 import { notFound } from "next/navigation";
 import { dbWithCatalog } from "@/lib/data/repo";
-import { addDays, todayISO } from "@/lib/domain/dates";
+import { addDays, fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { slimPrices, slimProduct, supplierStars } from "@/lib/domain/catalog-slim";
 import { packRows } from "@/lib/pack-rows";
 import { messageVars } from "@/lib/domain/message";
@@ -14,7 +14,6 @@ import { quoteForBooking } from "@/lib/quote-booking";
 import { canMessageCustomer, canEditSupplierRates, canManageCatalog, canEditBookingPrice, canEditBookingQuotes, canEditQuotes, canManageTours, canViewBookingQuotes, canViewQuotes } from "@/lib/rbac";
 import { activeTourCount } from "@/lib/data/tours";
 import { citiesData } from "@/lib/data/cities";
-import { fmtDate } from "@/lib/domain/dates";
 import { bookingQuoteUrl, bookingUrl, leadQuoteUrl, leadUrl } from "@/lib/trip-nav";
 import { requireUser } from "@/lib/session";
 import { TripView } from "./trip-view";
@@ -77,7 +76,6 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
           customer: customerName,
           sales: owner2?.name,
           bookingNo: b?.bookingNo,
-          code: b?.code ?? r?.code,
           startDate: q.startDate,
           pax: q.adults + q.children,
           days: qDays || r?.days,
@@ -118,11 +116,11 @@ async function QuoteView({ owner, rv }: { owner: { requestId: string } | { booki
       opsHref: bookingUrl(b!, "ops"),
       base: base ? {
         revision: base.revision,
-        label: base.customerConfirmedAt ? `khách xác nhận ${fmtDate(base.customerConfirmedAt.slice(0, 10)).slice(0, 5)}` : base.id === main?.id ? "bản chính" : "đã gửi khách",
+        label: base.customerConfirmedAt ? `khách xác nhận ${fmtDate(vnDay(base.customerConfirmedAt)).slice(0, 5)}` : base.id === main?.id ? "bản chính" : "đã gửi khách",
         href: url(base.revision),
         days: d.quoteDays.filter((x) => x.quoteId === base.id),
         lines: d.quoteLines.filter((x) => x.quoteId === base.id).map((l) => ({ dayNo: l.dayNo, category: l.category, name: l.name, productId: l.productId, unit: l.unit, times: l.times })),
-        blocks: d.quoteBlocks.filter((x) => x.quoteId === base.id).map((x) => ({ kind: x.kind, title: x.title, bodyEn: x.bodyEn })),
+        blocks: d.quoteBlocks.filter((x) => x.quoteId === base.id),
         introEn: base.introEn,
       } : undefined,
     };

@@ -54,7 +54,6 @@ export interface Quote {
   updatedAt: string;
   // --- Chương trình gửi khách (D3) ---
   introEn?: string;
-  coverImageUrl?: string;
   showPrice?: boolean;
   validUntil?: ISODate;
   shareToken?: string;

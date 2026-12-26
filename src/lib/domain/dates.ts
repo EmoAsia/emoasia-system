@@ -54,3 +54,6 @@ export const FOLLOW_UP_AFTER_QUOTE_DAYS = 3;
 export function followUpAfterQuote(current: string | undefined | null, today: string): string {
   return current && current >= today ? current : addDays(today, FOLLOW_UP_AFTER_QUOTE_DAYS);
 }
+
+/** Ngày (giờ Việt Nam) của mốc thời gian UTC; chuỗi chỉ có ngày thì giữ nguyên. Không cắt 10 ký tự đầu của mốc UTC: việc làm 0h–7h sáng ra hôm trước */
+export const vnDay = (ts: string): ISODate => (ts.length > 10 ? todayISO(new Date(ts)) : ts);

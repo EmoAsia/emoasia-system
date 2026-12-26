@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/info-tip";
 import { parseNumText, selectAllProps } from "@/lib/num-text";
+import { escExitsFull, isTyping } from "@/lib/full-screen-keys";
 import { cn } from "@/lib/utils";
 import { money } from "@/lib/format";
 import { productInCity, type City } from "@/lib/domain/city";
@@ -103,7 +104,7 @@ type RowPatch = Partial<QuoteLine> | ((l: QuoteLine) => Partial<QuoteLine>);
 
 export function TickGrid({
   days, startDate, tripCities, cityName, lines, groups, productsById, ctx, editable, priceOf, priceNote, makeKey, catalogCost,
-  setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, tiers, skips = [], onSkips, userName, opsTag, tourMode,
+  setLines, onAdd, onAddManual, onSwap, full, onFull, settings, settingsLabel, saveState, tiers, skips = [], onSkips, userName, opsTag, tourMode,
   onMeal, summary, onSend, sendLabel, dayPicker, title, booking, footerExtra,
 }: {
   days: QuoteDay[];
@@ -129,6 +130,8 @@ export function TickGrid({
   onSwap: (key: string, p: Product) => void;
   full: boolean;
   onFull: (v: boolean) => void;
+  /** Toàn màn hình che thanh trên → trạng thái tự lưu hiện ở đây */
+  saveState?: React.ReactNode;
   /** Khối Khách & cài đặt giá (mở từ chip trên thanh công cụ) */
   settings?: React.ReactNode;
   /** Chữ tóm tắt trên chip cài đặt */
@@ -199,10 +202,8 @@ export function TickGrid({
   // Phím F: toàn màn hình (khi không gõ trong ô nhập); Esc: thu nhỏ
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-      if (full && e.key === "Escape" && !gapOpen) onFull(false);
-      if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) onFull(!full);
+      if (full && !gapOpen && escExitsFull(e)) onFull(false);
+      if (!isTyping(e.target) && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "f" || e.key === "F")) onFull(!full);
     };
     window.addEventListener("keydown", onKey);
     if (full) document.body.style.overflow = "hidden";
@@ -1038,6 +1039,7 @@ const swap = (p: Product) => r.lines.forEach((x) => onSwap(x.key, p));
     <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
       {full && <Button variant="outline" size="sm" onClick={() => onFull(false)}><Minimize2 /> Thu nhỏ <kbd className="ml-1 rounded border px-1 text-[10px]">Esc</kbd></Button>}
       {full && <span className="font-semibold">{booking ? booking.title : title ? `${title} · Tính giá` : "Tính giá"}</span>}
+      {full && saveState}
       {settings && (
         <button type="button" onClick={() => setSetOpen(!setOpen)} aria-expanded={setOpen}
           className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-sm", setOpen ? "border-primary bg-primary/5" : "hover:bg-muted")}>

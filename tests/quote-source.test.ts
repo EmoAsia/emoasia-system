@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuoteLine } from "@/lib/domain/quote";
-import { mentionsName, retripLines } from "@/lib/domain/quote-source";
+import { mentionsName, retripLines, stripGreeting, tripDiffers } from "@/lib/domain/quote-source";
 
 const line = (o: Partial<QuoteLine>): QuoteLine => ({ sort: 0, dayNo: 1, productId: "p", category: "TICKET", name: "Vé", unit: "TICKET", unitCost: 100, quantity: 4, times: 1, ...o });
 const from = { adults: 4, children: 0, rooms: 2, startDate: "2027-01-10" }, to = { adults: 2, children: 0, rooms: 1, startDate: "2027-07-10" };
@@ -30,5 +30,30 @@ describe("mentionsName", () => {
     expect(mentionsName("Welcome Hannah to Hanoi!", "Ms. Hannah Schmidt")).toBe(true);
     expect(mentionsName("Hannahville", "Ms. Hannah Schmidt")).toBe(false);
     expect(mentionsName("Miss the bus to Ha Long", "Miss Ha Le")).toBe(false);
+  });
+  it("tên ngắn cũng nhận ra khi viết hoa; chữ thường gặp chỉ tính sau lời chào hoặc cạnh phần tên khác", () => {
+    expect(mentionsName("Our family tour with Lee and Kim", "Ms. Kim Lee")).toBe(true);
+    expect(mentionsName("Dear Bob", "Mr. Bob Lee")).toBe(true);
+    expect(mentionsName("bob the boat", "Mr. Bob Lee")).toBe(false);
+    expect(mentionsName("Cruise on Ha Long Bay in May", "Mr. Long May")).toBe(false);
+    expect(mentionsName("Dear Long, welcome", "Mr. Long Tran")).toBe(true);
+    expect(mentionsName("Trip of Long Tran", "Mr. Long Tran")).toBe(true);
+  });
+  it("bỏ câu chào đầu lời mở đầu, giữ câu chào bằng biến", () => {
+    expect(stripGreeting("Dear Ms. Emma Carter, thank you for choosing us.")).toBe("Thank you for choosing us.");
+    expect(stripGreeting("Hi Kim!\nHere is your trip.")).toBe("Here is your trip.");
+    expect(stripGreeting("Dear {{first_name}}, welcome")).toBe("Dear {{first_name}}, welcome");
+    expect(stripGreeting("Four easy days in Hanoi")).toBe("Four easy days in Hanoi");
+  });
+});
+
+describe("tripDiffers — bản báo giá so với request / booking", () => {
+  const q = { adults: 2, children: 1, startDate: "2027-02-14" };
+  it("chỗ chuyến chưa ghi thì không tính là khác; request so tổng số khách, booking so từng loại", () => {
+    expect(tripDiffers(q, {})).toBe(false);
+    expect(tripDiffers(q, { startDate: "2027-02-14", pax: 3 })).toBe(false);
+    expect(tripDiffers(q, { pax: 4 })).toBe(true);
+    expect(tripDiffers(q, { startDate: "2027-05-10", pax: 3 })).toBe(true);
+    expect(tripDiffers(q, { pax: 3, adults: 3, children: 0 })).toBe(true);
   });
 });

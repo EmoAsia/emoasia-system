@@ -102,7 +102,7 @@ export function ToursList({ rows, regions, initialRegion, initialLen, summary, p
                         <Link href={`/tours/${x.id}`} className="font-medium after:absolute after:inset-0 hover:underline">{x.name}</Link>
                         {x.code && <span className="font-mono text-xs text-muted-foreground">{x.code}</span>}
                         {x.services > 0 && <span className="text-xs text-muted-foreground">{x.services} dịch vụ</span>}
-                        {!x.active && <Pill tone="gray">Ngưng dùng</Pill>}
+                        {!x.active && <Pill tone="gray">Chưa dùng</Pill>}
                       </div>
                       {x.cities.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">

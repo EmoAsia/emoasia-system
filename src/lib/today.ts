@@ -1,5 +1,5 @@
 import { isImportCostLine } from "./domain/suppliers";
-import { addDays, diffDays } from "./domain/dates";
+import { addDays, diffDays, vnDay } from "./domain/dates";
 import { bookingUrl, quoteHref, requestUrl } from "./trip-nav";
 import type { BookingFinance } from "./domain/finance";
 import { scheduleStatus, type PaymentDue } from "./domain/schedule";
@@ -133,7 +133,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       if (!b || b.status === "CANCELLED" || b.acceptedQuoteId === q.id || !canSeeBooking(user, b)) continue;
       if (isSales ? !mineB(b) : !mgr) continue;
       tasks.push({
-        key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
+        key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: vnDay(q.customerConfirmedAt), href: quoteHref(q),
         title: label(b.customerName, b.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận chương trình RV${q.revision} — đặt làm revision chính nếu dùng bản này`,
       });
       continue;
@@ -142,7 +142,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
     if (!r || r.bookingId || !canSeeRequest(user, r)) continue;
     if (isSales ? r.salesId !== user.id : !mgr) continue;
     tasks.push({
-      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: q.customerConfirmedAt.slice(0, 10), href: quoteHref(q),
+      key: `conf-${q.id}`, kind: "confirmed", urgency: 0, due: vnDay(q.customerConfirmedAt), href: quoteHref(q),
       title: label(r.customerName, r.code), detail: `${q.customerConfirmName ?? "Khách"} đã xác nhận RV${q.revision} — liên hệ nhận cọc và chốt booking`,
     });
   }
@@ -170,7 +170,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       const q = quotes
         .filter((x) => x.requestId === r.id && (x.status === "SENT" || x.status === "ACCEPTED"))
         .sort((a, b) => b.revision - a.revision)[0];
-      const sent = q?.sentAt?.slice(0, 10);
+      const sent = q?.sentAt ? vnDay(q.sentAt) : undefined;
       tasks.push({
         key: `fu-${r.id}`, kind: "follow_up", urgency: n < 0 ? 0 : 1, due: r.nextFollowUpAt, href: requestUrl(r, "follow-up"),
         title: label(r.customerName, r.code),

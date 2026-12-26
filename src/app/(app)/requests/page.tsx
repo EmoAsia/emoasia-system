@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { leadUrl } from "@/lib/trip-nav";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { db, usersMap } from "@/lib/data/repo";
-import { fmtDate, todayISO } from "@/lib/domain/dates";
+import { fmtDate, todayISO, vnDay } from "@/lib/domain/dates";
 import { quoteBadge } from "@/lib/domain/quote";
 import { canEditRequest } from "@/lib/rbac";
 import { noReplyStreak } from "@/lib/domain/follow-up";
@@ -84,7 +84,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
       quoteId: qb?.quoteId ?? "",
       quoteRev: qMain?.revision ?? 0,
       quoteUsd: qMain && qMain.status !== "DRAFT" ? qMain.pricePerPaxUsd || 0 : 0,
-      quoteSentAt: qMain?.sentAt?.slice(0, 10) ?? "",
+      quoteSentAt: qMain?.sentAt ? vnDay(qMain.sentAt) : "",
       quoteViews: qMain?.viewCount ?? 0,
       quoteShared: !!qMain?.shareToken,
       quoteDraftRev: qDraft?.revision ?? 0,

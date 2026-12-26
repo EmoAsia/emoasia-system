@@ -75,7 +75,7 @@ export async function peekTrip(href: string): Promise<PeekData | null> {
   const today = todayISO();
   const notesOf = (f: (n: (typeof d.internalNotes)[number]) => boolean) =>
     d.internalNotes.filter(f).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 3)
-      .map((n) => ({ who: users.get(n.authorId) ?? "?", at: n.createdAt, body: n.body }));
+      .map((n) => ({ who: n.authorId ? users.get(n.authorId) ?? "?" : "Khách", at: n.createdAt, body: n.body }));
   if (m[1] === "bookings") {
     const b = d.bookings.find((x) => x.id === m[2]);
     if (!b) return null;

@@ -60,7 +60,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
     .map((u) => ({ id: u.id, name: u.name, role: ROLE_LABEL[u.role] }));
 
   // human: chữ người viết (ghi chú, nhật ký điều hành, nội dung follow-up) → tab Ghi chú; còn lại → tab Nhật ký
-  type Ev = { at: string; kind: ActivityKind; who?: string; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean; human?: boolean; more?: Ev[] };
+  type Ev = { at: string; kind: ActivityKind; who?: string; /** Khách nhắn từ link chương trình */ guest?: boolean; title: React.ReactNode; body?: React.ReactNode; mine?: boolean; note?: boolean; human?: boolean; more?: Ev[] };
   const evs: Ev[] = [];
   const day = (s: string) => `${s}T00:00:00.000Z`;
   if (!b && r) {
@@ -98,7 +98,7 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
         ),
       });
     });
-  notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, note: true, human: true }));
+  notes.forEach((n) => evs.push({ at: n.createdAt, kind: "note", who: n.authorId, title: "", body: n.body, mine: n.authorId === user.id, guest: !n.authorId, note: true, human: true }));
   audit.forEach((a) => {
     const t = auditText(a, booking?.currency, user.role !== "MARKETING");
     if (t) evs.push({ at: a.createdAt, kind: a.entity === "payment" || a.entity === "payment_due" || a.action.startsWith("invoice.") ? "payment" : a.entity === "ops_service" ? "ops" : "system", who: a.userId, title: t });
@@ -182,10 +182,10 @@ export async function TripActivity({ user, r, b, bk, hideFollowUps, place }: {
     // Mọi chữ người viết cùng một kiểu; nền vàng để không nhầm với tin gửi khách
     return (
       <li data-kind={e.kind} className="flex gap-2.5 text-sm">
-        <Avatar name={u?.name} mine={e.mine} />
+        <Avatar name={e.guest ? "Khách" : u?.name} mine={e.mine} />
         <div className="min-w-0 flex-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
           <div className="text-xs text-muted-foreground">
-            <span className="font-semibold text-foreground">{u?.name ?? "—"}</span>{u && ` ${ROLE_LABEL[u.role]}`} · {when}{!e.note && <> · {e.title}</>}
+            <span className="font-semibold text-foreground">{e.guest ? "Khách" : u?.name ?? "—"}</span>{u && ` ${ROLE_LABEL[u.role]}`} · {when}{!e.note && <> · {e.title}</>}
           </div>
           <div className="break-words whitespace-pre-wrap">{e.note && typeof e.body === "string" ? <NoteBody body={e.body} people={people} meId={user.id} /> : e.body}</div>
         </div>

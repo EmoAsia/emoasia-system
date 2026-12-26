@@ -4,7 +4,8 @@ import { diffDays } from "@/lib/domain/dates";
 import { minMarginFor } from "@/lib/domain/finance";
 import { defaultMargins, quoteTotals, type Quote, type QuoteLine } from "@/lib/domain/quote";
 import { kmCost } from "@/lib/domain/quote-auto";
-import { mentionsName, retripLines, tripDiffers, type TripNow } from "@/lib/domain/quote-source";
+import { BLOCK_KIND_LABEL } from "@/lib/domain/program";
+import { mentionsName, retripLines, stripGreeting, tripDiffers, type TripNow } from "@/lib/domain/quote-source";
 import { catalogTier, cleanTiers, type PaxTier } from "@/lib/domain/quote-tiers";
 import { manualTotals } from "@/lib/domain/quote-price";
 import { quoteFromTour, singleSupplementCost, singleSupplementSell } from "@/lib/domain/tour";
@@ -134,9 +135,10 @@ export function draftFromOther(d: DB, src: Quote, customerName: string | undefin
   const clean = (s?: string) => (mentionsName(s, customerName) ? undefined : s);
   return {
     days, lines, kept, margins,
-    title: clean(src.title), introEn: clean(src.introEn),
+    title: clean(src.title), introEn: customerName ? clean(stripGreeting(src.introEn)) : src.introEn,
     blocks: d.quoteBlocks.filter((x) => x.quoteId === src.id),
     nameDays: customerName ? days.filter((x) => mentionsName(`${x.title ?? ""} ${x.descriptionEn ?? ""}`, customerName)).map((x) => x.dayNo) : [],
+    nameBlocks: customerName ? d.quoteBlocks.filter((x) => x.quoteId === src.id && mentionsName(`${x.title} ${x.bodyEn}`, customerName)).map((x) => x.title || BLOCK_KIND_LABEL[x.kind]) : [],
     singleSupplement: supplement(lines, margins.marginLand),
     money: money({ adults: info.adults, children: info.children, usdRate: d.settings.usdRate, ...margins }, lines),
   };

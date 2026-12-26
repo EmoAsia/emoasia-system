@@ -9,6 +9,7 @@ import { recordMessage } from "@/lib/data/message-log";
 import { tripTarget } from "@/lib/data/trip-target";
 import { canManageTemplates, canMessageCustomer } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { unknownVars } from "@/lib/domain/message";
 import type { ActionState } from "@/components/action-dialog";
 
 /**
@@ -46,6 +47,9 @@ export async function saveTemplate(id: string | undefined, _: ActionState, form:
   if (!canManageTemplates(user)) return { error: "Bạn không có quyền" };
   const p = TemplateSchema.safeParse(Object.fromEntries(form));
   if (!p.success) return { fieldErrors: Object.fromEntries(p.error.issues.map((i) => [String(i.path[0]), i.message])) };
+  const wrong = { subject: unknownVars(p.data.subject), body: unknownVars(p.data.body) };
+  if (wrong.subject.length || wrong.body.length)
+    return { fieldErrors: Object.fromEntries(Object.entries(wrong).filter(([, x]) => x.length).map(([k, x]) => [k, `Không có biến ${x.map((n) => `{{${n}}}`).join(", ")}`])) };
   const v = { name: p.data.name, stage: p.data.stage || null, subject: p.data.subject || null, body: p.data.body, sort: p.data.sort, active: p.data.active === "on" };
   const q = (await sql()).query;
   if (id) {

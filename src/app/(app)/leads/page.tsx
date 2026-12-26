@@ -107,7 +107,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       const w = replyWindow(conv.type, conv.lastCustomerMessageAt, now);
       const replyOn = chatReplyEnabled(d.settings);
       const canReply = canReplyChat(user, linked, linkedBooking) || (!!mine && !linked);
-      const vars = messageVars({ customer: lead.customerName ?? "", code: linked?.code });
+      const vars = messageVars({ customer: lead.customerName ?? "" });
       const tagRef = refFromTags(lead.tags.map((t) => t.text));
       detail = {
         id: lead.id,

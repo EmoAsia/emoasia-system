@@ -1,6 +1,7 @@
-import { addDays, diffDays, todayISO } from "./dates";
+import { addDays, diffDays, vnDay } from "./dates";
 import type { QuoteDay, QuoteLine } from "./quote";
-import { lineDays } from "./tick-grid";
+import { isDerivedIncluded } from "./included";
+import { sleepNights } from "./tick-grid";
 import type { ISODate } from "./types";
 
 /** Đoạn nội dung dùng lại trong chương trình gửi khách (tiếng Anh) */
@@ -36,16 +37,38 @@ export interface QuoteBlock {
   title: string;
   bodyEn: string;
   sort: number;
+  /** Dòng Bao gồm tự sinh (`included.ts`) mà sales đã sửa chữ / ẩn: nhóm dịch vụ của dòng */
+  autoKey?: string | null;
+  /** Chữ tự sinh lúc sales sửa — khác chữ hiện tại nghĩa là dịch vụ đã đổi sau đó */
+  autoText?: string | null;
+  hidden?: boolean | null;
 }
 
-/** Nơi nghỉ: gộp các đêm liên tiếp cùng một nơi → [{ place, from, nights }] */
-export function stays(days: QuoteDay[], start?: ISODate): { place: string; fromDay: number; nights: number; checkIn?: ISODate; checkOut?: ISODate }[] {
+/** Đoạn còn thiếu gì để lưu được: mục Bao gồm / Không bao gồm chỉ cần tiêu đề hoặc nội dung, đoạn đọc (chuẩn bị, chính sách) cần cả hai */
+export function blockMissing(b: Pick<QuoteBlock, "kind" | "title" | "bodyEn" | "hidden">): "title" | "body" | null {
+  if (b.hidden) return null;
+  const [t, x] = [b.title.trim(), b.bodyEn.trim()];
+  if (b.kind === "INCLUDED" || b.kind === "EXCLUDED") return t || x ? null : "title";
+  return !t ? "title" : !x ? "body" : null;
+}
+
+/** Cột của 1 đoạn khi ghi vào quote_block / tour_product_block */
+export const blockRow = (b: Omit<QuoteBlock, "id" | "quoteId" | "sort">, sort: number) =>
+  ({ kind: b.kind, title: b.title.trim(), bodyEn: b.bodyEn.trim(), sort, autoKey: b.autoKey ?? null, autoText: b.autoText ?? null, hidden: !!b.hidden });
+
+/** Ngày cuối có ngủ lại không: chỉ khi có khách sạn / tàu phủ đêm đó (bay muộn, ở thêm) — nơi của ngày cuối chỉ là nơi kết thúc */
+export const sleepsLastNight = (nDays: number, lines: Pick<QuoteLine, "dayNo" | "category" | "unit" | "times" | "name">[]) => lines.some((l) => sleepNights(l, nDays).includes(nDays));
+
+/** Nơi nghỉ: gộp các đêm liên tiếp cùng một nơi → [{ place, from, nights }]; `lastNight`: tính cả đêm của ngày cuối */
+export function stays(days: QuoteDay[], start?: ISODate, lastNight = false): { place: string; fromDay: number; nights: number; checkIn?: ISODate; checkOut?: ISODate }[] {
   const out: { place: string; fromDay: number; nights: number; checkIn?: ISODate; checkOut?: ISODate }[] = [];
+  const last = Math.max(0, ...days.map((d) => d.dayNo));
   for (const d of [...days].sort((a, b) => a.dayNo - b.dayNo)) {
+    if (d.dayNo === last && !lastNight) continue;
     const place = d.overnight?.trim();
     if (!place) continue;
-    const last = out.at(-1);
-    if (last && last.place.toLowerCase() === place.toLowerCase() && last.fromDay + last.nights === d.dayNo) last.nights++;
+    const prev = out.at(-1);
+    if (prev && prev.place.toLowerCase() === place.toLowerCase() && prev.fromDay + prev.nights === d.dayNo) prev.nights++;
     else out.push({ place, fromDay: d.dayNo, nights: 1 });
   }
   for (const s of out) {
@@ -70,9 +93,6 @@ export function suggestDescription(dayNo: number, lines: QuoteLine[], descOf: (p
   return [...new Set(parts)].join("\n\n");
 }
 
-/** Ngày (giờ Việt Nam) của mốc thời gian UTC; chuỗi chỉ có ngày thì giữ nguyên */
-export const vnDay = (ts: string): ISODate => (ts.length > 10 ? todayISO(new Date(ts)) : ts);
-
 /** Hạn hiệu lực báo giá: đặt tay, hoặc ngày gửi + N ngày */
 export function quoteValidUntil(validUntil: ISODate | undefined, sentAt: string | undefined, days = 14): ISODate | undefined {
   if (validUntil) return validUntil;
@@ -90,66 +110,19 @@ export function newShareToken(randomBytes: (n: number) => Uint8Array): string {
 /**
  * Đoạn nội dung cho báo giá soạn từ tour: xét từng loại — tour có đoạn loại đó thì dùng của tour,
  * không có thì lấy các đoạn mặc định (đang dùng) của thư viện cho loại đó. Thứ tự theo loại rồi theo sort.
+ * `derived`: Bao gồm suy từ dịch vụ (báo giá từ danh mục) → bỏ đoạn mẫu nói lại đúng điều đó.
  */
 export function blocksForQuote(
-  tourBlocks: Pick<QuoteBlock, "kind" | "title" | "bodyEn" | "sort">[],
+  tourBlocks: Omit<QuoteBlock, "id" | "quoteId">[],
   library: Pick<ContentBlock, "kind" | "title" | "bodyEn" | "sort" | "isDefault" | "active">[],
+  derived = true,
 ): Omit<QuoteBlock, "id" | "quoteId">[] {
   const out: Omit<QuoteBlock, "id" | "quoteId">[] = [];
   for (const k of BLOCK_KINDS) {
     const own = tourBlocks.filter((b) => b.kind === k);
-    const src = own.length ? own : library.filter((b) => b.kind === k && b.isDefault && b.active);
-    for (const b of [...src].sort((a, c) => a.sort - c.sort)) out.push({ kind: k, title: b.title, bodyEn: b.bodyEn, sort: out.length });
+    const src: Omit<QuoteBlock, "id" | "quoteId">[] = own.length ? own : library.filter((b) => b.kind === k && b.isDefault && b.active && !(derived && isDerivedIncluded(b)));
+    for (const b of [...src].sort((a, c) => a.sort - c.sort)) out.push(blockRow({ ...b, kind: k }, out.length));
   }
-  return out;
-}
-
-// ---------------- Bao gồm tự sinh từ Tính giá ----------------
-
-/** Tiêu đề các đoạn "Bao gồm" do app sinh từ dịch vụ — đoạn có tiêu đề này là đoạn tự sinh (sinh lại thì thay) */
-export const AUTO_INCLUDED_TITLES = [
-  "Accommodation", "Cruise", "Domestic flights", "Private transport", "Shared tours", "Guide", "Meals", "Entrance fees", "Water", "Tips", "Travel insurance", "E-visa", "Services abroad",
-] as const;
-export const isAutoIncluded = (b: Pick<QuoteBlock, "kind" | "title">) => b.kind === "INCLUDED" && (AUTO_INCLUDED_TITLES as readonly string[]).includes(b.title);
-
-type IncLine = Pick<QuoteLine, "dayNo" | "category" | "name" | "unit" | "times" | "quantity">;
-const shortName = (n: string) => n.split(/\s+[–—-]\s+/)[0].trim();
-const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/**
- * Đoạn "Bao gồm" (tiếng Anh, gửi khách) sinh từ dịch vụ của Tính giá + bữa trong chương trình.
- * Mỗi nhóm dịch vụ 1 đoạn (tiêu đề cố định — AUTO_INCLUDED_TITLES), không nêu giá.
- */
-export function includedFromLines(lines: IncLine[], days: Pick<QuoteDay, "meals">[]): { title: string; bodyEn: string }[] {
-  const of = (...cats: string[]) => lines.filter((l) => cats.includes(l.category));
-  const out: { title: string; bodyEn: string }[] = [];
-  const hotels = of("HOTEL");
-  if (hotels.length) {
-    // Đếm theo đêm, không cộng theo dòng: 2 hạng phòng cùng đêm vẫn là 1 đêm
-    const nights = new Set(hotels.flatMap((l) => lineDays(l, Infinity))).size
-      + hotels.filter((l) => !l.dayNo).reduce((t, l) => t + (l.unit === "ROOM_NIGHT" ? Math.max(1, Math.round(l.times || 1)) : 1), 0);
-    out.push({ title: "Accommodation", bodyEn: `${plural(nights, "night")} at ${uniq(hotels.map((l) => shortName(l.name))).join(", ")}` });
-  }
-  const cruise = of("CRUISE");
-  if (cruise.length) out.push({ title: "Cruise", bodyEn: uniq(cruise.map((l) => shortName(l.name))).join(", ") });
-  const flights = of("FLIGHT");
-  if (flights.length) out.push({ title: "Domestic flights", bodyEn: uniq(flights.map((l) => shortName(l.name))).join(", ") });
-  if (of("TRANSPORT").length) out.push({ title: "Private transport", bodyEn: "air-conditioned vehicle with driver as per itinerary" });
-  const join = of("JOIN_TOUR");
-  if (join.length) out.push({ title: "Shared tours", bodyEn: uniq(join.map((l) => shortName(l.name))).join(", ") });
-  if (of("GUIDE").length) out.push({ title: "Guide", bodyEn: "English-speaking guide as per itinerary" });
-  const meals = { B: 0, L: 0, D: 0 };
-  for (const d of days) for (const m of (d.meals ?? "").split("/")) if (m in meals) meals[m as keyof typeof meals]++;
-  if (meals.B + meals.L + meals.D > 0)
-    out.push({ title: "Meals", bodyEn: [meals.B && plural(meals.B, "breakfast", "breakfasts"), meals.L && plural(meals.L, "lunch", "lunches"), meals.D && plural(meals.D, "dinner")].filter(Boolean).join(", ") });
-  if (of("TICKET").length) out.push({ title: "Entrance fees", bodyEn: "sightseeing tickets as per itinerary" });
-  if (of("WATER").length) out.push({ title: "Water", bodyEn: "bottled water during transfers" });
-  if (of("TIPS").length) out.push({ title: "Tips", bodyEn: "tips for guide and driver" });
-  if (of("INSURANCE").length) out.push({ title: "Travel insurance", bodyEn: "as per policy" });
-  if (of("EVISA").length) out.push({ title: "E-visa", bodyEn: "Vietnam e-visa" });
-  const abroad = of("OVERSEAS_TOUR");
-  if (abroad.length) out.push({ title: "Services abroad", bodyEn: uniq(abroad.map((l) => shortName(l.name))).join(", ") });
   return out;
 }
 

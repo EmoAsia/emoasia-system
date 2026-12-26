@@ -154,7 +154,6 @@
 @media print {
   @page { size: A4; margin: 12mm 12mm 14mm; }
   .program .no-print { display: none !important; }
-  .program .cover { break-after: page; }
   .program .avoid-break { break-inside: avoid; }
   .program h2 { break-after: avoid; }
   .program section > ol > li:first-child { break-before: avoid; }

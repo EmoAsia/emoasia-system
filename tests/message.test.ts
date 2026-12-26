@@ -8,7 +8,7 @@ describe("mẫu tin", () => {
     expect(firstName("Diana Walker (2 pax)")).toBe("Diana");
   });
   it("thay biến; thiếu dữ liệu thì để [biến]", () => {
-    const v = messageVars({ customer: "Ms. Alice Walker", sales: "Trang", code: "X1", startDate: "2027-01-20", total: 45_000_000, paid: 15_000_000 });
+    const v = messageVars({ customer: "Ms. Alice Walker", sales: "Trang", bookingNo: "X1", startDate: "2027-01-20", total: 45_000_000, paid: 15_000_000 });
     expect(renderTemplate("Hi {{first_name}}, tour {{code}} on {{start_date}}. Balance {{balance}}. {{next_due_date}}", v)).toBe(
       "Hi Alice, tour X1 on 20 Jan 2027. Balance 30,000,000 VND. [next_due_date]",
     );

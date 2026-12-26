@@ -5,7 +5,7 @@ import { formState, loadBookingForm } from "@/lib/data/booking-form";
 import { db, getBooking, usersMap } from "@/lib/data/repo";
 import { markTripRead } from "@/lib/data/notifications";
 import { diffForm, diffSummary, type FormDiffRow, type FormField, type FormSnap } from "@/lib/domain/booking-form";
-import { addDays, diffDays, fmtDate } from "@/lib/domain/dates";
+import { addDays, diffDays, fmtDate, vnDay } from "@/lib/domain/dates";
 import { SERVICE_CATEGORY_LABEL, SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requestQuantityText } from "@/lib/domain/ops";
 import type { OpsService } from "@/lib/domain/types";
@@ -73,12 +73,12 @@ export default async function BookingFormPage({ params, searchParams }: { params
             ) : dirtyCount > 0 ? (
               <span><b>{dirtyCount} thay đổi chưa gửi</b><span className="text-muted-foreground"> · điều hành đang làm theo v{last.version}</span></span>
             ) : (
-              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(last.sentAt.slice(0, 10))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
+              <span className="text-muted-foreground">Đã gửi v{last.version} · {fmtDate(vnDay(last.sentAt))}{sentBy(last.sentById) ? ` · ${sentBy(last.sentById)}` : ""}</span>
             )
           ) : (
             <span>
               <b>Bản v{viewVersion.version}</b>
-              <span className="text-muted-foreground"> · gửi {fmtDate(viewVersion.sentAt.slice(0, 10))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
+              <span className="text-muted-foreground"> · gửi {fmtDate(vnDay(viewVersion.sentAt))}{sentBy(viewVersion.sentById) ? ` · ${sentBy(viewVersion.sentById)}` : ""}{prevOfView ? ` · so với v${prevOfView.version}: ${diffSummary(diff.counts)}` : ""}</span>
             </span>
           )}
           {(versions.length > 1 || !isDraft) && versions.length > 0 && (
