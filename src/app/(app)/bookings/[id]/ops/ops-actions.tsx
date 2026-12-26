@@ -9,6 +9,7 @@ import { saveGuideTxn } from "@/app/actions/finance";
 import { ActionDialog, InlineActionForm } from "@/components/action-dialog";
 import { Field, NativeSelect } from "@/components/form-field";
 import { FundSelect, type FundOption } from "@/components/fund-select";
+import { usePayFund } from "@/components/use-pay-fund";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,6 +25,7 @@ export function DeleteServiceButton({ bookingId, serviceId }: { bookingId: strin
 }
 
 export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnverified, funds, methods, open, onOpenChange }: { bookingId: string; serviceId: string; due: number; today: string; bankUnverified?: boolean; funds?: FundOption[]; methods: string[]; open?: boolean; onOpenChange?: (o: boolean) => void }) {
+  const [fund, setFund] = usePayFund(funds);
   return (
     <ActionDialog
       open={open}
@@ -37,7 +39,7 @@ export function PaySupplierDialog({ bookingId, serviceId, due, today, bankUnveri
         <>
           <Field label="Ngày" htmlFor="date" error={e.date}><Input id="date" name="date" type="date" defaultValue={today} /></Field>
           <Field label="Số tiền" htmlFor="amount" error={e.amount}><MoneyInput id="amount" name="amount" defaultValue={due > 0 ? due : ""} /></Field>
-          <FundSelect funds={funds} label="Trả từ quỹ" />
+          <FundSelect funds={funds} label="Trả từ quỹ" value={fund} onChange={setFund} required error={e.accountId} currency="VND" />
           <Field label="Phương thức" htmlFor="method"><MethodSelect methods={methods} /></Field>
           <Field label="Thông tin chuyển khoản" htmlFor="note"><Input id="note" name="note" /></Field>
           {bankUnverified && <UnverifiedBankConfirm name="confirmUnverified" />}

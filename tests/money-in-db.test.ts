@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 /** Tiền khách vào: gán invoice, tạo invoice thêm, xác nhận tiền về (thực nhận / phí / tỷ giá / quỹ), chống ghi trùng — server action thật trên PGlite */
@@ -9,7 +10,8 @@ vi.mock("@/lib/session", () => ({ requireUser: async () => S.user, currentUser: 
 import * as BK from "@/app/actions/bookings";
 import * as FI from "@/app/actions/finance";
 import * as IV from "@/app/actions/invoice";
-import { confirmCustomerPayments } from "@/app/actions/payment-confirm";
+import { confirmCustomerPayments, flagCustomerPayments } from "@/app/actions/payment-confirm";
+import { incomingRows } from "@/lib/data/customer-pay";
 import { computeView, db } from "@/lib/data/repo";
 import { insertRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
@@ -120,8 +122,31 @@ describe("ghi tiền khách", () => {
     const no = (await load(b)).b.bookingNo;
     expect((await FI.saveTxn({}, fd({ kind: "CUSTOMER_IN", date: D, currency: "VND", amount: "6.000.000", bookingCode: no, accountId: vndFund }))).fieldErrors?.confirm).toContain("ghi trùng");
     expect((await load(b)).txns).toHaveLength(1);
+    expect(incomingRows(await db(), D).find((x) => x.bookingId === b)!.over).toBe(0);
     expect(await pay(b, { ...again, confirm: "on" })).toEqual({ ok: true });
     expect((await load(b)).txns).toHaveLength(2);
+    // Đã thu đủ mà vẫn còn khoản chờ → Thu chi báo có thể trùng
+    expect(await pay(b, { ...again, originalAmount: "18.000.000", kind: "BALANCE" })).toEqual({ ok: true });
+    expect(incomingRows(await db(), D).find((x) => x.bookingId === b)!.over).toBe(6 * M);
+  });
+
+  it("mất mạng sau khi server đã ghi: Lưu lại cùng form không ghi hai lần, không báo hai lần; sửa số rồi lưu lại thì báo đã ghi", async () => {
+    const b = await booking({ currency: "VND", fxRate: 1, landTourVN: 24 * M });
+    S.user = U.sales;
+    const form = { currency: "VND", originalAmount: "6.000.000", opId: randomUUID() };
+    expect(await pay(b, form)).toEqual({ ok: true });
+    expect(await pay(b, form)).toEqual({ ok: true });
+    expect((await load(b)).txns.map((t) => t.id)).toEqual([form.opId]);
+    expect(await q("SELECT 1 FROM app.notification WHERE booking_id = $1 AND user_id = $2", [b, U.acc.id])).toHaveLength(1);
+    expect((await pay(b, { ...form, originalAmount: "7.000.000" })).error).toContain("6.000.000đ");
+    // Mã của khoản booking khác: không lộ số tiền
+    expect((await pay(await booking(), { ...form })).error).not.toContain("6.000.000");
+    S.user = U.acc;
+    const cat = (await db()).finCategories.find((c) => c.direction === "OUT" && c.active)!.id;
+    const out = fd({ kind: "EXPENSE", date: D, currency: "VND", amount: "1.500.000", accountId: vndFund, categoryId: cat, opId: randomUUID() });
+    const before = await balance(vndFund);
+    expect([await FI.saveTxn({}, out), await FI.saveTxn({}, out)]).toEqual([{ ok: true }, { ok: true }]);
+    expect(before - await balance(vndFund)).toBe(1.5 * M);
   });
 
   it("người có quyền tài chính phải chọn quỹ; sales không chọn quỹ thay Kế toán", async () => {
@@ -190,6 +215,18 @@ describe("xác nhận tiền về", () => {
     const fee = (await q<{ booking_id: string | null; note: string }>("SELECT booking_id, note FROM app.fin_txn WHERE batch_id = $1", [t]))[0];
     expect(fee.booking_id).toBeNull();
     expect(fee.note).toContain((await load(b)).b.bookingNo);
+  });
+
+  it("nhiều booking một lần: mỗi booking một dòng nhật ký; báo Chưa thấy tiền cũng vậy", async () => {
+    const [b, c] = [await booking(), await booking()];
+    const ids = [await report(b, { originalAmount: "300" }), await report(c, { originalAmount: "200" })];
+    const logs = (a: string) => q<{ entity_id: string }>("SELECT entity_id FROM app.audit_log WHERE entity = 'fin_txn' AND action = $1 AND entity_id = ANY($2::uuid[]) ORDER BY 1", [a, [b, c]]).then((r) => r.map((x) => x.entity_id));
+    S.user = U.acc;
+    expect(await flagCustomerPayments(ids, "sao kê chưa có")).toEqual({ count: 2 });
+    expect(await logs("flag")).toEqual([b, c].sort());
+    expect(await confirmCustomerPayments(ids.map((id) => ({ id, accountId: usdFund })))).toEqual({ count: 2 });
+    expect(await logs("confirm")).toEqual([b, c].sort());
+    expect((await flagCustomerPayments(ids, "x")).error).toBeTruthy();
   });
 
   it("không có quyền, ngày tương lai, khoản đã xử lý → báo lỗi, không đổi gì", async () => {

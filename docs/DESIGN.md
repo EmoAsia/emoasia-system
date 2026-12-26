@@ -645,7 +645,10 @@ Cần trước giai đoạn 7 (không chặn MVP):
 
 - **Lead**: người chỉ có request, chưa chốt booking nào (kể cả request đã đóng hoặc booking đã huỷ).
 - **Khách hàng**: có ít nhất 1 booking không huỷ.
-- Tính bằng `customerKind` / `customerKindOf` (`src/lib/domain/customer.ts`, có test), hiện bằng `CustomerKindBadge`: trang Khách hàng (cột + bộ lọc "Loại"), hồ sơ khách, thẻ "Thông tin khách" của request / booking, gợi ý trùng ở trang Pancake chat.
+- Tính bằng `customerKind` / `customerKindOf` (`src/lib/domain/customer.ts`, có test), hiện bằng `CustomerKindBadge`: trang Khách hàng (cột + bộ lọc "Loại"), hồ sơ khách, thẻ "Thông tin khách" của request / booking, gợi ý trùng ở trang Pancake Leads.
+- **Khách quay lại** (nhãn, ô số, bộ lọc ở trang Khách hàng) = đã đặt từ 2 booking không huỷ; hỏi nhiều lần mà chưa mua thì ghi "Đã hỏi N lần" (`returningLabel`, `customerHistory`).
+- Hồ sơ khách sửa ở trang chi tiết (`src/app/actions/customers.ts`): sales sửa khách của mình; **Gộp hồ sơ** / xoá hồ sơ chưa có chuyến: Sales Manager trở lên, nhật ký giữ đủ nội dung để hoàn tác. SĐT / email trùng khách khác thì không lưu, bảo gộp.
+- Ai xem được khách (`canSeeCustomer`): phụ trách request **hoặc** sales chính / hỗ trợ của booking (nhận bàn giao là mở được); tiền của booking không còn thuộc mình thì ẩn.
 
 ## D24 — Itinerary & Pricing, revision chính, Booking form có phiên bản (12/2026)
 

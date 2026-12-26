@@ -51,7 +51,7 @@ export function InvoiceSheetHost() {
 
   return (
     <Sheet open={!!ref} onOpenChange={(o) => !o && close()}>
-      <SheetContent side="right" data-invoice-sheet className="flex w-full flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(1400px,96vw)]">
+      <SheetContent side="right" data-invoice-sheet className="gap-0 p-0 data-[side=right]:sm:max-w-[min(1400px,96vw)]">
         <SheetHeader className="shrink-0 flex-row items-center gap-3 space-y-0 border-b px-5 py-3 pr-12">
           <SheetTitle className="font-mono text-base">{inv ? inv.invoiceNo : "Invoice"}</SheetTitle>
           <SheetDescription className="text-sm">{data ? `${data.statusLabel} · ${data.editor.booking.bookingNo} · ${data.editor.booking.customerName}` : data === null ? "Không mở được invoice" : "Đang tải…"}</SheetDescription>

@@ -40,14 +40,16 @@ export function parsePancakeEvent(body: unknown): PancakeEventInfo | null {
 /** IP thật của người gọi (Vercel đặt IP gốc ở đầu x-forwarded-for) */
 export const clientIp = (forwardedFor: string | null, realIp: string | null) => (forwardedFor ?? "").split(",")[0].trim() || (realIp ?? "").trim();
 
-/** URL kiểm tra kết nối: 1 lần gọi danh sách hội thoại trong 1 phút gần nhất (nhẹ) */
-export function pancakeCheckUrl(pageId: string, token: string, nowSec = Math.floor(Date.now() / 1000)) {
+/** GET hội thoại có hoạt động trong khoảng thời gian (API v2, tối đa 60 hội thoại, mới nhất trước) */
+export function pancakeConversationsUrl(pageId: string, token: string, sinceSec: number, untilSec: number) {
   const u = new URL(`${PANCAKE_API}/v2/pages/${encodeURIComponent(pageId)}/conversations`);
   u.searchParams.set("page_access_token", token);
-  u.searchParams.set("since", String(nowSec - 60));
-  u.searchParams.set("until", String(nowSec));
+  u.searchParams.set("since", String(sinceSec));
+  u.searchParams.set("until", String(untilSec));
   return u.toString();
 }
+/** URL kiểm tra kết nối: hội thoại trong 1 phút gần nhất (nhẹ) */
+export const pancakeCheckUrl = (pageId: string, token: string, nowSec = Math.floor(Date.now() / 1000)) => pancakeConversationsUrl(pageId, token, nowSec - 60, nowSec);
 
 /** Che token trong chuỗi lỗi / log */
 export const redactToken = (s: string, token: string) => (token ? s.split(token).join("•••") : s);
@@ -80,6 +82,8 @@ export interface ParsedMessage {
   attachments?: unknown[];
   /** ISO UTC */
   sentAt: string;
+  /** Tin trang gửi tự động (trả lời tức thì của Facebook, bot…) — chưa tính là đã có người trả lời khách */
+  auto?: boolean;
   phones: string[];
   emails: string[];
   /** Khách đến từ quảng cáo: đính kèm `ad_click` (Pancake gắn vào tin khi khách bấm quảng cáo để nhắn) */
@@ -97,25 +101,41 @@ export function pancakeTime(v: unknown, fallback = new Date().toISOString()): st
 const PHONE_RE = /(?:\+?\d[\d\s.\-()]{7,16}\d)/g;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
-/** Chuẩn hoá SĐT: giữ + đầu, bỏ ký tự ngăn cách; 9–15 chữ số */
+/** Chuẩn hoá SĐT: giữ + đầu, bỏ ký tự ngăn cách và "(0)" sau mã nước; 9–15 chữ số */
 export function normalizePhone(raw: string): string | null {
   const plus = raw.trim().startsWith("+");
-  const digits = raw.replace(/\D/g, "");
+  const digits = raw.replace(/\(0\)/g, "").replace(/\D/g, "");
   if (digits.length < 9 || digits.length > 15) return null;
   return (plus ? "+" : "") + digits;
 }
 
-/** SĐT trong 1 đoạn chữ (bỏ chuỗi giống ngày tháng / mã code) */
+/** Ngày tháng và số tiền trong tin: bỏ trước khi dò SĐT ("25.12.2026 - 05.01.2027", "45.000.000 - 50.000.000 VND" ghép lại dài đúng như SĐT) */
+const NOT_PHONE = [
+  /(?<![\d+])(?:19|20)\d{2}[-./](?:0?[1-9]|1[0-2])[-./](?:[12]\d|3[01]|0?[1-9])(?!\d)/g,
+  /(?<![\d+][-./]?)(?:[12]\d|3[01]|0?[1-9])[-./](?:[12]\d|3[01]|0?[1-9])[-./](?:20)?\d{2}(?![-./]?\d)/g,
+  // Tiền có ký hiệu trước / sau
+  /(?:[$€£₫]|\b(?:usd|vnd|eur|aud))\s*\d[\d.,]*/gi,
+  /(?<![\d+])\d[\d.,]*\s*(?:[$€£₫đ]|(?:usd|vnđ|vnd|eur|aud|triệu|tr|k|million|mil)(?![\p{L}]))/giu,
+  // Nhóm nghìn lặp lại: 45.000.000
+  /(?<![\d+.,-])[1-9]\d{0,2}(?:[.,]\d{3}){2,}(?![\d])/g,
+];
+
+/** SĐT trong 1 đoạn chữ. Số không có dấu + chỉ nhận khi bắt đầu bằng 0 hoặc dài 9–12 số (mã đơn, mã quảng cáo… dài hơn) */
 export function findPhones(text?: string | null): string[] {
   if (!text) return [];
+  const clean = NOT_PHONE.reduce((t, re) => t.replace(re, " | "), text);
   const out = new Set<string>();
-  for (const m of text.match(PHONE_RE) ?? []) {
-    if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(m.trim())) continue;
+  for (const m of clean.match(PHONE_RE) ?? []) {
+    // "10-20 2027 5 pax": cụm có năm đứng riêng, mở đầu bằng số ngày
+    if (/^\d{1,2}\D/.test(m) && /(?<!\d)20[2-4]\d(?!\d)/.test(m)) continue;
     const p = normalizePhone(m);
-    if (p) out.add(p);
+    if (p && (p.startsWith("+") || p.startsWith("0") || p.length <= 12)) out.add(p);
   }
   return [...out];
 }
+
+/** Số đáng tin nhất trong tin: ưu tiên số khách ghi kèm mã nước */
+export const bestPhone = (phones: string[]): string | undefined => phones.find((p) => p.startsWith("+")) ?? phones[0];
 
 /**
  * Email giả Pancake tự đặt cho khách Facebook / Instagram (nền tảng không cho biết email thật): "<mã người dùng>@facebook.com".
@@ -179,6 +199,17 @@ export function parseChatEvent(body: unknown): { conversation: ParsedConversatio
   return { conversation, message };
 }
 
+/** Kết quả API danh sách hội thoại → hội thoại + thời điểm hoạt động cuối; null nếu Pancake báo lỗi */
+export function parseConversationsResponse(body: unknown, pageId: string): { conversation: ParsedConversation; updatedAt: string }[] | null {
+  const list = obj(body).conversations;
+  if (!Array.isArray(list)) return null;
+  return list.flatMap((c) => {
+    const conversation = parseChatEvent({ page_id: pageId, data: { conversation: c } })?.conversation;
+    const updatedAt = pancakeTime(obj(c).updated_at, "");
+    return conversation && updatedAt ? [{ conversation: { ...conversation, eventAt: updatedAt }, updatedAt }] : [];
+  });
+}
+
 /** 1 tin nhắn Pancake (webhook hoặc API Get messages) → tin đã chuẩn hoá */
 export function parseChatMessage(raw: unknown, pageId: string): ParsedMessage {
   const msg = obj(raw);
@@ -189,6 +220,7 @@ export function parseChatMessage(raw: unknown, pageId: string): ParsedMessage {
   return {
     externalId: str(msg.id),
     fromCustomer,
+    auto: !fromCustomer && (mFrom.is_automated === true || mFrom.ai_generated === true || !(str(mFrom.admin_id) || str(mFrom.uid))),
     senderName: str(mFrom.name) || str(mFrom.admin_name) || undefined,
     body: text ? stripHtml(text) : undefined,
     attachments: Array.isArray(msg.attachments) && msg.attachments.length ? msg.attachments : undefined,

@@ -1,47 +1,51 @@
 import Link from "next/link";
-import { InfoTip } from "@/components/info-tip";
 import { notFound } from "next/navigation";
-import { requestUrl } from "@/lib/trip-nav";
+import { Plus } from "lucide-react";
+import { Contact } from "@/components/contact";
+import { ListBox, Metric, MetricRow, Section } from "@/components/lean";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
 import { CustomerKindBadge, ToneBadge } from "@/components/status-badge";
-import { customerKindOf } from "@/lib/domain/customer";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { canSeeCustomer, customerOption, tripsOfCustomer } from "@/lib/data/customers";
 import { computeView, db } from "@/lib/data/repo";
+import { tourOptions } from "@/lib/data/tours";
+import { customerHistory, duplicateContacts } from "@/lib/domain/customer";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
 import { TRIP_STAGE_LABEL, tripStage } from "@/lib/domain/trip";
 import { money } from "@/lib/format";
-import { can, canSeeRequest, canViewCustomers, isSalesTeam, chatLeadScope } from "@/lib/rbac";
-import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { canSeeCustomer, customerOption } from "@/lib/data/customers";
-import { tourOptions } from "@/lib/data/tours";
 import { hasChatChannels } from "@/lib/integrations/leads";
-import { NewRequestDialog } from "../../requests/new-request-dialog";
-import { NewBookingDialog } from "../../bookings/new-booking-dialog";
+import { can, canEditCustomer, canMergeCustomers, canSeeBooking, canSeeRequest, canSeeTrip, canViewCustomers, chatLeadScope, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
+import { bookingUrl, leadUrl } from "@/lib/trip-nav";
+import { NewBookingDialog } from "../../bookings/new-booking-dialog";
+import { NewRequestDialog } from "../../requests/new-request-dialog";
+import { DeleteCustomerButton, EditCustomerDialog, MergeCustomerDialog } from "./customer-actions";
 
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser();
   const d = await db();
   const c = d.customers.find((x) => x.id === id);
-  if (!c) notFound();
-  const trips = d.requests.filter((r) => r.customerId === c.id && canSeeRequest(user, r)).sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : -1));
-  if (!canViewCustomers(user) || !canSeeCustomer(user, c.id, d.requests)) notFound();
+  if (!c || !canViewCustomers(user) || !canSeeCustomer(user, c.id, d)) notFound();
   const today = todayISO();
   const users = new Map(d.users.map((u) => [u.id, u]));
-  const rows = trips.map((r) => {
-    const b = r.bookingId ? d.bookings.find((x) => x.id === r.bookingId) : undefined;
-    return { r, b, stage: tripStage(r, b, today), price: b && b.status !== "CANCELLED" ? computeView(d, b, today).finance.price : 0 };
-  });
-  const revenue = rows.reduce((t, x) => t + x.price, 0);
+  const all = tripsOfCustomer(d, c.id);
+  const rows = all
+    .filter((t) => canSeeTrip(user, t.r, t.b))
+    .sort((a, b) => b.r.receivedAt.localeCompare(a.r.receivedAt))
+    .map(({ r, b }) => ({
+      r, b, stage: tripStage(r, b, today),
+      // Đã bàn giao booking cho sales khác: vẫn thấy request cũ của mình, không thấy tiền
+      price: b && b.status !== "CANCELLED" && canSeeBooking(user, b) ? computeView(d, b, today).finance.price : 0,
+    }));
   const booked = rows.filter((x) => x.b && x.b.status !== "CANCELLED").length;
   const canCreate = can(user, "request.create");
+  const manages = canMergeCustomers(user);
   const salesList = d.users.filter(isSalesTeam).map((u) => ({ id: u.id, name: u.name, tag: u.codeTag, salesCode: u.salesCode }));
   const option = customerOption(c, d);
-  const kind = customerKindOf(c.id, d.requests, new Map(d.bookings.map((b) => [b.id, b])));
+  const profile = { id: c.id, name: c.name, phone: c.phone ?? "", email: c.email ?? "", nationality: c.nationality ?? "", note: c.note ?? "" };
+  const twins = manages ? (duplicateContacts(d.customers).get(c.id) ?? []).map((x) => d.customers.find((y) => y.id === x)!) : [];
 
   return (
     <>
@@ -50,20 +54,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         crumbs={[{ href: "/customers", label: "Khách hàng" }]}
         actions={
           <>
-            <CustomerKindBadge kind={kind} />
-            {canCreate && (
-              <NewRequestDialog
-                hasChat={!!chatLeadScope(user) && (await hasChatChannels())}
-                canAssign={can(user, "request.assign")}
-                sales={salesList}
-                me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
-                sources={d.settings.requestSources}
-                today={today}
-                tours={await tourOptions()}
-                customer={option}
-                trigger={<Button size="sm"><Plus /> Tạo request</Button>}
-              />
-            )}
+            <CustomerKindBadge kind={option.kind} />
+            {canEditCustomer(user) && <EditCustomerDialog key={JSON.stringify(profile)} c={profile} />}
+            {manages && <MergeCustomerDialog c={{ ...profile, history: customerHistory(option) }} />}
+            {manages && all.length === 0 && <DeleteCustomerButton id={c.id} name={c.name} />}
             {canCreate && user.role !== "MARKETING" && (
               <NewBookingDialog
                 usdRate={d.settings.usdRate}
@@ -77,48 +71,74 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 trigger={<Button size="sm" variant="outline"><Plus /> Tạo booking</Button>}
               />
             )}
+            {canCreate && (
+              <NewRequestDialog
+                hasChat={!!chatLeadScope(user) && (await hasChatChannels())}
+                canAssign={can(user, "request.assign")}
+                sales={salesList}
+                me={{ id: user.id, tag: user.codeTag, salesCode: user.salesCode }}
+                sources={d.settings.requestSources}
+                today={today}
+                tours={await tourOptions()}
+                customer={option}
+                trigger={<Button size="sm"><Plus /> Tạo request</Button>}
+              />
+            )}
           </>
         }
       />
       <PageBody>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Số chuyến (request)" value={trips.length} hint={trips.length > 1 ? "Khách quay lại" : "Khách mới"} />
-          <StatCard label="Đã chốt" value={booked} hint={trips.length ? `Tỷ lệ chốt ${Math.round((booked / trips.length) * 100)}%` : undefined} />
-          <StatCard label="Tổng doanh thu" value={money(revenue)} />
-        </div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card>
-            <CardHeader><CardTitle>Thông tin<InfoTip>Gộp từ các request theo SĐT / email</InfoTip></CardTitle></CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-                {([["Phone", c.phone], ["Email", c.email], ["Quốc tịch", c.nationality], ["Ghi chú", c.note]] as const).map(([k, v]) => (
-                  <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="break-words">{v || "—"}</dd></div>
-                ))}
-              </dl>
-            </CardContent>
-          </Card>
-          <Card className="lg:col-span-2">
-            <CardHeader><CardTitle>Các chuyến đi</CardTitle></CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow><TableHead className="px-6">Code</TableHead><TableHead>Nhận</TableHead><TableHead>Ngày đến</TableHead><TableHead>Sales</TableHead><TableHead>Giai đoạn</TableHead><TableHead className="pr-6 text-right">Giá bán</TableHead></TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map(({ r, b, stage, price }) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="px-6"><Link href={requestUrl(r)} className="font-mono text-[13px] hover:underline">{b?.code ?? r.code ?? "—"}</Link></TableCell>
-                      <TableCell>{fmtDate(r.receivedAt)}</TableCell>
-                      <TableCell>{b ? fmtDate(b.startDate) : r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"}</TableCell>
-                      <TableCell>{users.get(r.salesId ?? "")?.name}</TableCell>
-                      <TableCell><ToneBadge t={stage === "DONE" ? "green" : stage === "LOST" || stage === "CANCELLED" ? "gray" : "blue"}>{TRIP_STAGE_LABEL[stage]}</ToneBadge></TableCell>
-                      <TableCell className="pr-6 text-right tabular-nums">{price ? money(price) : "—"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+        {twins.map((t) => (
+          <div key={t.id} role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+            <span>Trùng SĐT / email với hồ sơ <Link href={`/customers/${t.id}`} className="font-medium underline">{t.name}</Link> ({customerHistory(customerOption(t, d))})</span>
+            <span className="ml-auto">
+              <MergeCustomerDialog c={{ ...profile, history: customerHistory(option) }} suggest={customerOption(t, d)} trigger={<Button size="sm" variant="outline" className="bg-card">Gộp</Button>} />
+            </span>
+          </div>
+        ))}
+        <MetricRow>
+          <Metric label="Request" value={rows.length} />
+          <Metric label="Booking" value={booked} hint={booked > 1 ? "Khách quay lại" : undefined} info="Không tính booking huỷ" />
+          <Metric label="Doanh thu" value={money(rows.reduce((t, x) => t + x.price, 0))} />
+        </MetricRow>
+        <div className="mt-4 grid gap-x-10 gap-y-8 lg:grid-cols-3">
+          <Section title="Thông tin">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              {([
+                ["Phone", <Contact key="p" kind="phone" value={c.phone} />],
+                ["Email", <Contact key="e" kind="email" value={c.email} />],
+                ["Quốc tịch", c.nationality || "—"],
+                ["Ghi chú", c.note ? <span className="whitespace-pre-wrap">{c.note}</span> : "—"],
+              ] as const).map(([k, v]) => (
+                <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>
+              ))}
+            </dl>
+          </Section>
+          <Section title="Chuyến đi" count={rows.length || undefined} className="lg:col-span-2">
+            {rows.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa có chuyến nào.</p>
+            ) : (
+              <ListBox>
+                <Table>
+                  <TableHeader>
+                    <TableRow><TableHead className="px-4">Code</TableHead><TableHead>Nhận</TableHead><TableHead>Ngày đến</TableHead><TableHead>Sales</TableHead><TableHead>Giai đoạn</TableHead><TableHead className="pr-4 text-right">Giá bán</TableHead></TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map(({ r, b, stage, price }) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="px-4"><Link href={b && canSeeBooking(user, b) ? bookingUrl(b) : canSeeRequest(user, r) ? leadUrl(r) : "#"} className="font-mono text-[13px] hover:underline">{b?.code ?? r.code ?? "—"}</Link></TableCell>
+                        <TableCell>{fmtDate(r.receivedAt)}</TableCell>
+                        <TableCell>{b ? fmtDate(b.startDate) : r.travelStart ? fmtDate(r.travelStart) : r.travelDateText ?? "—"}</TableCell>
+                        <TableCell>{users.get(b?.salesId ?? r.salesId ?? "")?.name ?? "—"}</TableCell>
+                        <TableCell><ToneBadge t={stage === "DONE" ? "green" : stage === "LOST" || stage === "CANCELLED" ? "gray" : "blue"}>{TRIP_STAGE_LABEL[stage]}</ToneBadge></TableCell>
+                        <TableCell className="pr-4 text-right tabular-nums">{price ? money(price) : "—"}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </ListBox>
+            )}
+          </Section>
         </div>
       </PageBody>
     </>
@@ -128,6 +148,6 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser(), d = await db();
-  const c = canViewCustomers(user) && canSeeCustomer(user, id, d.requests) ? d.customers.find((x) => x.id === id) : undefined;
+  const c = canViewCustomers(user) && canSeeCustomer(user, id, d) ? d.customers.find((x) => x.id === id) : undefined;
   return { title: c?.name ?? "Khách hàng" };
 }

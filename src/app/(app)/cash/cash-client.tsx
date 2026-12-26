@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Copy } from "lucide-react";
 import { FundSelect, type FundOption } from "@/components/fund-select";
+import { usePayFund } from "@/components/use-pay-fund";
 import { markOrdered, markPaid, rejectRequests } from "@/app/actions/payment-requests";
 import { Input } from "@/components/ui/input";
 import { todayISO } from "@/lib/domain/dates";
@@ -36,16 +37,13 @@ export interface RequestRow {
 
 const EMPTY: Record<"order" | "bank" | "done", string> = { order: "Không có đề nghị nào chờ lập lệnh.", bank: "Không có lệnh nào chờ ngân hàng duyệt.", done: "Chưa có đề nghị nào xong trong 60 ngày qua." };
 
-/** Quỹ chi lần trước, thường chi cả đợt từ một tài khoản */
-const LAST_FUND = "cash:last-fund";
-
 /** Đề nghị thanh toán NCC / tạm ứng guide theo bước (D26) */
 export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" | "done"; rows: RequestRow[]; funds?: FundOption[] }) {
   const s = useSelection(rows.map((r) => r.id));
   const [pending, start] = useTransition();
   const [paidOpen, setPaidOpen] = useState(false);
   const [date, setDate] = useState(todayISO());
-  const [account, setAccount] = useState("");
+  const [account, setAccount] = usePayFund(funds);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState("");
   const pick = stage !== "done";
@@ -69,7 +67,7 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
           <span className="flex-1" />
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRejectOpen(true)}>Từ chối</Button>
           {stage === "order" && <Button size="sm" disabled={pending} onClick={() => run(() => markOrdered([...s.sel]), "Đã chuyển {n} đề nghị sang chờ ngân hàng duyệt")}>Đã lập lệnh</Button>}
-          {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => { const last = localStorage.getItem(LAST_FUND); if (funds?.some((f) => f.id === last)) setAccount(last!); setPaidOpen(true); }}>Đã chi</Button>}
+          {stage === "bank" && <Button size="sm" disabled={pending} onClick={() => setPaidOpen(true)}>Đã chi</Button>}
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border">
@@ -126,7 +124,7 @@ export function RequestTable({ stage, rows, funds }: { stage: "order" | "bank" |
             <FundSelect funds={funds} label="Quỹ chi" value={account} onChange={setAccount} required currency="VND" />
           </div>
           {dead.length > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{dead.join(" · ")}. Chỉ ghi nếu tiền đã đi: khoản này thành tiền trả thừa, phải đòi NCC hoàn. Tiền chưa đi thì đóng hộp thoại và bấm Từ chối.</p>}
-          <DialogFooter><Button disabled={pending || !date || (!!funds?.length && !account)} variant={dead.length ? "destructive" : "default"} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }, dead.length > 0), "Đã ghi chi {n} đề nghị", () => { setPaidOpen(false); localStorage.setItem(LAST_FUND, account); })}>{dead.length ? "Tiền đã đi, ghi đã chi" : "Ghi đã chi"}</Button></DialogFooter>
+          <DialogFooter><Button disabled={pending || !date || (!!funds?.length && !account)} variant={dead.length ? "destructive" : "default"} onClick={() => run(() => markPaid([...s.sel], { date, accountId: account }, dead.length > 0), "Đã ghi chi {n} đề nghị", () => setPaidOpen(false))}>{dead.length ? "Tiền đã đi, ghi đã chi" : "Ghi đã chi"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>

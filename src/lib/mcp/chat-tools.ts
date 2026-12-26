@@ -7,16 +7,16 @@ import { FROM_OUTSIDE, ToolError, plain, requestByRef, type ToolCtx } from "./to
 
 /**
  * Tool MCP đọc chat Pancake (docs/MCP.md): `list_leads` + `get_chat`.
- * Quyền giống giao diện: trang Pancake chat theo `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại Pancake gán cho mình);
+ * Quyền giống giao diện: trang Pancake Leads theo `chatLeadScope` (Quản lý: mọi hội thoại; Sales: hội thoại Pancake gán cho mình + chat của chuyến mình phụ trách);
  * chat đã gắn request theo `canViewChat` (ai xem được chuyến đi, trừ Marketing).
  * Không trả SĐT / email của khách: bỏ trường liên hệ, che số điện thoại / email trong nội dung tin.
  */
 export interface ChatLoaders {
   leads: (f: { status: ChatLeadStatus | "ALL" | "DONE"; assignedTo?: string; limit: number }) => Promise<ChatLead[]>;
   conversations: (f: { ids?: string[]; requestId?: string }) => Promise<ChatConversationView[]>;
-  /** Số hội thoại theo trạng thái (như số trên tab trang Pancake chat) */
+  /** Số hội thoại theo trạng thái (như số trên tab trang Pancake Leads) */
   counts?: (assignedTo?: string) => Promise<Record<ChatLeadStatus, number>>;
-  /** Hội thoại đang gán cho người dùng này trên Pancake */
+  /** Hội thoại Pancake gán cho người dùng này, hoặc của chuyến họ phụ trách */
   assignedTo: (conversationId: string, userId: string) => Promise<boolean>;
 }
 
@@ -31,7 +31,7 @@ const MAX = 50;
 /** Phạm vi chat Pancake của người dùng; không có → lỗi */
 function scopeOf(c: ToolCtx): "ALL" | "MINE" {
   const s = chatLeadScope(c.user);
-  if (!s) throw new ToolError("Vai trò của bạn không xem được Pancake chat");
+  if (!s) throw new ToolError("Vai trò của bạn không xem được Pancake Leads");
   return s;
 }
 
@@ -53,7 +53,7 @@ export async function listLeads(c: ToolCtx, L: ChatLoaders, a: { status?: (typeo
   const total = n ? (status === "DONE" ? n.LEAD + n.LINKED : status === "ALL" ? n.NEW + n.LEAD + n.LINKED + n.IGNORED : n[status]) : hits.length;
   return {
     notice: FROM_OUTSIDE,
-    scope: scope === "ALL" ? "mọi hội thoại" : "hội thoại Pancake đang gán cho bạn",
+    scope: scope === "ALL" ? "mọi hội thoại" : "hội thoại Pancake gán cho bạn + chat của chuyến bạn phụ trách",
     total,
     shown: Math.min(hits.length, limit),
     results: hits.slice(0, limit).map((l) => {
@@ -67,7 +67,8 @@ export async function listLeads(c: ToolCtx, L: ChatLoaders, a: { status?: (typeo
         customerMessages: l.customerMessageCount,
         firstCustomerMessageAt: l.firstCustomerMessageAt,
         lastCustomerMessageAt: l.lastCustomerMessageAt,
-        awaitingReply: !!last?.fromCustomer,
+        awaitingReply: l.awaiting ?? !!last?.fromCustomer,
+        returning: (l.status === "NEW" && !!l.requestId) || undefined,
         lastMessage: last ? { from: last.fromCustomer ? "khách" : "trang", text: maskContacts(last.body) ?? (last.hasAttachment ? "[tệp đính kèm]" : "") } : undefined,
         assignees: l.assignees.map((x) => x.name),
         fromAd: l.adId ? (l.adName ?? true) : undefined,

@@ -24,7 +24,12 @@ export interface ChatConversationView {
   email?: string;
   postText?: string;
   status: string;
+  /** Chuyến hội thoại đang gắn */
   requestId?: string;
+  /** Xem từ chuyến cũ: hội thoại nay đã sang chuyến khác, chỉ còn đoạn tin của chuyến này (chỉ xem) */
+  moved?: boolean;
+  /** Khách nhắn cuối, chưa ai trả lời */
+  awaiting: boolean;
   lastCustomerMessageAt?: string;
   /** Lần tải lịch sử tin từ Pancake gần nhất */
   historySyncedAt?: string;
@@ -57,7 +62,7 @@ function safeJson(s: string): unknown {
   }
 }
 
-/** Hội thoại (kèm toàn bộ tin, tối đa 1000 tin / hội thoại) theo id hoặc theo request */
+/** Hội thoại (kèm toàn bộ tin, tối đa 1000 tin / hội thoại) theo id hoặc theo request (cả hội thoại từng thuộc request, nay đã sang chuyến khác) */
 export async function chatConversations(f: { ids?: string[]; requestId?: string }): Promise<ChatConversationView[]> {
   if (!f.ids?.length && !f.requestId) return [];
   const s = await sql();
@@ -65,9 +70,11 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
   try {
     rows = await s.query(
       `SELECT c.id, c.external_id, c.type, ch.name AS channel_name, ch.page_id, c.customer_name, c.phone, c.email, c.post_text, c.status, c.request_id,
-              ${ts("c.last_customer_message_at")} AS last_cust, ${ts("c.history_synced_at")} AS synced, c.assignee_ids
+              ${ts("c.last_customer_message_at")} AS last_cust, ${ts("c.history_synced_at")} AS synced, c.assignee_ids, ${ts("l.until")} AS until,
+              COALESCE(c.status <> 'IGNORED' AND c.last_customer_message_at > COALESCE(c.last_reply_at, '-infinity'), false) AS awaiting
          FROM app.chat_conversation c JOIN app.integration_channel ch ON ch.id = c.channel_id
-        WHERE ${f.ids?.length ? "c.id = ANY($1::uuid[])" : "c.request_id = $1::uuid"}
+         LEFT JOIN app.chat_conversation_request l ON l.conversation_id = c.id AND ${f.ids?.length ? "false" : "l.request_id = $1::uuid"}
+        WHERE ${f.ids?.length ? "c.id = ANY($1::uuid[])" : "l.request_id IS NOT NULL OR c.request_id = $1::uuid"}
         ORDER BY c.last_message_at DESC NULLS LAST`,
       [f.ids?.length ? f.ids : f.requestId],
     );
@@ -96,11 +103,13 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
     postText: str(r.post_text),
     status: String(r.status),
     requestId: str(r.request_id),
+    moved: !!r.until || undefined,
+    awaiting: !!r.awaiting && !r.until,
     lastCustomerMessageAt: str(r.last_cust),
     historySyncedAt: str(r.synced),
     assignees: resolveAssignees(r.assignee_ids, staff),
     messages: msgs
-      .filter((m) => m.conversation_id === r.id)
+      .filter((m) => m.conversation_id === r.id && (!r.until || String(m.sent_at) < String(r.until)))
       .map((m) => ({
         id: String(m.id),
         fromCustomer: !!m.from_customer,
@@ -117,7 +126,7 @@ export async function chatConversations(f: { ids?: string[]; requestId?: string 
 export async function chatCountForRequest(requestId: string | undefined): Promise<number> {
   if (!requestId) return 0;
   try {
-    const [r] = await (await sql()).query<{ n: number }>("SELECT count(*)::int AS n FROM app.chat_conversation WHERE request_id = $1::uuid", [requestId]);
+    const [r] = await (await sql()).query<{ n: number }>("SELECT count(*)::int AS n FROM app.chat_conversation_request WHERE request_id = $1::uuid", [requestId]);
     return Number(r?.n ?? 0);
   } catch {
     return 0;
