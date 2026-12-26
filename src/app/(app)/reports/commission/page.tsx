@@ -52,7 +52,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
   const name = (id?: string) => d.users.find((u) => u.id === id)?.name ?? "";
 
   const csv = [
-    ["Code", "Khách", "Ngày đi", "Sales", "Sales hỗ trợ", "Giá bán", "Chi phí", "Lợi nhuận", "Margin %", "HH chính", "HH hỗ trợ", "Trạng thái HH", "Điều hành"],
+    ["Code", "Khách", "Ngày về", "Sales", "Sales hỗ trợ", "Giá bán", "Chi phí", "Lợi nhuận", "Margin %", "HH chính", "HH hỗ trợ", "Trạng thái HH", "Điều hành"],
     ...views.map((v) => [
       v.booking.code, v.booking.customerName, v.booking.endDate, name(v.booking.salesId), name(v.booking.supportSalesId),
       v.finance.price, v.finance.cost, v.commission.profit, v.finance.marginPct?.toFixed(2) ?? "",
@@ -125,7 +125,7 @@ export default async function CommissionPage({ searchParams }: { searchParams: P
               <TableHeader>
                 <TableRow>
                   <TableHead className="px-6">Booking</TableHead>
-                  <TableHead>Ngày đi</TableHead>
+                  <TableHead>Ngày về</TableHead>
                   <TableHead>Sales</TableHead>
                   <TableHead className="text-right">Giá bán</TableHead>
                   <TableHead className="text-right">Chi phí</TableHead>

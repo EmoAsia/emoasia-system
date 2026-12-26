@@ -16,7 +16,7 @@ import { insertRow, nullify, updateRow } from "@/lib/data/rows";
 import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
-import { notifyBookingSales, notifyRequestAssigned } from "@/lib/data/trip-notify";
+import { notifyBookingSales, notifyOps, notifyRequestAssigned, notifySales } from "@/lib/data/trip-notify";
 import { closedAtError } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { contactConflictNotice, customerPatch, findCustomer, searchCustomers, tripProfilePatch } from "@/lib/domain/customer";
@@ -26,7 +26,9 @@ import { todayISO } from "@/lib/domain/dates";
 import { LOST_CODES, lostError } from "@/lib/domain/lost";
 import { parsePaxRange } from "@/lib/domain/pax-range";
 import { stateAfter } from "@/lib/domain/request-list";
-import { BOOKING_CURRENCIES, DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES } from "@/lib/domain/types";
+import { BOOKING_CURRENCIES, DOCUMENT_KINDS, FOLLOW_UP_CHANNELS, REQUEST_STATUSES, type Lead } from "@/lib/domain/types";
+import { describeBookingChanges } from "@/lib/domain/resources";
+import { tripDatesError } from "@/lib/domain/trip-change";
 import { FOLLOW_UP_EDIT_HOURS, canEditFollowUpEntry } from "@/lib/domain/follow-up";
 import { can, canEditBookingSales, canEditRequest, canLinkTrips, canSeeRequest, isSalesTeam } from "@/lib/rbac";
 import { requireUser } from "@/lib/session";
@@ -145,6 +147,12 @@ export async function createRequest(_: FormState, form: FormData): Promise<FormS
   redirect(`/requests/${id}`);
 }
 
+/** Code của request đang đúng bằng code app sinh theo sales hiện tại (chưa ai sửa tay) */
+async function isAutoCode(r: Pick<Lead, "code" | "salesId" | "travelStart" | "customerName" | "days" | "pax">): Promise<boolean> {
+  const owner = r.salesId ? await getUser(r.salesId) : undefined;
+  return !!owner && codeEq(r.code, buildTourCode({ start: r.travelStart, tag: salesTag(owner), name: r.customerName, days: r.days, pax: r.pax }));
+}
+
 /**
  * Sửa request. Form gửi kèm `was` (giá trị các ô lúc mở): chỉ ghi ô người dùng thực sự đổi, người khác vừa sửa ô khác
  * (vd. chia sales) thì giữ nguyên. Không có `was` (AI / MCP) → ghi mọi ô gửi lên.
@@ -170,8 +178,9 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
     }
     salesId = v.salesId;
   }
-  // Request chưa có code (tạo lúc chưa chia sales) → có sales thì tự sinh code
-  const typed = changed("code") ? v.code : r.code;
+  // Request chưa có code (tạo lúc chưa chia sales), hoặc chuyển sales mà code cũ chưa ai sửa tay → sinh code theo sales
+  const own = changed("code") ? v.code : r.code;
+  const typed = own === r.code && salesId !== r.salesId && (await isAutoCode(r)) ? undefined : own;
   const sales = !typed && salesId ? await getUser(salesId) : undefined;
   const code = typed ?? (sales ? buildTourCode({ start: v.travelStart, tag: salesTag(sales), name: v.customerName, days: v.days, pax: v.pax }) : undefined);
   const { tours } = v.tourProductId || r.tourProductId ? await toursData() : { tours: [] };
@@ -198,9 +207,18 @@ export async function updateRequest(id: string, _: FormState, form: FormData): P
     : { patch: {}, conflicts: [] };
   const nat = cus && form.has("nationality") && changed("nationality") && (v.nationality ?? null) !== (cus.nationality ?? null);
   if (nat) diff.nationality = [cus.nationality ?? null, v.nationality ?? null];
+  const bk = r.bookingId ? await getBooking(r.bookingId) : undefined;
   await (await sql()).tx(async (q) => {
     await updateRow(q, "request", id, patch);
     if (cus && (Object.keys(cusPatch).length || nat)) await updateRow(q, "customer", cus.id, { ...cusPatch, ...(nat ? { nationality: v.nationality ?? null } : {}) });
+    // SĐT / email là của cùng một khách: booking đã chốt theo request (ô xoá trắng thì không xoá ở booking)
+    const contact = Object.fromEntries((["phone", "email"] as const).filter((k) => patch[k] && patch[k] !== bk?.[k]).map((k) => [k, patch[k]]));
+    if (bk && Object.keys(contact).length) {
+      await updateRow(q, "booking", bk.id, contact);
+      const text = `${user.name} sửa liên hệ khách: ${describeBookingChanges({ phone: bk.phone, email: bk.email }, { phone: bk.phone, email: bk.email, ...contact }).join(" · ")}`;
+      await notifyOps(q, bk, user, text);
+      await notifySales(q, bk, user, text);
+    }
     if ("salesId" in patch) await notifyRequestAssigned(q, user, salesId, { id, customerName: v.customerName, code }, "", r.salesId);
   });
   if (Object.keys(diff).length) await audit(user.id, "request", id, "update", diff);
@@ -218,7 +236,7 @@ function openedWith(form: FormData) {
   }
 }
 
-/** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — request chưa có code thì sinh code theo sales */
+/** Chia sales nhanh ngay ở Tổng quan request (người có quyền chia) — code chưa có hoặc chưa ai sửa tay thì sinh theo sales mới */
 export async function assignRequestSales(id: string, salesId: string | null): Promise<FormState> {
   const user = await requireUser();
   const r = await getRequest(id);
@@ -227,12 +245,12 @@ export async function assignRequestSales(id: string, salesId: string | null): Pr
   if ((salesId ?? null) === (r.salesId ?? null)) return { ok: true };
   const sales = salesId ? await getUser(salesId) : undefined;
   if (salesId && (!sales?.active || (sales.id !== user.id && !isSalesTeam(sales)))) return { error: "Người này không thuộc team Sales" };
-  const code = r.code ?? (sales ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : undefined);
+  const code = sales && (!r.code || (await isAutoCode(r))) ? buildTourCode({ start: r.travelStart, tag: salesTag(sales), name: r.customerName, days: r.days, pax: r.pax }) : r.code;
   await (await sql()).tx(async (q) => {
-    await updateRow(q, "request", id, { salesId: salesId ?? null, ...(code && !r.code ? { code } : {}) });
+    await updateRow(q, "request", id, { salesId: salesId ?? null, code });
     await notifyRequestAssigned(q, user, salesId, { id, customerName: r.customerName, code }, "", r.salesId);
   });
-  await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code && !r.code ? { code: [null, code] } : {}) });
+  await audit(user.id, "request", id, "update", { salesId: [r.salesId ?? null, salesId], ...(code !== r.code ? { code: [r.code ?? null, code] } : {}) });
   touch(id);
   return { ok: true };
 }
@@ -382,7 +400,9 @@ const ConvertSchema = z
     /** Chốt từ báo giá (D4): giá lấy từ báo giá, tự sinh dòng Phiếu điều tour */
     quoteId: opt,
   })
-  .refine((v) => v.endDate >= v.startDate, { message: "Ngày về phải sau ngày đến", path: ["endDate"] })
+  .superRefine((v, ctx) => {
+    for (const [path, message] of Object.entries(tripDatesError(v, todayISO()) ?? {})) ctx.addIssue({ code: "custom", path: [path], message });
+  })
   // Ô giá trống đọc thành 0: không chặn thì booking ra đời "không còn phải thu", invoice tổng 0
   .refine((v) => v.landTourVN + v.landTourIntl + v.airfare > 0, { message: "Nhập giá bán", path: ["landTourVN"] });
 

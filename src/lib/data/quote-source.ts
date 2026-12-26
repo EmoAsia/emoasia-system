@@ -24,7 +24,7 @@ export function newQuoteInfo(own: QuoteOwnerRef, r?: Lead, b?: Booking) {
   return { ...base, rooms: Math.max(1, Math.ceil(base.pax / 2)) };
 }
 
-/** Ngày đi, số khách đang ghi ở request / booking (`undefined` = chưa ghi) */
+/** Ngày đến, số khách đang ghi ở request / booking (`undefined` = chưa ghi) */
 export function tripNow(own: QuoteOwnerRef, r?: Lead, b?: Booking): TripNow {
   return b && own.bookingId
     ? { startDate: b.startDate, pax: b.adults + b.children, adults: b.adults, children: b.children }

@@ -84,8 +84,8 @@ export interface BookingCtx {
   isMain: boolean;
   mainRevision?: number;
   opsSent: boolean;
-  /** Giá bán đã chốt của booking, USD / khách */
-  soldUsd: number;
+  /** Giá bán đã chốt của booking, USD cả đoàn (chia theo số khách của bản đang soạn thì mới so được với giá / khách) */
+  soldTotalUsd: number;
   /** Giá bán booking (VND, cả đoàn) */
   soldVnd?: number;
   /** Vốn của bản chính (khi đang xem bản khác) */
@@ -125,7 +125,7 @@ export function QuoteEditor({
 }: {
   /** Booking: so với bản đã gửi điều hành / khách đã xác nhận */
   bookingCtx?: BookingCtx;
-  /** Ngày đi, số khách đang ghi ở request / booking — bản này khác thì nhắc + nút Áp dụng */
+  /** Ngày đến, số khách đang ghi ở request / booking — bản này khác thì nhắc + nút Áp dụng */
   trip?: TripNow;
   quote: Quote;
   initialDays: QuoteDay[];
@@ -422,11 +422,11 @@ export function QuoteEditor({
       setLines,
     );
 
-  // Request / booking đã đổi ngày đi hoặc số khách so với bản này
+  // Request / booking đã đổi ngày đến hoặc số khách so với bản này
   const tripOff = !!trip && !tourMode && tripDiffers({ startDate: h.startDate, adults: h.adults, children: h.children }, trip);
   const tripName = quote.bookingId ? "Booking" : "Request";
   const tripNowText = trip ? tripLabel({ startDate: trip.startDate ?? h.startDate, pax: trip.pax ?? pax }) : "";
-  /** Lấy ngày đi + số khách theo request / booking; dòng đang đúng giá danh mục lấy lại giá theo chuyến mới, giá sửa tay giữ nguyên */
+  /** Lấy ngày đến + số khách theo request / booking; dòng đang đúng giá danh mục lấy lại giá theo chuyến mới, giá sửa tay giữ nguyên */
   const applyTrip = () => {
     if (!trip) return;
     const start = trip.startDate ?? h.startDate;
@@ -490,6 +490,7 @@ export function QuoteEditor({
   /** Có khách ở phòng đơn mà số phòng của dòng cao hơn số tự tính → nửa phòng đó bị thu 2 lần */
   const doubled = manual || tourMode || !singles || !h.singleSupplement ? [] : [...new Set(lines.filter((l) => l.unit === "ROOM_NIGHT" && l.unitCost > 0 && l.quantity > autoQty(l, ctx).quantity).map((l) => l.name))];
   /** Bình quân / khách gồm phụ thu phòng đơn — so với giá đã chốt của booking (cũng là tổng ÷ số khách) */
+  const soldUsd = bookingCtx ? Math.round(bookingCtx.soldTotalUsd / pax) : 0;
   const avgUsd = singles ? toUsd(totals.totalPrice / pax, h.usdRate) : totals.pricePerPaxUsd;
   /** Tour mẫu: bảng "Giá từ" theo cỡ đoàn, tính từ dịch vụ đang soạn (chưa lưu cũng được) */
   const grid = useMemo(() => {
@@ -929,8 +930,8 @@ export function QuoteEditor({
     <div className="space-y-3">
       {/* Hàng 1: chuyến đi + ghi chú nội bộ */}
       <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
-        <SetFld label="Ngày đi" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
-          <Input type="date" aria-label="Ngày đi" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
+        <SetFld label="Ngày đến" hint={h.startDate ? `${days.length} ngày · về ${dayLabel(dayDate(h.startDate, days.length))}` : `${days.length} ngày`}>
+          <Input type="date" aria-label="Ngày đến" value={h.startDate ?? ""} disabled={!editable} onChange={(e) => setHeader({ startDate: e.target.value || undefined })} className="h-9 w-36" />
         </SetFld>
         <SetFld label="Số ngày" className="w-14">
           <DaysInput value={days.length} disabled={!editable} onCommit={changeDayCount} />
@@ -1103,10 +1104,10 @@ export function QuoteEditor({
         <li className={cn("flex flex-wrap items-center gap-3 rounded-b-xl px-4 py-2.5", !manual && covGaps.length ? "bg-amber-50/70 dark:bg-amber-500/5" : "")}>
           <span className="shrink-0 font-medium">Giá gửi khách</span>
           <span className="min-w-0 flex-1 text-right text-xs">
-            {bookingCtx && bookingCtx.soldUsd > 0 && !manual ? (
-              <span className={cn(avgUsd > bookingCtx.soldUsd ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
-                đã chốt USD {bookingCtx.soldUsd.toLocaleString("en-US")} · dịch vụ hiện tại USD {avgUsd.toLocaleString("en-US")}
-                {avgUsd !== bookingCtx.soldUsd && ` (${avgUsd > bookingCtx.soldUsd ? "+" : ""}${(avgUsd - bookingCtx.soldUsd).toLocaleString("en-US")})`}
+            {soldUsd > 0 && !manual ? (
+              <span className={cn(avgUsd > soldUsd ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground")}>
+                đã chốt USD {soldUsd.toLocaleString("en-US")} · dịch vụ hiện tại USD {avgUsd.toLocaleString("en-US")}
+                {avgUsd !== soldUsd && ` (${avgUsd > soldUsd ? "+" : ""}${(avgUsd - soldUsd).toLocaleString("en-US")})`}
               </span>
             ) : !manual && covGaps.length > 0
               ? <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">giá còn tạm — {covGaps.length} chỗ thiếu ở Tính giá</span>
@@ -1114,7 +1115,7 @@ export function QuoteEditor({
               : <b className="text-sm tabular-nums">{manual ? (mTotals.perPax > 0 ? `${fmtMoney(mTotals.perPax, mTotals.currency)} / khách` : "chưa nhập giá") : avgUsd > 0 ? `USD ${avgUsd.toLocaleString("en-US")} / khách` : "chưa có giá"}</b>}
             {h.showPrice === false && <span className="ml-2 text-muted-foreground">không hiện trên chương trình</span>}
           </span>
-          {bookingCtx && bookingCtx.soldUsd > 0 && avgUsd > bookingCtx.soldUsd && editable
+          {soldUsd > 0 && avgUsd > soldUsd && editable
             ? <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setSendOpen(true)}>Báo phụ thu</Button>
             : <Button variant="outline" size="sm" className="h-8 shrink-0" onClick={() => setPart("pricing")}>Tính giá</Button>}
         </li>
@@ -1408,7 +1409,7 @@ export function QuoteEditor({
               counts: bookingCtx.opsSent ? opsChanges.counts : undefined,
               removed: opsChanges.removed,
               kindOf: (i) => opsChanges.lineKinds[i],
-              soldUsd: bookingCtx.soldUsd,
+              soldUsd,
               curUsd: avgUsd,
               costDelta: bookingCtx.mainCost !== undefined ? totals.totalCost - bookingCtx.mainCost : undefined,
               pushing: pending,
@@ -2390,7 +2391,7 @@ function ReplaceTourDialog({ open, onOpenChange, tours, current, onReplace }: {
         <DialogHeader>
           <DialogTitle className="flex items-center">
             {sel ? sel.tour.name : "Thay bằng tour mẫu"}
-            <InfoTip>Thay toàn bộ ngày và dịch vụ của bản này bằng tour mẫu; đoạn nội dung (Bao gồm / Không bao gồm…) thay bằng của tour nếu tour có. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của bản này. Bảng giá tay, số khách, ngày đi giữ nguyên.</InfoTip>
+            <InfoTip>Thay toàn bộ ngày và dịch vụ của bản này bằng tour mẫu; đoạn nội dung (Bao gồm / Không bao gồm…) thay bằng của tour nếu tour có. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đến của bản này. Bảng giá tay, số khách, ngày đến giữ nguyên.</InfoTip>
           </DialogTitle>
           <DialogDescription className="sr-only">Chọn tour mẫu để thay chương trình</DialogDescription>
         </DialogHeader>
@@ -2455,7 +2456,7 @@ function TourDaysDialog({ dayNo, tours, onInsert }: { dayNo: number; tours: DayT
         <DialogHeader>
           <DialogTitle className="flex items-center">
             {sel ? sel.tour.name : `Chèn từ tour mẫu vào ngày ${dayNo}`}
-            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đi của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
+            <InfoTip>Chép tiêu đề, bữa, điểm đến, tuyến, mô tả và dịch vụ của các ngày đã chọn. Số lượng dịch vụ tính lại theo số khách, giá theo ngày đến của báo giá này. Không chép Bao gồm / Không bao gồm.</InfoTip>
           </DialogTitle>
           <DialogDescription className="sr-only">Chọn tour mẫu và các ngày để chèn</DialogDescription>
         </DialogHeader>

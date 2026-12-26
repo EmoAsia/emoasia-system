@@ -107,6 +107,12 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
   const s = sales.find((x) => x.id === salesId);
   // Code đang có giữ nguyên (đổi ô khác chỉ hiện gợi ý + nút "Theo gợi ý"); request chưa có code thì chạy theo các ô
   const code = useTourCode({ name, sales: s, start, days: Number(days) || 0, pax: paxOf(pax) }, r.code);
+  const autoCode = suggestTourCode({ name: r.customerName, sales: sales.find((x) => x.id === r.salesId), start: r.travelStart, days: r.days, pax: r.pax });
+  // Chuyển sales mà code chưa ai sửa tay → code chạy theo tag của sales mới
+  const pickSales = (id: string) => {
+    setSalesId(id);
+    if (r.code === autoCode && code.value === r.code) code.reset();
+  };
   // Giá trị lúc mở form: server chỉ ghi ô người dùng đổi, không đè lên phần người khác vừa sửa
   const [was] = useState(() => JSON.stringify({
     customerName: r.customerName, salesId: r.salesId ?? "", source: r.source ?? "", adId: r.adId ?? "", phone: r.phone ?? "", email: r.email ?? "", nationality: r.nationality ?? "",
@@ -121,7 +127,7 @@ function EditRequestFields({ e, r, canAssign, sales, sources, tours }: { e: Reco
           </Field>
           {canAssign && !r.bookingId ? (
             <Field label="Sales phụ trách" htmlFor="salesId" error={e.salesId}>
-              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => setSalesId(ev.target.value)}>
+              <NativeSelect id="salesId" name="salesId" value={salesId} onChange={(ev) => pickSales(ev.target.value)}>
                 <option value="">— Chưa chia —</option>
                 {sales.map((s) => (
                   <option key={s.id} value={s.id}>{s.name}</option>

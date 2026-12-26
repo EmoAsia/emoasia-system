@@ -6,13 +6,17 @@ import type { ActionState } from "@/components/action-dialog";
 import { audit, db, getBooking } from "@/lib/data/repo";
 import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
-import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
-import { shiftForm } from "@/lib/data/booking-form";
+import { txOrError } from "@/lib/data/pay-guard";
+import { applyTripChange, lockTrip, previewTripChange } from "@/lib/data/trip-change";
+import { notifyOps, notifySales } from "@/lib/data/trip-notify";
+import { addDays, diffDays, fmtDate, todayISO } from "@/lib/domain/dates";
 import { saleLock } from "@/lib/domain/booking-state";
-import { RESOURCE_KINDS, activeAssignments, conflictsFor, needsReconfirm, shiftDates } from "@/lib/domain/resources";
+import { impactText, tripDatesError, type ImpactLine } from "@/lib/domain/trip-change";
+import { RESOURCE_KINDS, activeAssignments, conflictsFor } from "@/lib/domain/resources";
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
 import { requireUser } from "@/lib/session";
+import type { ChangePreview } from "./bookings";
 
 const touch = () => revalidatePath("/", "layout");
 const opt = z.string().trim().max(500).transform((v) => v || null);
@@ -104,55 +108,50 @@ export async function removeAssignment(bookingId: string, id: string) {
   return { ok: true };
 }
 
-/**
- * Dời cả tour sang ngày đến mới: booking, mọi dịch vụ (ngày, trả phòng, giữ chỗ, hạn cọc), phân công guide/tài xế
- * và đợt thu "còn lại" đúng ngày đến cũ đều dời theo. Dịch vụ đã gửi / đã xác nhận chuyển về "Chưa đặt" để gửi lại NCC.
- */
-export async function shiftTour(bookingId: string, _: ActionState, form: FormData): Promise<ActionState> {
+const ShiftSchema = z.object({ newStart: date });
+/** Booking + ngày mới của "Dời ngày tour" (giữ số ngày), hoặc lỗi trả về form */
+async function shiftTarget(bookingId: string, form: FormData) {
   const user = await requireUser();
   const b = await getBooking(bookingId);
-  if (!b) return { error: "Không tìm thấy booking" };
-  if (!canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách / quản lý được dời ngày tour" };
+  if (!b) return { user, state: { error: "Không tìm thấy booking" } };
+  if (!canOperateBooking(user, b)) return { user, state: { error: "Chỉ điều hành phụ trách / quản lý được dời ngày tour" } };
   const lock = saleLock(b);
-  if (lock) return { error: lock };
-  const p = z.object({ newStart: date }).safeParse(Object.fromEntries(form));
-  if (!p.success) return errors(p.error);
+  if (lock) return { user, state: { error: lock } };
+  const p = ShiftSchema.safeParse(Object.fromEntries(form));
+  if (!p.success) return { user, state: errors(p.error) };
   const delta = diffDays(b.startDate, p.data.newStart);
-  if (delta === 0) return { fieldErrors: { newStart: "Ngày mới trùng ngày cũ" } };
-  const d = await db();
-  const services = d.services.filter((x) => x.bookingId === bookingId);
-  let reconfirm = 0;
-  const s = await sql();
-  await s.tx(async (q) => {
-    await updateRow(q, "booking", bookingId, { startDate: p.data.newStart, endDate: addDays(b.endDate, delta), finalConfirmationAt: null });
-    for (const sv of services) {
-      const patch: Record<string, unknown> = shiftDates(sv as unknown as Record<string, unknown>, ["date", "checkOut", "holdUntil", "depositDue"], delta);
-      if (sv.status !== "CANCELLED" && !sv.selfBooked && needsReconfirm(sv)) {
-        patch.status = "PENDING";
-        patch.confirmedAt = null;
-        patch.supplierNote = `Dời ngày ${delta > 0 ? "+" : ""}${delta} ngày — cần xác nhận lại${sv.bookingRef ? ` (mã cũ ${sv.bookingRef})` : ""}`;
-        reconfirm++;
-      }
-      // Thay đổi đang chờ xử lý với NCC (Cần đổi) cũng theo ngày mới — không thì bấm "Đã đổi" kéo dòng về ngày cũ
-      if (sv.pendingDetail) patch.pendingDetail = JSON.stringify({ ...sv.pendingDetail, ...shiftDates(sv.pendingDetail as Record<string, unknown>, ["date", "checkOut"], delta) });
-      await updateRow(q, "ops_service", sv.id, patch);
-    }
-    await shiftForm(q, bookingId, delta);
-    for (const a of d.assignments.filter((x) => x.bookingId === bookingId)) {
-      await updateRow(q, "resource_assignment", a.id, { dateFrom: addDays(a.dateFrom, delta), dateTo: addDays(a.dateTo, delta) });
-    }
-    // Đợt thanh toán ghi đúng ngày đến cũ → theo ngày đến mới (đợt để trống ngày đã tự theo ngày đến)
-    for (const inv of d.customerInvoices.filter((x) => x.bookingId === bookingId && x.installments.some((i) => i.dueDate === b.startDate))) {
-      const installments = inv.installments.map((i) => (i.dueDate === b.startDate ? { ...i, dueDate: p.data.newStart } : i));
-      await updateRow(q, "customer_invoice", inv.id, { installments: JSON.stringify(installments) });
-    }
-    const text = `Dời tour ${delta > 0 ? "+" : ""}${delta} ngày: ${b.startDate.split("-").reverse().join("/")} → ${p.data.newStart.split("-").reverse().join("/")}; ${reconfirm} dịch vụ cần xác nhận lại với NCC`;
-    await insertRow(q, "ops_log", { bookingId, date: todayISO(), content: text, byId: user.id });
-    if (b.salesId !== user.id) await insertRow(q, "notification", { userId: b.salesId, actorId: user.id, kind: "BOOKING_CHANGED", bookingId, requestId: b.requestId, text });
+  if (delta === 0) return { user, state: { fieldErrors: { newStart: "Ngày mới trùng ngày cũ" } } };
+  const next = { startDate: p.data.newStart, endDate: addDays(b.endDate, delta) };
+  const bad = tripDatesError(next, todayISO(), b);
+  if (bad) return { user, state: { fieldErrors: { newStart: Object.values(bad)[0]! } } };
+  return { user, b, next, delta };
+}
+
+/** Hậu quả nếu dời (hộp thoại Dời ngày tour) */
+export async function previewShift(bookingId: string, form: FormData): Promise<ChangePreview | null> {
+  const t = await shiftTarget(bookingId, form);
+  if (!t.b) return null;
+  return { lines: impactText(await previewTripChange((await sql()).query, t.b, t.next, true)) };
+}
+
+/** Dời cả tour sang ngày đến mới, giữ số ngày: cùng cách với đổi ngày ở Sửa booking (`applyTripChange`) */
+export async function shiftTour(bookingId: string, _: ActionState, form: FormData): Promise<ActionState> {
+  const t = await shiftTarget(bookingId, form);
+  if (!t.b) return t.state;
+  const { user, b, next, delta } = t;
+  let lines: ImpactLine[] = [];
+  const saved = await txOrError(await sql(), async (q) => {
+    await lockTrip(q, b);
+    lines = impactText(await applyTripChange(q, b, next, true));
+    await updateRow(q, "booking", bookingId, next);
+    const say = (xs: ImpactLine[]) => [`${user.name} dời tour ${delta > 0 ? "+" : ""}${delta} ngày: ${fmtDate(b.startDate)} → ${fmtDate(next.startDate)}`, ...xs.map((x) => x.text)].join(". ");
+    await notifyOps(q, b, user, say(lines.filter((x) => !x.sales)));
+    await notifySales(q, b, user, say(lines));
   });
-  await audit(user.id, "booking", bookingId, "shift", { from: b.startDate, to: p.data.newStart, delta, reconfirm });
+  if ("error" in saved) return { error: saved.error };
+  await audit(user.id, "booking", bookingId, "shift", { from: b.startDate, to: next.startDate, delta });
   touch();
-  return { ok: true };
+  return { ok: true, notice: lines.filter((x) => x.warn).map((x) => x.text).join(". ") || undefined };
 }
 
 /** Popup ở Bookings › Calendar (docs/UX-PLAN.md 2.2): lưu trú, xe, guide / tài xế, tình trạng đặt + dữ liệu để phân công tại chỗ */

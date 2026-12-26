@@ -51,6 +51,11 @@ describe("dữ liệu mẫu trong DB", () => {
     expect(olds.length).toBeGreaterThan(0);
   });
 
+  it("thêm khách sau khi gửi điều hành: bản đã gửi và chương trình chính còn số khách cũ", async () => {
+    const [x] = await q<{ now: number; sent: number; main: number }>("SELECT b.adults AS now, v.adults AS sent, m.adults AS main FROM app.booking b JOIN app.booking_form_version v ON v.booking_id = b.id JOIN app.quote m ON m.id = b.accepted_quote_id WHERE b.customer_name = 'Mr. David Cohen'");
+    expect(x).toEqual({ now: 5, sent: 4, main: 4 });
+  });
+
   it("điều hành: Booking form v2 sinh dòng cần đổi, cần huỷ, dòng mới; có khách tự đặt và guide nhận tiền", async () => {
     const rows = await q<{ pending_action: string | null; description: string }>("SELECT o.pending_action, o.description FROM app.ops_service o JOIN app.booking b ON b.id = o.booking_id WHERE b.customer_name = 'Mr. Pieter de Vries'");
     expect(rows.filter((r) => r.pending_action === "CHANGE").map((r) => r.description)).toEqual(["Du thuyền Ngọc Trai 2N1Đ – Cabin Deluxe"]);
