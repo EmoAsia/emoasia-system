@@ -1,7 +1,9 @@
 import "server-only";
 import { TXN_KIND_LABEL } from "../domain/labels";
-import { isLive, ledgerRows, type LedgerRow } from "../domain/finance/txn";
-import { TXN_KINDS, type FinTxn, type TxnKind } from "../domain/finance/types";
+import { monthEnd } from "../domain/finance/reports";
+import { fundLedger, isLive, ledgerRows, type FundRow, type LedgerRow } from "../domain/finance/txn";
+import { TXN_KINDS, type FinAccount, type FinTxn, type TxnKind } from "../domain/finance/types";
+import { textMatcher } from "../search-text";
 import type { CoreDB as DB } from "./repo";
 
 export interface LedgerFilter {
@@ -21,6 +23,7 @@ export interface LedgerFilter {
 
 /** Tiền thật vào / ra mà chưa ghi quỹ (guide chi từ tạm ứng, khoản đang chờ xác nhận thì chưa có quỹ là đúng) */
 export const noFund = (t: FinTxn) => isLive(t) && !t.accountId && t.kind !== "GUIDE_SPEND" && !(t.kind === "CUSTOMER_IN" && t.resourceId);
+export const isCompanyTxn = (t: Pick<FinTxn, "kind">) => t.kind === "EXPENSE" || t.kind === "INCOME";
 
 export function parseLedgerFilter(sp: Record<string, string | string[] | undefined>, thisMonth: string): LedgerFilter {
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k]![0] : (sp[k] as string | undefined)) || undefined;
@@ -31,7 +34,7 @@ export function parseLedgerFilter(sp: Record<string, string | string[] | undefin
     accountId: one("acc"),
     holder: one("holder"),
     kind: TXN_KINDS.includes(kind as TxnKind) ? (kind as TxnKind) : undefined,
-    q: one("q")?.trim().toLowerCase() || undefined,
+    q: one("q")?.trim() || undefined,
     voided: one("voided") === "1",
     noInvoice: one("inv") === "missing",
   };
@@ -42,10 +45,16 @@ export interface LedgerView extends LedgerRow {
   kindLabel: string;
   fund: string;
   content: string;
-  bookings: { id: string; code: string; customer: string }[];
+  bookings: { id: string; no: string; code: string; customer: string }[];
   by?: string;
-  parts: { id: string; bookingCode?: string; text: string; amount: number }[];
+  /** Danh mục thu chi; người trả / nhận (NCC, guide, khách, đối tượng) — cột riêng trong Excel */
+  category?: string;
+  party?: string;
+  /** Lô trả gộp: từng khoản (`live` = còn hiệu lực) */
+  parts: { id: string; bookingNo?: string; customer?: string; text: string; amount: number; live: boolean }[];
 }
+
+const dotted = (n: number) => Math.round(n).toLocaleString("vi-VN");
 
 export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   const fund = new Map(d.finAccounts.map((a) => [a.id, a.name]));
@@ -57,7 +66,7 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   const held = f.holder ? new Set(d.finAccounts.filter((a) => a.holder === f.holder).map((a) => a.id)) : undefined;
   const txns = d.finTxns.filter(
     (t) => (f.voided || !t.voidedAt) && (f.month === "all" || t.date.startsWith(f.month)) && (!f.accountId || (f.accountId === "none" ? noFund(t) : t.accountId === f.accountId || t.toAccountId === f.accountId)) && (!f.kind || t.kind === f.kind) && (!held || held.has(t.accountId ?? "") || held.has(t.toAccountId ?? ""))
-      && (!f.noInvoice || ((t.kind === "EXPENSE" || t.kind === "INCOME") && !t.hasInvoice)),
+      && (!f.noInvoice || (isCompanyTxn(t) && !t.hasInvoice)),
   );
   const svcText = (id?: string) => {
     const s = id ? sv.get(id) : undefined;
@@ -65,18 +74,16 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
   };
   const rows = ledgerRows(txns).map((r): LedgerView => {
     const t = r.txns[0];
-    const bookings = r.bookingIds.map((id) => bk.get(id)).filter((b) => !!b).map((b) => ({ id: b!.id, code: b!.code, customer: b!.customerName }));
+    const bookings = r.bookingIds.map((id) => bk.get(id)).filter((b) => !!b).map((b) => ({ id: b!.id, no: b!.bookingNo, code: b!.code, customer: b!.customerName }));
+    const names = [...new Set(r.txns.map((x) => sv.get(x.opsServiceId ?? "")?.supplierName).filter(Boolean))].join(", ");
     const bits: string[] = [];
     if (t.categoryId) bits.push(cat.get(t.categoryId) ?? "");
-    if (r.kind === "TRANSFER") bits.push(`→ ${fund.get(t.toAccountId ?? "") ?? "?"}`);
     if (t.resourceId) bits.push(res.get(t.resourceId) ?? "Guide");
-    if (r.batchId) {
-      const names = [...new Set(r.txns.map((x) => sv.get(x.opsServiceId ?? "")?.supplierName).filter(Boolean))];
-      bits.push(`Trả gộp ${r.txns.length} khoản${names.length ? ` · ${names.join(", ")}` : ""}`);
-    } else if (t.opsServiceId) bits.push(svcText(t.opsServiceId));
+    if (r.batchId) bits.push(`Trả gộp ${r.txns.length} khoản${names ? ` · ${names}` : ""}`);
+    else if (t.opsServiceId) bits.push(svcText(t.opsServiceId));
     if (t.currency === "USD" && t.originalAmount && !r.batchId) bits.push(`${Number(t.originalAmount).toLocaleString("en-US")} USD × ${Number(t.fxRate ?? 0).toLocaleString("vi-VN")}`);
     if (t.recognizedMonth && t.recognizedMonth !== t.date.slice(0, 7)) bits.push(`Ghi nhận ${t.recognizedMonth.slice(5)}/${t.recognizedMonth.slice(0, 4)}`);
-    if ((r.kind === "EXPENSE" || r.kind === "INCOME") && !t.hasInvoice) bits.push("Chưa có HĐ");
+    if (isCompanyTxn(r) && !t.hasInvoice) bits.push("Chưa có HĐ");
     if (t.counterparty) bits.push(t.counterparty);
     if (t.method) bits.push(t.method);
     if (t.note) bits.push(t.note);
@@ -86,12 +93,29 @@ export function ledgerView(d: DB, f: LedgerFilter): LedgerView[] {
     return {
       ...r,
       kindLabel: TXN_KIND_LABEL[r.kind],
-      fund: r.kind === "TRANSFER" ? `${fund.get(t.accountId ?? "") ?? "?"} → ${fund.get(t.toAccountId ?? "") ?? "?"}` : t.accountId ? fund.get(t.accountId) ?? "" : r.kind === "GUIDE_SPEND" ? "(guide giữ)" : "",
+      fund: r.kind === "TRANSFER" ? `${fund.get(t.accountId ?? "") ?? "?"} → ${fund.get(t.toAccountId ?? "") ?? "?"}` : t.accountId ? fund.get(t.accountId) ?? "" : r.kind === "GUIDE_SPEND" || (r.kind === "CUSTOMER_IN" && t.resourceId) ? "(guide giữ)" : "",
       content: bits.filter(Boolean).join(" · "),
       bookings,
       by: t.createdById ? users.get(t.createdById) : undefined,
-      parts: r.batchId ? r.txns.map((x) => ({ id: x.id, bookingCode: bk.get(x.bookingId ?? "")?.code, text: svcText(x.opsServiceId), amount: x.amount })) : [],
+      category: t.categoryId ? cat.get(t.categoryId) : undefined,
+      party: t.counterparty || names || (t.resourceId ? res.get(t.resourceId) : undefined) || (t.kind === "CUSTOMER_IN" || t.kind === "CUSTOMER_REFUND" ? bookings[0]?.customer : undefined),
+      parts: r.batchId ? r.txns.map((x) => ({ id: x.id, bookingNo: bk.get(x.bookingId ?? "")?.bookingNo, customer: bk.get(x.bookingId ?? "")?.customerName, text: svcText(x.opsServiceId), amount: x.amount, live: isLive(x) })) : [],
     };
   });
-  return f.q ? rows.filter((r) => `${r.content} ${r.bookings.map((b) => `${b.code} ${b.customer}`).join(" ")} ${r.by ?? ""}`.toLowerCase().includes(f.q!)) : rows;
+  if (!f.q) return rows;
+  // Số booking, code, khách, NCC / dịch vụ từng khoản, mã giao dịch, số tiền (12600000 / 12.600.000 / USD); " | " để số cạnh nhau không dính thành số khác
+  const match = textMatcher(f.q);
+  return rows.filter((r) => match([
+    r.kindLabel, r.content, r.by, r.fund, ...r.bookings.flatMap((b) => [b.no, b.code, b.customer]), ...r.parts.map((p) => p.text),
+    ...[...new Set([r.amount, ...r.txns.map((t) => t.amount)])].flatMap((n) => [String(Math.round(n)), dotted(n)]),
+    ...r.txns.map((t) => (t.originalAmount ? `${t.originalAmount} USD` : "")),
+  ].filter(Boolean).join(" | ")));
+}
+
+/** Đang xem đúng một quỹ, không lọc thêm gì → sổ quỹ có số dư luỹ kế (đối sao kê); còn lại undefined */
+export function fundBook(d: DB, f: LedgerFilter, rows: LedgerView[]): { account: FinAccount; opening: number; inflow: number; outflow: number; closing: number; rows: FundRow<LedgerView>[] } | undefined {
+  const account = f.kind || f.q || f.noInvoice || f.holder ? undefined : d.finAccounts.find((a) => a.id === f.accountId);
+  if (!account) return undefined;
+  const all = f.month === "all";
+  return { account, ...fundLedger(rows, d.finTxns, account, d.settings.usdRate, all ? undefined : `${f.month}-01`, all ? undefined : monthEnd(f.month)) };
 }

@@ -14,6 +14,9 @@ export function MonthPicker({ value, current }: { value: string; current: string
     const d = new Date(cy, cm - 1 + i, 1);
     months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   }
+  // Tháng mở từ link (báo cáo cũ hơn 12 tháng) vẫn phải hiện đúng ở ô chọn
+  if (!months.includes(value)) months.push(value);
+  months.sort().reverse();
   return (
     <Select
       value={value}
@@ -23,7 +26,7 @@ export function MonthPicker({ value, current }: { value: string; current: string
         router.push(`${pathname}?${p.toString()}`);
       }}
     >
-      <SelectTrigger size="sm" aria-label="Chọn tháng" className="w-40">
+      <SelectTrigger size="sm" aria-label="Chọn tháng" className="w-46">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
