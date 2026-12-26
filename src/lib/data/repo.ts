@@ -106,6 +106,7 @@ export const db = cache(async (): Promise<CoreDB> => {
     settings: settingRows[0]?.value ?? DEFAULT_SETTINGS,
     get paymentDues(): PaymentDue[] {
       dues ??= freeze(bookings.flatMap((b) => {
+        if (b.status === "CANCELLED") return [];
         const inv = rowsOf(customerInvoices, "bookingId", b.id);
         return inv.length ? bookingInvoiceCalcs(b, inv, rowsOf(payments, "bookingId", b.id), today).flatMap((x) => x.dues) : [];
       }));

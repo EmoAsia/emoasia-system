@@ -160,16 +160,19 @@ export function plMonthOf(t: Pick<FinTxn, "date" | "recognizedMonth">): string {
   return t.recognizedMonth || t.date.slice(0, 7);
 }
 
-/** Chi / Thu khác gắn booking → cộng vào lãi tour (VND) */
-export function bookingExtras(txns: FinTxn[], bookingId: ID): { cost: number; income: number } {
+/** Chi / Thu khác gắn booking → cộng vào lãi tour; `awaiting` = tiền khách sales đã báo, Kế toán chưa xác nhận (bỏ khoản bị báo "Chưa thấy tiền") — VND */
+export function bookingExtras(txns: FinTxn[], bookingId: ID): { cost: number; income: number; awaiting: number } {
   let cost = 0;
   let income = 0;
+  let awaiting = 0;
   for (const t of txns) {
-    if (!isLive(t) || t.bookingId !== bookingId) continue;
+    if (t.bookingId !== bookingId) continue;
+    if (t.kind === "CUSTOMER_IN" && isAwaitingConfirm(t) && !t.flagNote) awaiting += t.amount;
+    if (!isLive(t)) continue;
     if (t.kind === "EXPENSE") cost += t.amount;
     else if (t.kind === "INCOME") income += t.amount;
   }
-  return { cost, income };
+  return { cost, income, awaiting };
 }
 
 /** Số dư gom theo người giữ × (loại quỹ, tiền tệ) + tổng quy VND — như Dashboard sheet cũ */

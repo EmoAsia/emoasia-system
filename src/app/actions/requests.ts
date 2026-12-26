@@ -17,6 +17,7 @@ import { sql, type Query } from "@/lib/data/sql";
 import { writeNewRequest } from "@/lib/data/trip-writes";
 import { deleteFollowUpEntry, lockRequest, newBatch, saveState, writeFollowUp } from "@/lib/data/request-state";
 import { notifyBookingSales, notifyRequestAssigned } from "@/lib/data/trip-notify";
+import { closedAtError } from "@/lib/domain/booking-state";
 import { buildTourCode, codeEq, salesTag } from "@/lib/domain/code";
 import { contactConflictNotice, customerPatch, findCustomer, searchCustomers, tripProfilePatch } from "@/lib/domain/customer";
 import { canSeeCustomer, customerOption, resolveCustomer, visibleCustomerIds, type CustomerOption } from "@/lib/data/customers";
@@ -405,6 +406,8 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
   const parsed = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { fieldErrors: fieldErrors(parsed.error) };
   const v = parsed.data;
+  const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
+  if (badDate) return { fieldErrors: { closedAt: badDate } };
   // Request chưa chia sales → chọn ngay lúc chốt (người không có quyền chia chỉ tự nhận)
   let salesId = r.salesId;
   if (!salesId) {
@@ -445,7 +448,7 @@ export async function convertToBooking(requestId: string, _: FormState, form: Fo
       // Lời nhắn khách gửi kèm lúc xác nhận (ăn chay, loại giường…) → Lưu ý khác: điều hành, phiếu guide đều thấy
       otherNotes: quote?.customerConfirmNote ? `Khách nhắn: ${quote.customerConfirmNote}` : undefined,
       email: r.email,
-      status: "PENDING",
+      status: "ACTIVE",
       opsStatus: "NOT_SENT",
     });
     await updateRow(q, "request", r.id, { bookingId: id, status: "WON", lostCode: null, lostReason: null, lostAt: null, nextFollowUpAt: null, ...(r.salesId ? {} : { salesId }) });
@@ -535,6 +538,8 @@ export async function createDirectBooking(_: FormState, form: FormData): Promise
   const main = ConvertSchema.safeParse(Object.fromEntries(form));
   if (!extra.success || !main.success) return { fieldErrors: { ...(extra.success ? {} : fieldErrors(extra.error)), ...(main.success ? {} : fieldErrors(main.error)) } };
   const v = { ...main.data, ...extra.data };
+  const badDate = closedAtError(v.closedAt, todayISO(), can(user, "booking.edit_any"));
+  if (badDate) return { fieldErrors: { closedAt: badDate } };
   const d = await db();
   if (d.bookings.some((b) => codeEq(b.code, v.code) && b.status !== "CANCELLED")) return { fieldErrors: { code: "Code đã được dùng cho booking khác" } };
   const salesId = can(user, "request.assign") && v.salesId ? v.salesId : user.id;

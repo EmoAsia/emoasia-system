@@ -8,6 +8,7 @@ import { insertRow, updateRow } from "@/lib/data/rows";
 import { sql } from "@/lib/data/sql";
 import { addDays, diffDays, todayISO } from "@/lib/domain/dates";
 import { shiftForm } from "@/lib/data/booking-form";
+import { saleLock } from "@/lib/domain/booking-state";
 import { RESOURCE_KINDS, activeAssignments, conflictsFor, needsReconfirm, shiftDates } from "@/lib/domain/resources";
 import { canEditOps, canOperateBooking, canSeeBooking } from "@/lib/rbac";
 import { SERVICE_STATUS_LABEL } from "@/lib/domain/labels";
@@ -112,7 +113,8 @@ export async function shiftTour(bookingId: string, _: ActionState, form: FormDat
   const b = await getBooking(bookingId);
   if (!b) return { error: "Không tìm thấy booking" };
   if (!canOperateBooking(user, b)) return { error: "Chỉ điều hành phụ trách / quản lý được dời ngày tour" };
-  if (b.opsStatus === "COMPLETED") return { error: "Tour đã hoàn tất — điều hành phụ trách / Quản lý mở lại trước khi dời ngày" };
+  const lock = saleLock(b);
+  if (lock) return { error: lock };
   const p = z.object({ newStart: date }).safeParse(Object.fromEntries(form));
   if (!p.success) return errors(p.error);
   const delta = diffDays(b.startDate, p.data.newStart);

@@ -97,7 +97,7 @@ describe("kế hoạch import", () => {
 
   it("booking sắp đi: tiền, cọc, điều hành từ LIST OF BOOKINGS", () => {
     expect(bkg("101226-S5-BOB-6D-4P")).toMatchObject({
-      status: "RECEIVED", landTourVN: 30_000_000, airfare: 10_000_000, cost: 28_000_000, opsStatus: "IN_PROGRESS",
+      status: "ACTIVE", landTourVN: 30_000_000, airfare: 10_000_000, cost: 28_000_000, opsStatus: "IN_PROGRESS",
       bkkStatus: "Booked", cutOffDate: "2026-12-01", otherNotes: "Không lấy VAT", commissionSnapshot: undefined,
       payments: [{ date: "2026-11-06", amount: 9_000_000, kind: "DEPOSIT", method: "Wise", note: "Import từ sheet" }],
     });

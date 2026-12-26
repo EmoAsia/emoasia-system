@@ -6,6 +6,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 vi.mock("next/headers", () => ({ headers: async () => new Map([["host", "localhost:3000"]]), cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ redirect: (u: string) => { throw new Error(`REDIRECT ${u}`); }, notFound: () => { throw new Error("404"); } }));
 import * as F from "@/app/actions/booking-form";
+import * as C from "@/app/actions/booking-cancel";
 import * as B from "@/app/actions/bookings";
 import * as O from "@/app/actions/ops";
 import * as P from "@/app/actions/ops-pending";
@@ -163,7 +164,7 @@ describe("phiếu điều tour", () => {
     const free = async () => (await as(async () => R.assignResource(await mk({ ops_status: "IN_PROGRESS" }), {}, fd({ resourceId: guides[1].id, dateFrom: "2027-03-13", dateTo: "2027-03-13", note: "" })))).warning;
     expect(await free()).toContain("trùng ngày");
     await q("DELETE FROM app.resource_assignment WHERE booking_id <> $1 AND resource_id = $2", [b, guides[1].id]);
-    await as(() => B.setBookingStatus(b, {}, fd({ status: "CANCELLED" })));
+    await as(() => C.cancelBooking(b, {}, fd({ reason: "PLAN", fee: "0" })));
     expect(await free()).toBeUndefined();
   });
 
@@ -189,8 +190,8 @@ describe("phiếu điều tour", () => {
 
   it("khôi phục booking huỷ mà code đã cấp cho booking khác: báo lỗi rõ, không vỡ trang", async () => {
     const b = await mk({ code: "SAMECODE" });
-    await as(() => B.setBookingStatus(b, {}, fd({ status: "CANCELLED" })));
+    await as(() => C.cancelBooking(b, {}, fd({ reason: "PLAN", fee: "0" })));
     await mk({ code: "SAMECODE" });
-    expect((await as(() => B.setBookingStatus(b, {}, fd({ status: "PENDING" })))).error).toContain("SAMECODE");
+    expect((await as(() => C.restoreBooking(b))).error).toContain("SAMECODE");
   });
 });

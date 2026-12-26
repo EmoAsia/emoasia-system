@@ -51,9 +51,11 @@ describe("chuyển sales chính", () => {
 
   it("form mở từ trước khi chuyển: lưu ghi chú không đảo ngược; đổi sales thì báo tải lại", async () => {
     const m = await by("SALES_MANAGER");
-    expect(await actAs(m.id, () => updateBooking(b.id, {}, form(b, { supportSalesId: "", salesId: from.id, salesIdWas: from.id, note: "ghi chú" })))).toMatchObject({ ok: true });
-    expect((await now(b.id)).salesId).toBe(to.id);
-    expect((await actAs(m.id, () => updateBooking(b.id, {}, form(b, { supportSalesId: "", salesId: m.id, salesIdWas: from.id })))).fieldErrors?.salesId).toMatch(/tải lại/);
+    // Giá trị lúc mở form: sales chính còn là người cũ
+    const was = JSON.stringify({ ...Object.fromEntries(form(b)), salesId: from.id, supportSalesId: undefined });
+    expect(await actAs(m.id, () => updateBooking(b.id, {}, form(b, { supportSalesId: "", salesId: from.id, note: "ghi chú", was })))).toMatchObject({ ok: true });
+    expect(await now(b.id)).toMatchObject({ salesId: to.id, note: "ghi chú" });
+    expect((await actAs(m.id, () => updateBooking(b.id, {}, form(b, { supportSalesId: "", salesId: m.id, was })))).fieldErrors?.salesId).toMatch(/người khác đổi/);
   });
 
   it("tour đã hoàn tất hoặc người ngoài team Sales → không chuyển", async () => {

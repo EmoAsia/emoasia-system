@@ -115,7 +115,7 @@ export const TRIP_COLUMNS: Record<TripTab, TripColumn[]> = {
     C("closed_at", "date", { field: "closedAt", required: true, keep: true, help: "Ngày chốt booking" }),
     C("start_date", "date", { field: "startDate", required: true, keep: true }),
     C("end_date", "date", { field: "endDate", required: true, keep: true }),
-    E("status", "status", "booking_status", { keep: true, def: "RECEIVED", help: "Trống = RECEIVED (tạo) / giữ nguyên (sửa). CANCELLED = huỷ booking" }),
+    E("status", "status", "booking_status", { keep: true, def: "ACTIVE", help: "ACTIVE = đang chạy, CANCELLED = booking cũ đã huỷ. Chỉ dùng khi tạo; booking có sẵn huỷ / khôi phục trong app" }),
     E("ops_status", "opsStatus", "ops_status", { keep: true, def: "NOT_SENT" }),
     E("currency", "currency", "currency", { keep: true, def: "VND", help: "Tiền tệ của 3 cột giá bán (USD / VND). Trống = VND (tạo) / giữ nguyên (sửa)" }),
     C("fx_rate", "money", { field: "fxRate", keep: true, help: "Tỷ giá VND / 1 USD khi currency = USD; trống = giữ nguyên / tỷ giá trong Thông số kinh doanh" }),
@@ -626,8 +626,7 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
       if (bookingKnown.has(k)) { c.err(prev ? `Booking ${prev.bookingNo} đã có ở dòng khác trong file` : `Trùng code "${code}" trong file`); continue; }
       const ck = codeKey(code);
       if (!setAlias(bkAlias, ck, k, !!prev && codeEq(code, prev.code))) { c.err(`Trùng code "${code}" trong file`); continue; }
-      const revive = prev?.status === "CANCELLED" && !["", "CANCELLED"].includes(cellOf(r, present, "status").toUpperCase());
-      if ((!prev || revive || !codeEq(prev.code, code)) && ex.bookings.some((x) => x.id !== prev?.id && x.status !== "CANCELLED" && codeEq(x.code, code))) {
+      if ((!prev || !codeEq(prev.code, code)) && ex.bookings.some((x) => x.id !== prev?.id && x.status !== "CANCELLED" && codeEq(x.code, code))) {
         c.err(`Code "${code}" đã dùng cho booking khác trong app`); bookingKnown.set(k, { id: prev?.id }); continue;
       }
       const read = readFields("BOOKINGS", r, c, users, present, !prev);
@@ -655,7 +654,12 @@ export function planTripImport(book: TripBook, ex: TripExisting, today: string):
           fields.push({ field: "code", from: prev.code, to: code });
           c.warn(`Đổi code ${prev.code} → ${code} (file cũ sẽ ghi đè code đã đổi trong app)`);
         }
-        if (values.status === "CANCELLED") c.warn("Booking sẽ chuyển sang Huỷ");
+        // Huỷ / khôi phục trong app còn xử lý dịch vụ với NCC, đề nghị thanh toán, phí huỷ — import chỉ đổi trạng thái là bỏ sót
+        if (values.status) {
+          delete values.status;
+          fields.splice(fields.findIndex((x) => x.field === "status"), 1);
+          c.warn(`Trạng thái giữ nguyên ${prev.status} — huỷ / khôi phục booking trong app`);
+        }
         if (values.startDate && ex.services.some((s) => s.bookingId === prev!.id && s.date)) c.warn(`Đổi ngày đến ${prev.startDate} → ${values.startDate}: ngày dịch vụ ở Booking form / Phiếu điều tour không dời theo — cần dời theo thì đổi ngày trong app`);
       }
       // Tiền tệ giá bán (db/0150): VND → tỷ giá 1; USD chưa có tỷ giá → theo Thông số kinh doanh

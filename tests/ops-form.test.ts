@@ -76,8 +76,9 @@ describe("việc cần làm của điều hành", () => {
     const dl = [{ kind: "HOLD", date: "2026-06-17", label: "KS" }, { kind: "DEPOSIT", date: "2026-06-30", label: "Xe" }] as never[];
     expect(run({ startDate: "2026-08-01", endDate: "2026-08-05" }, [], dl)).toEqual(["HOLD"]);
   });
-  it("đã huỷ / đã hoàn tất → không có việc", () => {
-    expect(run({ status: "CANCELLED" }, [svc({})])).toEqual([]);
+  it("đã hoàn tất → không có việc; booking huỷ → chỉ còn huỷ với NCC, xong thì hoàn tất", () => {
+    expect(run({ status: "CANCELLED" }, [svc({ pendingAction: "CANCEL" }), svc({})])).toEqual(["CANCEL"]);
+    expect(run({ status: "CANCELLED" }, [svc({ status: "CANCELLED" })])).toEqual(["COMPLETE"]);
     expect(run({ opsStatus: "COMPLETED" }, [svc({})])).toEqual([]);
   });
 });

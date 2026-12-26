@@ -7,9 +7,10 @@ import { NoteBody } from "@/components/note-body";
 import { Card, CardContent } from "@/components/ui/card";
 import { auditFor, db, type AuditEntry } from "@/lib/data/repo";
 import { fmtDate, todayISO } from "@/lib/domain/dates";
-import { BOOKING_STATUS_LABEL, DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
+import { DOCUMENT_KIND_LABEL, PAYMENT_KIND_LABEL, REQUEST_STATUS_LABEL, ROLE_LABEL } from "@/lib/domain/labels";
+import { CANCEL_REASON_LABEL } from "@/lib/domain/booking-state";
 import { lostText } from "@/lib/domain/lost";
-import type { Booking, Lead, User } from "@/lib/domain/types";
+import type { Booking, CancelReason, Lead, User } from "@/lib/domain/types";
 import { money, moneyCur } from "@/lib/format";
 import { canSeeTrip } from "@/lib/rbac";
 import { bookingUrl, leadUrl } from "@/lib/trip-nav";
@@ -274,7 +275,10 @@ function auditText(a: AuditEntry, { currency: bookingCurrency, showPrice, users 
     case "request.quote.confirmed": return <>Khách <b>{String(dt.name ?? "")}</b> xác nhận chương trình RV{String(dt.revision)}{dt.note ? <>: “{String(dt.note)}”</> : null}</>;
     case "request.quote.viewed": return <>Khách mở chương trình <b>RV{String(dt.revision)}</b> lần đầu</>;
     case "booking.create": return <>Chốt booking <b>{String(dt.code ?? "")}</b>{dt.fromQuote ? <> từ báo giá RV{String(dt.fromQuote)}{dt.manual ? " (giá tay)" : " (tự tạo dòng Phiếu điều tour)"}</> : null}</>;
-    case "booking.status": return <>Booking: {BOOKING_STATUS_LABEL[dt.from as keyof typeof BOOKING_STATUS_LABEL]} → <b>{BOOKING_STATUS_LABEL[dt.to as keyof typeof BOOKING_STATUS_LABEL]}</b>{dt.auto ? " (tự động)" : ""}</>;
+    case "booking.cancel":
+    case "booking.cancel_update":
+      return <><b>{a.action === "cancel" ? "Huỷ booking" : "Sửa thông tin huỷ"}</b>: {CANCEL_REASON_LABEL[dt.reason as CancelReason] ?? ""}{dt.note ? ` — ${String(dt.note)}` : ""} · phí huỷ {moneyCur(Number(dt.fee) || 0, dt.currency as "VND" | "USD")}</>;
+    case "booking.restore": return <><b>Khôi phục booking</b>{Number(dt.rebook) > 0 && <> · {String(dt.rebook)} dịch vụ phải đặt lại</>}</>;
     case "booking.update": return diffText("Sửa booking", dt, users, showPrice);
     case "booking.price.from_quote":
     case "booking.price.keep": {

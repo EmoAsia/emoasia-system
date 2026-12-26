@@ -189,7 +189,7 @@ export function todayTasks({ user, today, requests, bookings, finance, paymentDu
       const f = finance.get(b.id);
       const dues = paymentDues.filter((x) => x.bookingId === b.id);
       if (!f || dues.length === 0 || f.receivable <= 0) continue;
-      const open = scheduleStatus(dues, f.paid, today, 3).filter((x) => x.state === "OVERDUE" || x.state === "DUE_SOON" || (x.state === "PARTIAL" && days(x.dueDate) <= 3));
+      const open = scheduleStatus(dues, f.paid + f.awaiting, today, 3).filter((x) => x.state === "OVERDUE" || x.state === "DUE_SOON" || (x.state === "PARTIAL" && days(x.dueDate) <= 3));
       if (open.length === 0 || (mgr && !isSales && !open.some((x) => x.state === "OVERDUE"))) continue;
       const first = open[0];
       const amount = open.reduce((t, x) => t + x.remaining, 0);

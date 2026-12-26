@@ -164,10 +164,8 @@ export const LEGACY_SIGNATURES: [keyof ImportFiles, string[]][] = [
   ["followUps", FU_COLS],
 ];
 
-const BOOKING_STATUS: Record<string, BookingStatus> = {
-  done: "DONE", cancel: "CANCELLED", cancelled: "CANCELLED", canceled: "CANCELLED", huỷ: "CANCELLED", hủy: "CANCELLED",
-  operating: "RECEIVED", booked: "RECEIVED", received: "RECEIVED", pending: "PENDING",
-};
+const CANCELLED_WORDS = ["cancel", "cancelled", "canceled", "huỷ", "hủy"];
+const RUNNING_WORDS = ["done", "operating", "booked", "received", "pending"];
 
 const STALE_DAYS = 90;
 
@@ -210,11 +208,8 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       const salesCode = r.get("Sales");
       if (!salesCode) { err("Thiếu sales"); skipped.bookings++; continue; }
       const rawStatus = r.get("Status").toLowerCase();
-      let status: BookingStatus | undefined = BOOKING_STATUS[rawStatus];
-      if (!status) {
-        if (rawStatus) warn(`Trạng thái "${r.get("Status")}" chưa biết — tự suy theo ngày`);
-        status = endDate < opt.today ? "DONE" : "RECEIVED";
-      }
+      const status: BookingStatus = CANCELLED_WORDS.includes(rawStatus) ? "CANCELLED" : "ACTIVE";
+      if (rawStatus && status === "ACTIVE" && !RUNNING_WORDS.includes(rawStatus)) warn(`Trạng thái "${r.get("Status")}" chưa biết — coi như booking đang chạy`);
       const money = (col: string) => {
         const raw = r.get(col);
         const v = parseMoney(raw);
@@ -240,7 +235,7 @@ export function buildImportPlan(files: ImportFiles, opt: PlanOptions): ImportPla
       }
       const price = landTourVN + intl + air;
       const ended = endDate < opt.today;
-      if (status !== "CANCELLED" && (status === "DONE" || ended) && price - deposit > 0) {
+      if (status !== "CANCELLED" && (rawStatus === "done" || ended) && price - deposit > 0) {
         payments.push({ date: endDate, amount: price - deposit, kind: "BALANCE", note: "Import: tour đã xong, coi như đã thu đủ" });
       }
       const extra = parseMoney(r.get("Số tiền phát sinh"));

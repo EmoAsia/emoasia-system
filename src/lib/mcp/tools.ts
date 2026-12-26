@@ -1,4 +1,5 @@
 import { lostText } from "../domain/lost";
+import { CANCEL_REASON_LABEL, DEPOSIT_STATE_LABEL, depositState } from "../domain/booking-state";
 import { receivables } from "../domain/cashflow";
 import { findBookingByRef, findRequestByRef } from "../domain/code";
 import { phoneKey } from "../domain/customer";
@@ -212,7 +213,8 @@ const bookingSummary = (c: ToolCtx, b: Booking) => {
     bookingNo: b.bookingNo,
     code: b.code,
     customer: b.customerName,
-    status: BOOKING_STATUS_LABEL[b.status],
+    status: b.status === "CANCELLED" || !f ? BOOKING_STATUS_LABEL[b.status] : DEPOSIT_STATE_LABEL[depositState(f)],
+    ...(b.status === "CANCELLED" ? { cancelledAt: b.cancelledAt ?? null, cancelReason: b.cancelReason ? CANCEL_REASON_LABEL[b.cancelReason] : null, ...(f ? { refundDueVnd: round(f.refundDue) } : {}) } : {}),
     opsStatus: OPS_STATUS_LABEL[b.opsStatus],
     startDate: b.startDate,
     endDate: b.endDate,
@@ -255,7 +257,7 @@ export function getBooking(c: ToolCtx, key: string) {
   if (!b || !canSeeBooking(c.user, b)) throw new ToolError(`Không tìm thấy booking "${key}" (hoặc bạn không có quyền xem)`);
   const services = seeOps(c) ? c.d.services.filter((s) => s.bookingId === b.id) : [];
   const f = seeFinance(c, b) ? financeOf(c.d, b, c.today) : null;
-  const dues = f ? scheduleStatus(c.d.paymentDues.filter((x) => x.bookingId === b.id), f.paid, c.today) : [];
+  const dues = f ? scheduleStatus(c.d.paymentDues.filter((x) => x.bookingId === b.id), f.paid + f.awaiting, c.today) : [];
   const req = b.requestId ? c.d.requests.find((r) => r.id === b.requestId) : undefined;
   return {
     ...bookingSummary(c, b),
