@@ -87,11 +87,11 @@ export async function seedDatabase(s: Sql, opts: { force?: boolean } = {}) {
     await q("DELETE FROM app.tour_product");
     await q("DELETE FROM app.product_price");
     await q("DELETE FROM app.product");
+    await q("DELETE FROM app.fin_account"); // quỹ trả trước trỏ tới NCC
     await q("DELETE FROM app.supplier");
     await q("DELETE FROM app.resource");
     await q("DELETE FROM app.kpi_tier");
     await q("DELETE FROM app.setting");
-    await q("DELETE FROM app.fin_account");
     for (const t of ["hr_payslip", "hr_payroll", "hr_leave_adjustment", "hr_leave", "hr_employee"]) await q(`DELETE FROM app.${t}`);
 
     await insertMany(q, "app_user", seed.users.filter((u) => !byEmail.has(u.email.toLowerCase())).map(remap));

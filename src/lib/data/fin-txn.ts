@@ -23,6 +23,8 @@ export function txnError(t: TxnInput): string | undefined {
       return t.bookingId ? undefined : "Tiền khách phải gắn booking";
     case "SUPPLIER_PAY":
       return t.opsServiceId ? undefined : "Trả NCC phải gắn dịch vụ";
+    case "SUPPLIER_REFUND":
+      return t.opsServiceId ? undefined : "NCC hoàn tiền phải gắn dịch vụ";
     case "TRANSFER":
       if (!t.accountId || !t.toAccountId) return "Chọn quỹ chuyển và quỹ nhận";
       return t.accountId === t.toAccountId ? "Quỹ chuyển và quỹ nhận phải khác nhau" : undefined;
@@ -52,30 +54,72 @@ export async function recordTxn(q: Query, t: TxnInput): Promise<string> {
   const err = txnError(t);
   if (err) throw new Error(err);
   const id = t.id ?? randomUUID();
+  const accIds = [t.accountId, t.toAccountId].filter((x): x is string => !!x);
+  const accs = accIds.length ? await q<{ id: string; currency: string; supplier_id: string | null }>("SELECT id, currency, supplier_id FROM app.fin_account WHERE id = ANY($1::uuid[])", [accIds]) : [];
   if (t.id) {
     // Cùng một form gửi hai lần gần như cùng lúc: người sau chờ rồi thấy đã ghi
     await q("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [id]);
     if ((await q("SELECT 1 FROM app.fin_txn WHERE id = $1", [id])).length) throw new PayError("Khoản này vừa được ghi — tải lại trang để xem");
   }
   // Tiền VND vào / ra quỹ USD: chốt tỉ giá lúc ghi — không thì số dư quỹ USD tự đổi mỗi khi sửa tỉ giá ở Thông số
-  if (!t.fxRate && (t.currency ?? "VND") === "VND" && (t.accountId || t.toAccountId)) {
-    const [r] = await q<{ rate: number | null }>(
-      `SELECT COALESCE((SELECT (value->>'usdRate')::numeric FROM app.setting WHERE id = 1), $2::numeric) AS rate
-        FROM app.fin_account WHERE id = ANY($1::uuid[]) AND currency = 'USD' LIMIT 1`,
-      [[t.accountId, t.toAccountId].filter(Boolean), DEFAULT_USD_RATE],
-    );
-    if (r?.rate) t = { ...t, fxRate: Number(r.rate) };
+  if (!t.fxRate && (t.currency ?? "VND") === "VND" && accs.some((a) => a.currency === "USD")) {
+    const [r] = await q<{ rate: number | null }>("SELECT COALESCE((SELECT (value->>'usdRate')::numeric FROM app.setting WHERE id = 1), $1::numeric) AS rate", [DEFAULT_USD_RATE]);
+    t = { ...t, fxRate: Number(r.rate) };
   }
+  for (const a of accs) if (a.supplier_id) await assertPrepaid(q, t, a.id, a.supplier_id);
   await insertRow(q, "fin_txn", { ...t, id, currency: t.currency ?? "VND", amount: Math.round(t.amount * 100) / 100 });
   return id;
 }
 
-/** Huỷ giao dịch (không xoá cứng) — người gọi ghi audit_log */
+const vnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
+
+/** Số dư trả trước ở NCC (khoá quỹ: hai người cùng trả từ đây không vượt số dư) */
+async function prepaidBalance(q: Query, accountId: string): Promise<{ name: string; balance: number }> {
+  const [a] = await q<{ name: string; opening_balance: number }>("SELECT name, opening_balance FROM app.fin_account WHERE id = $1 FOR UPDATE", [accountId]);
+  const [r] = await q<{ n: number }>(
+    `SELECT coalesce(sum(CASE WHEN to_account_id = $1 OR kind = 'SUPPLIER_REFUND' THEN amount ELSE -amount END), 0) AS n FROM app.fin_txn
+      WHERE (account_id = $1 OR to_account_id = $1) AND voided_at IS NULL AND NOT needs_confirm`, [accountId]);
+  return { name: a.name, balance: Number(a.opening_balance) + Number(r.n) };
+}
+
+/** Quỹ trả trước NCC: chỉ nạp từ / trả về quỹ công ty, trả đúng NCC đó, nhận tiền NCC đó giữ lại; không chi quá số dư */
+async function assertPrepaid(q: Query, t: TxnInput, accountId: string, supplierId: string) {
+  if (t.kind === "TRANSFER") {
+    const [x] = await q<{ n: number }>("SELECT count(*)::int AS n FROM app.fin_account WHERE id = ANY($1::uuid[]) AND supplier_id IS NOT NULL", [[t.accountId, t.toAccountId]]);
+    if (x.n > 1) throw new PayError("Không chuyển thẳng tiền trả trước giữa hai NCC");
+  } else {
+    const [s] = t.kind === "SUPPLIER_PAY" || t.kind === "SUPPLIER_REFUND" ? await q<{ supplier_id: string | null }>("SELECT supplier_id FROM app.ops_service WHERE id = $1", [t.opsServiceId]) : [];
+    if (s?.supplier_id !== supplierId) throw new PayError("Quỹ trả trước chỉ dùng để trả đúng nhà cung cấp đó");
+  }
+  if (t.accountId !== accountId || t.kind === "SUPPLIER_REFUND") return;
+  const { balance } = await prepaidBalance(q, accountId);
+  if (t.amount > balance + 0.5) throw new PayError(`Số dư trả trước chỉ còn ${vnd(Math.max(0, balance))}`);
+}
+
+/**
+ * Huỷ giao dịch (không xoá cứng) — người gọi ghi audit_log. Chặn (PayError) khi huỷ xong số liệu thành âm: huỷ khoản trả
+ * mà NCC đã hoàn, huỷ tiền khách đã hoàn lại, huỷ khoản nạp trả trước đã dùng.
+ */
 export async function voidTxns(q: Query, ids: string[], userId: string, reason?: string) {
   if (!ids.length) return 0;
-  const r = await q(
-    "UPDATE app.fin_txn SET voided_at = now(), voided_by_id = $2, void_reason = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND voided_at IS NULL RETURNING id",
+  const r = await q<{ id: string; kind: string; booking_id: string | null; ops_service_id: string | null; account_id: string | null; to_account_id: string | null; needs_confirm: boolean }>(
+    `UPDATE app.fin_txn SET voided_at = now(), voided_by_id = $2, void_reason = $3, updated_at = now() WHERE id = ANY($1::uuid[]) AND voided_at IS NULL
+      RETURNING id, kind, booking_id, ops_service_id, account_id, to_account_id, needs_confirm`,
     [ids, userId, reason ?? null],
   );
+  const live = r.filter((x) => !x.needs_confirm);
+  const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort();
+  const over = async (text: string, xs: string[]) => (xs.length ? (await q<{ n: number }>(text, [xs])).length > 0 : false);
+  if (await over(`SELECT 1 AS n FROM app.fin_txn WHERE ops_service_id = ANY($1::uuid[]) AND kind IN ('SUPPLIER_PAY', 'GUIDE_SPEND', 'SUPPLIER_REFUND') AND voided_at IS NULL AND (kind = 'SUPPLIER_REFUND' OR NOT needs_confirm)
+      GROUP BY ops_service_id HAVING sum(CASE WHEN kind = 'SUPPLIER_REFUND' THEN -amount ELSE amount END) < -0.5`, uniq(live.filter((x) => x.kind === "SUPPLIER_PAY" || x.kind === "GUIDE_SPEND").map((x) => x.ops_service_id))))
+    throw new PayError("NCC đã hoàn tiền của khoản này — huỷ khoản NCC hoàn trước");
+  if (await over(`SELECT 1 AS n FROM app.fin_txn WHERE booking_id = ANY($1::uuid[]) AND kind IN ('CUSTOMER_IN', 'CUSTOMER_REFUND') AND voided_at IS NULL AND NOT needs_confirm
+      GROUP BY booking_id HAVING sum(CASE WHEN kind = 'CUSTOMER_REFUND' THEN -amount ELSE amount END) < -0.5`, uniq(live.filter((x) => x.kind === "CUSTOMER_IN").map((x) => x.booking_id))))
+    throw new PayError("Đã hoàn tiền khách từ khoản này — huỷ khoản hoàn trước, hoặc ghi khoản đúng rồi mới huỷ");
+  const accs = uniq(live.flatMap((x) => [x.account_id, x.to_account_id]));
+  for (const a of accs.length ? await q<{ id: string }>("SELECT id FROM app.fin_account WHERE id = ANY($1::uuid[]) AND supplier_id IS NOT NULL ORDER BY id", [accs]) : []) {
+    const { name, balance } = await prepaidBalance(q, a.id);
+    if (balance < -0.5) throw new PayError(`${name}: tiền này đã dùng để trả NCC — huỷ khoản trả trước`);
+  }
   return r.length;
 }
